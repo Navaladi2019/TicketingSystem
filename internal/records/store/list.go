@@ -80,6 +80,12 @@ type ListQuery struct {
 	// internal/server/export_test.go sets.
 	CountDelay time.Duration
 	SkipCount  bool
+	// CountBudgetOverride and CountParallel are test seams too (ADR-006-E2
+	// E2-4 (3e)). CountBudgetOverride > 0 replaces CountBudget in
+	// CountBudgetFor. CountParallel leaves out the count's
+	// max_parallel_workers_per_gather = 0 (arm B, "server settings").
+	CountBudgetOverride time.Duration
+	CountParallel       bool
 }
 
 // CountDriver drives one count term (authz.RegionDriver): From is a FROM
@@ -206,7 +212,7 @@ func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) erro
 	// One no-argument Exec: SET LOCAL cannot take a parameter and the value is
 	// whole milliseconds.
 	if _, err := tx.Exec(ctx, "SAVEPOINT list_count; SET LOCAL statement_timeout = '"+
-		strconv.FormatInt(CountBudget.Milliseconds(), 10)+"'"); err != nil {
+		strconv.FormatInt(CountBudgetFor(q).Milliseconds(), 10)+"'"); err != nil {
 		return fmt.Errorf("records/store: open count budget: %w", err)
 	}
 	countErr := tx.QueryRow(ctx, stmt, args...).Scan(&total)
@@ -235,6 +241,15 @@ func setTotal(page *ListPage, total int64) {
 	if page.TotalCapped {
 		page.TotalState = TotalCapped
 	}
+}
+
+// CountBudgetFor is the statement_timeout of q's budgeted count: CountBudget,
+// or CountBudgetOverride when the (3e) arm seam sets it.
+func CountBudgetFor(q ListQuery) time.Duration {
+	if q.CountBudgetOverride > 0 {
+		return q.CountBudgetOverride
+	}
+	return CountBudget
 }
 
 // rowWithExtra scans the record columns plus one trailing text column.

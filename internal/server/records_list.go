@@ -535,6 +535,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 				h.listStatement(stmt, stmtArgs)
 			}
 		}
+		lq.CountBudgetOverride, lq.CountParallel = h.countBudgetOverride, h.countParallel
 		started := time.Now()
 		page, err := pipeline.List(ctx, tx, lq)
 		if err == nil && pl.hasIndexFilter() {
