@@ -100,6 +100,15 @@ type slState struct {
 	split   bool
 	splits  int
 	skipped []string
+	// order, when set, is the page's order key for the updated_at sort
+	// (ADR-006-A3 P-1, TICK-1213 SP-4): store.ListQuery.OrderKey.
+	order string
+}
+
+func (s *slState) setOrder(key string) {
+	s.mu.Lock()
+	s.order = key
+	s.mu.Unlock()
 }
 
 func (s *slState) set(cols map[uuid.UUID]string, split bool) {
@@ -123,6 +132,9 @@ var slGroupArm = regexp.MustCompile(`r\.assignment_group_id = ANY\(\$(\d+)::uuid
 func (s *slState) query(q *pipeline.ListQuery) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.order != "" && q.SortColumn == "updated_at" {
+		q.OrderKey = s.order
+	}
 	if !s.split {
 		return
 	}

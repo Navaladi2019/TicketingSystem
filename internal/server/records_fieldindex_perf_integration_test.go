@@ -38,7 +38,8 @@
 // and arms are the TICK-1009 and TICK-1039 spikes, see
 // records_fieldindex_spikes_perf_integration_test.go; slots is TICK-1205,
 // see records_fieldindex_slots_perf_integration_test.go; t9 is TICK-1214,
-// see records_fieldindex_t9_perf_integration_test.go),
+// see records_fieldindex_t9_perf_integration_test.go; sp4 is TICK-1213,
+// see records_fieldindex_sp4_perf_integration_test.go),
 // NAVA_PERF_ASIS_BATCHES (40) and NAVA_PERF_FIX_BATCHES (60) batches of each
 // as-merged and fix-candidate backfill sample (0 runs to the end),
 // NAVA_PERF_TEMPORAL_CLI (an existing temporal CLI binary; empty downloads
@@ -94,7 +95,7 @@ const fiSchemaExtra = `"tier": {"type": "string", "maxLength": 10},
     "score": {"type": "number"},
     "opened": {"type": "string", "format": "date-time"},
     "b40": {"type": "boolean"}, "b2": {"type": "boolean"}, "b025": {"type": "boolean"}, "b001": {"type": "boolean"},
-    "pk": {"type": "number"},
+    "pk": {"type": "number"}, "age": {"type": "number"},
     `
 
 // fiU is a uniform draw in [0, 1,000,000) from md5(<k>tn/n): no random()
@@ -262,7 +263,7 @@ func TestFieldIndexPerf800k(t *testing.T) {
 
 	ph := e.phases()
 	switch {
-	case ph["lists"] || ph["writes"] || ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"]:
+	case ph["lists"] || ph["writes"] || ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"] || ph["sp4"]:
 		e.flagForLists(t, fiListFields(), false)
 	case ph["backfill"] || ph["probe"]:
 		// A backfill-only run flags the live mix's four fields on the large
@@ -272,10 +273,10 @@ func TestFieldIndexPerf800k(t *testing.T) {
 	if ph["lists"] {
 		e.lists(t, clients)
 	}
-	if ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"] {
+	if ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"] || ph["sp4"] {
 		e.broadAgents(t)
 	}
-	if ph["t9"] && (ph["arms"] || ph["slots"]) {
+	if ph["t9"] && (ph["arms"] || ph["slots"] || ph["sp4"]) {
 		// t9 builds TICK-1039's pk fixture and scratch columns itself.
 		t.Fatal("NAVA_PERF_PHASES: t9 runs alone (it rebuilds the arms fixture)")
 	}
@@ -290,6 +291,9 @@ func TestFieldIndexPerf800k(t *testing.T) {
 	}
 	if ph["t9"] {
 		e.t9(t, clients)
+	}
+	if ph["sp4"] {
+		e.sp4(t, clients)
 	}
 	if ph["guard"] {
 		e.guard(t)

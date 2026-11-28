@@ -71,6 +71,25 @@ type ListQuery struct {
 	// internal/server/export_test.go sets.
 	CountDelay time.Duration
 	SkipCount  bool
+	// OrderKey is a test seam (ADR-006-A3 P-1, TICK-1213 SP-4): when set, it
+	// is the column every ORDER BY of the page walks in place of SortColumn;
+	// the select list keeps SortColumn as sort_key. Only px_list_at with the
+	// updated_at sort is accepted (the two are equal wherever px_list_at is
+	// set). The handler copies it only from the integration-tag WithListQuery
+	// hook; production never sets it.
+	OrderKey string
+}
+
+// orderColumn is the column q's page orders by: OrderKey when the seam set
+// it, SortColumn otherwise.
+func (q ListQuery) orderColumn() (string, error) {
+	if q.OrderKey == "" {
+		return q.SortColumn, nil
+	}
+	if q.OrderKey != "px_list_at" || q.SortColumn != "updated_at" {
+		return "", fmt.Errorf("records/store: order key %q with sort %q is not allowed", q.OrderKey, q.SortColumn)
+	}
+	return q.OrderKey, nil
 }
 
 // CountDriver drives one count term (authz.RegionDriver): From is a FROM
@@ -269,6 +288,10 @@ func PageStatement(q ListQuery) (string, []any, error) {
 	if !listable(q.SortColumn) {
 		return "", nil, fmt.Errorf("records/store: sort column %q is not listable", q.SortColumn)
 	}
+	oc, err := q.orderColumn()
+	if err != nil {
+		return "", nil, err
+	}
 	args := append(append(append([]any{q.TenantID, q.DefinitionID}, q.Args...), q.KeysetArgs...), q.Limit)
 	keyset := ""
 	if q.Keyset != "" {
@@ -287,7 +310,7 @@ func PageStatement(q ListQuery) (string, []any, error) {
 	}
 	order += ", r.id " + dir
 	if branched(q) {
-		return branchedPage(q, args, keyset, order), args, nil
+		return branchedPage(q, args, keyset, order, oc), args, nil
 	}
 	if q.materialize(0) {
 		// C3: the term's rows, then sorted; acl_m keeps the alias r so the
@@ -300,7 +323,7 @@ SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_ver
        r.` + q.SortColumn + `::text FROM acl_m r
 JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
 LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
-ORDER BY r.` + q.SortColumn + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
+ORDER BY r.` + oc + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
 	}
 	return `SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
        r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
@@ -309,7 +332,7 @@ ORDER BY r.` + q.SortColumn + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), 
 JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
 LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + q.Where + keyset +
-		` ORDER BY r.` + q.SortColumn + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
+		` ORDER BY r.` + oc + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
 }
 
 // boundDataFilter sets the transaction's statement_timeout for a DataFilter
@@ -414,7 +437,7 @@ func (q ListQuery) materialize(i int) bool { return i < len(q.Materialize) && q.
 // branchedPage is the page statement of a branched q: one arm per branch, each
 // ordered and limited by the index it can use, merged by the outer ORDER BY
 // and LIMIT, then joined to the definition and group of the at most Limit rows.
-func branchedPage(q ListQuery, args []any, keyset, order string) string {
+func branchedPage(q ListQuery, args []any, keyset, order, oc string) string {
 	limit := `LIMIT $` + fmt.Sprint(len(args))
 	cols := `r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,
   r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
@@ -425,10 +448,10 @@ func branchedPage(q ListQuery, args []any, keyset, order string) string {
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + q.Where + ` AND ` + b + keyset
 		if q.materialize(i) {
 			// C3: the branch's rows, then sorted, never walked.
-			arms[i] = `(WITH acl_m AS MATERIALIZED (` + term + `) SELECT * FROM acl_m r ORDER BY r.` + q.SortColumn + ` ` + order + ` ` + limit + `)`
+			arms[i] = `(WITH acl_m AS MATERIALIZED (` + term + `) SELECT * FROM acl_m r ORDER BY r.` + oc + ` ` + order + ` ` + limit + `)`
 			continue
 		}
-		arms[i] = `(` + term + ` ORDER BY r.` + q.SortColumn + ` ` + order + ` ` + limit + `)`
+		arms[i] = `(` + term + ` ORDER BY r.` + oc + ` ` + order + ` ` + limit + `)`
 	}
 	outer := strings.NewReplacer("r.updated_at", "updated_at", "r.id", "id").Replace(order)
 	// The sort column's ORDER BY term leads; order starts with its direction.
