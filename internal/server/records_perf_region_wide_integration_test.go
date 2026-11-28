@@ -275,7 +275,7 @@ func (e *perfEnv) wideSetup(t *testing.T) {
 		e.exec(t, "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, g.id, g.kc, "/t/"+tn.id.String()+g.sub)
 	}
 	for _, k := range []string{"ticket", "bench_wide"} {
-		body := perfTypeBody()
+		body := perfTypeBodyWith("")
 		if k != "ticket" {
 			body = strings.Replace(body, `"key": "ticket", "name": "Ticket", "number_prefix": "TKT"`, `"key": "bench_wide", "name": "bench_wide", "number_prefix": "WIDE"`, 1)
 		}

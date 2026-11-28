@@ -101,6 +101,8 @@
       label: "Workflow interpreter"
     - page: workflows/audit-seal.md
       label: "Audit sealer"
+    - page: workflows/field-index-backfill.md
+      label: "Field-index backfill"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -168,6 +170,8 @@
             label: "Outbox"
           - page: database/workflow-state.md
             label: "Workflow state"
+          - page: database/field-index.md
+            label: "Field index (filterable fields)"
     - page: adr/index.md
       label: "Decisions (ADRs)"
       children:
@@ -240,6 +244,8 @@
             label: "A2: the capped count runs under a 200 ms budget; total may be unknown"
           - page: adr/adr-006-e2.md
             label: "E2: count budget 170 ms, serial count, pg_ls_tmpdir() leak check"
+          - page: adr/adr-006-a3.md
+            label: "A3: a heavy filterable field may be promoted to a typed slot column"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
@@ -249,6 +255,9 @@
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
         label: "ADR-009 Records catch up when a default is added"
+        children:
+          - page: adr/adr-009-e1.md
+            label: "E1: a unique field with a default answers invalid_definition"
       - page: adr/adr-010.md
         label: "ADR-010 Composable access rules"
         children:
@@ -307,6 +316,8 @@
             label: "Record numbers during counter moves"
           - page: stories/s18.md
             label: "Number formats on ticket types"
+          - page: stories/s21.md
+            label: "Filter on flagged fields (in progress)"
           - page: stories/hb2.md
             label: "Handbook v2: vision and product tour"
           - page: stories/s25.md
