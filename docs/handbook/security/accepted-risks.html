@@ -1276,6 +1276,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>A merged Dockerfile that installs or builds Go outside a <code>golang:</code> stage; or the first image shipped to a real tenant</td>
 <td><a href="../../../docs/reviews/tick-1164-check-pins-unreadable-go-image.md">tick-1164 review</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1208-01 (the schema backfill job cap is first-come, and can be exceeded by one after a crash)</td>
+<td>🟡 Low</td>
+<td>ADR-009 D7 cap, built with PostgreSQL advisory slots (TICK-1208). <strong>Order:</strong> a freed slot goes to the next waiting job whose admit timer (10 s → 60 s) fires, not to the oldest. A job can wait longer than a newer one. <strong>Crash:</strong> when a worker dies, its slot is freed as soon as PostgreSQL drops the connection. Until the job's retried <code>Slot</code> takes a slot again, the job keeps paging without one (<code>errSlotLost</code>, WARN "running without a slot"), so for that window the cap can be one over. No tenant data is at risk: the slot key holds only a slot number.</td>
+<td>Accepted (Technical Lead, TICK-1208, 2026-11-28)</td>
+<td>Technical Lead</td>
+<td>A job waits more than 2 admit cycles while a newer job runs, in the S29 kit or in <code>nava_schema_backfill_admit_waits_total{reason=&quot;slot&quot;}</code>. Then move to a slot table with oldest-first order (option B on TICK-1208)</td>
+<td><a href="../../../docs/data/schema-backfill.md#job-cap-d7-tick-1208">schema-backfill.md</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
