@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADR-006 amendment A3 explained (DRAFT, rev 2): promoted filter slots</title>
+<title>ADR-006 amendment A3 explained (ACCEPTED): promoted filter slots</title>
 <style>
 :root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
 @media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
-.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
 .src{color:var(--muted);font-size:13px}
 table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
 th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
@@ -23,11 +23,11 @@ dt{font-weight:700;margin-top:8px}
 svg text{fill:var(--fg);font:13px sans-serif}
 svg .m{fill:var(--muted)}
 </style></head><body><main>
-<span class="pill">DRAFT · rev 2 · 2026-11-28 · design cleared by critique · open: SP-4</span>
+<span class="pill">ACCEPTED · 2026-11-28 · with conditions</span>
 <h1>ADR-006 amendment A3: keep a slow custom field's value on the ticket row, in a shared spare column</h1>
 <p class="src">Record: <code>docs/adr/ADR-006-A3-promoted-filter-slots.md</code> · Issue TICK-1206 · Design: RFC-025 rev 1 (TICK-1204), cleared by the Technical Architect · Evidence: <code>docs/adr/ADR-006/spikes/a3-promoted-slots/</code> (TICK-1039 arms, PR #920; TICK-1205 write path, PR #995; steered-order prototype) · Amends ADR-006 D2, D4, D7, D12, D13 and A1-6.</p>
 
-<div class="box"><b>Where this stands.</b> The design (RFC-025) has passed review: no blocking findings remain. The save-cost test we set in advance has been scored. Nothing failed, but two results are not final: creating a ticket with one promoted field came in just under its line (88% against 90%), and deleting a ticket was not measured. One further test run (SP-4) settles both. The same run also tests a proposed fix for the one slow case this design does not yet solve.</div>
+<div class="box good"><b>Decision: accepted, with conditions.</b> The design passed review, and the reviewer's last text fixes are in. The save-cost test we set in advance passed every line it measured. Two results are not final: creating a ticket with one promoted field came in just under its line (88% against 90%, inside the noise), and deleting a ticket was not measured. One further test run (SP-4) must confirm both before the database change ships. If either fails, this decision is reopened. The same run decides whether the proposed fix for the one remaining slow case (P-1 to P-3) joins the decision.</div>
 
 <h2>Words used here</h2>
 <dl>
@@ -58,7 +58,7 @@ svg .m{fill:var(--muted)}
 <tr><td>Is sharing one spare column between tenants a problem?</td><td>No plan changed. One tiny tenant's estimate was off, at no visible cost (37 ms).</td><td>acceptable</td></tr>
 </table>
 
-<h2>The one slow case left, and a proposed fix (not yet decided)</h2>
+<h2>The one slow case left, and a fix that SP-4 decides</h2>
 <p>When the newest tickets of a type do not carry the value being filtered on (a value that was common and is rare now), the planner still assumes the value is spread evenly over time. So it walks the tickets newest-first, through an index that knows nothing about the value, and throws away 100,000 tickets before it fills a page. The new index could have answered directly. PostgreSQL gives us no way to tell the planner to use it.</p>
 <p><b>Proposed fix (P-1, not part of the decision yet).</b> Lists on a promoted field sort by a copy of the "last updated" time that is stored only for promoted tickets, and that <b>only the new indexes contain</b>. The newest-first walk can no longer produce rows in the right order, so the planner has to use the new index. Users see the same order, because the copy always equals the real time.</p>
 
@@ -81,7 +81,7 @@ svg .m{fill:var(--muted)}
 <tr><td>Copying values in: no blocking lock, live saves at most 25% slower</td><td>no blocking lock; 18.7% slower; about 3 minutes per 400,000 tickets</td><td>pass</td></tr>
 </table>
 
-<h2>The decision (as reviewed)</h2>
+<h2>The decision</h2>
 <div class="box good">
 <p><b>An operator can "promote" a slow filterable field.</b> Its value is then also kept in one of five spare typed columns on the tickets table (2 number, 2 text, 1 date), with an index on tenant, ticket type, value, assignment group and update time. Lists that filter on that field use the column. Every other field keeps today's design unchanged.</p>
 </div>
@@ -90,7 +90,7 @@ svg .m{fill:var(--muted)}
 <li><b>Limits:</b> only fields an operator approves, only single-value fields, at most the five slots per ticket type and 10 promoted fields per tenant.</li>
 <li><b>No lost writes while moving:</b> while a field moves into or out of a slot, every save writes both places. Reads switch only when the copy is complete. This was the reviewer's one blocking finding, and it is fixed.</li>
 <li><b>Safety:</b> the columns are on the tickets table, so RLS already isolates them. They are only compared, never returned.</li>
-<li><b>Proposed, not decided:</b> the sort key that fixes the slow case (P-1), a second index for users without a row ACL (P-2), and a rule that picks the query shape (P-3). SP-4 tests them, and the reviewer checks them.</li>
+<li><b>Added only if SP-4 passes them:</b> the sort key that fixes the slow case for lists sorted by "last updated" (P-1), a second index for users without a row ACL (P-2), and a rule that picks the query shape (P-3). The reviewer has checked all three. P-1 does not help lists sorted another way, or filters on a broad range of values; those stay a known slow case.</li>
 </ul>
 
 <svg viewBox="0 0 760 150" width="100%" role="img" aria-label="Promotion flow">
