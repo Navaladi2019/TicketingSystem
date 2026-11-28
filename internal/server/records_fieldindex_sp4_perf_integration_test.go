@@ -195,8 +195,9 @@ func sp4Coerce(f string) string {
 	return fmt.Sprintf("(SELECT c.value_%s FROM record_field_coerce(r.data -> '%s', '%s') c ORDER BY c.ord LIMIT 1)", vt, f, vt)
 }
 
-// sp4Sampled runs fn while sampling, every 2 ms, the locks conn's backend
-// holds on records and the backends waiting on a lock.
+// sp4Sampled runs fn while sampling, every 2 ms, the relation locks conn's
+// backend holds on records (not its tuple locks: a row lock waited on is a
+// tuple ExclusiveLock with relation set) and the backends waiting on a lock.
 func (e *fiEnv) sp4Sampled(t *testing.T, label string, conn *pgx.Conn, fn func()) slDDL {
 	t.Helper()
 	ctx := t.Context()
@@ -221,7 +222,7 @@ func (e *fiEnv) sp4Sampled(t *testing.T, label string, conn *pgx.Conn, fn func()
 			var modes string
 			var waiting bool
 			var blocked int
-			if err := smp.QueryRow(ctx, `SELECT coalesce((SELECT string_agg(DISTINCT mode, ',') FROM pg_locks WHERE pid = $1 AND relation = 'records'::regclass AND granted), ''),
+			if err := smp.QueryRow(ctx, `SELECT coalesce((SELECT string_agg(DISTINCT mode, ',') FROM pg_locks WHERE pid = $1 AND locktype = 'relation' AND relation = 'records'::regclass AND granted), ''),
 				EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted),
 				(SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> $1)::int`, pid).Scan(&modes, &waiting, &blocked); err != nil {
 				return
@@ -943,7 +944,7 @@ func (e *fiEnv) sp4(t *testing.T, clients int) {
 	time.Sleep(liveD)
 	lv.stop()
 	base := fiSummarize(lv.ops, lv.start.Add(10*time.Second), lv.start.Add(10*time.Second+liveD))
-	e.w("| Step | Duration | Batches | Batch p50 / p95 / max ms | Strongest lock on records (sampled every 2 ms) | Writers waiting: max / time | WAL | FPI | n_dead_tup after | live p95 during | D10 delta |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	e.w("| Step | Duration | Batches | Batch p50 / p95 / max ms | Strongest relation lock on records (sampled every 2 ms) | Writers waiting: max / time | WAL | FPI | n_dead_tup after | live p95 during | D10 delta |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 	for _, s := range sweeps {
 		dur := fiSummarize(lv.ops, s.d.start, s.d.end)
 		bms := slices.Clone(s.batches)
