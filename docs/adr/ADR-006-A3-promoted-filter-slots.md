@@ -185,6 +185,10 @@ Sequencing: T9 and SP-4 come first (Design spikes; they can change the shape; SP
 | R-e (new, rev 2) | A promoted field misses 150 ms for a broad value (17–50% of the type) that the newest rows do not carry: 290–559 ms on TICK-1205 S-b1/S-b2. The planner walks `records_list_updated` / `records_list_group` instead of the slot index. P-1, if adopted, narrows R-e to sorts other than `updated_at` and to broad ranges and `in` lists | Solution Architect | P-1 scored by SP-4; until then, the A1-4 slow-list log line with `storage = slot` |
 | R-f (new, rev 2) | Shared-slot tail estimates: a tenant outside the MCV list is estimated at 1 (13× off on S-c1). No plan changed (36.7 ms) | Postgres specialist | A promoted filter plans a type-wide walk (> 1 s) in telemetry |
 
+## Competitive Gate (ADR-008)
+
+**Result:** PASS. X3 (speed) improves: a promoted field turns the side-table walks of up to 2.2 s, and the 209–422 ms band (iii) misses, into indexed pages in the scored cells (TICK-1039 11 / 11; TICK-1205 S-c3 7 of 8). This narrows CP-FW-01 ("slow loading at high ticket volume") for large tenants. Residual R-e (a broad value that the newest rows lack) is recorded. No new vendor, cost or component.
+
 ## 9. Conditions of acceptance
 
 1. **SP-4 (d) settles RFC-025 §7 lines 1a (insert, 1 field) and 3 (delete) before T1 merges.** If either line fails, A3 reopens through an erratum that chooses option D (with a spike) or accepts the cost as a residual.
