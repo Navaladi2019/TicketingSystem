@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-11-28: PLAN-007-A3 drafted: ADR-006-A3 lands as new story S21d after spikes SP-4 and T9 and one erratum; S22/S29 reworks move into S21d; TICK-1203 cancelled](decisions/2026-11-28-plan-007-a3-adr-006-a3.md)
 - [2026-11-27: TICK-1154, vulncheck required on `main`, ADR-001-E4 FU2](decisions/2026-11-27-tick-1154-vulncheck-required-on-main.md)
 - [2026-11-26: TICK-1146, until ADR-001-E4 lands, a merge into `main` or a story branch is checked against each required job's last executed result, not the merge button](decisions/2026-11-26-tick-1146-interim-merge-rule.md)
 - [2026-11-26: S21 ships without the 350 ms p95 for the ≥ 40% band under a row ACL; the target moves to S21c (`AR-S21-01`)](decisions/2026-11-26-s21-40pct-acl-latency-split.md)
