@@ -9,10 +9,10 @@ import (
 )
 
 // The worker registers schema.backfill (TICK-920) with workflows on, and its
-// six activities on every build, on the worker that polls schema-backfill.
+// seven activities on every build, on the worker that polls schema-backfill.
 func TestRegisterSchemaBackfill(t *testing.T) {
-	acts := []string{schemabackfill.AdmitActivity, schemabackfill.BarrierActivity, schemabackfill.FillActivity,
-		schemabackfill.PageActivity, schemabackfill.EndActivity, schemabackfill.R6Activity}
+	acts := []string{schemabackfill.SlotActivity, schemabackfill.AdmittedActivity, schemabackfill.BarrierActivity,
+		schemabackfill.FillActivity, schemabackfill.PageActivity, schemabackfill.EndActivity, schemabackfill.R6Activity}
 	r := &recordingRegistry{}
 	registerSchemaBackfill(r, &schemabackfill.Activities{}, &schemabackfill.Workflow{}, true)
 	if want := []string{schemabackfill.WorkflowType}; !slices.Equal(r.workflows, want) {

@@ -88,6 +88,7 @@ func runActivity(t *testing.T, e itEnv, j schemabackfill.Job, name string, o pro
 		o.acts(acts)
 	}
 	acts.Register(env)
+	schemabackfill.RegisterAdmit(acts, env)
 	env.RegisterWorkflowWithOptions(probe, workflow.RegisterOptions{Name: probeWorkflow})
 	env.ExecuteWorkflow(probeWorkflow, name)
 	if !env.IsWorkflowCompleted() {

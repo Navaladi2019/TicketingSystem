@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,9 +23,12 @@ import (
 // non-retryable ErrTypeNoJob ends it with that error (it never loops), and a
 // plain activity error is retried.
 
-// stubs are the six activities' stand-ins and how often each ran.
+// stubs are the seven activities' stand-ins and how often each ran. admit
+// is what each Slot call does, the last one repeating: Admitted holds the
+// slot (Admitted then reports it) until the workflow cancels it, Ended ends
+// the job, neither leaves it pending.
 type stubs struct {
-	admit   []AdmitResult // one per call; the last one repeats
+	admit   []AdmitResult // one per Slot call; the last one repeats
 	barrier error
 	fill    FillResult
 	fillErr error
@@ -34,6 +39,30 @@ type stubs struct {
 	r6Err   error
 	calls   map[string]int
 	elapsed time.Duration // test time the run took
+	held    atomic.Bool   // a Slot holds the slot
+	cancels atomic.Int32  // Slots that ended by the workflow's cancel
+	mu      sync.Mutex    // calls: Slot runs alongside the other stubs
+	onR6    func()        // runs at the R6 check
+}
+
+// released is how many held Slots the workflow cancelled. The test
+// environment resolves a cancelled activity at once, without
+// WaitForCancellation, and the Slot itself stops on its next heartbeat, so
+// it waits up to 5 s for one.
+func (s *stubs) released() int32 {
+	for deadline := time.Now().Add(5 * time.Second); s.cancels.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return s.cancels.Load()
+}
+
+// inc counts a call to name and returns the count before it.
+func (s *stubs) inc(name string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.calls[name]
+	s.calls[name]++
+	return n
 }
 
 func noJobErr() error {
@@ -45,22 +74,40 @@ func (s *stubs) register(env *testsuite.TestWorkflowEnvironment) {
 	reg := func(name string, fn any) {
 		env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}
-	reg(AdmitActivity, func(context.Context) (AdmitResult, error) {
-		n := s.calls[AdmitActivity]
-		s.calls[AdmitActivity]++
+	reg(SlotActivity, func(ctx context.Context) (SlotResult, error) {
+		n := s.inc(SlotActivity)
 		if n >= len(s.admit) {
 			n = len(s.admit) - 1
 		}
 		if n < 0 {
-			return AdmitResult{}, noJobErr()
+			return SlotResult{}, noJobErr()
 		}
-		return s.admit[n], nil
+		switch a := s.admit[n]; {
+		case a.Ended != nil:
+			return SlotResult{Ended: a.Ended}, nil
+		case a.Admitted != nil:
+			s.held.Store(true)
+			for ctx.Err() == nil {
+				activity.RecordHeartbeat(ctx)
+				time.Sleep(20 * time.Millisecond)
+			}
+			s.cancels.Add(1)
+			return SlotResult{}, ctx.Err()
+		}
+		return SlotResult{}, nil
 	})
-	reg(BarrierActivity, func(context.Context) error { s.calls[BarrierActivity]++; return s.barrier })
-	reg(FillActivity, func(context.Context) (FillResult, error) { s.calls[FillActivity]++; return s.fill, s.fillErr })
+	reg(AdmittedActivity, func(context.Context) (AdmittedResult, error) {
+		s.inc(AdmittedActivity)
+		if s.held.Load() {
+			d := uuid.New()
+			return AdmittedResult{Admitted: &d}, nil
+		}
+		return AdmittedResult{}, nil
+	})
+	reg(BarrierActivity, func(context.Context) error { s.inc(BarrierActivity); return s.barrier })
+	reg(FillActivity, func(context.Context) (FillResult, error) { s.inc(FillActivity); return s.fill, s.fillErr })
 	reg(PageActivity, func(_ context.Context, _ Cursor) (PageResult, error) {
-		n := s.calls[PageActivity]
-		s.calls[PageActivity]++
+		n := s.inc(PageActivity)
 		if n < len(s.pageErr) && s.pageErr[n] != nil {
 			return PageResult{}, s.pageErr[n]
 		}
@@ -70,8 +117,14 @@ func (s *stubs) register(env *testsuite.TestWorkflowEnvironment) {
 		}
 		return s.pages[k], nil
 	})
-	reg(EndActivity, func(context.Context) (EndResult, error) { s.calls[EndActivity]++; return s.end, s.endErr })
-	reg(R6Activity, func(context.Context) error { s.calls[R6Activity]++; return s.r6Err })
+	reg(EndActivity, func(context.Context) (EndResult, error) { s.inc(EndActivity); return s.end, s.endErr })
+	reg(R6Activity, func(context.Context) error {
+		s.inc(R6Activity)
+		if s.onR6 != nil {
+			s.onR6()
+		}
+		return s.r6Err
+	})
 }
 
 // runStubbed runs the workflow for a job with s and the given input
@@ -85,6 +138,9 @@ func runStubbed(t *testing.T, s *stubs, w *Workflow, id string, payload json.Raw
 	s.register(env)
 	if w == nil {
 		w = &Workflow{}
+	}
+	if w.SlotHeartbeat == 0 {
+		w.SlotHeartbeat = time.Second
 	}
 	w.Register(env)
 	start := env.Now()
@@ -109,13 +165,13 @@ func isNoJob(err error) bool {
 func TestWorkflowRefusesAnIDOrPayloadThatIsNotAJob(t *testing.T) {
 	j, id, _ := stubJob()
 	s := &stubs{admit: []AdmitResult{{Admitted: &j.Definition}}}
-	if err := runStubbed(t, s, nil, "t:"+j.Tenant.String()+":schema.backfill:x:2", nil); !isNoJob(err) || s.calls[AdmitActivity] != 0 {
-		t.Errorf("bad id: %v after %d admissions; want ErrTypeNoJob before any activity", err, s.calls[AdmitActivity])
+	if err := runStubbed(t, s, nil, "t:"+j.Tenant.String()+":schema.backfill:x:2", nil); !isNoJob(err) || s.calls[SlotActivity] != 0 {
+		t.Errorf("bad id: %v after %d admissions; want ErrTypeNoJob before any activity", err, s.calls[SlotActivity])
 	}
 	s = &stubs{admit: []AdmitResult{{Admitted: &j.Definition}}}
 	other := json.RawMessage(`{"entity_definition_id":"` + uuid.NewString() + `"}`)
-	if err := runStubbed(t, s, nil, id, other); !isNoJob(err) || s.calls[AdmitActivity] != 0 {
-		t.Errorf("payload of another definition: %v after %d admissions; want ErrTypeNoJob before any activity", err, s.calls[AdmitActivity])
+	if err := runStubbed(t, s, nil, id, other); !isNoJob(err) || s.calls[SlotActivity] != 0 {
+		t.Errorf("payload of another definition: %v after %d admissions; want ErrTypeNoJob before any activity", err, s.calls[SlotActivity])
 	}
 }
 
@@ -124,14 +180,14 @@ func TestWorkflowRefusesAnIDOrPayloadThatIsNotAJob(t *testing.T) {
 func TestWorkflowAdmission(t *testing.T) {
 	j, id, payload := stubJob()
 	s := &stubs{}
-	if err := runStubbed(t, s, nil, id, payload); !isNoJob(err) || s.calls[AdmitActivity] != 1 || s.calls[BarrierActivity] != 0 {
+	if err := runStubbed(t, s, nil, id, payload); !isNoJob(err) || s.calls[SlotActivity] != 1 || s.calls[BarrierActivity] != 0 {
 		t.Errorf("no row: %v, %v; want ErrTypeNoJob after one admission", err, s.calls)
 	}
 
 	busy := AdmitResult{}
 	s = &stubs{admit: []AdmitResult{busy, busy, busy, busy, busy, {Admitted: &j.Definition}}, fill: FillResult{Ended: &j.Definition}}
 	err := runStubbed(t, s, nil, id, payload)
-	if err != nil || s.calls[AdmitActivity] != 6 || s.calls[FillActivity] != 1 || s.calls[PageActivity] != 0 {
+	if err != nil || s.calls[SlotActivity] != 6 || s.calls[FillActivity] != 1 || s.calls[PageActivity] != 0 {
 		t.Fatalf("busy tenant: %v, %v; want six admissions, a fill that ends, no page", err, s.calls)
 	}
 	// Five waits, backing off to the cap: 10 + 20 + 40 + 60 + 60 s.
@@ -215,7 +271,61 @@ func TestRegisterWorkflowWithDefaults(t *testing.T) {
 	RegisterWorkflow(env)
 	env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: id})
 	env.ExecuteWorkflow(WorkflowType, outbox.Delivery{OutboxID: uuid.New(), KindVersion: 1, Payload: payload})
-	if !env.IsWorkflowCompleted() || env.GetWorkflowError() != nil || s.calls[AdmitActivity] != 1 {
+	if !env.IsWorkflowCompleted() || env.GetWorkflowError() != nil || s.calls[SlotActivity] != 1 {
 		t.Errorf("default registration: completed %v, %v, %v", env.IsWorkflowCompleted(), env.GetWorkflowError(), s.calls)
+	}
+}
+
+// The held slot is released on every way an admitted run ends (TICK-1208):
+// the end, a supersede at the fill or a page, a non-retryable error, and
+// before the R6 wait, not after it.
+func TestWorkflowReleasesTheSlot(t *testing.T) {
+	j, id, payload := stubJob()
+	admitted := []AdmitResult{{Admitted: &j.Definition}}
+	for name, s := range map[string]*stubs{
+		"done":                 {admit: admitted},
+		"superseded at fill":   {admit: admitted, fill: FillResult{Ended: &j.Definition}},
+		"superseded at a page": {admit: admitted, pages: []PageResult{{Ended: &j.Definition}}},
+		"page error":           {admit: admitted, pageErr: []error{noJobErr()}},
+		"barrier error":        {admit: admitted, barrier: noJobErr()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_ = runStubbed(t, s, nil, id, payload)
+			if s.released() != 1 || s.calls[SlotActivity] != 1 {
+				t.Errorf("%s: %d slots taken, %d released; want one and one", name, s.calls[SlotActivity], s.cancels.Load())
+			}
+		})
+	}
+
+	s := &stubs{admit: admitted, end: EndResult{FailedRecords: &j.Definition}}
+	var heldAtR6 bool
+	s.onR6 = func() { heldAtR6 = s.cancels.Load() == 0 }
+	if err := runStubbed(t, s, &Workflow{R6After: time.Hour}, id, payload); err != nil || heldAtR6 || s.cancels.Load() != 1 {
+		t.Errorf("failed_records: %v, slot held at the R6 check %v, released %d; want it released before the wait",
+			err, heldAtR6, s.cancels.Load())
+	}
+}
+
+// A cancelled run releases its slot too.
+func TestWorkflowCancelledReleasesTheSlot(t *testing.T) {
+	j, id, payload := stubJob()
+	a := uuid.New()
+	pages := make([]PageResult, 1000)
+	for i := range pages {
+		pages[i] = PageResult{Next: &a}
+	}
+	s := &stubs{admit: []AdmitResult{{Admitted: &j.Definition}}, pages: pages}
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: id})
+	s.register(env)
+	(&Workflow{SlotHeartbeat: time.Second}).Register(env)
+	env.RegisterDelayedCallback(env.CancelWorkflow, 10*time.Second)
+	env.ExecuteWorkflow(WorkflowType, outbox.Delivery{OutboxID: uuid.New(), KindVersion: 1, Payload: payload})
+	if !env.IsWorkflowCompleted() || !temporal.IsCanceledError(env.GetWorkflowError()) {
+		t.Fatalf("cancelled run: completed %v, %v; want a cancelled run", env.IsWorkflowCompleted(), env.GetWorkflowError())
+	}
+	if s.released() != 1 {
+		t.Errorf("cancelled run released %d slots, want 1", s.cancels.Load())
 	}
 }

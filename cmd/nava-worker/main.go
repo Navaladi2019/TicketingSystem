@@ -271,9 +271,12 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 
 	// The sealer is registered unless WorkflowsEnv is off (a stack-only
 	// activity worker), so the worker polls workflow tasks on nava-tq.
-	// The schema backfill (ADR-009, TICK-920) runs on its own queue, so this
-	// worker's activity slots cap how many tenants' pages run at once per
-	// replica (D7, PLAN-010 D-10-4).
+	// The schema backfill (ADR-009, TICK-920) runs on its own queue. Its D7
+	// cap is pool-wide (TICK-1208): at most sb.concurrency tenants have a
+	// job filling or running across every replica, each holding one of that
+	// many PostgreSQL advisory slots (schemabackfill.SlotLockClass). The
+	// worker's own activity slots are not the cap and stay at the SDK
+	// default: a held slot is a long-running activity.
 	sb, err := schemaBackfillConfig(lookup)
 	if err != nil {
 		closeAll()
@@ -290,11 +293,9 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	registerSealer(w, &seal.Activities{Pool: pool, Metrics: sm, Log: log}, workflows)
 	registerFieldIndex(w, &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log}, workflows)
 	registerInterpreter(w, acts)
-	bo := workerOptions(g, workflows, fatal)
-	bo.MaxConcurrentActivityExecutionSize = sb.concurrency
-	bw := worker.New(c, schemabackfill.TaskQueue, bo)
+	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
 	registerSchemaBackfill(bw, &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
-		Metrics: bm, Log: log}, &schemabackfill.Workflow{R6After: sb.r6After}, workflows)
+		Metrics: bm, Log: log, Slots: sb.concurrency}, &schemabackfill.Workflow{R6After: sb.r6After}, workflows)
 	return workerGroup{Worker: w, others: []worker.Worker{bw}}, mon, refresher, closeAll, nil
 }
 
@@ -341,9 +342,10 @@ func registerSchemaBackfill(w worker.Registry, acts *schemabackfill.Activities, 
 
 // The schema backfill's settings.
 const (
-	// SchemaBackfillConcurrencyEnv caps the schema backfill activities one
-	// worker replica runs at once: about how many tenants' jobs page at
-	// once (D7: at most 4 per worker pool, PLAN-010 D-10-4). Default 4.
+	// SchemaBackfillConcurrencyEnv caps how many tenants have a schema
+	// backfill job filling or running at once across the whole worker pool,
+	// not per replica (ADR-009 D7, TICK-1208): the others' jobs stay pending
+	// until a slot frees. Every replica must set the same value. Default 4.
 	SchemaBackfillConcurrencyEnv = "NAVA_SCHEMA_BACKFILL_CONCURRENCY"
 	// SchemaBackfillR6AfterEnv is how long a failed_records job waits before
 	// its R6 check (D-10-3), a Go duration. Default 168h.
@@ -358,7 +360,7 @@ type schemaBackfillSettings struct {
 // schemaBackfillConfig reads the schema backfill's settings; a malformed
 // value is an error, never a silent default.
 func schemaBackfillConfig(lookup config.LookupFunc) (schemaBackfillSettings, error) {
-	s := schemaBackfillSettings{concurrency: 4, r6After: schemabackfill.DefaultR6After}
+	s := schemaBackfillSettings{concurrency: schemabackfill.DefaultSlots, r6After: schemabackfill.DefaultR6After}
 	if v, ok := lookup(SchemaBackfillConcurrencyEnv); ok && v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 64 {

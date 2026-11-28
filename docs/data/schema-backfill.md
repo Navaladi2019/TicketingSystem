@@ -29,8 +29,8 @@ continue-as-new.
 ```mermaid
 stateDiagram-v2
     [*] --> pending: publish / rollout
-    pending --> pending: another job of the tenant is active (23505), wait 10 s → 60 s
-    pending --> filling: Admit (started_at, "backfill started" entry)
+    pending --> pending: no pool-wide slot free, or another job of the tenant is active (23505), wait 10 s → 60 s
+    pending --> filling: Slot holds a slot, then Admit (started_at, "backfill started" entry)
     filling --> running: Fill, one transaction (queue + flip), after the D9 barrier
     running --> running: Page × n, D10 pause between pages
     running --> done: End, no failure rows
@@ -47,10 +47,13 @@ stateDiagram-v2
   (`workerguard.TenantOf`) and checks it against the guard's tenant. Each
   query names `tenant_id = $1` and also runs under RLS as `nava_worker`. A job
   with no row under RLS is a non-retryable stop (`nava.schema_backfill.NoJob`).
-- **Admission.** The `pending → filling` UPDATE is the admission. The partial
-  unique index `schema_backfills_one_active_per_tenant` lets one job per
-  tenant fill or run. A `23505` on that index leaves the job pending, and the
-  workflow tries again after a Temporal timer.
+- **Admission.** Two rules, both from D7. The pool-wide cap comes first: the
+  job's `Slot` activity must hold one of `NAVA_SCHEMA_BACKFILL_CONCURRENCY`
+  slots (see "Job cap" below). Then the `pending → filling` UPDATE is the
+  admission. The partial unique index `schema_backfills_one_active_per_tenant`
+  lets one job per tenant fill or run. No free slot, or a `23505` on that
+  index, leaves the job pending and gives the slot back, and the workflow
+  tries again after a Temporal timer.
 - **Fill.** After the barrier, one transaction queues every record with
   `NOT (data ?& default_keys)`, using the job row's keys, and sets `running`.
 - **Pages.** A page reads 100 pending ids with no row lock. Each id gets its
@@ -92,11 +95,66 @@ definition id (`Admitted`, `Ended`, `Next`, `FailedRecords`). The counters are
 written only to the job row, never returned. The barrier's heartbeat holds
 transaction ids.
 
+## Job cap (D7, TICK-1208)
+
+At most `NAVA_SCHEMA_BACKFILL_CONCURRENCY` tenants (default 4) have a job
+`filling` or `running` at once **across the whole worker pool**, not per
+replica. The others stay `pending`.
+
+```mermaid
+sequenceDiagram
+    participant W as schema.backfill workflow
+    participant S as Slot activity (own connection)
+    participant A as Admitted activity
+    participant PG as PostgreSQL
+    W->>S: start (heartbeat timeout 10 s)
+    S->>PG: pg_try_advisory_lock(SlotLockClass, k), k = 0..N-1
+    alt no slot free
+        S-->>W: {} (job stays pending)
+        W->>W: timer 10 s → 60 s, start Slot again
+    else slot k held
+        S->>PG: Admit: pending → filling (one tx, RLS)
+        loop every 1 s until admitted
+            W->>A: Admitted?
+            A->>PG: read job state (RLS)
+        end
+        W->>W: barrier, fill, pages, end
+        loop every 3 s while held
+            S->>PG: SELECT 1, read job state, heartbeat
+        end
+        W->>S: cancel (release)
+        S->>PG: close connection (lock freed)
+    end
+```
+
+- **The slot.** It is a session advisory lock, `pg_try_advisory_lock(SlotLockClass, k)`.
+  `SlotLockClass` (`internal/schemabackfill/slot.go`) is the one place the key
+  is defined. `Slot` takes it on a connection of its own, outside the pool, so
+  the lock never goes back into the pool. The key is the class and a slot
+  number only, so a job that finds every slot taken learns that and nothing
+  else (the erratum to PLAN-010 D-10-4: no cross-tenant query or tenant data;
+  a cluster-wide advisory slot is allowed).
+- **Release.** The slot is freed on every way a job ends. The workflow
+  cancels `Slot` after `End`, after a supersede, and on an error (a deferred
+  release). `Slot` also lets go by itself once the job is no longer `filling`
+  or `running`. A cancelled or failed run frees it when the next heartbeat
+  finds the run gone (within 0.8 × 10 s). A dead worker frees it when
+  PostgreSQL drops the connection. The heartbeat timeout then retries `Slot`
+  elsewhere.
+- **Order.** A freed slot goes to the next waiting job whose admit timer
+  fires. Strict oldest-first order is deferred (AR-TICK-1208-01).
+- **Same value everywhere.** Advisory locks belong to one database. Every
+  replica must use the same platform database and set the same
+  `NAVA_SCHEMA_BACKFILL_CONCURRENCY`.
+- **Metric.** `nava_schema_backfill_admit_waits_total{reason}` counts
+  admission attempts that left a job pending: `slot` means every slot was
+  taken, `tenant` means another job of the tenant was active.
+
 ## Worker
 
-`cmd/nava-worker` runs a second worker on `schema-backfill` with
-`MaxConcurrentActivityExecutionSize = NAVA_SCHEMA_BACKFILL_CONCURRENCY`
-(default 4). That is the D7 cap on how many tenants' pages run at once, per
-replica. The D9 barrier is `internal/fieldindex/barrier`, and the D10 pause is
+`cmd/nava-worker` runs a second worker on `schema-backfill` and passes
+`NAVA_SCHEMA_BACKFILL_CONCURRENCY` to the activities as `Slots`. The worker's
+own activity slots are left at the SDK default and are not the cap, because a
+held `Slot` is a long-running activity. The D9 barrier is `internal/fieldindex/barrier`, and the D10 pause is
 `fieldindex.Pacer`. Both were moved out of the field-index backfill with no
 change in behaviour.
