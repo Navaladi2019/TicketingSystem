@@ -42,6 +42,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +75,12 @@ func (s *t9Slots) term(_ context.Context, _ pgx.Tx, in server.IndexTerm) string 
 }
 
 func t9Idx(col string) string { return "t9_" + col + "_grp" }
+
+// t9Reads reports whether plan reads index idx, by an index scan ("using
+// idx") or a bitmap index scan ("Bitmap Index Scan on idx").
+func t9Reads(plan, idx string) bool {
+	return regexp.MustCompile(`(?:using|Bitmap Index Scan on) ` + regexp.QuoteMeta(idx) + `(?:\s|$)`).MatchString(plan)
+}
 
 // t9Index is A3-1's index on col, partial unless full.
 func t9Index(col string, full bool) string {
@@ -286,8 +293,8 @@ func (e *fiEnv) t9(t *testing.T, clients int) {
 	e.w("| --- | --- | --- | --- | --- | --- |")
 	notChosen := 0
 	for i, f := range fixtures {
-		p := strings.Contains(part[i].pagePlan, "using "+t9Idx("px_num_2")+" ")
-		fl := strings.Contains(full[i].pagePlan, "using "+t9Idx("px_num_2")+"_full ")
+		p := t9Reads(part[i].pagePlan, t9Idx("px_num_2"))
+		fl := t9Reads(full[i].pagePlan, t9Idx("px_num_2")+"_full")
 		ps := part[i].pageShape
 		fs := strings.ReplaceAll(full[i].pageShape, t9Idx("px_num_2")+"_full", t9Idx("px_num_2"))
 		same := p == fl
