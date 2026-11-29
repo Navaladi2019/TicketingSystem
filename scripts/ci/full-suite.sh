@@ -22,7 +22,7 @@
 # keeps its meaning if the job is ever reused.
 set -eu
 
-want="changes lint unit temporal-server integration isolation commit-check-budget stack coverage sdk"
+want="changes lint unit temporal-server integration integration-solo isolation commit-check-budget stack coverage sdk"
 results=" ${RESULTS:-} "
 bad=0
 for job in $want; do
