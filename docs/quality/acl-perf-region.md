@@ -10,14 +10,15 @@ and 10,000?
 
 ## Rerun after A3 (TICK-1105, ADR-010-A3 A3-9 and A4-10, scored per A2-11)
 
-**Every scored row passes p95 against 150 ms, for both personas.** The
-worst is 124.73 ms (wide m = 0, agents). The pair is valid: no void, no
-gated attempt, and the ORDER check is OK in both logs. **A2-R6 is not closed
-by this report.** Three pre-registered checks need a ruling first (see
-"Routing" below):
-- the ticket-at-root row is outside 1 ms, in the faster direction;
-- the `bench_conc` R cell at 10,111 units is above its A2 control (A3-R1);
-- one wide count is 0.12 ms slower than CC (A3-R2 trigger 2, literal).
+**PASS. A2-R6: closed** (Solution Architect, 2026-11-29). Every scored row
+passes p95 against 150 ms for both personas. The worst is 124.73 ms (wide
+m = 0, agents). The ticket-at-root row passes under the Solution Architect's
+reading of the 1 ms band, which is one-sided. The pair is valid: no void, no
+gated attempt, and the ORDER check is OK in both logs.
+
+A3-R1 fired on two cells (`bench_conc` 10,111 and wide m = 0, agents). The
+Solution Architect accepts it as a margin residual, with no α change and no
+amendment. A3-R2 trigger 2 did not fire. See "Rulings" below.
 
 ### Window, commits and gates
 
@@ -82,7 +83,7 @@ shape follows in brackets.
 | **`bench_conc` 10,111 (root), A3-9** | **63.45** | **73.67** | 55.30 / 60.29 | **records** (walk) | **pass**; A3-R1 trigger |
 | `bench_conc` 9,099, state=new (info) | 66.75 | 47.23 | 112.55 / 101.56 | records (c3) | info |
 | `bench_conc` 10,111, state=new (info) | 71.16 | 68.82 | 98.31 / 93.23 | records (walk) | info |
-| **wide 250k, m = 0, A3-R2** | **124.73** | **100.08** | 92.54 / 99.50 | **records** (c3) | **pass** |
+| **wide 250k, m = 0, A3-R2** | **124.73** | **100.08** | 92.54 / 99.50 | **records** (c3) | **pass**; A3-R1 (agents) |
 | **wide 250k, m = 500, A4-10** | **63.35** | **102.96** | 99.62 / 119.86 | **records** (c3) | **pass** |
 
 The harness labels the `bench_conc` 10,111 row "info", which is TICK-1037's
@@ -100,13 +101,13 @@ Net median (row p50 minus the paired base p50):
 | agents | +11.45 | +14.24 | −2.79 |
 | count-only | +11.70 | +17.90 | −6.20 |
 
-- **Not within 1 ms as written.** `main` is faster than the control, not
-  slower. A closure count that A3-2 step 3 forbids would add time, so a
+- **Pass (ruling 2).** The gap is outside 1 ms, but `main` is faster than
+  the control, not slower. A closure count that A3-2 step 3 forbids would add time, so a
   faster `main` does not suggest one ran.
 - The control's count-only attempt had a heavier paired base: p50 37.94 ms
   (n = 631), against about 25 ms in the neighbouring rows.
-- Whether a faster result meets the criterion is a ruling for the Solution
-  Architect, who owns A3-9. I have not counted it as a pass.
+- The Solution Architect ruled the band one-sided (ruling 2 below), so the
+  row passes.
 
 ### Wide cells: A4-10 items (Solution Architect's ruling, 2026-11-27)
 
@@ -136,28 +137,59 @@ CC is the A2 control's count from the same window.
   `Index Scan using records_number_key`. The A4-R5 row of the ruling covers
   both.
 
+### Rulings (Solution Architect, 2026-11-29)
+
+The Solution Architect read these from the traced per-statement tables in
+the raw reports (TICK-1105 comment 01a224d8-5a42).
+
+1. **A3-R1 fired, and is accepted as margin, with no α change and no
+   amendment.** It fired on two R cells under N̂_e/|S| = 3.3:
+   - `bench_conc` 10,111 (ratio 1.98): +13.4 ms worst-persona p95 over A2.
+     A2's P3 stops after 97 units at root, while R's folded probe counts
+     all 10,111.
+   - wide m = 0, agents (ratio 33,366 / 10,111 = 3.2999): +32.2 ms. With
+     0 regional matches, the R page walks the scattered heap until the other
+     arm fills the page.
+
+   At the same ratio, R is cheaper at m = 500, by 36 / 17 ms. It is also
+   cheaper for `bench_conc` 9,099. The selector has neither m nor P3's
+   branch when it chooses, so lowering α or asking P3 first would lose those
+   wins.
+
+   **Restated residual:** "R can cost up to +32 ms p95 over A2 at
+   N̂_e/|S| < 3.3 when the regional arm matches nothing on a scattered heap
+   (wide m = 0, agents: 124.73 ms), or when A2 would take W0 (bench_conc
+   root: +13 ms). It is cheaper elsewhere." It re-triggers only if an R row
+   goes over 150 ms (AC 4).
+2. **Ticket at root, the 1 ms check: pass.** In the `main` run, statement 7
+   of this row is the plain P3 count, not the folded probe, so A3-2 step 3
+   skipped the closure count as designed. The 1 ms band is one-sided: it
+   catches time a closure count would add, and a faster `main` meets it.
+   The gap comes from the control's count-only attempt, which ran on a
+   heavier base (`BEGIN` 2.86 vs 1.73 ms p50).
+3. **A3-R2 trigger 2: not triggered.** "Slower than CC" is judged on the
+   traced per-statement p50 over the run. For wide m = 0 agents, that is
+   3.73 ms for R (n = 430) against 4.02 ms for CC (n = 559). The 0.959 vs
+   0.836 ms gap came from one EXPLAIN of a count that reads 0 rows. The plan
+   is A4-R5, bounded by tenant and type, with no Seq Scan.
+
 ### Routing
 
-- **A3-R1 trigger, to the Solution Architect (AC 3).** At 10,111 units
-  (N̂_e/|S| = 1.98, under 3.3), the `bench_conc` R cell is above its A2
-  control:
-  - p95: +8.15 ms (agents) and +13.38 ms (count-only);
-  - net p50: +17.66 / +20.13 for R, against +11.19 / +14.55 for A2.
+- **AC 2: PASS. A2-R6: closed** (Solution Architect, 2026-11-29). A3-9's
+  rows pass, and ticket at root passes per ruling 2. A3-R1 and A3-R2 are
+  separate residuals and never gated A2-R6. The cost A2-R6 tracked falls:
+  - at 9,099 units, from +47.6 / +62.2 ms Δp95 to +36.1 / +24.0 ms;
+  - with `state=new`, from +78 ms to +30.3 ms.
+- **A3-R1 (AC 3), two cells, reported to the Solution Architect:**
+  - `bench_conc` 10,111 (ratio 1.98): p95 63.45 vs 55.30 ms (agents) and
+    73.67 vs 60.29 ms (count-only);
+  - wide m = 0, agents (ratio 3.2999): p95 124.73 vs 92.54 ms.
 
-  At 9,099 units (ratio 2.2), R is below A2 for both personas.
-- **A3-R2 trigger 2, literal, to the Solution Architect.** The wide m = 0
-  agents count is 0.959 ms for R against 0.836 ms for CC. That is 0.12 ms,
-  from one captured EXPLAIN of a count that reads 0 rows. The other two
-  counts are faster than CC (0.787 vs 0.929 ms, and 36.3 vs 102.0 ms).
-- **The ticket-at-root 1 ms check, to the Solution Architect.** As above:
-  `main` is faster than the control by 2.8 / 6.2 ms.
-- **No FAIL under AC 4.** No row is over 150 ms, so nothing goes to the
-  Technical Lead, and no code or α changed.
-- **A2-R6 stays open** until the Solution Architect rules on the three
-  items above. At 9,099 units, the A2-R6 cost falls from TICK-1037's
-  +47.6 / +62.2 ms Δp95 to +36.1 / +24.0 ms. With `state=new`, the worst
-  case falls from +78 ms to +30.3 ms. The closest scored row is now the
-  wide m = 0 agents cell, 25.3 ms under the budget.
+  Both are accepted as a margin residual (ruling 1).
+- **A3-R2 trigger 2:** not triggered (ruling 3).
+- **No FAIL under AC 4.** No row is over 150 ms. Nothing goes to the
+  Technical Lead, and no code or α changed. The closest row is wide m = 0,
+  agents, 25.3 ms under the budget.
 
 ## S31 rerun after A2 (TICK-1037, R1 per ADR-010-A2 A2-11)
 
