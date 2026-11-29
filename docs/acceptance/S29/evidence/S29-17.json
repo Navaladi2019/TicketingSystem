@@ -1,0 +1,69 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18233/api/v1/namespaces/nava/workflows?query=WorkflowType%3D%27nava.interpreter%27%20AND%20WorkflowId%20STARTS_WITH%20%27t%3A00000000-0000-4000-8000-0000000000a1%3A%27",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18233",
+      "Connection": "keep-alive",
+      "content-type": null,
+      "Cookie": "********"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "executions": [
+        {
+          "execution": {
+            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a228bd-0b40-768c-8cc2-51c9cc269e9f",
+            "runId": "01a228bd-0ba3-7dea-8ba7-02e8225f99dd"
+          },
+          "type": {
+            "name": "nava.interpreter"
+          },
+          "startTime": "2026-11-29T19:16:47.651913Z",
+          "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
+          "executionTime": "2026-11-29T19:16:47.651913Z",
+          "memo": {},
+          "searchAttributes": {
+            "indexedFields": {
+              "BuildIds": {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg==",
+                  "type": "S2V5d29yZExpc3Q="
+                },
+                "data": "WyJ1bnZlcnNpb25lZCIsInVudmVyc2lvbmVkOjllYTcyYjllOTQzOTVhMmIxMDIxOTUzYjc2NTgyMWMxIl0="
+              },
+              "NavaTenantId": {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg==",
+                  "type": "S2V5d29yZA=="
+                },
+                "data": "IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDBhMSI="
+              }
+            }
+          },
+          "taskQueue": "nava-tq",
+          "rootExecution": {
+            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a228bd-0b40-768c-8cc2-51c9cc269e9f",
+            "runId": "01a228bd-0ba3-7dea-8ba7-02e8225f99dd"
+          }
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "tenant A runs: 1, the same as before the job (1)",
+      "status": "pass"
+    }
+  ]
+}
