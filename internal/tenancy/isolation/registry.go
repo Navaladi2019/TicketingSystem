@@ -152,6 +152,11 @@ type Cluster interface {
 	// PgBouncer's one server connection for the role: a check that holds a
 	// server connection while another request needs one waits forever.
 	PooledSize(role string, conns int32) (*pgxpool.Pool, error)
+	// SlotConn is role's connection config on PgBouncer's session-mode
+	// nava_slots entry, where the schema backfill takes its job slots
+	// (TICK-1208): the path the worker's NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL
+	// names on the stack.
+	SlotConn(role string) (*pgx.ConnConfig, error)
 	// AllocatorPool is the record-number allocator pool, as nava-core opens
 	// it (ADR-005 A3, A5, TICK-657): nava_app, checked by
 	// tenancy.AllocPoolConfig, logged in directly so it never shares the

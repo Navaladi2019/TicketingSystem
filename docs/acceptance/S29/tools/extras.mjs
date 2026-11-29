@@ -39,11 +39,10 @@
 //      override; tenant A (s29_x3 on incident) and tenant B (s29_x3 on its
 //      incident, 2,000 seeded records) publish a default 1 s apart. Asserted:
 //      the two jobs' [started_at, finished_at] do not overlap. The worker is
-//      restarted without the override after. Known to fail until TICK-1208
-//      (cap running jobs across the pool, ADR-009 D7) merges: while
-//      E3_PENDING names it, an E3 failure is written `FAIL (pending
-//      TICK-1208)` and does not fail the run; an E3 pass while it is still
-//      set prints a reminder to clear it.
+//      restarted without the override after. TICK-1208 (cap running jobs
+//      across the pool, ADR-009 D7) is what makes it pass. E3_PENDING can
+//      name an open fix task: an E3 failure is then written `FAIL (pending
+//      <task>)` and does not fail the run (empty since TICK-1208 merged).
 //   E4 R9 watch item: the history length of every schema.backfill workflow in
 //      the run (Temporal visibility through the UI API), the largest against
 //      Temporal's 51,200-event limit. Recorded; a history over half the limit
@@ -62,9 +61,10 @@ const KC = `http://127.0.0.1:${process.env.KEYCLOAK_PORT || 18081}`;
 const TUI = `http://127.0.0.1:${process.env.ACCEPT_TEMPORAL_UI_PORT || 18233}`;
 const A = '00000000-0000-4000-8000-0000000000a1';
 const B = '00000000-0000-4000-8000-0000000000b1';
-// E3 stays failing until this task merges (Technical Lead, 2026-11-28 09:26Z).
-// Clear it in the change that re-runs E3 after TICK-1208.
-const E3_PENDING = 'TICK-1208';
+// While a known fix is open, name it here: an E3 failure is then reported as
+// pending that task and does not fail the run. TICK-1208 (the pool-wide job
+// cap) merged 2026-11-29, so E3 is a plain check again.
+const E3_PENDING = '';
 const HISTORY_LIMIT = 51200;
 const out = { started_at: new Date().toISOString() };
 const checks = [];

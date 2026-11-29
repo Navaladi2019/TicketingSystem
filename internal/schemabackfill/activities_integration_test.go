@@ -80,7 +80,8 @@ func runActivity(t *testing.T, e itEnv, j schemabackfill.Job, name string, o pro
 	}
 	env.SetWorkerOptions(wo)
 	env.SetTestTimeout(time.Minute)
-	acts := &schemabackfill.Activities{Pool: e.worker, Materializer: recordports.NewMaterializer(e.pipe), SlowAfter: o.slowAfter}
+	acts := &schemabackfill.Activities{Pool: e.worker, Materializer: recordports.NewMaterializer(e.pipe), SlowAfter: o.slowAfter,
+		SlotConn: e.worker.Config().ConnConfig.Copy()}
 	if o.log != nil {
 		acts.Log = slog.New(slog.NewJSONHandler(&syncBuffer{b: o.log}, nil))
 	}
@@ -88,6 +89,7 @@ func runActivity(t *testing.T, e itEnv, j schemabackfill.Job, name string, o pro
 		o.acts(acts)
 	}
 	acts.Register(env)
+	schemabackfill.RegisterAdmit(acts, env)
 	env.RegisterWorkflowWithOptions(probe, workflow.RegisterOptions{Name: probeWorkflow})
 	env.ExecuteWorkflow(probeWorkflow, name)
 	if !env.IsWorkflowCompleted() {
@@ -253,8 +255,9 @@ func TestEndIsIdempotent(t *testing.T) {
 func TestActivitiesRefuseAWorkflowThatIsNotTheJob(t *testing.T) {
 	e := migrated(t)
 	f, j := jobAt(t, e, "pending")
-	for _, name := range []string{schemabackfill.AdmitActivity, schemabackfill.BarrierActivity, schemabackfill.FillActivity,
-		schemabackfill.PageActivity, schemabackfill.EndActivity, schemabackfill.R6Activity} {
+	for _, name := range []string{schemabackfill.SlotActivity, schemabackfill.AdmittedActivity, schemabackfill.AdmitActivity,
+		schemabackfill.BarrierActivity, schemabackfill.FillActivity, schemabackfill.PageActivity, schemabackfill.EndActivity,
+		schemabackfill.R6Activity} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := runActivity(t, e, j, name, probeOpts{id: "t:" + f.tenant.String() + ":wf:1"}); !noJob(err) {
 				t.Errorf("not a job's id: %v, want non-retryable ErrTypeNoJob", err)
@@ -273,7 +276,8 @@ func TestActivitiesRefuseAWorkflowThatIsNotTheJob(t *testing.T) {
 	}
 	// No row under RLS for the id: tenant B's view of tenant A's job.
 	missing := schemabackfill.Job{Tenant: uuid.New(), Definition: f.def, Version: 2}
-	for _, name := range []string{schemabackfill.AdmitActivity, schemabackfill.FillActivity, schemabackfill.EndActivity} {
+	for _, name := range []string{schemabackfill.SlotActivity, schemabackfill.AdmittedActivity, schemabackfill.AdmitActivity,
+		schemabackfill.FillActivity, schemabackfill.EndActivity} {
 		if _, err := runActivity(t, e, missing, name, probeOpts{}); !noJob(err) {
 			t.Errorf("%s with no row: %v, want non-retryable ErrTypeNoJob", name, err)
 		}

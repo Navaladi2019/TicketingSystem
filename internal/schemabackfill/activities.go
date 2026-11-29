@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
@@ -34,6 +35,10 @@ const (
 	PageActivity    = "schema_backfill.Page"
 	EndActivity     = "schema_backfill.End"
 	R6Activity      = "schema_backfill.CheckR6"
+	// SlotActivity holds the job's pool-wide slot and admits it (TICK-1208);
+	// AdmittedActivity is the workflow's check that it did.
+	SlotActivity     = "schema_backfill.Slot"
+	AdmittedActivity = "schema_backfill.Admitted"
 )
 
 // ErrTypeNoJob is the ApplicationError type of a workflow id, input or job
@@ -120,6 +125,17 @@ type Activities struct {
 	PageSize int
 	// SlowAfter is the barrier's slow threshold; 0 is DefaultSlowAfter.
 	SlowAfter time.Duration
+	// Slots is the pool-wide job cap (D7, NAVA_SCHEMA_BACKFILL_CONCURRENCY);
+	// 0 is DefaultSlots. Every replica must set the same value.
+	Slots int
+	// SlotBeat is how often a held slot pings and heartbeats; 0 is
+	// DefaultSlotBeat.
+	SlotBeat time.Duration
+	// SlotConn is where Slot opens its connection: a session-pooled path to
+	// the platform database (PgBouncer's nava_slots entry,
+	// NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL), never the pool's transaction
+	// pool. Required: Slot fails without it.
+	SlotConn *pgx.ConnConfig
 
 	// afterRecord, when set, runs after each record's transaction has
 	// committed; an error fails the page, which Temporal retries (test-only:
@@ -134,9 +150,12 @@ type Activities struct {
 	beforeRewrite func(ctx context.Context, record uuid.UUID) context.Context
 }
 
-// Register adds the activities to r under their fixed names.
+// Register adds the activities to r under their fixed names. Admit is not
+// one of them: it runs only inside Slot, with a slot held, so no schedule of
+// AdmitActivity can admit a job past the cap.
 func (a *Activities) Register(r worker.ActivityRegistry) {
-	r.RegisterActivityWithOptions(a.Admit, activity.RegisterOptions{Name: AdmitActivity})
+	r.RegisterActivityWithOptions(a.Slot, activity.RegisterOptions{Name: SlotActivity})
+	r.RegisterActivityWithOptions(a.Admitted, activity.RegisterOptions{Name: AdmittedActivity})
 	r.RegisterActivityWithOptions(a.Barrier, activity.RegisterOptions{Name: BarrierActivity})
 	r.RegisterActivityWithOptions(a.Fill, activity.RegisterOptions{Name: FillActivity})
 	r.RegisterActivityWithOptions(a.Page, activity.RegisterOptions{Name: PageActivity})
@@ -259,7 +278,8 @@ func terminal(s string) bool {
 }
 
 // Admit is the job's admission (D7, D8; P10-05 step 1, P10-06 items 1 and
-// 2), in one transaction with the job row locked:
+// 2). Slot runs it once it holds a pool-wide slot (TICK-1208); it is not a
+// registered activity. One transaction with the job row locked:
 //
 //   - no row under RLS: ErrTypeNoJob, non-retryable;
 //   - a newer job for the type: this one is superseded (supersede), Ended;
@@ -767,8 +787,16 @@ func (a *Activities) attrs(ctx context.Context, j Job, extra ...any) []any {
 
 // Metrics are the job's metrics. A nil *Metrics records nothing.
 type Metrics struct {
-	r6 metric.Int64Counter
+	r6         metric.Int64Counter
+	admitWaits metric.Int64Counter
 }
+
+// The reasons a job stays pending at an admission attempt
+// (nava_schema_backfill_admit_waits_total).
+const (
+	waitSlot   = "slot"   // every pool-wide slot is taken (D7 cap)
+	waitTenant = "tenant" // another job of the tenant is active (D7)
+)
 
 // NewMetrics registers the job's metrics on mp.
 func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
@@ -778,7 +806,12 @@ func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Metrics{r6: r6}, nil
+	aw, err := m.Int64Counter("nava_schema_backfill_admit_waits",
+		metric.WithDescription("Schema backfill admission attempts that left the job pending, by reason: slot (every pool-wide slot taken, ADR-009 D7 cap) or tenant (another job of the tenant active). No tenant label (TICK-1208)."))
+	if err != nil {
+		return nil, err
+	}
+	return &Metrics{r6: r6, admitWaits: aw}, nil
 }
 
 func (m *Metrics) r6Tripped(ctx context.Context) {
@@ -786,4 +819,11 @@ func (m *Metrics) r6Tripped(ctx context.Context) {
 		return
 	}
 	m.r6.Add(ctx, 1)
+}
+
+func (m *Metrics) admitWait(ctx context.Context, reason string) {
+	if m == nil {
+		return
+	}
+	m.admitWaits.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
 }
