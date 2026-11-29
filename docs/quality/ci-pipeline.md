@@ -216,16 +216,20 @@ merges.
 **Measured for TICK-1228.** Run 46214209728 (PR #997 into
 `TICK-740/search-finish`, job 141194603545) took 15m10s, tests done after
 881 s: the `shared` chain about 750 s (`records/pipeline` 331 s,
-`schemabackfill` 111 s, `fieldindex/backfill` 50 s), each of two
-`internal/server` shards 532 s (over the 460 s split line), dbtest shards 252
-to 295 s, clusters healthy after 64 s. The default `NAVA_IT_SOLO` became
-`./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:2
-./internal/schemabackfill:1`: the shared chain drops to about 310 s, the
-longest lane is a `server` shard at an expected 355 to 400 s, so tests should
-be done after about 8 min and the job take about 9 to 10 min, under 70 % of
-its 20. The runner starts 12 PostgreSQL clusters and 4 PgBouncers instead of 8
-and 2; if CPU contention eats the gain, the measured per-group times on the
-TICK-1228 PR say which count to lower. `timeout-minutes` stays at 20.
+`schemabackfill` 111 s), each of two `internal/server` shards 532 s (over the
+460 s split line), dbtest shards 252 to 295 s, 8 clusters. A first try put
+more lanes on the same runner (12 clusters, 4 PgBouncers; run 46298426767):
+every group got 1.6 to 2.2 times slower and the three server shards hit the
+11m `-timeout`. One hosted runner is CPU-bound at about eight clusters, so the
+groups are now split over two jobs on two runners (`NAVA_IT_PART`):
+`integration-solo` runs the `NAVA_IT_SOLO` groups (`./internal/server:3
+./internal/groupsync:2 ./internal/records/pipeline:1`, 7 clusters with the
+idle shared one, plus one PgBouncer for `records/pipeline`), and
+`integration` runs dbtest, `shared` and `own` (5 clusters, 2 PgBouncers).
+`coverage` merges both profiles, so a red or missing `integration-solo` also
+fails that required check. Cost: one more hosted job of about the same
+length (setup and build, about 2 min, plus its lanes). `timeout-minutes`
+stays at 20 for both.
 
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
@@ -361,8 +365,9 @@ production files never do (TICK-153 O1).
 Four kinds of group run at once (TICK-153 O3, TICK-1021): dbtest's top-level
 tests, dealt round-robin over the shard clusters, one `go test -run` each; each
 `NAVA_IT_SOLO` entry `<package>[:<n>]` (default `./internal/server:3
-./internal/groupsync:2 ./internal/records/pipeline:2
-./internal/schemabackfill:1`, TICK-1199, TICK-1228) as `<n>` (else
+./internal/groupsync:2 ./internal/records/pipeline:1`, TICK-1199,
+TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo`, while
+`integration` runs the rest with `NAVA_IT_PART=rest`) as `<n>` (else
 `NAVA_IT_SOLO_SHARDS`, default 2) `go test -run` shards, its
 top-level tests dealt round-robin, each shard on a cluster of its own
 (`[solo-server-1]`, `[solo-server-2]`, `[solo-groupsync-1]`,

@@ -45,9 +45,22 @@ bouncers="$pooled $noprep"
 # them may share a cluster.
 shards=${DBTEST_SHARDS:-3}
 [ $# -eq 0 ] || shards=0
+# NAVA_IT_PART (TICK-1228): which half of the groups this run starts. Empty
+# or "all" (a laptop): every group. "solo": only the NAVA_IT_SOLO groups.
+# "rest": dbtest, shared and own, with the NAVA_IT_SOLO packages left out.
+# ci.yml runs the two halves as the jobs integration-solo and integration,
+# each on a runner of its own: one hosted runner is CPU-bound at about eight
+# clusters, and twelve made every group 1.6 to 2.2 times slower (run
+# 46298426767). Ignored on a run with go test arguments.
+part=${NAVA_IT_PART:-all}
+case $part in all | solo | rest) ;; *) echo "NAVA_IT_PART=$part: all, solo or rest" >&2; exit 2 ;; esac
 shard_pgs=""
 i=1
-while [ "$i" -le "$shards" ]; do shard_pgs="$shard_pgs nava-it-pg-$id-s$i"; i=$((i + 1)); done
+if [ "$part" != solo ]; then
+    while [ "$i" -le "$shards" ]; do shard_pgs="$shard_pgs nava-it-pg-$id-s$i"; i=$((i + 1)); done
+else
+    i=$((shards + 1))
+fi
 # NAVA_IT_SOLO: packages that run as their own group on a cluster of their
 # own, beside the shared group, instead of inside its -p 1 chain (TICK-1021).
 # The shared group was the critical path: on run 44760743332 it took 696 s
@@ -73,17 +86,17 @@ while [ "$i" -le "$shards" ]; do shard_pgs="$shard_pgs nava-it-pg-$id-s$i"; i=$(
 # at that cluster); one that reads NAVA_TEST_PGBOUNCER_NOPREP_URL cannot go
 # solo. TICK-1228: on run 46214209728 (PR #997, TICK-740/search-finish) the
 # shared chain took about 750 s of a 15m10s job, 331 s of it
-# internal/records/pipeline and 111 s internal/schemabackfill, and each
-# internal/server shard 532 s, over the 70 % line (460 s) of the 11m -timeout
-# below. So pipeline (it needs the pooled PgBouncer) and schemabackfill
-# leave the shared chain, and internal/server goes to three shards.
+# internal/records/pipeline, and each internal/server shard 532 s, over the
+# 70 % line (460 s) of the 11m -timeout below. So pipeline (it needs the
+# pooled PgBouncer) leaves the shared chain and internal/server goes to three
+# shards; with NAVA_IT_PART the solo groups run on a runner of their own.
 solo=""
 solo_pgs=""
 solo_bouncers=""
 solo_shards=${NAVA_IT_SOLO_SHARDS:-2}
 case $solo_shards in '' | 0 | *[!0-9]*) echo "NAVA_IT_SOLO_SHARDS=$solo_shards: a positive number" >&2; exit 2 ;; esac
 if [ "$shards" -gt 0 ]; then
-    for e in ${NAVA_IT_SOLO-./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:2 ./internal/schemabackfill:1}; do
+    for e in ${NAVA_IT_SOLO-./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:1}; do
         p=${e%%:*}
         n=$solo_shards
         [ "$p" = "$e" ] || n=${e#*:}
@@ -95,6 +108,8 @@ if [ "$shards" -gt 0 ]; then
         b=""
         grep -q NAVA_TEST_PGBOUNCER_URL "$p"/*_test.go 2>/dev/null && b=yes
         solo="$solo $p:$n"
+        # NAVA_IT_PART=rest leaves the package out but starts no cluster.
+        [ "$part" != rest ] || continue
         k=1
         while [ "$k" -le "$n" ]; do
             solo_pgs="$solo_pgs nava-it-pg-$id-s$i"
@@ -278,7 +293,7 @@ done
 # timing ratio, not meaningful on a saturated shared host.
 tests=$(go test -tags integration -list . ./internal/db/dbtest | grep '^Test' | grep -vx -e 'TestCommitCheckBudget' -e 'TestP511CommitCheckPooledSession')
 total=$(echo "$tests" | wc -l | tr -d ' ')
-echo "dbtest: $total tests over $shards clusters; shared cluster:$shared; solo clusters:$solo; own cluster:$own"
+echo "part $part; dbtest: $total tests over $(echo $shard_pgs | wc -w | tr -d " ") clusters; shared cluster:$shared; solo clusters:$solo; own cluster:$own"
 
 # run <group> <go test arguments>: in the background. The output streams to
 # the log as it arrives, each line prefixed with [<group>] (tools/ci/testlog),
@@ -326,7 +341,7 @@ solo_env() {
 # shellcheck disable=SC2086
 set -- $solo_pgs
 solo_groups=""
-for e in $solo; do
+[ "$part" = rest ] || for e in $solo; do
     p=${e%%:*}
     n=${e#*:}
     echo "$pkgs" | grep -qx "$p" || { echo "NAVA_IT_SOLO: $p has no integration tests" >&2; exit 1; }
@@ -350,10 +365,12 @@ for e in $solo; do
         k=$((k + 1))
     done
 done
-# shellcheck disable=SC2086
-[ -z "$shared" ] || run shared -p 1 $shared
-# shellcheck disable=SC2086
-[ -z "$own" ] || run own $own
+if [ "$part" != solo ]; then
+    # shellcheck disable=SC2086
+    [ -z "$shared" ] || run shared -p 1 $shared
+    # shellcheck disable=SC2086
+    [ -z "$own" ] || run own $own
+fi
 
 status=0
 failed=""
@@ -379,9 +396,11 @@ warn=${NAVA_IT_WARN_S:-900}
 # some of the package's tests.
 fgrun go run ./tools/ci/suiteran -tags integration -in "$logs"/* || status=1
 # Every dbtest test ran, exactly once over the shards.
-ran=$(grep -h '"Action":"run"' "$logs"/dbtest-* | grep -vc '"Test":"[^"]*/' || true)
-echo "dbtest: $ran of $total top-level tests ran"
-[ "$ran" -eq "$total" ] || { echo "dbtest: the shards ran $ran tests, want $total" >&2; status=1; }
+if [ "$part" != solo ]; then
+    ran=$(grep -h '"Action":"run"' "$logs"/dbtest-* | grep -vc '"Test":"[^"]*/' || true)
+    echo "dbtest: $ran of $total top-level tests ran"
+    [ "$ran" -eq "$total" ] || { echo "dbtest: the shards ran $ran tests, want $total" >&2; status=1; }
+fi
 # Every sharded solo package's test ran, exactly once over its shards, and
 # each shard's package time, so the headroom under -timeout is in the log.
 for gt in $solo_groups; do

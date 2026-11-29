@@ -13,7 +13,9 @@
 # -mains: a package tree excluded as a test-only helper must not be imported
 # by any cmd/* binary (TICK-518 condition); that fails even report-only.
 COVERAGE_MIN ?= 95
-COVERAGE_PROFILES ?= coverage.out coverage-integration.out
+# coverage-integration-solo.out: the integration-solo job's half (NAVA_IT_PART=solo,
+# TICK-1228), merged when present; a full local run writes only the first.
+COVERAGE_PROFILES ?= coverage.out coverage-integration.out $(wildcard coverage-integration-solo.out)
 COVERAGE_REPORT_ONLY ?=
 check-coverage:
 	@status=0; \
