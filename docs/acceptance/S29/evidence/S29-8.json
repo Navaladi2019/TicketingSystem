@@ -18,15 +18,15 @@
       "executions": [
         {
           "execution": {
-            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a22207-d86d-7e50-bc58-c3d1fc4ead83",
-            "runId": "01a22207-d87b-748d-a228-19c2445b1799"
+            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a228bd-0b40-768c-8cc2-51c9cc269e9f",
+            "runId": "01a228bd-0ba3-7dea-8ba7-02e8225f99dd"
           },
           "type": {
             "name": "nava.interpreter"
           },
-          "startTime": "2026-11-28T12:01:09.243299Z",
+          "startTime": "2026-11-29T19:16:47.651913Z",
           "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
-          "executionTime": "2026-11-28T12:01:09.243299Z",
+          "executionTime": "2026-11-29T19:16:47.651913Z",
           "memo": {},
           "searchAttributes": {
             "indexedFields": {
@@ -35,7 +35,7 @@
                   "encoding": "anNvbi9wbGFpbg==",
                   "type": "S2V5d29yZExpc3Q="
                 },
-                "data": "WyJ1bnZlcnNpb25lZCIsInVudmVyc2lvbmVkOjk2NjU3MGVmMDVlYzk3NTFhYTI2N2Y2NDg0YWE2ZWFlIl0="
+                "data": "WyJ1bnZlcnNpb25lZCIsInVudmVyc2lvbmVkOjllYTcyYjllOTQzOTVhMmIxMDIxOTUzYjc2NTgyMWMxIl0="
               },
               "NavaTenantId": {
                 "metadata": {
@@ -48,8 +48,8 @@
           },
           "taskQueue": "nava-tq",
           "rootExecution": {
-            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a22207-d86d-7e50-bc58-c3d1fc4ead83",
-            "runId": "01a22207-d87b-748d-a228-19c2445b1799"
+            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a228bd-0b40-768c-8cc2-51c9cc269e9f",
+            "runId": "01a228bd-0ba3-7dea-8ba7-02e8225f99dd"
           }
         }
       ]

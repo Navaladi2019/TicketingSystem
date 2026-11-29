@@ -248,7 +248,7 @@
           "status": "pass"
         },
         {
-          "test": "the flag published again after 21 s and 8 attempts: 201",
+          "test": "the flag published again after 3 s and 2 attempts: 201",
           "status": "pass"
         },
         {

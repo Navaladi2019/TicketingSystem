@@ -140,14 +140,14 @@
       },
       "compat": "needs_backfill",
       "number_format": null,
-      "published_at": "2026-11-28T12:01:19.977152Z",
+      "published_at": "2026-11-29T19:16:58.100231Z",
       "backfill": {
         "failed": 1,
-        "finished_at": "2026-11-28T12:02:01.641454Z",
+        "finished_at": "2026-11-29T19:17:40.436018Z",
         "remaining": 1,
         "rewritten": 1999,
         "skipped": 50,
-        "started_at": "2026-11-28T12:01:20.328665Z",
+        "started_at": "2026-11-29T19:16:58.257442Z",
         "state": "failed_records",
         "target_version": 4
       }

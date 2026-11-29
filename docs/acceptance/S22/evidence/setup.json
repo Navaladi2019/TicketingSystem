@@ -23,7 +23,7 @@
       "path": "/api/v1/entity-types",
       "headers": {
         "Content-Type": "application/json",
-        "Idempotency-Key": "s22-setup-90140875-93d4-49ca-a520-032f286c48af"
+        "Idempotency-Key": "s22-setup-ae0c1c14-3b65-4048-8bbf-cee4046fb7f4"
       },
       "body": {
         "key": "s22_asset",
@@ -135,7 +135,7 @@
         },
         "compat": "initial",
         "number_format": null,
-        "published_at": "2026-11-28T11:59:27.439747Z"
+        "published_at": "2026-11-29T19:14:44.256021Z"
       }
     }
   },
@@ -167,7 +167,7 @@
                       {
                         "member_of": {
                           "groups": [
-                            "01a22205-ba87-762a-9720-3dc34048c77b"
+                            "01a228ba-c06c-78fa-8de6-6add2e715a30"
                           ]
                         }
                       }
@@ -189,7 +189,7 @@
                       {
                         "member_of": {
                           "groups": [
-                            "01a22205-ba87-7657-aae5-758e793a0a4b"
+                            "01a228ba-c06c-792b-a714-edeeccc901d1"
                           ]
                         }
                       }
@@ -261,7 +261,7 @@
         },
         "masks": [],
         "published_by": null,
-        "published_at": "2026-11-28T11:58:52.582971Z"
+        "published_at": "2026-11-29T19:14:18.999322Z"
       }
     }
   },
@@ -272,7 +272,7 @@
       "headers": {
         "If-Match": "W/\"0\"",
         "Content-Type": "application/json",
-        "Idempotency-Key": "s22-setup-038427fa-734f-4605-9664-438ef73460db"
+        "Idempotency-Key": "s22-setup-67883eca-c742-4d26-8312-eb8877ce9569"
       },
       "body": {
         "rules": {
@@ -292,7 +292,7 @@
                       {
                         "member_of": {
                           "groups": [
-                            "01a22205-ba87-762a-9720-3dc34048c77b"
+                            "01a228ba-c06c-78fa-8de6-6add2e715a30"
                           ]
                         }
                       }
@@ -327,7 +327,7 @@
                       {
                         "member_of": {
                           "groups": [
-                            "01a22205-ba87-762a-9720-3dc34048c77b"
+                            "01a228ba-c06c-78fa-8de6-6add2e715a30"
                           ]
                         }
                       }
@@ -339,8 +339,8 @@
           ]
         },
         "masks": [],
-        "published_by": "01a22205-ba82-7447-8023-50bac68e1cbe",
-        "published_at": "2026-11-28T11:59:27.471805Z"
+        "published_by": "01a228ba-c067-7339-b754-df6c46dfbf39",
+        "published_at": "2026-11-29T19:14:44.298009Z"
       }
     }
   },
@@ -477,7 +477,7 @@
         },
         "compat": "compatible",
         "number_format": null,
-        "published_at": "2026-11-28T11:59:23.36998Z"
+        "published_at": "2026-11-29T19:14:41.256133Z"
       }
     }
   },
@@ -487,7 +487,7 @@
       "path": "/api/v1/entity-types/incident/versions",
       "headers": {
         "Content-Type": "application/json",
-        "Idempotency-Key": "s22-setup-e4e201ed-815c-4847-b588-0e2e50df4678"
+        "Idempotency-Key": "s22-setup-83e6b1c8-4a0a-4a9f-bf44-3a2852b01575"
       },
       "body": {
         "definition": {
@@ -734,7 +734,7 @@
         },
         "compat": "compatible",
         "number_format": null,
-        "published_at": "2026-11-28T11:59:27.503993Z"
+        "published_at": "2026-11-29T19:14:44.33186Z"
       }
     }
   }

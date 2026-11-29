@@ -9,7 +9,7 @@
       "Accept-Encoding": "gzip, compress, deflate, br",
       "Host": "127.0.0.1:18082",
       "Connection": "keep-alive",
-      "Idempotency-Key": "s22-0857aec9-limit-noreason",
+      "Idempotency-Key": "s22-d17e4202-limit-noreason",
       "Content-Type": "application/json"
     },
     "body": "{\n  \"filterable_fields_per_type\": 10\n}"
@@ -22,7 +22,7 @@
       "status": 400,
       "code": "validation_failed",
       "detail": "The request does not match the API contract. See errors for the failing fields.",
-      "instance": "urn:nava:request:b445247132c936610894adafe767debd",
+      "instance": "urn:nava:request:be2d1887c71892bc383b00678e404a5b",
       "errors": [
         {
           "pointer": "/body",

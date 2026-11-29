@@ -70,7 +70,7 @@
       },
       "compat": "compatible",
       "number_format": null,
-      "published_at": "2026-11-28T12:00:27.203914Z"
+      "published_at": "2026-11-29T19:16:10.969122Z"
     }
   },
   "tests": [
@@ -79,7 +79,7 @@
       "status": "pass"
     },
     {
-      "test": "the flag published again after 21 s and 8 attempts: 201",
+      "test": "the flag published again after 3 s and 2 attempts: 201",
       "status": "pass"
     },
     {

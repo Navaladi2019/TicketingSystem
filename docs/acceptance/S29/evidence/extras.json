@@ -1,13 +1,13 @@
 {
-  "started_at": "2026-11-28T12:02:48.887Z",
+  "started_at": "2026-11-29T19:18:23.327Z",
   "e1": {
     "job": {
       "failed": 1,
-      "finished_at": "2026-11-28T12:04:13.946837Z",
+      "finished_at": "2026-11-29T19:19:42.889919Z",
       "remaining": 1,
       "rewritten": 1866,
       "skipped": 183,
-      "started_at": "2026-11-28T12:03:10.431221Z",
+      "started_at": "2026-11-29T19:18:44.672449Z",
       "state": "failed_records",
       "target_version": 7
     },
@@ -21,23 +21,23 @@
       },
       {
         "at_s": 1,
-        "state": "running",
+        "state": "filling",
         "target": 7,
         "rewritten": 0,
-        "remaining": 1001
+        "remaining": 0
       },
       {
         "at_s": 2,
         "state": "running",
         "target": 7,
-        "rewritten": 34,
+        "rewritten": 16,
         "remaining": 1001
       },
       {
         "at_s": 3,
         "state": "running",
         "target": 7,
-        "rewritten": 75,
+        "rewritten": 71,
         "remaining": 1001
       },
       {
@@ -51,35 +51,35 @@
         "at_s": 5,
         "state": "running",
         "target": 7,
-        "rewritten": 127,
+        "rewritten": 125,
         "remaining": 1001
       },
       {
         "at_s": 6,
         "state": "running",
         "target": 7,
-        "rewritten": 180,
+        "rewritten": 175,
         "remaining": 1001
       },
       {
         "at_s": 7,
         "state": "running",
         "target": 7,
-        "rewritten": 196,
+        "rewritten": 195,
         "remaining": 1001
       },
       {
         "at_s": 8,
         "state": "running",
         "target": 7,
-        "rewritten": 225,
+        "rewritten": 226,
         "remaining": 1001
       },
       {
         "at_s": 9,
         "state": "running",
         "target": 7,
-        "rewritten": 277,
+        "rewritten": 282,
         "remaining": 1001
       },
       {
@@ -93,368 +93,333 @@
         "at_s": 11,
         "state": "running",
         "target": 7,
-        "rewritten": 314,
+        "rewritten": 334,
         "remaining": 1001
       },
       {
         "at_s": 12,
         "state": "running",
         "target": 7,
-        "rewritten": 356,
+        "rewritten": 381,
         "remaining": 1001
       },
       {
         "at_s": 13,
         "state": "running",
         "target": 7,
-        "rewritten": 381,
+        "rewritten": 382,
         "remaining": 1001
       },
       {
         "at_s": 14,
         "state": "running",
         "target": 7,
-        "rewritten": 395,
+        "rewritten": 447,
         "remaining": 1001
       },
       {
         "at_s": 15,
         "state": "running",
         "target": 7,
-        "rewritten": 445,
+        "rewritten": 472,
         "remaining": 1001
       },
       {
         "at_s": 16,
         "state": "running",
         "target": 7,
-        "rewritten": 472,
+        "rewritten": 500,
         "remaining": 1001
       },
       {
         "at_s": 18,
         "state": "running",
         "target": 7,
-        "rewritten": 486,
+        "rewritten": 551,
         "remaining": 1001
       },
       {
         "at_s": 19,
         "state": "running",
         "target": 7,
-        "rewritten": 538,
+        "rewritten": 564,
         "remaining": 1001
       },
       {
         "at_s": 20,
         "state": "running",
         "target": 7,
-        "rewritten": 564,
+        "rewritten": 603,
         "remaining": 1001
       },
       {
         "at_s": 21,
         "state": "running",
         "target": 7,
-        "rewritten": 589,
+        "rewritten": 658,
         "remaining": 1001
       },
       {
         "at_s": 22,
         "state": "running",
         "target": 7,
-        "rewritten": 637,
+        "rewritten": 674,
         "remaining": 1001
       },
       {
         "at_s": 23,
         "state": "running",
         "target": 7,
-        "rewritten": 658,
+        "rewritten": 733,
         "remaining": 1001
       },
       {
         "at_s": 24,
         "state": "running",
         "target": 7,
-        "rewritten": 682,
+        "rewritten": 752,
         "remaining": 1001
       },
       {
         "at_s": 25,
         "state": "running",
         "target": 7,
-        "rewritten": 727,
+        "rewritten": 780,
         "remaining": 1001
       },
       {
         "at_s": 26,
         "state": "running",
         "target": 7,
-        "rewritten": 752,
+        "rewritten": 835,
         "remaining": 1001
       },
       {
         "at_s": 27,
         "state": "running",
         "target": 7,
-        "rewritten": 778,
+        "rewritten": 839,
         "remaining": 1001
       },
       {
         "at_s": 28,
         "state": "running",
         "target": 7,
-        "rewritten": 836,
+        "rewritten": 891,
         "remaining": 1001
       },
       {
         "at_s": 29,
         "state": "running",
         "target": 7,
-        "rewritten": 839,
+        "rewritten": 930,
         "remaining": 1001
       },
       {
         "at_s": 30,
         "state": "running",
         "target": 7,
-        "rewritten": 886,
+        "rewritten": 949,
         "remaining": 1001
       },
       {
         "at_s": 31,
         "state": "running",
         "target": 7,
-        "rewritten": 927,
-        "remaining": 1001
+        "rewritten": 999,
+        "remaining": 970
       },
       {
         "at_s": 32,
-        "state": "running",
-        "target": 7,
-        "rewritten": 930,
-        "remaining": 1001
-      },
-      {
-        "at_s": 33,
-        "state": "running",
-        "target": 7,
-        "rewritten": 963,
-        "remaining": 1001
-      },
-      {
-        "at_s": 34,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1005,
-        "remaining": 963
-      },
-      {
-        "at_s": 35,
         "state": "running",
         "target": 7,
         "rewritten": 1015,
         "remaining": 951
       },
       {
-        "at_s": 36,
+        "at_s": 33,
         "state": "running",
         "target": 7,
-        "rewritten": 1046,
-        "remaining": 916
+        "rewritten": 1044,
+        "remaining": 918
       },
       {
-        "at_s": 37,
+        "at_s": 34,
         "state": "running",
         "target": 7,
-        "rewritten": 1093,
-        "remaining": 863
+        "rewritten": 1101,
+        "remaining": 855
       },
       {
-        "at_s": 38,
+        "at_s": 35,
         "state": "running",
         "target": 7,
         "rewritten": 1105,
         "remaining": 851
       },
       {
-        "at_s": 39,
+        "at_s": 36,
         "state": "running",
         "target": 7,
-        "rewritten": 1140,
-        "remaining": 811
+        "rewritten": 1143,
+        "remaining": 808
       },
       {
-        "at_s": 40,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1191,
-        "remaining": 757
-      },
-      {
-        "at_s": 41,
+        "at_s": 37,
         "state": "running",
         "target": 7,
         "rewritten": 1196,
         "remaining": 751
       },
       {
-        "at_s": 42,
+        "at_s": 38,
         "state": "running",
         "target": 7,
-        "rewritten": 1240,
-        "remaining": 703
+        "rewritten": 1196,
+        "remaining": 751
       },
       {
-        "at_s": 43,
+        "at_s": 39,
         "state": "running",
         "target": 7,
-        "rewritten": 1284,
-        "remaining": 656
+        "rewritten": 1254,
+        "remaining": 687
       },
       {
-        "at_s": 44,
+        "at_s": 40,
         "state": "running",
         "target": 7,
         "rewritten": 1289,
         "remaining": 651
       },
       {
-        "at_s": 45,
+        "at_s": 41,
         "state": "running",
         "target": 7,
-        "rewritten": 1336,
-        "remaining": 598
+        "rewritten": 1313,
+        "remaining": 622
       },
       {
-        "at_s": 46,
+        "at_s": 42,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1362,
+        "remaining": 568
+      },
+      {
+        "at_s": 43,
         "state": "running",
         "target": 7,
         "rewritten": 1378,
         "remaining": 551
       },
       {
-        "at_s": 47,
+        "at_s": 44,
         "state": "running",
         "target": 7,
-        "rewritten": 1378,
-        "remaining": 550
+        "rewritten": 1412,
+        "remaining": 511
       },
       {
-        "at_s": 48,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1421,
-        "remaining": 501
-      },
-      {
-        "at_s": 49,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1458,
-        "remaining": 458
-      },
-      {
-        "at_s": 50,
+        "at_s": 45,
         "state": "running",
         "target": 7,
         "rewritten": 1465,
         "remaining": 451
       },
       {
-        "at_s": 51,
+        "at_s": 46,
         "state": "running",
         "target": 7,
-        "rewritten": 1513,
-        "remaining": 399
+        "rewritten": 1476,
+        "remaining": 439
       },
       {
-        "at_s": 52,
+        "at_s": 47,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1522,
+        "remaining": 386
+      },
+      {
+        "at_s": 48,
         "state": "running",
         "target": 7,
         "rewritten": 1553,
         "remaining": 351
       },
       {
-        "at_s": 54,
+        "at_s": 49,
         "state": "running",
         "target": 7,
-        "rewritten": 1553,
-        "remaining": 351
+        "rewritten": 1579,
+        "remaining": 319
       },
       {
-        "at_s": 55,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1604,
-        "remaining": 291
-      },
-      {
-        "at_s": 56,
+        "at_s": 50,
         "state": "running",
         "target": 7,
         "rewritten": 1641,
         "remaining": 251
       },
       {
-        "at_s": 57,
+        "at_s": 51,
         "state": "running",
         "target": 7,
-        "rewritten": 1662,
-        "remaining": 230
+        "rewritten": 1641,
+        "remaining": 251
       },
       {
-        "at_s": 58,
+        "at_s": 52,
         "state": "running",
         "target": 7,
-        "rewritten": 1720,
-        "remaining": 165
+        "rewritten": 1701,
+        "remaining": 185
       },
       {
-        "at_s": 59,
+        "at_s": 54,
         "state": "running",
         "target": 7,
         "rewritten": 1732,
         "remaining": 151
       },
       {
+        "at_s": 55,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1748,
+        "remaining": 132
+      },
+      {
+        "at_s": 56,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1805,
+        "remaining": 69
+      },
+      {
+        "at_s": 57,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1822,
+        "remaining": 51
+      },
+      {
+        "at_s": 58,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1866,
+        "remaining": 1
+      },
+      {
+        "at_s": 59,
+        "state": "running",
+        "target": 7,
+        "rewritten": 1866,
+        "remaining": 1
+      },
+      {
         "at_s": 60,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1775,
-        "remaining": 101
-      },
-      {
-        "at_s": 61,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1822,
-        "remaining": 51
-      },
-      {
-        "at_s": 62,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1822,
-        "remaining": 51
-      },
-      {
-        "at_s": 63,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1866,
-        "remaining": 1
-      },
-      {
-        "at_s": 64,
-        "state": "running",
-        "target": 7,
-        "rewritten": 1866,
-        "remaining": 1
-      },
-      {
-        "at_s": 65,
         "state": "failed_records",
         "target": 7,
         "rewritten": 1866,
@@ -462,59 +427,59 @@
       }
     ],
     "server": {
-      "samples": 32796,
-      "seconds": 70.5,
-      "avg_interval_ms": 2.15,
+      "samples": 33289,
+      "seconds": 65.1,
+      "avg_interval_ms": 1.955,
       "max_backfill_blockers_at_once": 0,
-      "ungranted_lock_samples": 1437,
+      "ungranted_lock_samples": 1562,
       "waits_on_backfill": 0,
-      "waits_on_other": 4,
+      "waits_on_other": 1,
       "max_wait_on_backfill_ms": null,
-      "max_wait_on_other_ms": 3519.995,
+      "max_wait_on_other_ms": 3500.41,
       "longest_waits_on_backfill_ms": [],
       "lock_types": {
-        "transactionid": 1437
+        "transactionid": 1562
       },
-      "backfill_tx": 4842,
-      "backfill_tx_p50_ms": 5.975,
-      "backfill_tx_p99_ms": 34.302,
-      "backfill_tx_max_ms": 214.884
+      "backfill_tx": 4625,
+      "backfill_tx_p50_ms": 5.396,
+      "backfill_tx_p99_ms": 29.656,
+      "backfill_tx_max_ms": 187.309
     },
     "control": {
       "locked_before_patch": true,
       "status": 200,
-      "ms": 3580,
+      "ms": 3564,
       "holder_exit": 0
     },
     "writes": {
       "baseline": 204,
-      "during": 964
+      "during": 884
     },
     "client_info_only": {
       "baseline_ms": {
-        "p50": 47,
-        "p99": 104,
-        "max": 113
+        "p50": 39,
+        "p99": 68,
+        "max": 72
       },
       "during_ms": {
-        "p50": 65,
-        "p99": 134,
-        "max": 471
+        "p50": 55,
+        "p99": 109,
+        "max": 317
       }
     },
-    "s412": 0,
-    "retried_ok": 0,
+    "s412": 1,
+    "retried_ok": 1,
     "failed": [],
     "lost": []
   },
   "e2": {
     "job": {
       "failed": 1,
-      "finished_at": "2026-11-28T12:05:08.250904Z",
+      "finished_at": "2026-11-29T19:20:30.838729Z",
       "remaining": 1,
       "rewritten": 2049,
       "skipped": 0,
-      "started_at": "2026-11-28T12:04:19.89228Z",
+      "started_at": "2026-11-29T19:19:48.203828Z",
       "state": "failed_records",
       "target_version": 8
     },
@@ -528,37 +493,37 @@
       },
       {
         "at_s": 1,
-        "state": "running",
+        "state": "filling",
         "target": 8,
-        "rewritten": 55,
-        "remaining": 1001
+        "rewritten": 0,
+        "remaining": 0
       },
       {
         "at_s": 2,
         "state": "running",
         "target": 8,
-        "rewritten": 100,
+        "rewritten": 56,
         "remaining": 1001
       },
       {
         "at_s": 3,
         "state": "running",
         "target": 8,
-        "rewritten": 177,
+        "rewritten": 100,
         "remaining": 1001
       },
       {
         "at_s": 4,
         "state": "running",
         "target": 8,
-        "rewritten": 200,
+        "rewritten": 171,
         "remaining": 1001
       },
       {
         "at_s": 5,
         "state": "running",
         "target": 8,
-        "rewritten": 268,
+        "rewritten": 200,
         "remaining": 1001
       },
       {
@@ -569,252 +534,217 @@
         "remaining": 1001
       },
       {
-        "at_s": 14,
-        "state": "running",
-        "target": 8,
-        "rewritten": 342,
-        "remaining": 1001
-      },
-      {
-        "at_s": 15,
+        "at_s": 13,
         "state": "running",
         "target": 8,
         "rewritten": 400,
         "remaining": 1001
       },
       {
-        "at_s": 16,
+        "at_s": 14,
         "state": "running",
         "target": 8,
-        "rewritten": 446,
+        "rewritten": 401,
         "remaining": 1001
       },
       {
-        "at_s": 17,
+        "at_s": 15,
         "state": "running",
         "target": 8,
         "rewritten": 499,
         "remaining": 1001
       },
       {
-        "at_s": 18,
+        "at_s": 16,
         "state": "running",
         "target": 8,
-        "rewritten": 530,
+        "rewritten": 543,
         "remaining": 1001
       },
       {
-        "at_s": 19,
+        "at_s": 17,
         "state": "running",
         "target": 8,
         "rewritten": 599,
         "remaining": 1001
       },
       {
-        "at_s": 20,
-        "state": "running",
-        "target": 8,
-        "rewritten": 657,
-        "remaining": 1001
-      },
-      {
-        "at_s": 21,
+        "at_s": 18,
         "state": "running",
         "target": 8,
         "rewritten": 699,
         "remaining": 1001
       },
       {
-        "at_s": 22,
+        "at_s": 19,
         "state": "running",
         "target": 8,
-        "rewritten": 792,
+        "rewritten": 703,
         "remaining": 1001
       },
       {
-        "at_s": 23,
+        "at_s": 20,
         "state": "running",
         "target": 8,
         "rewritten": 799,
         "remaining": 1001
       },
       {
-        "at_s": 24,
+        "at_s": 21,
         "state": "running",
         "target": 8,
-        "rewritten": 893,
+        "rewritten": 844,
         "remaining": 1001
       },
       {
-        "at_s": 25,
+        "at_s": 22,
         "state": "running",
         "target": 8,
         "rewritten": 899,
         "remaining": 1001
       },
       {
-        "at_s": 26,
+        "at_s": 23,
         "state": "running",
         "target": 8,
-        "rewritten": 978,
+        "rewritten": 986,
         "remaining": 1001
       },
       {
-        "at_s": 27,
+        "at_s": 24,
         "state": "running",
         "target": 8,
         "rewritten": 999,
         "remaining": 1001
       },
       {
-        "at_s": 28,
-        "state": "running",
-        "target": 8,
-        "rewritten": 1075,
-        "remaining": 975
-      },
-      {
-        "at_s": 29,
+        "at_s": 25,
         "state": "running",
         "target": 8,
         "rewritten": 1099,
         "remaining": 951
       },
       {
-        "at_s": 30,
+        "at_s": 26,
         "state": "running",
         "target": 8,
-        "rewritten": 1165,
-        "remaining": 885
+        "rewritten": 1128,
+        "remaining": 922
       },
       {
-        "at_s": 31,
+        "at_s": 28,
         "state": "running",
         "target": 8,
         "rewritten": 1199,
         "remaining": 851
       },
       {
-        "at_s": 32,
+        "at_s": 29,
         "state": "running",
         "target": 8,
-        "rewritten": 1278,
-        "remaining": 772
+        "rewritten": 1281,
+        "remaining": 769
       },
       {
-        "at_s": 33,
+        "at_s": 30,
         "state": "running",
         "target": 8,
         "rewritten": 1299,
         "remaining": 751
       },
       {
-        "at_s": 34,
-        "state": "running",
-        "target": 8,
-        "rewritten": 1381,
-        "remaining": 669
-      },
-      {
-        "at_s": 35,
+        "at_s": 31,
         "state": "running",
         "target": 8,
         "rewritten": 1399,
         "remaining": 651
       },
       {
-        "at_s": 36,
+        "at_s": 32,
         "state": "running",
         "target": 8,
-        "rewritten": 1488,
-        "remaining": 562
+        "rewritten": 1429,
+        "remaining": 621
       },
       {
-        "at_s": 37,
+        "at_s": 33,
         "state": "running",
         "target": 8,
         "rewritten": 1499,
         "remaining": 551
       },
       {
-        "at_s": 38,
+        "at_s": 34,
         "state": "running",
         "target": 8,
-        "rewritten": 1590,
-        "remaining": 460
+        "rewritten": 1581,
+        "remaining": 469
       },
       {
-        "at_s": 39,
+        "at_s": 35,
         "state": "running",
         "target": 8,
         "rewritten": 1599,
         "remaining": 451
       },
       {
-        "at_s": 40,
-        "state": "running",
-        "target": 8,
-        "rewritten": 1680,
-        "remaining": 370
-      },
-      {
-        "at_s": 41,
+        "at_s": 36,
         "state": "running",
         "target": 8,
         "rewritten": 1699,
         "remaining": 351
       },
       {
-        "at_s": 42,
+        "at_s": 37,
         "state": "running",
         "target": 8,
-        "rewritten": 1796,
-        "remaining": 254
+        "rewritten": 1714,
+        "remaining": 336
       },
       {
-        "at_s": 43,
+        "at_s": 38,
         "state": "running",
         "target": 8,
         "rewritten": 1799,
         "remaining": 251
       },
       {
-        "at_s": 45,
+        "at_s": 39,
         "state": "running",
         "target": 8,
-        "rewritten": 1895,
-        "remaining": 155
+        "rewritten": 1857,
+        "remaining": 193
       },
       {
-        "at_s": 46,
+        "at_s": 40,
         "state": "running",
         "target": 8,
         "rewritten": 1899,
         "remaining": 151
       },
       {
-        "at_s": 47,
+        "at_s": 41,
         "state": "running",
         "target": 8,
         "rewritten": 1999,
         "remaining": 51
       },
       {
-        "at_s": 48,
+        "at_s": 42,
         "state": "running",
         "target": 8,
-        "rewritten": 2023,
-        "remaining": 27
+        "rewritten": 2008,
+        "remaining": 42
       },
       {
-        "at_s": 49,
+        "at_s": 43,
         "state": "running",
         "target": 8,
         "rewritten": 2049,
         "remaining": 1
       },
       {
-        "at_s": 50,
+        "at_s": 44,
         "state": "failed_records",
         "target": 8,
         "rewritten": 2049,
@@ -822,10 +752,10 @@
       }
     ],
     "killed": {
-      "at": "2026-11-28T12:04:25.622Z",
+      "at": "2026-11-29T19:19:53.899Z",
       "rewritten": 300,
       "remaining": 1001,
-      "restarted_at": "2026-11-28T12:04:32.337Z"
+      "restarted_at": "2026-11-29T19:20:00.030Z"
     },
     "deltas": {
       "0": 1,
@@ -837,38 +767,38 @@
     "worker_env": "NAVA_SCHEMA_BACKFILL_CONCURRENCY=1",
     "a": {
       "failed": 1,
-      "finished_at": "2026-11-28T12:06:44.673068Z",
+      "finished_at": "2026-11-29T19:21:17.689883Z",
       "remaining": 1,
       "rewritten": 2049,
       "skipped": 0,
-      "started_at": "2026-11-28T12:05:17.735324Z",
+      "started_at": "2026-11-29T19:20:39.96362Z",
       "state": "failed_records",
       "target_version": 9
     },
     "b": {
       "failed": 0,
-      "finished_at": "2026-11-28T12:06:26.377389Z",
+      "finished_at": "2026-11-29T19:22:26.969953Z",
       "remaining": 0,
       "rewritten": 2005,
       "skipped": 0,
-      "started_at": "2026-11-28T12:05:18.747556Z",
+      "started_at": "2026-11-29T19:21:51.132604Z",
       "state": "done",
       "target_version": 3
     },
-    "overlap_ms": 67630,
+    "overlap_ms": 0,
     "samples_a": [
       {
         "at_s": 0,
-        "state": "running",
+        "state": "filling",
         "target": 9,
-        "rewritten": 90,
-        "remaining": 1001
+        "rewritten": 0,
+        "remaining": 0
       },
       {
         "at_s": 1,
         "state": "running",
         "target": 9,
-        "rewritten": 100,
+        "rewritten": 62,
         "remaining": 1001
       },
       {
@@ -882,571 +812,242 @@
         "at_s": 3,
         "state": "running",
         "target": 9,
-        "rewritten": 100,
+        "rewritten": 200,
         "remaining": 1001
       },
       {
         "at_s": 4,
         "state": "running",
         "target": 9,
-        "rewritten": 100,
+        "rewritten": 222,
         "remaining": 1001
       },
       {
         "at_s": 5,
         "state": "running",
         "target": 9,
-        "rewritten": 100,
+        "rewritten": 300,
         "remaining": 1001
       },
       {
         "at_s": 6,
         "state": "running",
         "target": 9,
-        "rewritten": 100,
+        "rewritten": 389,
         "remaining": 1001
       },
       {
         "at_s": 7,
         "state": "running",
         "target": 9,
-        "rewritten": 102,
+        "rewritten": 400,
         "remaining": 1001
       },
       {
         "at_s": 8,
         "state": "running",
         "target": 9,
-        "rewritten": 199,
+        "rewritten": 499,
         "remaining": 1001
       },
       {
         "at_s": 9,
         "state": "running",
         "target": 9,
-        "rewritten": 200,
+        "rewritten": 549,
         "remaining": 1001
       },
       {
         "at_s": 10,
         "state": "running",
         "target": 9,
-        "rewritten": 200,
+        "rewritten": 599,
         "remaining": 1001
       },
       {
         "at_s": 11,
         "state": "running",
         "target": 9,
-        "rewritten": 200,
+        "rewritten": 691,
         "remaining": 1001
       },
       {
         "at_s": 12,
         "state": "running",
         "target": 9,
-        "rewritten": 233,
+        "rewritten": 699,
         "remaining": 1001
       },
       {
         "at_s": 13,
         "state": "running",
         "target": 9,
-        "rewritten": 300,
+        "rewritten": 799,
         "remaining": 1001
       },
       {
         "at_s": 14,
         "state": "running",
         "target": 9,
-        "rewritten": 312,
+        "rewritten": 841,
         "remaining": 1001
       },
       {
         "at_s": 15,
         "state": "running",
         "target": 9,
-        "rewritten": 398,
+        "rewritten": 899,
         "remaining": 1001
       },
       {
         "at_s": 16,
         "state": "running",
         "target": 9,
-        "rewritten": 400,
+        "rewritten": 999,
         "remaining": 1001
       },
       {
         "at_s": 17,
         "state": "running",
         "target": 9,
-        "rewritten": 489,
+        "rewritten": 999,
         "remaining": 1001
       },
       {
         "at_s": 18,
         "state": "running",
         "target": 9,
-        "rewritten": 499,
-        "remaining": 1001
+        "rewritten": 1099,
+        "remaining": 951
       },
       {
         "at_s": 19,
         "state": "running",
         "target": 9,
-        "rewritten": 584,
-        "remaining": 1001
+        "rewritten": 1131,
+        "remaining": 919
       },
       {
         "at_s": 20,
         "state": "running",
         "target": 9,
-        "rewritten": 599,
-        "remaining": 1001
+        "rewritten": 1199,
+        "remaining": 851
       },
       {
         "at_s": 21,
         "state": "running",
         "target": 9,
-        "rewritten": 599,
-        "remaining": 1001
+        "rewritten": 1241,
+        "remaining": 809
+      },
+      {
+        "at_s": 22,
+        "state": "running",
+        "target": 9,
+        "rewritten": 1299,
+        "remaining": 751
       },
       {
         "at_s": 23,
         "state": "running",
         "target": 9,
-        "rewritten": 599,
-        "remaining": 1001
+        "rewritten": 1361,
+        "remaining": 689
       },
       {
         "at_s": 24,
         "state": "running",
         "target": 9,
-        "rewritten": 662,
-        "remaining": 1001
+        "rewritten": 1399,
+        "remaining": 651
       },
       {
         "at_s": 25,
         "state": "running",
         "target": 9,
-        "rewritten": 699,
-        "remaining": 1001
+        "rewritten": 1475,
+        "remaining": 575
       },
       {
         "at_s": 26,
         "state": "running",
         "target": 9,
-        "rewritten": 710,
-        "remaining": 1001
+        "rewritten": 1499,
+        "remaining": 551
       },
       {
         "at_s": 27,
         "state": "running",
         "target": 9,
-        "rewritten": 784,
-        "remaining": 1001
-      },
-      {
-        "at_s": 28,
-        "state": "running",
-        "target": 9,
-        "rewritten": 799,
-        "remaining": 1001
+        "rewritten": 1599,
+        "remaining": 451
       },
       {
         "at_s": 29,
         "state": "running",
         "target": 9,
-        "rewritten": 799,
-        "remaining": 1001
+        "rewritten": 1599,
+        "remaining": 451
       },
       {
         "at_s": 30,
         "state": "running",
         "target": 9,
-        "rewritten": 799,
-        "remaining": 1001
+        "rewritten": 1699,
+        "remaining": 351
       },
       {
         "at_s": 31,
         "state": "running",
         "target": 9,
-        "rewritten": 799,
-        "remaining": 1001
+        "rewritten": 1723,
+        "remaining": 327
       },
       {
         "at_s": 32,
-        "state": "running",
-        "target": 9,
-        "rewritten": 873,
-        "remaining": 1001
-      },
-      {
-        "at_s": 33,
-        "state": "running",
-        "target": 9,
-        "rewritten": 899,
-        "remaining": 1001
-      },
-      {
-        "at_s": 34,
-        "state": "running",
-        "target": 9,
-        "rewritten": 899,
-        "remaining": 1001
-      },
-      {
-        "at_s": 35,
-        "state": "running",
-        "target": 9,
-        "rewritten": 899,
-        "remaining": 1001
-      },
-      {
-        "at_s": 36,
-        "state": "running",
-        "target": 9,
-        "rewritten": 899,
-        "remaining": 1001
-      },
-      {
-        "at_s": 37,
-        "state": "running",
-        "target": 9,
-        "rewritten": 899,
-        "remaining": 1001
-      },
-      {
-        "at_s": 38,
-        "state": "running",
-        "target": 9,
-        "rewritten": 976,
-        "remaining": 1001
-      },
-      {
-        "at_s": 39,
-        "state": "running",
-        "target": 9,
-        "rewritten": 999,
-        "remaining": 1001
-      },
-      {
-        "at_s": 40,
-        "state": "running",
-        "target": 9,
-        "rewritten": 999,
-        "remaining": 1001
-      },
-      {
-        "at_s": 41,
-        "state": "running",
-        "target": 9,
-        "rewritten": 999,
-        "remaining": 1001
-      },
-      {
-        "at_s": 42,
-        "state": "running",
-        "target": 9,
-        "rewritten": 999,
-        "remaining": 1001
-      },
-      {
-        "at_s": 43,
-        "state": "running",
-        "target": 9,
-        "rewritten": 999,
-        "remaining": 1001
-      },
-      {
-        "at_s": 44,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1090,
-        "remaining": 960
-      },
-      {
-        "at_s": 45,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1099,
-        "remaining": 951
-      },
-      {
-        "at_s": 46,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1099,
-        "remaining": 951
-      },
-      {
-        "at_s": 47,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1111,
-        "remaining": 939
-      },
-      {
-        "at_s": 48,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1199,
-        "remaining": 851
-      },
-      {
-        "at_s": 49,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1199,
-        "remaining": 851
-      },
-      {
-        "at_s": 50,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1199,
-        "remaining": 851
-      },
-      {
-        "at_s": 51,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1199,
-        "remaining": 851
-      },
-      {
-        "at_s": 52,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1199,
-        "remaining": 851
-      },
-      {
-        "at_s": 53,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1248,
-        "remaining": 802
-      },
-      {
-        "at_s": 54,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1299,
-        "remaining": 751
-      },
-      {
-        "at_s": 55,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1299,
-        "remaining": 751
-      },
-      {
-        "at_s": 56,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1299,
-        "remaining": 751
-      },
-      {
-        "at_s": 57,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1299,
-        "remaining": 751
-      },
-      {
-        "at_s": 58,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1307,
-        "remaining": 743
-      },
-      {
-        "at_s": 59,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1394,
-        "remaining": 656
-      },
-      {
-        "at_s": 61,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1399,
-        "remaining": 651
-      },
-      {
-        "at_s": 62,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1399,
-        "remaining": 651
-      },
-      {
-        "at_s": 63,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1399,
-        "remaining": 651
-      },
-      {
-        "at_s": 64,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1399,
-        "remaining": 651
-      },
-      {
-        "at_s": 65,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1455,
-        "remaining": 595
-      },
-      {
-        "at_s": 66,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1499,
-        "remaining": 551
-      },
-      {
-        "at_s": 67,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1499,
-        "remaining": 551
-      },
-      {
-        "at_s": 68,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1499,
-        "remaining": 551
-      },
-      {
-        "at_s": 69,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1499,
-        "remaining": 551
-      },
-      {
-        "at_s": 70,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1506,
-        "remaining": 544
-      },
-      {
-        "at_s": 71,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1585,
-        "remaining": 465
-      },
-      {
-        "at_s": 72,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1599,
-        "remaining": 451
-      },
-      {
-        "at_s": 73,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1599,
-        "remaining": 451
-      },
-      {
-        "at_s": 74,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1599,
-        "remaining": 451
-      },
-      {
-        "at_s": 75,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1599,
-        "remaining": 451
-      },
-      {
-        "at_s": 76,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1666,
-        "remaining": 384
-      },
-      {
-        "at_s": 77,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1699,
-        "remaining": 351
-      },
-      {
-        "at_s": 78,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1699,
-        "remaining": 351
-      },
-      {
-        "at_s": 79,
-        "state": "running",
-        "target": 9,
-        "rewritten": 1772,
-        "remaining": 278
-      },
-      {
-        "at_s": 80,
         "state": "running",
         "target": 9,
         "rewritten": 1799,
         "remaining": 251
       },
       {
-        "at_s": 81,
+        "at_s": 33,
         "state": "running",
         "target": 9,
-        "rewritten": 1881,
-        "remaining": 169
+        "rewritten": 1846,
+        "remaining": 204
       },
       {
-        "at_s": 82,
+        "at_s": 34,
         "state": "running",
         "target": 9,
         "rewritten": 1899,
         "remaining": 151
       },
       {
-        "at_s": 83,
+        "at_s": 35,
         "state": "running",
         "target": 9,
-        "rewritten": 1963,
-        "remaining": 87
+        "rewritten": 1978,
+        "remaining": 72
       },
       {
-        "at_s": 84,
+        "at_s": 36,
         "state": "running",
         "target": 9,
         "rewritten": 1999,
         "remaining": 51
       },
       {
-        "at_s": 85,
+        "at_s": 37,
         "state": "running",
         "target": 9,
         "rewritten": 2049,
         "remaining": 1
       },
       {
-        "at_s": 86,
+        "at_s": 38,
         "state": "failed_records",
         "target": 9,
         "rewritten": 2049,
@@ -1463,468 +1064,734 @@
       },
       {
         "at_s": 1,
-        "state": "running",
+        "state": "pending",
         "target": 3,
-        "rewritten": 55,
-        "remaining": 1001
+        "rewritten": 0,
+        "remaining": 0
       },
       {
         "at_s": 2,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 3,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 4,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 5,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 6,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 7,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 8,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 9,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 10,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 11,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 12,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 13,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 14,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 15,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 16,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 17,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 18,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 19,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 20,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 21,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 22,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 23,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 24,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 25,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 26,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 27,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 29,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 30,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 31,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 32,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 33,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 34,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 35,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 36,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 37,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 38,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 39,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 40,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 41,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 42,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 43,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 44,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 45,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 46,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 47,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 48,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 49,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 50,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 51,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 52,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 53,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 54,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 55,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 56,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 57,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 58,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 59,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 60,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 61,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 62,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 63,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 64,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 65,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 66,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 67,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 68,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 69,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 70,
+        "state": "pending",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 71,
+        "state": "filling",
+        "target": 3,
+        "rewritten": 0,
+        "remaining": 0
+      },
+      {
+        "at_s": 72,
+        "state": "running",
+        "target": 3,
+        "rewritten": 68,
+        "remaining": 1001
+      },
+      {
+        "at_s": 73,
         "state": "running",
         "target": 3,
         "rewritten": 100,
         "remaining": 1001
       },
       {
-        "at_s": 3,
-        "state": "running",
-        "target": 3,
-        "rewritten": 136,
-        "remaining": 1001
-      },
-      {
-        "at_s": 4,
+        "at_s": 74,
         "state": "running",
         "target": 3,
         "rewritten": 200,
         "remaining": 1001
       },
       {
-        "at_s": 5,
+        "at_s": 75,
         "state": "running",
         "target": 3,
-        "rewritten": 208,
+        "rewritten": 217,
         "remaining": 1001
       },
       {
-        "at_s": 6,
-        "state": "running",
-        "target": 3,
-        "rewritten": 275,
-        "remaining": 1001
-      },
-      {
-        "at_s": 7,
+        "at_s": 76,
         "state": "running",
         "target": 3,
         "rewritten": 300,
         "remaining": 1001
       },
       {
-        "at_s": 8,
+        "at_s": 77,
         "state": "running",
         "target": 3,
-        "rewritten": 300,
+        "rewritten": 373,
         "remaining": 1001
       },
       {
-        "at_s": 9,
-        "state": "running",
-        "target": 3,
-        "rewritten": 378,
-        "remaining": 1001
-      },
-      {
-        "at_s": 10,
+        "at_s": 78,
         "state": "running",
         "target": 3,
         "rewritten": 400,
         "remaining": 1001
       },
       {
-        "at_s": 11,
-        "state": "running",
-        "target": 3,
-        "rewritten": 463,
-        "remaining": 1001
-      },
-      {
-        "at_s": 12,
+        "at_s": 79,
         "state": "running",
         "target": 3,
         "rewritten": 500,
         "remaining": 1001
       },
       {
-        "at_s": 13,
+        "at_s": 80,
         "state": "running",
         "target": 3,
-        "rewritten": 500,
+        "rewritten": 530,
         "remaining": 1001
       },
       {
-        "at_s": 14,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 15,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 16,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 17,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 18,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 19,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 20,
-        "state": "running",
-        "target": 3,
-        "rewritten": 500,
-        "remaining": 1001
-      },
-      {
-        "at_s": 21,
-        "state": "running",
-        "target": 3,
-        "rewritten": 560,
-        "remaining": 1001
-      },
-      {
-        "at_s": 23,
+        "at_s": 81,
         "state": "running",
         "target": 3,
         "rewritten": 600,
         "remaining": 1001
       },
       {
-        "at_s": 24,
+        "at_s": 82,
         "state": "running",
         "target": 3,
-        "rewritten": 600,
+        "rewritten": 688,
         "remaining": 1001
       },
       {
-        "at_s": 25,
-        "state": "running",
-        "target": 3,
-        "rewritten": 638,
-        "remaining": 1001
-      },
-      {
-        "at_s": 26,
+        "at_s": 83,
         "state": "running",
         "target": 3,
         "rewritten": 700,
         "remaining": 1001
       },
       {
-        "at_s": 27,
-        "state": "running",
-        "target": 3,
-        "rewritten": 700,
-        "remaining": 1001
-      },
-      {
-        "at_s": 28,
-        "state": "running",
-        "target": 3,
-        "rewritten": 757,
-        "remaining": 1001
-      },
-      {
-        "at_s": 29,
+        "at_s": 85,
         "state": "running",
         "target": 3,
         "rewritten": 800,
         "remaining": 1001
       },
       {
-        "at_s": 30,
+        "at_s": 86,
         "state": "running",
         "target": 3,
-        "rewritten": 828,
+        "rewritten": 843,
         "remaining": 1001
       },
       {
-        "at_s": 31,
+        "at_s": 87,
         "state": "running",
         "target": 3,
         "rewritten": 900,
         "remaining": 1001
       },
       {
-        "at_s": 32,
+        "at_s": 88,
         "state": "running",
         "target": 3,
-        "rewritten": 900,
+        "rewritten": 996,
         "remaining": 1001
       },
       {
-        "at_s": 33,
-        "state": "running",
-        "target": 3,
-        "rewritten": 937,
-        "remaining": 1001
-      },
-      {
-        "at_s": 34,
+        "at_s": 89,
         "state": "running",
         "target": 3,
         "rewritten": 1000,
         "remaining": 1001
       },
       {
-        "at_s": 35,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1000,
-        "remaining": 1001
-      },
-      {
-        "at_s": 36,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1082,
-        "remaining": 923
-      },
-      {
-        "at_s": 37,
+        "at_s": 90,
         "state": "running",
         "target": 3,
         "rewritten": 1100,
         "remaining": 905
       },
       {
-        "at_s": 38,
+        "at_s": 91,
         "state": "running",
         "target": 3,
-        "rewritten": 1100,
-        "remaining": 905
+        "rewritten": 1147,
+        "remaining": 858
       },
       {
-        "at_s": 39,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1142,
-        "remaining": 863
-      },
-      {
-        "at_s": 40,
+        "at_s": 92,
         "state": "running",
         "target": 3,
         "rewritten": 1200,
         "remaining": 805
       },
       {
-        "at_s": 41,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1211,
-        "remaining": 794
-      },
-      {
-        "at_s": 42,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1263,
-        "remaining": 742
-      },
-      {
-        "at_s": 43,
+        "at_s": 93,
         "state": "running",
         "target": 3,
         "rewritten": 1300,
         "remaining": 705
       },
       {
-        "at_s": 44,
+        "at_s": 94,
         "state": "running",
         "target": 3,
-        "rewritten": 1300,
-        "remaining": 705
+        "rewritten": 1304,
+        "remaining": 701
       },
       {
-        "at_s": 45,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1300,
-        "remaining": 705
-      },
-      {
-        "at_s": 46,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1342,
-        "remaining": 663
-      },
-      {
-        "at_s": 47,
+        "at_s": 95,
         "state": "running",
         "target": 3,
         "rewritten": 1400,
         "remaining": 605
       },
       {
-        "at_s": 48,
+        "at_s": 96,
         "state": "running",
         "target": 3,
-        "rewritten": 1409,
-        "remaining": 596
+        "rewritten": 1462,
+        "remaining": 543
       },
       {
-        "at_s": 49,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1497,
-        "remaining": 508
-      },
-      {
-        "at_s": 50,
+        "at_s": 97,
         "state": "running",
         "target": 3,
         "rewritten": 1500,
         "remaining": 505
       },
       {
-        "at_s": 51,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1546,
-        "remaining": 459
-      },
-      {
-        "at_s": 52,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1598,
-        "remaining": 407
-      },
-      {
-        "at_s": 53,
+        "at_s": 98,
         "state": "running",
         "target": 3,
         "rewritten": 1600,
         "remaining": 405
       },
       {
-        "at_s": 54,
+        "at_s": 99,
         "state": "running",
         "target": 3,
-        "rewritten": 1603,
-        "remaining": 402
+        "rewritten": 1613,
+        "remaining": 392
       },
       {
-        "at_s": 55,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1658,
-        "remaining": 347
-      },
-      {
-        "at_s": 56,
+        "at_s": 100,
         "state": "running",
         "target": 3,
         "rewritten": 1700,
         "remaining": 305
       },
       {
-        "at_s": 57,
+        "at_s": 101,
         "state": "running",
         "target": 3,
-        "rewritten": 1724,
-        "remaining": 281
+        "rewritten": 1764,
+        "remaining": 241
       },
       {
-        "at_s": 58,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1800,
-        "remaining": 205
-      },
-      {
-        "at_s": 59,
+        "at_s": 102,
         "state": "running",
         "target": 3,
         "rewritten": 1800,
         "remaining": 205
       },
       {
-        "at_s": 60,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1866,
-        "remaining": 139
-      },
-      {
-        "at_s": 62,
+        "at_s": 103,
         "state": "running",
         "target": 3,
         "rewritten": 1900,
         "remaining": 105
       },
       {
-        "at_s": 63,
+        "at_s": 104,
         "state": "running",
         "target": 3,
-        "rewritten": 1929,
-        "remaining": 76
+        "rewritten": 1920,
+        "remaining": 85
       },
       {
-        "at_s": 64,
-        "state": "running",
-        "target": 3,
-        "rewritten": 1994,
-        "remaining": 11
-      },
-      {
-        "at_s": 65,
+        "at_s": 105,
         "state": "running",
         "target": 3,
         "rewritten": 2000,
         "remaining": 5
       },
       {
-        "at_s": 66,
-        "state": "running",
-        "target": 3,
-        "rewritten": 2000,
-        "remaining": 5
-      },
-      {
-        "at_s": 67,
-        "state": "running",
-        "target": 3,
-        "rewritten": 2000,
-        "remaining": 5
-      },
-      {
-        "at_s": 68,
+        "at_s": 106,
         "state": "running",
         "target": 3,
         "rewritten": 2005,
         "remaining": 0
       },
       {
-        "at_s": 69,
+        "at_s": 107,
         "state": "done",
         "target": 3,
         "rewritten": 2005,
@@ -1936,37 +1803,37 @@
     "limit": 51200,
     "histories": [
       {
-        "workflow_id": "t:<tenant>:schema.backfill:a2d7afe8-0359-45c1-a434-8652c3838112:8",
-        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
-        "events": 268
-      },
-      {
-        "workflow_id": "t:<tenant>:schema.backfill:a2d7afe8-0359-45c1-a434-8652c3838112:9",
-        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
-        "events": 266
-      },
-      {
-        "workflow_id": "t:<tenant>:schema.backfill:a2d7afe8-0359-45c1-a434-8652c3838112:7",
-        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
-        "events": 266
-      },
-      {
-        "workflow_id": "t:<tenant>:schema.backfill:a2d7afe8-0359-45c1-a434-8652c3838112:5",
-        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
-        "events": 266
-      },
-      {
-        "workflow_id": "t:<tenant>:schema.backfill:a2d7afe8-0359-45c1-a434-8652c3838112:4",
-        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
-        "events": 266
-      },
-      {
-        "workflow_id": "t:<tenant>:schema.backfill:803a6153-6784-4d43-af26-a51f2431577a:3",
+        "workflow_id": "t:<tenant>:schema.backfill:8d451260-3e48-4667-af62-8be047dbd77f:3",
         "status": "WORKFLOW_EXECUTION_STATUS_COMPLETED",
-        "events": 266
+        "events": 317
+      },
+      {
+        "workflow_id": "t:<tenant>:schema.backfill:749e7a8c-c1fb-4d55-b2b4-ed508bfc772e:8",
+        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
+        "events": 280
+      },
+      {
+        "workflow_id": "t:<tenant>:schema.backfill:749e7a8c-c1fb-4d55-b2b4-ed508bfc772e:9",
+        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
+        "events": 278
+      },
+      {
+        "workflow_id": "t:<tenant>:schema.backfill:749e7a8c-c1fb-4d55-b2b4-ed508bfc772e:7",
+        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
+        "events": 278
+      },
+      {
+        "workflow_id": "t:<tenant>:schema.backfill:749e7a8c-c1fb-4d55-b2b4-ed508bfc772e:5",
+        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
+        "events": 278
+      },
+      {
+        "workflow_id": "t:<tenant>:schema.backfill:749e7a8c-c1fb-4d55-b2b4-ed508bfc772e:4",
+        "status": "WORKFLOW_EXECUTION_STATUS_RUNNING",
+        "events": 278
       }
     ]
   },
   "get_429_retries": 0,
-  "finished_at": "2026-11-28T12:06:51.709Z"
+  "finished_at": "2026-11-29T19:22:34.053Z"
 }
