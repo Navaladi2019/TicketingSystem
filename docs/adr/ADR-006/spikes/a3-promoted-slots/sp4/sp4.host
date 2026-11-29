@@ -1,0 +1,10 @@
+### 2026-11-29T07:39:07Z postgres:16.10, commit 07423414
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+### other containers at start: multica-backend-1 multica-frontend-1 multica-postgres-1 
+### window: CTO grant 2026-11-29 07:30-10:30 UTC; run 07:39:07Z to 09:44Z (TestFieldIndexPerf800k 7214 s); PR #999 head 07423414; NAVA_PERF_SP4_QUICK unset
+### gate before: floor p50 0.55 ms; no-filter control admin p95 72.1 ms, a6 p95 92.5 ms (see sp4-results.md); gate after: floor p50 1.11 ms; controls after on the 2.78M type
+### contention sampler (docker stats every 10 s, other containers' max CPU over the run):
+###   multica-postgres-1 max 88.63%
+###   multica-backend-1 max 49.06%
+###   multica-frontend-1 max 18.34%
