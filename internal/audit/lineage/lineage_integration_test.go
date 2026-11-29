@@ -343,7 +343,8 @@ func TestPolicyIsThePredicate(t *testing.T) {
 
 // AC: promtool test rules, AuditDeadLineage silent at 0 and firing at 1, and
 // NumberSpaceNearlyExhausted (TICK-674) firing above 90 %, and
-// RecordsListTotalUnknown (TICK-1051) firing above 5 % unknown for 1 h, with the pinned
+// RecordsListTotalUnknown (TICK-1051) firing above 5 % unknown for 1 h, and
+// RecordsDataFilterListSlow (TICK-1008) firing above 1 % over 350 ms for 1 h, with the pinned
 // prom/prometheus image (docs/pins.md). Docker is the integration
 // job's, as for the PostgreSQL container.
 func TestAlertRules(t *testing.T) {
