@@ -563,7 +563,10 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		if h.listQuery != nil {
 			h.listQuery(&lq)
 		}
-		narrowing := read.Branches != nil || len(read.Args) > 0 || strings.Contains(read.Where, "r.")
+		// The ACL narrows the list unless one read policy admits every row for
+		// this caller (an admin under the seeded ACL), whatever the others
+		// render (TICK-1231).
+		narrowing := !read.AllRows
 		started := time.Now()
 		page, err := pipeline.List(ctx, tx, lq)
 		if pl.isDataFilterList() {
