@@ -46,7 +46,7 @@
 </tr>
 <tr>
 <td>Pools</td>
-<td><code>nava</code> and <code>nava_alloc</code> (the record-number allocator, <code>pool_size=4</code>), both on database <code>nava</code></td>
+<td><code>nava</code> and <code>nava_alloc</code> (the record-number allocator, <code>pool_size=4</code>), transaction mode, and <code>nava_slots</code> (the schema backfill's job slots, <code>pool_mode=session</code>, <code>max_db_connections=8</code>, TICK-1208), all on database <code>nava</code>. A session advisory lock needs a session-pooled connection: through <code>nava</code> it would stay on a pooled server connection after <code>Close</code></td>
 </tr>
 <tr>
 <td>DB role</td>

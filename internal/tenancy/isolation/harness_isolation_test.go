@@ -310,6 +310,21 @@ func (c cluster) PooledSize(role string, conns int32) (*pgxpool.Pool, error) {
 	return c.e.poolSize(c.t, role, true, conns), nil
 }
 
+func (c cluster) SlotConn(role string) (*pgx.ConnConfig, error) {
+	if _, ok := c.e.m.Roles[role]; !ok {
+		return nil, fmt.Errorf("%s is not a manifest role", role)
+	}
+	return c.e.slotConfig(role), nil
+}
+
+// slotConfig is role on the suite PgBouncer's nava_slots entry
+// (scripts/ci/pgbouncer/isolation.ini), pool_mode=session as on the stack.
+func (e *env) slotConfig(role string) *pgx.ConnConfig {
+	cfg := e.roleConfig(role, true)
+	cfg.Database = "nava_slots"
+	return cfg
+}
+
 func (c cluster) Super() (*pgx.Conn, error) { return c.e.superConn(c.t), nil }
 
 func (c cluster) AuditReader() (*read.Pool, error) {

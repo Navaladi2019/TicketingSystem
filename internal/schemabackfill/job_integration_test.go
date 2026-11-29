@@ -393,9 +393,9 @@ func TestBackfillOneJobPerTenant(t *testing.T) {
 	if second.started.Before(*first.finished) {
 		t.Errorf("the jobs overlapped: second started %v before the first finished %v", second.started, first.finished)
 	}
-	if r1.started[schemabackfill.AdmitActivity]+r2.started[schemabackfill.AdmitActivity] < 3 {
-		t.Errorf("admissions = %d + %d, want the loser to ask again", r1.started[schemabackfill.AdmitActivity],
-			r2.started[schemabackfill.AdmitActivity])
+	if r1.started[schemabackfill.SlotActivity]+r2.started[schemabackfill.SlotActivity] < 3 {
+		t.Errorf("admissions = %d + %d, want the loser to ask again", r1.started[schemabackfill.SlotActivity],
+			r2.started[schemabackfill.SlotActivity])
 	}
 }
 

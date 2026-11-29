@@ -339,7 +339,13 @@ func s29Job5(ctx context.Context, cl Cluster, e *etIso, fx *s29Fixture) error {
 		return err
 	}
 	defer pipe.Close()
-	acts := &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipe)}
+	// The job slots go through PgBouncer's session-mode nava_slots entry,
+	// as on the stack (TICK-1208).
+	slotConn, err := cl.SlotConn("nava_worker")
+	if err != nil {
+		return err
+	}
+	acts := &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipe), SlotConn: slotConn}
 	a, b := uuid.MustParse(TenantA), uuid.MustParse(TenantB)
 	defA, defB := uuid.MustParse(fx.defA), uuid.MustParse(fx.defB)
 	var ledger []string

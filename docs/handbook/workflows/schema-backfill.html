@@ -36,7 +36,7 @@ else.</p>
     participant DB as PostgreSQL (nava_worker)
     P-&gt;&gt;DB: version N + pending job + outbox row schema.backfill (one tx)
     R-&gt;&gt;W: StartWorkflow on queue schema-backfill (input: Delivery, no tenant)
-    W-&gt;&gt;DB: Admit: pending -&gt; filling (23505 = another job of the tenant is active, wait)
+    W-&gt;&gt;DB: Slot: hold one of N pool-wide advisory slots, then Admit: pending -&gt; filling (no slot, or 23505 = another job of the tenant is active: wait)
     W-&gt;&gt;DB: Barrier: wait for transactions open at the publish
     W-&gt;&gt;DB: Fill: queue every record lacking a default key, -&gt; running (one tx)
     loop pages of 100 queued ids, D10 pause between pages
@@ -64,8 +64,12 @@ full state diagram is in the normative note.</p>
 <td>Starts <code>t:&lt;outbox.tenant_id&gt;:schema.backfill:&lt;def&gt;:&lt;version&gt;</code> on task queue <code>schema-backfill</code>. The tenant comes from the outbox row. A payload that is not exactly <code>{entity_definition_id}</code>, a <code>tenant_id</code> key included, is marked dead with no call to Temporal. A redelivered row gets <code>WorkflowExecutionAlreadyStarted</code>, which acknowledges it.</td>
 </tr>
 <tr>
-<td>Admit</td>
-<td>The <code>pending -&gt; filling</code> UPDATE, under the partial unique index that allows one active job per tenant. A <code>23505</code> leaves the job pending; the workflow retries after a timer, 10 s backing off to 60 s. Writes the "started" audit entry.</td>
+<td>Slot</td>
+<td>Holds one of <code>NAVA_SCHEMA_BACKFILL_CONCURRENCY</code> pool-wide slots, each a PostgreSQL session advisory lock <code>pg_try_advisory_lock(SlotLockClass, k)</code> on a connection of its own through PgBouncer's session-mode <code>nava_slots</code> entry (<code>NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL</code>, required; D7, TICK-1208). A session lock belongs to the server connection, so the transaction-mode <code>nava</code> entry would keep it after <code>Close</code> and could give the same slot to two jobs; in session mode PgBouncer's <code>DISCARD ALL</code> frees it when the client goes. With a slot, it runs the admission: the <code>pending -&gt; filling</code> UPDATE, under the partial unique index that allows one active job per tenant, and the "started" audit entry. No free slot, or a <code>23505</code>, leaves the job pending and gives the slot back, and the workflow retries after a timer, 10 s backing off to 60 s. An admitted job's slot is held, with a heartbeat every 3 s, until the workflow releases it (after End, a supersede, an error or a cancel) or the job is no longer active. A dead worker's slot is freed when its connection drops. The key holds only a slot number, never a tenant.</td>
+</tr>
+<tr>
+<td>Admitted</td>
+<td>The workflow's poll, every 1 s, that its Slot admitted the job (the job is <code>filling</code> or <code>running</code>).</td>
 </tr>
 <tr>
 <td>Barrier</td>
@@ -121,9 +125,12 @@ audit action was added. No entity-type version moves.</li>
 </ul>
 <h2 id="worker">Worker</h2>
 <p><code>cmd/nava-worker</code> runs a second worker on task queue <code>schema-backfill</code>
-(<code>registerSchemaBackfill</code>). Its <code>MaxConcurrentActivityExecutionSize</code> is
-<code>NAVA_SCHEMA_BACKFILL_CONCURRENCY</code> (default 4). That is the D7 cap of four
-tenants' pages at once per replica. The record write goes through the
+(<code>registerSchemaBackfill</code>). <code>NAVA_SCHEMA_BACKFILL_CONCURRENCY</code> (default 4) is
+the D7 cap: at most that many tenants have a job filling or running at once
+<strong>across the whole worker pool</strong>, not per replica (TICK-1208). Every replica
+must set the same value. <code>nava_schema_backfill_admit_waits_total{reason}</code>
+counts the admission attempts that left a job pending (<code>slot</code> or <code>tenant</code>).
+First-come order on the admit timer is accepted risk AR-TICK-1208-01. The record write goes through the
 <code>recordports</code> adapter, because <code>internal/schemabackfill</code> may not import the
 pipeline.</p>
 <h2 id="tenant-isolation">Tenant isolation</h2>
