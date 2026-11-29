@@ -4,7 +4,7 @@
 - PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
 - settings: default_statistics_target=100, effective_cache_size=7864328kB, fsync=on, jit=off, max_parallel_workers_per_gather=2, random_page_cost=4, shared_buffers=2621448kB, synchronous_commit=on, work_mem=4096kB
 - nava_app plan_cache_mode: plan_cache_mode=force_custom_plan
-- other containers at start: [nava-fiperf-pg-53955]
+- other containers at start: [nava-fiperf-pg-53955] (this harness's own PostgreSQL, started by `run.sh` as `nava-fiperf-pg-$$`; no foreign `nava-*` container)
 - transport floor (SELECT 1, 8 clients): p50 0.54 ms, p95 1.08 ms
 - 8 fields flagged on all 400 ticket types; side rows copied in 4m40s; ANALYZE: rfv_text 216ms, rfv_num 127ms, rfv_ts 90ms, rfv_bool 7.173s
 - side tables: rfv_bool 3200000 rows, 258 MB heap, 619 MB indexes; rfv_num 800000 rows, 71 MB heap, 152 MB indexes; rfv_text 1600000 rows, 129 MB heap, 308 MB indexes; rfv_ts 800000 rows, 71 MB heap, 152 MB indexes
@@ -21,7 +21,7 @@
 - pk fixture (value: records, visible to a6 / a50): 3: 200000, 15819 / 133409; 4: 123921, 7869 / 62488; 10: 26593, 0 / 0; 20: 21487, 494 / 494; 30: 19999, 0 / 0; 40: 8000, 484 / 4011
 - foreign keys to records.id outside the side tables: [workflow_ref.record_id cascade_start.record_id record_write_keys.record_id record_shares.record_id]; large-type records referenced by one: 7869
 - fixture (pk and age into data, VACUUM FULL, targets) in 1m55s; records: 1250 MB heap, 579 MB indexes, 10 indexes; 48703 unreferenced pk-4 records left over
-- transport floor before (SELECT 1, 8 clients): p50 0.55 ms, p95 1.13 ms: host gate (p50 <= 3 ms) passes; other containers: [nava-fiperf-pg-53955]
+- transport floor before (SELECT 1, 8 clients): p50 0.55 ms, p95 1.13 ms: host gate (p50 <= 3 ms) passes; other containers: [nava-fiperf-pg-53955] (the harness's own PostgreSQL)
 - no-filter control before: a6 p95 92.5 ms, admin p95 72.1 ms (P3-36 gate: <= 1.1 x 73 = 80.3 ms)
 
 ### (a) DDL: five slots and px_list_at, the BEFORE trigger, group and plain index per slot (alone, no live mix)
