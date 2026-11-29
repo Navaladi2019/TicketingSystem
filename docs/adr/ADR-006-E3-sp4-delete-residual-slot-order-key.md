@@ -76,6 +76,14 @@ deciders: Solution Architect (author; verdict ACCEPTED 2026-11-30); Technical Ar
 
 No change from A3 §7. Tenant isolation: the merge removal (E3-6) removes a code path; every read stays one statement under forced RLS. `px_list_at` is derived, never selected into a payload (D1). No new vendor, cost or component.
 
+## Competitive Gate (ADR-008)
+
+**Result:** PASS.
+1. **Axis moved:** X3 (speed): on a promoted field, the broad value the newest rows lack (R-e) goes from 290–559 ms to 72.6–129.1 ms (P-1, P-2), and the compiler keeps one statement (E3-6).
+2. **Pain points:** narrows CP-FW-01 ("slow loading at high ticket volume") further for large tenants. Risks: R-g (delete tail, tied to a host stall by E3-2) and the narrowed R-e, both recorded.
+3. **Measured by:** SP-4 (b), (c), (d), (e) and the E3-2 diagnostic; T9 scores "compiled always" on its shapes.
+4. **Parity:** I1–I9 unchanged; the merge removal takes a path across the tenant boundary out of T5.
+
 ## Evidence
 
 - `docs/adr/ADR-006/spikes/a3-promoted-slots/sp4/sp4-results.md` (verdicts and tables), `sp4-raw.md`, `sp4-explain.md` (one `EXPLAIN (ANALYZE, BUFFERS, SETTINGS)` per read cell, as `nava_app`, forced RLS, `force_custom_plan`), `sp4.host`. PR #999 head `07423414`, one window, no quick mode.
