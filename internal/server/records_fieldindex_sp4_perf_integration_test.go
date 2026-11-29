@@ -278,6 +278,12 @@ func sp4StrongestLock(d slDDL) string {
 // sp4DeleteRun deletes ids (one slice per client) as nava_app, one record per
 // tenant transaction, until each client's slice is used up or d passes.
 func (e *fiEnv) sp4DeleteRun(t *testing.T, d time.Duration, ids [][]uuid.UUID) ([]time.Duration, int64) {
+	return e.sp4DeleteRunLog(t, d, ids, nil)
+}
+
+// sp4DeleteRunLog is sp4DeleteRun that also records each op's start and
+// duration in log when log is not nil (the E3-2 diagnostic).
+func (e *fiEnv) sp4DeleteRunLog(t *testing.T, d time.Duration, ids [][]uuid.UUID, log *sp4OpLog) ([]time.Duration, int64) {
 	t.Helper()
 	var (
 		mu   sync.Mutex
@@ -317,6 +323,7 @@ func (e *fiEnv) sp4DeleteRun(t *testing.T, d time.Duration, ids [][]uuid.UUID) (
 					continue
 				}
 				local = append(local, el)
+				log.add(t0, el)
 			}
 			mu.Lock()
 			lat = append(lat, local...)
@@ -387,7 +394,17 @@ func (e *fiEnv) sp4(t *testing.T, clients int) {
 	listD := time.Duration(perfEnvInt("NAVA_PERF_LIST_SECONDS", 20)) * time.Second
 	writeD := time.Duration(perfEnvInt("NAVA_PERF_SLOT_WRITE_SECONDS", 30)) * time.Second
 	liveD := time.Duration(perfEnvInt("NAVA_PERF_SLOT_LIVE_SECONDS", 60)) * time.Second
-	reps := perfEnvInt("NAVA_PERF_SP4_REPS", 3)
+	// NAVA_PERF_SP4_DIAG=1 is ADR-006-E3 E3-2's diagnostic window: after the
+	// fixture and (a), only the delete and the promoted-field update (2a),
+	// 5 alternating reps per arm by default, every op timestamped, a 250 ms
+	// server sampler; then the phase ends (no (b), (c) or (e)). Recorded,
+	// never scored.
+	diag := os.Getenv("NAVA_PERF_SP4_DIAG") == "1"
+	defReps := 3
+	if diag {
+		defReps = 5
+	}
+	reps := perfEnvInt("NAVA_PERF_SP4_REPS", defReps)
 	perDel := perfEnvInt("NAVA_PERF_SP4_DELETES", 800)
 	avWait := time.Duration(perfEnvInt("NAVA_PERF_SP4_AV_WAIT", 300)) * time.Second
 	if quick {
@@ -397,6 +414,10 @@ func (e *fiEnv) sp4(t *testing.T, clients int) {
 	e.w("")
 	e.w("## TICK-1213 SP-4: slot order key (P-1), plain index (P-2), shape rule (P-3), §7 lines 1a and 3; %d clients, lists %s per cell, writes %s per cell, %d reps, work_mem %s",
 		clients, listD, writeD, reps, e.scalar(t, "current_setting('work_mem')"))
+	if diag {
+		e.w("")
+		e.w("**NAVA_PERF_SP4_DIAG=1: ADR-006-E3 E3-2 diagnostic window (delete and 2a only). Recorded, never scored.**")
+	}
 	if quick {
 		e.w("")
 		e.w("**NAVA_PERF_SP4_QUICK=1: harness smoke, never scored.**")
@@ -646,8 +667,29 @@ func (e *fiEnv) sp4(t *testing.T, clients int) {
 			return r.lat, r.errs, min(50, len(creates)) + 1
 		})
 	}
+	var dg *sp4Diag
+	if diag {
+		dg = e.sp4DiagStart(t)
+	}
 	runArm := func(arm string, rep int) {
 		setPlain(arm == "group + plain")
+		if diag {
+			time.Sleep(slStatsWait)
+			targets := tSlot
+			if arm == "D7" {
+				targets = tD7
+			}
+			config(arm, 1)
+			dg.cell(t, e, arm, rep, "delete", writeD, func(log *sp4OpLog) ([]time.Duration, int64, int) {
+				l, er := e.sp4DeleteRunLog(t, writeD, del[armKey{arm, rep}], log)
+				return l, er, 0
+			})
+			dg.cell(t, e, arm, rep, "update promoted field (score)", writeD, func(log *sp4OpLog) ([]time.Duration, int64, int) {
+				l, er := e.sp4PatchRunLog(t, writeD, targets, ver, func(v int) string { return fmt.Sprintf(`{"data": {"score": %d.75}}`, (v*7919)%10000) }, log)
+				return l, er, 0
+			})
+			return
+		}
 		time.Sleep(slStatsWait)
 		targets := tSlot
 		if arm == "D7" {
@@ -680,6 +722,13 @@ func (e *fiEnv) sp4(t *testing.T, clients int) {
 	}
 	e.exec(t, "ALTER TABLE records ENABLE TRIGGER sp4_slot_sync")
 	setPlain(true)
+	if diag {
+		dg.report(t, e, arms, reps)
+		e.exec(t, "DROP POLICY sp4_records_delete ON records")
+		e.exec(t, "REVOKE DELETE ON records FROM nava_app")
+		e.floorGate(t, clients, "after")
+		return
+	}
 	// Lines: tps for inserts, p95 for updates and the delete, mean over reps.
 	mean := func(ws []slWrite, f func(slWrite) float64) (m, lo, hi float64) {
 		lo, hi = 1e18, 0
