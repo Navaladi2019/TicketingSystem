@@ -184,13 +184,13 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 **What the issue does.** It rebalances the groups. It does not raise the
 timeout again unless it has new measurements. The order to try:
 
-1. Move a shared-group package that needs only `NAVA_TEST_PG_URL` to
-   `NAVA_IT_SOLO`. A package that uses the PgBouncers (`records/pipeline`)
-   cannot move.
+1. Move a shared-group package to `NAVA_IT_SOLO`. One that uses the pooled
+   PgBouncer (`records/pipeline`) gets a PgBouncer of its own per cluster
+   (TICK-1228); one that uses the noprep PgBouncer (`pooltest`) cannot move.
 2. Split a solo package that is over about 70 % of the per-process Go
    `-timeout` (11m, so about 460 s) into more processes. This is
-   `NAVA_IT_SOLO_SHARDS`, which arrives on `main` with the `TICK-740` story
-   branch.
+   the `<package>:<n>` shard count of its `NAVA_IT_SOLO` entry (TICK-1228;
+   `NAVA_IT_SOLO_SHARDS` is the count for an entry without one).
 3. Add `DBTEST_SHARDS` when a dbtest shard becomes the longest group.
 
 **Measured for TICK-1199.** Sample: the last 100 `ci` runs, which held 58
@@ -212,6 +212,20 @@ about equal, and the job should take about 11 to 12 min. A single
 `internal/server` process on `main` (526 to 556 s) is already over the 460 s
 split line. The story branch's `NAVA_IT_SOLO_SHARDS=2` fixes that when it
 merges.
+
+**Measured for TICK-1228.** Run 46214209728 (PR #997 into
+`TICK-740/search-finish`, job 141194603545) took 15m10s, tests done after
+881 s: the `shared` chain about 750 s (`records/pipeline` 331 s,
+`schemabackfill` 111 s, `fieldindex/backfill` 50 s), each of two
+`internal/server` shards 532 s (over the 460 s split line), dbtest shards 252
+to 295 s, clusters healthy after 64 s. The default `NAVA_IT_SOLO` became
+`./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:2
+./internal/schemabackfill:1`: the shared chain drops to about 310 s, the
+longest lane is a `server` shard at an expected 355 to 400 s, so tests should
+be done after about 8 min and the job take about 9 to 10 min, under 70 % of
+its 20. The runner starts 12 PostgreSQL clusters and 4 PgBouncers instead of 8
+and 2; if CPU contention eats the gain, the measured per-group times on the
+TICK-1228 PR say which count to lower. `timeout-minutes` stays at 20.
 
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
@@ -346,15 +360,20 @@ production files never do (TICK-153 O1).
 
 Four kinds of group run at once (TICK-153 O3, TICK-1021): dbtest's top-level
 tests, dealt round-robin over the shard clusters, one `go test -run` each; each
-`NAVA_IT_SOLO` package (default `./internal/server ./internal/groupsync`,
-TICK-1199) as `NAVA_IT_SOLO_SHARDS` (default 2) `go test -run` shards, its
+`NAVA_IT_SOLO` entry `<package>[:<n>]` (default `./internal/server:3
+./internal/groupsync:2 ./internal/records/pipeline:2
+./internal/schemabackfill:1`, TICK-1199, TICK-1228) as `<n>` (else
+`NAVA_IT_SOLO_SHARDS`, default 2) `go test -run` shards, its
 top-level tests dealt round-robin, each shard on a cluster of its own
 (`[solo-server-1]`, `[solo-server-2]`, `[solo-groupsync-1]`,
 `[solo-groupsync-2]`); the other packages that use the shared cluster
-(`pooltest`, `tenancy`, `records/pipeline` and the rest, `-p 1`, since they
+(`pooltest`, `tenancy` and the rest, `-p 1`, since they
 create the same role); and the packages that use none (`health`, which starts
-its own container). A solo package must not need the PgBouncers, which front
-the shared cluster only; one that has no integration tests fails the run.
+its own container). A solo package that reads `NAVA_TEST_PGBOUNCER_URL` gets a
+pooled PgBouncer of its own in front of each of its clusters
+(`nava-it-pgb-pooled-<id>-s<n>`); the noprep PgBouncer fronts the shared
+cluster only, so a package that reads it cannot go solo. A solo package that
+has no integration tests fails the run.
 
 **Why `internal/server` runs alone (TICK-1021).** The shared group was the
 critical path. On run 44760743332 (800 s job, the slowest green of 69) it took

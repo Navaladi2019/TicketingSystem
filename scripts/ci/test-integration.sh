@@ -66,16 +66,39 @@ while [ "$i" -le "$shards" ]; do shard_pgs="$shard_pgs nava-it-pg-$id-s$i"; i=$(
 # a cluster of its own and under its own -timeout (TICK-1102). One process of
 # internal/server took 277 s to over 480 s on the same head (run 45024439126,
 # attempts 1 and 2): the runner's swing was larger than the headroom under 8m.
+# Each NAVA_IT_SOLO entry may carry its own shard count, <package>:<n>
+# (TICK-1228); an entry without one gets NAVA_IT_SOLO_SHARDS. A solo package
+# whose tests read NAVA_TEST_PGBOUNCER_URL gets a pooled PgBouncer of its own
+# in front of each of its clusters (scripts/ci/pgbouncer/pooled.ini, pointed
+# at that cluster); one that reads NAVA_TEST_PGBOUNCER_NOPREP_URL cannot go
+# solo. TICK-1228: on run 46214209728 (PR #997, TICK-740/search-finish) the
+# shared chain took about 750 s of a 15m10s job, 331 s of it
+# internal/records/pipeline and 111 s internal/schemabackfill, and each
+# internal/server shard 532 s, over the 70 % line (460 s) of the 11m -timeout
+# below. So pipeline (it needs the pooled PgBouncer) and schemabackfill
+# leave the shared chain, and internal/server goes to three shards.
 solo=""
 solo_pgs=""
+solo_bouncers=""
 solo_shards=${NAVA_IT_SOLO_SHARDS:-2}
 case $solo_shards in '' | 0 | *[!0-9]*) echo "NAVA_IT_SOLO_SHARDS=$solo_shards: a positive number" >&2; exit 2 ;; esac
 if [ "$shards" -gt 0 ]; then
-    for p in ${NAVA_IT_SOLO-./internal/server ./internal/groupsync}; do
-        solo="$solo $p"
+    for e in ${NAVA_IT_SOLO-./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:2 ./internal/schemabackfill:1}; do
+        p=${e%%:*}
+        n=$solo_shards
+        [ "$p" = "$e" ] || n=${e#*:}
+        case $n in '' | 0 | *[!0-9]*) echo "NAVA_IT_SOLO=$e: <package>:<positive number>" >&2; exit 2 ;; esac
+        if grep -q NAVA_TEST_PGBOUNCER_NOPREP "$p"/*_test.go 2>/dev/null; then
+            echo "NAVA_IT_SOLO: $p uses the noprep PgBouncer, which fronts the shared cluster only" >&2
+            exit 2
+        fi
+        b=""
+        grep -q NAVA_TEST_PGBOUNCER_URL "$p"/*_test.go 2>/dev/null && b=yes
+        solo="$solo $p:$n"
         k=1
-        while [ "$k" -le "$solo_shards" ]; do
+        while [ "$k" -le "$n" ]; do
             solo_pgs="$solo_pgs nava-it-pg-$id-s$i"
+            [ -z "$b" ] || solo_bouncers="$solo_bouncers nava-it-pgb-pooled-$id-s$i"
             i=$((i + 1))
             k=$((k + 1))
         done
@@ -131,7 +154,7 @@ stop() { for j in $fgpid $procs; do kill "${j%%:*}" 2>/dev/null || true; done; }
 # rm -v: the postgres image declares a data VOLUME, and an anonymous volume
 # outlives its container unless removed with it (TICK-641, self-hosted runner).
 # shellcheck disable=SC2086
-trap 'docker rm -fv "$name" $shard_pgs $solo_pgs $bouncers >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$logs" "$pipes" ${covdir:+"$covdir"}' EXIT
+trap 'docker rm -fv "$name" $shard_pgs $solo_pgs $bouncers $solo_bouncers >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$logs" "$pipes" ${covdir:+"$covdir"}' EXIT
 trap 'stop; exit 130' INT
 trap 'stop; exit 143' TERM
 # fgrun <command>: runs it in the background and waits, so INT and TERM reach the
@@ -161,17 +184,22 @@ for c in $shard_pgs $solo_pgs; do start_pg "$c"; done
 # Two PgBouncers in front of the shared cluster (T06): pooled.ini is the
 # setting under test, noprep.ini the same with max_prepared_statements = 0
 # (the negative case).
-for b in $bouncers; do
+start_bouncer() { # start_bouncer <name> <ini> <cluster>
     # shellcheck disable=SC2086
-    docker create --name "$b" --network "$net" $labels \
-        --health-cmd 'pg_isready -h 127.0.0.1 -p 5432' \
-        --health-interval 1s --health-timeout 5s --health-retries 90 \
-        -p 127.0.0.1::5432 "$bouncer_image" >/dev/null
-    if [ "$b" = "$pooled" ]; then ini=pooled.ini; else ini=noprep.ini; fi
-    docker cp scripts/ci/pgbouncer/$ini "$b:/etc/pgbouncer/pgbouncer.ini"
-    docker cp scripts/ci/pgbouncer/userlist.txt "$b:/etc/pgbouncer/userlist.txt"
-    docker start "$b" >/dev/null
-done
+    docker create --name "$1" --network "$net" $labels         --health-cmd 'pg_isready -h 127.0.0.1 -p 5432'         --health-interval 1s --health-timeout 5s --health-retries 90         -p 127.0.0.1::5432 "$bouncer_image" >/dev/null
+    # Under the checkout, not $pipes: Git Bash's /tmp path means nothing to
+    # docker cp with MSYS_NO_PATHCONV set.
+    sed "s/host=pg /host=$3 /" "scripts/ci/pgbouncer/$2" >".nava-it-$1.ini"
+    docker cp ".nava-it-$1.ini" "$1:/etc/pgbouncer/pgbouncer.ini"
+    rm -f ".nava-it-$1.ini"
+    docker cp scripts/ci/pgbouncer/userlist.txt "$1:/etc/pgbouncer/userlist.txt"
+    docker start "$1" >/dev/null
+}
+start_bouncer "$pooled" pooled.ini pg
+start_bouncer "$noprep" noprep.ini pg
+# A solo cluster's PgBouncer is named after it: nava-it-pgb-pooled-<id>-s<n>
+# fronts nava-it-pg-<id>-s<n> (TICK-1228).
+for b in $solo_bouncers; do start_bouncer "$b" pooled.ini "nava-it-pg-${b#nava-it-pgb-pooled-}"; done
 
 pkgs=$(grep -rl --include='*_test.go' '^//go:build integration' cmd internal tools 2>/dev/null |
     xargs -n 1 dirname | sort -u | sed 's|^|./|' |
@@ -192,7 +220,7 @@ fgrun go run ./tools/ci/testlog warm-up </dev/null
 # at once: polling a removed one only repeats "No such object" until the
 # deadline (TICK-182).
 deadline=$(( $(date +%s) + 120 ))
-for c in "$name" $shard_pgs $solo_pgs $bouncers; do
+for c in "$name" $shard_pgs $solo_pgs $bouncers $solo_bouncers; do
     while :; do
         st=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$c" 2>/dev/null) || {
             echo "integration: container $c of run $id vanished: something outside this run removed it" \
@@ -238,7 +266,7 @@ shared=""
 own=""
 for p in $pkgs; do
     [ "$p" = ./internal/db/dbtest ] && continue
-    case " $solo " in *" $p "*) continue ;; esac
+    case " $solo " in *" $p:"*) continue ;; esac
     if grep -q -e NAVA_TEST_PG_URL -e NAVA_TEST_PGBOUNCER "$p"/*_test.go; then shared="$shared $p"; else own="$own $p"; fi
 done
 # TestCommitCheckBudget is not dealt to a shard: it measures absolute µs
@@ -275,27 +303,49 @@ for c in $shard_pgs; do
     NAVA_TEST_PG_URL=$(pg_url "$c") run "dbtest-$i" -run "^($sel)\$" ./internal/db/dbtest
     i=$((i + 1))
 done
+# solo_env <cluster> <command>: runs it with NAVA_TEST_PG_URL on that cluster
+# and, when the cluster has a PgBouncer of its own, NAVA_TEST_PGBOUNCER_URL on
+# that PgBouncer; otherwise the shared PgBouncer URLs are unset, so a solo
+# package can never reach the shared cluster's roles (TICK-1228).
+solo_env() {
+    c=$1
+    shift
+    sb="nava-it-pgb-pooled-${c#nava-it-pg-}"
+    # Set and restore rather than a VAR=value prefix: whether a prefix on a
+    # function call outlives it differs between dash and bash's POSIX mode.
+    keep_pg=$NAVA_TEST_PG_URL keep_b=$NAVA_TEST_PGBOUNCER_URL keep_n=$NAVA_TEST_PGBOUNCER_NOPREP_URL
+    NAVA_TEST_PG_URL=$(pg_url "$c")
+    NAVA_TEST_PGBOUNCER_URL=""
+    NAVA_TEST_PGBOUNCER_NOPREP_URL=""
+    case " $solo_bouncers " in *" $sb "*)
+        NAVA_TEST_PGBOUNCER_URL="postgres://nava_it_pool:test-only-pool@127.0.0.1:$(hostport "$sb")/nava_it_pool" ;;
+    esac
+    "$@"
+    NAVA_TEST_PG_URL=$keep_pg NAVA_TEST_PGBOUNCER_URL=$keep_b NAVA_TEST_PGBOUNCER_NOPREP_URL=$keep_n
+}
 # shellcheck disable=SC2086
 set -- $solo_pgs
 solo_groups=""
-for p in $solo; do
+for e in $solo; do
+    p=${e%%:*}
+    n=${e#*:}
     echo "$pkgs" | grep -qx "$p" || { echo "NAVA_IT_SOLO: $p has no integration tests" >&2; exit 1; }
     # The groups are named after the package's last element: solo-server-1,
-    # solo-server-2, or solo-server alone with NAVA_IT_SOLO_SHARDS=1.
+    # solo-server-2, ..., or solo-schemabackfill alone with one shard.
     g="solo-${p##*/}"
-    if [ "$solo_shards" -eq 1 ]; then
-        NAVA_TEST_PG_URL=$(pg_url "$1") run "$g" "$p"
+    if [ "$n" -eq 1 ]; then
+        solo_env "$1" run "$g" "$p"
         shift
         continue
     fi
     ptests=$(go test -tags integration -list . "$p" | grep -E '^(Test|Fuzz|Example)')
     ptotal=$(echo "$ptests" | wc -l | tr -d ' ')
-    echo "$g: $ptotal tests over $solo_shards clusters"
+    echo "$g: $ptotal tests over $n clusters"
     solo_groups="$solo_groups $g:$ptotal"
     k=1
-    while [ "$k" -le "$solo_shards" ]; do
-        sel=$(echo "$ptests" | awk -v n="$solo_shards" -v i="$k" 'NR % n == i % n' | paste -s -d '|' -)
-        NAVA_TEST_PG_URL=$(pg_url "$1") run "$g-$k" -run "^($sel)\$" "$p"
+    while [ "$k" -le "$n" ]; do
+        sel=$(echo "$ptests" | awk -v n="$n" -v i="$k" 'NR % n == i % n' | paste -s -d '|' -)
+        solo_env "$1" run "$g-$k" -run "^($sel)\$" "$p"
         shift
         k=$((k + 1))
     done
