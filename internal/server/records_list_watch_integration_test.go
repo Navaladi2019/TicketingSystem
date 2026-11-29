@@ -1,0 +1,395 @@
+//go:build integration
+
+// ADR-006-A1 A1-4 (TICK-1007, T-A1-1): every list with a data filter adds one
+// observation to nava_records_list_data_filter_seconds{row_acl}, and one over
+// 350 ms writes one "records list slow" line naming the tenant and the type,
+// never the field or the value.
+//
+// Map to the acceptance criteria:
+//
+//   - TestDataFilterWatchObservations: AC 2 (and the 2 s timeout).
+//   - TestDataFilterWatchSlowLine: AC 3.
+//   - TestDataFilterWatchNoFieldOrValue: AC 4 (adversarial canaries).
+//   - TestDataFilterWatchTenantInLine: AC 5.
+//
+// AC 1 is TestMetricName (records_list_watch_test.go); AC 6 is the existing
+// list suites, unchanged.
+
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
+)
+
+const (
+	canaryField    = "zq_canary_field"
+	canaryValue    = "zq_canary_value_7f3"
+	canaryValue2   = "zq_canary_value_8e4"
+	canaryNumField = "zq_canary_num"
+	canaryLow      = "7301.25"
+	canaryHigh     = "7309.75"
+	dataFilterName = "nava_records_list_data_filter_seconds"
+)
+
+// newWatchEnv is tenant A and B with an "asset" type that has the two canary
+// fields, both flagged ready, and three records each.
+func newWatchEnv(t *testing.T) *etEnv {
+	t.Helper()
+	e := newETEnv(t)
+	body := strings.Replace(assetTypeBody("asset", "AST"), `"requester": {"type": "string", "format": "uuid"},`,
+		`"requester": {"type": "string", "format": "uuid"},
+    "`+canaryField+`": {"type": "string"},
+    "`+canaryNumField+`": {"type": "number"},`, 1)
+	for _, c := range []struct {
+		tok, key string
+		tenant   uuid.UUID
+	}{{"admin-a", "wa", e.a.id}, {"admin-b", "wb", e.b.id}} {
+		if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", c.tok, c.key, body); rec.Code != http.StatusCreated {
+			t.Fatalf("seed asset = %d: %s", rec.Code, rec.Body)
+		}
+		for i, v := range []string{canaryValue, canaryValue2, "other"} {
+			e.mustCreateRec(t, c.tok, "asset", fmt.Sprintf("w-%s-%d", c.tok, i),
+				fmt.Sprintf(`{"short_description": "w%d", %q: %q, %q: %s}`, i, canaryField, v, canaryNumField, []string{"7302", "7305", "1"}[i]))
+		}
+		e.flagField(t, c.tenant, "asset", canaryField, "text", "ready", 100)
+		e.flagField(t, c.tenant, "asset", canaryNumField, "num", "ready", 100)
+	}
+	return e
+}
+
+// withThreshold is a copy of e whose handler writes the slow line past d,
+// logging at Warn to its own buffer, with e's telemetry and pool.
+func (e *etEnv) withThreshold(t *testing.T, d time.Duration, extra ...server.Option) *etEnv {
+	t.Helper()
+	kr, err := cursor.NewKeyring("k1", cursor.Key{ID: "k1", Secret: bytes.Repeat([]byte("s"), 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := *e
+	c.logs = &etLogBuf{}
+	opts := append([]server.Option{server.WithLimiter(e.lim), server.WithPool(e.pool), server.WithAllocatorPool(etAllocPool(t, e.pool)),
+		server.WithAuditReader(etAuditReader(t, e.pool)), server.WithCursors(kr), server.WithSlowListThreshold(d)}, extra...)
+	if c.h, err = server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, c.logs}, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		e.tel, e.tokens, stubPaths{}, opts...); err != nil {
+		t.Fatal(err)
+	}
+	return &c
+}
+
+// observations is the series count of the data-filter histogram by row_acl.
+func observations(t *testing.T, e *etEnv) map[string]uint64 {
+	t.Helper()
+	mfs, err := e.tel.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]uint64{}
+	for _, mf := range mfs {
+		if mf.GetName() != dataFilterName {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() == "row_acl" {
+					out[l.GetValue()] += m.GetHistogram().GetSampleCount()
+				}
+			}
+		}
+	}
+	return out
+}
+
+// metricsBody is the whole /metrics body of e's registry.
+func metricsBody(t *testing.T, e *etEnv) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	promhttp.HandlerFor(e.tel.Registry, promhttp.HandlerOpts{}).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	b, err := io.ReadAll(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+var logAttrRE = regexp.MustCompile(`(\w+)=("(?:[^"\\]|\\.)*"|\S+)`)
+
+// slowLinesOf parses the "records list slow" lines of a text log into their
+// attributes (time, level and msg dropped).
+func slowLinesOf(logs string) []map[string]string {
+	var out []map[string]string
+	for line := range strings.SplitSeq(logs, "\n") {
+		if !strings.Contains(line, `msg="records list slow"`) {
+			continue
+		}
+		m := map[string]string{}
+		for _, kv := range logAttrRE.FindAllStringSubmatch(line, -1) {
+			switch kv[1] {
+			case "time", "level", "msg":
+			default:
+				m[kv[1]] = kv[2]
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func attrKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// definitionIDs is each tenant's asset definition id.
+func definitionIDs(t *testing.T, e *etEnv) map[uuid.UUID]uuid.UUID {
+	t.Helper()
+	out := map[uuid.UUID]uuid.UUID{}
+	for _, tenant := range []uuid.UUID{e.a.id, e.b.id} {
+		var id uuid.UUID
+		if err := e.super.QueryRow(t.Context(), `SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = 'asset'`, tenant).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		out[tenant] = id
+	}
+	return out
+}
+
+// AC 2: one observation per data-filter list, row_acl from the actor's ACL;
+// none for a list without a data filter or one refused before any SQL; one
+// for a list that ends in the data-filter timeout.
+func TestDataFilterWatchObservations(t *testing.T) {
+	e := newWatchEnv(t)
+	e.flagField(t, e.a.id, "asset", "due", "ts", "backfilling", 40)
+	narrowUser(t, e)
+	eq := filterQuery(canaryField, "eq", canaryValue)
+
+	for _, tc := range []struct {
+		name, token, query string
+		code               int
+		problem            string
+		want               map[string]uint64
+	}{
+		{"agent, narrowing ACL", "user-a", eq, http.StatusOK, "", map[string]uint64{"true": 1}},
+		{"admin, allow-all", "admin-a", eq, http.StatusOK, "", map[string]uint64{"false": 1}},
+		{"agent, range", "user-a", filterQuery(canaryNumField, "gte", canaryLow) + "&" + filterQuery(canaryNumField, "lt", canaryHigh), http.StatusOK, "", map[string]uint64{"true": 1}},
+		{"no filter", "user-a", "", http.StatusOK, "", nil},
+		{"system column only", "user-a", "filter[state]=new", http.StatusOK, "", nil},
+		{"field_not_filterable", "user-a", "filter[name]=alpha", http.StatusBadRequest, "field_not_filterable", nil},
+		{"field_not_ready", "user-a", "filter[due][gt]=2026-01-01", http.StatusUnprocessableEntity, "field_not_ready", nil},
+		{"invalid value", "user-a", filterQuery(canaryNumField, "eq", "notanumber"), http.StatusBadRequest, "validation_failed", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := observations(t, e)
+			rec, _ := e.list(t, tc.token, "asset", tc.query)
+			if tc.problem != "" {
+				listCode(t, rec, tc.code, tc.problem)
+			} else if rec.Code != tc.code {
+				t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+			}
+			after := observations(t, e)
+			for _, acl := range []string{"true", "false"} {
+				if d := after[acl] - before[acl]; d != tc.want[acl] {
+					t.Errorf("row_acl=%q: %d new observations, want %d", acl, d, tc.want[acl])
+				}
+			}
+		})
+	}
+
+	t.Run("data-filter timeout is observed", func(t *testing.T) {
+		// priority is a legacy-scan field for asset here, so the list runs under
+		// the data-filter timeout and the lock makes it wait the timeout out.
+		c := e.withThreshold(t, slowDataFilterListForTest, server.WithDataFilterTimeout(300*time.Millisecond),
+			server.WithLegacyScan(func(typeKey, field string) bool { return typeKey == "asset" && field == "priority" }))
+		lock, err := e.super.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = lock.Rollback(context.Background()) }()
+		if _, err := lock.Exec(t.Context(), "LOCK TABLE records IN ACCESS EXCLUSIVE MODE"); err != nil {
+			t.Fatal(err)
+		}
+		before := observations(t, e)
+		rec, _ := c.list(t, "admin-a", "asset", "filter[priority]=1")
+		listCode(t, rec, http.StatusUnprocessableEntity, "filter_too_expensive")
+		if err := lock.Rollback(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		after := observations(t, e)
+		if d := after["false"] - before["false"]; d != 1 {
+			t.Errorf("timed-out list (%d %s): %d observations, want 1", rec.Code, rec.Body, d)
+		}
+		lines := slowLinesOf(c.logs.String())
+		if len(lines) != 1 {
+			t.Fatalf("%d slow lines for the timed-out list, want 1", len(lines))
+		}
+		if _, ok := lines[0]["count"]; ok {
+			t.Errorf("slow line of a timed-out list carries count: %v", lines[0])
+		}
+	})
+}
+
+// slowDataFilterListForTest is the production line, 350 ms.
+const slowDataFilterListForTest = 350 * time.Millisecond
+
+// AC 3: with the threshold at 0, one line with exactly the six attributes;
+// below the threshold, no line.
+func TestDataFilterWatchSlowLine(t *testing.T) {
+	e := newWatchEnv(t)
+	narrowUser(t, e)
+	defs := definitionIDs(t, e)
+	slow := e.withThreshold(t, 0)
+	eq := filterQuery(canaryField, "eq", canaryValue)
+
+	for _, tc := range []struct {
+		token, rowACL string
+	}{{"user-a", "true"}, {"admin-a", "false"}} {
+		t.Run(tc.token, func(t *testing.T) {
+			from := len(slow.logs.String())
+			slow.mustList(t, tc.token, "asset", eq)
+			lines := slowLinesOf(slow.logs.String()[from:])
+			if len(lines) != 1 {
+				t.Fatalf("%d slow lines, want 1", len(lines))
+			}
+			got := lines[0]
+			if want := []string{"count", "duration_ms", "entity_definition_id", "op", "row_acl", "tenant_id"}; !slices.Equal(attrKeys(got), want) {
+				t.Errorf("attributes %v, want exactly %v", attrKeys(got), want)
+			}
+			if got["tenant_id"] != e.a.id.String() || got["entity_definition_id"] != defs[e.a.id].String() ||
+				got["op"] != "eq" || got["row_acl"] != tc.rowACL || got["count"] != "1" {
+				t.Errorf("line %v; want tenant %s, definition %s, op eq, row_acl %s, count 1", got, e.a.id, defs[e.a.id], tc.rowACL)
+			}
+		})
+	}
+	t.Run("the level is WARN", func(t *testing.T) {
+		if !strings.Contains(slow.logs.String(), `level=WARN msg="records list slow"`) {
+			t.Errorf("no WARN slow line in %s", slow.logs)
+		}
+	})
+	t.Run("below the threshold, no line", func(t *testing.T) {
+		from := len(e.logs.String())
+		e.mustList(t, "user-a", "asset", eq)
+		if lines := slowLinesOf(e.logs.String()[from:]); len(lines) != 0 {
+			t.Errorf("%d slow lines under 350 ms, want none: %v", len(lines), lines)
+		}
+	})
+	t.Run("no data filter, no line", func(t *testing.T) {
+		from := len(slow.logs.String())
+		slow.mustList(t, "user-a", "asset", "filter[state]=new")
+		if lines := slowLinesOf(slow.logs.String()[from:]); len(lines) != 0 {
+			t.Errorf("%d slow lines for a list with no data filter, want none", len(lines))
+		}
+	})
+}
+
+// AC 4 (adversarial): neither the log output of a request nor the whole
+// /metrics body holds the canary field names or values, for eq, a two-value
+// in and a range.
+func TestDataFilterWatchNoFieldOrValue(t *testing.T) {
+	e := newWatchEnv(t)
+	narrowUser(t, e)
+	slow := e.withThreshold(t, 0)
+	canaries := []string{canaryField, canaryValue, canaryValue2, canaryNumField, canaryLow, canaryHigh, "zq_canary"}
+	for _, tc := range []struct{ name, query, op string }{
+		{"eq", filterQuery(canaryField, "eq", canaryValue), "eq"},
+		{"in of two values", filterQuery(canaryField, "in", canaryValue, canaryValue2), "in"},
+		{"range", filterQuery(canaryNumField, "gte", canaryLow) + "&" + filterQuery(canaryNumField, "lte", canaryHigh), "range"},
+	} {
+		for _, token := range []string{"user-a", "admin-a"} {
+			t.Run(tc.name+" as "+token, func(t *testing.T) {
+				from := len(slow.logs.String())
+				slow.mustList(t, token, "asset", tc.query)
+				logs := slow.logs.String()[from:]
+				lines := slowLinesOf(logs)
+				if len(lines) != 1 || lines[0]["op"] != tc.op {
+					t.Fatalf("slow lines %v, want one with op %s (is the canary request watched?)", lines, tc.op)
+				}
+				body := metricsBody(t, slow)
+				if !strings.Contains(body, dataFilterName+"_bucket") || !strings.Contains(body, `le="0.35"`) {
+					t.Fatalf("/metrics has no %s le=\"0.35\" bucket", dataFilterName)
+				}
+				for _, c := range canaries {
+					if strings.Contains(logs, c) {
+						t.Errorf("the request's log output holds %q:\n%s", c, logs)
+					}
+					if strings.Contains(body, c) {
+						t.Errorf("/metrics holds %q", c)
+					}
+				}
+			})
+		}
+	}
+}
+
+// AC 5: concurrent slow lists of tenants A and B; every line names one
+// tenant and that tenant's own definition, and B's requests give B's lines.
+func TestDataFilterWatchTenantInLine(t *testing.T) {
+	e := newWatchEnv(t)
+	defs := definitionIDs(t, e)
+	slow := e.withThreshold(t, 0)
+	eq := filterQuery(canaryField, "eq", canaryValue)
+	const n = 8
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		codes []int
+	)
+	for i := range 2 * n {
+		wg.Go(func() {
+			token := "admin-a"
+			if i%2 == 1 {
+				token = "admin-b"
+			}
+			rec, _ := slow.list(t, token, "asset", eq)
+			mu.Lock()
+			codes = append(codes, rec.Code)
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	for _, c := range codes {
+		if c != http.StatusOK {
+			t.Fatalf("a concurrent list answered %d", c)
+		}
+	}
+	byTenant := map[string]int{}
+	for _, l := range slowLinesOf(slow.logs.String()) {
+		tenant, err := uuid.Parse(l["tenant_id"])
+		if err != nil {
+			t.Fatalf("tenant_id %q: %v", l["tenant_id"], err)
+		}
+		def, ok := defs[tenant]
+		if !ok || l["entity_definition_id"] != def.String() {
+			t.Errorf("line %v: tenant and definition do not belong together", l)
+		}
+		for other, od := range defs {
+			if other != tenant && (strings.Contains(fmt.Sprint(l), other.String()) || strings.Contains(fmt.Sprint(l), od.String())) {
+				t.Errorf("line %v names the other tenant", l)
+			}
+		}
+		byTenant[l["tenant_id"]]++
+	}
+	if byTenant[e.a.id.String()] != n || byTenant[e.b.id.String()] != n {
+		t.Errorf("lines per tenant %v, want %d for A and %d for B", byTenant, n, n)
+	}
+}

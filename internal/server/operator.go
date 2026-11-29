@@ -62,6 +62,9 @@ type options struct {
 	// countDelay and skipCount: list test seams, see handlers.
 	countDelay time.Duration
 	skipCount  bool
+	// slowListAfter overrides slowDataFilterList; only WithSlowListThreshold
+	// (export_test.go) sets it.
+	slowListAfter *time.Duration
 	// listDataTerm replaces the list's data-filter term; only
 	// WithListDataTerm (integration builds) sets it.
 	listDataTerm func(arg string) string
