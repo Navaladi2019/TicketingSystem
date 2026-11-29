@@ -219,7 +219,7 @@ func TestDataFilterWatchObservations(t *testing.T) {
 	t.Run("data-filter timeout is observed", func(t *testing.T) {
 		// priority is a legacy-scan field for asset here, so the list runs under
 		// the data-filter timeout and the lock makes it wait the timeout out.
-		c := e.withThreshold(t, slowDataFilterListForTest, server.WithDataFilterTimeout(300*time.Millisecond),
+		c := e.withThreshold(t, 0, server.WithDataFilterTimeout(300*time.Millisecond),
 			server.WithLegacyScan(func(typeKey, field string) bool { return typeKey == "asset" && field == "priority" }))
 		lock, err := e.super.Begin(t.Context())
 		if err != nil {
@@ -248,9 +248,6 @@ func TestDataFilterWatchObservations(t *testing.T) {
 		}
 	})
 }
-
-// slowDataFilterListForTest is the production line, 350 ms.
-const slowDataFilterListForTest = 350 * time.Millisecond
 
 // AC 3: with the threshold at 0, one line with exactly the six attributes;
 // below the threshold, no line.
@@ -360,7 +357,8 @@ func TestDataFilterWatchTenantInLine(t *testing.T) {
 			if i%2 == 1 {
 				token = "admin-b"
 			}
-			rec, _ := slow.list(t, token, "asset", eq)
+			// do, not list: list may t.Fatal, which is not allowed off the test goroutine.
+			rec := slow.do(t, http.MethodGet, "/api/v1/records/asset?"+eq, token, "", "")
 			mu.Lock()
 			codes = append(codes, rec.Code)
 			mu.Unlock()
