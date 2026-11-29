@@ -289,7 +289,7 @@ func (e *fiEnv) t9(t *testing.T, clients int) {
 	e.exec(t, t9Index("px_num_2", false))
 	e.exec(t, "ANALYZE records")
 	e.w("")
-	e.w("| Fixture | Partial: reads %s | Full: reads %s_full | Partial page plan | Full page plan | Same |", t9Idx("px_num_2"), t9Idx("px_num_2"))
+	e.w("| Fixture | Partial: reads %s | Full: reads %s_full | Partial page plan | Full page plan | Same index choice |", t9Idx("px_num_2"), t9Idx("px_num_2"))
 	e.w("| --- | --- | --- | --- | --- | --- |")
 	notChosen := 0
 	for i, f := range fixtures {
@@ -297,11 +297,11 @@ func (e *fiEnv) t9(t *testing.T, clients int) {
 		fl := t9Reads(full[i].pagePlan, t9Idx("px_num_2")+"_full")
 		ps := part[i].pageShape
 		fs := strings.ReplaceAll(full[i].pageShape, t9Idx("px_num_2")+"_full", t9Idx("px_num_2"))
-		same := p == fl
+		sameChoice := p == fl
 		if fl && !p {
 			notChosen++
 		}
-		e.w("| %s | %v | %v | %s | %s | %v |", f.name, p, fl, ps, fs, same)
+		e.w("| %s | %v | %v | %s | %s | %v |", f.name, p, fl, ps, fs, sameChoice)
 	}
 	plans = append(plans, fullPlans...)
 	if notChosen == 0 {

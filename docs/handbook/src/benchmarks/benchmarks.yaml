@@ -331,7 +331,7 @@ rows:
     budget: "ADR-006-A3 T9: A3-7 band reruns and the 11 pk fixtures on A3-1's partial slot index"
     budgets_md: "ADR-006-A3 T9: A3-7 band reruns (bands (i), (i′), (i″)) and the 11 pk fixtures on A3-1's partial slot index (U1, U2, U5)"
     threshold: "A3-7: 350 ms p95 for bands (i″) (provisional), (i′) and (i); 150 ms for a promoted field"
-    result: "(i″) 2–5% no ACL: num lt 5% 445.4 ms, a miss, so the range moves under band (iii). (i′) and (i) hold at 26% and 50% visible (132.4–262.2 ms). U1 holds: the partial slot index gives the full index's plan in 11 of 11 fixtures. U2 not met: 8 of 12 at 150 ms. pk fixtures: 9 of 11. U5: the requester-only branch passes; ADR-010's region shape is unmeasured"
+    result: "(i″) 2–5% no ACL: num lt 5% 445.4 ms, a miss, so the range moves under band (iii). (i′) and (i) hold at 26% and 50% visible (132.4–262.2 ms). U1 holds: the partial index is read wherever the full index is (11 of 11); page plans match node for node in 10 of 11, and the 11th differs only in a 0-row inner node. U2 not met: 8 of 12 at 150 ms. pk fixtures: 9 of 11. U5: the requester-only branch passes; ADR-010's region shape is unmeasured"
     date: "2026-11-29"
     commit: "6f95ec37"
     host: "Reference host (laptop, Docker on WSL2, 16 vCPU); gate passed (floor p50 0.59 / 2.19 ms, no foreign containers), but the no-filter control read 97.0–112.2 ms against TICK-1009's 46.3–67.5 ms with the same plans"
