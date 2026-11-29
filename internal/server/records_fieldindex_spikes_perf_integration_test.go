@@ -231,7 +231,7 @@ func (e *fiEnv) cell(t *testing.T, clients int, d time.Duration, label string, t
 		switch {
 		case strings.Contains(sql, "LIMIT "+strconv.Itoa(spK+1)):
 			c.pre += ms
-		case !strings.Contains(sql, "rfv_") && !strings.Contains(sql, "spike_pk") && !strings.Contains(sql, "r.fx_"):
+		case !strings.Contains(sql, "rfv_") && !strings.Contains(sql, "spike_pk") && !strings.Contains(sql, "r.fx_") && !strings.Contains(sql, "r.px_"):
 			continue
 		case strings.Contains(sql, "count(*)"):
 			c.count += ms
@@ -460,45 +460,12 @@ func spPreCount(ctx context.Context, tx pgx.Tx, in server.IndexTerm) (int, error
 func (e *fiEnv) arms(t *testing.T, clients int) {
 	t.Helper()
 	d := time.Duration(perfEnvInt("NAVA_PERF_LIST_SECONDS", 20)) * time.Second
-	a6, a50 := e.tokens["agent-1"], e.tokens["a50-1"]
 	e.w("")
 	e.w("## TICK-1039: arms D7 / (a) adaptive / (b) promoted column, %d clients, %s per cell, work_mem %s", clients, d, e.scalar(t, "current_setting('work_mem')"))
 
-	// The fixture: visibility of every record of the large type to a6 and
-	// a50, then pk's values (see below), its registry row and side rows, and
-	// the scratch column for (b), filled before any arm so every arm reads
-	// the same heap.
 	t0 := time.Now()
-	e.exec(t, `CREATE TEMP TABLE sp_rec AS SELECT r.id, r.updated_at,
-			`+spVisible+` AS v6,
-			`+strings.NewReplacer("$3", "$5", "$4", "$6").Replace(spVisible)+` AS v50,
-			(('x' || substr(md5(r.id::text || 'sp'), 1, 7))::bit(28)::int) AS k,
-			NULL::float8 AS v
-		FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2`,
-		e.large.id, e.largeDef, a6.PrincipalID, a6.Groups, a50.PrincipalID, a50.Groups)
-	// 40: A1-6 (3), the 8,000 oldest records (2%): anti-correlated with
-	// updated_at; a6's count of it stays under the cap.
-	e.exec(t, `UPDATE sp_rec SET v = 40 WHERE id IN (SELECT id FROM sp_rec ORDER BY updated_at, id LIMIT 8000)`)
-	// 10 / 20 / 30 on records neither agent sees (A2-11's counts): 26,593
-	// none visible; 20,993 of 20's 21,487 (the other 494 are a6's, below);
-	// 19,999 (the R13 step's lower side).
-	e.exec(t, `UPDATE sp_rec s SET v = CASE WHEN x.rn <= 26593 THEN 10 WHEN x.rn <= 26593 + 20993 THEN 20 ELSE 30 END
-		FROM (SELECT id, row_number() OVER (ORDER BY k, id) AS rn FROM sp_rec WHERE v IS NULL AND NOT v6 AND NOT v50) x
-		WHERE s.id = x.id AND x.rn <= 26593 + 20993 + 19999`)
-	e.exec(t, `UPDATE sp_rec s SET v = 20 FROM (SELECT id, row_number() OVER (ORDER BY k, id) AS rn FROM sp_rec WHERE v IS NULL AND v6) x
-		WHERE s.id = x.id AND x.rn <= 494`)
-	// 3: broad, 200,000 records (50% of the type); 4: the rest.
-	e.exec(t, `UPDATE sp_rec s SET v = CASE WHEN x.rn <= 200000 THEN 3 ELSE 4 END
-		FROM (SELECT id, row_number() OVER (ORDER BY k, id) AS rn FROM sp_rec WHERE v IS NULL) x WHERE s.id = x.id`)
-	e.w("")
-	e.w("- pk fixture (value: side rows, visible to a6 / a50): %s", e.scalar(t, `SELECT string_agg(v || ': ' || n || ', ' || n6 || ' / ' || n50, '; ' ORDER BY v)
-		FROM (SELECT v, count(*) n, count(*) FILTER (WHERE v6) n6, count(*) FILTER (WHERE v50) n50 FROM sp_rec GROUP BY v) x`))
-	e.w("- 40's updated_at: %s; the type's: %s", e.scalar(t, `SELECT min(updated_at) || ' .. ' || max(updated_at) FROM sp_rec WHERE v = 40`),
-		e.scalar(t, `SELECT min(updated_at) || ' .. ' || max(updated_at) FROM sp_rec`))
 	arm := &spArms{field: uuid.New()}
-	e.exec(t, `INSERT INTO record_index_fields (tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version)
-		VALUES ($1, $2, $3, 'pk', 'num', 'ready', 100, 1)`, e.large.id, arm.field, e.largeDef)
-	e.exec(t, `INSERT INTO rfv_num (tenant_id, field_id, record_id, ord, value) SELECT $1, $2, id, 0, v FROM sp_rec ORDER BY id`, e.large.id, arm.field)
+	e.pkFixture(t, arm.field)
 	e.exec(t, "SET session_replication_role = replica")
 	e.exec(t, "ALTER TABLE records ADD COLUMN spike_pk double precision")
 	e.exec(t, `UPDATE records r SET spike_pk = s.v FROM sp_rec s WHERE r.tenant_id = $1 AND r.id = s.id`, e.large.id)
@@ -517,25 +484,8 @@ func (e *fiEnv) arms(t *testing.T, clients int) {
 		e.scalar(t, `SELECT pg_size_pretty(pg_table_size('records')) || ' heap, ' || pg_size_pretty(pg_indexes_size('records')) || ' indexes'`))
 
 	e.h = e.handlerWith(t, server.WithListIndexTerm(arm.term))
-	type fx struct {
-		name, val string
-		toks      []string
-		acl       bool
-	}
-	pk := func(v string) string { return "filter%5Bpk%5D=" + v }
-	fixtures := []fx{
-		{"A1-6 (3) anti-correlated 2% (8,000 oldest), a6", "40", []string{"agent-1"}, true},
-		{"A1-6 (3) anti-correlated 2% (8,000 oldest), a50", "40", []string{"a50-1"}, true},
-		{"A1-6 (3) anti-correlated 2% (8,000 oldest), no ACL", "40", []string{"admin-large"}, false},
-		{"none visible (26,593), a6", "10", []string{"agent-1"}, true},
-		{"none visible (26,593), a50", "10", []string{"a50-1"}, true},
-		{"partly correlated (494 of 21,487 visible to a6), a6", "20", []string{"agent-1"}, true},
-		{"partly correlated (494 of 21,487 visible to a6), a50", "20", []string{"a50-1"}, true},
-		{"19,999 invisible side rows, a6", "30", []string{"agent-1"}, true},
-		{"19,999 invisible side rows, a50", "30", []string{"a50-1"}, true},
-		{"broad 50% (200,000), a6", "3", []string{"agent-1"}, true},
-		{"broad 50% (200,000), a50", "3", []string{"a50-1"}, true},
-	}
+	pk := spPK
+	fixtures := spPKFixtures()
 	e.floorGate(t, clients, "before")
 	var plans []string
 	for _, c := range []struct{ name, tok string }{{"a6", "agent-1"}, {"a50", "a50-1"}, {"no ACL", "admin-large"}} {
@@ -623,3 +573,70 @@ func (e *fiEnv) arms(t *testing.T, clients int) {
 	}
 	e.writePlans(t, "arms", "TICK-1039 arm plans", plans)
 }
+
+// pkFixture builds TICK-1039's pk fixture on the large type: sp_rec (every
+// record's visibility to a6 and a50 and its pk value), pk's registry row
+// (id field) and one rfv_num side row per record. The arms and t9 phases
+// share it.
+func (e *fiEnv) pkFixture(t *testing.T, field uuid.UUID) {
+	t.Helper()
+	a6, a50 := e.tokens["agent-1"], e.tokens["a50-1"]
+	// The fixture: visibility of every record of the large type to a6 and
+	// a50, then pk's values (see below), its registry row and side rows, and
+	// the scratch column for (b), filled before any arm so every arm reads
+	// the same heap.
+	e.exec(t, `CREATE TEMP TABLE sp_rec AS SELECT r.id, r.updated_at,
+			`+spVisible+` AS v6,
+			`+strings.NewReplacer("$3", "$5", "$4", "$6").Replace(spVisible)+` AS v50,
+			(('x' || substr(md5(r.id::text || 'sp'), 1, 7))::bit(28)::int) AS k,
+			NULL::float8 AS v
+		FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2`,
+		e.large.id, e.largeDef, a6.PrincipalID, a6.Groups, a50.PrincipalID, a50.Groups)
+	// 40: A1-6 (3), the 8,000 oldest records (2%): anti-correlated with
+	// updated_at; a6's count of it stays under the cap.
+	e.exec(t, `UPDATE sp_rec SET v = 40 WHERE id IN (SELECT id FROM sp_rec ORDER BY updated_at, id LIMIT 8000)`)
+	// 10 / 20 / 30 on records neither agent sees (A2-11's counts): 26,593
+	// none visible; 20,993 of 20's 21,487 (the other 494 are a6's, below);
+	// 19,999 (the R13 step's lower side).
+	e.exec(t, `UPDATE sp_rec s SET v = CASE WHEN x.rn <= 26593 THEN 10 WHEN x.rn <= 26593 + 20993 THEN 20 ELSE 30 END
+		FROM (SELECT id, row_number() OVER (ORDER BY k, id) AS rn FROM sp_rec WHERE v IS NULL AND NOT v6 AND NOT v50) x
+		WHERE s.id = x.id AND x.rn <= 26593 + 20993 + 19999`)
+	e.exec(t, `UPDATE sp_rec s SET v = 20 FROM (SELECT id, row_number() OVER (ORDER BY k, id) AS rn FROM sp_rec WHERE v IS NULL AND v6) x
+		WHERE s.id = x.id AND x.rn <= 494`)
+	// 3: broad, 200,000 records (50% of the type); 4: the rest.
+	e.exec(t, `UPDATE sp_rec s SET v = CASE WHEN x.rn <= 200000 THEN 3 ELSE 4 END
+		FROM (SELECT id, row_number() OVER (ORDER BY k, id) AS rn FROM sp_rec WHERE v IS NULL) x WHERE s.id = x.id`)
+	e.w("")
+	e.w("- pk fixture (value: side rows, visible to a6 / a50): %s", e.scalar(t, `SELECT string_agg(v || ': ' || n || ', ' || n6 || ' / ' || n50, '; ' ORDER BY v)
+		FROM (SELECT v, count(*) n, count(*) FILTER (WHERE v6) n6, count(*) FILTER (WHERE v50) n50 FROM sp_rec GROUP BY v) x`))
+	e.w("- 40's updated_at: %s; the type's: %s", e.scalar(t, `SELECT min(updated_at) || ' .. ' || max(updated_at) FROM sp_rec WHERE v = 40`),
+		e.scalar(t, `SELECT min(updated_at) || ' .. ' || max(updated_at) FROM sp_rec`))
+	e.exec(t, `INSERT INTO record_index_fields (tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version)
+		VALUES ($1, $2, $3, 'pk', 'num', 'ready', 100, 1)`, e.large.id, field, e.largeDef)
+	e.exec(t, `INSERT INTO rfv_num (tenant_id, field_id, record_id, ord, value) SELECT $1, $2, id, 0, v FROM sp_rec ORDER BY id`, e.large.id, field)
+}
+
+// spFx is one pk fixture cell: TICK-1039's 11.
+type spFx struct {
+	name, val string
+	toks      []string
+	acl       bool
+}
+
+func spPKFixtures() []spFx {
+	return []spFx{
+		{"A1-6 (3) anti-correlated 2% (8,000 oldest), a6", "40", []string{"agent-1"}, true},
+		{"A1-6 (3) anti-correlated 2% (8,000 oldest), a50", "40", []string{"a50-1"}, true},
+		{"A1-6 (3) anti-correlated 2% (8,000 oldest), no ACL", "40", []string{"admin-large"}, false},
+		{"none visible (26,593), a6", "10", []string{"agent-1"}, true},
+		{"none visible (26,593), a50", "10", []string{"a50-1"}, true},
+		{"partly correlated (494 of 21,487 visible to a6), a6", "20", []string{"agent-1"}, true},
+		{"partly correlated (494 of 21,487 visible to a6), a50", "20", []string{"a50-1"}, true},
+		{"19,999 invisible side rows, a6", "30", []string{"agent-1"}, true},
+		{"19,999 invisible side rows, a50", "30", []string{"a50-1"}, true},
+		{"broad 50% (200,000), a6", "3", []string{"agent-1"}, true},
+		{"broad 50% (200,000), a50", "3", []string{"a50-1"}, true},
+	}
+}
+
+func spPK(v string) string { return "filter%5Bpk%5D=" + v }
