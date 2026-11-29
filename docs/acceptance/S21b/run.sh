@@ -64,32 +64,76 @@ step "criterion 3: promtool test rules (RecordsDataFilterListSlow, TICK-1008)"
 img=$(docker compose config --images prometheus 2>/dev/null | head -1)
 img=${img:-prom/prometheus:v3.7.3}
 here=$(pwd -W 2>/dev/null || pwd)
-promtool() { docker run --rm --network none --entrypoint promtool -v "$here/$1:/p:ro" -w /p/tests "$img" test rules records_test.yml; }
-echo "the RecordsDataFilterListSlow cases in deploy/compose/prometheus/tests/records_test.yml:"
-grep -nE '^  # [0-9.]+ % over 350 ms' deploy/compose/prometheus/tests/records_test.yml
-if promtool deploy/compose/prometheus; then echo "promtool ($img): PASS"; else FAILED="$FAILED c3"; fi
-# The test bites: the same cases against a copy of the rule with its 1 %
-# threshold moved to 3 % must fail (the 2 % case then never fires).
-mut=$(mktemp -d .s21b-promtool.XXXXXX)
-mkdir -p "$mut/rules" "$mut/tests"
-cp deploy/compose/prometheus/tests/records_test.yml "$mut/tests/"
-awk '/alert: RecordsDataFilterListSlow/ { a = 1 } a && /\) > 0\.01$/ { sub(/0\.01$/, "0.03"); a = 0 } { print }'   deploy/compose/prometheus/rules/records.yml > "$mut/rules/records.yml"
-if cmp -s deploy/compose/prometheus/rules/records.yml "$mut/rules/records.yml"; then
-  echo "s21b: the mutant is identical to the rule" >&2; FAILED="$FAILED c3-mutant"
-elif promtool "$mut" > "$mut/out.txt" 2>&1; then
-  echo "s21b: promtool passed against the 3 % mutant" >&2; FAILED="$FAILED c3-mutant"
-else
-  echo "promtool against the rule with 3 % instead of 1 %: FAILED as it must:"
-  grep -E 'alertname: RecordsDataFilterListSlow|FAILED' "$mut/out.txt" | head -6
-fi
-rm -rf "$mut"
+promtool() { docker run --rm --network none --entrypoint promtool -v "$here/$1:/p:ro" -w /p/tests "$img" test rules "$2"; }
+tests=deploy/compose/prometheus/tests/records_test.yml
+echo "the RecordsDataFilterListSlow cases in $tests:"
+grep -nE '^  # [0-9.]+ % over 350 ms' "$tests" || true
+if promtool deploy/compose/prometheus records_test.yml; then echo "promtool ($img): PASS"; else FAILED="$FAILED c3"; fi
+# Each criterion-3 case on its own: the sustained 2 % case and the sustained
+# 0.5 % case are cut out of records_test.yml into a test file of one case.
+# Each must pass against the rule and FAIL against a copy of the rule whose
+# 1 % threshold is moved past it (3 %: the 2 % case never fires; 0.4 %: the
+# 0.5 % case fires). A case that is missing, emptied or loosened fails here.
+case_only() { # <pct> <dir>: the case whose comment starts "# <pct> % over 350 ms sustained"
+  awk -v c="  # $1 % over 350 ms sustained" '
+    !t { print; if ($0 == "tests:") t = 1; next }
+    index($0, c) == 1 { on = 1; cmt = 1; print; next }
+    on && /^  # / && !cmt { exit }
+    on { print; cmt = ($0 ~ /^  # /) }' "$tests" > "$2/tests/case.yml"
+  # Exactly one case: one case comment, one input block, and it tests the alert.
+  sed '1,/^tests:$/d' "$2/tests/case.yml" > "$2/body.txt"
+  [ "$(grep -c '% over 350 ms' "$2/body.txt")" = 1 ] &&
+    [ "$(grep -c '^  - interval' "$2/body.txt")" = 1 ] &&
+    grep -q 'alertname: RecordsDataFilterListSlow' "$2/body.txt"
+}
+isolated() { # <pct> <mutant threshold> <what it shows>
+  mut=$(mktemp -d .s21b-promtool.XXXXXX)
+  mkdir -p "$mut/rules" "$mut/tests"
+  cp deploy/compose/prometheus/rules/records.yml "$mut/rules/"
+  if ! case_only "$1" "$mut"; then
+    echo "s21b: no sustained $1 % RecordsDataFilterListSlow case in $tests" >&2; FAILED="$FAILED c3-case-$1"
+  elif ! promtool "$mut" case.yml > "$mut/out.txt" 2>&1; then
+    cat "$mut/out.txt"; echo "s21b: the $1 % case alone fails against the rule" >&2; FAILED="$FAILED c3-case-$1"
+  else
+    echo "the $1 % case alone ($(grep -c 'eval_time' "$mut/tests/case.yml") evals) against the rule: SUCCESS"
+    awk -v t="$2" '/alert: RecordsDataFilterListSlow/ { a = 1 } a && /\) > 0\.01$/ { sub(/0\.01$/, t); a = 0 } { print }' \
+      deploy/compose/prometheus/rules/records.yml > "$mut/rules/records.yml"
+    if cmp -s deploy/compose/prometheus/rules/records.yml "$mut/rules/records.yml"; then
+      echo "s21b: the $2 mutant is identical to the rule" >&2; FAILED="$FAILED c3-mutant-$2"
+    elif promtool "$mut" case.yml > "$mut/out.txt" 2>&1; then
+      echo "s21b: the $1 % case passes against the rule with $2 instead of 0.01 ($3 is not guarded)" >&2; FAILED="$FAILED c3-mutant-$2"
+    else
+      echo "the $1 % case against the rule with $2 instead of 0.01: FAILED as it must ($3):"
+      grep -E 'alertname: RecordsDataFilterListSlow|FAILED' "$mut/out.txt" | head -6
+    fi
+  fi
+  rm -rf "$mut"
+}
+isolated 2 0.03 "firing at 2 %"
+isolated 0.5 0.004 "silent at 0.5 %"
 
-step "criterion 4: the S1/S2 rows of docs/budgets.md (A1-7)"
-if grep -n 'S1 band edge (5%, 10%, 20%) and S2 ACL breadth' docs/budgets.md | cut -c1-400; then
-  echo "budgets: the S1/S2 row is present"
-else
+step "criterion 4: the S1/S2 row of docs/budgets.md and the A1-7 outcome"
+row=$(grep 'S1 band edge (5%, 10%, 20%) and S2 ACL breadth' docs/budgets.md || true)
+if [ -z "$row" ]; then
   echo "budgets: no S1/S2 row" >&2; FAILED="$FAILED c4"
+else
+  printf '%s\n' "$row" | cut -c1-300
+  # Every band, operator, ACL arm, the plan reference and a scored value.
+  for want in '5%' '10%' '20%' 'num lt' 'text eq' 'with ACL' 'without ACL' \
+              '6%' '26%' '50%' 'field-index-measured.md` § TICK-1009'; do
+    case $want in
+      *[0-9]%) found=$(printf '%s' "$row" | grep -cE "(^|[^0-9.])$want" || true) ;; # 5% is not 25% or 0.5%
+      *) found=$(printf '%s' "$row" | grep -cF -- "$want" || true) ;;
+    esac
+    if [ "$found" -gt 0 ]; then echo "budgets row has: $want"
+    else echo "s21b: the S1/S2 row lacks: $want" >&2; FAILED="$FAILED c4"; fi
+  done
+  scored=$(printf '%s' "$row" | grep -oE '[0-9]+\.[0-9] ms' | head -3 | tr '\n' ' ')
+  if [ -n "$scored" ]; then echo "budgets row has scored values: $scored..."
+  else echo "s21b: the S1/S2 row has no scored value (NNN.N ms)" >&2; FAILED="$FAILED c4"; fi
 fi
+if grep -q '\*\*A1-7 outcome:\*\*' docs/acceptance/S21b/README.md; then echo "README states the A1-7 outcome"
+else echo "s21b: the README does not state the A1-7 outcome" >&2; FAILED="$FAILED c4-readme"; fi
 
 if [ -n "$FAILED" ]; then echo "s21b: FAILED:$FAILED at $(git rev-parse HEAD)" >&2; exit 1; fi
 echo "s21b: PASS at $(git rev-parse HEAD)"

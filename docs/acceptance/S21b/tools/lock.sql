@@ -3,7 +3,8 @@
 -- text field (s21b_site_code), waits until a client backend queues behind it
 -- (the list statement reads rfv_text), holds it 500 ms more, then commits.
 -- run.sh starts this in the background, waits until the lock is granted,
--- then sends the list. Fails if no list queues within 30 s.
+-- then sends the list. Fails if no list queues within 30 s, or if the
+-- statement that queued does not read rfv_text.
 \set ON_ERROR_STOP on
 BEGIN;
 LOCK TABLE rfv_text IN ACCESS EXCLUSIVE MODE;
@@ -28,6 +29,9 @@ BEGIN
     PERFORM pg_sleep(0.005);
   END LOOP;
   queued := clock_timestamp();
+  IF who NOT LIKE '%reads rfv_text: true' THEN
+    RAISE EXCEPTION 's21b lock: the backend queued behind the lock is not running a statement that reads rfv_text: %', who;
+  END IF;
   PERFORM pg_sleep(0.5);
   RAISE NOTICE 's21b lock: % queued behind ACCESS EXCLUSIVE on rfv_text % ms after it was taken; held % ms more, then released',
     who, round(extract(epoch FROM queued - t0) * 1000), round(extract(epoch FROM clock_timestamp() - queued) * 1000);
