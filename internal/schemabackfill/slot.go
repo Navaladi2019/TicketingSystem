@@ -31,6 +31,15 @@ import (
 //   - Advisory locks are per database: every replica must point at the same
 //     platform database and set the same Slots
 //     (NAVA_SCHEMA_BACKFILL_CONCURRENCY).
+//   - The slot connection must be session-pooled (SlotConn): a session lock
+//     belongs to the server connection. Through PgBouncer's transaction
+//     pool (the nava entry) the lock would stay on a server connection that
+//     goes back to the pool, so Close would not free it, and another job
+//     landing on that connection would take the same slot again. The
+//     nava_slots entry is pool_mode=session: a client keeps one server
+//     connection, and PgBouncer's server_reset_query (DISCARD ALL, which
+//     unlocks every advisory lock) runs when the client goes, so Close and a
+//     dead worker free the slot (TICK-1208 review).
 const (
 	// SlotLockClass is the advisory lock class of every slot: "NSBF", for
 	// nava schema backfill. The one place the key is defined.
@@ -71,14 +80,19 @@ type AdmittedResult struct {
 // died and another job took the slot. Temporal retries the Slot, backing off
 // to a minute, until one frees; the job's pages go on meanwhile, so the cap
 // can be exceeded by one for that window.
+// errNoSlotConn is the error of a Slot with no SlotConn. cmd/nava-worker
+// refuses to start without one, so only a misbuilt Activities reaches it;
+// there is no fallback to the pool's (transaction-pooled) path.
+var errNoSlotConn = errors.New("schema backfill: no slot connection configured")
+
 var errSlotLost = errors.New("schema backfill: admitted job has lost its slot; retrying")
 
 // Slot takes a slot, admits the job and holds the slot until the workflow
 // cancels it (D7, TICK-1208):
 //
-//  1. a connection of its own, outside the pool, so the session lock never
-//     returns to the pool; it is closed on every return, which frees the
-//     slot;
+//  1. a connection of its own on SlotConn, a session-pooled path, never the
+//     pool's: the session lock must stay with this client; it is closed on
+//     every return, which frees the slot;
 //  2. the first free slot of 0..Slots-1; none free: the job stays pending
 //     (an empty result), or, if it is already filling or running (a retried
 //     holder), errSlotLost;
@@ -95,7 +109,10 @@ func (a *Activities) Slot(ctx context.Context) (SlotResult, error) {
 		return SlotResult{}, err
 	}
 	def := j.Definition
-	conn, err := pgx.ConnectConfig(ctx, a.Pool.Config().ConnConfig.Copy())
+	if a.SlotConn == nil {
+		return SlotResult{}, a.fail(ctx, "slot", errNoSlotConn)
+	}
+	conn, err := pgx.ConnectConfig(ctx, a.SlotConn.Copy())
 	if err != nil {
 		return SlotResult{}, a.fail(ctx, "slot", fmt.Errorf("connect: %w", err))
 	}

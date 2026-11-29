@@ -1279,7 +1279,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1208-01 (the schema backfill job cap is first-come, and can be exceeded by one after a crash)</td>
 <td>🟡 Low</td>
-<td>ADR-009 D7 cap, built with PostgreSQL advisory slots (TICK-1208). <strong>Order:</strong> a freed slot goes to the next waiting job whose admit timer (10 s → 60 s) fires, not to the oldest. A job can wait longer than a newer one. <strong>Crash:</strong> when a worker dies, its slot is freed as soon as PostgreSQL drops the connection. Until the job's retried <code>Slot</code> takes a slot again, the job keeps paging without one (<code>errSlotLost</code>, WARN "running without a slot"), so for that window the cap can be one over. No tenant data is at risk: the slot key holds only a slot number.</td>
+<td>ADR-009 D7 cap, built with PostgreSQL advisory slots (TICK-1208). <strong>Order:</strong> a freed slot goes to the next waiting job whose admit timer (10 s → 60 s) fires, not to the oldest. A job can wait longer than a newer one. <strong>Crash:</strong> when a worker dies, its slot is freed as soon as PostgreSQL drops the connection. Until the job's retried <code>Slot</code> takes a slot again, the job keeps paging without one (<code>errSlotLost</code>, WARN "running without a slot"), so for that window the cap can be one over. The slot locks are taken through PgBouncer's session-mode <code>nava_slots</code> entry, never the transaction pool, so a closed or dead client frees its slot (<code>DISCARD ALL</code>); the worker refuses a slot URL naming its pool's entry. No tenant data is at risk: the slot key holds only a slot number.</td>
 <td>Accepted (Technical Lead, TICK-1208, 2026-11-28)</td>
 <td>Technical Lead</td>
 <td>A job waits more than 2 admit cycles while a newer job runs, in the S29 kit or in <code>nava_schema_backfill_admit_waits_total{reason=&quot;slot&quot;}</code>. Then move to a slot table with oldest-first order (option B on TICK-1208)</td>
@@ -1321,7 +1321,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/10-audit-chain.html">&larr; 10. Audit chain and offline verify</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 7545e91e9d96 (2026-11-27)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 3ced49ee6db1 (2026-11-28)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

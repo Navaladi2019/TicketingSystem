@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
@@ -277,7 +278,7 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	// many PostgreSQL advisory slots (schemabackfill.SlotLockClass). The
 	// worker's own activity slots are not the cap and stay at the SDK
 	// default: a held slot is a long-running activity.
-	sb, err := schemaBackfillConfig(lookup)
+	sb, err := schemaBackfillConfig(lookup, cfg.Deps.DatabaseURL)
 	if err != nil {
 		closeAll()
 		return nil, nil, nil, nil, err
@@ -295,7 +296,7 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	registerInterpreter(w, acts)
 	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
 	registerSchemaBackfill(bw, &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
-		Metrics: bm, Log: log, Slots: sb.concurrency}, &schemabackfill.Workflow{R6After: sb.r6After}, workflows)
+		Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn}, &schemabackfill.Workflow{R6After: sb.r6After}, workflows)
 	return workerGroup{Worker: w, others: []worker.Worker{bw}}, mon, refresher, closeAll, nil
 }
 
@@ -350,16 +351,25 @@ const (
 	// SchemaBackfillR6AfterEnv is how long a failed_records job waits before
 	// its R6 check (D-10-3), a Go duration. Default 168h.
 	SchemaBackfillR6AfterEnv = "NAVA_SCHEMA_BACKFILL_R6_AFTER"
+	// SchemaBackfillSlotDatabaseURLEnv is the session-pooled path the slots'
+	// advisory locks are taken on (TICK-1208): PgBouncer's nava_slots entry,
+	// pool_mode=session. Required, and never the same entry as
+	// NAVA_DATABASE_URL: through the transaction pool a slot would never be
+	// freed and two jobs could hold the same one.
+	SchemaBackfillSlotDatabaseURLEnv = "NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL"
 )
 
 type schemaBackfillSettings struct {
 	concurrency int
 	r6After     time.Duration
+	slotConn    *pgx.ConnConfig
 }
 
 // schemaBackfillConfig reads the schema backfill's settings; a malformed
-// value is an error, never a silent default.
-func schemaBackfillConfig(lookup config.LookupFunc) (schemaBackfillSettings, error) {
+// value is an error, never a silent default. poolURL is NAVA_DATABASE_URL:
+// the slot URL must name another entry (host, port or database). No error
+// quotes a URL, which holds a credential.
+func schemaBackfillConfig(lookup config.LookupFunc, poolURL string) (schemaBackfillSettings, error) {
 	s := schemaBackfillSettings{concurrency: schemabackfill.DefaultSlots, r6After: schemabackfill.DefaultR6After}
 	if v, ok := lookup(SchemaBackfillConcurrencyEnv); ok && v != "" {
 		n, err := strconv.Atoi(v)
@@ -375,6 +385,21 @@ func schemaBackfillConfig(lookup config.LookupFunc) (schemaBackfillSettings, err
 		}
 		s.r6After = d
 	}
+	v, _ := lookup(SchemaBackfillSlotDatabaseURLEnv)
+	if v == "" {
+		return s, errors.New("config: nava-worker needs " + SchemaBackfillSlotDatabaseURLEnv +
+			" (a session-pooled entry, PgBouncer's nava_slots)")
+	}
+	slot, err := pgx.ParseConfig(v)
+	if err != nil {
+		return s, errors.New("config: " + SchemaBackfillSlotDatabaseURLEnv + " is not a valid PostgreSQL connection string")
+	}
+	if pool, err := pgx.ParseConfig(poolURL); err == nil &&
+		pool.Host == slot.Host && pool.Port == slot.Port && pool.Database == slot.Database {
+		return s, errors.New("config: " + SchemaBackfillSlotDatabaseURLEnv + " names the same entry as NAVA_DATABASE_URL;" +
+			" it must be a session-pooled one (PgBouncer's nava_slots), not the transaction pool")
+	}
+	s.slotConn = slot
 	return s, nil
 }
 

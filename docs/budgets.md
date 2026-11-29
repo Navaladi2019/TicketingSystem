@@ -69,20 +69,22 @@ With R nava-core replicas behind one PgBouncer:
   (main 20 + allocator 4) × R            nava/nava_app (default_pool_size) + nava_alloc/nava_app (ADR-005 A5)
 + 5                                      nava/nava_audit_reader, per PgBouncer instance (ADR-004-A1 A1-8)
 + 48                                     workers: nava_worker 15, nava_relay 20, nava_onboard 8, nava_purge 3, nava_groupsync 2
-+ 2                                      pgbouncer_auth, the auth_query lookup, 1 per database entry
++ 2                                      pgbouncer_auth, the auth_query lookup, 1 per database entry (nava, nava_alloc)
++ 8                                      nava_slots, the schema backfill's job slots (session mode, max_db_connections, auth_query included; TICK-1208)
 + 20                                     Keycloak (KC_DB_POOL_MAX_SIZE)
 + 120                                    Temporal: 4 services in one process × (20 default store + 10 visibility)
 + 2                                      migrator (goose) and temporal-schema, one-shot
 ≤ max_connections 250 − superuser_reserved_connections 3 = 247
 ```
 
-At R = 1 (compose) the total is **221**, 26 under the limit. Each further replica adds 24, so a second replica needs `max_connections` raised too: R replicas need `max_connections ≥ 221 + 24 × (R − 1) + 3`. Raise `default_pool_size` (or give the `nava` entry a `pool_size`) to `20 × R` and `nava_alloc`'s `pool_size` to `4 × R` with it.
+At R = 1 (compose) the total is **229**, 18 under the limit. Each further replica adds 24, so a second replica needs `max_connections` raised too: R replicas need `max_connections ≥ 229 + 24 × (R − 1) + 3`. Raise `default_pool_size` (or give the `nava` entry a `pool_size`) to `20 × R` and `nava_alloc`'s `pool_size` to `4 × R` with it.
 
 - The main pool's server side is shared: today one PgBouncer gives `nava_app` 20 server connections for every nava-core replica and nava-onboard's `nava_app` pools together.
 - The allocator has its own entry, `nava_alloc`, so open creates holding every `nava` server connection cannot starve it (TICK-657).
 - **Only allocations run on the allocator pool.** An allocator-pool transaction is an allocation: `synchronous_commit = off` and about 2 ms. No synchronous-commit transaction runs on the allocator pool. One known exception: `rejectTooDeep` still writes `cascade_too_deep` there (ADR-004-E9 RS-E9-3); cascade depth, not client retries, bounds its rate. The rule covers audit rows written in a transaction of their own, such as the ADR-004-E9 `number_space_exhausted` row: those go on the caller's pool, after the caller's transaction has ended. Measured by spike S1 (TICK-864, 2026-11-14, PG 16.10, PR #679 `111a3527`). With a synchronously committed audit row on the 4-connection pool, another tenant's allocation p95 reached 114 ms (32× baseline) in 1 of 7 reps, and its worst case was 3 to 5× worse in the rest. With the row on the API pool after rollback, it stayed at baseline in 5 of 5 reps. The S1 conditions: no PgBouncer in the path, a container limited to 4 CPUs. Source: `docs/adr/ADR-004/spikes/technical-architect/rfc-019-s1/REPORT.md`, [ADR-004-E9](adr/ADR-004-E9-number-space-exhausted-audit-row.md). Owner: Postgres & Data Modeling Specialist.
 - The relay role keeps `default_pool_size` because its client pool uses pgxpool's default width, `max(4, CPUs)`. The worker role is capped at 15 (main pool 10, pipeline pool 4, probe 1; see "Worker pipeline pool"). The purge, onboard and groupsync caps match their clients' `MaxConns`, so the caps never make a client wait.
-- Temporal is counted at its configured ceiling, not at what it was seen to use; it is 120 of the 221.
+- Temporal is counted at its configured ceiling, not at what it was seen to use; it is 120 of the 229.
+- **Schema backfill slots (TICK-1208).** Each running job holds one server connection on `nava_slots` for as long as it runs: a session advisory lock needs a session-pooled connection. `max_db_connections = 8` caps the entry, whatever nava_worker's `[users] pool_size`: up to `NAVA_SCHEMA_BACKFILL_CONCURRENCY` (default 4) held slots, plus room for waiting jobs' brief tries and the auth_query. A try beyond the cap queues at PgBouncer and is retried. `max_db_connections` must stay above the concurrency (`TestSlotEntryIsSessionPooled`); raise both together. The budget counts an entry with `max_db_connections` once, at that cap.
 - Trigger to revisit (AR-TICK-653-04): more than about 10 API replicas, or connection pressure on PostgreSQL. At that point the allocator alone is 40 server connections.
 - CI's integration pooler (`scripts/ci/pgbouncer/pooled.ini`) mirrors this with `nava_alloc` `pool_size=4` against a 5-connection `nava` pool. `isolation.ini` and `noprep.ini` have no allocator entry because neither suite allocates numbers.
 

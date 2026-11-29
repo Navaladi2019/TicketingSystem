@@ -131,6 +131,11 @@ type Activities struct {
 	// SlotBeat is how often a held slot pings and heartbeats; 0 is
 	// DefaultSlotBeat.
 	SlotBeat time.Duration
+	// SlotConn is where Slot opens its connection: a session-pooled path to
+	// the platform database (PgBouncer's nava_slots entry,
+	// NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL), never the pool's transaction
+	// pool. Required: Slot fails without it.
+	SlotConn *pgx.ConnConfig
 
 	// afterRecord, when set, runs after each record's transaction has
 	// committed; an error fails the page, which Temporal retries (test-only:

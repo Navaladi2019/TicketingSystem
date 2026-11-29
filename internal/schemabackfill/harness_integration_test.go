@@ -417,8 +417,11 @@ func newRun(t *testing.T, e itEnv, j schemabackfill.Job, wf *schemabackfill.Work
 	r.env.SetTestTimeout(5 * time.Minute)
 	// A held slot beats every 100 ms and its heartbeat timeout is 1 s, so a
 	// release reaches it within a second (production: 3 s and 10 s).
+	// The slots are taken directly on PostgreSQL, a session of their own (the
+	// stack uses PgBouncer's session-mode nava_slots entry; the isolation
+	// lane tests that path).
 	r.acts = &schemabackfill.Activities{Pool: e.worker, Materializer: recordports.NewMaterializer(e.pipe), Metrics: m, Log: log,
-		SlotBeat: 100 * time.Millisecond}
+		SlotBeat: 100 * time.Millisecond, SlotConn: e.worker.Config().ConnConfig.Copy()}
 	r.acts.Register(r.env)
 	if wf == nil {
 		wf = &schemabackfill.Workflow{}

@@ -104,7 +104,7 @@ replica. The others stay `pending`.
 ```mermaid
 sequenceDiagram
     participant W as schema.backfill workflow
-    participant S as Slot activity (own connection)
+    participant S as Slot activity (own connection, PgBouncer nava_slots, session mode)
     participant A as Admitted activity
     participant PG as PostgreSQL
     W->>S: start (heartbeat timeout 10 s)
@@ -123,23 +123,37 @@ sequenceDiagram
             S->>PG: SELECT 1, read job state, heartbeat
         end
         W->>S: cancel (release)
-        S->>PG: close connection (lock freed)
+        S->>PG: close connection (PgBouncer runs DISCARD ALL: lock freed)
     end
 ```
 
 - **The slot.** It is a session advisory lock, `pg_try_advisory_lock(SlotLockClass, k)`.
   `SlotLockClass` (`internal/schemabackfill/slot.go`) is the one place the key
-  is defined. `Slot` takes it on a connection of its own, outside the pool, so
-  the lock never goes back into the pool. The key is the class and a slot
+  is defined. The key is the class and a slot
   number only, so a job that finds every slot taken learns that and nothing
   else (the erratum to PLAN-010 D-10-4: no cross-tenant query or tenant data;
   a cluster-wide advisory slot is allowed).
+- **The slot connection is session-pooled.** A session advisory lock belongs
+  to the server connection, not to the client. `Slot` opens a connection of
+  its own on `NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL`, which is PgBouncer's
+  `nava_slots` entry with `pool_mode=session`, never the `nava` transaction
+  pool. Through the transaction pool the lock would stay on a server
+  connection that goes back to the pool. `Close` would not free it, and the
+  next job landing on that connection would take the same slot again (locks
+  are re-entrant per session). In session mode the client keeps one server
+  connection, and when it goes PgBouncer's `server_reset_query`
+  (`DISCARD ALL`, which unlocks every advisory lock) frees the slot. The
+  worker refuses to start without the setting, or with one that names
+  `NAVA_DATABASE_URL`'s entry. `nava_slots` allows at most 8 server
+  connections (`max_db_connections`): the held slots plus room for waiting
+  jobs' tries (docs/budgets.md "Connection sizing").
 - **Release.** The slot is freed on every way a job ends. The workflow
   cancels `Slot` after `End`, after a supersede, and on an error (a deferred
   release). `Slot` also lets go by itself once the job is no longer `filling`
   or `running`. A cancelled or failed run frees it when the next heartbeat
-  finds the run gone (within 0.8 × 10 s). A dead worker frees it when
-  PostgreSQL drops the connection. The heartbeat timeout then retries `Slot`
+  finds the run gone (within 0.8 × 10 s). A dead worker frees it when its
+  client connection drops: PgBouncer releases the server connection with
+  `DISCARD ALL`. The heartbeat timeout then retries `Slot`
   elsewhere.
 - **Order.** A freed slot goes to the next waiting job whose admit timer
   fires. Strict oldest-first order is deferred (AR-TICK-1208-01).

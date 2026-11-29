@@ -80,7 +80,8 @@ func runActivity(t *testing.T, e itEnv, j schemabackfill.Job, name string, o pro
 	}
 	env.SetWorkerOptions(wo)
 	env.SetTestTimeout(time.Minute)
-	acts := &schemabackfill.Activities{Pool: e.worker, Materializer: recordports.NewMaterializer(e.pipe), SlowAfter: o.slowAfter}
+	acts := &schemabackfill.Activities{Pool: e.worker, Materializer: recordports.NewMaterializer(e.pipe), SlowAfter: o.slowAfter,
+		SlotConn: e.worker.Config().ConnConfig.Copy()}
 	if o.log != nil {
 		acts.Log = slog.New(slog.NewJSONHandler(&syncBuffer{b: o.log}, nil))
 	}

@@ -254,10 +254,26 @@ func TestSlotConnectFailureIsRetried(t *testing.T) {
 	}
 	t.Cleanup(dead.Close)
 	o := oneSlot(nil)
-	o.acts = func(a *schemabackfill.Activities) { a.Pool, a.Slots = dead, 1 }
+	o.acts = func(a *schemabackfill.Activities) { a.SlotConn, a.Slots = dead.Config().ConnConfig.Copy(), 1 }
 	_, err = runActivity(t, e, j, schemabackfill.SlotActivity, o)
 	if err == nil || noJob(err) || !strings.Contains(err.Error(), "connect") {
 		t.Fatalf("slot with no database = %v, want the retryable connect error", err)
+	}
+	if s := job(t, e, j); s.state != "pending" {
+		t.Errorf("state = %s, want pending", s.state)
+	}
+}
+
+// A Slot with no SlotConn fails and takes nothing: there is no fallback to
+// the pool's path, which through PgBouncer is the transaction pool.
+func TestSlotWithoutASlotConnectionFails(t *testing.T) {
+	e := migrated(t)
+	_, j := jobAt(t, e, "pending")
+	o := oneSlot(nil)
+	o.acts = func(a *schemabackfill.Activities) { a.SlotConn, a.Slots = nil, 1 }
+	_, err := runActivity(t, e, j, schemabackfill.SlotActivity, o)
+	if err == nil || noJob(err) || !strings.Contains(err.Error(), "no slot connection configured") {
+		t.Fatalf("slot with no slot connection = %v, want the configuration error", err)
 	}
 	if s := job(t, e, j); s.state != "pending" {
 		t.Errorf("state = %s, want pending", s.state)
