@@ -41,11 +41,16 @@ until docker exec "$pg" pg_isready -h 127.0.0.1 -U pgadmin -d postgres >/dev/nul
 port=$(docker port "$pg" 5432/tcp | head -n 1 | sed 's/.*://')
 NAVA_TEST_PG_URL="postgres://pgadmin:bench@127.0.0.1:$port/postgres"
 export NAVA_TEST_PG_URL
+# The harness's own database: foreignContainers leaves it out, and the host
+# record names it (TA finding F8 on SP-4).
+NAVA_PERF_PG_CONTAINER=$pg
+export NAVA_PERF_PG_CONTAINER
 mkdir -p "$(dirname "$NAVA_PERF_OUT")"
 {
     echo "### $(date -u +%Y-%m-%dT%H:%M:%SZ) postgres:$pgtag, commit $(git rev-parse --short HEAD)"
     echo "### host: $(uname -s); docker $(docker version --format '{{.Server.Version}}')"
     docker info --format '### docker VM: {{.NCPU}} CPUs, {{.MemTotal}} bytes, kernel {{.KernelVersion}}'
+    echo "### harness database container: $pg"
     echo "### other containers at start: $(docker ps --format '{{.Names}}' | grep -v "^$pg\$" | tr '\n' ' ')"
 } | tee "$NAVA_PERF_OUT.host"
 # Every 10 s, the other containers on the Docker VM and their CPU: a phase

@@ -37,7 +37,8 @@
 // under the backfill, NAVA_PERF_PHASES (lists,guard,writes,backfill; edges
 // and arms are the TICK-1009 and TICK-1039 spikes, see
 // records_fieldindex_spikes_perf_integration_test.go; slots is TICK-1205,
-// see records_fieldindex_slots_perf_integration_test.go),
+// see records_fieldindex_slots_perf_integration_test.go; t9 is TICK-1214,
+// see records_fieldindex_t9_perf_integration_test.go),
 // NAVA_PERF_ASIS_BATCHES (40) and NAVA_PERF_FIX_BATCHES (60) batches of each
 // as-merged and fix-candidate backfill sample (0 runs to the end),
 // NAVA_PERF_TEMPORAL_CLI (an existing temporal CLI binary; empty downloads
@@ -261,7 +262,7 @@ func TestFieldIndexPerf800k(t *testing.T) {
 
 	ph := e.phases()
 	switch {
-	case ph["lists"] || ph["writes"] || ph["edges"] || ph["arms"] || ph["slots"]:
+	case ph["lists"] || ph["writes"] || ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"]:
 		e.flagForLists(t, fiListFields(), false)
 	case ph["backfill"] || ph["probe"]:
 		// A backfill-only run flags the live mix's four fields on the large
@@ -271,8 +272,12 @@ func TestFieldIndexPerf800k(t *testing.T) {
 	if ph["lists"] {
 		e.lists(t, clients)
 	}
-	if ph["edges"] || ph["arms"] || ph["slots"] {
+	if ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"] {
 		e.broadAgents(t)
+	}
+	if ph["t9"] && (ph["arms"] || ph["slots"]) {
+		// t9 builds TICK-1039's pk fixture and scratch columns itself.
+		t.Fatal("NAVA_PERF_PHASES: t9 runs alone (it rebuilds the arms fixture)")
 	}
 	if ph["edges"] {
 		e.edges(t, clients)
@@ -282,6 +287,9 @@ func TestFieldIndexPerf800k(t *testing.T) {
 	}
 	if ph["slots"] {
 		e.slots(t, clients)
+	}
+	if ph["t9"] {
+		e.t9(t, clients)
 	}
 	if ph["guard"] {
 		e.guard(t)
