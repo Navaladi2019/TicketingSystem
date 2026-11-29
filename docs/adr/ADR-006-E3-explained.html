@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006 erratum E3 explained: the delete cost, the slot sort column and one query shape</title>
+<style>
+  :root { --fg:#1f2933; --muted:#52606d; --bg:#ffffff; --card:#f5f7fa; --line:#d9e2ec; --ok:#2f7d4f; --bad:#b42318; --warn:#9a6700; --accent:#3b5bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e4e7eb; --muted:#9aa5b1; --bg:#14181d; --card:#1f252c; --line:#323f4b; --ok:#5fc48a; --bad:#f97066; --warn:#e3b341; --accent:#8da2fb; } }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); max-width: 880px; margin: 2rem auto; padding: 0 1.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; padding:.15rem .6rem; border-radius: 999px; background: var(--card); border:1px solid var(--line); color: var(--warn); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; width:100%; margin: .8rem 0; font-size: .95rem; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align: top; }
+  th { background: var(--card); }
+  .ok { color: var(--ok); font-weight:600; } .bad { color: var(--bad); font-weight:600; } .warn { color: var(--warn); font-weight:600; }
+  code { font-size: .9em; background: var(--card); padding: 0 .25rem; border-radius: 4px; }
+  dt { font-weight: 600; margin-top: .5rem; } dd { margin-left: 1.2rem; color: var(--muted); }
+  svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+  svg .axis { stroke: var(--line); } svg .d7 { fill: #868e96; } svg .g { fill: var(--accent); } svg .gp { fill: #e8590c; } svg .lim { stroke: var(--bad); stroke-dasharray: 4 3; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>ADR-006 erratum E3: what SP-4 found, and what we do about it</h1>
+<p><span class="status">PROPOSED, rev 0</span> &nbsp; 2026-11-29 &nbsp;·&nbsp; issue TICK-1213 &nbsp;·&nbsp; amends ADR-006-A3 (promoted slots)</p>
+
+<div class="card">
+<strong>The decision in one paragraph.</strong> Deleting a record got slower on average in the timed run (about 29 ms instead of 20 ms), which breaks one of the conditions A3 was accepted under. We accept that as a recorded risk instead of switching to the fallback design, because the fallback cannot make deletes faster and would slow down every update. A short diagnostic run looks for the cause. The same run's good results are adopted: a new sort column and a second index per slot make the broad-filter case fast (73–129 ms instead of 290–559 ms), and the query builder only ever emits one, simpler query shape.
+</div>
+
+<h2>1. The problem in plain words</h2>
+<p>Customers can mark a field of their tickets as <em>filterable</em>. For very large ticket types, A3 lets an operator <em>promote</em> such a field: its value is copied into one of five spare typed columns on the main <code>records</code> table (a <dfn>slot</dfn>), which has its own index, so a filtered list loads quickly.</p>
+<p>Copying values and keeping extra indexes costs something on every write. So A3 was accepted on a condition: a timed benchmark, <strong>SP-4</strong>, had to show that writes stay close to today's speed. Today's path (side tables, called <dfn>D7</dfn>) is the baseline. Two lines were mandatory:</p>
+<ul>
+  <li><strong>Line 1a:</strong> inserting a record with one promoted field reaches at least 90% of today's throughput.</li>
+  <li><strong>Line 3:</strong> deleting a record has a <dfn>p95</dfn> (the time 95% of deletes finish within) no more than 1.15 × today's.</li>
+</ul>
+<p>If either failed, a stop rule applied: halt, and the Solution Architect chooses between the fallback design (<dfn>option D</dfn>: put the sort columns into the side tables instead) and accepting the cost.</p>
+
+<h2>2. What SP-4 measured</h2>
+<table>
+<tr><th>Line</th><th>Slots, group index only</th><th>Slots, group + plain index</th><th>Line</th><th>Result</th></tr>
+<tr><td>1a. Insert, 1 promoted field (throughput vs today)</td><td>95.4%</td><td>93.6%</td><td>≥ 90%</td><td class="ok">pass</td></tr>
+<tr><td>3. Delete p95 (vs today's 19.9 ms)</td><td>28.7 ms (1.44×)</td><td>29.4 ms (1.48×)</td><td>≤ 1.15×</td><td class="bad">fail</td></tr>
+<tr><td>2a. Update of a promoted field, p95</td><td>1.08×</td><td>1.21×</td><td>≤ 1.15×</td><td class="warn">pass / borderline</td></tr>
+</table>
+
+<p>The delete average hides a pattern. Each arm ran three times. Look at the individual runs:</p>
+
+<svg viewBox="0 0 640 230" width="100%" role="img" aria-label="Delete p95 per run: today 21.3, 19.3, 19.2 ms; group only 18.9, 18.7, 48.5 ms; group plus plain 49.1, 18.9, 20.3 ms; the line is 22.9 ms">
+  <line class="axis" x1="60" y1="190" x2="620" y2="190"/>
+  <text x="10" y="194">0 ms</text><text x="10" y="94">30 ms</text><text x="10" y="34">48 ms</text>
+  <!-- scale: 1 ms = 3.33 px ; y = 190 - v*3.33 -->
+  <line class="lim" x1="60" y1="113.7" x2="620" y2="113.7"/><text x="470" y="108">line: 1.15 × 19.9 = 22.9 ms</text>
+  <g><rect class="d7" x="80"  y="119.1" width="40" height="70.9"/><rect class="d7" x="125" y="125.7" width="40" height="64.3"/><rect class="d7" x="170" y="126.1" width="40" height="63.9"/>
+     <text x="105" y="210">today (D7): 21.3 · 19.3 · 19.2</text></g>
+  <g><rect class="g" x="260" y="127.1" width="40" height="62.9"/><rect class="g" x="305" y="127.7" width="40" height="62.3"/><rect class="g" x="350" y="28.5" width="40" height="161.5"/>
+     <text x="270" y="210">group only: 18.9 · 18.7 · 48.5</text></g>
+  <g><rect class="gp" x="440" y="26.5" width="40" height="163.5"/><rect class="gp" x="485" y="127.1" width="40" height="62.9"/><rect class="gp" x="530" y="122.4" width="40" height="67.6"/>
+     <text x="445" y="210">group + plain: 49.1 · 18.9 · 20.3</text></g>
+</svg>
+<p class="muted">Delete p95 per run, ms. Two of the six slot runs (one per arm) read about 49 ms; the other four are level with today.</p>
+
+<p>The design gives no reason for those two runs. Deleting a row in PostgreSQL only marks it dead; it adds nothing to any index, and the trigger that fills the slots does not run on delete. The log volume per delete was similar in all arms. The cause has not been found. We keep the fail as scored: the line is the average, and re-scoring it on the middle value would be working around the stop rule.</p>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Cost</th><th>What it buys</th><th>Verdict</th></tr>
+<tr><td><strong>Accept the delete cost as a recorded risk (R-g), plus a diagnostic run</strong></td><td>A delete tail up to ~49 ms in some runs; about an hour of benchmark time</td><td>The build continues; the diagnostic samples checkpoints, vacuum and waits so the cause can be named</td><td class="ok">Chosen</td></tr>
+<tr><td>Option D: move sort columns into the side tables (needs its own spike)</td><td>Every update of every filterable field rewrites its side row; a new spike</td><td>At best today's delete, which slots already match in 4 of 6 runs</td><td class="bad">Rejected</td></tr>
+<tr><td>Rerun line 3 and score the rerun</td><td>One window</td><td>A pass would not explain the two slow runs</td><td class="bad">Rejected</td></tr>
+<tr><td>Score on the middle value (0.98× / 1.05×)</td><td>Nothing</td><td>A pass on paper</td><td class="bad">Rejected</td></tr>
+</table>
+
+<h2>4. The decision, item by item</h2>
+<dl>
+<dt>E3-1 · Delete: accepted as residual R-g, not option D</dt>
+<dd>Option D cannot fix this: deleting a record under D deletes its side rows, which is exactly today's delete. And D adds work to every update.</dd>
+<dt>E3-2 · A diagnostic run, not a gate</dt>
+<dd>Five runs per arm of deletes only, with per-second samples of checkpoints, autovacuum, the purge job and session waits. If slow runs repeat on slots (2 or more of 10) while today's path stays clean, and no shared cause shows, the delete path is reopened in a new erratum.</dd>
+<dt>E3-3 · Insert line 1a: settled, pass</dt>
+<dd>93.6–95.4% against a 90% line.</dd>
+<dt>E3-4 · Sort column and second index: adopted</dt>
+<dd>A new column <code>px_list_at</code> (a copy of the "last updated" time, kept only on rows with a promoted value) lets the database read a filtered page straight from the slot index in the right order. A second, <dfn>plain</dfn> index per slot (without the assignment group) serves lists with no access restriction. Result: 51 rows read per page, 72.6–129.1 ms, where the old plan took 290–559 ms. The plain index's update cost reads 1.21× against a 1.15× line, within the 10% "borderline" band, so it is rerun in the diagnostic window. If it fails there, the CTO and the Technical Architect decide whether to keep or drop that index; dropping it is a quick, online change.</dd>
+<dt>E3-5 · What stays slow (R-e, narrowed)</dt>
+<dd>Broad ranges (for example "score below 3000" matching a third of tickets) and broad "is one of" lists on a promoted field, and any sort other than "last updated": 326–1,108 ms.</dd>
+<dt>E3-6 · One query shape only</dt>
+<dd>A3 left open whether the query builder should sometimes split a list into one query per assignment group and merge the results. With the new sort column, the single query was faster in all 17 compared cases. So the split is never built: less code, and one less path to test for leaks between tenants.</dd>
+<dt>E3-7 · An operations note on index rebuilds</dt>
+<dd>Rebuilding a slot index online took 6.8 s and pushed live response times to ~965 ms during it. It is a recovery step only, run by an operator outside peak hours. The promote and demote sweeps themselves stayed within their +25% budget (+2.5% and +5.9%).</dd>
+</dl>
+
+<h2>5. What changes in the build</h2>
+<svg viewBox="0 0 640 120" width="100%" role="img" aria-label="Sequence: E3 accepted and merged, then T1 migration merges, then T5 compiler; in parallel the diagnostic window runs and does not block">
+  <rect x="10" y="20" width="140" height="40" rx="6" fill="none" stroke="currentColor"/><text x="22" y="45">E3 accepted, merged</text>
+  <rect x="200" y="20" width="160" height="40" rx="6" fill="none" stroke="currentColor"/><text x="210" y="38">T1 migration: 5 slots,</text><text x="210" y="53">px_list_at, 2 indexes/slot</text>
+  <rect x="410" y="20" width="210" height="40" rx="6" fill="none" stroke="currentColor"/><text x="420" y="38">T5 compiler: one statement,</text><text x="420" y="53">order by (px_list_at, id)</text>
+  <line x1="150" y1="40" x2="200" y2="40" stroke="currentColor"/><line x1="360" y1="40" x2="410" y2="40" stroke="currentColor"/>
+  <rect x="200" y="78" width="420" height="32" rx="6" fill="none" stroke="currentColor" stroke-dasharray="4 3"/><text x="212" y="98">Diagnostic window (Performance pending): delete cause + 2a rerun. Blocks nothing.</text>
+</svg>
+
+<h2>6. What we are accepting</h2>
+<ul>
+  <li><strong>R-g:</strong> deletes on promoted types may show a p95 up to ~1.5× today's (about 29 ms average, ~49 ms worst run), cause unknown. Within one tenant; no isolation effect. Logged as <code>AR-TICK-1213-01</code>.</li>
+  <li><strong>R-e (narrower):</strong> broad ranges, broad "is one of" lists, and non-default sorts on a promoted field can take 0.3–1.1 s.</li>
+  <li><strong>The plain index's update cost</strong> is borderline until the rerun.</li>
+  <li><strong>Index rebuilds</strong> briefly hurt live latency; they are operator-only.</li>
+</ul>
+
+<h2>7. Evidence</h2>
+<ul>
+  <li>SP-4, TICK-1213, PR #999 at <code>07423414</code>; one benchmark window, 2026-11-29 07:39–09:44 UTC, on an idle host (network floor 0.55 ms; control 72.1 ms against an 80.3 ms line).</li>
+  <li>Writes: 8 clients, 30 s per cell, 3 alternating runs per arm, 0 errors in 45 cells; 6,400 deletes per cell.</li>
+  <li>Reads: one <code>EXPLAIN (ANALYZE, BUFFERS)</code> per cell, run as the application role under row-level security.</li>
+  <li>Consistency: the new sort column matched "last updated" on all 864,924 records after the write run.</li>
+  <li>Files: <code>docs/adr/ADR-006/spikes/a3-promoted-slots/sp4/</code> (<code>sp4-results.md</code>, <code>sp4-raw.md</code>, <code>sp4-explain.md</code>, <code>sp4.host</code>).</li>
+</ul>
+
+<h2>Glossary</h2>
+<dl>
+<dt>p95</dt><dd>The time within which 95% of operations finish.</dd>
+<dt>D7</dt><dd>Today's filtering path: filterable values live in separate side tables.</dd>
+<dt>Slot</dt><dd>One of five spare typed columns on <code>records</code> holding a promoted field's value.</dd>
+<dt>Residual</dt><dd>A known cost or risk we accept on purpose, with an owner and a trigger to revisit it.</dd>
+<dt>Erratum</dt><dd>A correction to an accepted design record.</dd>
+</dl>
+</body>
+</html>
