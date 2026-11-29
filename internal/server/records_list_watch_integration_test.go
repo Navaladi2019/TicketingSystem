@@ -11,6 +11,7 @@
 //   - TestDataFilterWatchSlowLine: AC 3.
 //   - TestDataFilterWatchNoFieldOrValue: AC 4 (adversarial canaries).
 //   - TestDataFilterWatchTenantInLine: AC 5.
+//   - TestDataFilterWatchSeededACL: TICK-1231, row_acl under the seeded ACL shape.
 //
 // AC 1 is TestMetricName (records_list_watch_test.go); AC 6 is the existing
 // list suites, unchanged.
@@ -33,10 +34,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 const (
@@ -389,5 +394,51 @@ func TestDataFilterWatchTenantInLine(t *testing.T) {
 	}
 	if byTenant[e.a.id.String()] != n || byTenant[e.b.id.String()] != n {
 		t.Errorf("lines per tenant %v, want %d for A and %d for B", byTenant, n, n)
+	}
+}
+
+// seededShapeACL publishes tenant A's asset ACL in the shape of the default
+// incident ACL seed.sh publishes: admins read every row, and the requester
+// policies (every record, and while new) render a requester_id term for
+// every caller, the admin included (TICK-1231).
+func seededShapeACL(t *testing.T, e *etEnv) {
+	t.Helper()
+	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
+		_, err := acltest.PublishPolicy(t.Context(), tx, "asset", []authz.Rule{
+			{ID: "default_admins", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Users: []uuid.UUID{e.a.admin.PrincipalID}}},
+			{ID: "default_requester", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true}},
+			{ID: "default_requester_new", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Requester: true},
+				Where: []authz.Cond{{Column: "state", Op: authz.CondEq, Values: []string{"new"}}}},
+		}, nil)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TICK-1231: under the seeded ACL shape, the admin, whose read admits every
+// row, is recorded row_acl="false" in the histogram and the slow line; a
+// requester-only agent is recorded row_acl="true".
+func TestDataFilterWatchSeededACL(t *testing.T) {
+	e := newWatchEnv(t)
+	seededShapeACL(t, e)
+	slow := e.withThreshold(t, 0)
+	eq := filterQuery(canaryField, "eq", canaryValue)
+	for _, tc := range []struct{ token, rowACL, other string }{{"admin-a", "false", "true"}, {"user-a", "true", "false"}} {
+		t.Run(tc.token, func(t *testing.T) {
+			before, from := observations(t, slow), len(slow.logs.String())
+			slow.mustList(t, tc.token, "asset", eq)
+			after := observations(t, slow)
+			if d := after[tc.rowACL] - before[tc.rowACL]; d != 1 {
+				t.Errorf("row_acl=%q: %d new observations, want 1", tc.rowACL, d)
+			}
+			if d := after[tc.other] - before[tc.other]; d != 0 {
+				t.Errorf("row_acl=%q: %d new observations, want 0", tc.other, d)
+			}
+			lines := slowLinesOf(slow.logs.String()[from:])
+			if len(lines) != 1 || lines[0]["row_acl"] != tc.rowACL {
+				t.Errorf("slow lines %v, want one with row_acl %s", lines, tc.rowACL)
+			}
+		})
 	}
 }
