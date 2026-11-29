@@ -43,6 +43,8 @@ type stubs struct {
 	cancels atomic.Int32  // Slots that ended by the workflow's cancel
 	mu      sync.Mutex    // calls: Slot runs alongside the other stubs
 	onR6    func()        // runs at the R6 check
+	slotErr error         // every Slot call's error, before admit
+	admErr  error         // every Admitted call's error
 }
 
 // released is how many held Slots the workflow cancelled. The test
@@ -76,6 +78,9 @@ func (s *stubs) register(env *testsuite.TestWorkflowEnvironment) {
 	}
 	reg(SlotActivity, func(ctx context.Context) (SlotResult, error) {
 		n := s.inc(SlotActivity)
+		if s.slotErr != nil {
+			return SlotResult{}, s.slotErr
+		}
 		if n >= len(s.admit) {
 			n = len(s.admit) - 1
 		}
@@ -98,6 +103,9 @@ func (s *stubs) register(env *testsuite.TestWorkflowEnvironment) {
 	})
 	reg(AdmittedActivity, func(context.Context) (AdmittedResult, error) {
 		s.inc(AdmittedActivity)
+		if s.admErr != nil {
+			return AdmittedResult{}, s.admErr
+		}
 		if s.held.Load() {
 			d := uuid.New()
 			return AdmittedResult{Admitted: &d}, nil
@@ -255,7 +263,9 @@ func TestWorkflowR6AfterFailedRecords(t *testing.T) {
 
 	// The default window is a week.
 	if (&Workflow{}).r6After() != DefaultR6After || (&Workflow{}).admitWait() != DefaultAdmitWait ||
-		(&Workflow{}).admitWaitMax() != DefaultAdmitWaitMax {
+		(&Workflow{}).admitWaitMax() != DefaultAdmitWaitMax || (&Workflow{}).admittedPoll() != DefaultAdmittedPoll ||
+		(&Workflow{}).slotHeartbeat() != DefaultSlotHeartbeat || (&Activities{}).slotBeat() != DefaultSlotBeat ||
+		(&Activities{}).slots() != DefaultSlots {
 		t.Error("zero Workflow does not take the defaults")
 	}
 }
@@ -327,5 +337,20 @@ func TestWorkflowCancelledReleasesTheSlot(t *testing.T) {
 	}
 	if s.released() != 1 {
 		t.Errorf("cancelled run released %d slots, want 1", s.cancels.Load())
+	}
+}
+
+// A non-retryable Slot or Admitted error ends the run with it before any
+// later step; a Slot's error after it took no slot holds nothing.
+func TestWorkflowAdmissionErrors(t *testing.T) {
+	j, id, payload := stubJob()
+	s := &stubs{admit: []AdmitResult{{Admitted: &j.Definition}}, slotErr: noJobErr()}
+	if err := runStubbed(t, s, nil, id, payload); !isNoJob(err) || s.calls[BarrierActivity] != 0 {
+		t.Errorf("slot error: %v, %v; want ErrTypeNoJob and no barrier", err, s.calls)
+	}
+	s = &stubs{admit: []AdmitResult{{Admitted: &j.Definition}}, admErr: noJobErr()}
+	if err := runStubbed(t, s, nil, id, payload); !isNoJob(err) || s.calls[BarrierActivity] != 0 || s.released() != 1 {
+		t.Errorf("admitted error: %v, %v, released %d; want ErrTypeNoJob, no barrier, the slot released",
+			err, s.calls, s.cancels.Load())
 	}
 }
