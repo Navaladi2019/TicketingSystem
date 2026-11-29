@@ -67,6 +67,16 @@ Scoring follows A1-8: within 10% of the line is provisional.
 - **A3-7 "a promoted field has a target of 150 ms in every band":** U2 shows it does not hold for 10% with 26–50% visible, or for 20% with 6% visible, when the planner reads the slot index. Two misses hold after the offset is removed. This belongs to the Solution Architect: either an erratum that records it under R-e and points at P-1 and the per-group merge (SP-4), or SP-4's result first.
 - **Cell 5's two misses and U2's two offset-sensitive misses** need a rerun on a host whose no-filter control is back near TICK-1009's (≤ 80.3 ms, the TICK-1205 control gate) before they count as misses of the shape. Their plans equal the earlier passes.
 
+## Decision (Solution Architect, TICK-1214, 2026-11-29 14:33Z)
+
+**No A3-7 erratum now.** T9 does not block T1.
+- The two U2 misses that hold after the offset go into the A3 results erratum that §9.2 already requires once SP-4 has scored. The Solution Architect writes it as one document.
+- That erratum widens R-e's scope to mid-band with an ACL, where the slot index returns every visible match before a top-N sort. It names SP-4's fix if one passes; otherwise the fallback is A1-7 S2's visible-set cap, keeping the A1-4 slow-list log with `storage = slot`.
+- U1 holds, and A3-1's columns and index are unchanged.
+- U5's region shape goes into the erratum as an open item.
+
+**Reruns move to SP-4's next window (TICK-1213), on a host whose no-filter control is ≤ 80.3 ms.** They do not gate T1. The cells are cell 5's 2 misses and all 4 U2 misses. SP-4 also scores (b) and (c) on `num lt` 10% at a26 and `text eq` 10% at a50.
+
 ## Files
 
 - `raw.md`: the run's report, with every cell, plan summary and control.
