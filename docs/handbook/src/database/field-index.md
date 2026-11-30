@@ -3,7 +3,8 @@ title: "Field index: registry, side tables and the records trigger"
 section: database
 status: in-progress
 adrs: [ADR-006, ADR-006-E1, ADR-006-A2, ADR-006-E2]
-stories: [S21]
+stories: [S21, S22, S29]
+tables: [record_index_fields, rfv_text, rfv_num, rfv_ts, rfv_bool]
 invariants: [I1, I3, I8]
 packages: [internal/fieldindex, internal/records/pipeline, internal/records/store]
 sources:
@@ -53,8 +54,8 @@ R12), give the planner per-tenant estimates.
 Both foreign keys are `NO ACTION`: a record cannot be deleted while it has side
 rows, and a registry row cannot be deleted while side rows remain.
 
-These tables are not yet in the [schema snapshot](schema.md): the snapshot is
-written by the integration suite on `main`, and the story is not merged.
+The generated columns, indexes and policies are at the end of this page, from
+the [schema snapshot](schema.md) of the story branch `TICK-740/search-finish`.
 
 ## Why the value types
 
@@ -131,7 +132,10 @@ sequenceDiagram
   It reads only the registry, `NEW` and `OLD`; never a side table.
 - `records_field_values_purge` (`BEFORE DELETE`) clears all four tables for the
   record, so the `NO ACTION` FKs pass.
-- A `removing` field is skipped; its rows belong to the removal workflow (S22).
+- A `removing` field is skipped; its rows belong to the removal workflow
+  (S22, `field_index.remove.run`, see [Field-index
+  backfill](../workflows/field-index-backfill.md#removal)). Nothing writes a
+  new side row for it, so the removal's batched delete always ends.
 - **READ COMMITTED only (TICK-979).** The first statement refuses a write at
   any other isolation level with SQLSTATE `25000`, naming [ADR-006-E1](../adr/adr-006-e1.md). The
   backfill's [snapshot barrier](../workflows/field-index-backfill.md) is sound
@@ -175,12 +179,12 @@ caps the cost of the count instead of trying to predict it.
    `limit` rows, the page is the whole result: `total` is its length,
    `total_state` is `exact`, and no count runs.
 3. **Otherwise the count runs under a budget.** For a list with an indexed
-   or legacy-scan data filter: `SAVEPOINT list_count; SET LOCAL
+   data filter: `SAVEPOINT list_count; SET LOCAL
    statement_timeout = '<CountBudget>'`, the one capped count statement, then
    `ROLLBACK TO SAVEPOINT list_count` on both paths, which undoes the `SET
-   LOCAL` and recovers the transaction after a cancel. A legacy-scan list uses
-   the shorter of `CountBudget` and its own statement timeout. Lists with no
-   data filter count without a budget.
+   LOCAL` and recovers the transaction after a cancel. Lists with no data
+   filter count without a budget. (The legacy JSONB scan and its own
+   statement timeout are retired on the S22 branch, P7-12.)
 4. **A 57014 (statement timeout) on the count** answers `200` with the
    complete page, `total: null` and `total_state: unknown`. Any other error,
    or a cancelled request, still fails the list.
@@ -205,6 +209,20 @@ so it adds no isolation signal (A2-6, `AR-TICK-1022-01`). Indexed lists label
 `nava.records.list.indexed.duration` with `total_state`; the
 `RecordsListTotalUnknown` alert fires above 5% `unknown` over an hour
 ([observability](../operations/observability.md#field-index-s21-story-branch)).
+
+## While a default is being backfilled (S29)
+
+A side-table filter on a field that a running schema backfill defaults also
+matches the records with no side row for that field, in an `OR` or a `UNION
+ALL` shape (ADR-009 D12). The rules are on [Records](records.md#filters-while-a-default-is-being-backfilled-s29-story-branch).
+The trigger (D4) is unchanged: it indexes what is stored, and the backfill
+stores the default through the normal write path.
+
+## Generated: diagram and tables
+
+<!-- gen:er area=field-index -->
+
+<!-- gen:tables area=field-index -->
 
 ## Related
 

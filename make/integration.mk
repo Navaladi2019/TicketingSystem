@@ -17,8 +17,8 @@ ci-integration: test-integration test-ci-isolated-down test-integration-cleanup 
 # the same either way.
 ISOLATION ?= 1
 test-integration:
-	NAVA_IT_COVERAGE=coverage-integration.out sh scripts/ci/test-integration.sh $(ARGS)
-	$(if $(ARGS),@echo "isolation suite skipped (ARGS set); run make isolation",$(if $(filter 0,$(ISOLATION)),@echo "isolation suite skipped (ISOLATION=0: a fast CI run); run make isolation",sh scripts/ci/isolation.sh))
+	NAVA_IT_COVERAGE=$(if $(filter solo,$(NAVA_IT_PART)),coverage-integration-solo.out,coverage-integration.out) sh scripts/ci/test-integration.sh $(ARGS)
+	$(if $(ARGS),@echo "isolation suite skipped (ARGS set); run make isolation",$(if $(filter solo,$(NAVA_IT_PART)),@echo "isolation suite skipped (NAVA_IT_PART=solo)",$(if $(filter 0,$(ISOLATION)),@echo "isolation suite skipped (ISOLATION=0: a fast CI run); run make isolation",sh scripts/ci/isolation.sh)))
 
 # test-integration.sh leaves no container or network behind after a run with
 # go test arguments or a TERM part way (TICK-185). Its own ci.yml step and in

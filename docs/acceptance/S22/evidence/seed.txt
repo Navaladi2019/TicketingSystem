@@ -1,0 +1,22 @@
+Timing is on.
+SET
+Time: 0.191 ms
+SELECT 1
+Time: 2.199 ms
+DO
+Time: 2.604 ms
+INSERT 0 20000
+Time: 617.811 ms
+INSERT 0 1
+Time: 1.155 ms
+SET
+Time: 0.287 ms
+ANALYZE
+Time: 191.303 ms
+ code | count 
+------+-------
+ K07  |  1000
+ K08  |  1000
+(2 rows)
+
+Time: 7.819 ms

@@ -44,6 +44,9 @@ type Option func(*options)
 type options struct {
 	operators identity.OperatorResolver
 	onboarder Onboarder
+	// limitsPool is the nava_onboard pool of the operator's tenant limits route
+	// (WithOperatorLimits).
+	limitsPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
@@ -56,17 +59,13 @@ type options struct {
 	cursors *cursor.Keyring
 	// aclMaxBytes is the access policy byte limit; 0 is the default.
 	aclMaxBytes int
-	// dataFilterTimeout overrides the data-filter list timeout; zero keeps the default.
-	dataFilterTimeout time.Duration
 	// countDelay and skipCount: list test seams, see handlers.
 	countDelay time.Duration
 	skipCount  bool
-	// listDataTerm replaces the list's data-filter term; only
-	// WithListDataTerm (integration builds) sets it.
-	listDataTerm func(arg string) string
-	// legacyScan widens the legacy-scan allow-list; only WithLegacyScan
-	// (integration builds) sets it.
-	legacyScan func(typeKey, field string) bool
+	// listStatement: see handlers.
+	listStatement func(sql string, args []any)
+	// listIndexTerm: the I5 mutants' side-table term seam (WithListIndexTerm).
+	listIndexTerm IndexTerm
 	// historyCap and historyRows set the record-history cap and its row-count
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
@@ -116,12 +115,6 @@ func WithAllocatorPool(p *pgxpool.Pool) Option { return func(o *options) { o.all
 // audit_log.diff and diff_salt (ADR-004-A1). The audit.read gate, the cursor
 // and the record check stay on WithPool's nava_app pool (A1-7).
 func WithAuditReader(p *read.Pool) Option { return func(o *options) { o.auditPool = p } }
-
-// WithDataFilterTimeout sets the statement timeout of a list with a data filter
-// (default 2 s); a test uses a short one.
-func WithDataFilterTimeout(d time.Duration) Option {
-	return func(o *options) { o.dataFilterTimeout = d }
-}
 
 // WithCursors sets the keyring that signs list cursors. Without it the list
 // endpoints answer 501 not_implemented.

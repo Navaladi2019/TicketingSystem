@@ -58,7 +58,6 @@ const (
 	AssignmentGroupRemoved    Code = "assignment_group_removed"
 	HistoryTooLong            Code = "history_too_long"
 	MaskedField               Code = "masked_field"
-	FilterTooExpensive        Code = "filter_too_expensive"
 	FieldNotWritable          Code = "field_not_writable"
 	InvalidAccessPolicy       Code = "invalid_access_policy"
 	ExportInProgress          Code = "export_in_progress"
@@ -72,15 +71,15 @@ const (
 	FieldNotFilterable Code = "field_not_filterable"
 	FieldNotReady      Code = "field_not_ready"
 	// ADR-006 D8, D12 (P7-04): publish refusals for the field-index registry.
-	FilterableFieldRemovalUnavailable Code = "filterable_field_removal_unavailable"
-	IndexQuotaExceeded                Code = "index_quota_exceeded"
-	FieldIndexBusy                    Code = "field_index_busy"
+	IndexQuotaExceeded Code = "index_quota_exceeded"
+	FieldIndexBusy     Code = "field_index_busy"
 	// ADR-005 (S18): number formats.
 	NumberFormatExists            Code = "number_format_exists"
 	NumberFormatPrefixRequired    Code = "number_format_prefix_required"
 	NumberFormatInvalid           Code = "number_format_invalid"
 	NumberingTemplatesUnavailable Code = "numbering_templates_unavailable"
 	InvalidTimeZone               Code = "invalid_time_zone"
+	InvalidTenantLimits           Code = "invalid_tenant_limits"
 	NumberFormatOverlap           Code = "number_format_overlap"
 	NumberFormatNotFound          Code = "number_format_not_found"
 	NumberSpaceExhausted          Code = "number_space_exhausted"
@@ -93,11 +92,11 @@ func Codes() []Code {
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive,
-		MaskedField, FilterTooExpensive, FieldNotWritable, InvalidAccessPolicy,
+		MaskedField, FieldNotWritable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
-		FilterableFieldRemovalUnavailable, IndexQuotaExceeded, FieldIndexBusy,
-		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone,
+		IndexQuotaExceeded, FieldIndexBusy,
+		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted,
 	}
 }

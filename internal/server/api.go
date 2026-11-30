@@ -73,6 +73,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/number-formats":                       numberFormatInvalid,
 		"PUT " + baseURL + "/api/v1/number-formats/{id}":                   numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
+		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidTenantLimits, fe)
+		},
 		"PUT " + baseURL + "/api/v1/tenant/settings/time-zone": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTimeZone, fe)
 		},
@@ -119,7 +122,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, dataFilterTimeout: opts.dataFilterTimeout, countDelay: opts.countDelay, skipCount: opts.skipCount, listDataTerm: opts.listDataTerm, legacyScan: opts.legacyScan, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -253,26 +256,29 @@ type handlers struct {
 	reg       *problem.Registry
 	log       *slog.Logger
 	onboarder Onboarder
+	// limitsPool (nava_onboard) serves the operator's tenant limits route
+	// (WithOperatorLimits); nil answers 501.
+	limitsPool *pgxpool.Pool
 	// paths is read by GetMe only (ADR-002).
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
 	// 501 not_implemented.
-	pool              *pgxpool.Pool
-	cursors           *cursor.Keyring
-	aclMaxBytes       int // the access policy byte limit (A1-2a)
-	dataFilterTimeout time.Duration
+	pool        *pgxpool.Pool
+	cursors     *cursor.Keyring
+	aclMaxBytes int // the access policy byte limit (A1-2a)
 	// countDelay and skipCount are the list's test seams, set only through
 	// WithCountDelay / WithSkipCount (export_test.go).
 	countDelay time.Duration
 	skipCount  bool
-	// listDataTerm replaces the list's data-filter term; nil in every
-	// production build (see listPlan.dataTerm).
-	listDataTerm func(arg string) string
-	// legacyScan widens fieldindex.LegacyScan; nil in every production build.
-	legacyScan func(typeKey, field string) bool
-	store      entitytypes.Store
-	nfStore    numberformats.Store
-	tsStore    tenantsettings.Store
+	// listStatement, when set, receives the page statement and arguments of
+	// every list (a test seam, set only through export_test.go).
+	listStatement func(sql string, args []any)
+	// listIndexTerm rewrites the list's side-table filter term; nil in every
+	// production build (see listPlan.indexTerm).
+	listIndexTerm IndexTerm
+	store         entitytypes.Store
+	nfStore       numberformats.Store
+	tsStore       tenantsettings.Store
 	// nfGate refuses a non-default number format until M3 has run.
 	nfGate *numberformats.Gate
 	// typePublishCheck is the right to publish one entity type's definition;
@@ -393,6 +399,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidTimeZone:
 					h.reg.Write(w, r, problem.InvalidTimeZone, pe.fields...)
 					return
+				case problem.InvalidTenantLimits:
+					h.reg.Write(w, r, problem.InvalidTenantLimits, pe.fields...)
+					return
 				case problem.NumberFormatInvalid:
 					h.reg.Write(w, r, problem.NumberFormatInvalid, pe.fields...)
 					return
@@ -422,9 +431,6 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.FieldNotFilterable:
 					h.reg.Write(w, r, problem.FieldNotFilterable, pe.fields...)
-					return
-				case problem.FilterableFieldRemovalUnavailable:
-					h.reg.Write(w, r, problem.FilterableFieldRemovalUnavailable, pe.fields...)
 					return
 				case problem.IndexQuotaExceeded:
 					h.reg.Write(w, r, problem.IndexQuotaExceeded, pe.fields...)

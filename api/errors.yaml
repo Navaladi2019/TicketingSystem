@@ -128,10 +128,6 @@ codes:
     status: 400
     title: Masked field
     detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you. See errors for the field.
-  - code: filter_too_expensive
-    status: 422
-    title: Filter too expensive
-    detail: The list filter on a data property took longer than the server allows. Narrow it with a filter on state, requester, assignee or assignment group, or try a more selective value.
   - code: field_not_writable
     status: 422
     title: Field not writable
@@ -168,10 +164,6 @@ codes:
     status: 422
     title: Field not ready
     detail: The field is flagged x-nava-filterable but its existing values are still being indexed. Retry later; index_progress is the whole percentage done.
-  - code: filterable_field_removal_unavailable
-    status: 422
-    title: Filterable field removal unavailable
-    detail: The new version no longer marks a property x-nava-filterable that the current version marks, by dropping the flag or the property. Removing a filterable field is not available yet. Nothing was written. See errors for the property.
   - code: index_quota_exceeded
     status: 422
     title: Index quota exceeded
@@ -200,6 +192,10 @@ codes:
     status: 422
     title: Invalid time zone
     detail: The time zone is not an IANA name this server knows. Nothing was changed. See errors for the field.
+  - code: invalid_tenant_limits
+    status: 422
+    title: Invalid tenant limits
+    detail: The tenant limits request is not accepted. Nothing was changed. See errors for the field.
   - code: number_format_overlap
     status: 422
     title: Number format overlaps an earlier numbering of the type

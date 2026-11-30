@@ -387,7 +387,7 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 				misses = append(misses, fmt.Sprintf("%s %s no ACL p95 %.1f > %.0f", op.op, band, n.p95, fiListTargetMS))
 			}
 			if a.timeouts+n.timeouts > 0 {
-				misses = append(misses, fmt.Sprintf("%s %s: %d / %d filter_too_expensive", op.op, band, a.timeouts, n.timeouts))
+				misses = append(misses, fmt.Sprintf("%s %s: %d / %d 422 answers", op.op, band, a.timeouts, n.timeouts))
 			}
 			plans = append(plans, fmt.Sprintf("| %s | %s | %s | %s |", op.op, band, a.plan, n.plan))
 			for _, r := range []*perfResult{ra, rn} {

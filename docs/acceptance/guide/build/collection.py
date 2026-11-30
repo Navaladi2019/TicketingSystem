@@ -639,6 +639,44 @@ test('a different key gives a different tenant', () => expect(N.json().tenant_id
             problem_req("S4.14 Negative: the onboarding service serves operator routes only", "GET",
                         "{{onboard_url}}/api/v1/me", "not_found", 404, auth="admin_a_token",
                         desc="nava-onboard mounts nothing but `/api/v1/operator/*`: a valid tenant token (tenant A's admin, S4.2) on `/me` there is 404."),
+            req("S4.15 The operator sets tenant A's per-type filterable limit to the default", "PUT",
+                f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", auth="operator_token",
+                desc="TICK-751 (ADR-006 D12): `setTenantLimits` sets a tenant's per-type filterable-field limit, 5 to 10, as an audited `tenant_limits` row. 5 is the default, so on a fresh stack this writes nothing and no audit entry; S22's kit raises it to 10.",
+                headers={"Idempotency-Key": "{{onb_key}}-limits"},
+                body={"filterable_fields_per_type": 5, "reason": "S4 kit: the default"},
+                tests="""N.status(200);
+test('the limit is 5', () => expect(N.json().filterable_fields_per_type).to.eql(5));"""),
+            problem_req("S4.16 Negative: a tenant admin sets its own limit", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "forbidden", 403, auth="admin_a_token",
+                        desc="Only an operator token reaches `setTenantLimits`: a tenant admin's token is 403 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-admin"},
+                        body={"filterable_fields_per_type": 10, "reason": "self-service"}),
+            problem_req("S4.17 Negative: setting a limit with no token", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "invalid_token", 401,
+                        desc="401 before anything else; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-none"},
+                        body={"filterable_fields_per_type": 10, "reason": "no token"}),
+            problem_req("S4.18 Negative: a limit of 11", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "validation_failed", 400, auth="operator_token",
+                        desc="ADR-006 D12 allows 5 to 10 per type: 11 is 400 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-11"},
+                        body={"filterable_fields_per_type": 11, "reason": "over the ceiling"}),
+            problem_req("S4.21 Negative: a duplicate member name in the limits body", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "invalid_tenant_limits", 422, auth="operator_token",
+                        desc="Strict JSON (TICK-964): a body that names `filterable_fields_per_type` twice is 422 `invalid_tenant_limits`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-dup"},
+                        body='{"filterable_fields_per_type": 6, "filterable_fields_per_type": 10, "reason": "dup"}'),
+            problem_req("S4.19 Negative: the limits of a tenant that does not exist", "PUT",
+                        "{{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/limits",
+                        "not_found", 404, auth="operator_token",
+                        desc="An unknown tenant is 404 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-unknown"},
+                        body={"filterable_fields_per_type": 6, "reason": "unknown tenant"}),
+            problem_req("S4.20 Negative: the limits route on the tenant ingress (nava-core)", "PUT",
+                        f"{{{{core_url}}}}/api/v1/operator/tenants/{A}/limits", "not_implemented", 501, auth="operator_token",
+                        desc="nava-core is not wired for operator routes: it answers 501, as S4.5 does for onboarding.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-core"},
+                        body={"filterable_fields_per_type": 6, "reason": "wrong ingress"}),
         ],
     }
 
@@ -1599,6 +1637,24 @@ test("S10.10's rules, no masks", () => {
   expect(N.json().rules).to.eql(was.rules);
   expect(N.json().masks).to.eql([]);
 });"""),
+        req("S10.67 The admin lists the schema backfill failures of the type: 200 and no values", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures", auth="admin_a_token",
+            desc="ADR-009 D10. Entity-type admins only. An item is `{record_id, code}`, never a field value; a type with no failed record gives an empty `items`.",
+            tests="""N.status(200);
+test('items is an array of ids and codes, never values', () => {
+  expect(N.json().items).to.be.an('array');
+  N.json().items.forEach(i => expect(Object.keys(i).sort()).to.eql(['code', 'record_id']));
+});"""),
+        req("S10.68 Alice (not an admin) lists the failures: the same 404 as an unknown type", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures", auth="alice_token",
+            tests=no404),
+        req("S10.69 The failures with limit=0: 400", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures?limit=0", auth="admin_a_token",
+            desc="`limit` is 1 to 100.",
+            tests="N.problem('validation_failed', 400);"),
+        req("S10.70 The failures without a token: 401", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures",
+            tests="N.problem('invalid_token', 401);"),
     ]
 
 
@@ -4222,7 +4278,7 @@ test('the same status and body as a value that exists nowhere', () => { expect(o
 test('the control value she may read: total 1, exact', () => { expect(o.control.status).to.eql(200); expect(o.control.total).to.eql(1); expect(o.control.total_state).to.eql('exact'); });"""),
             req("S21.18 AC5: tenant B's priority-1 records never match tenant A's filter", "GET", inc + "?filter[priority]=1&limit=200", auth="bob_token",
                 pre=S21_T + "\nawait T.fresh('bob_token');",
-                desc="Tenant B has 50 incidents, all priority 1. Bob's own list finds them (B flagged nothing, so `priority` is still the seed type's legacy scan there, PLAN-007 D-7-6), and none of them is among the admin's S21.13 rows: tenant A's count is the tenant A scan, not the all-tenant one.",
+                desc="Tenant B has 50 incidents, all priority 1. Bob's own list finds them (since S22, TICK-752, tenant B's seed type flags `priority` too, so it reads B's own index; kit.mjs setup creates the 50 through the API), and none of them is among the admin's S21.13 rows: tenant A's count is the tenant A scan, not the all-tenant one.",
                 tests="""N.status(200);
 const b = N.json();
 const mine = b.items.map(i => i.id);
@@ -5634,7 +5690,19 @@ console.log('S31B.9 total', N.json().total);""")),
     }
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, late]
+# S22 and S29 (TICK-754): docs/acceptance/guide/build/kits_s22_s29.py.
+import kits_s22_s29  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s22():
+    return kits_s22_s29.s22(req, token, problem_req)
+
+
+def s29():
+    return kits_s22_s29.s29(req, token, problem_req)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -5765,6 +5833,7 @@ def write(out):
     _write(os.path.join(out, "lib", "nava.js"), LIB.lstrip("\n").replace("__REGISTERED__", codes))
     _write(os.path.join(out, "lib", "s15.js"), LIB_S15)
     _write(os.path.join(out, "lib", "s21.js"), LIB_S21)
+    _write(os.path.join(out, "lib", "kit.js"), kits_s22_s29.LIB_KIT)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):
