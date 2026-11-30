@@ -38,7 +38,8 @@ const (
 )
 
 // beforeRegistrySlots is m as a run of fsys sees it when fsys stops before
-// registrySlotsMigration: no storage or slot in any record_index_fields grant.
+// registrySlotsMigration: no storage or slot in any record_index_fields grant,
+// and nava_app's INSERT table-level again.
 func beforeRegistrySlots(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	if _, err := fs.Stat(fsys, registrySlotsMigration); err == nil {
 		return m, a
@@ -51,6 +52,9 @@ func beforeRegistrySlots(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*
 			p := make(map[string][]string, len(privs))
 			for priv, cols := range privs {
 				p[priv] = slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return c == "storage" || c == "slot" })
+			}
+			if _, ok := p["INSERT"]; ok {
+				p["INSERT"] = []string{}
 			}
 			r.Tables["record_index_fields"] = p
 		}
@@ -285,6 +289,16 @@ func TestTICK1217MigrationDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Down refuses while a field reads from its slot: its side rows are gone.
+	exec(t, super, insertSlotField, tenantA, fieldB, tenantA, "score", "num", 1)
+	exec(t, super, `UPDATE record_index_fields SET storage = 'slot' WHERE id = $1`, fieldB)
+	if _, err := p.DownTo(context.Background(), beforeRegistrySlotsVersion); sqlState(err) != "55000" {
+		t.Fatalf("down with a field on storage slot: err = %v, want SQLSTATE 55000", err)
+	}
+	if !queryBool(t, super, `SELECT relforcerowsecurity FROM pg_class WHERE oid = 'record_index_fields'::regclass`) {
+		t.Fatal("the refused down left record_index_fields without FORCE ROW LEVEL SECURITY")
+	}
+	exec(t, super, `DELETE FROM record_index_fields WHERE id = $1`, fieldB)
 	if _, err := p.DownTo(context.Background(), beforeRegistrySlotsVersion); err != nil {
 		t.Fatalf("down: %v", err)
 	}
@@ -295,6 +309,9 @@ func TestTICK1217MigrationDownUp(t *testing.T) {
 	if got := queryString(t, super, `SELECT count(*)::text FROM pg_class WHERE relname = 'record_index_fields_slot_key'`); got != "0" {
 		t.Error("after down: record_index_fields_slot_key left")
 	}
+	if !queryBool(t, super, `SELECT relforcerowsecurity FROM pg_class WHERE oid = 'record_index_fields'::regclass`) {
+		t.Error("after down: record_index_fields is not under FORCE ROW LEVEL SECURITY")
+	}
 	_, err = super.Exec(t.Context(), `INSERT INTO record_index_fields (tenant_id, id, entity_definition_id, field_key, value_type, state, requested_version)
 		VALUES ($1, $2, $1, 'p', 'num', 'promoting', 1)`, tenantA, fieldA)
 	wantSQLState(t, "after down: state promoting", err, "23514")
@@ -304,5 +321,38 @@ func TestTICK1217MigrationDownUp(t *testing.T) {
 	}
 	if n, err := execIn(asRole(t, "nava_app"), tenantA, setSlot, tenantA, 1, fieldA); err != nil || n != 1 {
 		t.Errorf("after up again: nava_app assigns slot 1: rows %d, err %v", n, err)
+	}
+}
+
+// nava_app's INSERT is the eight publish columns: an INSERT naming storage
+// or slot (or updated_at) is refused, so the API role cannot register a field
+// that reads from a slot the promote sweep never filled. Publish's own
+// statement (entitytypes/fieldindex.go) still works.
+func TestTICK1217AppInsertCannotSetStorageOrSlot(t *testing.T) {
+	migratedPlatform(t)
+	super := superNava(t)
+	seedTenants(t, super, []string{tenantA}, nil)
+	seedEntityTypes(t, super, tenantA)
+	app := asRole(t, "nava_app")
+
+	for _, c := range []struct{ what, cols, vals string }{
+		{"storage slot with slot 1", "storage, slot", "'slot', 1"},
+		{"storage side", "storage", "'side'"},
+		{"slot 1", "slot", "1"},
+		{"slot NULL", "slot", "NULL"},
+		{"updated_at", "updated_at", "now()"},
+	} {
+		_, err := execIn(app, tenantA, `INSERT INTO record_index_fields
+			(tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version, `+c.cols+`)
+			VALUES ($1, gen_random_uuid(), $1, 'score', 'num', 'backfilling', 0, 1, `+c.vals+`)`, tenantA)
+		wantSQLState(t, "nava_app inserts "+c.what, err, "42501")
+	}
+	if n, err := execIn(app, tenantA, `INSERT INTO record_index_fields
+		(tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version)
+		VALUES ($1, $2, $1, 'score', 'num', 'backfilling', 0, 1)`, tenantA, fieldA); err != nil || n != 1 {
+		t.Fatalf("publish's insert as nava_app: rows %d, err %v", n, err)
+	}
+	if got := queryString(t, super, `SELECT storage || '/' || coalesce(slot::text, 'null') FROM record_index_fields WHERE id = $1`, fieldA); got != "side/null" {
+		t.Errorf("publish's row: storage/slot = %s, want side/null", got)
 	}
 }

@@ -158,7 +158,11 @@ states mirror the CHECKs; `TestTICK1217SlotChecksMatchFieldindex` pins them
 against the catalogue.
 
 **Grants.** `nava_app`: `UPDATE (slot)` added, for the T2b promotion path
-(it already updates `state`); never `storage`. `nava_worker`:
+(it already updates `state`); never `storage`. Its INSERT is narrowed from
+table-level to the eight columns publish writes (`tenant_id, id,
+entity_definition_id, field_key, value_type, state, progress,
+requested_version`), so an insert cannot name `storage` or `slot` (42501) and
+a new row always starts `side`/`NULL`. `nava_worker`:
 `UPDATE (storage, slot)` added, for the transitions' storage flips and the
 final slot clear. Audit stays `exempt` with the reason extended: the operator
 promotion is audited in its own transaction, the transitions' writes are
@@ -175,5 +179,6 @@ column migration's transaction keeps down/up atomic.
 **Existing rows** read `storage = 'side'`, `slot = NULL` (constant default,
 no rewrite). Existing readers treat `promoting` and `demoting` like `ready`,
 and nothing writes either state until T2b. Down refuses (23514) while a row
-is in a transition state. `TestTICK1217MigrationOnExistingRows` and
+is in a transition state, and raises (55000) while a row has
+`storage = 'slot'`, since its side rows were purged. `TestTICK1217MigrationOnExistingRows` and
 `TestTICK1217MigrationDownUp` cover both directions.

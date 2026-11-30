@@ -29,8 +29,10 @@
 --
 -- Grants (db/grants.yaml): nava_worker may UPDATE storage and slot (the
 -- transition workflows flip storage and clear slot); nava_app may UPDATE slot
--- (T2b assigns it with state 'promoting'). INSERT stays table-level, and an
--- INSERT gets storage 'side' and slot NULL from the defaults.
+-- (T2b assigns it with state 'promoting'). nava_app's INSERT is narrowed to
+-- the eight columns publish writes, so an INSERT always gets storage 'side'
+-- and slot NULL from the defaults and never skips the promote sweep (the
+-- grant manifest applies it; no GRANT statement here).
 --
 -- Existing rows: storage 'side', slot NULL. ADD COLUMN with a constant
 -- default is a catalogue change (no rewrite). The new CHECKs and the unique
@@ -72,7 +74,26 @@ CREATE UNIQUE INDEX record_index_fields_slot_key
 
 SET LOCAL lock_timeout = '5s';
 
--- Refuses (23514) while a row is 'promoting' or 'demoting': demote it first.
+-- Refuses (23514) while a row is 'promoting' or 'demoting', and raises while
+-- a row reads from its slot (storage = 'slot'): dropping storage would send
+-- that field's filters back to a side table the promote step purged. Demote
+-- every promoted field first. The owner is under FORCE ROW LEVEL SECURITY
+-- and sets no tenant, so it sees every row only with FORCE lifted for this
+-- check (inside this transaction; restored below, as in
+-- 20261115090000_audit_log_action_number_space_exhausted.sql).
+ALTER TABLE record_index_fields NO FORCE ROW LEVEL SECURITY;
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM record_index_fields WHERE storage = 'slot') THEN
+        RAISE EXCEPTION 'record_index_fields: a field reads from its slot (storage = slot); demote it before going down'
+            USING ERRCODE = '55000';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+ALTER TABLE record_index_fields FORCE ROW LEVEL SECURITY;
+
 DROP INDEX record_index_fields_slot_key;
 ALTER TABLE record_index_fields
     DROP CONSTRAINT record_index_fields_state_check,

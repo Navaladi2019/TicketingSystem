@@ -433,7 +433,8 @@ func TestP701TenantIsolationAndKeys(t *testing.T) {
 // Acceptance (CI-5b): the catalog holds exactly the D14 grants on the five
 // tables, for every role: no UPDATE on a side table, the registry's UPDATE by
 // column, and nothing for any other role. TICK-1217 added UPDATE (slot) for
-// nava_app and UPDATE (storage, slot) for nava_worker.
+// nava_app and UPDATE (storage, slot) for nava_worker, and narrowed
+// nava_app's INSERT to the eight columns publish writes.
 func TestP701Grants(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -465,7 +466,14 @@ func TestP701Grants(t *testing.T) {
 		}
 	}
 	want = append(want,
-		"record_index_fields:nava_app:INSERT",
+		"record_index_fields:nava_app:INSERT(entity_definition_id)",
+		"record_index_fields:nava_app:INSERT(field_key)",
+		"record_index_fields:nava_app:INSERT(id)",
+		"record_index_fields:nava_app:INSERT(progress)",
+		"record_index_fields:nava_app:INSERT(requested_version)",
+		"record_index_fields:nava_app:INSERT(state)",
+		"record_index_fields:nava_app:INSERT(tenant_id)",
+		"record_index_fields:nava_app:INSERT(value_type)",
 		"record_index_fields:nava_app:SELECT",
 		"record_index_fields:nava_app:UPDATE(progress)",
 		"record_index_fields:nava_app:UPDATE(requested_version)",
