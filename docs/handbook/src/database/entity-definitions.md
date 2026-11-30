@@ -43,9 +43,13 @@ case where a stored version's schema changes. Decision and figures:
 ## Who published a version: `published_by_system` (S22, story branch)
 
 On the story branch `TICK-740/search-finish` (TICK-1172), not yet on `main`.
-Onboarding publishes version 2 of each seed type, with its filterable fields
-flagged, while the tenant is still provisioning and has no principal. So a
-version names its publisher in one of two columns:
+Onboarding seeds version 1 of each seed type, with its filterable fields
+flagged, while the tenant is still provisioning and has no principal. That row
+has `published_by` NULL and `published_by_system = 'onboarding'`.
+`RegisterSeedFilterable` runs as `nava_app` and registers the field index only
+for a version 1 marked this way. A version 1 with neither column set was
+seeded before the column existed and flags nothing. So a version names its
+publisher in one of two columns:
 
 | Rule | Constraint |
 |---|---|
