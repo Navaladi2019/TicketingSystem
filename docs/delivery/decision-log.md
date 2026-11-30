@@ -6,7 +6,9 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-11-28: PLAN-007-A3 drafted: ADR-006-A3 lands as new story S21d after spikes SP-4 and T9 and one erratum; S22/S29 reworks move into S21d; TICK-1203 cancelled](decisions/2026-11-28-plan-007-a3-adr-006-a3.md)
 - [2026-11-27: TICK-1154, vulncheck required on `main`, ADR-001-E4 FU2](decisions/2026-11-27-tick-1154-vulncheck-required-on-main.md)
+- [2026-11-27: PLAN-001-A7 drafted: ADR-001-A7 lands as seven task PRs into main; S4 gates them; PR #950 closed unmerged](decisions/2026-11-27-plan-001-a7-adr-001-a7.md)
 - [2026-11-26: TICK-1146, until ADR-001-E4 lands, a merge into `main` or a story branch is checked against each required job's last executed result, not the merge button](decisions/2026-11-26-tick-1146-interim-merge-rule.md)
 - [2026-11-26: S29, the backfill outbox payload holds UUIDs only, and publish inserts the job row as `nava_app` (D-10-10, D-10-11)](decisions/2026-11-26-s29-outbox-payload-and-publish-job-row.md)
 - [2026-11-26: S22 and S29 ship together in two days on one branch; 14 tasks fold into 6, and no p95 gate, spike or bench is in scope](decisions/2026-11-26-s22-s29-two-day-consolidation.md)
