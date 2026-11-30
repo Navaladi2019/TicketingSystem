@@ -37,6 +37,9 @@ trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
 trap '[ -z "$gopid" ] || kill "$gopid" 2>/dev/null || true; exit 130' INT
 trap '[ -z "$gopid" ] || kill "$gopid" 2>/dev/null || true; exit 143' TERM
 
+# As test-integration.sh: pull with a bounded retry first, outside the
+# timed start (TICK-1233).
+sh scripts/ci/pull-images.sh "$image"
 t0=$(date +%s)
 # The integration clusters' flags (no durability), so the numbers compare
 # with the TA's S2 runs, which used the same.

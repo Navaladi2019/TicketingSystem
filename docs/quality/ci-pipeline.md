@@ -545,6 +545,7 @@ Renovate).**
 | A merge to `main` during a PR's run makes `check-openapi` report a removal the PR never made (run 45917518839) | `check-openapi.sh` uses `HEAD^1` on `pull_request`, or the merge-base with `BASE` when HEAD is the PR tip; `test-check-openapi-base` |
 | A change to `nava.interpreter` breaks determinism, so runs already in flight fail on their next workflow task after a deploy (Epic 09 AC2) | The replay gate in the `unit` job (`make test`), below: `TestReplayRecordedHistories` replays every history under `internal/workflow/testdata/histories/`; `TestHistoriesAppendOnly` keeps the ones on `main` unchanged; `TestHistoriesHoldReferencesOnly` keeps them references only (ADR-001 R1) |
 | A branch's migration merges with a version older than one already on `main`, so fresh CI databases and deployed ones migrate in different orders | `TestNewMigrationsLaterThanBase` in `db/` (TICK-299), in the `unit` job with `BASE=origin/main` for every event, also pull requests into a story branch (TICK-309), and full history: fails naming each added migration, its version and `main`'s newest version. Skips locally unless `BASE` is set. Rule: `db/migrations/README.md` |
+| A transient registry fault during an image pull fails `integration` with no code fault (run 46254684660) | `scripts/ci/pull-images.sh`: bounded retry, then exit 3 naming registry and image. Tests in `tools/ci/pullimages` (TICK-1233), "Image pulls" below |
 | pgx's prepared-statement cache breaks through PgBouncer in transaction mode | `internal/db/pooltest` (T06): 50 clients, 10k statements, zero errors; a second PgBouncer with `max_prepared_statements = 0` must fail |
 | nava-core goes ready without PostgreSQL | compose healthcheck on `/readyz`, plus the `dependencies` case (200 with Keycloak stopped) |
 
@@ -1131,6 +1132,49 @@ on ghcr.io cannot be made private again and carries source-availability duties.
 Trigger to revisit: one full run red because both refused, or Docker Hub limits
 turn a full run red on any image. Publishing a copy then needs the human's
 approval first (TICK-1128).
+
+### Image pulls (TICK-1233)
+
+`make test-integration`, `make isolation` and `make test-commit-check-budget`
+pull their images (`postgres` and `edoburu/pgbouncer` at the `docs/pins.md`
+tags) through `scripts/ci/pull-images.sh` before they create any network or
+container. This is the same on a laptop and in CI.
+
+- An image that is already local is not pulled again.
+- Otherwise the script gives it up to `PULL_ATTEMPTS` tries (default 4),
+  each stopped after `PULL_TIMEOUT` s (default 300). It waits
+  `PULL_BACKOFF` s between tries (default 5), doubling each time:
+  5, 10, 20. The log says
+  `pull-images: <image>: try <n> of 4 from <registry> failed (<error>); retrying in <s> s`.
+- When every try fails, the suite exits **3** before any test runs. A failing
+  `go test` exits 1. The log line is
+  `pull-images: image pull failed: <image> from registry <registry> after 4 tries; last error: <error>. This is a registry or network fault, not a test failure.`
+  Under GitHub Actions the same line is an `::error` annotation titled
+  `Image pull failed (<registry>)`, so the run summary shows it.
+
+**Why a retry, not a mirror or an image cache.** Over 2026-11-01 to
+2026-11-30, 2,719 `ci` runs on all branches had 555 failures. Their logs show
+3 network fetch faults:
+
+| Run | Job | What failed |
+| --- | --- | --- |
+| 46254684660 (schedule, `main`) | integration | `edoburu/pgbouncer` pull: connection reset by Docker Hub's CDN |
+| 41373172427 | stack | `quay.io/keycloak/keycloak` manifest: DNS lookup during `image-ci` |
+| 44867032433 | stack | Go toolchain download from `storage.googleapis.com` |
+
+Only one of them was an on-demand image pull, so it happens in about 1 run in
+2,700. A mirror or a cached image tarball would add a component that has to be
+kept in line with `docs/pins.md`, to fix a fault this rare. A bounded retry
+covers a single reset. The two `stack` faults happen inside buildx and the Go
+toolchain download, which this script does not cover. If they come back,
+that is a follow-up.
+
+Tests: `tools/ci/pullimages` runs the real script and
+`scripts/ci/test-integration.sh` against a fake `docker` on PATH (in `make
+test`, the `unit` job). It covers one reset then a successful pull, a
+persistent outage (exit 3, registry and image named, annotation), the try
+bound, a local image, and that `test-integration.sh` creates nothing after a
+failed pull.
 
 ### Story branches (TICK-322)
 
