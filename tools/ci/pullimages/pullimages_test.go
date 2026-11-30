@@ -90,17 +90,17 @@ const pull = "scripts/ci/pull-images.sh"
 
 // The failure on run 46254684660: one reset connection during the pull.
 func TestOneResetIsRetried(t *testing.T) {
-	r := run(t, []string{"FAKE_FAIL=1"}, pull, "postgres:16.10", "edoburu/pgbouncer:v1.24.1-p1")
+	r := run(t, []string{"FAKE_FAIL=1"}, pull, "nava-fake/db:1", "nava-fake/bouncer:2")
 	if r.code != 0 {
 		t.Fatalf("exit %d, want 0:\n%s", r.code, r.out)
 	}
 	if got := r.count("pull"); got != 3 {
-		t.Errorf("%d pulls, want 3 (postgres twice, pgbouncer once):\n%s", got, r.out)
+		t.Errorf("%d pulls, want 3 (db twice, bouncer once):\n%s", got, r.out)
 	}
 	for _, want := range []string{
-		"postgres:16.10: try 1 of 4 from docker.io failed (failed to copy:",
-		"postgres:16.10: pulled from docker.io (try 2 of 4)",
-		"edoburu/pgbouncer:v1.24.1-p1: pulled from docker.io (try 1 of 4)",
+		"nava-fake/db:1: try 1 of 4 from docker.io failed (failed to copy:",
+		"nava-fake/db:1: pulled from docker.io (try 2 of 4)",
+		"nava-fake/bouncer:2: pulled from docker.io (try 1 of 4)",
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("output lacks %q:\n%s", want, r.out)
@@ -110,7 +110,7 @@ func TestOneResetIsRetried(t *testing.T) {
 
 // A registry that stays down fails with exit 3, naming registry and image.
 func TestPersistentOutageFailsNamingRegistryAndImage(t *testing.T) {
-	r := run(t, []string{"FAKE_FAIL=always", "GITHUB_ACTIONS=true"}, pull, "edoburu/pgbouncer:v1.24.1-p1", "postgres:16.10")
+	r := run(t, []string{"FAKE_FAIL=always", "GITHUB_ACTIONS=true"}, pull, "nava-fake/bouncer:2", "nava-fake/db:1")
 	if r.code != 3 {
 		t.Fatalf("exit %d, want 3:\n%s", r.code, r.out)
 	}
@@ -118,9 +118,9 @@ func TestPersistentOutageFailsNamingRegistryAndImage(t *testing.T) {
 		t.Errorf("%d pulls, want 4 (PULL_ATTEMPTS default), and none for the second image:\n%s", got, r.out)
 	}
 	for _, want := range []string{
-		"image pull failed: edoburu/pgbouncer:v1.24.1-p1 from registry docker.io after 4 tries; last error: failed to copy:",
+		"image pull failed: nava-fake/bouncer:2 from registry docker.io after 4 tries; last error: failed to copy:",
 		"not a test failure",
-		"::error title=Image pull failed (docker.io)::image pull failed: edoburu/pgbouncer:v1.24.1-p1",
+		"::error title=Image pull failed (docker.io)::image pull failed: nava-fake/bouncer:2",
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("output lacks %q:\n%s", want, r.out)
@@ -129,12 +129,12 @@ func TestPersistentOutageFailsNamingRegistryAndImage(t *testing.T) {
 }
 
 func TestAttemptsAreBounded(t *testing.T) {
-	r := run(t, []string{"FAKE_FAIL=always", "PULL_ATTEMPTS=2"}, pull, "quay.io/keycloak/keycloak:26.8.1")
+	r := run(t, []string{"FAKE_FAIL=always", "PULL_ATTEMPTS=2"}, pull, "registry.example.test/nava-fake/idp:3")
 	if r.code != 3 || r.count("pull") != 2 {
 		t.Fatalf("exit %d after %d pulls, want 3 after 2:\n%s", r.code, r.count("pull"), r.out)
 	}
-	if !strings.Contains(r.out, "from registry quay.io after 2 tries") {
-		t.Errorf("output does not name quay.io:\n%s", r.out)
+	if !strings.Contains(r.out, "from registry registry.example.test after 2 tries") {
+		t.Errorf("output does not name registry.example.test:\n%s", r.out)
 	}
 	if strings.Contains(r.out, "::error") {
 		t.Errorf("annotation printed outside GitHub Actions:\n%s", r.out)
@@ -142,7 +142,7 @@ func TestAttemptsAreBounded(t *testing.T) {
 }
 
 func TestLocalImageIsNotPulled(t *testing.T) {
-	r := run(t, []string{"FAKE_LOCAL=postgres:16.10", "FAKE_FAIL=always"}, pull, "postgres:16.10")
+	r := run(t, []string{"FAKE_LOCAL=nava-fake/db:1", "FAKE_FAIL=always"}, pull, "nava-fake/db:1")
 	if r.code != 0 || r.count("pull") != 0 {
 		t.Fatalf("exit %d after %d pulls, want 0 after 0:\n%s", r.code, r.count("pull"), r.out)
 	}
@@ -150,7 +150,7 @@ func TestLocalImageIsNotPulled(t *testing.T) {
 
 func TestBadSettingsAreRefused(t *testing.T) {
 	for _, env := range []string{"PULL_ATTEMPTS=0", "PULL_ATTEMPTS=x", "PULL_BACKOFF=-1"} {
-		if r := run(t, []string{env}, pull, "postgres:16.10"); r.code != 2 {
+		if r := run(t, []string{env}, pull, "nava-fake/db:1"); r.code != 2 {
 			t.Errorf("%s: exit %d, want 2:\n%s", env, r.code, r.out)
 		}
 	}
