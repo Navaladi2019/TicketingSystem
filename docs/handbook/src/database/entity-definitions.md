@@ -3,9 +3,9 @@ title: "Entity definitions"
 section: database
 status: delivered
 tables: [entity_definitions, entity_definition_versions]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-010]
-stories: [S31]
-sources: [docs/data/platform-tables.md, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010]
+stories: [S22, S31]
+sources: [docs/data/platform-tables.md, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql]
 tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs]
 ---
 
@@ -39,6 +39,24 @@ The API cannot repair a stored version that has the property, so an operator
 does: [Migration history](migrations.md#upgrading-to-s31). That repair is the one
 case where a stored version's schema changes. Decision and figures:
 [entity-versions-org-unit-id-reserved.md](../../../data/entity-versions-org-unit-id-reserved.md).
+
+## Who published a version: `published_by_system` (S22, story branch)
+
+On the story branch `TICK-740/search-finish` (TICK-1172), not yet on `main`.
+Onboarding publishes version 2 of each seed type, with its filterable fields
+flagged, while the tenant is still provisioning and has no principal. So a
+version names its publisher in one of two columns:
+
+| Rule | Constraint |
+|---|---|
+| `published_by_system` is NULL or `'onboarding'` | `entity_definition_versions_published_by_system_check` |
+| `version = 1 OR num_nonnulls(published_by, published_by_system) = 1` | `entity_definition_versions_published_by_check` |
+
+Version 1 accepts any combination, as before. A later version names exactly
+one publisher; neither, both, or another word is refused with `23514` for
+every role. `nava_app` may insert every column but `published_by_system`, so
+only onboarding writes it. Both CHECKs were added `NOT VALID` and validated in
+a second migration. Decision: [entity-versions-published-by-system.md](../../../data/entity-versions-published-by-system.md).
 
 ## Diagram
 

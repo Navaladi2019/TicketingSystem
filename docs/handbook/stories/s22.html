@@ -22,9 +22,11 @@
 <h1 class="page-title">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</h1>
 <p>Story TICK-740, plan <a href="../../../docs/delivery/plan-adr-006.md">PLAN-007</a>, design
 <a href="../adr/adr-006.html">ADR-006</a> D8, D11 and D12. It finishes what
-<a href="../stories/s21.html">S21</a> started. **In progress: built on the story branch
-<code>TICK-740/search-finish</code>, which is cut from S21's branch and shared with
-<a href="../stories/s29.html">S29</a>. Not on <code>main</code>, not yet accepted.**</p>
+<a href="../stories/s21.html">S21</a> started. **In progress: every task is merged on the story
+branch <code>TICK-740/search-finish</code>, shared with <a href="../stories/s29.html">S29</a>, and the
+acceptance kit passes on a fresh stack (2026-11-29). Not on <code>main</code>, not yet
+accepted.** S21 is on <code>main</code> (PR #979, 2026-11-28) and has been merged into
+the story branch (TICK-1182, TICK-1210).</p>
 <table>
 <thead>
 <tr>
@@ -47,7 +49,7 @@
 </tr>
 <tr>
 <td>TICK-752: seed types flag their filtered fields; the JSONB scan and <code>DataFilterTimeout</code> are removed</td>
-<td>merged (PR #956); its I5 route-row PR #931 is still open</td>
+<td>merged (PRs #956, #931)</td>
 </tr>
 <tr>
 <td>TICK-753: adversarial isolation suite, completed by TICK-1198 (rows 1b, 2b written; <code>Pending</code> removed from 1b, 2b, 4)</td>
@@ -55,7 +57,15 @@
 </tr>
 <tr>
 <td>TICK-754: acceptance kit (Bruno S22), verified on a fresh stack</td>
-<td>open (PR #918)</td>
+<td>merged (PR #918): 4/4 criteria, Bruno S22 76/76 tests, every <code>verify.sql</code> check <code>ok</code>. See <a href="../../../docs/acceptance/S22/README.md">the kit</a></td>
+</tr>
+<tr>
+<td>TICK-1182, TICK-1210: merge <code>main</code> into the story branch (migrations re-stamped; S21 merged)</td>
+<td>merged</td>
+</tr>
+<tr>
+<td>TICK-1227: this handbook update</td>
+<td>open</td>
 </tr>
 </tbody>
 </table>
@@ -186,17 +196,24 @@ types</a>.</li>
 </table>
 <h2 id="not-in-this-story">Not in this story</h2>
 <ul>
-<li>No performance gate, spike or scored bench (consolidation of 2026-11-26).</li>
+<li>No performance gate, spike or scored bench (consolidation of 2026-11-26).
+Re-measuring the five S21.19 filter cells on a quiet host is
+TICK-1209 (<code>Performance pending</code>, backlog); S22 does not wait on it.</li>
 <li>The per-tenant limit of 50 flagged fields is unchanged.</li>
+<li>Only <code>incident.priority</code>, <code>request.priority</code> and <code>change.risk</code> are flagged
+in the seed templates. <code>site</code> is not a seed property and is not flagged.</li>
+<li>The unflag path is reworked under ADR-006-A3 (promoted filter slots), task
+T6 of its plan (TICK-1211). This page describes what S22 shipped before that
+rework.</li>
 </ul>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../stories/s21.html">&larr; S21: Filter a large ticket type on a flagged field in milliseconds</a><a class="next" href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>
-<h3>Table entity_definition_versions</h3><ul><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/numbering.html">Numbering</a></li><li><a href="../stories/s18.html">S18: A tenant admin defines a number format and links it to a ticket type</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li></ul>
-<h3>Table record_index_fields</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li></ul>
-<h3>Table tenant_limits</h3><ul><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li></ul>
-<h3>Story S22</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill (field_index.coordinator, field_index.backfill.run)</a></li></ul>
-<h3>ADR ADR-006</h3><ul><li><a href="../adr/adr-006-a1.html">ADR-006-A1: the D13 350 ms residual follows the fan-out, not the ACL</a></li><li><a href="../adr/adr-006-a2.html">ADR-006-A2: the capped count runs under a 200 ms budget, and total may be unknown</a></li><li><a href="../adr/adr-006-e1.html">ADR-006-E1: the D9 barrier also waits on running xids at or above xmax</a></li><li><a href="../adr/adr-006-e2.html">ADR-006-E2: CountBudget 170 ms, the count runs without parallel workers, and the leak check uses pg_ls_tmpdir()</a></li><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill (field_index.coordinator, field_index.backfill.run)</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Table entity_definition_versions</h3><ul><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/numbering.html">Numbering</a></li><li><a href="../stories/s18.html">S18: A tenant admin defines a number format and links it to a ticket type</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li></ul>
+<h3>Table record_index_fields</h3><ul><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li></ul>
+<h3>Table tenant_limits</h3><ul><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li></ul>
+<h3>Story S22</h3><ul><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill (field_index.coordinator, field_index.backfill.run)</a></li></ul>
+<h3>ADR ADR-006</h3><ul><li><a href="../adr/adr-006-a1.html">ADR-006-A1: the D13 350 ms residual follows the fan-out, not the ACL</a></li><li><a href="../adr/adr-006-a2.html">ADR-006-A2: the capped count runs under a 200 ms budget, and total may be unknown</a></li><li><a href="../adr/adr-006-e1.html">ADR-006-E1: the D9 barrier also waits on running xids at or above xmax</a></li><li><a href="../adr/adr-006-e2.html">ADR-006-E2: CountBudget 170 ms, the count runs without parallel workers, and the leak check uses pg_ls_tmpdir()</a></li><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill (field_index.coordinator, field_index.backfill.run)</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 <h3>ADR ADR-006-E1</h3><ul><li><a href="../adr/adr-006-e1.html">ADR-006-E1: the D9 barrier also waits on running xids at or above xmax</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill (field_index.coordinator, field_index.backfill.run)</a></li></ul>
 <h3>Operation listRecords</h3><ul><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s25.html">S25: A developer installs the TypeScript SDK and lists, reads and creates records</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li><li><a href="../tour/09-create-and-work-with-records.html">9. Create and work with records</a></li></ul>
 <h3>Operation publishEntityTypeVersion</h3><ul><li><a href="../stories/s14.html">S14: Every record and entity-type change lands in one audit log</a></li><li><a href="../stories/s18.html">S18: A tenant admin defines a number format and links it to a ticket type</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s8.html">S8: A tenant admin publishes an incident type and reads every version</a></li><li><a href="../system/api-errors.html">API errors and strict JSON bodies</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li></ul>
