@@ -14,9 +14,9 @@ package authz
 //     backfill and the relay cannot start one from a forged row.
 //
 // The deny cases ran before the types were listed and must stay denied, for
-// the same reason. schema.backfill is listed (TICK-920): every case runs, and
-// one that finds it unlisted fails. The field_index.remove.run cases that
-// need the type listed skip until TICK-750 lists it.
+// the same reason. Both types are listed (schema.backfill by TICK-920,
+// field_index.remove.run by TICK-750): every case runs, and one that finds its
+// type unlisted fails rather than skips (TICK-1235).
 
 import (
 	"testing"
@@ -61,12 +61,14 @@ func requireSchemaBackfillListed(t *testing.T) {
 	}
 }
 
-// requireRemoveListed skips until field_index.remove.run is a child-only
-// platform type (TICK-750).
+// requireRemoveListed fails unless field_index.remove.run is a child-only
+// platform type. TICK-750 listed it; until then these cases skipped. A type
+// dropped from the list now would let the remove cases pass silently, so it
+// is a failure, not a skip (TICK-1235).
 func requireRemoveListed(t *testing.T) {
 	t.Helper()
 	if !inSet(childOnlyWorkflowTypes(), fieldIndexRemoveType) {
-		t.Skip("field_index.remove.run is not allow-listed yet (TICK-750)")
+		t.Fatalf("%s is not a child-only platform type (TICK-750 lists it)", fieldIndexRemoveType)
 	}
 }
 
