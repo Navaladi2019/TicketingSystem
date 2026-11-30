@@ -83,7 +83,9 @@ func TestP309RecordsNotRewritten(t *testing.T) {
 // records_list_group_state for the agent's filter[state] list; TICK-947
 // added records_org_unit, partial on org_unit_id IS NOT NULL (ADR-010 D7);
 // TICK-1032 (SP-1d) added entity_definition_id to its key; TICK-1158
-// (ADR-010-A4 A4-1) added INCLUDE (org_unit_id) to records_list_updated.
+// (ADR-010-A4 A4-1) added INCLUDE (org_unit_id) to records_list_updated;
+// TICK-1216 (ADR-006-A3 A3-1, E4-1 (b)) added records_px_<slot>_grp and
+// records_px_<slot>_plain for each of the five slots, partial on the slot.
 func TestP309RecordsIndexSet(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -100,6 +102,16 @@ func TestP309RecordsIndexSet(t *testing.T) {
 		"records_number_key btree (tenant_id, entity_definition_id, number)",
 		"records_org_unit btree (tenant_id, org_unit_id, entity_definition_id) WHERE (org_unit_id IS NOT NULL)",
 		"records_pkey btree (tenant_id, id)",
+		"records_px_num_1_grp btree (tenant_id, entity_definition_id, px_num_1, assignment_group_id, px_list_at DESC, id DESC) WHERE (px_num_1 IS NOT NULL)",
+		"records_px_num_1_plain btree (tenant_id, entity_definition_id, px_num_1, px_list_at DESC, id DESC) WHERE (px_num_1 IS NOT NULL)",
+		"records_px_num_2_grp btree (tenant_id, entity_definition_id, px_num_2, assignment_group_id, px_list_at DESC, id DESC) WHERE (px_num_2 IS NOT NULL)",
+		"records_px_num_2_plain btree (tenant_id, entity_definition_id, px_num_2, px_list_at DESC, id DESC) WHERE (px_num_2 IS NOT NULL)",
+		"records_px_text_1_grp btree (tenant_id, entity_definition_id, px_text_1, assignment_group_id, px_list_at DESC, id DESC) WHERE (px_text_1 IS NOT NULL)",
+		"records_px_text_1_plain btree (tenant_id, entity_definition_id, px_text_1, px_list_at DESC, id DESC) WHERE (px_text_1 IS NOT NULL)",
+		"records_px_text_2_grp btree (tenant_id, entity_definition_id, px_text_2, assignment_group_id, px_list_at DESC, id DESC) WHERE (px_text_2 IS NOT NULL)",
+		"records_px_text_2_plain btree (tenant_id, entity_definition_id, px_text_2, px_list_at DESC, id DESC) WHERE (px_text_2 IS NOT NULL)",
+		"records_px_ts_1_grp btree (tenant_id, entity_definition_id, px_ts_1, assignment_group_id, px_list_at DESC, id DESC) WHERE (px_ts_1 IS NOT NULL)",
+		"records_px_ts_1_plain btree (tenant_id, entity_definition_id, px_ts_1, px_list_at DESC, id DESC) WHERE (px_ts_1 IS NOT NULL)",
 	}, "\n")
 	if got != want {
 		t.Fatalf("records indexes:\n%s\nwant:\n%s", got, want)
