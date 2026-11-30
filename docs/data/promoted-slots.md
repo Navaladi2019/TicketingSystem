@@ -1,0 +1,121 @@
+# Promoted filter slots on `records` (TICK-1216, S21d T1)
+
+ADR-006-A3 A3-1, as restated by ADR-006-E4 E4-1 (a) and (b) (E3-4 adopted
+P-1 and P-2). This page covers the schema T1 ships: the columns, the ten
+partial indexes, the column grants and the `derived` audit class. The trigger
+that fills the slots is T3 (TICK-1219), the registry's slot column is T2a
+(TICK-1217), and the read path is T5 (TICK-1221).
+
+## Evidence first
+
+The DDL is the DDL SP-4 measured (TICK-1213, PR #999 at `07423414`,
+`docs/adr/ADR-006/spikes/a3-promoted-slots/sp4/`). Setup: PostgreSQL 16.10,
+`shared_buffers` 2 GB, `work_mem` 4 MB, `jit` off; 16-CPU WSL2 Docker VM; an
+800k-record seed plus a 400k-record type, later copied up to 2.78M.
+
+| What | Measured | Source |
+|---|---|---|
+| `ALTER TABLE records ADD COLUMN` ×6, one statement | 7 ms, `AccessExclusiveLock`, no rewrite | `sp4-raw.md` (a) |
+| `CREATE INDEX CONCURRENTLY`, one slot index, all rows NULL | 530–647 ms each, `ShareUpdateExclusiveLock` only | `sp4-raw.md` (a) |
+| Index size once the 400k type is promoted into all five slots | group 51–95 MB, plain 43–78 MB per slot | `sp4-results.md` |
+| Equality page on a promoted field (12 cells) | 51 rows per slot scan, 72.6–129.1 ms | E3-4 (c) |
+| No-ACL broad page, plain index | 51 rows, 72.6 ms at 400k, 116.1 ms at 2.78M | E3-4 (c) |
+| Line 1a, insert with 1 promoted field, ops/s vs D7 | 0.954 (group), 0.936 (group + plain) | E3-3 |
+| Line 2a, promoted update, p95 vs D7 | 1.076 / 1.207 in SP-4; 1.019 / 0.978 in the 5-rep rerun | E3-4 (d) |
+| Line 3, delete, p95 vs D7 | 1.441 / 1.475, accepted as residual R-g | E3-1, E3-2 |
+
+On ship, nothing writes a slot until T3, so all ten indexes are empty. A
+partial index on an all-NULL column holds no entries. The build scans the
+heap twice per index (CONCURRENTLY) and blocks no writer. Write
+amplification starts only for types that promote a field: one extra entry
+per index of that field's slot on each insert or on each update that changes
+the slot value or `updated_at` (`px_list_at`). Lines 1a and 2a above give the
+cost.
+
+## Schema
+
+```mermaid
+erDiagram
+    entity_definitions ||--o{ records : "types"
+    groups ||--o{ records : "assignment_group_id"
+    records {
+        uuid tenant_id PK "FORCE RLS"
+        uuid id PK
+        uuid entity_definition_id FK
+        uuid assignment_group_id FK
+        timestamptz updated_at
+        jsonb data "source of every slot"
+        float8 px_num_1 "slot 1, derived"
+        float8 px_num_2 "slot 2, derived"
+        text px_text_1 "slot 3, COLLATE C, derived"
+        text px_text_2 "slot 4, COLLATE C, derived"
+        timestamptz px_ts_1 "slot 5, derived"
+        timestamptz px_list_at "updated_at when any slot is set, else NULL"
+    }
+```
+
+All six columns are nullable and have no default. Slot numbers 1–5 map to
+`px_num_1`, `px_num_2`, `px_text_1`, `px_text_2`, `px_ts_1` in that order.
+T2a's registry CHECK relies on that order.
+
+## Indexes (exactly E4-1 (b))
+
+For each slot `<s>`, both partial `WHERE <s> IS NOT NULL` and built
+`CONCURRENTLY`. Each slot has its own `NO TRANSACTION` file,
+`20261130120100` to `20261130120500`:
+
+| Name | Key | Serves |
+|---|---|---|
+| `records_<s>_grp` | `(tenant_id, entity_definition_id, <s>, assignment_group_id, px_list_at DESC, id DESC)` | a page under a row ACL with a group branch |
+| `records_<s>_plain` | `(tenant_id, entity_definition_id, <s>, px_list_at DESC, id DESC)` | a page with no ACL, or with no group branch |
+
+Every index starts with `tenant_id`, so a tenant's predicate always uses the
+index. T5's predicate on a slot (`<s> = $v`, `<s> < $v` and so on) is strict,
+so it implies `<s> IS NOT NULL`. `nava_app` runs with
+`plan_cache_mode = force_custom_plan`, so the planner can match the partial
+index against the literal value (E4-2).
+
+## Grants (CI-A3-4)
+
+| Role | `SELECT (px_*)` | `UPDATE (px_*)` |
+|---|---|---|
+| `nava_app` | yes (table-level SELECT) | no |
+| `nava_worker` | yes (table-level SELECT) | yes: the promote and demote sweeps (A3-5) |
+| any other role | no | no |
+
+`nava_app`'s writes change the slots only through T3's BEFORE trigger.
+Column privileges are checked against the statement's target list, not
+against values a trigger assigns. `TestTICK1216PxGrants` checks every
+non-superuser role in the cluster through `has_column_privilege`, then runs
+the real `UPDATE` as `nava_app` (refused, 42501) and as `nava_worker`
+(allowed).
+
+Both writer roles keep table-level `INSERT` on `records`. A value supplied
+for `px_*` on insert is overwritten by T3's BEFORE trigger. Until T3 ships,
+nothing reads a slot.
+
+## Audit: the `derived` class
+
+`db/audited-tables.yaml` gains a `derived:` section. `records.px_*` is listed
+there as "derived from `records.data` (and `updated_at`), rebuildable".
+
+- CI-A3 accepts a derived column as updatable even though `audited_columns`
+  does not list it, so the commit check's `UPDATE OF` list does not change. A
+  sweep that only rewrites slots needs no audit entry: the value is already
+  audited in `data`.
+- Manifest validation rejects a derived column that is in `audited_columns`
+  (the audit diff) or in `metadata.PayloadColumns()` (the record payload,
+  and so every entry's content and diff).
+  `TestPayloadExprReadsOnlyPayloadColumns` pins the payload expression to
+  that list.
+
+## Migration and rollback
+
+- `20261130120000_records_px_slots.sql` (transactional,
+  `lock_timeout = 5s`): expand step, catalogue-only `ADD COLUMN`.
+- Five `NO TRANSACTION` index files. A failed build leaves an `INVALID`
+  index, and the re-run drops it before building again.
+- Down drops the indexes `CONCURRENTLY`, then the columns. Their column
+  grants go with them. `TestTICK1216MigrationDownUp` covers the round trip.
+- No per-field or per-tenant DDL (I8): a promotion changes a registry row and
+  runs a sweep, never DDL.
