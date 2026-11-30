@@ -72,9 +72,23 @@ It answers `201` with `"key":"incident","version":2,"current":true`, and `incide
 
 The administrator's call is checked first: only a tenant administrator may define types, and the body is validated as a JSON Schema 2020-12 document and a state model before anything is stored. The schema is stored as the exact bytes sent. A new version must not break the previous one (for example, changing a field's type answers `422 schema_breaking_change`). Record numbers are `<prefix><7 digits>` per type per tenant: `LOAN0000001`, `LOAN0000002`. The `gaps` mode takes the number in its own short transaction, so a failed create can leave a gap; `gapless` is the other mode. Details: [entity types](../database/entity-definitions.md), [metadata engine](../system/core-metadata.md), [numbering](../database/numbering.md).
 
+## Making a field filterable
+
+Mark a top-level property `"x-nava-filterable": true` and publish: the field is
+indexed in the background, and `filter[<field>]` answers `422 field_not_ready`
+until that ends. A type takes 5 flagged fields (50 per tenant); an operator can
+raise a tenant's per-type limit to 10, with a reason, and a sixth field over
+the limit answers `422 index_quota_exceeded`. Dropping the flag in a later
+version is accepted: filters on the field answer `400 field_not_filterable` at
+once and its index is removed in the background; flagging it again while that
+runs answers `409 field_index_busy`. The seed types flag `incident.priority`,
+`request.priority` and `change.risk`. Unflag, the raised limit and the flagged
+seeds are S22, on the story branch `TICK-740/search-finish`, not yet on `main`.
+Details: [S22](../stories/s22.md), [field index](../database/field-index.md).
+
 ## Adding or removing a type-definition keyword
 
-The keywords a type's schema can use are listed in `internal/configsurface/testdata/inventory.json` under `type_definition`: the JSON Schema keywords the seed templates use (`type`, `properties`, `required`, `enum`, `maxLength` and the rest), the extensions `x-nava-secret` and `x-nava-unique`, and the fields of the type-definition document (`key`, `schema`, `states`, `numbering_mode` and the rest). Within a major version this list only grows (ADR-008 D12), so a type a tenant published keeps compiling after an upgrade. The upgrade-compatibility suite (M-X2, S27) checks it.
+The keywords a type's schema can use are listed in `internal/configsurface/testdata/inventory.json` under `type_definition`: the JSON Schema keywords the seed templates use (`type`, `properties`, `required`, `enum`, `maxLength` and the rest), the extensions `x-nava-filterable`, `x-nava-secret` and `x-nava-unique`, and the fields of the type-definition document (`key`, `schema`, `states`, `numbering_mode` and the rest). Within a major version this list only grows (ADR-008 D12), so a type a tenant published keeps compiling after an upgrade. The upgrade-compatibility suite (M-X2, S27) checks it.
 
 - **Adding** a keyword or extension: list it under `type_definition` and add a fixture `internal/configsurface/testdata/fixtures/typedef/<name>.json` that uses it. A new `x-nava-*` extension or document field that is not listed fails `task test` with `unlisted: …`. The standard keyword list is hand-curated, because `internal/metadata` accepts any JSON Schema 2020-12 keyword; its fixtures catch a removal.
 - **Deprecating** one: keep it accepted and listed, and add it to the inventory's `deprecated` list with a `since` version.

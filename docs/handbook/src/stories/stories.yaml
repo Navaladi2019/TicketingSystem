@@ -251,6 +251,7 @@ stories:
     status: in-progress
     evidence:
       - docs/reviews/tick-753-s22-s29-isolation-attacks.md
+      - docs/acceptance/S22/README.md
   - id: S29
     issue: TICK-915
     title: Old tickets pick up a new default value, and filters find them before the job ends
