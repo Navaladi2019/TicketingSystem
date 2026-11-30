@@ -1189,8 +1189,8 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1206-03 (A3 R-e, a promoted field misses on broad ranges and <code>in</code> lists and on sorts other than <code>updated_at</code>)</td>
 <td>🟡 Medium</td>
-<td>ADR-006-A3 A3-7, narrowed by ADR-006-E3 E3-4/E3-5 and scoped by ADR-006-E4 E4-6. The slot order key <code>px_list_at</code> (P-1, adopted) fixed the original case: a broad equality value the newest rows lack went from 290–559 ms to 72.6–129.1 ms. What remains, on a promoted field: (1) ranges (<code>lt</code>, <code>lte</code>, <code>gt</code>, <code>gte</code>, between) and <code>in</code> lists with more than about 5,000 matches visible to the caller, with or without a row ACL, at any match share (the plan fetches every visible match, then sorts): 161.8–1,107.9 ms on SP-4 and T9; narrow ones pass (100.3–119.4 ms); (2) every sort other than <code>updated_at</code> (<code>created_at</code>, anti-correlated: 844.2 ms). No relaxed line. Within one tenant; no isolation effect.</td>
-<td>Accepted (ADR-006-A3 rev 3, 2026-11-28; scope per ADR-006-E3, 2026-11-30, and ADR-006-E4)</td>
+<td>ADR-006-A3 A3-7, narrowed by ADR-006-E3 E3-4/E3-5 and scoped by ADR-006-E4 E4-6. The slot order key <code>px_list_at</code> (P-1, adopted) fixed the original case: a broad equality value the newest rows lack went from 290–559 ms to 72.6–129.1 ms. What remains, on a promoted field: (1) ranges (<code>lt</code>, <code>lte</code>, <code>gt</code>, <code>gte</code>, between) and <code>in</code> lists whose page plan fetches more than about 5,000–7,000 matching rows before its top-N sort, with or without a row ACL, at any match share. On the group index the plan fetches the matches visible to the caller; on the plain index it fetches every match in the slot range and applies the ACL afterwards (SP-4 a50: 6,687 fetched for 3,348 visible). Passes fetched ≤ 6,836 rows (100.3–119.4 ms); misses fetched 4,853 (provisional) to 181,737 rows (158.0–1,107.9 ms); (2) every sort other than <code>updated_at</code> (<code>created_at</code>, anti-correlated: 844.2 ms). No relaxed line. Within one tenant; no isolation effect.</td>
+<td>Accepted (ADR-006-A3 rev 3, 2026-11-28; scope per ADR-006-E3, 2026-11-30, and ADR-006-E4 rev 1, 2026-11-30)</td>
 <td>Solution Architect</td>
 <td>The A1-4 slow-list log line with <code>storage = slot</code> → score A1-7 S2's visible-set cap under A1-2 before building it</td>
 <td><a href="../../../docs/adr/ADR-006-A3-promoted-filter-slots.md">ADR-006-A3</a>, <a href="../../../docs/adr/ADR-006-E3-sp4-delete-residual-slot-order-key.md">ADR-006-E3</a>, <a href="../../../docs/adr/ADR-006-E4-a3-results-t9-bands-r-e-scope.md">ADR-006-E4</a></td>
@@ -1208,7 +1208,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1215-01 (A3 R-h, a promoted field under an ADR-010 region rule is unmeasured)</td>
 <td>⚪ Info</td>
 <td>ADR-006-E4 E4-7. T9 measured group ACLs and P3-36's requester / assignee / shared branch on the partial slot index (117.4–121.4 ms). ADR-010's region (<code>under</code> org unit) shape was not in the fixture: a promoted field under it may fall back to the "(b) without group" behaviour or worse. Within one tenant; no isolation effect.</td>
-<td>Accepted (ADR-006-E4, 2026-11-30, pending verdict)</td>
+<td>Accepted (ADR-006-E4 rev 1, 2026-11-30)</td>
 <td>Postgres &amp; Data Modeling Specialist</td>
 <td>The A1-4 slow-list line with <code>storage = slot</code> for a caller whose policy has an <code>under</code> branch; or the first spike with a region fixture</td>
 <td><a href="../../../docs/adr/ADR-006-E4-a3-results-t9-bands-r-e-scope.md">ADR-006-E4</a></td>

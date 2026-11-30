@@ -25,10 +25,10 @@
 <body>
 
 <h1>ADR-006 erratum E4: what the promoted-slot design finally builds, and where it is still slow</h1>
-<p><span class="status">PROPOSED, rev 0</span> &nbsp; 2026-11-30 &nbsp;·&nbsp; issue TICK-1215 &nbsp;·&nbsp; amends ADR-006-A3 (promoted slots) and one sentence of erratum E3</p>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-11-30 &nbsp;·&nbsp; issue TICK-1215 &nbsp;·&nbsp; amends ADR-006-A3 (promoted slots) and one sentence of erratum E3</p>
 
 <div class="card">
-<strong>The decision in one paragraph.</strong> The promoted-slot design (A3) was accepted on the condition that two timed experiments, SP-4 and T9, confirm it. Erratum E3 already decided SP-4's results. E4 adds T9's results and writes the outcome down in one place. The index shape stands. Filtering on an exact value of a promoted field is fast (73&ndash;129 ms). Filtering a promoted field by a range or a long list of values is still slow once more than about 5,000 visible tickets match, and so is any sort other than "last updated". That slow case is a tracked risk with a log line that names it, not a relaxed target. One case, access rules by region, was never measured and is recorded as open.
+<strong>The decision in one paragraph.</strong> The promoted-slot design (A3) was accepted on the condition that two timed experiments, SP-4 and T9, confirm it. Erratum E3 already decided SP-4's results. E4 adds T9's results and writes the outcome down in one place. The index shape stands. Filtering on an exact value of a promoted field is fast (73&ndash;129 ms). Filtering a promoted field by a range or a long list of values is still slow once the database must fetch more than about 5,000&ndash;7,000 matching rows before sorting, and so is any sort other than "last updated". That slow case is a tracked risk with a log line that names it, not a relaxed target. One case, access rules by region, was never measured and is recorded as open.
 </div>
 
 <h2>1. The problem in plain words</h2>
@@ -55,15 +55,15 @@
 </table>
 
 <h2>4. Where a promoted field is still slow (R-e)</h2>
-<p>For a range filter (less than, between) or a list of values, the database cannot read the index already in sorted order. It fetches every match the user may see, sorts them, and returns the first page. That cost grows with the number of visible matches:</p>
-<svg viewBox="0 0 640 230" width="100%" role="img" aria-label="Range and in-list latency against visible matches: below about 5,000 visible matches the cells pass 150 ms, above it they miss, up to 1,108 ms">
+<p>For a range filter (less than, between) or a list of values, the database cannot read the index already in sorted order. It fetches the matching rows, sorts them, and returns the first page. That cost grows with the number of rows fetched. With the group index those are the matches the user may see. With the plain index the database fetches every match and drops the ones the user may not see afterwards, so the count can be about twice the visible matches:</p>
+<svg viewBox="0 0 640 230" width="100%" role="img" aria-label="Range and in-list latency against rows fetched: below about 5,000 to 7,000 rows fetched the cells pass 150 ms, above it they miss, up to 1,108 ms">
   <line class="axis" x1="60" y1="180" x2="620" y2="180"/><line class="axis" x1="60" y1="20" x2="60" y2="180"/>
   <text x="8" y="184">0 ms</text><text x="8" y="134">300</text><text x="8" y="34">900</text>
   <line class="lim" x1="60" y1="155" x2="620" y2="155"/><text x="500" y="150">line: 150 ms</text>
-  <line class="axis" x1="200" y1="20" x2="200" y2="180" style="stroke-dasharray:2 3"/><text x="140" y="198">~5,000 visible matches</text>
+  <line class="axis" x1="200" y1="20" x2="200" y2="180" style="stroke-dasharray:2 3"/><text x="140" y="198">~5,000&ndash;7,000 rows fetched</text>
   <circle class="g" cx="110" cy="161" r="5"/><circle class="g" cx="130" cy="163" r="5"/><circle class="g" cx="150" cy="158" r="5"/>
   <circle class="gp" cx="215" cy="152" r="5"/><circle class="gp" cx="260" cy="146" r="5"/><circle class="gp" cx="310" cy="126" r="5"/><circle class="gp" cx="390" cy="102" r="5"/><circle class="gp" cx="470" cy="79" r="5"/><circle class="gp" cx="590" cy="35" r="5"/>
-  <text x="60" y="222">Blue: narrow range and in-list cells that pass. Orange: misses, 161.8 to 1,107.9 ms. Positions show the trend; values are from SP-4 and T9.</text>
+  <text x="60" y="222">Blue: narrow range and in-list cells that pass. Orange: misses, 158.0 to 1,107.9 ms. Positions show the trend; values are from SP-4 and T9.</text>
 </svg>
 <p>Any sort other than "last updated" is also slow (844.2 ms for "created" on an adverse value), because only that sort has the steering column. <strong>What we do:</strong> nothing until the slow-list log shows it for a real tenant. Then the named fallback (a cap on the visible set, from amendment A1) gets its own timed cell before it is built.</p>
 
@@ -78,12 +78,15 @@
 <h2>6. What we accept</h2>
 <table>
 <tr><th>Risk</th><th>Size</th><th>Watched by</th></tr>
-<tr><td>R-e: ranges and long in-lists with more than about 5,000 visible matches, and sorts other than "last updated", on a promoted field</td><td>161.8&ndash;1,107.9 ms page time, inside one tenant</td><td>The slow-list log line with <code>storage = slot</code> (AR-TICK-1206-03)</td></tr>
+<tr><td>R-e: ranges and long in-lists that fetch more than about 5,000&ndash;7,000 rows before sorting, and sorts other than "last updated", on a promoted field</td><td>161.8&ndash;1,107.9 ms page time, inside one tenant</td><td>The slow-list log line with <code>storage = slot</code> (AR-TICK-1206-03)</td></tr>
 <tr><td>R-h: a promoted field under a region access rule</td><td>Unmeasured, inside one tenant</td><td>The same log line for callers with a region rule (AR-TICK-1215-01)</td></tr>
 </table>
 <p class="muted">Neither risk crosses the tenant boundary: every read is still one query under the database's row-level security.</p>
 
-<h2>7. Evidence</h2>
+<h2>7. Review</h2>
+<p>The Technical Architect critiqued rev 0 and found nothing blocking. One wording fix was taken in rev 1: the slow case is counted in rows fetched, not visible matches, and an example that turned out to be a broad filter was replaced. The Technical Architect also asked that the query-builder test check "at most 102 rows read per slot scan" instead of a fixed index name, since the database may pick any of three indexes and all are fine if they stop early.</p>
+
+<h2>8. Evidence</h2>
 <ul>
 <li>SP-4: <code>docs/adr/ADR-006/spikes/a3-promoted-slots/sp4/</code> (results, raw numbers, one query plan per cell).</li>
 <li>T9: <code>docs/adr/ADR-006/spikes/a3-promoted-slots/t9/</code> (results, raw numbers, plans, host record). T9's host read about twice the usual baseline, so cells close to a line after removing that offset are marked unscored, neither passed nor failed.</li>
