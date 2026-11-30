@@ -246,6 +246,8 @@
             label: "E2: count budget 170 ms, serial count, pg_ls_tmpdir() leak check"
           - page: adr/adr-006-e3.md
             label: "E3: SP-4 delete cost is residual R-g; slot order key adopted; no per-group merge"
+          - page: adr/adr-006-e4.md
+            label: "E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope"
           - page: adr/adr-006-a3.md
             label: "A3: a heavy filterable field may be promoted to a typed slot column"
       - page: adr/adr-007.md
