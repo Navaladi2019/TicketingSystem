@@ -51,6 +51,8 @@ trap '[ -z "$fgpid" ] || kill "$fgpid" 2>/dev/null; exit 143' TERM
 # fgrun <command>: as in test-integration.sh, so a signal reaches the trap at once.
 fgrun() { "$@" & fgpid=$!; wait "$fgpid"; }
 
+# As test-integration.sh: pull with a bounded retry first (TICK-1233).
+fgrun sh scripts/ci/pull-images.sh "postgres:$tag" "edoburu/pgbouncer:$bouncer_tag"
 # shellcheck disable=SC2086
 docker network create $labels "$net" >/dev/null
 # Throwaway cluster, so no durability (as test-integration.sh).
