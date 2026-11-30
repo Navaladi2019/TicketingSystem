@@ -119,3 +119,61 @@ there as "derived from `records.data` (and `updated_at`), rebuildable".
   grants go with them. `TestTICK1216MigrationDownUp` covers the round trip.
 - No per-field or per-tenant DDL (I8): a promotion changes a registry row and
   runs a sweep, never DDL.
+
+## Registry: `storage` and `slot` (TICK-1217, S21d T2a)
+
+ADR-006-A3 A3-2 and A3-5. Migration `20261130130000_field_index_slots.sql`.
+`record_index_fields` records where a field's filter reads and which slot
+the field holds.
+
+```mermaid
+erDiagram
+    entity_definitions ||--o{ record_index_fields : "flags"
+    record_index_fields ||..o| records : "slot n names px_<n>"
+    record_index_fields {
+        uuid tenant_id PK "FORCE RLS"
+        uuid id PK
+        uuid entity_definition_id FK
+        text field_key
+        text value_type "text, num, ts, bool"
+        text state "backfilling, ready, removing, promoting, demoting"
+        text storage "side (default) or slot; routes reads"
+        smallint slot "NULL or 1-5; unique per tenant and type"
+    }
+```
+
+| Rule | Where | SQLSTATE |
+|---|---|---|
+| `storage IN ('side','slot')`, `NOT NULL DEFAULT 'side'` | `record_index_fields_storage_check` | 23514 / 23502 |
+| `slot BETWEEN 1 AND 5` | `record_index_fields_slot_range_check` | 23514 |
+| slot matches type: num 1–2, text 3–4, ts 5, bool none | `record_index_fields_slot_type_check` | 23514 |
+| `storage = 'slot'` needs a slot | `record_index_fields_storage_slot_check` | 23514 |
+| one field per slot per (tenant, type) | unique `record_index_fields_slot_key (tenant_id, entity_definition_id, slot) WHERE slot IS NOT NULL` | 23505 |
+| only scalar fields are promoted | **not in the database**: the registry has no `ord`; the T2b endpoint (TICK-1218) refuses an array field | — |
+
+`storage = 'side'` with a slot set is legal: the slot stays held from
+`promoting` until the demote sweep has cleared `px_<n>` (A3-5 demote step 6).
+`fieldindex.SlotColumn`, `ValueType.Slots`, `Storages` and the two new
+states mirror the CHECKs; `TestTICK1217SlotChecksMatchFieldindex` pins them
+against the catalogue.
+
+**Grants.** `nava_app`: `UPDATE (slot)` added, for the T2b promotion path
+(it already updates `state`); never `storage`. `nava_worker`:
+`UPDATE (storage, slot)` added, for the transitions' storage flips and the
+final slot clear. Audit stays `exempt` with the reason extended: the operator
+promotion is audited in its own transaction, the transitions' writes are
+workflow bookkeeping.
+
+**Cost.** The registry holds one row per flagged field, bounded by the
+`tenant_limits` quotas. The unique index is partial on `slot IS NOT NULL`, so
+it holds at most five entries per entity type and is empty on ship. A write
+to an unslotted row adds no entry. The CHECKs are evaluated per row write
+and read only that row. Not built `CONCURRENTLY`: on a table this size the
+build is a few milliseconds under `lock_timeout = 5s`, and keeping it in the
+column migration's transaction keeps down/up atomic.
+
+**Existing rows** read `storage = 'side'`, `slot = NULL` (constant default,
+no rewrite). Existing readers treat `promoting` and `demoting` like `ready`,
+and nothing writes either state until T2b. Down refuses (23514) while a row
+is in a transition state. `TestTICK1217MigrationOnExistingRows` and
+`TestTICK1217MigrationDownUp` cover both directions.
