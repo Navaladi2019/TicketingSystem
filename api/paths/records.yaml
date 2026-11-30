@@ -37,19 +37,13 @@ paths:
         (`COLLATE "C"`). Several filters on one field (a range such as
         `filter[f][gte]=a&filter[f][lt]=b`) are ANDed inside one `EXISTS`, so on
         an array field one element must satisfy every bound (`filter[f]=1&filter[f][in]=2,3`
-        matches nothing); the same filter key twice is 400. Until S22 P7-12, the seed fields `incident.priority`,
-        `request.priority` and `change.risk` stay filterable through the
-        legacy scan while unflagged (equality and `in` only).
+        matches nothing); the same filter key twice is 400.
         An unknown property, an unsortable property, a value that does not fit
         the fixed column's type or an unknown `filter[...]` form answers 400
         `validation_failed`. A property the ACL's field masks hide from the
         caller, in a filter or a sort, answers 400 `masked_field` before any
         query runs. A `cursor` that is malformed, tampered, from another
-        caller or query, or for another sort answers 400 `invalid_cursor`. A list that filters through
-        the legacy scan runs under a 2-second statement timeout, which applies to each
-        statement: a list is a count plus a page, so one can take about 4
-        seconds in the worst case. Past the timeout the answer is 422
-        `filter_too_expensive` (narrow the filter). `total` counts at most
+        caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most
         1,000 rows under the same predicate as the page. An
         unknown entity type gives the 404 of getRecord, byte for byte.
       parameters:
@@ -89,7 +83,6 @@ paths:
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "422":
           description: >
-            `filter_too_expensive` (a legacy-scan filter timed out) or
             `field_not_ready` (the filtered field is still being indexed, with
             `index_progress`), or the Problem of another 422 code.
           content:

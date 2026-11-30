@@ -58,7 +58,6 @@ const (
 	AssignmentGroupRemoved    Code = "assignment_group_removed"
 	HistoryTooLong            Code = "history_too_long"
 	MaskedField               Code = "masked_field"
-	FilterTooExpensive        Code = "filter_too_expensive"
 	FieldNotWritable          Code = "field_not_writable"
 	InvalidAccessPolicy       Code = "invalid_access_policy"
 	ExportInProgress          Code = "export_in_progress"
@@ -93,7 +92,7 @@ func Codes() []Code {
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive,
-		MaskedField, FilterTooExpensive, FieldNotWritable, InvalidAccessPolicy,
+		MaskedField, FieldNotWritable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy,
