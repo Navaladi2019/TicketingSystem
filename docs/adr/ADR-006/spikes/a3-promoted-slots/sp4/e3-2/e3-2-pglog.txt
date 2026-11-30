@@ -1,0 +1,610 @@
+The files belonging to this database system will be owned by user "postgres".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "en_US.utf8".
+The default database encoding has accordingly been set to "UTF8".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+fixing permissions on existing directory /var/lib/postgresql/data ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default max_connections ... 100
+selecting default shared_buffers ... 128MB
+selecting default time zone ... Etc/UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+initdb: warning: enabling "trust" authentication for local connections
+initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+syncing data to disk ... ok
+
+
+Success. You can now start the database server using:
+
+    pg_ctl -D /var/lib/postgresql/data -l logfile start
+
+waiting for server to start....2026-11-29 18:02:12.887 UTC [54] LOG:  starting PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-11-29 18:02:12.895 UTC [54] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-11-29 18:02:12.913 UTC [57] LOG:  database system was shut down at 2026-11-29 18:02:12 UTC
+2026-11-29 18:02:12.923 UTC [54] LOG:  database system is ready to accept connections
+ done
+server started
+CREATE DATABASE
+
+
+/usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+
+waiting for server to shut down....2026-11-29 18:02:13.094 UTC [54] LOG:  received fast shutdown request
+2026-11-29 18:02:13.105 UTC [54] LOG:  aborting any active transactions
+2026-11-29 18:02:13.107 UTC [54] LOG:  background worker "logical replication launcher" (PID 60) exited with exit code 1
+2026-11-29 18:02:13.108 UTC [55] LOG:  shutting down
+2026-11-29 18:02:13.115 UTC [55] LOG:  checkpoint starting: shutdown immediate
+2026-11-29 18:02:13.299 UTC [55] LOG:  checkpoint complete: wrote 926 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.040 s, sync=0.106 s, total=0.192 s; sync files=301, longest=0.012 s, average=0.001 s; distance=4273 kB, estimate=4273 kB; lsn=0/191F0D0, redo lsn=0/191F0D0
+2026-11-29 18:02:13.309 UTC [54] LOG:  database system is shut down
+ done
+server stopped
+
+PostgreSQL init process complete; ready for start up.
+
+2026-11-29 18:02:13.453 UTC [1] LOG:  starting PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-11-29 18:02:13.454 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-11-29 18:02:13.454 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-11-29 18:02:13.469 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-11-29 18:02:13.485 UTC [76] LOG:  database system was shut down at 2026-11-29 18:02:13 UTC
+2026-11-29 18:02:13.499 UTC [1] LOG:  database system is ready to accept connections
+2026-11-29 18:05:10.764 UTC [74] LOG:  checkpoint starting: immediate force wait
+2026-11-29 18:05:55.771 UTC [74] LOG:  checkpoint complete: wrote 259610 buffers (99.0%); 0 WAL file(s) added, 0 removed, 147 recycled; write=1.713 s, sync=35.143 s, total=45.007 s; sync files=1483, longest=30.166 s, average=0.024 s; distance=2411957 kB, estimate=2411957 kB; lsn=0/94CBBFF0, redo lsn=0/94C8C7C8
+2026-11-29 18:10:11.065 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:11:39.736 UTC [74] LOG:  checkpoint complete: wrote 63735 buffers (24.3%); 0 WAL file(s) added, 0 removed, 109 recycled; write=70.965 s, sync=12.936 s, total=88.672 s; sync files=40, longest=4.448 s, average=0.324 s; distance=1787909 kB, estimate=2349552 kB; lsn=1/3B25ED40, redo lsn=1/1E8DCE0
+2026-11-29 18:11:39.736 UTC [74] LOG:  checkpoint starting: immediate force wait
+2026-11-29 18:12:03.888 UTC [74] LOG:  checkpoint complete: wrote 76908 buffers (29.3%); 0 WAL file(s) added, 0 removed, 58 recycled; write=0.620 s, sync=22.912 s, total=24.153 s; sync files=18, longest=18.873 s, average=1.273 s; distance=937796 kB, estimate=2208377 kB; lsn=1/3B25EE28, redo lsn=1/3B25EDB8
+2026-11-29 18:13:43.817 UTC [186] LOG:  skipping vacuum of "records" --- lock not available
+2026-11-29 18:13:46.011 UTC [74] LOG:  checkpoint starting: immediate force wait
+2026-11-29 18:14:14.352 UTC [74] LOG:  checkpoint complete: wrote 32842 buffers (12.5%); 0 WAL file(s) added, 0 removed, 245 recycled; write=0.256 s, sync=21.586 s, total=28.342 s; sync files=82, longest=14.493 s, average=0.264 s; distance=4019166 kB, estimate=4019166 kB; lsn=2/307569F8, redo lsn=2/30756988
+2026-11-29 18:18:45.417 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:23:16.719 UTC [74] LOG:  checkpoint complete: wrote 169541 buffers (64.7%); 0 WAL file(s) added, 0 removed, 137 recycled; write=269.603 s, sync=0.085 s, total=271.302 s; sync files=89, longest=0.019 s, average=0.001 s; distance=2252049 kB, estimate=3842455 kB; lsn=3/6957D338, redo lsn=2/B9E9AD88
+2026-11-29 18:23:45.748 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:28:16.732 UTC [74] LOG:  checkpoint complete: wrote 224847 buffers (85.8%); 0 WAL file(s) added, 0 removed, 193 recycled; write=269.280 s, sync=0.057 s, total=270.984 s; sync files=44, longest=0.008 s, average=0.002 s; distance=3148603 kB, estimate=3773070 kB; lsn=4/2F01A2E0, redo lsn=3/7A169C58
+2026-11-29 18:28:45.761 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:30:24.602 UTC [1] LOG:  received SIGHUP, reloading configuration files
+2026-11-29 18:30:24.603 UTC [1] LOG:  parameter "shared_buffers" cannot be changed without restarting the server
+2026-11-29 18:30:24.603 UTC [1] LOG:  parameter "log_autovacuum_min_duration" changed to "0"
+2026-11-29 18:30:24.603 UTC [1] LOG:  parameter "log_lock_waits" changed to "on"
+2026-11-29 18:30:24.603 UTC [1] LOG:  configuration file "/var/lib/postgresql/data/postgresql.conf" contains errors; unaffected changes were applied
+2026-11-29 18:30:44.640 UTC [329] LOG:  automatic analyze of table "nava.pg_catalog.pg_statistic_ext_data"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 1.562 MB/s
+	buffer usage: 955 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:30:44.661 UTC [329] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 179 remain, 79 scanned (44.13% of total)
+	tuples: 0 removed, 4240 remain, 0 are dead but not yet removable
+	removable cutoff: 12240, which was 8 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 1.977 MB/s
+	buffer usage: 325 hits, 0 misses, 1 dirtied
+	WAL usage: 72 records, 1 full page images, 12711 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:30:44.690 UTC [329] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.631 ms, write: 0.031 ms
+	avg read rate: 26.940 MB/s, avg write rate: 2.155 MB/s
+	buffer usage: 959 hits, 100 misses, 8 dirtied
+	system usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.02 s
+2026-11-29 18:30:44.705 UTC [329] LOG:  automatic vacuum of table "nava.pg_toast.pg_toast_3429": index scans: 1
+	pages: 0 removed, 36 remain, 36 scanned (100.00% of total)
+	tuples: 85 removed, 52 remain, 0 are dead but not yet removable
+	removable cutoff: 12257, which was 8 XIDs old when operation ended
+	new relminmxid: 3886, which is 3885 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 24 pages from table (66.67% of total) had 101 dead item identifiers removed
+	index "pg_toast_3429_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 21.438 MB/s
+	buffer usage: 126 hits, 0 misses, 7 dirtied
+	WAL usage: 77 records, 8 full page images, 13470 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:31:44.661 UTC [332] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 360 remain, 189 scanned (52.50% of total)
+	tuples: 0 removed, 10024 remain, 0 are dead but not yet removable
+	removable cutoff: 20725, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 557 hits, 0 misses, 0 dirtied
+	WAL usage: 190 records, 0 full page images, 11476 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:31:44.705 UTC [332] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.313 ms, write: 0.000 ms
+	avg read rate: 11.896 MB/s, avg write rate: 0.178 MB/s
+	buffer usage: 1277 hits, 67 misses, 1 dirtied
+	system usage: CPU: user: 0.03 s, system: 0.00 s, elapsed: 0.04 s
+2026-11-29 18:31:44.739 UTC [332] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 750 remain, 709 scanned (94.53% of total)
+	tuples: 760 removed, 3158 remain, 0 are dead but not yet removable
+	removable cutoff: 20726, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 687 pages from table (91.60% of total) had 761 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 57 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 13 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.066 ms, write: 0.000 ms
+	avg read rate: 1.079 MB/s, avg write rate: 0.270 MB/s
+	buffer usage: 2216 hits, 4 misses, 1 dirtied
+	WAL usage: 2167 records, 2 full page images, 138725 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.02 s
+2026-11-29 18:31:44.759 UTC [332] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.218 ms, write: 0.044 ms
+	avg read rate: 15.625 MB/s, avg write rate: 1.172 MB/s
+	buffer usage: 918 hits, 40 misses, 3 dirtied
+	system usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:32:44.661 UTC [335] LOG:  automatic vacuum of table "nava.pg_catalog.pg_statistic": index scans: 1
+	pages: 0 removed, 67 remain, 67 scanned (100.00% of total)
+	tuples: 85 removed, 703 remain, 0 are dead but not yet removable
+	removable cutoff: 31325, which was 7 XIDs old when operation ended
+	new relminmxid: 21432, which is 21431 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 42 pages from table (62.69% of total) had 121 dead item identifiers removed
+	index "pg_statistic_relid_att_inh_index": pages: 5 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.193 ms, write: 0.000 ms
+	avg read rate: 28.160 MB/s, avg write rate: 20.814 MB/s
+	buffer usage: 184 hits, 23 misses, 17 dirtied
+	WAL usage: 118 records, 13 full page images, 57315 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:32:44.673 UTC [335] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 592 remain, 257 scanned (43.41% of total)
+	tuples: 0 removed, 18366 remain, 0 are dead but not yet removable
+	removable cutoff: 31326, which was 12 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 681 hits, 0 misses, 0 dirtied
+	WAL usage: 238 records, 0 full page images, 14308 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:32:44.831 UTC [335] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.391 ms, write: 0.063 ms
+	avg read rate: 4.945 MB/s, avg write rate: 0.099 MB/s
+	buffer usage: 1484 hits, 100 misses, 2 dirtied
+	system usage: CPU: user: 0.12 s, system: 0.02 s, elapsed: 0.15 s
+2026-11-29 18:32:44.863 UTC [335] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 1280 remain, 547 scanned (42.73% of total)
+	tuples: 612 removed, 5310 remain, 1 are dead but not yet removable
+	removable cutoff: 31365, which was 14 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 519 pages from table (40.55% of total) had 620 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 88 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 20 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.060 ms, write: 0.000 ms
+	avg read rate: 1.206 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 1762 hits, 4 misses, 0 dirtied
+	WAL usage: 1697 records, 0 full page images, 99547 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.02 s
+2026-11-29 18:32:44.955 UTC [335] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.160 ms, write: 0.000 ms
+	avg read rate: 3.482 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 1444 hits, 41 misses, 0 dirtied
+	system usage: CPU: user: 0.07 s, system: 0.00 s, elapsed: 0.09 s
+2026-11-29 18:33:16.695 UTC [74] LOG:  checkpoint complete: wrote 205301 buffers (78.3%); 0 WAL file(s) added, 0 removed, 194 recycled; write=269.291 s, sync=0.079 s, total=270.934 s; sync files=70, longest=0.009 s, average=0.002 s; distance=3191103 kB, estimate=3714873 kB; lsn=4/E11E83B8, redo lsn=4/3CDB9B38
+2026-11-29 18:33:44.682 UTC [343] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 770 remain, 190 scanned (24.68% of total)
+	tuples: 0 removed, 25545 remain, 0 are dead but not yet removable
+	removable cutoff: 39424, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 559 hits, 0 misses, 0 dirtied
+	WAL usage: 189 records, 0 full page images, 11417 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:33:44.787 UTC [343] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.357 ms, write: 0.025 ms
+	avg read rate: 7.518 MB/s, avg write rate: 0.221 MB/s
+	buffer usage: 1635 hits, 102 misses, 3 dirtied
+	system usage: CPU: user: 0.08 s, system: 0.00 s, elapsed: 0.10 s
+2026-11-29 18:33:44.839 UTC [343] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.074 ms, write: 0.091 ms
+	avg read rate: 8.145 MB/s, avg write rate: 0.831 MB/s
+	buffer usage: 1644 hits, 49 misses, 5 dirtied
+	system usage: CPU: user: 0.01 s, system: 0.01 s, elapsed: 0.04 s
+2026-11-29 18:33:44.843 UTC [343] LOG:  automatic vacuum of table "nava.pg_toast.pg_toast_2619": index scans: 1
+	pages: 0 removed, 34 remain, 34 scanned (100.00% of total)
+	tuples: 74 removed, 68 remain, 0 are dead but not yet removable
+	removable cutoff: 39426, which was 0 XIDs old when operation ended
+	new relminmxid: 29609, which is 29608 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 27 pages from table (79.41% of total) had 77 dead item identifiers removed
+	index "pg_toast_2619_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.020 ms, write: 0.000 ms
+	avg read rate: 127.551 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 105 hits, 4 misses, 0 dirtied
+	WAL usage: 86 records, 0 full page images, 5374 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:33:45.725 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:34:45.070 UTC [346] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.613 ms, write: 0.000 ms
+	avg read rate: 2.103 MB/s, avg write rate: 0.639 MB/s
+	buffer usage: 1967 hits, 102 misses, 31 dirtied
+	system usage: CPU: user: 0.31 s, system: 0.04 s, elapsed: 0.37 s
+2026-11-29 18:34:45.183 UTC [346] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 2226 remain, 999 scanned (44.88% of total)
+	tuples: 1106 removed, 9134 remain, 0 are dead but not yet removable
+	removable cutoff: 48018, which was 46 XIDs old when operation ended
+	frozen: 212 pages from table (9.52% of total) had 866 tuples frozen
+	index scan needed: 949 pages from table (42.63% of total) had 1120 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 162 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 32 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.084 ms, write: 0.000 ms
+	avg read rate: 0.291 MB/s, avg write rate: 16.832 MB/s
+	buffer usage: 3182 hits, 4 misses, 231 dirtied
+	WAL usage: 3321 records, 219 full page images, 1799901 bytes
+	system usage: CPU: user: 0.00 s, system: 0.02 s, elapsed: 0.10 s
+2026-11-29 18:34:45.361 UTC [346] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.020 ms, write: 0.000 ms
+	avg read rate: 0.044 MB/s, avg write rate: 0.177 MB/s
+	buffer usage: 2429 hits, 1 misses, 4 dirtied
+	system usage: CPU: user: 0.13 s, system: 0.01 s, elapsed: 0.17 s
+2026-11-29 18:35:44.726 UTC [349] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 1147 remain, 385 scanned (33.57% of total)
+	tuples: 0 removed, 37331 remain, 0 are dead but not yet removable
+	removable cutoff: 57150, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.488 MB/s
+	buffer usage: 949 hits, 0 misses, 1 dirtied
+	WAL usage: 386 records, 1 full page images, 31237 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:35:44.851 UTC [349] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.196 ms, write: 0.000 ms
+	avg read rate: 4.526 MB/s, avg write rate: 0.310 MB/s
+	buffer usage: 2018 hits, 73 misses, 5 dirtied
+	system usage: CPU: user: 0.08 s, system: 0.02 s, elapsed: 0.12 s
+2026-11-29 18:35:44.944 UTC [349] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.176 MB/s
+	buffer usage: 3125 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.03 s, system: 0.01 s, elapsed: 0.08 s
+2026-11-29 18:36:45.253 UTC [352] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 1.517 ms, write: 0.000 ms
+	avg read rate: 0.590 MB/s, avg write rate: 0.059 MB/s
+	buffer usage: 2386 hits, 40 misses, 4 dirtied
+	system usage: CPU: user: 0.43 s, system: 0.07 s, elapsed: 0.52 s
+2026-11-29 18:36:45.310 UTC [352] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 3147 remain, 948 scanned (30.12% of total)
+	tuples: 1074 removed, 12738 remain, 0 are dead but not yet removable
+	removable cutoff: 65513, which was 16 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 895 pages from table (28.44% of total) had 1064 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 204 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 44 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 3084 hits, 0 misses, 0 dirtied
+	WAL usage: 2987 records, 0 full page images, 174138 bytes
+	system usage: CPU: user: 0.00 s, system: 0.01 s, elapsed: 0.04 s
+2026-11-29 18:36:45.547 UTC [352] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.015 ms, write: 0.000 ms
+	avg read rate: 0.033 MB/s, avg write rate: 0.099 MB/s
+	buffer usage: 3359 hits, 1 misses, 3 dirtied
+	system usage: CPU: user: 0.19 s, system: 0.00 s, elapsed: 0.23 s
+2026-11-29 18:37:44.749 UTC [355] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 1521 remain, 397 scanned (26.10% of total)
+	tuples: 0 removed, 53792 remain, 0 are dead but not yet removable
+	removable cutoff: 74375, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 973 hits, 0 misses, 0 dirtied
+	WAL usage: 393 records, 0 full page images, 23453 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:37:44.883 UTC [355] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.047 ms, write: 0.000 ms
+	avg read rate: 0.466 MB/s, avg write rate: 0.175 MB/s
+	buffer usage: 2459 hits, 8 misses, 3 dirtied
+	system usage: CPU: user: 0.08 s, system: 0.02 s, elapsed: 0.13 s
+2026-11-29 18:37:44.989 UTC [355] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 3687 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.06 s, system: 0.00 s, elapsed: 0.10 s
+2026-11-29 18:37:44.996 UTC [355] LOG:  automatic vacuum of table "nava.pg_toast.pg_toast_2619": index scans: 1
+	pages: 4 removed, 30 remain, 34 scanned (100.00% of total)
+	tuples: 62 removed, 69 remain, 0 are dead but not yet removable
+	removable cutoff: 74377, which was 1 XIDs old when operation ended
+	new relminmxid: 61447, which is 31838 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 22 pages from table (64.71% of total) had 68 dead item identifiers removed
+	index "pg_toast_2619_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 113 hits, 0 misses, 0 dirtied
+	WAL usage: 76 records, 1 full page images, 12966 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:38:19.777 UTC [74] LOG:  checkpoint complete: wrote 86892 buffers (33.1%); 0 WAL file(s) added, 0 removed, 166 recycled; write=269.290 s, sync=0.386 s, total=274.053 s; sync files=89, longest=0.021 s, average=0.005 s; distance=2717854 kB, estimate=3615171 kB; lsn=4/FEC908D0, redo lsn=4/E2BE1400
+2026-11-29 18:38:44.796 UTC [358] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 4132 remain, 1013 scanned (24.52% of total)
+	tuples: 1188 removed, 16676 remain, 0 are dead but not yet removable
+	removable cutoff: 79899, which was 51 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 937 pages from table (22.68% of total) had 1237 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 267 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 57 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 3360 hits, 0 misses, 0 dirtied
+	WAL usage: 3231 records, 0 full page images, 188526 bytes
+	system usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.04 s
+2026-11-29 18:38:44.971 UTC [358] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.012 ms, write: 0.000 ms
+	avg read rate: 0.044 MB/s, avg write rate: 0.044 MB/s
+	buffer usage: 4726 hits, 1 misses, 1 dirtied
+	system usage: CPU: user: 0.10 s, system: 0.02 s, elapsed: 0.17 s
+2026-11-29 18:38:45.794 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:39:44.817 UTC [361] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 1874 remain, 367 scanned (19.58% of total)
+	tuples: 0 removed, 64232 remain, 0 are dead but not yet removable
+	removable cutoff: 91341, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 23.883 MB/s
+	buffer usage: 913 hits, 0 misses, 146 dirtied
+	WAL usage: 368 records, 2 full page images, 34191 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.04 s
+2026-11-29 18:39:45.022 UTC [361] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.915 MB/s
+	buffer usage: 2812 hits, 0 misses, 24 dirtied
+	system usage: CPU: user: 0.16 s, system: 0.01 s, elapsed: 0.20 s
+2026-11-29 18:39:45.203 UTC [361] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.034 ms, write: 0.000 ms
+	avg read rate: 0.045 MB/s, avg write rate: 0.584 MB/s
+	buffer usage: 5007 hits, 1 misses, 13 dirtied
+	system usage: CPU: user: 0.10 s, system: 0.01 s, elapsed: 0.17 s
+2026-11-29 18:40:45.233 UTC [364] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.085 MB/s
+	buffer usage: 3187 hits, 0 misses, 5 dirtied
+	system usage: CPU: user: 0.39 s, system: 0.02 s, elapsed: 0.45 s
+2026-11-29 18:40:45.678 UTC [364] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.019 ms, write: 0.000 ms
+	avg read rate: 0.018 MB/s, avg write rate: 0.053 MB/s
+	buffer usage: 5471 hits, 1 misses, 3 dirtied
+	system usage: CPU: user: 0.33 s, system: 0.04 s, elapsed: 0.43 s
+2026-11-29 18:40:46.421 UTC [364] LOG:  automatic analyze of table "nava.public.rfv_num"
+	I/O timings: read: 20.177 ms, write: 0.000 ms
+	avg read rate: 49.288 MB/s, avg write rate: 11.979 MB/s
+	buffer usage: 4872 hits, 4637 misses, 1127 dirtied
+	system usage: CPU: user: 0.29 s, system: 0.05 s, elapsed: 0.73 s
+2026-11-29 18:41:44.797 UTC [372] LOG:  automatic analyze of table "nava.public.sp4_slot_map"
+	I/O timings: read: 0.020 ms, write: 0.000 ms
+	avg read rate: 7.812 MB/s, avg write rate: 7.812 MB/s
+	buffer usage: 274 hits, 4 misses, 4 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:41:44.875 UTC [372] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 5526 remain, 1436 scanned (25.99% of total)
+	tuples: 1696 removed, 22214 remain, 0 are dead but not yet removable
+	removable cutoff: 110138, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 1351 pages from table (24.45% of total) had 1731 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 359 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 76 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 4709 hits, 0 misses, 0 dirtied
+	WAL usage: 4581 records, 1 full page images, 275772 bytes
+	system usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.06 s
+2026-11-29 18:41:45.097 UTC [372] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.106 MB/s
+	buffer usage: 5941 hits, 0 misses, 3 dirtied
+	system usage: CPU: user: 0.14 s, system: 0.01 s, elapsed: 0.22 s
+2026-11-29 18:42:44.827 UTC [375] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 2428 remain, 588 scanned (24.22% of total)
+	tuples: 0 removed, 85362 remain, 0 are dead but not yet removable
+	removable cutoff: 117205, which was 24 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 1355 hits, 0 misses, 0 dirtied
+	WAL usage: 572 records, 0 full page images, 34014 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:42:45.094 UTC [375] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.058 MB/s
+	buffer usage: 3363 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.20 s, system: 0.03 s, elapsed: 0.26 s
+2026-11-29 18:42:45.500 UTC [375] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.024 ms, write: 0.077 ms
+	avg read rate: 0.039 MB/s, avg write rate: 0.117 MB/s
+	buffer usage: 6370 hits, 2 misses, 6 dirtied
+	system usage: CPU: user: 0.31 s, system: 0.02 s, elapsed: 0.39 s
+2026-11-29 18:42:45.508 UTC [375] LOG:  automatic vacuum of table "nava.pg_toast.pg_toast_2619": index scans: 1
+	pages: 0 removed, 32 remain, 32 scanned (100.00% of total)
+	tuples: 54 removed, 78 remain, 7 are dead but not yet removable
+	removable cutoff: 117568, which was 9 XIDs old when operation ended
+	new relminmxid: 99431, which is 37984 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 19 pages from table (59.38% of total) had 60 dead item identifiers removed
+	index "pg_toast_2619_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 97 hits, 0 misses, 0 dirtied
+	WAL usage: 62 records, 1 full page images, 12167 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:43:16.131 UTC [74] LOG:  checkpoint complete: wrote 61402 buffers (23.4%); 0 WAL file(s) added, 0 removed, 29 recycled; write=269.234 s, sync=0.386 s, total=270.337 s; sync files=76, longest=0.018 s, average=0.006 s; distance=471410 kB, estimate=3300795 kB; lsn=5/23ED1348, redo lsn=4/FF83DC20
+2026-11-29 18:43:44.827 UTC [378] LOG:  automatic vacuum of table "nava.public.sp4_slot_map": index scans: 0
+	pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+	tuples: 55 removed, 5 remain, 0 are dead but not yet removable
+	removable cutoff: 127413, which was 0 XIDs old when operation ended
+	new relfrozenxid: 114978, which is 108262 XIDs ahead of previous value
+	new relminmxid: 107428, which is 107427 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.050 ms
+	avg read rate: 0.000 MB/s, avg write rate: 78.755 MB/s
+	buffer usage: 50 hits, 0 misses, 5 dirtied
+	WAL usage: 3 records, 1 full page images, 8688 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:43:45.090 UTC [378] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 7476 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.15 s, system: 0.02 s, elapsed: 0.26 s
+2026-11-29 18:43:45.161 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:44:44.850 UTC [381] LOG:  automatic vacuum of table "nava.pg_catalog.pg_statistic_ext_data": index scans: 1
+	pages: 0 removed, 1 remain, 1 scanned (100.00% of total)
+	tuples: 5 removed, 11 remain, 0 are dead but not yet removable
+	removable cutoff: 137935, which was 5 XIDs old when operation ended
+	new relminmxid: 117355, which is 117354 MXIDs ahead of previous value
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan needed: 1 pages from table (100.00% of total) had 56 dead item identifiers removed
+	index "pg_statistic_ext_data_stxoid_inh_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.032 ms, write: 0.000 ms
+	avg read rate: 15.976 MB/s, avg write rate: 79.882 MB/s
+	buffer usage: 30 hits, 1 misses, 5 dirtied
+	WAL usage: 5 records, 2 full page images, 14568 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:44:45.388 UTC [381] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.034 ms, write: 0.000 ms
+	avg read rate: 0.015 MB/s, avg write rate: 3.550 MB/s
+	buffer usage: 3960 hits, 1 misses, 244 dirtied
+	system usage: CPU: user: 0.42 s, system: 0.01 s, elapsed: 0.53 s
+2026-11-29 18:44:45.849 UTC [381] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 7412 remain, 1921 scanned (25.92% of total)
+	tuples: 2193 removed, 29771 remain, 11 are dead but not yet removable
+	removable cutoff: 138043, which was 81 XIDs old when operation ended
+	frozen: 1367 pages from table (18.44% of total) had 5472 tuples frozen
+	index scan needed: 1796 pages from table (24.23% of total) had 2385 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 491 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 101 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 24.268 MB/s
+	buffer usage: 6276 hits, 0 misses, 1409 dirtied
+	WAL usage: 7478 records, 1398 full page images, 10720866 bytes
+	system usage: CPU: user: 0.08 s, system: 0.00 s, elapsed: 0.45 s
+2026-11-29 18:44:46.451 UTC [381] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.091 MB/s
+	buffer usage: 7627 hits, 0 misses, 7 dirtied
+	system usage: CPU: user: 0.48 s, system: 0.03 s, elapsed: 0.60 s
+2026-11-29 18:45:44.902 UTC [384] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 3072 remain, 659 scanned (21.45% of total)
+	tuples: 0 removed, 108155 remain, 0 are dead but not yet removable
+	removable cutoff: 146894, which was 11 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 2.218 MB/s
+	buffer usage: 1497 hits, 0 misses, 9 dirtied
+	WAL usage: 654 records, 1 full page images, 47049 bytes
+	system usage: CPU: user: 0.01 s, system: 0.00 s, elapsed: 0.03 s
+2026-11-29 18:46:45.193 UTC [387] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.049 MB/s
+	buffer usage: 4337 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.23 s, system: 0.04 s, elapsed: 0.32 s
+2026-11-29 18:46:45.649 UTC [387] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.055 MB/s
+	buffer usage: 8447 hits, 0 misses, 3 dirtied
+	system usage: CPU: user: 0.26 s, system: 0.07 s, elapsed: 0.42 s
+2026-11-29 18:46:46.639 UTC [387] LOG:  automatic analyze of table "nava.public.rfv_text"
+	I/O timings: read: 19.441 ms, write: 0.028 ms
+	avg read rate: 68.323 MB/s, avg write rate: 15.601 MB/s
+	buffer usage: 8246 hits, 8413 misses, 1921 dirtied
+	system usage: CPU: user: 0.19 s, system: 0.08 s, elapsed: 0.96 s
+2026-11-29 18:46:47.102 UTC [387] LOG:  automatic analyze of table "nava.public.rfv_ts"
+	I/O timings: read: 11.454 ms, write: 0.000 ms
+	avg read rate: 88.338 MB/s, avg write rate: 9.966 MB/s
+	buffer usage: 4582 hits, 4636 misses, 523 dirtied
+	system usage: CPU: user: 0.13 s, system: 0.01 s, elapsed: 0.40 s
+2026-11-29 18:47:45.254 UTC [390] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.043 MB/s
+	buffer usage: 9491 hits, 0 misses, 2 dirtied
+	system usage: CPU: user: 0.22 s, system: 0.03 s, elapsed: 0.36 s
+2026-11-29 18:47:45.265 UTC [390] LOG:  automatic vacuum of table "nava.pg_toast.pg_toast_2619": index scans: 1
+	pages: 3 removed, 29 remain, 32 scanned (100.00% of total)
+	tuples: 53 removed, 71 remain, 0 are dead but not yet removable
+	removable cutoff: 162560, which was 1 XIDs old when operation ended
+	new relminmxid: 139710, which is 40279 MXIDs ahead of previous value
+	frozen: 1 pages from table (3.12% of total) had 1 tuples frozen
+	index scan needed: 21 pages from table (65.62% of total) had 58 dead item identifiers removed
+	index "pg_toast_2619_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 5.656 MB/s
+	buffer usage: 107 hits, 0 misses, 4 dirtied
+	WAL usage: 74 records, 5 full page images, 19657 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-11-29 18:48:15.548 UTC [74] LOG:  checkpoint complete: wrote 70271 buffers (26.8%); 0 WAL file(s) added, 0 removed, 37 recycled; write=269.899 s, sync=0.126 s, total=270.388 s; sync files=80, longest=0.011 s, average=0.002 s; distance=612703 kB, estimate=3031986 kB; lsn=5/42E45850, redo lsn=5/24E95820
+2026-11-29 18:48:45.559 UTC [74] LOG:  checkpoint starting: time
+2026-11-29 18:48:45.667 UTC [393] LOG:  automatic analyze of table "nava.public.audit_log_default"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+	buffer usage: 4696 hits, 0 misses, 0 dirtied
+	system usage: CPU: user: 0.63 s, system: 0.06 s, elapsed: 0.74 s
+2026-11-29 18:49:44.940 UTC [401] LOG:  automatic analyze of table "nava.pg_catalog.pg_statistic_ext_data"
+	I/O timings: read: 0.107 ms, write: 0.000 ms
+	avg read rate: 3.255 MB/s, avg write rate: 1.302 MB/s
+	buffer usage: 950 hits, 5 misses, 2 dirtied
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:49:45.638 UTC [401] LOG:  automatic vacuum of table "nava.public.idempotency_keys": index scans: 1
+	pages: 0 removed, 9540 remain, 2152 scanned (22.56% of total)
+	tuples: 2390 removed, 38230 remain, 0 are dead but not yet removable
+	removable cutoff: 180674, which was 0 XIDs old when operation ended
+	frozen: 1902 pages from table (19.94% of total) had 7586 tuples frozen
+	index scan needed: 2068 pages from table (21.68% of total) had 2390 dead item identifiers removed
+	index "idempotency_keys_pkey": pages: 621 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	index "idempotency_keys_purge_expires": pages: 129 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 28.470 MB/s
+	buffer usage: 7184 hits, 0 misses, 2522 dirtied
+	WAL usage: 8883 records, 2048 full page images, 15303591 bytes
+	system usage: CPU: user: 0.02 s, system: 0.03 s, elapsed: 0.69 s
+2026-11-29 18:49:45.992 UTC [401] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.243 MB/s
+	buffer usage: 10026 hits, 0 misses, 11 dirtied
+	system usage: CPU: user: 0.22 s, system: 0.01 s, elapsed: 0.35 s
+2026-11-29 18:49:46.008 UTC [401] LOG:  automatic vacuum of table "nava.pg_toast.pg_toast_3429": index scans: 1
+	pages: 8 removed, 28 remain, 36 scanned (100.00% of total)
+	tuples: 66 removed, 52 remain, 0 are dead but not yet removable
+	removable cutoff: 180675, which was 1 XIDs old when operation ended
+	new relfrozenxid: 6701, which is 2 XIDs ahead of previous value
+	new relminmxid: 157261, which is 153375 MXIDs ahead of previous value
+	frozen: 1 pages from table (2.78% of total) had 2 tuples frozen
+	index scan needed: 18 pages from table (50.00% of total) had 69 dead item identifiers removed
+	index "pg_toast_3429_index": pages: 2 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 12.867 MB/s
+	buffer usage: 133 hits, 0 misses, 17 dirtied
+	WAL usage: 65 records, 15 full page images, 16874 bytes
+	system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+2026-11-29 18:50:45.105 UTC [404] LOG:  automatic vacuum of table "nava.public.audit_log_default": index scans: 0
+	pages: 0 removed, 3905 remain, 878 scanned (22.48% of total)
+	tuples: 0 removed, 137089 remain, 0 are dead but not yet removable
+	removable cutoff: 186292, which was 0 XIDs old when operation ended
+	frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+	index scan not needed: 0 pages from table (0.00% of total) had 0 dead item identifiers removed
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 27.892 MB/s
+	buffer usage: 1935 hits, 0 misses, 542 dirtied
+	WAL usage: 858 records, 1 full page images, 59085 bytes
+	system usage: CPU: user: 0.00 s, system: 0.01 s, elapsed: 0.15 s
+2026-11-29 18:50:45.506 UTC [404] LOG:  automatic analyze of table "nava.public.idempotency_keys"
+	I/O timings: read: 0.000 ms, write: 0.000 ms
+	avg read rate: 0.000 MB/s, avg write rate: 0.058 MB/s
+	buffer usage: 10814 hits, 0 misses, 3 dirtied
+	system usage: CPU: user: 0.26 s, system: 0.02 s, elapsed: 0.40 s
+2026-11-29 18:50:46.823 UTC [404] LOG:  automatic analyze of table "nava.public.rfv_num"
+	I/O timings: read: 6.629 ms, write: 0.000 ms
+	avg read rate: 27.388 MB/s, avg write rate: 26.401 MB/s
+	buffer usage: 5102 hits, 4603 misses, 4437 dirtied
+	system usage: CPU: user: 0.16 s, system: 0.03 s, elapsed: 1.31 s
