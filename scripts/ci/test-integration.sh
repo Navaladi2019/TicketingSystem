@@ -138,6 +138,10 @@ trap 'stop; exit 143' TERM
 # trap at once; the shell runs a trap only after a foreground command ends.
 fgrun() { "$@" & fgpid=$!; wait "$fgpid"; }
 
+# Pull both images first, with a bounded retry: a reset connection to the
+# registry otherwise fails the job before any test runs (TICK-1233). Exit 3
+# with the registry and image named when the registry stays down.
+fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image"
 t0=$(date +%s)
 # shellcheck disable=SC2086
 docker network create $labels "$net" >/dev/null
