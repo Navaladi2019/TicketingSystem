@@ -24,6 +24,16 @@
 #                      to the table. CI-A3 fails on a trigger on a table not
 #                      marked true, and on a table marked true without one.
 #
+# derived: <table>:   (an audited table)
+#   columns:           columns derived from another column of the same row and
+#                      rebuildable from it. A role may UPDATE one with no audit
+#                      entry: CI-A3 accepts it as updatable outside
+#                      audited_columns. Validation refuses a derived column
+#                      that is in audited_columns (the commit check's UPDATE OF
+#                      list, so the audit diff) or in the record payload
+#                      (metadata.PayloadColumns, so every entry's content).
+#   reason:            required.
+#
 # exempt: <table>: { reason: "..." }  A non-empty reason is required.
 #
 # Adding, removing or exempting a table is a security-review change (D-P10).
@@ -130,6 +140,17 @@ audited:
     subject_type: tenant_limits
     subject_id_column: tenant_id
     attached: true
+
+derived:
+  # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
+  # their list sort key. The BEFORE trigger (T3) copies a promoted field from
+  # data into its slot on every audited write of data; the worker's promote
+  # and demote sweeps (A3-5) rewrite only these columns, which is
+  # bookkeeping: the value is already audited in data. Never read into a
+  # payload (A3 D1). nava_worker alone may UPDATE them (db/grants.yaml).
+  records:
+    columns: [px_num_1, px_num_2, px_text_1, px_text_2, px_ts_1, px_list_at]
+    reason: "Derived from records.data (and updated_at), rebuildable (ADR-006-A3 D1, A3-1)."
 
 exempt:
   audit_log:

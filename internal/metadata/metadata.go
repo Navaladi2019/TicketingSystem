@@ -50,6 +50,17 @@ const (
 // recomputed on read.
 const ColumnOrgUnitID = "org_unit_id"
 
+// ColumnData is the record's JSON document (records.data).
+const ColumnData = "data"
+
+// PayloadColumns are the records columns a record's payload is built from
+// (records/store payloadExpr), and so the columns an audit entry's content
+// and diff can carry. A derived column (db/audited-tables.yaml, TICK-1216)
+// must never be one of them.
+func PayloadColumns() []string {
+	return []string{ColumnData, ColumnState, ColumnRequesterID, ColumnAssigneeID, ColumnAssignmentGroupID, ColumnOrgUnitID}
+}
+
 // UniqueKeyword marks a top-level property whose value must be unique within
 // the entity type (P3-11). Its value is a boolean.
 const UniqueKeyword = "x-nava-unique"

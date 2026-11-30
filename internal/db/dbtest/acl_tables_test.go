@@ -254,6 +254,7 @@ const (
 // migrate to an earlier version use it.
 func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	m = beforePublishedBySystem(fsys, m)
+	m, a = beforePxSlots(fsys, m, a)
 	m, a = beforeDiffNULEscaped(fsys, m, a)
 	m = beforeFormat2Checks(fsys, m)
 	m = beforeUnderSetsCap(fsys, m)

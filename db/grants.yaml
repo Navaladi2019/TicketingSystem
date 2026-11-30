@@ -268,8 +268,13 @@ roles:
         # UPDATE leaves out org_unit_id (TICK-1120): it is set on create. The
         # story that ships a "move ticket to another unit" workflow step adds
         # the grant back (ADR-010 D8).
+        # TICK-1216 (ADR-006-A3 U4, E4-1 (a)): the promoted slots and
+        # px_list_at, for the promote and demote sweeps (A3-5). nava_worker
+        # alone: nava_app's writes reach them only through the T3 trigger.
+        # Derived, not audited (db/audited-tables.yaml).
         UPDATE: [version, schema_version, state, requester_id, assignee_id, assignment_group_id,
-                 updated_at, data, causation_origin_id, causation_depth]
+                 updated_at, data, causation_origin_id, causation_depth,
+                 px_num_1, px_num_2, px_text_1, px_text_2, px_ts_1, px_list_at]
       # ADR-004: the sealer. It reads every column but diff and diff_salt
       # (the envelope holds diff_sha256) and updates only the seal columns,
       # through the R11 seal transition. As a record writer its R10 INSERT
