@@ -171,8 +171,11 @@ exempt:
   # audited: the entity-definition publish that creates, flips or asks to
   # remove a row writes its own audit entry in that transaction; the worker's
   # state, progress and delete are backfill and removal bookkeeping.
+  # TICK-1217 (ADR-006-A3 A3-2, A3-3): the operator promotion endpoint that
+  # assigns slot is audited in its own transaction, like a tenant_limits
+  # change; the transitions' storage and slot writes are workflow bookkeeping.
   record_index_fields:
-    reason: "Field-index configuration; the entity-definition publish that writes or flips a row is audited, state and progress are workflow bookkeeping."
+    reason: "Field-index configuration; the entity-definition publish that writes or flips a row and the operator promotion that assigns a slot are audited, state, progress, storage and the transitions' slot writes are workflow bookkeeping."
   rfv_text:
     reason: "Derived from records.data, rebuildable (ADR-006 D1, D3)."
   rfv_num:

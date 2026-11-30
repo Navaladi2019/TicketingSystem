@@ -156,7 +156,16 @@ roles:
       # tables are written as DELETE then INSERT, never UPDATE (P7-02's trigger
       # runs as the record writer). Publish (P7-04) creates a registry row and
       # flips its state; it never rewrites the key, the field or the type.
-      record_index_fields: { SELECT: [], INSERT: [], UPDATE: [state, progress, requested_version, updated_at] }
+      # TICK-1217 (ADR-006-A3 A3-2, A3-5, 20261130130000): the operator
+      # promotion endpoint (T2b) assigns slot with state promoting. It never
+      # writes storage: the worker's transition flips it. INSERT is the eight
+      # columns publish writes (entitytypes/fieldindex.go), so an insert
+      # cannot set storage or slot and skip the promote sweep; updated_at,
+      # storage and slot take their defaults.
+      record_index_fields:
+        SELECT: []
+        INSERT: [tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version]
+        UPDATE: [state, progress, requested_version, updated_at, slot]
       rfv_text: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_num: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_ts: { SELECT: [], INSERT: [], DELETE: [] }
@@ -320,7 +329,9 @@ roles:
       # writer, the backfill (D10) and the removal (D11). The worker moves a
       # registry row's state and progress and deletes it once its side rows
       # are gone; it never sets requested_version, which only publish does.
-      record_index_fields: { SELECT: [], UPDATE: [state, progress, updated_at], DELETE: [] }
+      # TICK-1217 (A3-5, 20261130130000): the promote and demote workflows
+      # flip storage and clear slot once the demote sweep is done.
+      record_index_fields: { SELECT: [], UPDATE: [state, progress, updated_at, storage, slot], DELETE: [] }
       rfv_text: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_num: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_ts: { SELECT: [], INSERT: [], DELETE: [] }
