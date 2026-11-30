@@ -18,8 +18,8 @@
 # scheduled run.
 # The job vulncheck (the gate, if: always(), rule 4) is the pull request's
 # result: it reports the check vulncheck on a pull request into main and
-# vulncheck-other on any other base or event (rule 5). Not yet a required
-# check of main (T-E4-7, TICK-1154).
+# vulncheck-other on any other base or event (rule 5). A required check of
+# main since 2026-11-27 (TICK-1154).
 # On a pull request, detect and the gate run the scripts as they are on main,
 # not the pull request's own copy (TICK-1148 security review of PR #912): a
 # pull request that edits vulncheck-detect.sh cannot make its own run scan
@@ -27,9 +27,11 @@
 # after it merges.
 # A failed scheduled run on main opens or updates a P0 issue
 # (scripts/ci/main-red.sh). Always GitHub-hosted: no Docker, nothing the
-# self-hosted runner would speed up. Every step is a make target or a script:
-# `make tools-govulncheck vulncheck vulncheck-temporal-server` runs the scans
-# locally.
+# self-hosted runner would speed up. The two scan jobs call govulncheck
+# directly, not through make (ADR-001-A7): go run
+# golang.org/x/vuln/cmd/govulncheck@<version> ./... after setup-go reads that
+# module's go.mod, with GOENV, GOWORK, GOFLAGS, GOTOOLCHAIN and the proxy and
+# checksum settings pinned in the step's env:. Every other step is a script.
 # make check-ci-steps compares this file, comment lines aside, with
 # tools/ci/cisteps/govulncheck.copy.yml (TICK-1149, ADR-001-E4 contract
 # rule 9): edit both together.
@@ -65,7 +67,7 @@ jobs:
       root: ${{ steps.detect.outputs.root }}
       temporal_server: ${{ steps.detect.outputs.temporal_server }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Which modules to scan
@@ -84,15 +86,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache: false
-      - name: Install govulncheck
-        run: make tools-govulncheck
       - name: govulncheck (root module)
-        run: make vulncheck
+        env:
+          GOENV: 'off'
+          GOWORK: 'off'
+          GOFLAGS: ''
+          GOTOOLCHAIN: local
+          GOPROXY: https://proxy.golang.org
+          GOSUMDB: sum.golang.org
+          GONOSUMDB: ''
+          GOPRIVATE: ''
+          GOINSECURE: ''
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   vulncheck-temporal-server:
     needs: vulncheck-detect
@@ -100,15 +110,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: temporal-server/go.mod
           cache: false
-      - name: Install govulncheck
-        run: make tools-govulncheck
-      - name: govulncheck (temporal-server)
-        run: make vulncheck-temporal-server
+      - name: govulncheck (temporal-server module)
+        working-directory: temporal-server
+        env:
+          GOENV: 'off'
+          GOWORK: 'off'
+          GOFLAGS: ''
+          GOTOOLCHAIN: local
+          GOPROXY: https://proxy.golang.org
+          GOSUMDB: sum.golang.org
+          GONOSUMDB: ''
+          GOPRIVATE: ''
+          GOINSECURE: ''
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   vulncheck:
     needs: [vulncheck-detect, vulncheck-root, vulncheck-temporal-server]
@@ -117,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
       - name: The pull request's result
@@ -138,7 +157,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Open or update the P0 issue
         env:
           GH_TOKEN: ${{ github.token }}
