@@ -850,7 +850,7 @@ type perfResult struct {
 	errs     int64
 	errCodes map[string]int64       // failed requests by "status problem-code"
 	alloc    map[string]*dto.Metric // nava_numbering_alloc_* during the scenario
-	timeouts int64                  // 422 filter_too_expensive answers (data and timeout kinds)
+	timeouts int64                  // 422 answers (field_not_ready while a field backfills)
 	holds    []perfHold             // creates only, one per request
 	// commits are each create's commit round trip: the last statement of
 	// the request that ends its transaction ("commit" or a batch ending in
