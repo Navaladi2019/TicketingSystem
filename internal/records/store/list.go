@@ -409,6 +409,7 @@ func branchedPage(q ListQuery, args []any, keyset, order, ob string) string {
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + pred + keyset
 			if q.materialize(i) {
 				// C3: the branch's rows, then sorted, never walked.
+				// It sorts by SortColumn, not ob: a P-1 page's rows all have px_list_at = updated_at.
 				arms = append(arms, `(WITH acl_m AS MATERIALIZED (`+term+`) SELECT * FROM acl_m r ORDER BY r.`+q.SortColumn+` `+order+` `+limit+`)`)
 				continue
 			}

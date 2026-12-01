@@ -168,6 +168,7 @@ func TestSlotsAreReadOnlyByTheListCompiler(t *testing.T) {
 					t.Errorf("%s:%d names a px_* column outside the list compiler and the T4 workflow: %s", rel, at, lit.Value)
 				}
 			}
+			// Limit: this matches inside one string literal only (a concatenated "SELECT r.*" + " FROM records" slips through) and exempts list.go; the select-list unit test in store is the proof, not this.
 			// A whole-row read of records reaches Go or a payload with the slots.
 			// The one allowed form is the page's inner CTE, whose outer SELECT
 			// names its columns (internal/records/store/list.go).

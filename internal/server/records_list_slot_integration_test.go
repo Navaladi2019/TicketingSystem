@@ -316,7 +316,7 @@ func TestListSlotFilterPagesOnPxListAtAndID(t *testing.T) {
 
 // planRead is the rows the records scans of a plan read: returned plus removed
 // by a filter, over their loops.
-func planRead(n map[string]any) (read float64, usesSlot bool, idx []string) {
+func planRead(n map[string]any, filterOK bool) (read float64, usesSlot bool, idx []string) {
 	var walk func(n map[string]any)
 	walk = func(n map[string]any) {
 		if rel, _ := n["Relation Name"].(string); rel == "records" {
@@ -328,6 +328,9 @@ func planRead(n map[string]any) (read float64, usesSlot bool, idx []string) {
 			removed, _ := n["Rows Removed by Filter"].(float64)
 			if ic, ok := n["Index Cond"].(string); ok && strings.Contains(ic, "px_num_1") {
 				usesSlot = true
+			}
+			if f, ok := n["Filter"].(string); filterOK && ok && strings.Contains(f, "px_num_1") {
+				usesSlot = true // an equality read bound is the assertion, not the plan choice
 			}
 			if name, _ := n["Index Name"].(string); strings.HasPrefix(name, "records_px_num_1_") {
 				usesSlot = true
@@ -403,12 +406,77 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 			t.Fatal(err)
 		}
-		read, usesSlot, idx := planRead(doc[0]["Plan"].(map[string]any))
+		read, usesSlot, idx := planRead(doc[0]["Plan"].(map[string]any), c.bound)
 		if !usesSlot {
 			t.Errorf("%s: no slot predicate in the plan (indexes %v): %s", c.name, idx, raw)
 		}
 		if c.bound && read > 102 {
 			t.Errorf("%s: the plan read %.0f records, want at most 102 (indexes %v)", c.name, read, idx)
+		}
+	}
+}
+
+// covers: listRecords 200
+//
+// P-1 inside a schema backfill window (review B1): a filter on a promoted field
+// whose default satisfies it also returns the records that lack the field, whose
+// px_list_at is NULL. The page then orders by updated_at, and three pages
+// return every matching record once.
+func TestListSlotFilterPagesInsideABackfillWindow(t *testing.T) {
+	e := newSlotEnv(t)
+	e.slotField(t, e.a.id, "asset", "qty", "num", 1)
+	// Fifteen records written under v1, which has no default for qty.
+	for i := range 15 {
+		e.mustCreateRec(t, "admin-a", "asset", fmt.Sprintf("old-%d", i), fmt.Sprintf(`{"short_description": "old%d"}`, i))
+	}
+	// v2 gives qty the default 5: the window is open for the newest job.
+	var def map[string]any
+	if err := json.Unmarshal([]byte(strings.Replace(assetTypeBody("asset", "AST"), `"qty": {"type": "number"}`, `"qty": {"type": "number", "default": 5}`, 1)), &def); err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"definition": def["definition"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types/asset/versions", "admin-a", "slot-v2", string(body)); rec.Code != http.StatusCreated {
+		t.Fatalf("publish v2 = %d: %s", rec.Code, rec.Body)
+	}
+	for i := range 3 {
+		e.mustCreateRec(t, "admin-a", "asset", fmt.Sprintf("new-%d", i), fmt.Sprintf(`{"short_description": "new%d", "qty": 5}`, i))
+	}
+	e.mustCreateRec(t, "admin-a", "asset", "six", `{"short_description": "six", "qty": 6}`)
+	for _, dir := range []string{"DESC", "ASC"} {
+		sort := "-updated_at"
+		if dir == "ASC" {
+			sort = "updated_at"
+		}
+		rows, err := e.super.Query(t.Context(), `SELECT id::text FROM records WHERE tenant_id = $1 AND (px_num_1 = 5 OR NOT data ? 'qty') ORDER BY updated_at `+dir+`, id `+dir, e.a.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want, got []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, id)
+		}
+		rows.Close()
+		q, pages := "filter[qty]=5&limit=6&sort="+sort, 0
+		for {
+			p := e.mustList(t, "admin-a", "asset", q)
+			for _, it := range p.Items {
+				got = append(got, it.ID)
+			}
+			pages++
+			if p.Next == nil {
+				break
+			}
+			q = "filter[qty]=5&limit=6&sort=" + sort + "&cursor=" + *p.Next
+		}
+		if pages < 3 || !slices.Equal(got, want) {
+			t.Errorf("%s: %d pages, got %d ids %v, want %d %v", dir, pages, len(got), got, len(want), want)
 		}
 	}
 }

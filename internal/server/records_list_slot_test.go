@@ -102,3 +102,17 @@ func TestUpdatedAtSortOrdersByPxListAtOnlyWithASlotFilter(t *testing.T) {
 		t.Errorf("keyset = %s %v", sql, args)
 	}
 }
+
+func TestUpdatedAtSortFallsBackInsideABackfillWindow(t *testing.T) {
+	t.Parallel()
+	slot := slotFilter("n", "eq", fieldindex.TypeNum, 1, uuid.New(), 5.0)
+	pl := &listPlan{sortCol: "updated_at", filters: []listFilter{slot}, win: &filterWindow{fields: map[string]any{"n": 5.0}}}
+	if got := pl.orderColumn(); got != "" {
+		t.Errorf("window open on the slot field: orderColumn = %q, want updated_at order", got)
+	}
+	// A window on another field leaves the slot order alone.
+	pl.win = &filterWindow{fields: map[string]any{"other": 1.0}}
+	if got := pl.orderColumn(); got != pipeline.OrderPxListAt {
+		t.Errorf("window on another field: orderColumn = %q", got)
+	}
+}

@@ -608,9 +608,23 @@ var _ api.ListRecordsResponseObject = (*notFoundResponse)(nil)
 // of a list with a promoted-field filter, so the slot indexes' (px_list_at, id)
 // serve the page (ADR-006-A3 P-1). Empty otherwise.
 func (pl *listPlan) orderColumn() string {
-	if pl.sortCol == "updated_at" && slices.ContainsFunc(pl.filters, func(f listFilter) bool {
-		return f.idx != nil && f.idx.Storage == fieldindex.StorageSlot
-	}) {
+	if pl.sortCol != "updated_at" {
+		return ""
+	}
+	slot := false
+	for _, f := range pl.filters {
+		if f.idx == nil || f.idx.Storage != fieldindex.StorageSlot {
+			continue
+		}
+		// Inside a backfill window the filter also matches records that lack the
+		// field (px_<s> and px_list_at NULL): order by updated_at then, which every
+		// row has, at the price of not using the slot index meanwhile.
+		if _, inWindow := pl.windowFor(f.prop); inWindow {
+			return ""
+		}
+		slot = true
+	}
+	if slot {
 		return pipeline.OrderPxListAt
 	}
 	return ""
