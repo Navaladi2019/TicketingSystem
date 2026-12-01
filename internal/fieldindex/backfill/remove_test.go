@@ -20,10 +20,14 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 )
 
-// removeStubs scripts FieldIndexRemove's activities: each RemoveBatch and
-// Retire call takes the next answer (true: work left), then false.
+// removeStubs scripts FieldIndexRemove's activities: each RemoveStorage,
+// ClearSlot, FreeSlot, RemoveBatch and Retire call takes the next answer
+// (true: the slot is held, or work is left), then false.
 type removeStubs struct {
 	mu      sync.Mutex
+	held    []bool
+	clears  []bool
+	frees   []bool
 	batches []bool
 	retires []bool
 	calls   []string // activity names, in call order
@@ -60,6 +64,12 @@ func removeEnv(t *testing.T, s *removeStubs, r *Remove, field uuid.UUID) *testsu
 		s.calls = append(s.calls, BarrierActivity)
 		return nil
 	}, activity.RegisterOptions{Name: BarrierActivity})
+	env.RegisterActivityWithOptions(func(context.Context) (Pending, error) { return s.next(RemoveStorageActivity, &s.held, field) },
+		activity.RegisterOptions{Name: RemoveStorageActivity})
+	env.RegisterActivityWithOptions(func(context.Context) (Pending, error) { return s.next(ClearSlotActivity, &s.clears, field) },
+		activity.RegisterOptions{Name: ClearSlotActivity})
+	env.RegisterActivityWithOptions(func(context.Context) (Pending, error) { return s.next(FreeSlotActivity, &s.frees, field) },
+		activity.RegisterOptions{Name: FreeSlotActivity})
 	env.RegisterActivityWithOptions(func(context.Context) (Pending, error) { return s.next(RemoveBatchActivity, &s.batches, field) },
 		activity.RegisterOptions{Name: RemoveBatchActivity})
 	env.RegisterActivityWithOptions(func(context.Context) (Pending, error) { return s.next(RetireActivity, &s.retires, field) },
@@ -68,8 +78,9 @@ func removeEnv(t *testing.T, s *removeStubs, r *Remove, field uuid.UUID) *testsu
 	return env
 }
 
-// Barrier first, then batches until one finds nothing more, then Retire; a
-// Retire that finds side rows left goes back to the batches (D11 step 4).
+// The storage flip and the barrier first, then batches until one finds
+// nothing more, then Retire; a Retire that finds side rows left goes back to
+// the batches (D11 step 4). A field that holds no slot runs no NULL sweep.
 func TestRemoveRunsBarrierBatchesThenRetire(t *testing.T) {
 	f := uuid.New()
 	s := &removeStubs{batches: []bool{true, true, false, false}, retires: []bool{true, false}}
@@ -78,8 +89,46 @@ func TestRemoveRunsBarrierBatchesThenRetire(t *testing.T) {
 	if err := env.GetWorkflowError(); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{BarrierActivity, RemoveBatchActivity, RemoveBatchActivity, RemoveBatchActivity, RetireActivity,
+	want := []string{RemoveStorageActivity, BarrierActivity, RemoveBatchActivity, RemoveBatchActivity, RemoveBatchActivity, RetireActivity,
 		RemoveBatchActivity, RetireActivity}
+	if !slices.Equal(s.calls, want) {
+		t.Fatalf("calls %v, want %v", s.calls, want)
+	}
+}
+
+// A3-5 unflag (D-7A3-5): for a field that still holds a slot, storage =
+// side and the barrier come first, then T4's NULL sweep (ClearSlot until one
+// clears fewer than a batch), then FreeSlot, which sends the run back to the
+// sweep while a value is left; only once the slot is free do the side rows
+// go and the row retire.
+func TestRemoveOfAPromotedFieldFreesTheSlotFirst(t *testing.T) {
+	f := uuid.New()
+	s := &removeStubs{held: []bool{true}, clears: []bool{true, false, false}, frees: []bool{true, false}}
+	env := removeEnv(t, s, &Remove{}, f)
+	env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{RemoveStorageActivity, BarrierActivity, ClearSlotActivity, ClearSlotActivity, FreeSlotActivity,
+		ClearSlotActivity, FreeSlotActivity, RemoveBatchActivity, RetireActivity}
+	if !slices.Equal(s.calls, want) {
+		t.Fatalf("calls %v, want %v", s.calls, want)
+	}
+}
+
+// A run continued during the NULL sweep starts again at the storage flip
+// (a no-op by then) and the barrier: the sweep's steps count towards
+// MaxBatchesPerRun.
+func TestRemoveContinuesAsNewDuringTheNullSweep(t *testing.T) {
+	f := uuid.New()
+	s := &removeStubs{held: []bool{true}, clears: []bool{true, true, true}}
+	env := removeEnv(t, s, &Remove{MaxBatchesPerRun: 2}, f)
+	env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
+	var can *workflow.ContinueAsNewError
+	if err := env.GetWorkflowError(); !errors.As(err, &can) {
+		t.Fatalf("error %v, want continue-as-new", err)
+	}
+	want := []string{RemoveStorageActivity, BarrierActivity, ClearSlotActivity, ClearSlotActivity}
 	if !slices.Equal(s.calls, want) {
 		t.Fatalf("calls %v, want %v", s.calls, want)
 	}
@@ -115,8 +164,8 @@ func TestRemoveRefusesAMismatchedInputAndReportsFailures(t *testing.T) {
 	if err := env.GetWorkflowError(); err == nil || len(s.calls) != 0 {
 		t.Errorf("error %v and calls %v, want a refusal before any activity", err, s.calls)
 	}
-	for _, name := range []string{RemoveBatchActivity, RetireActivity} {
-		s := &removeStubs{failing: name}
+	for _, name := range []string{RemoveStorageActivity, ClearSlotActivity, FreeSlotActivity, RemoveBatchActivity, RetireActivity} {
+		s := &removeStubs{failing: name, held: []bool{true}}
 		env := removeEnv(t, s, &Remove{}, f)
 		env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
 		if err := env.GetWorkflowError(); err == nil {
@@ -146,6 +195,8 @@ func TestCoordinatorRunsTheRealRemoval(t *testing.T) {
 	}, activity.RegisterOptions{Name: ClassifyActivity})
 	env.RegisterActivityWithOptions(func(context.Context) error { rec(BarrierActivity); return nil },
 		activity.RegisterOptions{Name: BarrierActivity})
+	env.RegisterActivityWithOptions(func(context.Context) (Pending, error) { rec(RemoveStorageActivity); return Pending{}, nil },
+		activity.RegisterOptions{Name: RemoveStorageActivity})
 	env.RegisterActivityWithOptions(func(ctx context.Context) (Pending, error) {
 		rec(activity.GetInfo(ctx).WorkflowExecution.ID)
 		return Pending{}, nil
@@ -160,7 +211,7 @@ func TestCoordinatorRunsTheRealRemoval(t *testing.T) {
 	if err := env.GetWorkflowError(); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{BarrierActivity, ChildID(uuid.MustParse(unitTenant), fieldindex.RemoveWorkflowType, f, 5), RetireActivity}
+	want := []string{RemoveStorageActivity, BarrierActivity, ChildID(uuid.MustParse(unitTenant), fieldindex.RemoveWorkflowType, f, 5), RetireActivity}
 	if !slices.Equal(calls, want) {
 		t.Fatalf("calls %v, want %v", calls, want)
 	}
@@ -174,7 +225,8 @@ func TestRemoveActivitiesRefuseOutsideARemovalChild(t *testing.T) {
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivityWithOptions(a.RemoveBatch, activity.RegisterOptions{Name: RemoveBatchActivity})
 	env.RegisterActivityWithOptions(a.Retire, activity.RegisterOptions{Name: RetireActivity})
-	for _, name := range []string{RemoveBatchActivity, RetireActivity} {
+	env.RegisterActivityWithOptions(a.RemoveStorage, activity.RegisterOptions{Name: RemoveStorageActivity})
+	for _, name := range []string{RemoveBatchActivity, RetireActivity, RemoveStorageActivity} {
 		if _, err := env.ExecuteActivity(name); err == nil {
 			t.Errorf("%s ran outside a removal child", name)
 		}

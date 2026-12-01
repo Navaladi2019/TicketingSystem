@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -26,8 +25,25 @@ import (
 // child, one at a time per tenant, so a removal never runs beside a backfill
 // of the same tenant (PLAN-007 D-7-12):
 //
-//  2. the barrier (D9): a writer that read the row before the flip may still
-//     write a side row for it; the barrier waits for every such transaction;
+//  2. storage = side (RemoveStorage, a no-op for a field that holds no
+//     slot), then the barrier (D9): a writer that read the row before either
+//     flip may still write a side row or px_<s> for it; the barrier waits for
+//     every such transaction;
+//
+// For a promoted field (A3-5 unflag, ADR-006-A3 TA re-check fix 3,
+// PLAN-007-A3 D-7A3-5), after the barrier no write fills px_<s> again: the
+// BEFORE trigger's predicate, storage = 'slot' OR state IN ('promoting',
+// 'demoting'), is false. Then, with T4's activities (slot_batch.go):
+//
+//     a. ClearSlot: px_<s> = NULL for up to BatchSize records of the type, in
+//        one InTenantTx, with D10's pause, until one clears fewer;
+//     b. FreeSlot: slot = NULL only if NOT EXISTS a record of the type with
+//        px_<s> set (the assertion and the release in one statement), else
+//        back to a. So the next field given the slot never matches a stale
+//        value.
+//
+// and only then the side rows:
+//
 //  3. batches: each deletes up to BatchSize side rows of the field, in one
 //     InTenantTx, until one deletes fewer;
 //  4. and 5. Retire, in one InTenantTx: DELETE the registry row only if NOT
@@ -42,8 +58,9 @@ import (
 
 // The removal's activity names.
 const (
-	RemoveBatchActivity = "field_index.RemoveBatch"
-	RetireActivity      = "field_index.Retire"
+	RemoveBatchActivity   = "field_index.RemoveBatch"
+	RetireActivity        = "field_index.Retire"
+	RemoveStorageActivity = "field_index.RemoveStorage"
 )
 
 // Pending is RemoveBatch's and Retire's result: the field's id while work
@@ -69,24 +86,52 @@ func (r *Remove) Register(reg worker.WorkflowRegistry) {
 func removeRun(ctx workflow.Context, in FieldRef) error { return (&Remove{}).Run(ctx, in) }
 
 // Run removes one field's index. The child's workflow id, ChildID, names the
-// field. A continued run runs the barrier again: it waits only for the
-// transactions open at its own snapshot, which by then cannot have read the
-// row as anything but removing, so it costs one poll.
+// field. A continued run starts again at the storage flip, a no-op by then,
+// and the barrier: it waits only for the transactions open at its own
+// snapshot, which by then cannot have read the row as anything but removing
+// on side, so it costs one poll. The NULL sweep needs no cursor (it finds the
+// rows through the slot's partial index), so it resumes where it was.
 func (r *Remove) Run(ctx workflow.Context, in FieldRef) error {
 	c, err := parseChildID(workflow.GetInfo(ctx).WorkflowExecution.ID, fieldindex.RemoveWorkflowType)
 	if err != nil || c.field != in.FieldID {
 		return temporal.NewNonRetryableApplicationError("field index: input does not match the workflow id", ErrTypeNoChild, nil)
 	}
+	shctx := shortActivity(ctx)
+	var held Pending
+	if err := workflow.ExecuteActivity(shctx, RemoveStorageActivity).Get(shctx, &held); err != nil {
+		return err
+	}
 	if err := barrier(ctx); err != nil {
 		return err
 	}
-	maxSteps := r.MaxBatchesPerRun
-	if maxSteps <= 0 {
-		maxSteps = DefaultMaxBatchesPerRun
+	maxSteps := orDefault(r.MaxBatchesPerRun)
+	sctx := batchActivity(ctx)
+	n := 0
+	if held.Field != nil {
+		var p fieldindex.Pacer
+		for ; ; n++ {
+			if n == maxSteps {
+				return workflow.NewContinueAsNewError(ctx, fieldindex.RemoveWorkflowType, FieldRef{FieldID: in.FieldID})
+			}
+			start := workflow.Now(ctx)
+			var out Pending
+			if err := workflow.ExecuteActivity(sctx, ClearSlotActivity).Get(sctx, &out); err != nil {
+				return err
+			}
+			if out.Field == nil {
+				if err := workflow.ExecuteActivity(sctx, FreeSlotActivity).Get(sctx, &out); err != nil {
+					return err
+				}
+				if out.Field == nil {
+					break
+				}
+			}
+			if err := workflow.Sleep(ctx, p.Next(workflow.Now(ctx).Sub(start))); err != nil {
+				return err
+			}
+		}
 	}
-	sctx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: batchStartToClose, RetryPolicy: retryForever(time.Minute)})
-	for n := 0; ; n++ {
+	for ; ; n++ {
 		if n == maxSteps {
 			return workflow.NewContinueAsNewError(ctx, fieldindex.RemoveWorkflowType, FieldRef{FieldID: in.FieldID})
 		}
@@ -122,8 +167,11 @@ const (
 	// (D11 steps 4 and 5 in one statement). A side row that a transaction
 	// open across the flip still holds uncommitted makes the DELETE wait for
 	// it, and then fail on the side table's FK: the barrier is what keeps that
-	// from happening.
-	retireSQL = `DELETE FROM record_index_fields WHERE tenant_id = $1 AND id = $2 AND state = 'removing'
+	// from happening. A row that still holds a slot is not deleted either
+	// (A3-5): its px_<s> may hold values, and deleting the row would free
+	// the slot; Retire then reports work left, and the run, once it
+	// continues as new, frees the slot first.
+	retireSQL = `DELETE FROM record_index_fields WHERE tenant_id = $1 AND id = $2 AND state = 'removing' AND slot IS NULL
 		AND NOT EXISTS (SELECT 1 FROM %s WHERE tenant_id = $1 AND field_id = $2)`
 )
 

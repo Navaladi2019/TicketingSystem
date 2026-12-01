@@ -323,9 +323,15 @@ func TestTransitionActivitiesRefuseOutsideTheirChild(t *testing.T) {
 	a := &Activities{}
 	for wt, names := range map[string][]string{
 		fieldindex.BackfillWorkflowType: {PromoteSweepActivity, PromoteStorageActivity, PromoteReadyActivity, PurgeSideActivity,
-			DemoteRebuildActivity, DemoteStorageActivity, DemoteReadyActivity, ClearSlotActivity, FreeSlotActivity},
-		fieldindex.PromoteWorkflowType: {DemoteRebuildActivity, DemoteStorageActivity, DemoteReadyActivity, ClearSlotActivity, FreeSlotActivity},
-		fieldindex.DemoteWorkflowType:  {PromoteSweepActivity, PromoteStorageActivity, PromoteReadyActivity, PurgeSideActivity},
+			DemoteRebuildActivity, DemoteStorageActivity, DemoteReadyActivity, ClearSlotActivity, FreeSlotActivity, RemoveStorageActivity},
+		fieldindex.PromoteWorkflowType: {DemoteRebuildActivity, DemoteStorageActivity, DemoteReadyActivity, ClearSlotActivity, FreeSlotActivity,
+			RemoveStorageActivity},
+		fieldindex.DemoteWorkflowType: {PromoteSweepActivity, PromoteStorageActivity, PromoteReadyActivity, PurgeSideActivity,
+			RemoveStorageActivity},
+		// A removal runs RemoveStorage and T4's ClearSlot and FreeSlot
+		// (D-7A3-5), none of the other transition steps.
+		fieldindex.RemoveWorkflowType: {PromoteSweepActivity, PromoteStorageActivity, PromoteReadyActivity, PurgeSideActivity,
+			DemoteRebuildActivity, DemoteStorageActivity, DemoteReadyActivity},
 	} {
 		for _, name := range names {
 			t.Run(wt+"/"+name, func(t *testing.T) {
@@ -372,9 +378,10 @@ func TestTransitionActivitiesReportDatabaseErrors(t *testing.T) {
 	for wt, names := range map[string][]string{
 		fieldindex.PromoteWorkflowType: {PromoteSweepActivity, PromoteStorageActivity, PromoteReadyActivity, PurgeSideActivity},
 		fieldindex.DemoteWorkflowType:  {DemoteRebuildActivity, DemoteStorageActivity, DemoteReadyActivity, ClearSlotActivity, FreeSlotActivity},
+		fieldindex.RemoveWorkflowType:  {RemoveStorageActivity, ClearSlotActivity, FreeSlotActivity},
 	} {
 		for _, name := range names {
-			t.Run(name, func(t *testing.T) {
+			t.Run(wt+"/"+name, func(t *testing.T) {
 				if err := runOne(t, a, ChildID(uuid.MustParse(unitTenant), wt, uuid.New(), 1), name); err == nil {
 					t.Fatalf("%s succeeded against a closed port", name)
 				}
