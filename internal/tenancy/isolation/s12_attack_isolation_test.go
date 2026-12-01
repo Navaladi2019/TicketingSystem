@@ -1,7 +1,4 @@
-//go:build integration && tick905
-
-// TODO(TODO-S12-01): drop "&& tick905" and s12Pending once TICK-905
-// lands pipeline.AddComment and AddLink; the file does not compile before.
+//go:build integration
 
 package isolation
 
@@ -14,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
-	"github.com/Navaladi2019/TicketingSystem/internal/metadata/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 

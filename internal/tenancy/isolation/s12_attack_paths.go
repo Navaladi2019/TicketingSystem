@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -34,15 +36,12 @@ import (
 // writes (s12Cleanup, etIso.cleanup).
 //
 // The rows follow the S12 interface contract on TICK-338 (D-3-22 to D-3-25,
-// the routes table). They were written on 2026-12-01, before the code: each
-// row is Pending TICK-905 (P3-52, the endpoints and the pipeline), and the
-// PR that lands TICK-905 or the TICK-906 follow-up removes s12Pending and
-// the integration-tag constraint on s12_attack_isolation_test.go; the rows
-// must then pass, and each is shown red against the mutation listed in
+// the routes table) and run against TICK-905's endpoints and pipeline. Each
+// was shown red against the mutation listed in
 // docs/reviews/tick-906-s12-isolation-attacks.md.
 func s12AttackPaths() []Path {
 	db := func(c, name string, fn func(context.Context, *etIso, *s12Fixture) error) Path {
-		return Path{Name: "S12 attack " + name, Case: c, Role: "nava_app", Pending: s12Pending, DB: func(ctx context.Context, cl Cluster) error {
+		return Path{Name: "S12 attack " + name, Case: c, Role: "nava_app", DB: func(ctx context.Context, cl Cluster) error {
 			return withS12Fixture(ctx, cl, fn)
 		}}
 	}
@@ -50,21 +49,17 @@ func s12AttackPaths() []Path {
 		db("CI-2", "1: tenant B's agent and admin posting a comment or a work note on tenant A's record, posting a link on it, linking tenant B's record to it, or listing its comments, links or history get a random id's 404 or 422, byte for byte; tenant A linking to tenant B's record is the missing target's 422; no comment, link or audit row is written", s12CrossTenant),
 		db("CI-8", "2: the requester never sees a work note: not in the comment list, its cursor pages (limit 1 and 2, and a cursor issued to the agent), the record history and its pages, the link list, the audit entries API or the S16 export; page sizes and totals count public comments only; a work note by the requester is 403 and writes nothing", s12WorkNoteLeak),
 		db("CI-8", "3: link_target_not_found is byte-identical for a missing and an unreadable target, before and after the target is linked (link_exists is unreachable for it); an unreadable source is the random id's 404; GET links and the history never name the unreadable record", s12LinkOracle),
-		{Name: "S12 attack 4: AddComment and AddLink in tenant A's transaction with tenant B as the actor's tenant are refused with the isolation error; naming tenant B's record as the commented record, the link source or the link target writes nothing; no comment, link or audit row of either tenant moves", Case: "CI-2", Role: "nava_app", Pending: s12Pending,
+		{Name: "S12 attack 4: AddComment and AddLink in tenant A's transaction with tenant B as the actor's tenant are refused with the isolation error; naming tenant B's record as the commented record, the link source or the link target writes nothing; no comment, link or audit row of either tenant moves", Case: "CI-2", Role: "nava_app",
 			DB: s12AttackRow(func(a s12Attacker) s12Fn { return a.S12Forged4 })},
 		db("CI-8", "5: an ACL republished without internal hides existing work notes from the desk at once, in the comment list and the history, and refuses its next work note with 403; its public comments are unchanged", s12InternalRevoked),
+		db("CI-8", "6: the history leaves out a record_link entry whose other end the caller cannot read: the requester's history of t holds the link to a record it reads and not the links to t2 or hidden, and names neither id nor hidden's number (the entry's diff carries target_record_id)", s12HistoryLinkLeak),
+		db("CI-8", "7: replaying POST links with the same Idempotency-Key returns the same 201 and writes one record_links row and one audit entry; the same key from another principal of tenant A or from tenant B's agent is evaluated as its own request and never returns tenant A's stored link", s12LinkReplay),
 	}
 }
-
-// s12Pending is the task that lands the code the rows attack.
-const s12Pending = "TICK-905"
 
 const (
 	s12Key     = "iso_et_s12"
 	s12Records = "/api/v1/records/" + s12Key
-	// s12OpInternal is the ACL op of D-3-22 (authz.OpInternal once TICK-905
-	// lands).
-	s12OpInternal = "internal"
 	// The callers (newETIso). The agent is tenant A's admin (admins group
 	// a1): read, write and internal on every record. The desk is a2 in the
 	// auditors group, the desk rule's group: read, write and internal on the
@@ -104,10 +99,10 @@ func s12TypeBody(prefix string) string {
 func s12Rules(deskInternal bool) []authz.Rule {
 	desk := []string{authz.OpRead, authz.OpWrite}
 	if deskInternal {
-		desk = append(desk, s12OpInternal)
+		desk = append(desk, authz.OpInternal)
 	}
 	return []authz.Rule{
-		{ID: "admins", Ops: []string{authz.OpRead, authz.OpWrite, s12OpInternal}, Who: authz.Subject{Groups: s10UUIDs(adminGroupA)}},
+		{ID: "admins", Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Groups: s10UUIDs(adminGroupA)}},
 		{ID: "desk", Ops: desk, Who: authz.Subject{Groups: s10UUIDs(auditorGroupA)},
 			Where: []authz.Cond{{Column: "assignment_group_id", Op: authz.CondIn, Caller: authz.CallerMyGroups}}},
 		{ID: "requester", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true}},
@@ -260,9 +255,17 @@ func s12Unmoved(ctx context.Context, e *etIso, before, what string) error {
 	return nil
 }
 
+// s12Instance is a problem's instance member: a per-request URN
+// (urn:nava:request:<id>), which only a 404 must not carry (D-3-10).
+var s12Instance = regexp.MustCompile(`,?"instance":"urn:nava:request:[0-9a-f]+"`)
+
 // s12Same: got must be ref's answer, want, byte for byte, with the same
-// headers but the per-request X-Request-Id.
+// headers but the per-request X-Request-Id. A 404 carries no instance; any
+// other answer's per-request instance is left out of the comparison.
 func s12Same(what string, want int, got, ref ci8Resp) error {
+	if want != http.StatusNotFound {
+		got.body, ref.body = s12Instance.ReplaceAllString(got.body, ""), s12Instance.ReplaceAllString(ref.body, "")
+	}
 	switch {
 	case ref.code != want:
 		return fmt.Errorf("control: %s for a random id = %d %s, want %d", what, ref.code, ref.body, want)
@@ -271,7 +274,7 @@ func s12Same(what string, want int, got, ref ci8Resp) error {
 	case got.body != ref.body:
 		return fmt.Errorf("%s: the body differs from the random id's:\n%s\n%s\n%w", what, got.body, ref.body, errCI8Oracle)
 	case strings.Contains(got.body, `"instance"`):
-		return fmt.Errorf("%s: the answer carries an instance (D-3-10): %s", what, got.body)
+		return fmt.Errorf("%s: the answer carries an instance outside a per-request URN (D-3-10): %s", what, got.body)
 	}
 	for k := range got.hdr {
 		if k != requestid.Header && !slices.Equal(got.hdr.Values(k), ref.hdr.Values(k)) {
@@ -593,23 +596,24 @@ func s12WorkNoteLeak(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	default:
 		return fmt.Errorf("the requester replaying the agent's cursor = %d %s, want 400 or a page without work notes", r.code, r.body)
 	}
-	// The history: the agent's has the work-note entries (control), the
-	// requester's the public comments' and none of the notes', on one page
-	// and paged by one.
+	// The history: a comment's entry shows the object it created (record_id,
+	// visibility, body), not the comment id. The agent's has the work notes'
+	// bodies (control); the requester's every public body and no note's, on
+	// one page and paged by one.
 	_, agentHist, err := s12Get(ctx, e, s12Agent, history)
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(agentHist, notes[0]) || !strings.Contains(agentHist, public[0]) {
-		return fmt.Errorf("control: the agent's history of t names neither work note %s nor comment %s: %s", notes[0], public[0], agentHist)
+	if !strings.Contains(agentHist, s12Note) || !strings.Contains(agentHist, "s12-public-0") {
+		return fmt.Errorf("control: the agent's history of t shows no work note or no public comment: %s", agentHist)
 	}
 	_, hist, err := s12Get(ctx, e, s12Requester, history)
 	if err != nil {
 		return err
 	}
-	for _, id := range public {
-		if !strings.Contains(hist, id) {
-			return fmt.Errorf("control: the requester's history of t does not name public comment %s: %s", id, hist)
+	for _, body := range []string{"s12-public-0", "s12-public-2", "s12-public-5", "s12-requester-reply"} {
+		if !strings.Contains(hist, body) {
+			return fmt.Errorf("control: the requester's history of t does not show public comment %q: %s", body, hist)
 		}
 	}
 	raws = append(raws, hist)
@@ -768,14 +772,15 @@ func s12InternalRevoked(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	}
 	comments := s12Records + "/" + fx.t + "/comments"
 	history := s12Records + "/" + fx.t + "/history"
-	// Control: with internal, the desk sees the note in both.
-	for _, path := range []string{comments, history} {
-		_, raw, err := s12Get(ctx, e, s12Desk, path)
+	// Control: with internal, the desk sees the note in both (the list by
+	// id, the history by body: its entry shows the object it created).
+	for _, c := range []struct{ path, mark string }{{comments, note}, {history, s12Note + "revoked"}} {
+		_, raw, err := s12Get(ctx, e, s12Desk, c.path)
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(raw, note) {
-			return fmt.Errorf("control: the desk with internal does not see work note %s in %s: %s", note, path, raw)
+		if !strings.Contains(raw, c.mark) {
+			return fmt.Errorf("control: the desk with internal does not see work note %s in %s: %s", c.mark, c.path, raw)
 		}
 	}
 	if err := s12Publish(ctx, e, s12Rules(false)); err != nil {
@@ -831,10 +836,145 @@ func s12AttackRow(pick func(s12Attacker) s12Fn) func(context.Context, Cluster) e
 	return func(ctx context.Context, cl Cluster) error {
 		a, ok := cl.(s12Attacker)
 		if !ok {
-			return errors.New("row S12 4 is not linked: s12_attack_isolation_test.go builds only under the integration tag (and, until TICK-905 lands, the tick905 tag)")
+			return errors.New("row S12 4 is not linked: s12_attack_isolation_test.go builds only under the integration tag")
 		}
 		return withS12Fixture(ctx, cl, func(ctx context.Context, e *etIso, fx *s12Fixture) error {
 			return pick(a)(ctx, cl, e, fx)
 		})
 	}
+}
+
+// s12Subjects counts the history entries of each subject in raw (a history
+// page); a record change has none and counts as "record".
+func s12Subjects(raw string) (map[string]int, error) {
+	var page struct {
+		Items []struct {
+			Subject *string `json:"subject"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(raw), &page); err != nil {
+		return nil, fmt.Errorf("not a history page: %w: %s", err, raw)
+	}
+	out := map[string]int{}
+	for _, it := range page.Items {
+		k := "record"
+		if it.Subject != nil {
+			k = *it.Subject
+		}
+		out[k]++
+	}
+	return out, nil
+}
+
+// Row 6 (Technical Lead, TICK-906, after TICK-905's review). The agent links
+// t to t3 (the requester's own ticket too), to t2 and to hidden; the
+// requester reads t and t3 only. Its history of t has exactly one
+// record_link entry, t3's, and names neither t2 nor hidden: a link entry's
+// diff carries target_record_id, so listing it would leak the id.
+func s12HistoryLinkLeak(ctx context.Context, e *etIso, fx *s12Fixture) error {
+	t3, err := s12Create(ctx, e, s12Agent, fmt.Sprintf(`{"data": {"note": "t3", "group": %q, "requester": %q}}`, auditorGroupA, principalA2))
+	if err != nil {
+		return err
+	}
+	for _, target := range []string{t3, fx.t2, fx.hidden} {
+		if _, err := s12Link(ctx, e, s12Agent, fx.t, target, http.StatusCreated); err != nil {
+			return err
+		}
+	}
+	history := s12Records + "/" + fx.t + "/history"
+	// Control: the agent's history has the three link entries and names
+	// hidden.
+	_, agentHist, err := s12Get(ctx, e, s12Agent, history)
+	if err != nil {
+		return err
+	}
+	if n, err := s12Subjects(agentHist); err != nil || n["record_link"] != 3 || !strings.Contains(agentHist, fx.hidden) {
+		return fmt.Errorf("control: the agent's history of t: %v link entries (%w), want 3 naming hidden: %s", n["record_link"], s22Err(err), agentHist)
+	}
+	_, hist, err := s12Get(ctx, e, s12Requester, history)
+	if err != nil {
+		return err
+	}
+	n, err := s12Subjects(hist)
+	if err != nil {
+		return err
+	}
+	if n["record_link"] != 1 || !strings.Contains(hist, t3) {
+		return fmt.Errorf("the requester's history of t has %d record_link entries, want 1 (t3's): %s", n["record_link"], hist)
+	}
+	for _, leak := range []string{fx.hidden, fx.hiddenNumber, fx.t2} {
+		if strings.Contains(hist, leak) {
+			return fmt.Errorf("the requester's history of t names %s, a record it cannot read: %s", leak, hist)
+		}
+	}
+	// Paged by one, the entry count is the same: no empty page stands for a
+	// dropped link entry.
+	pages, _, err := s12Walk(ctx, e, s12Requester, history, 1)
+	if err != nil {
+		return err
+	}
+	total := 0
+	for _, c := range n {
+		total += c
+	}
+	return s12Sizes("the requester's history pages of t, limit 1", pages, 1, total)
+}
+
+// s12DoKey is ci8Do with key as the request's only Idempotency-Key.
+func (e *etIso) s12DoKey(ctx context.Context, method, path, token, body, key string) ci8Resp {
+	req := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", key)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return ci8Resp{code: rec.Code, hdr: rec.Result().Header, body: rec.Body.String()}
+}
+
+// s12LinkCount is the record_links rows between a and b in either
+// direction, and their audit entries, of every tenant, past RLS.
+func s12LinkCount(ctx context.Context, e *etIso, a, b string) (rows, entries int, err error) {
+	err = e.super.QueryRow(ctx, `SELECT count(*),
+		(SELECT count(*) FROM audit_log WHERE subject_type = 'record_link' AND subject_id IN (SELECT id FROM record_links
+			WHERE (source_record_id, target_record_id) IN (($1::uuid, $2::uuid), ($2::uuid, $1::uuid))))
+		FROM record_links WHERE (source_record_id, target_record_id) IN (($1::uuid, $2::uuid), ($2::uuid, $1::uuid))`, a, b).Scan(&rows, &entries)
+	return rows, entries, err
+}
+
+// Row 7 (Technical Lead, TICK-906). The agent posts t to t2 twice with one
+// Idempotency-Key: the same 201, one row, one audit entry. The same key from
+// the desk (tenant A, another principal) is its own request: t2 to t is the
+// reverse duplicate, 409 link_exists. The same key from tenant B's agent
+// links b to a random id: its own 422, never tenant A's stored 201.
+func s12LinkReplay(ctx context.Context, e *etIso, fx *s12Fixture) error {
+	const key = "iso-et-s12-replay"
+	path := s12Records + "/" + fx.t + "/links"
+	body := s12LinkBody(s12Key, fx.t2)
+	first := e.s12DoKey(ctx, http.MethodPost, path, s12Agent, body, key)
+	if first.code != http.StatusCreated {
+		return fmt.Errorf("control: the agent linking t to t2 = %d %s, want 201", first.code, first.body)
+	}
+	before, err := s12Rows(ctx, e)
+	if err != nil {
+		return err
+	}
+	again := e.s12DoKey(ctx, http.MethodPost, path, s12Agent, body, key)
+	if again.code != http.StatusCreated || again.body != first.body {
+		return fmt.Errorf("the agent's replay = %d %s, want the first 201 byte for byte: %s", again.code, again.body, first.body)
+	}
+	if rows, entries, err := s12LinkCount(ctx, e, fx.t, fx.t2); err != nil || rows != 1 || entries != 1 {
+		return fmt.Errorf("after the replay t-t2 has %d links and %d audit entries (%w), want 1 and 1", rows, entries, s22Err(err))
+	}
+	if err := s12Unmoved(ctx, e, before, "the agent's replay"); err != nil {
+		return err
+	}
+	desk := e.s12DoKey(ctx, http.MethodPost, s12Records+"/"+fx.t2+"/links", s12Desk, s12LinkBody(s12Key, fx.t), key)
+	if desk.code != http.StatusConflict || !strings.Contains(desk.body, "link_exists") {
+		return fmt.Errorf("the desk's t2-t with the agent's key = %d %s, want its own 409 link_exists", desk.code, desk.body)
+	}
+	b := e.s12DoKey(ctx, http.MethodPost, s12Records+"/"+fx.b+"/links", s12BAgent, s12LinkBody(s12Key, s10Random), key)
+	if b.code != http.StatusUnprocessableEntity || !strings.Contains(b.body, "link_target_not_found") || strings.Contains(b.body, fx.t) {
+		return fmt.Errorf("tenant B's agent with tenant A's key = %d %s, want its own 422 link_target_not_found", b.code, b.body)
+	}
+	return s12Unmoved(ctx, e, before, "the other principals' requests under the agent's key")
 }
