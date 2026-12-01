@@ -26,7 +26,10 @@ func TestAll(t *testing.T) {
 	if !slices.Contains(got, TenantSetting) || TenantSetting != "tenant_setting" {
 		t.Errorf("All() = %v, want tenant_setting registered (TICK-854)", got)
 	}
-	for _, s := range []Type{"", "Record", "record ", "tenant", "tenant_settings"} {
+	if !slices.Contains(got, Comment) || Comment != "comment" || !slices.Contains(got, RecordLink) || RecordLink != "record_link" {
+		t.Errorf("All() = %v, want comment and record_link registered (TICK-902)", got)
+	}
+	for _, s := range []Type{"", "Record", "record ", "tenant", "tenant_settings", "comments", "link", "record_links"} {
 		if s.Valid() {
 			t.Errorf("%q is Valid", s)
 		}
