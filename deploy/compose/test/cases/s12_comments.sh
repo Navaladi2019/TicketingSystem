@@ -1,7 +1,7 @@
 #!/bin/sh
 # stack-case: job=stack order=63 mode=serial
 # Story S12 (TICK-338), kit TICK-907, on the running stack: the Bruno folder
-# "S12 comments" (S12.1 to S12.51) and tools/verify.sql, as
+# "S12 comments" (S12.1 to S12.52) and tools/verify.sql, as
 # docs/acceptance/S12/tools/run-kit.sh runs them minus the fresh stack
 # (docs/acceptance/S12/README.md). Reports go to
 # docs/acceptance/guide/reports/S12.{junit.xml,html,json}; CI uploads them.
@@ -36,4 +36,4 @@ sh "$GUIDE/tools/seed.sh" || fail "tools/seed.sh failed"
 pass "seeded (default incident ACL published)"
 
 S12_KEEP_STACK=1 sh docs/acceptance/S12/tools/run-kit.sh || fail "S12 kit failed; see docs/acceptance/S12/evidence/ and the s12-comments-report artifact"
-pass "S12 kit: criteria 1 to 4 and the tenant B 404 (S12.1-S12.51, verify.sql)"
+pass "S12 kit: criteria 1 to 4 and the tenant B 404 (S12.1-S12.52, verify.sql)"

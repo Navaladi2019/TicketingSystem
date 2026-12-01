@@ -10,7 +10,7 @@
 #      incident ACL with the `internal` op on default-service-desk and
 #      default-admins).
 #   2. Bruno folder "S12 comments" (docs/acceptance/guide/bruno/S12/),
-#      S12.1 to S12.51.
+#      S12.1 to S12.52.
 #   3. tools/verify.sql: the database behind criteria 1, 3 and 4 for this
 #      run's incidents.
 #

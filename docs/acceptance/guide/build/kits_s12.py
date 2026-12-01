@@ -173,4 +173,10 @@ test('version 1', () => expect(N.json().version).to.eql(1));"""),
             tests=IDS + """N.status(200);
 test('still the four comments', () => expect(N.json().items.map(c => c.id)).to.eql(want));
 test('nothing from tenant B', () => expect(N.text()).to.not.include('from tenant B'));"""),
+        problem_req("S12.52 D-3-23: the requester links its new ticket A to B, which it cannot read: S12.26's answer",
+                    "POST", a + "/links", "link_target_not_found", 422, auth="auditor_token", headers=key("req-link"),
+                    body={"target_entity": "incident", "target_id": "{{s12_b}}", "link_type": "relates_to"},
+                    desc="The requester holds `write` on its own ticket while it is `new` (S10 A3), so the source check passes. B is assigned to /service-desk and unreadable to the requester: the answer is that of a target that does not exist (S12.26), so a link attempt is no oracle on B. Runs last: it writes nothing, so C1 to C4 above are unchanged.",
+                    extra="""test('the same detail as a target that does not exist (S12.26)', () => expect(N.json().detail).to.eql(bru.getVar('s12_tgt404_detail')));
+N.noLeak('S12 ' + bru.getVar('s12_run') + ' B');"""),
     ]
