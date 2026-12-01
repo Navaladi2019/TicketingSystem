@@ -230,3 +230,42 @@ func TestPublishUnflagCannotReachAnotherTenant(t *testing.T) {
 		t.Errorf("B's filter after A's unflag = %d: %s, want 200", rec.Code, rec.Body)
 	}
 }
+
+// covers: publishEntityTypeVersion 409
+//
+// TICK-1218 scenario 10 (TICK-1217 review; ADR-006-A3 A3-5): unflagging a
+// field whose index is promoting or demoting is 409 field_index_busy, and
+// nothing is written: no new version, the registry row keeps its state and
+// slot, no removal row.
+func TestPublishUnflagDuringTransitionIsBusy(t *testing.T) {
+	for _, st := range []string{"promoting", "demoting"} {
+		t.Run(st, func(t *testing.T) {
+			e := newETEnv(t)
+			etCreateIncident(t, e)
+			flagged := etFlagRegionReady(t, e, "admin-a", "k-flag", e.a.id)
+			if _, err := e.super.Exec(t.Context(), `UPDATE record_index_fields SET slot = 3, state = $2 WHERE id = $1`, flagged.ID, st); err != nil {
+				t.Fatal(err)
+			}
+			versions := etVersionCount(t, e)
+
+			p := wantProblem(t, etPublishKey(t, e, "incident", "admin-a", "k-unflag", etUnflagged(t)), http.StatusConflict, problem.FieldIndexBusy)
+			if len(p.Errors) != 1 || p.Errors[0].Pointer != "/definition/schema/properties/region" {
+				t.Errorf("errors %+v, want the region pointer", p.Errors)
+			}
+			if n := etVersionCount(t, e); n != versions {
+				t.Errorf("versions = %d, want %d (nothing published)", n, versions)
+			}
+			reg := etRegistry(t, e, e.a.id)
+			var slot int
+			if err := e.super.QueryRow(t.Context(), `SELECT slot FROM record_index_fields WHERE id = $1`, flagged.ID).Scan(&slot); err != nil {
+				t.Fatal(err)
+			}
+			if len(reg) != 1 || reg[0].State != st || slot != 3 {
+				t.Errorf("registry %+v slot %d, want %s on slot 3", reg, slot, st)
+			}
+			if rows := etRemoveRows(t, e, e.a.id); len(rows) != 0 {
+				t.Errorf("removal rows %+v, want none", rows)
+			}
+		})
+	}
+}

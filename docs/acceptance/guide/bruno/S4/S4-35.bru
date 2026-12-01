@@ -1,0 +1,25 @@
+meta {
+  name: S4.35 The operator reads a field's promotion state
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the registry row', () => { const b = N.json(); expect(b.field).to.eql('priority'); expect(b).to.have.property('state'); expect(b).to.have.property('storage'); expect(b).to.have.property('slot'); });
+}
+
+docs {
+  `getFieldIndex` returns the registry row (state, storage, slot), the shape of the promote 202, so an operator sees a promotion reach `ready`. The seed type's `priority` is flagged and on its side table.
+}

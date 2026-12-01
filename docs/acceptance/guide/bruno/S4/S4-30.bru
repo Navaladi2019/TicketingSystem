@@ -1,0 +1,31 @@
+meta {
+  name: S4.30 Negative: demoting a field with no token
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/demote
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: {{onb_key}}-demote-none
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "no token"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}
+
+docs {
+  401 before anything else; nothing is written.
+}

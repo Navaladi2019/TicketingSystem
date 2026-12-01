@@ -1,0 +1,32 @@
+meta {
+  name: S4.34 Negative: the demote route on the tenant ingress (nava-core)
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{core_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/demote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-demote-core
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "wrong ingress"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_implemented', 501);
+}
+
+docs {
+  nava-core answers 501 for operator routes.
+}

@@ -44,10 +44,13 @@ func (e *RefusalError) Error() string {
 
 // FilterableField is one top-level property flagged x-nava-filterable.
 // ValueType is the side table its values are stored in; an array property
-// stores each element, so it has its element's type.
+// stores each element, so it has its element's type, and Array set. Only a
+// scalar field may be promoted to a slot (ADR-006-A3 A3-2): the registry has
+// no ord, so the promote route reads Array from the published schema.
 type FilterableField struct {
 	Key       string
 	ValueType fieldindex.ValueType
+	Array     bool
 }
 
 // Filterable returns the flagged properties, sorted by Key. The slice is the
@@ -150,7 +153,7 @@ func collectFilterable(props map[string]map[string]any, bad *problems) []Filtera
 			bad.add("schema", "properties", name, FilterableKeyword)
 			continue
 		}
-		out = append(out, FilterableField{Key: name, ValueType: v})
+		out = append(out, FilterableField{Key: name, ValueType: v, Array: p["type"] == "array"})
 	}
 	slices.SortFunc(out, func(a, b FilterableField) int { return strings.Compare(a.Key, b.Key) })
 	return out
