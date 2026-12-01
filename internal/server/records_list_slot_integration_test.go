@@ -385,6 +385,8 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 	}{
 		{"eq", "filter[qty]=7&limit=50&sort=-updated_at", true},
 		{"in", "filter[qty][in]=7&limit=50&sort=-updated_at", true},
+		// Two selective values (200 rows each): E4-2 binds <= 102 rows read for = ANY.
+		{"in2", "filter[qty][in]=7,6&limit=50&sort=-updated_at", true},
 		{"gt", "filter[qty][gt]=98&limit=50&sort=-updated_at", false},
 		{"gte", "filter[qty][gte]=99&limit=50&sort=-updated_at", false},
 		{"lt", "filter[qty][lt]=1&limit=50&sort=-updated_at", false},
@@ -412,7 +414,8 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 			t.Errorf("%s: no slot predicate in the plan (indexes %v): %s", c.name, idx, raw)
 		}
 		if c.bound && read > 102 {
-			t.Errorf("%s: the plan read %.0f records, want at most 102 (indexes %v)", c.name, read, idx)
+			t.Errorf("%s: the plan read %.0f records, want at most 102 (indexes %v)
+%s", c.name, read, idx, raw)
 		}
 	}
 }
