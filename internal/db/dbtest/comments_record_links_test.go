@@ -365,3 +365,28 @@ func beforeCommentsLinks(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*
 	}
 	return &gm, &am
 }
+
+// TICK-903 (folded into TICK-902; D-3-22): acl_versions_rules_check accepts
+// the op internal in a format-1 rule and still refuses an unknown op. The
+// format-2 side is in the shared fixtures (TestTICK940Format2Fixtures).
+func TestTick902ACLOpInternal(t *testing.T) {
+	migratedPlatform(t)
+	super := superNava(t)
+	seedTenants(t, super, []string{tenantA}, nil)
+	seedACL(t, super, tenantA)
+	app := asRole(t, "nava_app")
+
+	ok := `[{"id": "desk", "ops": ["read", "write", "internal"], "who": {"requester": true}}, {"id": "notes", "ops": ["internal"], "who": {"requester": true}}]`
+	if _, err := execIn(app, tenantA, insertACLShape, tenantA, 2, ok, `[]`); err != nil {
+		t.Errorf("format 1 with internal: %v", err)
+	}
+	for i, bad := range []string{
+		`[{"id": "r", "ops": ["internals"], "who": {"requester": true}}]`,
+		`[{"id": "r", "ops": ["read", "Internal"], "who": {"requester": true}}]`,
+	} {
+		_, err := execIn(app, tenantA, insertACLShape, tenantA, 3+i, bad, `[]`)
+		if code, con := pgErrDetail(err); code != "23514" || con != "acl_versions_rules_check" {
+			t.Errorf("format 1 %s: err = %v (constraint %q), want 23514 on acl_versions_rules_check", bad, err, con)
+		}
+	}
+}

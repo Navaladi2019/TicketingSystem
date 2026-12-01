@@ -415,7 +415,8 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 	case err != nil:
 		return nil, err
 	}
-	out := api.AccessExplanation{AclVersion: ex.Version, Decision: api.AccessExplanationDecision("deny"), MaskedFields: ex.MaskedFields}
+	out := api.AccessExplanation{AclVersion: ex.Version, Decision: api.AccessExplanationDecision("deny"), MaskedFields: ex.MaskedFields,
+		Internal: &ex.Internal}
 	if ex.Allow {
 		out.Decision = "allow"
 		out.RuleId = &ex.RuleID

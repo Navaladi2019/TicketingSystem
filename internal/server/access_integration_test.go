@@ -391,6 +391,35 @@ func TestPutAccessAdminOfAnotherTenantChangesOnlyItsOwnTenant(t *testing.T) {
 	}
 }
 
+// S12 D-3-22 (TICK-902, folding TICK-903): an ACL may grant the op internal,
+// in a format-1 rule and in a format-2 policy, and it is stored and returned;
+// an unknown op such as internals is a 422 at its pointer.
+// covers: putEntityTypeAccess 200
+func TestPutAccessGrantsInternal(t *testing.T) {
+	e := newPatchEnv(t)
+	admin := uuidList(e.a.admin.PrincipalID)
+	f1 := `{"rules": [{"id": "desk", "ops": ["read", "write", "internal"], "who": {"users": [` + admin + `]}}]}`
+	rec := e.access(t, http.MethodPut, accessPath, "admin-a", "internal-f1", `W/"1"`, f1)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"internal"`) {
+		t.Fatalf("format 1 with internal = %d: %s", rec.Code, rec.Body)
+	}
+	f2 := `{"rules": {"format": 2, "conditions": [], "policies": [{"name": "notes", "ops": ["read", "internal"], "when": {"member_of": {"users": [` + admin + `]}}}]}}`
+	rec = e.access(t, http.MethodPut, accessPath, "admin-a", "internal-f2", `W/"2"`, f2)
+	if rec.Code != http.StatusOK || decodeAccess(t, rec).Version != 3 || !strings.Contains(rec.Body.String(), `"internal"`) {
+		t.Fatalf("format 2 with internal = %d: %s", rec.Code, rec.Body)
+	}
+	versions, entries := e.aclCounts(t)
+	bad := `{"rules": [{"id": "desk", "ops": ["internals"], "who": {"users": [` + admin + `]}}]}`
+	rec = e.access(t, http.MethodPut, accessPath, "admin-a", "internals", `W/"3"`, bad)
+	wantProblem(t, rec, http.StatusUnprocessableEntity, problem.InvalidAccessPolicy)
+	if got := pointerRules(t, rec); !containsStr(got, "/rules/0/ops/0 value") {
+		t.Errorf("internals: errors %v, want /rules/0/ops/0 value", got)
+	}
+	if v, n := e.aclCounts(t); v != versions || n != entries {
+		t.Errorf("the refused publish wrote: versions %d -> %d, entries %d -> %d", versions, v, entries, n)
+	}
+}
+
 func (e *etEnv) explain(t *testing.T, token, entity, record, user string) *httptest.ResponseRecorder {
 	t.Helper()
 	return e.access(t, http.MethodGet, fmt.Sprintf("/api/v1/access/explain?entity=%s&record=%s&user=%s", entity, record, user), token, "", "", "")

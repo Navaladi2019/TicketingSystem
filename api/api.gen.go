@@ -36,13 +36,16 @@ func (e AccessDocumentFormat) Valid() bool {
 
 // Defines values for AccessDocumentPoliciesOps.
 const (
-	Read  AccessDocumentPoliciesOps = "read"
-	Write AccessDocumentPoliciesOps = "write"
+	Internal AccessDocumentPoliciesOps = "internal"
+	Read     AccessDocumentPoliciesOps = "read"
+	Write    AccessDocumentPoliciesOps = "write"
 )
 
 // Valid indicates whether the value is a known member of the AccessDocumentPoliciesOps enum.
 func (e AccessDocumentPoliciesOps) Valid() bool {
 	switch e {
+	case Internal:
+		return true
 	case Read:
 		return true
 	case Write:
@@ -415,6 +418,7 @@ type AccessDocumentPoliciesOps string
 type AccessExplanation struct {
 	AclVersion int                       `json:"acl_version"`
 	Decision   AccessExplanationDecision `json:"decision"`
+	Internal   *bool                     `json:"internal,omitempty"`
 	Invalid    *[]struct {
 		Code    string `json:"code"`
 		Pointer string `json:"pointer"`
