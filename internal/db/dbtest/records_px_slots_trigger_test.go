@@ -104,8 +104,10 @@ WHERE px_num_1 IS DISTINCT FROM n1 OR px_num_2 IS DISTINCT FROM n2
 
 // sideDiffA3 is sideDiff (P7-02's recompute) for A3-4's AFTER predicate:
 // side-stored fields in backfilling or ready, and any field in a transition.
-var sideDiffA3 = strings.Replace(sideDiff, "WHERE state IN ('backfilling', 'ready')",
-	"WHERE (storage = 'side' AND state IN ('backfilling', 'ready')) OR state IN ('promoting', 'demoting')", 1)
+func sideDiffA3() string {
+	return strings.Replace(sideDiff, "WHERE state IN ('backfilling', 'ready')",
+		"WHERE (storage = 'side' AND state IN ('backfilling', 'ready')) OR state IN ('promoting', 'demoting')", 1)
+}
 
 // slotData is a record's data over fields: usually a value that coerces,
 // sometimes one that does not, an array, null or absent; plus an unflagged
@@ -151,7 +153,7 @@ func TestTICK1219SlotsMatchRecompute(t *testing.T) {
 		fields[target{tenantA, typeA2}] = append(fields[target{tenantA, typeA2}], f)
 	}
 
-	if sideDiffA3 == sideDiff {
+	if sideDiffA3() == sideDiff {
 		t.Fatal("sideDiffA3: the registry predicate of sideDiff was not replaced")
 	}
 	ctx := context.Background()
@@ -217,7 +219,7 @@ func TestTICK1219SlotsMatchRecompute(t *testing.T) {
 		if d := queryString(t, super, slotDiff); d != "" {
 			t.Fatalf("%s: px_* differs from the recompute on records %s", role, d)
 		}
-		if d := queryString(t, super, sideDiffA3); d != "" {
+		if d := queryString(t, super, sideDiffA3()); d != "" {
 			t.Fatalf("%s: side tables differ from the A3-4 recompute: %s", role, d)
 		}
 	}
