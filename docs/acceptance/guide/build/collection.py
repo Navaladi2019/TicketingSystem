@@ -1253,6 +1253,121 @@ N.noLeak(bru.getVar('s9_id'), 'S9 ' + bru.getVar('s9_run') + ' printer');"""),
     }
 
 
+# --------------------------------------------------------------------------- S12
+def s12():
+    """Story S12 (TICK-338; endpoints TICK-905, kit P3-54): comments, work
+    notes and links on an incident. Walked as agent@tenant-a (Alice, in
+    /service-desk, so she holds read, write and `internal`), the seeded
+    auditor@tenant-a (the incident's requester: reads it, never writes it and
+    holds no `internal`) and bob@tenant-b (another tenant). Needs the default
+    incident ACL with the `internal` op for the service desk."""
+    inc = "{{core_url}}/api/v1/records/incident"
+    one = inc + "/{{s12_a}}"
+    key = lambda k: {"Idempotency-Key": "tick905-s12-{{s12_run}}-" + k}
+    no404 = """
+test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});
+N.status(404);"""
+    pub = {"visibility": "public", "body": "S12 public comment"}
+    note = {"visibility": "internal", "body": "S12 work note"}
+    link_b = {"target_entity": "incident", "target_id": "{{s12_b}}", "link_type": "relates_to"}
+    link_a = {"target_entity": "incident", "target_id": "{{s12_a}}", "link_type": "relates_to"}
+    return {
+        "dir": "S12", "name": "S12 comments",
+        "desc": "Story S12, TICK-338 (endpoints TICK-905). A requester replies in public on their own ticket and never sees a work note, in the comment list or in the record history; an agent writes both; a link shows on both ends. Story users: `agent@tenant-a` is Alice (reads, writes and holds `internal`), the seeded `auditor@tenant-a.test` is the incident's requester (reads it only), `bob@tenant-b` is another tenant. Needs `tools/seed.sh` with the default incident ACL granting `internal` to the service desk. Runs again on the same stack: every pass creates two new incidents and uses new Idempotency-Keys.",
+        "items": [
+            token("S12.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token",
+                  extra="bru.setVar('s12_run', Math.random().toString(16).slice(2, 10));"),
+            token("S12.2 Sign in as the requester (auditor@tenant-a)", "auditor_a_username", "auditor_a_password", "auditor_token"),
+            token("S12.3 Sign in as bob@tenant-b", "bob_username", "bob_password", "bob_token"),
+            req("S12.4 The requester's principal id", "GET", "{{core_url}}/api/v1/me", auth="auditor_token",
+                desc="Kept so S12.5 can name the requester on the incident.",
+                tests="N.me('" + A + "');\nbru.setVar('s12_aud', N.json().user_id);"),
+            req("S12.5 Alice creates an incident for the requester: 201", "POST", inc, auth="alice_token", headers=key("a"),
+                body={"data": {"short_description": "S12 {{s12_run}} A", "requester": "{{s12_aud}}"}},
+                tests="N.status(201);\nbru.setVar('s12_a', N.json().id);"),
+            req("S12.6 Alice creates a second incident: 201", "POST", inc, auth="alice_token", headers=key("b"),
+                body={"data": {"short_description": "S12 {{s12_run}} B"}},
+                tests="N.status(201);\nbru.setVar('s12_b', N.json().id);"),
+            req("S12.7 Alice adds a public comment: 201", "POST", one + "/comments", auth="alice_token", headers=key("c1"), body=pub,
+                desc="One comment, one audit entry; the incident's version does not change.",
+                tests="""N.status(201);
+const b = N.json();
+test('a public comment of the record', () => { expect(b.visibility).to.eql('public'); expect(b.body).to.eql('S12 public comment'); expect(b.record_id).to.eql(bru.getVar('s12_a')); });"""),
+            req("S12.8 Alice adds a work note: 201", "POST", one + "/comments", auth="alice_token", headers=key("c2"), body=note,
+                desc="Alice's service-desk rule holds `internal`.",
+                tests="N.status(201);\ntest('an internal comment', () => expect(N.json().visibility).to.eql('internal'));"),
+            req("S12.9 The requester replies in public: 201", "POST", one + "/comments", auth="auditor_token", headers=key("c3"), body=pub,
+                desc="A public comment needs only `read` on the record.",
+                tests="N.status(201);"),
+            req("S12.10 The requester adds a work note: 403", "POST", one + "/comments", auth="auditor_token", headers=key("c4"), body=note,
+                desc="The requester reads the record but holds no `internal`: 403 `forbidden`, and nothing is written.",
+                tests="N.problem('forbidden', 403);"),
+            req("S12.11 An empty body: 422 record_invalid", "POST", one + "/comments", auth="alice_token", headers=key("c5"),
+                body={"visibility": "public", "body": ""},
+                tests="N.problem('record_invalid', 422);"),
+            req("S12.12 A body with no members: 400", "POST", one + "/comments", auth="alice_token", headers=key("c6"), body={},
+                tests="N.problem('validation_failed', 400);"),
+            req("S12.13 No token: 401", "POST", one + "/comments", headers=key("c7"), body=pub,
+                tests="N.problem('invalid_token', 401);"),
+            req("S12.14 Bob comments on tenant A's incident: the 404 of a missing record", "POST", one + "/comments", auth="bob_token",
+                headers=key("c8"), body=pub, tests=no404),
+            req("S12.15 A key used once: 201", "POST", one + "/comments", auth="alice_token", headers=key("dup"),
+                body={"visibility": "public", "body": "S12 once"}, tests="N.status(201);"),
+            req("S12.16 The same key with another body: 409 idempotency_key_reuse", "POST", one + "/comments", auth="alice_token",
+                headers=key("dup"), body={"visibility": "public", "body": "S12 twice"},
+                tests="N.problem('idempotency_key_reuse', 409);"),
+            req("S12.17 The requester lists the comments: no work note", "GET", one + "/comments", auth="auditor_token",
+                tests="""N.status(200);
+const b = N.json();
+test('public comments only', () => { expect(b.items.length).to.be.at.least(2); b.items.forEach(c => expect(c.visibility).to.eql('public')); });
+test('no work note is hinted at', () => expect(JSON.stringify(b)).to.not.include('S12 work note'));"""),
+            req("S12.18 Alice lists the comments: both, oldest first", "GET", one + "/comments?limit=50", auth="alice_token",
+                tests="""N.status(200);
+const b = N.json();
+test('the work note is listed', () => expect(b.items.some(c => c.visibility === 'internal' && c.body === 'S12 work note')).to.eql(true));
+test('oldest first', () => { const t = b.items.map(c => c.created_at); expect(t).to.eql([...t].sort()); });"""),
+            req("S12.19 Bob lists them: 404", "GET", one + "/comments", auth="bob_token", tests=no404),
+            req("S12.20 limit 0: 400", "GET", one + "/comments?limit=0", auth="alice_token",
+                tests="N.problem('validation_failed', 400);"),
+            req("S12.21 No token: 401", "GET", one + "/comments", tests="N.problem('invalid_token', 401);"),
+            req("S12.22 The requester reads the history: the public comment, not the work note", "GET", one + "/history", auth="auditor_token",
+                tests="""N.status(200);
+const b = N.json();
+test('a comment entry is there', () => expect(b.items.some(i => i.subject === 'comment')).to.eql(true));
+test('the work note is not', () => expect(JSON.stringify(b)).to.not.include('S12 work note'));"""),
+            req("S12.23 Alice reads the history: both", "GET", one + "/history", auth="alice_token",
+                tests="N.status(200);\ntest('the work note entry is there', () => expect(JSON.stringify(N.json())).to.include('S12 work note'));"),
+            req("S12.24 Alice links A to B: 201", "POST", one + "/links", auth="alice_token", headers=key("l1"), body=link_b,
+                desc="One link, seen from both ends; `other` is the record at the far end.",
+                tests="""N.status(201);
+const b = N.json();
+test('relates_to, other is B', () => { expect(b.link_type).to.eql('relates_to'); expect(b.other.id).to.eql(bru.getVar('s12_b')); expect(b.other.entity).to.eql('incident'); });"""),
+            req("S12.25 B to A, the reverse: 409 link_exists", "POST", inc + "/{{s12_b}}/links", auth="alice_token", headers=key("l2"), body=link_a,
+                tests="N.problem('link_exists', 409);"),
+            req("S12.26 A target that does not exist: 422 link_target_not_found", "POST", one + "/links", auth="alice_token", headers=key("l3"),
+                body={"target_entity": "incident", "target_id": "0194f2c0-0000-7000-8000-0000000000ff", "link_type": "relates_to"},
+                tests="N.problem('link_target_not_found', 422);"),
+            req("S12.27 The requester links: 403", "POST", one + "/links", auth="auditor_token", headers=key("l4"), body=link_b,
+                desc="Linking needs `write` on the source; the requester only reads it.",
+                tests="N.problem('forbidden', 403);"),
+            req("S12.28 Bob links tenant A's incident: 404", "POST", one + "/links", auth="bob_token", headers=key("l5"), body=link_b, tests=no404),
+            req("S12.29 A link with no target: 400", "POST", one + "/links", auth="alice_token", headers=key("l6"),
+                body={"link_type": "relates_to"}, tests="N.problem('validation_failed', 400);"),
+            req("S12.30 No token: 401", "POST", one + "/links", headers=key("l7"), body=link_b, tests="N.problem('invalid_token', 401);"),
+            req("S12.31 B lists its links: A is there", "GET", inc + "/{{s12_b}}/links", auth="alice_token",
+                tests="""N.status(200);
+test('the link shows on the other end', () => expect(N.json().items.some(l => l.other.id === bru.getVar('s12_a'))).to.eql(true));"""),
+            req("S12.32 Bob lists A's links: 404", "GET", one + "/links", auth="bob_token", tests=no404),
+            req("S12.33 No token: 401", "GET", one + "/links", tests="N.problem('invalid_token', 401);"),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S10
 def s10():
     lst = "{{core_url}}/api/v1/records/incident"
@@ -5702,7 +5817,7 @@ def s29():
     return kits_s22_s29.s29(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

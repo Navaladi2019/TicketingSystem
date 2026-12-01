@@ -1,0 +1,30 @@
+meta {
+  name: S12.26 A target that does not exist: 422 link_target_not_found
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/links
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-l3
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "target_entity": "incident",
+    "target_id": "0194f2c0-0000-7000-8000-0000000000ff",
+    "link_type": "relates_to"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('link_target_not_found', 422);
+}

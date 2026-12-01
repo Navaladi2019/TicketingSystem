@@ -1,0 +1,33 @@
+meta {
+  name: S12.10 The requester adds a work note: 403
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-c4
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "visibility": "internal",
+    "body": "S12 work note"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  The requester reads the record but holds no `internal`: 403 `forbidden`, and nothing is written.
+}
