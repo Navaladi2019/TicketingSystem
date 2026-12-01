@@ -319,21 +319,24 @@ func TestListSlotFilterPagesOnPxListAtAndID(t *testing.T) {
 func planRead(n map[string]any, filterOK bool) (read float64, usesSlot bool, idx []string) {
 	var walk func(n map[string]any)
 	walk = func(n map[string]any) {
+		// The slot predicate may sit on any node: a Bitmap Index Scan has no
+		// Relation Name, its Bitmap Heap Scan parent has no Index Name.
+		name, _ := n["Index Name"].(string)
+		if name != "" {
+			idx = append(idx, name)
+		}
+		if strings.HasPrefix(name, "records_px_num_1_") {
+			usesSlot = true
+		}
+		if ic, ok := n["Index Cond"].(string); ok && strings.Contains(ic, "px_num_1") {
+			usesSlot = true
+		}
 		if rel, _ := n["Relation Name"].(string); rel == "records" {
-			if name, ok := n["Index Name"].(string); ok {
-				idx = append(idx, name)
-			}
 			rows, _ := n["Actual Rows"].(float64)
 			loops, _ := n["Actual Loops"].(float64)
 			removed, _ := n["Rows Removed by Filter"].(float64)
-			if ic, ok := n["Index Cond"].(string); ok && strings.Contains(ic, "px_num_1") {
-				usesSlot = true
-			}
 			if f, ok := n["Filter"].(string); filterOK && ok && strings.Contains(f, "px_num_1") {
 				usesSlot = true // an equality read bound is the assertion, not the plan choice
-			}
-			if name, _ := n["Index Name"].(string); strings.HasPrefix(name, "records_px_num_1_") {
-				usesSlot = true
 			}
 			read += (rows + removed) * max(loops, 1)
 		}
