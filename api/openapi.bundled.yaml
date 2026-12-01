@@ -2514,7 +2514,7 @@ components:
           format: uuid
         visibility:
           type: string
-          enum: [public, internal]
+          description: "`public` or `internal` (a work note)."
         body:
           type: string
         author_id:

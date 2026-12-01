@@ -26,8 +26,6 @@ const (
 	SubjectAuditExport        = subjects.AuditExport
 	SubjectAuditChain         = subjects.AuditChain
 	SubjectErasureRequest     = subjects.ErasureRequest
-	SubjectComment            = subjects.Comment
-	SubjectRecordLink         = subjects.RecordLink
 )
 
 // SubjectTypes returns every registered subject type, sorted.

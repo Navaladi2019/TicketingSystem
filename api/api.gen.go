@@ -124,24 +124,6 @@ func (e BackfillStatusState) Valid() bool {
 	}
 }
 
-// Defines values for CommentVisibility.
-const (
-	Internal CommentVisibility = "internal"
-	Public   CommentVisibility = "public"
-)
-
-// Valid indicates whether the value is a known member of the CommentVisibility enum.
-func (e CommentVisibility) Valid() bool {
-	switch e {
-	case Internal:
-		return true
-	case Public:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for EntityTypeSummaryNumberingMode.
 const (
 	EntityTypeSummaryNumberingModeGapless EntityTypeSummaryNumberingMode = "gapless"
@@ -623,16 +605,15 @@ type ChainReseed struct {
 
 // Comment defines model for Comment.
 type Comment struct {
-	AuthorId   openapi_types.UUID `json:"author_id"`
-	Body       string             `json:"body"`
-	CreatedAt  time.Time          `json:"created_at"`
-	Id         openapi_types.UUID `json:"id"`
-	RecordId   openapi_types.UUID `json:"record_id"`
-	Visibility CommentVisibility  `json:"visibility"`
-}
+	AuthorId  openapi_types.UUID `json:"author_id"`
+	Body      string             `json:"body"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	RecordId  openapi_types.UUID `json:"record_id"`
 
-// CommentVisibility defines model for Comment.Visibility.
-type CommentVisibility string
+	// Visibility `public` or `internal` (a work note).
+	Visibility string `json:"visibility"`
+}
 
 // CommentList defines model for CommentList.
 type CommentList struct {

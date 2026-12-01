@@ -59,13 +59,6 @@ const (
 	// versions (S11b, P3-40; domain config): subject_id is the workflow
 	// definition id, version_before and version_after are its versions.
 	WorkflowDefinition Type = "workflow_definition"
-	// Comment is a public comment or a work note on a record (S12, TICK-905;
-	// domain record): subject_id is the comment id; version_before and
-	// version_after are NULL.
-	Comment Type = "comment"
-	// RecordLink is a link between two records (S12; domain record):
-	// subject_id is the link id; version_before and version_after are NULL.
-	RecordLink Type = "record_link"
 	// AuditExport is one export of the log (R19; domain audit).
 	AuditExport Type = "audit_export"
 	// AuditChain is a tenant's chain head, the subject of chain:reseed (R17;
@@ -92,8 +85,6 @@ func All() []Type {
 		AuditExport,
 		AuditChain,
 		ErasureRequest,
-		Comment,
-		RecordLink,
 	}
 	slices.Sort(out)
 	return out

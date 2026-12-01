@@ -90,7 +90,7 @@ func (h *handlers) commentError(err error) error {
 
 func commentBody(c pipeline.Comment) api.Comment {
 	return api.Comment{
-		Id: c.ID, RecordId: c.RecordID, Visibility: api.CommentVisibility(c.Visibility), Body: c.Body,
+		Id: c.ID, RecordId: c.RecordID, Visibility: c.Visibility, Body: c.Body,
 		AuthorId: c.AuthorID, CreatedAt: c.CreatedAt.UTC(),
 	}
 }
