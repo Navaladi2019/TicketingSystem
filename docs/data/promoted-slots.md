@@ -221,3 +221,70 @@ in the same statement; anything else is 42501. `nava_worker` (the
 transitions, including the demote's final clear) and the owner are not
 checked. Unflagging a field that is `promoting` or `demoting` is 409
 `field_index_busy` in publish (`entitytypes.refuseTransitioning`).
+
+## Write path (TICK-1219, S21d T3)
+
+ADR-006-A3 A3-4, with E3-4 (a) (P-1 adopted: the trigger also fires on
+`updated_at`). Migration `20261201120000_records_px_slots_trigger.sql`.
+
+**Evidence.** SP-4 measured this trigger shape (`sp4_slot_sync`, `BEFORE
+INSERT OR UPDATE OF data, updated_at`; `sp4-raw.md` (a)): `CREATE TRIGGER`
+took 6 ms under `ShareRowExclusiveLock`, and lines 1a (insert, 0.936–0.954 of
+D7) and 2a (promoted update, 0.978–1.019 of D7 in the 5-rep rerun) in the
+table above were run with it in place. The shipped trigger adds one indexed
+registry read per fired row (`record_index_fields_key`, the same read D4's
+AFTER trigger already does) and assigns six columns. No new benchmark was
+run for this task; a re-measure of write latency needs a CPU slot.
+
+```mermaid
+erDiagram
+    record_index_fields ||..o{ records : "BEFORE: px_slot from data (slot, or promoting/demoting)"
+    record_index_fields ||..o{ rfv_side_tables : "AFTER: side rows (side and backfilling/ready, or promoting/demoting)"
+    records ||--o{ rfv_side_tables : "record_id"
+    records {
+        jsonb data
+        timestamptz updated_at
+        float8 px_num_1
+        float8 px_num_2
+        text px_text_1
+        text px_text_2
+        timestamptz px_ts_1
+        timestamptz px_list_at "updated_at when any px_* is set"
+    }
+```
+
+| Registry `storage` / `state` | `px_<slot>` (BEFORE) | side rows (AFTER) |
+|---|---|---|
+| `side` / `backfilling`, `ready` | NULL | yes |
+| `side` / `promoting`, `demoting` | yes | yes |
+| `slot` / `promoting`, `demoting` | yes | yes |
+| `slot` / `ready` | yes | no |
+| `side` / `removing` | NULL | no |
+| `slot` / `removing` | yes | no |
+
+- **Never keeps an incoming value.** The BEFORE trigger sets all six columns
+  on every row it fires for: the derived value, or NULL. A writer naming
+  `px_*` in an `INSERT` (both writer roles keep table-level `INSERT`) or
+  `nava_worker` naming it next to `data` in an `UPDATE` stores what `data`
+  gives. `TestTICK1219ForgedSlotValuesAreRecomputed`.
+- **Scalars only.** An array value (never promoted; T2b refuses one) gives
+  NULL in the slot.
+- **`px_list_at`** is `updated_at` when any slot is non-NULL, else NULL
+  (CI-A3-7), including after an `UPDATE` of `updated_at` alone.
+- **D5.** A value that does not coerce stores NULL and is counted once in
+  `nava.field_index_uncoerced`: by the AFTER trigger for a field it writes
+  side rows for, by the BEFORE trigger only for a `slot` field outside a
+  transition, and only on insert or when the value changed.
+- **E1-5.** Both triggers raise 25000 unless the transaction is READ
+  COMMITTED. An `UPDATE` of `updated_at` alone is now checked too.
+  `TestP705cRecordsTriggerCatalog` now allows a second registry reader only
+  if it opens with the guard, and requires exactly one BEFORE ROW
+  `records_px_slots_sync`.
+- **Sweeps.** A column-list `UPDATE` that names neither `data` nor
+  `updated_at` fires neither trigger, so the A3-5 sweeps (T4) set `px_<s>`
+  and `px_list_at` themselves.
+- **Migrator writes.** `nava_migrator` sees no registry row under FORCE RLS,
+  so a data migration that writes records as the owner stores NULL in every
+  slot (as it writes no side row). Run the promote sweep afterwards.
+- **Rollback.** Down drops the BEFORE trigger and restores
+  `20261127110200`'s AFTER body. `TestTICK1219MigrationDownUp`.
