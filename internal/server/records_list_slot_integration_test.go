@@ -414,8 +414,7 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 			t.Errorf("%s: no slot predicate in the plan (indexes %v): %s", c.name, idx, raw)
 		}
 		if c.bound && read > 102 {
-			t.Errorf("%s: the plan read %.0f records, want at most 102 (indexes %v)
-%s", c.name, read, idx, raw)
+			t.Errorf("%s: the plan read %.0f records, want at most 102 (indexes %v)\n%s", c.name, read, idx, raw)
 		}
 	}
 }
