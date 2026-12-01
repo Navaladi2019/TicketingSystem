@@ -288,3 +288,88 @@ erDiagram
   slot (as it writes no side row). Run the promote sweep afterwards.
 - **Rollback.** Down drops the BEFORE trigger and restores
   `20261127110200`'s AFTER body. `TestTICK1219MigrationDownUp`.
+
+## Transitions: FieldIndexPromote and FieldIndexDemote (TICK-1220, S21d T4)
+
+ADR-006-A3 A3-5, I4, I6, I7. Code: `internal/fieldindex/backfill/slot.go`
+(workflows) and `slot_batch.go` (steps). The operator route (T2b) does step 1
+and writes a `field_index.promote` or `field_index.demote` outbox row. The
+relay signal-with-starts the tenant's `field_index.coordinator` with an
+`OpPromote` or `OpDemote` item. `Classify` reads the registry row and starts
+`field_index.promote.run` for `promoting`, or `field_index.demote.run` for
+`demoting`, as a child under `t:<tenant>:<type>:<field>:<requested_version>`.
+The child runs one at a time per tenant, beside no backfill or removal.
+Both types are child-only in `temporal-server/authz`.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "ready / side, no slot" as RS
+    state "promoting / side, slot" as PS
+    state "promoting / slot" as PP
+    state "ready / slot" as RP
+    state "demoting / slot" as DS
+    state "demoting / side" as DD
+    state "ready / side, slot" as RD
+    RS --> PS: T2b promote (1)
+    PS --> PP: barrier, sweep px (2-3), flip storage (4)
+    PP --> RP: barrier, flip ready (5), barrier
+    RP --> RP: purge side rows (6)
+    RP --> DS: T2b demote (1)
+    DS --> DD: barrier, rebuild side rows (2), flip storage (3)
+    DD --> RD: barrier, flip ready (4), barrier
+    RD --> RS: px NULL sweep (5), free slot (6)
+```
+
+| Step | SQL (one `InTenantTx` as `nava_worker`, READ COMMITTED) | Acts only while |
+|---|---|---|
+| Promote sweep | keyset of 1,000 record ids, then `UPDATE records SET px_<s> = <trigger's value>, px_list_at = …` | `promoting` |
+| Promote flips | `storage = 'slot'`; then `state = 'ready'` | `promoting` / `side`; `promoting` / `slot` |
+| Purge | `DELETE` up to 1,000 of the field's side rows (D11 step 3) | `ready` / `slot` |
+| Demote rebuild | keyset `FOR SHARE`, delete and insert the batch's side rows (D10) | `demoting` |
+| Demote flips | `storage = 'side'`; then `state = 'ready'` | `demoting` / `slot`; `demoting` / `side` |
+| NULL sweep | `UPDATE … SET px_<s> = NULL` on up to 1,000 rows `WHERE px_<s> IS NOT NULL` (the slot's partial index) | `ready` / `side` with a slot |
+| Free slot | `slot = NULL` only `WHERE NOT EXISTS` a record of the type with `px_<s>` set | `ready` / `side` with a slot |
+
+- **I4.** The sweeps are column-list `UPDATE`s that name `px_<s>` and
+  `px_list_at` only. Neither records trigger fires, and `data`, `version`,
+  `updated_at` and the audit log are unchanged (CI-A3-3,
+  `TestPromoteThenDemote`). Under READ COMMITTED an `UPDATE` that meets a row
+  a writer changed waits for it, then computes its `SET` from the newer row.
+  Only `nava_worker` can run them: as `nava_app` the sweep, the storage flip
+  and the slot release fail (`TestOnlyTheWorkerRoleRunsTheTransitions`).
+  The two static guards name the exception narrowly. The D-3-6 gate
+  (`internal/records/arch_test.go`, `slotSweeper`) allows `slot_batch.go`
+  one verb on one table: an `UPDATE records` whose `SET` list names only
+  `px_*` and `px_list_at`. That is why the sweeps name all five slot columns
+  and take the slot as a parameter, never splicing a column into `SET`. The
+  S22 JSONB guard (`s22JSONBAllowed`) lists `slot_batch.go` beside
+  `batch.go`, because both read `data` to derive a value.
+- **Races (CI-A3-5).** Writes between a sweep or rebuild batch and the
+  storage flip, and between that flip and `ready`, leave no missing and no
+  stale value (`TestPromoteRaceAcrossBothFlips`,
+  `TestDemoteRaceAcrossBothFlips`, and the load tests
+  `TestWritersAcrossPromote`, `TestWritersAcrossPromoteAndDemote`). A writer
+  open across step 1 is waited for by the first barrier. With the barrier
+  stubbed out, its record is missing, so the test catches a regression
+  (`TestWriterOpenAcrossTheStartFlip`).
+- **I6, I7.** A replayed outbox row is deduplicated by the coordinator. A
+  later row for a finished transition classifies as nothing, and the child
+  run directly changes nothing (`TestTransitionReplayIsANoOp`). The
+  coordinator's dedupe key now includes the op, so a promote and the demote
+  that follows it at one `requested_version` both run.
+- **Resume.** A run continues as new every 1,000 batches. During the sweep
+  or rebuild it carries `SlotInput.Cursor` and skips the first barrier. In
+  the last step it carries `Tail`. A batch whose worker was lost after commit
+  is retried and converges (`TestTransitionBatchRetriedAfterCommit`).
+- **Stops.** Every step re-reads the row `FOR SHARE` and does nothing outside
+  its state. An unflag mid-promotion (`removing`) stops the sweep and leaves
+  the row to FieldIndexRemove (`TestPromoteStopsWhenTheFieldIsRemoved`; T6
+  owns that path).
+- **Cross-tenant.** A promotion and a demotion in tenant A leave tenant B's
+  slot values, side rows, registry and record bytes on the same slot, type
+  key and field key unchanged. A child of A that names B's field finds no row
+  (`TestTransitionsLeaveOtherTenantsSlot`).
+- **Not measured here.** The sweep's live-write cost (R-c, D10's +25%) was
+  measured by TICK-1205 for promote. Demote and WAL volume are not measured;
+  a measurement run needs a CPU slot.

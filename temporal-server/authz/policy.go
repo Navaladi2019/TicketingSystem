@@ -249,6 +249,12 @@ var deniedByDefault = []string{
 // removal of an unflagged field's index: the coordinator starts it the same
 // way, and it is child-only for the same reason, so a removal never runs
 // beside a backfill of its tenant (PLAN-007 D-7-12).
+// field_index.promote.run and field_index.demote.run are FieldIndexPromote
+// and FieldIndexDemote (ADR-006-A3 A3-5, TICK-1220), a field's move between
+// its side table and its slot: the coordinator starts them the same way, from
+// a field_index.promote or field_index.demote outbox row, and they are
+// child-only for the same reason, so a transition never runs beside another
+// field-index child of its tenant.
 //
 // schema.backfill is the ADR-009 schema backfill (D2, PLAN-010 P10-03,
 // TICK-920). nava-relay starts it from a schema.backfill outbox row under a
@@ -281,7 +287,7 @@ const schemaBackfillWorkflowType = "schema.backfill"
 
 func platformWorkflowTypes() map[string]struct{} {
 	return set("nava.interpreter", "audit.seal", "field_index.coordinator", "field_index.backfill.run", "field_index.remove.run",
-		"schema.backfill")
+		"field_index.promote.run", "field_index.demote.run", "schema.backfill")
 }
 
 // startOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a
@@ -299,7 +305,7 @@ func startOnlyWorkflowTypes() map[string]struct{} { return set("audit.seal", "sc
 const fieldIndexCoordinatorWorkflowType = "field_index.coordinator"
 
 func childOnlyWorkflowTypes() map[string]struct{} {
-	return set("field_index.backfill.run", "field_index.remove.run")
+	return set("field_index.backfill.run", "field_index.remove.run", "field_index.promote.run", "field_index.demote.run")
 }
 
 // stickyQueueName is the SDK's own sticky queue name, `<host>:<uuid>`

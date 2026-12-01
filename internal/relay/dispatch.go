@@ -383,8 +383,10 @@ func coordinatorOptions(workflowID string, tenant uuid.UUID) client.StartWorkflo
 }
 
 // enqueueItem is the coordinator's signal body for a field_index.backfill
-// row (ADR-006 D10, TICK-745), or a field_index.remove row (D11, TICK-750),
-// whose op is OpRemove: the field from the payload, which
+// row (ADR-006 D10, TICK-745), a field_index.remove row (D11, TICK-750),
+// whose op is OpRemove, or a field_index.promote or field_index.demote row
+// (ADR-006-A3 A3-5, TICK-1220), whose op is OpPromote or OpDemote: the field
+// from the payload, which
 // ValidateKindPayload has checked, requested_version from target_seq (the
 // payload admits UUIDs only), and the row's own id for the coordinator's
 // dedupe. Nothing else is read. A field id that is not a canonical UUID, or
@@ -407,8 +409,13 @@ func enqueueItem(c Claimed) (fieldindex.EnqueueItem, bool) {
 		return fieldindex.EnqueueItem{}, false
 	}
 	op := fieldindex.OpBackfill
-	if c.Kind == outbox.FieldIndexRemoveKind {
+	switch c.Kind {
+	case outbox.FieldIndexRemoveKind:
 		op = fieldindex.OpRemove
+	case outbox.FieldIndexPromoteKind:
+		op = fieldindex.OpPromote
+	case outbox.FieldIndexDemoteKind:
+		op = fieldindex.OpDemote
 	}
 	return fieldindex.EnqueueItem{Op: op, FieldID: p.FieldID,
 		RequestedVersion: int(c.TargetSeq), OutboxID: c.ID.String()}, true

@@ -10,6 +10,7 @@ package authz
 // every sealer run is a relay start that D22 tracks.
 
 import (
+	"slices"
 	"testing"
 
 	commandpb "go.temporal.io/api/command/v1"
@@ -30,16 +31,15 @@ func auditSealSignalWithStart(wfID, wt string) *workflowservice.SignalWithStartW
 		SignalName: "event", WorkflowType: &commonpb.WorkflowType{Name: wt}, TaskQueue: interpreterQueue()}
 }
 
-// The sets hold exactly what R18, TICK-745, TICK-920 and TICK-750 add:
-// audit.seal, the three field-index types and schema.backfill join
-// nava.interpreter; audit.seal and schema.backfill are the start-only types;
-// and schema-backfill is the one queue beside nava-tq.
+// The sets hold exactly what R18, TICK-745, TICK-920, TICK-750 and
+// TICK-1220 add: audit.seal, the five field-index types and schema.backfill
+// join nava.interpreter; audit.seal and schema.backfill are the start-only
+// types; and schema-backfill is the one queue beside nava-tq.
 func TestAuditSealIsAllowListed(t *testing.T) {
-	if got := sortedKeys(platformWorkflowTypes()); len(got) != 6 || got[0] != auditSealType ||
-		got[1] != fieldIndexBackfillType || got[2] != fieldIndexCoordinatorType || got[3] != fieldIndexRemoveType ||
-		got[4] != interpreterType || got[5] != schemaBackfillType {
-		t.Fatalf("platformWorkflowTypes = %v, want exactly [%s %s %s %s %s %s]", got,
-			auditSealType, fieldIndexBackfillType, fieldIndexCoordinatorType, fieldIndexRemoveType, interpreterType, schemaBackfillType)
+	want := []string{auditSealType, fieldIndexBackfillType, fieldIndexCoordinatorType, fieldIndexDemoteType,
+		fieldIndexPromoteType, fieldIndexRemoveType, interpreterType, schemaBackfillType}
+	if got := sortedKeys(platformWorkflowTypes()); !slices.Equal(got, want) {
+		t.Fatalf("platformWorkflowTypes = %v, want exactly %v", got, want)
 	}
 	if got := sortedKeys(startOnlyWorkflowTypes()); len(got) != 2 || got[0] != auditSealType || got[1] != schemaBackfillType {
 		t.Fatalf("startOnlyWorkflowTypes = %v, want exactly [%s %s]", got, auditSealType, schemaBackfillType)

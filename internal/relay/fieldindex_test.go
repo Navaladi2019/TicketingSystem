@@ -204,3 +204,47 @@ func TestFieldIndexRemoveForgedTenantIsRefused(t *testing.T) {
 		t.Fatalf("%d signal-with-starts for a forged tenant, want 0", len(h.fe.sws))
 	}
 }
+
+// TICK-1220: a field_index.promote or field_index.demote row goes to the same
+// per-tenant coordinator, as an OpPromote or OpDemote item, so a transition
+// never runs beside a backfill or a removal of its tenant (ADR-006-A3 A3-5,
+// PLAN-007 D-7-12). A forged tenant is refused before any Temporal call.
+func TestFieldIndexTransitionsAreSignalWithStartOfTheCoordinator(t *testing.T) {
+	for kind, op := range map[string]string{outbox.FieldIndexPromoteKind: fieldindex.OpPromote, outbox.FieldIndexDemoteKind: fieldindex.OpDemote} {
+		t.Run(kind, func(t *testing.T) {
+			h := newHarness(t)
+			c := backfillRow(3)
+			c.Kind, c.TargetKey = kind, kind+":"+c.ID.String()
+			h.dispatch(t.Context(), c)
+			if _, starts, signals := h.fe.counts(); starts != 0 || signals != 0 || len(h.fe.sws) != 1 {
+				t.Fatalf("%d starts, %d signals and %d signal-with-starts, want one signal-with-start", starts, signals, len(h.fe.sws))
+			}
+			req := h.fe.sws[0]
+			if want := "t:" + tenantAID + ":field_index.coordinator"; req.GetWorkflowId() != want ||
+				req.GetWorkflowType().GetName() != fieldindex.CoordinatorWorkflowType || req.GetSignalName() != fieldindex.SignalEnqueue {
+				t.Errorf("workflow id %q type %q signal %q, want the coordinator's", req.GetWorkflowId(),
+					req.GetWorkflowType().GetName(), req.GetSignalName())
+			}
+			var item fieldindex.EnqueueItem
+			if err := json.Unmarshal(req.GetSignalInput().GetPayloads()[0].GetData(), &item); err != nil {
+				t.Fatal(err)
+			}
+			want := fieldindex.EnqueueItem{Op: op, FieldID: fieldAID, RequestedVersion: 3, OutboxID: c.ID.String()}
+			if item != want {
+				t.Errorf("signal %+v, want %+v", item, want)
+			}
+			if got := h.db.only(t); got.op != "dispatched" || got.id != c.ID {
+				t.Errorf("settled %+v, want dispatched", got)
+			}
+
+			h = newHarness(t)
+			c = backfillRow(3)
+			c.Kind, c.TargetKey = kind, kind+":"+c.ID.String()
+			c.Payload = json.RawMessage(`{"tenant_id":"` + uuid.NewString() + `","field_id":"` + fieldAID + `"}`)
+			h.dispatch(t.Context(), c)
+			if len(h.fe.sws) != 0 {
+				t.Fatalf("%d signal-with-starts for a forged tenant, want 0", len(h.fe.sws))
+			}
+		})
+	}
+}

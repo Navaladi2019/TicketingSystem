@@ -353,8 +353,9 @@ func TestGenericEnqueueRefusesFieldIndexBackfill(t *testing.T) {
 			t.Errorf("EnqueueAtVersion of a %s row = %v, want ErrInvalidEntry", kind, err)
 		}
 	}
-	if !IsFieldIndexKind(FieldIndexBackfillKind) || !IsFieldIndexKind(FieldIndexRemoveKind) || IsFieldIndexKind(SealKind) {
-		t.Error("IsFieldIndexKind does not name exactly the two field-index kinds")
+	if !IsFieldIndexKind(FieldIndexBackfillKind) || !IsFieldIndexKind(FieldIndexRemoveKind) ||
+		!IsFieldIndexKind(FieldIndexPromoteKind) || !IsFieldIndexKind(FieldIndexDemoteKind) || IsFieldIndexKind(SealKind) {
+		t.Error("IsFieldIndexKind does not name exactly the four field-index kinds")
 	}
 	if a, b := FieldIndexBackfillDedupeKey(uuid.Nil, 2), FieldIndexRemoveDedupeKey(uuid.Nil, 2); a == b {
 		t.Errorf("backfill and removal rows share the dedupe key %s", a)
