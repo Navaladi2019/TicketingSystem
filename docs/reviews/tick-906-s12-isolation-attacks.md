@@ -6,37 +6,44 @@ row: get a comment, a work note, a link or the existence of a record the
 caller may not see.
 
 Rows: `internal/tenancy/isolation/s12_attack_paths.go` (registered in
-`Paths()`), row 4's body in `s12_attack_isolation_test.go`.
+`Paths()`), row 4's body in `s12_attack_isolation_test.go`. Run them alone
+with `sh scripts/ci/isolation.sh -run 'TestRegisteredPaths/S12_attack'`.
 
-| Row | Case | What it attacks | Mutation that must turn it red (P3-51 / P3-52 check removed) |
-|---|---|---|---|
-| S12 1 | CI-2 | Tenant B posting comments, work notes, links on tenant A's record; linking tenant B's record to tenant A's; listing tenant A's comments, links, history; tenant A linking to tenant B | Handler skips the record lookup and calls `AddComment` straight (RLS still hides the record, but the 404 body differs: `pipeline` error instead of getRecord's); target lookup outside the caller's transaction |
-| S12 2 | CI-8 | Requester through every read path: list, cursor pages (1, 2, 3), the agent's cursor, history and its pages, link list, audit entries, S16 export | `ListComments(..., includeInternal=true)` always; history `RecordEntries` without the comment-visibility filter; filtering notes after `LIMIT` (short page) |
-| S12 3 | CI-8 | `link_target_not_found` vs unreadable target; `link_exists` on an unreadable target; GET links and history naming an unreadable record | Target check `exists` without `authz.Allows(read)`; duplicate check before the target read check; `ListLinks` without the read filter on the other end |
-| S12 4 | CI-2 | `AddComment` / `AddLink` with a forged actor tenant, or tenant B's record ids, in tenant A's transaction | Remove the `cmd.Actor.TenantID != tenant` check in `AddComment` / `AddLink` |
-| S12 5 | CI-8 | ACL republished without `internal`: existing work notes vanish at once | Cache the caller's `internal` decision per record or per session instead of reading the newest policy |
+### Rows and mutations
 
-### Status (2026-12-01)
+Each mutation removes the matching P3-51 / P3-52 check, applied alone and
+run against the row alone on a fresh cluster (2026-12-02, story branch at
+`676e7dad` plus this PR). Each row PASSes without its mutation.
 
-Written before the code (TICK-905 in progress, no tables or routes yet). All
-five rows are `Pending: TICK-905` and listed as PENDING in the isolation
-report. Row 4 builds only with `-tags integration,tick905` until
-`pipeline.AddComment` and `AddLink` exist (`TODO-S12-01`).
+| Row | Case | Attack | Mutation (file: check removed) | Result with the mutation |
+|---|---|---|---|---|
+| S12 1 | CI-2 | Tenant B posts comments, work notes and links on tenant A's records, links tenant B's record to them, and lists their comments, links and history. Tenant A links to tenant B's record. | `internal/server/records_comments.go` `ListRecordComments`: the `recordForRead` gate (and `CanInternal`) skipped | FAIL: with the gate removed, the comment list answers `200 {"items":[]}` for any id, so the random id's control is no longer 404 |
+| S12 2 | CI-8 | The requester through every read path: the list, cursor pages (limits 1, 2 and 3), the agent's cursor, the history and its pages, links, audit entries and the S16 export. Page sizes and totals. | `ListRecordComments`: `ListComments(..., includeInternal)` forced true | FAIL: the requester's comment list holds 7 entries, the work notes included |
+| S12 3 | CI-8 | `link_target_not_found` for a missing target versus an unreadable one, before and after the target is linked (`link_exists` oracle). An unreadable source. GET links and history naming an unreadable record. | `internal/records/pipeline/comments.go` `AddLink`: the read check on the target removed | FAIL: the desk linking t to hidden = 201 (`other` names hidden's id and number), want the random id's 422 (existence oracle) |
+| S12 4 | CI-2 | `AddComment` / `AddLink` with tenant B as the actor's tenant, or with tenant B's record ids, in tenant A's transaction | `comments.go` `readableRecord`: the `actor.TenantID != tenant` check removed | FAIL: `AddComment` with tenant B's actor = `authz: record not visible`, want `authz: forbidden` (the isolation error) |
+| S12 5 | CI-8 | The ACL is republished without `internal`: the desk's work notes must vanish at once | `comments.go` `CanInternal`: `write` on the record treated as `internal` | FAIL: after the republish, the desk's comments of t still hold the work note |
+| S12 6 | CI-8 | History must leave out a `record_link` entry whose other end the caller cannot read (the entry's diff carries `target_record_id`) | `records_comments.go` `historyRelated`: every link id listed, without the `readableLinks` filter | FAIL: the requester's history of t has 3 `record_link` entries, want 1; the unreadable ones carry `target_record_id` |
+| S12 7 | CI-8 | Replaying POST `/links` with one `Idempotency-Key` writes once. The same key from another principal or tenant is its own request. | `internal/platform/idempotency/idempotency.go` `Handler`: the links route bypasses the idempotency middleware | FAIL: the agent's replay = 409 `link_exists`, want the first 201 byte for byte |
 
-When TICK-905 lands on `TICK-338/comments-notes-links`, the follow-up
-removes the pending flag and the tag, runs the suite, and records here, per
-row, the mutation applied and the red output, then the green run.
+### Findings while running the rows against TICK-905
 
-### Assumptions on the contract (TICK-338, S12 interface contract)
+None exploitable. The rows found two test-side assumptions that the code
+does not share, and both were fixed in the rows:
 
-- Comment page: `items[].id`, `items[].visibility`, `next_cursor`; `total`
-  is checked only if present. Link page: `items[]` with `other.id`.
-- History lists comment and link entries naming the comment id and the
-  link's other record id (`RecordEntries`, contract "Reads").
-- A requester's work note is `403` (contract: readable record, no
-  `internal`); a desk's after the republish is `403` too.
-- Forged actor tenant: `authz.ErrForbidden`, as `Pipeline.Write` returns
-  today; foreign record ids: `authz.ErrNotVisible`.
+- A comment's history entry shows the object it created (`record_id`,
+  `visibility`, `body`), not the comment id. The history controls now key
+  on bodies.
+- A 422 problem carries a per-request `instance` URN, so it differs between
+  any two requests and reveals nothing. Only the 404 must carry no
+  `instance` (D-3-10). The 422 comparisons leave the URN out.
 
-If TICK-905 chooses otherwise inside the contract, the follow-up adapts the
-assertion, not the security property.
+Dropping `CompleteInTx` from `AddRecordLink` leaves row 7 green. The
+middleware stores the response after the handler when the handler has not,
+so the in-transaction completion is TICK-482's atomicity, not the replay
+guard. The mutation that matters is the route leaving the middleware.
+
+Watch item: on the first live run, row 1's fixture got a 503 `retry_later`
+creating a record. It did not reproduce in the 15 fixture builds since: the
+second full run and the eight mutation runs. If it recurs in CI, look at the
+create's allocator path under the suite's single PgBouncer connection. I
+have not diagnosed it.
