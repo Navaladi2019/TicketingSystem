@@ -287,6 +287,10 @@ func TestValidateKindPayload(t *testing.T) {
 		{FieldIndexRemoveKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `}`, true},
 		{FieldIndexRemoveKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `,"record_id":` + ref + `}`, false},
 		{FieldIndexRemoveKind, `{"field_id":` + ref + `}`, false},
+		{FieldIndexPromoteKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `}`, true},
+		{FieldIndexPromoteKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `,"slot":` + ref + `}`, false},
+		{FieldIndexDemoteKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `}`, true},
+		{FieldIndexDemoteKind, `{"field_id":` + ref + `}`, false},
 		// A kind with no allow-list keeps the pattern rule only.
 		{"ticket.approval", `{"anything":` + ref + `}`, true},
 		// The references-only rule still applies first.
@@ -341,7 +345,7 @@ func TestInterpreterEntriesRefusedBeforeAnyWrite(t *testing.T) {
 // A field-index backfill start has its own entry point: the generic enqueue
 // refuses it before any query (tx is nil, so a query would panic).
 func TestGenericEnqueueRefusesFieldIndexBackfill(t *testing.T) {
-	for _, kind := range []string{FieldIndexBackfillKind, FieldIndexRemoveKind} {
+	for _, kind := range []string{FieldIndexBackfillKind, FieldIndexRemoveKind, FieldIndexPromoteKind, FieldIndexDemoteKind} {
 		e := validEntry()
 		e.Kind, e.Target = kind, TargetStart{Kind: kind}
 		e.Payload = json.RawMessage(`{"tenant_id":"` + uuid.NewString() + `","field_id":"` + uuid.NewString() + `"}`)
@@ -375,5 +379,30 @@ func TestEnqueueFieldIndexBackfillRefusesBadArgumentsBeforeAnyQuery(t *testing.T
 		if _, err := EnqueueFieldIndexRemove(context.Background(), nil, c.field, c.version); !errors.Is(err, ErrInvalidEntry) {
 			t.Errorf("remove, %s: err = %v, want ErrInvalidEntry", c.name, err)
 		}
+		if _, err := EnqueueFieldIndexTransition(context.Background(), nil, FieldIndexPromoteKind, c.field, uuid.New(), c.version); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("promote, %s: err = %v, want ErrInvalidEntry", c.name, err)
+		}
+	}
+}
+
+// TICK-1218: a promote or demote row needs one of the two transition kinds
+// and a transition id, checked before any query (tx is nil). Two transitions
+// of one field at one version have different dedupe keys.
+func TestEnqueueFieldIndexTransitionRefusesBadArgumentsBeforeAnyQuery(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{FieldIndexBackfillKind, FieldIndexRemoveKind, SealKind, "field_index.other"} {
+		if _, err := EnqueueFieldIndexTransition(ctx, nil, kind, uuid.New(), uuid.New(), 1); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("kind %s: err = %v, want ErrInvalidEntry", kind, err)
+		}
+	}
+	if _, err := EnqueueFieldIndexTransition(ctx, nil, FieldIndexDemoteKind, uuid.New(), uuid.Nil, 1); !errors.Is(err, ErrInvalidEntry) {
+		t.Errorf("nil transition id: err = %v, want ErrInvalidEntry", err)
+	}
+	f := uuid.New()
+	a := FieldIndexTransitionDedupeKey(FieldIndexPromoteKind, f, uuid.New())
+	b := FieldIndexTransitionDedupeKey(FieldIndexPromoteKind, f, uuid.New())
+	c := FieldIndexTransitionDedupeKey(FieldIndexDemoteKind, f, uuid.Nil)
+	if a == b || a == c || len(a) > maxDedupeKeyLen {
+		t.Errorf("transition dedupe keys %q, %q, %q: want distinct, at most %d bytes", a, b, c, maxDedupeKeyLen)
 	}
 }

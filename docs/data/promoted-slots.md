@@ -182,3 +182,42 @@ and nothing writes either state until T2b. Down refuses (23514) while a row
 is in a transition state, and raises (55000) while a row has
 `storage = 'slot'`, since its side rows were purged. `TestTICK1217MigrationOnExistingRows` and
 `TestTICK1217MigrationDownUp` cover both directions.
+
+## Operator promotion and the slot guard (TICK-1218, S21d T2b)
+
+`POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote`
+and `.../demote` (`promoteField`, `demoteField`) run on the `nava-onboard`
+process, on its `nava_app` pool, in one `InTenantTx` for the path's tenant
+(`internal/fieldindex/promote`). One transaction:
+
+1. claims the `Idempotency-Key` in `idempotency_keys` under
+   `promote.OperatorPrincipal(operator)` (UUIDv5); a completed key with the
+   same request hash replays the stored 202, another hash is 409
+   `idempotency_key_reuse`;
+2. takes the tenant's `field_index.promote` advisory lock, so the slot pick
+   and both quota counts see every earlier commit;
+3. locks the registry row (`FOR UPDATE`) and checks the current definition:
+   unknown type or field 404, not flagged 400 `field_not_filterable`, bool or
+   array 422 `field_not_promotable`;
+4. promote: `ready` + `side` + no slot, else 409 `field_index_busy`; at most
+   10 slotted rows in the tenant and a free slot of the value type on the
+   type, else 422 `index_quota_exceeded`; sets the lowest free slot and
+   `promoting`. Demote: `ready` + `slot`, else 409; sets `demoting` and keeps
+   the slot;
+5. writes the `field_index.promote` / `field_index.demote` outbox row
+   (`{tenant_id, field_id}`, `target_seq` = `requested_version`, dedupe key
+   per request) and one config audit entry under `tenant_limits`, actor
+   `operator:<subject>`, the registry row before/after and the reason in the
+   diff.
+
+A refused request rolls back with its key claim and writes nothing. Until
+T4 (TICK-1220) the relay has no workflow for the two kinds.
+
+**Slot guard** (`20261130140000_field_index_slot_guard.sql`):
+`record_index_fields_slot_guard`, `BEFORE UPDATE OF slot ... WHEN (OLD.slot
+IS DISTINCT FROM NEW.slot)`. For `current_user = 'nava_app'` the only slot
+change allowed is `ready`/`side`/`NULL` to a slot with `state = 'promoting'`
+in the same statement; anything else is 42501. `nava_worker` (the
+transitions, including the demote's final clear) and the owner are not
+checked. Unflagging a field that is `promoting` or `demoting` is 409
+`field_index_busy` in publish (`entitytypes.refuseTransitioning`).
