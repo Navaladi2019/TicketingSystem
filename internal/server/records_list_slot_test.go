@@ -116,3 +116,16 @@ func TestUpdatedAtSortFallsBackInsideABackfillWindow(t *testing.T) {
 		t.Errorf("window on another field: orderColumn = %q", got)
 	}
 }
+
+func TestSingleValueInCompilesToEquality(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	one := &listPlan{filters: []listFilter{slotFilter("n", "in", fieldindex.TypeNum, 1, id, 7.0)}}
+	if sql, _ := one.where(0); sql != `(r.px_num_1 = $1::double precision)` {
+		t.Errorf("one-value in = %s", sql)
+	}
+	two := &listPlan{filters: []listFilter{slotFilter("n", "in", fieldindex.TypeNum, 1, id, 7.0, 6.0)}}
+	if sql, _ := two.where(0); sql != `(r.px_num_1 = ANY($1::double precision[]))` {
+		t.Errorf("two-value in = %s", sql)
+	}
+}

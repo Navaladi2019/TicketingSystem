@@ -363,13 +363,13 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 	if _, err := tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
 		t.Fatal(err)
 	}
-	// 20,000 records over 100 values (qty = g % 100, 200 records each, 1% selectivity: a
+	// 20,000 records over 200 values (qty = g % 200, 100 records each, 0.5% selectivity: a
 	// planner picks an index at that selectivity, not at 20% (written as the
 	// bulk seeds are: no triggers, so px_num_1 and px_list_at are set here).
 	if _, err := tx.Exec(ctx, `INSERT INTO records (tenant_id, id, entity_definition_id, version, schema_version, number, state, created_at, updated_at, data, px_num_1, px_list_at)
 		SELECT d.tenant_id, gen_random_uuid(), d.id, 1, 1, 'SL-' || g, 'new', now() - make_interval(secs => g), now() - make_interval(secs => g),
-			jsonb_build_object('short_description', 'sl', 'qty', g % 100),
-			g % 100, now() - make_interval(secs => g)
+			jsonb_build_object('short_description', 'sl', 'qty', g % 200),
+			g % 200, now() - make_interval(secs => g)
 		FROM entity_definitions d, generate_series(1, 20000) g WHERE d.tenant_id = $1 AND d.key = 'asset'`, e.a.id); err != nil {
 		t.Fatal(err)
 	}
@@ -385,10 +385,10 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 	}{
 		{"eq", "filter[qty]=7&limit=50&sort=-updated_at", true},
 		{"in", "filter[qty][in]=7&limit=50&sort=-updated_at", true},
-		// Two selective values (200 rows each): E4-2 binds <= 102 rows read for = ANY.
-		{"in2", "filter[qty][in]=7,6&limit=50&sort=-updated_at", true},
-		{"gt", "filter[qty][gt]=98&limit=50&sort=-updated_at", false},
-		{"gte", "filter[qty][gte]=99&limit=50&sort=-updated_at", false},
+		// A two-value IN is under R-e (ADR-006-E4 E4-6 (1)): no row bound, but the slot predicate is used (1% in all).
+		{"in2", "filter[qty][in]=7,6&limit=50&sort=-updated_at", false},
+		{"gt", "filter[qty][gt]=198&limit=50&sort=-updated_at", false},
+		{"gte", "filter[qty][gte]=199&limit=50&sort=-updated_at", false},
 		{"lt", "filter[qty][lt]=1&limit=50&sort=-updated_at", false},
 		{"lte", "filter[qty][lte]=0&limit=50&sort=-updated_at", false},
 	} {

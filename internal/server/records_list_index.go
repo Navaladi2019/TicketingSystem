@@ -183,7 +183,9 @@ func fieldCmps(fs []listFilter, col string, next func(v any, cast string) string
 	}
 	cmps := make([]string, 0, len(fs))
 	for _, f := range fs {
-		if f.op == "in" {
+		// One value is an equality: the planner does not fold a one-element ANY, and
+		// only = walks (px_<s>, px_list_at, id) in order (CI-1, ADR-006-E4 E4-2).
+		if f.op == "in" && len(f.values) > 1 {
 			cmps = append(cmps, col+" = ANY("+next(arrayOf(f.values), cast+"[]")+")")
 		} else {
 			cmps = append(cmps, col+" "+sqlOp(f.op)+" "+next(f.values[0], cast)+collate)
