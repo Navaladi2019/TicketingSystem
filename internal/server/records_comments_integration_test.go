@@ -370,7 +370,9 @@ func TestCommentRoutesRefuseIdsAndTypesThatCannotMatch(t *testing.T) {
 		if strings.HasSuffix(path, "/links") {
 			body = `{"target_entity": "ticket", "target_id": "` + r.ID + `", "link_type": "relates_to"}`
 		}
-		sameResponse(t, name, e.do(t, http.MethodPost, path, "admin-a", "bad-"+name, body), want)
+		// A plain key: spaces and commas in a header value are not one key.
+		key := "bad-" + strings.NewReplacer(" ", "-", ",", "").Replace(name)
+		sameResponse(t, name, e.do(t, http.MethodPost, path, "admin-a", key, body), want)
 	}
 	// A target id that is not a UUID is a target that does not exist.
 	rec := e.addLink(t, "admin-a", "ticket", r.ID, "", `{"target_entity": "ticket", "target_id": "nope", "link_type": "relates_to"}`)
