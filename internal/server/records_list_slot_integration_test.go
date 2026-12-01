@@ -363,12 +363,13 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 	if _, err := tx.Exec(ctx, "SET LOCAL session_replication_role = replica"); err != nil {
 		t.Fatal(err)
 	}
-	// 20,000 records; every fifth holds qty 7, the others 1..4 (written as the
+	// 20,000 records over 100 values (qty = g % 100, 200 records each, 1% selectivity: a
+	// planner picks an index at that selectivity, not at 20% (written as the
 	// bulk seeds are: no triggers, so px_num_1 and px_list_at are set here).
 	if _, err := tx.Exec(ctx, `INSERT INTO records (tenant_id, id, entity_definition_id, version, schema_version, number, state, created_at, updated_at, data, px_num_1, px_list_at)
 		SELECT d.tenant_id, gen_random_uuid(), d.id, 1, 1, 'SL-' || g, 'new', now() - make_interval(secs => g), now() - make_interval(secs => g),
-			jsonb_build_object('short_description', 'sl', 'qty', CASE WHEN g % 5 = 0 THEN 7 ELSE 1 + g % 4 END),
-			CASE WHEN g % 5 = 0 THEN 7 ELSE 1 + g % 4 END, now() - make_interval(secs => g)
+			jsonb_build_object('short_description', 'sl', 'qty', g % 100),
+			g % 100, now() - make_interval(secs => g)
 		FROM entity_definitions d, generate_series(1, 20000) g WHERE d.tenant_id = $1 AND d.key = 'asset'`, e.a.id); err != nil {
 		t.Fatal(err)
 	}
@@ -383,11 +384,11 @@ func TestListSlotFilterPlanReadsOnlyThePage(t *testing.T) {
 		bound   bool
 	}{
 		{"eq", "filter[qty]=7&limit=50&sort=-updated_at", true},
-		{"in", "filter[qty][in]=7,6&limit=50&sort=-updated_at", true},
-		{"gt", "filter[qty][gt]=4&limit=50&sort=-updated_at", false},
-		{"gte", "filter[qty][gte]=7&limit=50&sort=-updated_at", false},
-		{"lt", "filter[qty][lt]=2&limit=50&sort=-updated_at", false},
-		{"lte", "filter[qty][lte]=1&limit=50&sort=-updated_at", false},
+		{"in", "filter[qty][in]=7&limit=50&sort=-updated_at", true},
+		{"gt", "filter[qty][gt]=98&limit=50&sort=-updated_at", false},
+		{"gte", "filter[qty][gte]=99&limit=50&sort=-updated_at", false},
+		{"lt", "filter[qty][lt]=1&limit=50&sort=-updated_at", false},
+		{"lte", "filter[qty][lte]=0&limit=50&sort=-updated_at", false},
 	} {
 		if p := e.mustList(t, "admin-a", "asset", c.q); len(p.Items) != 50 {
 			t.Fatalf("%s: %d items", c.name, len(p.Items))
