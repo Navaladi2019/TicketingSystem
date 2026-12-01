@@ -38,3 +38,18 @@ func TestReplayOfAnUnreadableCommentEntryIsUnknownAndKeepsTheRecordReplay(t *tes
 		t.Errorf("Known = %v %v, want false for the erased comment and true for the update", got[1].Known, got[2].Known)
 	}
 }
+
+// A diff that is not a patch, or whose value is not JSON, makes the entry
+// unknown; the comment entry never breaks the record's own replay.
+func TestReplayOfAMalformedCommentDiffIsUnknown(t *testing.T) {
+	t.Parallel()
+	for name, diff := range map[string]string{
+		"not a patch": `{"op":"add"}`,
+		"bad value":   `[{"op":"add","path":"","value":nul}]`,
+	} {
+		got := Replay([]Entry{{Action: "create", SubjectType: "comment", Diff: []byte(diff)}})
+		if got[0].Known {
+			t.Errorf("%s: Known = true, want false", name)
+		}
+	}
+}

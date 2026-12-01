@@ -89,16 +89,8 @@ LIMIT $6`, tenantID, recordID, includeInternal, afterID, afterAt, limit)
 	if err != nil {
 		return nil, fmt.Errorf("records/store: list comments: %w", err)
 	}
-	defer rows.Close()
-	var out []Comment
-	for rows.Next() {
-		var c Comment
-		if err := rows.Scan(&c.TenantID, &c.ID, &c.RecordID, &c.Visibility, &c.Body, &c.AuthorID, &c.CreatedAt); err != nil {
-			return nil, fmt.Errorf("records/store: scan comment: %w", err)
-		}
-		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Comment])
+	if err != nil {
 		return nil, fmt.Errorf("records/store: list comments: %w", err)
 	}
 	return out, nil
@@ -114,16 +106,8 @@ ORDER BY created_at, id LIMIT $4`, tenantID, recordID, includeInternal, limit)
 	if err != nil {
 		return nil, fmt.Errorf("records/store: list comment ids: %w", err)
 	}
-	defer rows.Close()
-	var out []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("records/store: scan comment id: %w", err)
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
 		return nil, fmt.Errorf("records/store: list comment ids: %w", err)
 	}
 	return out, nil
@@ -182,33 +166,9 @@ ORDER BY created_at, id LIMIT $3`, tenantID, recordID, MaxLinks)
 	if err != nil {
 		return nil, fmt.Errorf("records/store: list links: %w", err)
 	}
-	defer rows.Close()
-	var out []Link
-	for rows.Next() {
-		l, err := scanLink(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *l)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Link])
+	if err != nil {
 		return nil, fmt.Errorf("records/store: list links: %w", err)
 	}
 	return out, nil
-}
-
-// LinkIDs returns the ids of the links whose other end is in readable, for
-// the history read.
-func LinkIDs(links []Link, recordID uuid.UUID, readable map[uuid.UUID]bool) []uuid.UUID {
-	var out []uuid.UUID
-	for _, l := range links {
-		other := l.TargetID
-		if other == recordID {
-			other = l.SourceID
-		}
-		if readable[other] {
-			out = append(out, l.ID)
-		}
-	}
-	return out
 }

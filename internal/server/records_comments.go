@@ -268,9 +268,6 @@ func (h *handlers) readableLinks(ctx context.Context, tx pgx.Tx, p identity.Prin
 			otherID = l.SourceID
 		}
 		other, err := pipeline.Get(ctx, tx, p.TenantID, otherID)
-		if errors.Is(err, pipeline.ErrNotFound) {
-			continue
-		}
 		if err != nil {
 			return nil, err
 		}

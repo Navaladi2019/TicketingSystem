@@ -337,3 +337,64 @@ func TestCommentRoutesRefuseAnonymousAndMalformedCalls(t *testing.T) {
 		t.Errorf("comments = %d, want 1", got)
 	}
 }
+
+// covers: addRecordComment 404
+// covers: listRecordComments 404
+// covers: addRecordLink 422
+// covers: getRecordHistory 200
+func TestCommentRoutesRefuseIdsAndTypesThatCannotMatch(t *testing.T) {
+	e := newCommentEnv(t)
+	r := e.mustCreateRec(t, "admin-a", "ticket", "cm-y", `{"short_description": "s"}`)
+	other := e.mustCreateRec(t, "admin-a", "change", "cm-y2", `{"short_description": "c"}`)
+	want := e.addComment(t, "admin-a", "ticket", uuid.Must(uuid.NewV7()).String(), "", `{"visibility": "public", "body": "x"}`)
+	// A malformed id, an id of another type and a type that cannot exist are the one 404.
+	for name, path := range map[string]string{
+		"comments, malformed id": "/api/v1/records/ticket/not-a-uuid/comments",
+		"comments, wrong type":   "/api/v1/records/ticket/" + other.ID + "/comments",
+		"links, malformed id":    "/api/v1/records/ticket/not-a-uuid/links",
+		"links, wrong type":      "/api/v1/records/ticket/" + other.ID + "/links",
+		"comments, impossible":   "/api/v1/records/" + strings.Repeat("x", 300) + "/" + r.ID + "/comments",
+		"links, impossible":      "/api/v1/records/" + strings.Repeat("x", 300) + "/" + r.ID + "/links",
+	} {
+		if rec := e.do(t, http.MethodGet, path, "admin-a", "", ""); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", name, rec.Code)
+		}
+	}
+	for name, path := range map[string]string{
+		"comment, malformed id": "/api/v1/records/ticket/not-a-uuid/comments",
+		"comment, wrong type":   "/api/v1/records/ticket/" + other.ID + "/comments",
+		"link, malformed id":    "/api/v1/records/ticket/not-a-uuid/links",
+		"link, wrong type":      "/api/v1/records/ticket/" + other.ID + "/links",
+	} {
+		body := `{"visibility": "public", "body": "x"}`
+		if strings.HasSuffix(path, "/links") {
+			body = `{"target_entity": "ticket", "target_id": "` + r.ID + `", "link_type": "relates_to"}`
+		}
+		sameResponse(t, name, e.do(t, http.MethodPost, path, "admin-a", "bad-"+name, body), want)
+	}
+	// A target id that is not a UUID is a target that does not exist.
+	rec := e.addLink(t, "admin-a", "ticket", r.ID, "", `{"target_entity": "ticket", "target_id": "nope", "link_type": "relates_to"}`)
+	if rec.Code != http.StatusUnprocessableEntity || patchProblemCode(t, rec) != "link_target_not_found" {
+		t.Errorf("target id nope = %d: %s, want 422 link_target_not_found", rec.Code, rec.Body)
+	}
+	// A cursor of one record's comments does not decode on another's.
+	r2 := e.mustCreateRec(t, "admin-a", "ticket", "cm-y3", `{"short_description": "s2"}`)
+	for i := range 3 {
+		e.addComment(t, "admin-a", "ticket", r.ID, "", fmt.Sprintf(`{"visibility": "public", "body": "c%d"}`, i))
+	}
+	page := e.comments(t, "admin-a", r.ID, "?limit=1")
+	if page.NextCursor == nil {
+		t.Fatal("no next cursor on a page of one of three")
+	}
+	if rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+r2.ID+"/comments?cursor="+*page.NextCursor, "admin-a", "", ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("cursor of another record = %d, want 400", rec.Code)
+	}
+	// A link shows in the history of the agent and of the requester.
+	e.addLink(t, "admin-a", "ticket", r.ID, "", `{"target_entity": "ticket", "target_id": "`+r2.ID+`", "link_type": "relates_to"}`)
+	for _, token := range []string{"admin-a", "user-a"} {
+		rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+r.ID+"/history", token, "", "")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"record_link"`) {
+			t.Errorf("history as %s = %d: %s, want the link entry", token, rec.Code, rec.Body)
+		}
+	}
+}

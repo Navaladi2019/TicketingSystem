@@ -211,9 +211,6 @@ func (p *Pipeline) readableRecord(ctx context.Context, tx pgx.Tx, actor identity
 		return uuid.Nil, nil, authz.Row{}, ErrInvalidCommand
 	}
 	tenant, err := tenancy.TenantOf(ctx, tx)
-	if errors.Is(err, tenancy.ErrNoTenant) {
-		return uuid.Nil, nil, authz.Row{}, fmt.Errorf("%w: %w", ErrInvalidCommand, err)
-	}
 	if err != nil {
 		return uuid.Nil, nil, authz.Row{}, fmt.Errorf("pipeline: %w", err)
 	}
@@ -302,35 +299,19 @@ func appendEntry(ctx context.Context, tx pgx.Tx, actorP identity.Principal, src 
 	return nil
 }
 
-// ListComments reads a page of the record's comments, oldest first; work notes only with includeInternal.
+// ListComments reads a page of the record's comments, oldest first; work
+// notes only with includeInternal.
 func ListComments(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID, includeInternal bool, after *CommentPos, limit int) ([]Comment, error) {
-	out, err := store.ListComments(ctx, tx, tenantID, recordID, includeInternal, after, limit)
-	if err != nil {
-		return nil, fmt.Errorf("pipeline: %w", err)
-	}
-	return out, nil
+	return store.ListComments(ctx, tx, tenantID, recordID, includeInternal, after, limit)
 }
 
 // ListLinks reads the links with the record at either end. The caller drops
 // those whose other end it may not read (D-3-23).
 func ListLinks(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID) ([]Link, error) {
-	out, err := store.ListLinks(ctx, tx, tenantID, recordID)
-	if err != nil {
-		return nil, fmt.Errorf("pipeline: %w", err)
-	}
-	return out, nil
+	return store.ListLinks(ctx, tx, tenantID, recordID)
 }
 
 // CommentIDs is the ids of the record's comments the caller may see, capped.
 func CommentIDs(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID, includeInternal bool, limit int) ([]uuid.UUID, error) {
-	out, err := store.CommentIDs(ctx, tx, tenantID, recordID, includeInternal, limit)
-	if err != nil {
-		return nil, fmt.Errorf("pipeline: %w", err)
-	}
-	return out, nil
-}
-
-// LinkIDs is the ids of links whose other end the caller can read.
-func LinkIDs(links []Link, recordID uuid.UUID, readable map[uuid.UUID]bool) []uuid.UUID {
-	return store.LinkIDs(links, recordID, readable)
+	return store.CommentIDs(ctx, tx, tenantID, recordID, includeInternal, limit)
 }

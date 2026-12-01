@@ -18,6 +18,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -120,6 +121,8 @@ func TestAddCommentRefusalsWriteNothing(t *testing.T) {
 		"another tenant's record":    {w.agent, other.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrNotVisible) }},
 		"empty body":                 {w.agent, w.a, pipeline.VisibilityPublic, "", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"body over the limit":        {w.agent, w.a, pipeline.VisibilityPublic, strings.Repeat("x", pipeline.MaxCommentBody+1), func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
+		"another tenant's actor":     {other.agent, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrForbidden) }},
+		"no principal":               {identity.Principal{TenantID: w.f.id}, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, pipeline.ErrInvalidCommand) }},
 		"unknown visibility":         {w.agent, w.a, "secret", "x", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 	} {
 		_, err := w.addComment(e, tc.actor, tc.id, tc.vis, tc.body)
@@ -174,5 +177,67 @@ func TestAddLinkRules(t *testing.T) {
 	}
 	if got := count(t, e.super, `SELECT count(*) FROM record_links WHERE tenant_id = $1`, w.f.id); got != 1 {
 		t.Errorf("links = %d, want 1: every refusal wrote nothing", got)
+	}
+}
+
+// An authorizer that cannot check the internal op grants nothing: a work note
+// is refused, a public comment is not (fail closed, D-3-22).
+type noInternalAuthorizer struct{ authz.Authorizer }
+
+func TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	w.p = pipeline.New(noInternalAuthorizer{authz.ACL{Policies: authz.PolicyStore{}}}, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
+	if _, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityInternal, "note"); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("work note: err = %v, want ErrForbidden", err)
+	}
+	if _, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityPublic, "hi"); err != nil {
+		t.Errorf("public comment: %v", err)
+	}
+}
+
+func TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	run := func(cmd pipeline.LinkCommand) error {
+		return tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+			_, err := w.p.AddLink(context.Background(), tx, cmd)
+			return err
+		})
+	}
+	base := pipeline.LinkCommand{EntityKey: entityKey, SourceID: w.a, TargetID: w.b, TargetEntityKey: entityKey,
+		LinkType: pipeline.LinkTypeRelatesTo, Actor: w.agent, Source: pipeline.SourceUser}
+	wrongType := base
+	wrongType.TargetEntityKey = "other_type"
+	if err := run(wrongType); !errors.Is(err, pipeline.ErrLinkTargetNotFound) {
+		t.Errorf("target of another type: err = %v, want ErrLinkTargetNotFound", err)
+	}
+	badLink := base
+	badLink.LinkType = "blocks"
+	var ve *pipeline.ErrValidation
+	if err := run(badLink); !errors.As(err, &ve) {
+		t.Errorf("unknown link type: err = %v, want *ErrValidation", err)
+	}
+	// An unreadable target is the missing target.
+	hidden := base
+	hidden.Actor = w.requester
+	hidden.SourceID, hidden.TargetID = w.a, w.b
+	if err := run(hidden); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("requester without write: err = %v, want ErrForbidden", err)
+	}
+	if got := (&pipeline.ErrLinkExists{SourceID: w.a, TargetID: w.b}).Error(); !strings.Contains(got, w.a.String()) {
+		t.Errorf("ErrLinkExists = %q, want it to name the records", got)
+	}
+}
+
+func TestCanInternalOfAnotherTenantsPrincipalIsForbidden(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	other := seedCommentWorld(t, e)
+	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+		return authz.ACL{Policies: authz.PolicyStore{}}.CanInternal(context.Background(), tx, other.agent, entityKey, authz.Row{ID: w.a})
+	})
+	if !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("CanInternal = %v, want ErrForbidden", err)
 	}
 }

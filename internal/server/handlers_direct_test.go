@@ -96,6 +96,18 @@ func tenantCalls() []call {
 		{"GetRecordHistory", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
+		{"AddRecordComment", func(ctx context.Context, h *handlers) (any, error) {
+			return h.AddRecordComment(ctx, api.AddRecordCommentRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"ListRecordComments", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordComments(ctx, api.ListRecordCommentsRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"AddRecordLink", func(ctx context.Context, h *handlers) (any, error) {
+			return h.AddRecordLink(ctx, api.AddRecordLinkRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"ListRecordLinks", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordLinks(ctx, api.ListRecordLinksRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
 	}
 }
 
