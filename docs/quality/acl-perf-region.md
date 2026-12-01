@@ -191,6 +191,46 @@ the raw reports (TICK-1105 comment 01a224d8-5a42).
   Technical Lead, and no code or α changed. The closest row is wide m = 0,
   agents, 25.3 ms under the budget.
 
+## Filtered region lists (TICK-1101, information only)
+
+**Not run yet: waiting for a CPU slot.** This section fixes the method
+before any number exists. The results will replace this line.
+
+- **Question.** How long does a `bench_conc` list take once it is filtered
+  by branch and state, or by branch only? Do the probe and CC still visit
+  every unit of S when a filter is present?
+- **Filter.** `branch` is a text property on `bench_conc`, flagged
+  `x-nava-filterable` (ADR-006). It names the branch the record sits in
+  (`ou-<pre>`). The filter value is `ou-9103`, the first branch of
+  district pre 9101, about 222 of the 20,000 records. So
+  `filter[branch]=ou-9103` compiles to the D7 `EXISTS` on `rfv_text`.
+  `filter[state]=new` stays the fixed column, as in TICK-1037.
+- **Setup.** The type's create registers the field as `backfilling`.
+  There is no worker here, so the setup copies the side rows with
+  `record_field_coerce` and marks the field `ready`, as the backfill
+  would. `regionBranchCheck` stops the run unless the field is ready,
+  every `bench_conc` record has a side row, and `ou-9103` matches. That
+  rules out timing a 422 or an empty filter. `rfv_text` is vacuumed and
+  analysed with `records`.
+- **Rows.** Each row runs for both personas (agents and count-only):
+  - `bench_conc`, regions 0–8 (9,099 units), branch + `state=new`
+  - `bench_conc` at root (10,111 units), branch + `state=new`
+  - `bench_conc`, regions 0–8, branch only
+  - `bench_conc` at root, branch only
+
+  They run after the existing `bench_conc` rows. The rows already in the
+  harness keep their statements, because none of them filters on `branch`.
+- **Gates.** Same as TICK-1037: the floor gate, the base-tail gate
+  (`perfBaseTailGate = 2.0`), the container watch, and up to 3 attempts
+  per row. The rows are unscored and gate nothing.
+- **Reported per row:** p95 for each persona, the paired base and Δ, the
+  shape (`authz_under_list_shape_total`), and each statement's plan from
+  the raw report. The plans answer the question: the probe's and the
+  count's `loops` on the closure and on `records_org_unit` (or the R
+  count), against |S|.
+- **Command:**
+  `NAVA_PERF_SECONDS=60 NAVA_PERF_ONLY='^region: bench_conc' sh bench/acl-perf/run.sh`.
+
 ## S31 rerun after A2 (TICK-1037, R1 per ADR-010-A2 A2-11)
 
 **R1: PASS.** Every row passes for both personas under the rules fixed
