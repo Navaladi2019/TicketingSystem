@@ -1438,6 +1438,10 @@
     {
       "file": "20261130140000_field_index_slot_guard.sql",
       "on_main": false
+    },
+    {
+      "file": "20261201120000_records_px_slots_trigger.sql",
+      "on_main": false
     }
   ]
 }
