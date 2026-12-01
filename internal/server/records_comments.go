@@ -13,6 +13,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -108,17 +109,21 @@ func (h *handlers) AddRecordComment(ctx context.Context, req api.AddRecordCommen
 	if impossibleKey(req.Entity) || perr != nil || req.Body == nil {
 		return h.notFound(ctx), nil
 	}
-	var c pipeline.Comment
+	var resp api.AddRecordComment201JSONResponse
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		if _, _, err := h.store.Current(ctx, tx, req.Entity); err != nil {
 			return err
 		}
-		var err error
-		c, err = h.pipe.AddComment(ctx, tx, pipeline.CommentCommand{
+		c, err := h.pipe.AddComment(ctx, tx, pipeline.CommentCommand{
 			EntityKey: req.Entity, RecordID: id, Visibility: pipeline.Visibility(req.Body.Visibility), Body: req.Body.Body,
 			Actor: p, Source: pipeline.SourceUser,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		// The key completes in this transaction, with the write (TICK-482).
+		resp = api.AddRecordComment201JSONResponse(commentBody(c))
+		return idempotency.CompleteInTx(ctx, tx, resp.VisitAddRecordCommentResponse)
 	})
 	if isNotFound(err) {
 		return h.notFound(ctx), nil
@@ -126,7 +131,7 @@ func (h *handlers) AddRecordComment(ctx context.Context, req api.AddRecordCommen
 	if err != nil {
 		return nil, h.commentError(err)
 	}
-	return api.AddRecordComment201JSONResponse(commentBody(c)), nil
+	return resp, nil
 }
 
 // ListRecordComments serves GET /api/v1/records/{entity}/{id}/comments.
@@ -218,27 +223,27 @@ func (h *handlers) AddRecordLink(ctx context.Context, req api.AddRecordLinkReque
 	}
 	// A target id that is not a UUID cannot exist: the same 422 as a missing one.
 	target, terr := uuid.Parse(req.Body.TargetId)
-	var (
-		l     pipeline.Link
-		other *pipeline.Record
-	)
+	var resp api.AddRecordLink201JSONResponse
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		if _, _, err := h.store.Current(ctx, tx, req.Entity); err != nil {
 			return err
 		}
-		var err error
 		if terr != nil || impossibleKey(req.Body.TargetEntity) {
 			target = uuid.Nil
 		}
-		l, err = h.pipe.AddLink(ctx, tx, pipeline.LinkCommand{
+		l, err := h.pipe.AddLink(ctx, tx, pipeline.LinkCommand{
 			EntityKey: req.Entity, SourceID: id, TargetID: target, TargetEntityKey: req.Body.TargetEntity,
 			LinkType: req.Body.LinkType, Actor: p, Source: pipeline.SourceUser,
 		})
 		if err != nil {
 			return err
 		}
-		other, err = pipeline.Get(ctx, tx, p.TenantID, l.TargetID)
-		return err
+		other, err := pipeline.Get(ctx, tx, p.TenantID, l.TargetID)
+		if err != nil {
+			return err
+		}
+		resp = api.AddRecordLink201JSONResponse(linkBody(l, id, other))
+		return idempotency.CompleteInTx(ctx, tx, resp.VisitAddRecordLinkResponse)
 	})
 	if isNotFound(err) {
 		return h.notFound(ctx), nil
@@ -246,7 +251,7 @@ func (h *handlers) AddRecordLink(ctx context.Context, req api.AddRecordLinkReque
 	if err != nil {
 		return nil, h.commentError(err)
 	}
-	return api.AddRecordLink201JSONResponse(linkBody(l, id, other)), nil
+	return resp, nil
 }
 
 // readableLinks is the record's links whose other end p may read, oldest first

@@ -33,13 +33,10 @@ func newCommentEnv(t *testing.T) *etEnv {
 	return e
 }
 
-var commentKey int
-
 func (e *etEnv) addComment(t *testing.T, token, entity, id, key, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	if key == "" {
-		commentKey++
-		key = fmt.Sprintf("comment-%d", commentKey)
+		key = "comment-" + uuid.NewString()
 	}
 	return e.do(t, http.MethodPost, "/api/v1/records/"+entity+"/"+id+"/comments", token, key, body)
 }
@@ -47,8 +44,7 @@ func (e *etEnv) addComment(t *testing.T, token, entity, id, key, body string) *h
 func (e *etEnv) addLink(t *testing.T, token, entity, id, key, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	if key == "" {
-		commentKey++
-		key = fmt.Sprintf("link-%d", commentKey)
+		key = "link-" + uuid.NewString()
 	}
 	return e.do(t, http.MethodPost, "/api/v1/records/"+entity+"/"+id+"/links", token, key, body)
 }
