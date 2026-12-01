@@ -182,6 +182,16 @@ func (e *etIso) cleanup() error {
 	for _, q := range []string{
 		`DELETE FROM audit_log WHERE subject_type = 'record' AND subject_id IN (SELECT r.id FROM records r JOIN entity_definitions d
 			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso_et_%')`,
+		// S12: a record's comments and links (insert-only for nava_app) and
+		// their audit entries go before the record they reference.
+		`DELETE FROM record_links WHERE source_record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			OR target_record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')`,
+		`DELETE FROM comments WHERE record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')`,
+		`DELETE FROM audit_log WHERE subject_type IN ('comment', 'record_link')
+			AND entity_definition_id IN (SELECT id FROM entity_definitions WHERE key LIKE 'iso\_et\_%')`,
 		// The delete writes each record's entry, as the records commit-check
 		// trigger requires (P5-13c); the next statement removes those
 		// entries before their definitions go.

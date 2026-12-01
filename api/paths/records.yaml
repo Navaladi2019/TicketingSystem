@@ -408,7 +408,7 @@ paths:
       description: >
         A caller who may read the record (its entity type's published ACL);
         any other caller gets getRecord's 404. The record's `create` and `update` audit
-        rows, newest first, cursor-paged. The cursor is bound to the tenant,
+        rows, and the entries of its comments and links (`subject`), newest first, cursor-paged. The cursor is bound to the tenant,
         the principal and the route. `before` and `after` are the record's
         `data` before and after the write (merge-patch semantics: an absent key
         is a removed key; `before` is absent on a create). `changed` lists the
@@ -458,6 +458,241 @@ paths:
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "422":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/comments:
+    post:
+      operationId: addRecordComment
+      summary: Add a public comment or a work note to a record
+      description: >
+        Check order: authentication, then the entity type, then the record,
+        then read authorization (an unknown entity type, a missing record,
+        another tenant's record and a record the caller cannot read are the
+        one 404 of getRecord, byte for byte, with no `instance`), then the
+        op, then the body. A `public` comment needs `read` on the record, so
+        a requester can reply on their own ticket. An `internal` comment (a
+        work note) needs the ACL op `internal`; a caller who reads the record
+        but does not hold it gets 403 `forbidden`, and with no rule granting
+        `internal` nobody may (fail closed). An empty body, a body over 65,536
+        characters and an unknown `visibility` are 422 `record_invalid`, with
+        `errors[].pointer` `/body` or `/visibility`.
+        A comment does not change the record: no version bump, no `If-Match`,
+        no `record.changed` event. It writes one audit entry (domain `record`,
+        action `create`, subject type `comment`). `Idempotency-Key` is
+        required: a retry with the same key returns the stored response and
+        adds one comment. There is no edit and no delete (D-3-25).
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCommentRequest"
+      responses:
+        "201":
+          description: The comment exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          description: retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+    get:
+      operationId: listRecordComments
+      summary: List a record's comments, oldest first
+      description: >
+        A caller who may read the record (any other caller gets getRecord's
+        404, byte for byte). Public comments, and work notes only for a caller
+        who holds the ACL op `internal`: a requester's list has no work note,
+        and nothing says one exists. Oldest first by creation time and id,
+        cursor-paged; the cursor is bound to the tenant, the principal and the
+        route.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: One page of comments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/links:
+    post:
+      operationId: addRecordLink
+      summary: Link a record to another record
+      description: >
+        Needs `write` on the source record (403 `forbidden` otherwise, after
+        the source's 404 check as for comments) and `read` on the target. A
+        target that is missing, of another entity type than `target_entity`,
+        another tenant's or unreadable to the caller is one 422
+        `link_target_not_found`, the same body for every cause. A link to the
+        record itself and an unknown `link_type` (only `relates_to`) are 422
+        `record_invalid` (pointers `/target_id`, `/link_type`). Linking A to B when B is already linked to A (or
+        A to B again) is 409 `link_exists`. A link is one row seen from both
+        ends. It does not change either record and writes one audit entry
+        (subject type `record_link`). `Idempotency-Key` is required: a retry
+        with the same key returns the stored response and adds one link.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddLinkRequest"
+      responses:
+        "201":
+          description: The link exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordLink"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          description: retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+    get:
+      operationId: listRecordLinks
+      summary: List the records linked to a record, from either end
+      description: >
+        A caller who may read the record (any other caller gets getRecord's
+        404, byte for byte). Every link with the record at either end, each
+        with `other`, the record at the far end. A link whose other end the
+        caller cannot read is left out entirely: no count, no id. At most 1,000.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The visible links.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordLinkList"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "429":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "500":
@@ -603,6 +838,14 @@ components:
         action:
           type: string
           enum: [create, update]
+        subject:
+          type: string
+          enum: [comment, record_link]
+          description: >
+            Absent on a change of the record itself. `comment` or `record_link`
+            marks the entry of a comment or link added to the record (action
+            `create`); `after` is then the object the entry created, and a work
+            note's entry is listed only to a caller who holds the ACL op `internal`.
         changed:
           type: array
           items:
@@ -614,3 +857,96 @@ components:
         after:
           type: object
           additionalProperties: true
+    AddCommentRequest:
+      type: object
+      additionalProperties: false
+      required: [visibility, body]
+      properties:
+        visibility:
+          type: string
+          description: "`public` or `internal`; `internal` is a work note and needs the ACL op `internal`. Any other value is 422 `record_invalid`."
+        body:
+          type: string
+          description: 1 to 65,536 characters; any other length is 422 `record_invalid`.
+    Comment:
+      type: object
+      required: [id, record_id, visibility, body, author_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        record_id:
+          type: string
+          format: uuid
+        visibility:
+          type: string
+          enum: [public, internal]
+        body:
+          type: string
+        author_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    CommentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Comment"
+        next_cursor:
+          type: string
+          description: Absent on the last page.
+    AddLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [target_entity, target_id, link_type]
+      properties:
+        target_entity:
+          type: string
+        target_id:
+          type: string
+          description: The target record id. Its shape is not checked here, an id that cannot exist is `link_target_not_found`.
+        link_type:
+          type: string
+          description: "`relates_to`; any other value is 422 `record_invalid`."
+    RecordLinkOther:
+      type: object
+      required: [entity, id, number]
+      properties:
+        entity:
+          type: string
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+    RecordLink:
+      type: object
+      required: [id, link_type, other, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        link_type:
+          type: string
+          enum: [relates_to]
+        other:
+          $ref: "#/components/schemas/RecordLinkOther"
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    RecordLinkList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordLink"

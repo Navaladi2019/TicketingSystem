@@ -1,0 +1,178 @@
+//go:build integration
+
+// S12 (TICK-904, TICK-905): AddComment and AddLink against a real PostgreSQL
+// under RLS, as nava_app: one audit entry per comment or link in the same
+// transaction, no version bump, and everything D-3-23 refuses.
+
+package pipeline_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
+)
+
+// commentWorld is one tenant: an agent (read, write, internal) and a
+// requester (read only), with two incidents.
+type commentWorld struct {
+	f         tenantFixture
+	p         *pipeline.Pipeline
+	agent     identity.Principal
+	requester identity.Principal
+	a, b      uuid.UUID
+}
+
+func seedCommentWorld(t *testing.T, e env) commentWorld {
+	t.Helper()
+	f := seedTenant(t, e)
+	w := commentWorld{f: f, p: newPipeline(e, nil), agent: f.principal}
+	w.requester = identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
+	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at) VALUES ($1, $2, $3, true, now())`,
+		f.id, w.requester.PrincipalID, "kc-"+w.requester.PrincipalID.String())
+	inTx(t, e, f.id, func(tx pgx.Tx) error {
+		_, err := acltest.Publish(context.Background(), tx, entityKey,
+			authz.Rule{ID: "agent", Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Users: []uuid.UUID{w.agent.PrincipalID}}},
+			authz.Rule{ID: "requester", Ops: []string{authz.OpRead}, Who: authz.Subject{Users: []uuid.UUID{w.requester.PrincipalID}}})
+		return err
+	})
+	w.a = mustCreate(t, e, w.p, f, map[string]any{"title": "a"}).RecordID
+	w.b = mustCreate(t, e, w.p, f, map[string]any{"title": "b"}).RecordID
+	return w
+}
+
+func (w commentWorld) addComment(e env, actor identity.Principal, id uuid.UUID, vis pipeline.Visibility, body string) (pipeline.Comment, error) {
+	var c pipeline.Comment
+	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+		var err error
+		c, err = w.p.AddComment(context.Background(), tx, pipeline.CommentCommand{
+			EntityKey: entityKey, RecordID: id, Visibility: vis, Body: body, Actor: actor, Source: pipeline.SourceUser})
+		return err
+	})
+	return c, err
+}
+
+func (w commentWorld) addLink(e env, actor identity.Principal, src, dst uuid.UUID) (pipeline.Link, error) {
+	var l pipeline.Link
+	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+		var err error
+		l, err = w.p.AddLink(context.Background(), tx, pipeline.LinkCommand{
+			EntityKey: entityKey, SourceID: src, TargetID: dst, TargetEntityKey: entityKey, LinkType: pipeline.LinkTypeRelatesTo,
+			Actor: actor, Source: pipeline.SourceUser})
+		return err
+	})
+	return l, err
+}
+
+func auditRows(t *testing.T, e env, subject audit.SubjectType, id uuid.UUID) int {
+	t.Helper()
+	return count(t, e.super, `SELECT count(*) FROM audit_log WHERE domain = 'record' AND action = 'create' AND subject_type = $1 AND subject_id = $2 AND source = 'user'`, string(subject), id)
+}
+
+func TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	c, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityPublic, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := auditRows(t, e, audit.SubjectComment, c.ID); n != 1 {
+		t.Errorf("audit entries for the comment = %d, want 1", n)
+	}
+	if _, _, _, v, _ := storedData(t, e, w.a); v != 1 {
+		t.Errorf("record version = %d, want 1: a comment does not change the record", v)
+	}
+	// A work note by the agent, a public reply by the requester.
+	if _, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityInternal, "note"); err != nil {
+		t.Errorf("work note by the agent: %v", err)
+	}
+	if _, err := w.addComment(e, w.requester, w.a, pipeline.VisibilityPublic, "reply"); err != nil {
+		t.Errorf("public reply by the requester: %v", err)
+	}
+}
+
+func TestAddCommentRefusalsWriteNothing(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	before := count(t, e.super, `SELECT count(*) FROM comments WHERE tenant_id = $1`, w.f.id)
+	stranger := identity.Principal{TenantID: w.f.id, PrincipalID: uuid.New()}
+	other := seedCommentWorld(t, e)
+	for name, tc := range map[string]struct {
+		actor identity.Principal
+		id    uuid.UUID
+		vis   pipeline.Visibility
+		body  string
+		want  func(error) bool
+	}{
+		"work note without internal": {w.requester, w.a, pipeline.VisibilityInternal, "x", func(err error) bool { return errors.Is(err, authz.ErrForbidden) }},
+		"unreadable record":          {stranger, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrNotVisible) }},
+		"missing record":             {w.agent, uuid.New(), pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrNotVisible) }},
+		"another tenant's record":    {w.agent, other.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrNotVisible) }},
+		"empty body":                 {w.agent, w.a, pipeline.VisibilityPublic, "", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
+		"body over the limit":        {w.agent, w.a, pipeline.VisibilityPublic, strings.Repeat("x", pipeline.MaxCommentBody+1), func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
+		"unknown visibility":         {w.agent, w.a, "secret", "x", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
+	} {
+		_, err := w.addComment(e, tc.actor, tc.id, tc.vis, tc.body)
+		if err == nil || !tc.want(err) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if got := count(t, e.super, `SELECT count(*) FROM comments WHERE tenant_id = $1`, w.f.id); got != before {
+		t.Errorf("comments = %d, want %d: a refused comment wrote", got, before)
+	}
+	// A system source is refused: S12 takes user writes only.
+	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+		_, err := w.p.AddComment(context.Background(), tx, pipeline.CommentCommand{EntityKey: entityKey, RecordID: w.a,
+			Visibility: pipeline.VisibilityPublic, Body: "x", Actor: w.agent, Source: pipeline.SourceSystem})
+		return err
+	})
+	if !errors.Is(err, pipeline.ErrInvalidCommand) {
+		t.Errorf("source system: err = %v, want ErrInvalidCommand", err)
+	}
+}
+
+func TestAddLinkRules(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	l, err := w.addLink(e, w.agent, w.a, w.b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := auditRows(t, e, audit.SubjectRecordLink, l.ID); n != 1 {
+		t.Errorf("audit entries for the link = %d, want 1", n)
+	}
+	var le *pipeline.ErrLinkExists
+	if _, err := w.addLink(e, w.agent, w.b, w.a); !errors.As(err, &le) {
+		t.Errorf("B to A after A to B: err = %v, want *ErrLinkExists", err)
+	}
+	if _, err := w.addLink(e, w.agent, w.a, w.b); !errors.As(err, &le) {
+		t.Errorf("A to B again: err = %v, want *ErrLinkExists", err)
+	}
+	var ve *pipeline.ErrValidation
+	if _, err := w.addLink(e, w.agent, w.a, w.a); !errors.As(err, &ve) {
+		t.Errorf("self link: err = %v, want *ErrValidation", err)
+	}
+	if _, err := w.addLink(e, w.requester, w.a, w.b); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("link without write on the source: err = %v, want ErrForbidden", err)
+	}
+	// A missing target and another tenant's target are the same error.
+	other := seedCommentWorld(t, e)
+	_, missing := w.addLink(e, w.agent, w.a, uuid.New())
+	_, foreign := w.addLink(e, w.agent, w.a, other.a)
+	if !errors.Is(missing, pipeline.ErrLinkTargetNotFound) || !errors.Is(foreign, pipeline.ErrLinkTargetNotFound) {
+		t.Errorf("missing target: %v; another tenant's: %v; want ErrLinkTargetNotFound for both", missing, foreign)
+	}
+	if got := count(t, e.super, `SELECT count(*) FROM record_links WHERE tenant_id = $1`, w.f.id); got != 1 {
+		t.Errorf("links = %d, want 1: every refusal wrote nothing", got)
+	}
+}

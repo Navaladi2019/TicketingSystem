@@ -124,6 +124,24 @@ func (e BackfillStatusState) Valid() bool {
 	}
 }
 
+// Defines values for CommentVisibility.
+const (
+	Internal CommentVisibility = "internal"
+	Public   CommentVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the CommentVisibility enum.
+func (e CommentVisibility) Valid() bool {
+	switch e {
+	case Internal:
+		return true
+	case Public:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntityTypeSummaryNumberingMode.
 const (
 	EntityTypeSummaryNumberingModeGapless EntityTypeSummaryNumberingMode = "gapless"
@@ -226,6 +244,39 @@ func (e RecordChangeAction) Valid() bool {
 	case Create:
 		return true
 	case Update:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordChangeSubject.
+const (
+	RecordChangeSubjectComment    RecordChangeSubject = "comment"
+	RecordChangeSubjectRecordLink RecordChangeSubject = "record_link"
+)
+
+// Valid indicates whether the value is a known member of the RecordChangeSubject enum.
+func (e RecordChangeSubject) Valid() bool {
+	switch e {
+	case RecordChangeSubjectComment:
+		return true
+	case RecordChangeSubjectRecordLink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordLinkLinkType.
+const (
+	RelatesTo RecordLinkLinkType = "relates_to"
+)
+
+// Valid indicates whether the value is a known member of the RecordLinkLinkType enum.
+func (e RecordLinkLinkType) Valid() bool {
+	switch e {
+	case RelatesTo:
 		return true
 	default:
 		return false
@@ -455,6 +506,25 @@ type AccessPolicy struct {
 	} `json:"warnings,omitempty"`
 }
 
+// AddCommentRequest defines model for AddCommentRequest.
+type AddCommentRequest struct {
+	// Body 1 to 65,536 characters; any other length is 422 `record_invalid`.
+	Body string `json:"body"`
+
+	// Visibility `public` or `internal`; `internal` is a work note and needs the ACL op `internal`. Any other value is 422 `record_invalid`.
+	Visibility string `json:"visibility"`
+}
+
+// AddLinkRequest defines model for AddLinkRequest.
+type AddLinkRequest struct {
+	// LinkType `relates_to`; any other value is 422 `record_invalid`.
+	LinkType     string `json:"link_type"`
+	TargetEntity string `json:"target_entity"`
+
+	// TargetId The target record id. Its shape is not checked here, an id that cannot exist is `link_target_not_found`.
+	TargetId string `json:"target_id"`
+}
+
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
 	Action string `json:"action"`
@@ -549,6 +619,27 @@ type ChainReseed struct {
 
 	// SealOutboxId The new lineage's start row.
 	SealOutboxId openapi_types.UUID `json:"seal_outbox_id"`
+}
+
+// Comment defines model for Comment.
+type Comment struct {
+	AuthorId   openapi_types.UUID `json:"author_id"`
+	Body       string             `json:"body"`
+	CreatedAt  time.Time          `json:"created_at"`
+	Id         openapi_types.UUID `json:"id"`
+	RecordId   openapi_types.UUID `json:"record_id"`
+	Visibility CommentVisibility  `json:"visibility"`
+}
+
+// CommentVisibility defines model for Comment.Visibility.
+type CommentVisibility string
+
+// CommentList defines model for CommentList.
+type CommentList struct {
+	Items []Comment `json:"items"`
+
+	// NextCursor Absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // CreateEntityTypeRequest Deliberately unconstrained here: the server checks every field after the admin check and answers 422 `invalid_definition` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`) so the schema is stored byte for byte.
@@ -805,15 +896,45 @@ type RecordChange struct {
 	Before  *map[string]interface{} `json:"before,omitempty"`
 	Changed []string                `json:"changed"`
 	Source  string                  `json:"source"`
+
+	// Subject Absent on a change of the record itself. `comment` or `record_link` marks the entry of a comment or link added to the record (action `create`); `after` is then the object the entry created, and a work note's entry is listed only to a caller who holds the ACL op `internal`.
+	Subject *RecordChangeSubject `json:"subject,omitempty"`
 }
 
 // RecordChangeAction defines model for RecordChange.Action.
 type RecordChangeAction string
 
+// RecordChangeSubject Absent on a change of the record itself. `comment` or `record_link` marks the entry of a comment or link added to the record (action `create`); `after` is then the object the entry created, and a work note's entry is listed only to a caller who holds the ACL op `internal`.
+type RecordChangeSubject string
+
 // RecordHistory defines model for RecordHistory.
 type RecordHistory struct {
 	Items      []RecordChange `json:"items"`
 	NextCursor *string        `json:"next_cursor,omitempty"`
+}
+
+// RecordLink defines model for RecordLink.
+type RecordLink struct {
+	CreatedAt time.Time          `json:"created_at"`
+	CreatedBy openapi_types.UUID `json:"created_by"`
+	Id        openapi_types.UUID `json:"id"`
+	LinkType  RecordLinkLinkType `json:"link_type"`
+	Other     RecordLinkOther    `json:"other"`
+}
+
+// RecordLinkLinkType defines model for RecordLink.LinkType.
+type RecordLinkLinkType string
+
+// RecordLinkList defines model for RecordLinkList.
+type RecordLinkList struct {
+	Items []RecordLink `json:"items"`
+}
+
+// RecordLinkOther defines model for RecordLinkOther.
+type RecordLinkOther struct {
+	Entity string             `json:"entity"`
+	Id     openapi_types.UUID `json:"id"`
+	Number string             `json:"number"`
 }
 
 // RecordList defines model for RecordList.
@@ -1066,10 +1187,26 @@ type PatchRecordParams struct {
 	IdempotencyKey string  `json:"Idempotency-Key"`
 }
 
+// ListRecordCommentsParams defines parameters for ListRecordComments.
+type ListRecordCommentsParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// AddRecordCommentParams defines parameters for AddRecordComment.
+type AddRecordCommentParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // GetRecordHistoryParams defines parameters for GetRecordHistory.
 type GetRecordHistoryParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// AddRecordLinkParams defines parameters for AddRecordLink.
+type AddRecordLinkParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
 // PutTenantTimeZoneParams defines parameters for PutTenantTimeZone.
@@ -1111,6 +1248,12 @@ type CreateRecordJSONRequestBody = CreateRecordRequest
 
 // PatchRecordApplicationMergePatchPlusJSONRequestBody defines body for PatchRecord for application/merge-patch+json ContentType.
 type PatchRecordApplicationMergePatchPlusJSONRequestBody = PatchRecordRequest
+
+// AddRecordCommentJSONRequestBody defines body for AddRecordComment for application/json ContentType.
+type AddRecordCommentJSONRequestBody = AddCommentRequest
+
+// AddRecordLinkJSONRequestBody defines body for AddRecordLink for application/json ContentType.
+type AddRecordLinkJSONRequestBody = AddLinkRequest
 
 // PutTenantTimeZoneJSONRequestBody defines body for PutTenantTimeZone for application/json ContentType.
 type PutTenantTimeZoneJSONRequestBody = PutTenantTimeZoneRequest
@@ -1192,9 +1335,21 @@ type ServerInterface interface {
 	// PatchRecord Update a record with a JSON Merge Patch
 	// (PATCH /api/v1/records/{entity}/{id})
 	PatchRecord(w http.ResponseWriter, r *http.Request, entity Entity, id string, params PatchRecordParams)
+	// ListRecordComments List a record's comments, oldest first
+	// (GET /api/v1/records/{entity}/{id}/comments)
+	ListRecordComments(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordCommentsParams)
+	// AddRecordComment Add a public comment or a work note to a record
+	// (POST /api/v1/records/{entity}/{id}/comments)
+	AddRecordComment(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordCommentParams)
 	// GetRecordHistory A record's change history
 	// (GET /api/v1/records/{entity}/{id}/history)
 	GetRecordHistory(w http.ResponseWriter, r *http.Request, entity Entity, id string, params GetRecordHistoryParams)
+	// ListRecordLinks List the records linked to a record, from either end
+	// (GET /api/v1/records/{entity}/{id}/links)
+	ListRecordLinks(w http.ResponseWriter, r *http.Request, entity Entity, id string)
+	// AddRecordLink Link a record to another record
+	// (POST /api/v1/records/{entity}/{id}/links)
+	AddRecordLink(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordLinkParams)
 	// GetTenantTimeZone Read the tenant's numbering time zone (tenant admin)
 	// (GET /api/v1/tenant/settings/time-zone)
 	GetTenantTimeZone(w http.ResponseWriter, r *http.Request)
@@ -2574,6 +2729,133 @@ func (siw *ServerInterfaceWrapper) PatchRecord(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecordComments operation middleware
+func (siw *ServerInterfaceWrapper) ListRecordComments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecordCommentsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecordComments(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRecordComment operation middleware
+func (siw *ServerInterfaceWrapper) AddRecordComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddRecordCommentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRecordComment(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRecordHistory operation middleware
 func (siw *ServerInterfaceWrapper) GetRecordHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -2629,6 +2911,104 @@ func (siw *ServerInterfaceWrapper) GetRecordHistory(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRecordHistory(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRecordLinks operation middleware
+func (siw *ServerInterfaceWrapper) ListRecordLinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecordLinks(w, r, entity, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRecordLink operation middleware
+func (siw *ServerInterfaceWrapper) AddRecordLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddRecordLinkParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRecordLink(w, r, entity, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2926,6 +3306,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}", wrapper.GetRecord)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/records/{entity}/{id}", wrapper.PatchRecord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/history", wrapper.GetRecordHistory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.ListRecordComments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.AddRecordComment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/links", wrapper.ListRecordLinks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/links", wrapper.AddRecordLink)
 
 	return m
 }
@@ -6230,6 +6614,297 @@ func (response PatchRecord503ApplicationProblemPlusJSONResponse) VisitPatchRecor
 	return err
 }
 
+type ListRecordCommentsRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params ListRecordCommentsParams
+}
+
+type ListRecordCommentsResponseObject interface {
+	VisitListRecordCommentsResponse(w http.ResponseWriter) error
+}
+
+type ListRecordComments200JSONResponse CommentList
+
+func (response ListRecordComments200JSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordComments400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordComments400ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordComments401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordComments401ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordComments404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordComments404ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordComments429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordComments429ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordComments500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordComments500ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordComments501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordComments501ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordCommentRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params AddRecordCommentParams
+	Body   *AddRecordCommentJSONRequestBody
+}
+
+type AddRecordCommentResponseObject interface {
+	VisitAddRecordCommentResponse(w http.ResponseWriter) error
+}
+
+type AddRecordComment201JSONResponse Comment
+
+func (response AddRecordComment201JSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddRecordComment400ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment401ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment403ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response AddRecordComment404ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment409ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment422ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment422ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment429ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment429ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment500ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment500ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment501ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordComment501ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordComment503ResponseHeaders struct {
+	RetryAfter *int
+}
+
+type AddRecordComment503ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers AddRecordComment503ResponseHeaders
+}
+
+func (response AddRecordComment503ApplicationProblemPlusJSONResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecordHistoryRequestObject struct {
 	Entity Entity `json:"entity"`
 	Id     string `json:"id"`
@@ -6352,6 +7027,282 @@ func (response GetRecordHistory501ApplicationProblemPlusJSONResponse) VisitGetRe
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinksRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+}
+
+type ListRecordLinksResponseObject interface {
+	VisitListRecordLinksResponse(w http.ResponseWriter) error
+}
+
+type ListRecordLinks200JSONResponse RecordLinkList
+
+func (response ListRecordLinks200JSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordLinks401ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordLinks404ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordLinks429ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordLinks500ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordLinks501ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLinkRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params AddRecordLinkParams
+	Body   *AddRecordLinkJSONRequestBody
+}
+
+type AddRecordLinkResponseObject interface {
+	VisitAddRecordLinkResponse(w http.ResponseWriter) error
+}
+
+type AddRecordLink201JSONResponse RecordLink
+
+func (response AddRecordLink201JSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddRecordLink400ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink401ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink403ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response AddRecordLink404ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink409ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink422ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink422ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink429ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink429ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink500ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink500ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink501ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRecordLink501ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRecordLink503ResponseHeaders struct {
+	RetryAfter *int
+}
+
+type AddRecordLink503ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers AddRecordLink503ResponseHeaders
+}
+
+func (response AddRecordLink503ApplicationProblemPlusJSONResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6894,9 +7845,21 @@ type StrictServerInterface interface {
 	// PatchRecord Update a record with a JSON Merge Patch
 	// (PATCH /api/v1/records/{entity}/{id})
 	PatchRecord(ctx context.Context, request PatchRecordRequestObject) (PatchRecordResponseObject, error)
+	// ListRecordComments List a record's comments, oldest first
+	// (GET /api/v1/records/{entity}/{id}/comments)
+	ListRecordComments(ctx context.Context, request ListRecordCommentsRequestObject) (ListRecordCommentsResponseObject, error)
+	// AddRecordComment Add a public comment or a work note to a record
+	// (POST /api/v1/records/{entity}/{id}/comments)
+	AddRecordComment(ctx context.Context, request AddRecordCommentRequestObject) (AddRecordCommentResponseObject, error)
 	// GetRecordHistory A record's change history
 	// (GET /api/v1/records/{entity}/{id}/history)
 	GetRecordHistory(ctx context.Context, request GetRecordHistoryRequestObject) (GetRecordHistoryResponseObject, error)
+	// ListRecordLinks List the records linked to a record, from either end
+	// (GET /api/v1/records/{entity}/{id}/links)
+	ListRecordLinks(ctx context.Context, request ListRecordLinksRequestObject) (ListRecordLinksResponseObject, error)
+	// AddRecordLink Link a record to another record
+	// (POST /api/v1/records/{entity}/{id}/links)
+	AddRecordLink(ctx context.Context, request AddRecordLinkRequestObject) (AddRecordLinkResponseObject, error)
 	// GetTenantTimeZone Read the tenant's numbering time zone (tenant admin)
 	// (GET /api/v1/tenant/settings/time-zone)
 	GetTenantTimeZone(ctx context.Context, request GetTenantTimeZoneRequestObject) (GetTenantTimeZoneResponseObject, error)
@@ -7655,6 +8618,69 @@ func (sh *strictHandler) PatchRecord(w http.ResponseWriter, r *http.Request, ent
 	}
 }
 
+// ListRecordComments operation middleware
+func (sh *strictHandler) ListRecordComments(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordCommentsParams) {
+	var request ListRecordCommentsRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRecordComments(ctx, request.(ListRecordCommentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecordComments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecordCommentsResponseObject); ok {
+		if err := validResponse.VisitListRecordCommentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRecordComment operation middleware
+func (sh *strictHandler) AddRecordComment(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordCommentParams) {
+	var request AddRecordCommentRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	var body AddRecordCommentJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddRecordComment(ctx, request.(AddRecordCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRecordComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRecordCommentResponseObject); ok {
+		if err := validResponse.VisitAddRecordCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetRecordHistory operation middleware
 func (sh *strictHandler) GetRecordHistory(w http.ResponseWriter, r *http.Request, entity Entity, id string, params GetRecordHistoryParams) {
 	var request GetRecordHistoryRequestObject
@@ -7676,6 +8702,68 @@ func (sh *strictHandler) GetRecordHistory(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRecordHistoryResponseObject); ok {
 		if err := validResponse.VisitGetRecordHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecordLinks operation middleware
+func (sh *strictHandler) ListRecordLinks(w http.ResponseWriter, r *http.Request, entity Entity, id string) {
+	var request ListRecordLinksRequestObject
+
+	request.Entity = entity
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRecordLinks(ctx, request.(ListRecordLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecordLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecordLinksResponseObject); ok {
+		if err := validResponse.VisitListRecordLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRecordLink operation middleware
+func (sh *strictHandler) AddRecordLink(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordLinkParams) {
+	var request AddRecordLinkRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	var body AddRecordLinkJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddRecordLink(ctx, request.(AddRecordLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRecordLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRecordLinkResponseObject); ok {
+		if err := validResponse.VisitAddRecordLinkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
