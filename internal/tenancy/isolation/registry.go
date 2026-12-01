@@ -671,5 +671,6 @@ func Paths() []Path {
 	paths = append(paths, numberFormatPaths()...)
 	paths = append(paths, closurePaths()...)
 	paths = append(paths, orgUnitFKPaths()...)
+	paths = append(paths, s12AttackPaths()...)
 	return append(paths, boundaryPaths()...)
 }
