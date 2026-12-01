@@ -21,7 +21,7 @@ func TestRegisterFieldIndex(t *testing.T) {
 		backfill.RemoveBatchActivity, backfill.RetireActivity,
 		backfill.PromoteSweepActivity, backfill.PromoteStorageActivity, backfill.PromoteReadyActivity, backfill.PurgeSideActivity,
 		backfill.DemoteRebuildActivity, backfill.DemoteStorageActivity, backfill.DemoteReadyActivity,
-		backfill.ClearSlotActivity, backfill.FreeSlotActivity}
+		backfill.ClearSlotActivity, backfill.FreeSlotActivity, backfill.RemoveStorageActivity}
 	r := &recordingRegistry{}
 	registerFieldIndex(r, &backfill.Activities{}, true)
 	if want := []string{fieldindex.CoordinatorWorkflowType, fieldindex.BackfillWorkflowType, fieldindex.RemoveWorkflowType,
