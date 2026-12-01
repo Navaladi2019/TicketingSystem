@@ -400,3 +400,47 @@ func TestCommentRoutesRefuseIdsAndTypesThatCannotMatch(t *testing.T) {
 		}
 	}
 }
+
+// covers: addRecordLink 422
+// covers: listRecordComments 400
+func TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget(t *testing.T) {
+	e := newCommentEnv(t)
+	// user-a may now write tickets, but never reads a change.
+	e.publishACL(t, e.a.id, "ticket",
+		authz.Rule{ID: "agent", Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Users: []uuid.UUID{e.a.admin.PrincipalID}}},
+		authz.Rule{ID: "writer", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Users: []uuid.UUID{e.a.user.PrincipalID}}},
+	)
+	src := e.mustCreateRec(t, "admin-a", "ticket", "ut-1", `{"short_description": "s"}`)
+	hidden := e.mustCreateRec(t, "admin-a", "change", "ut-2", `{"short_description": "h"}`)
+	if rec := e.do(t, http.MethodGet, "/api/v1/records/change/"+hidden.ID, "user-a", "", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("control: user-a reading the change = %d, want 404", rec.Code)
+	}
+	body := func(entity, id string) string {
+		return fmt.Sprintf(`{"target_entity": %q, "target_id": %q, "link_type": "relates_to"}`, entity, id)
+	}
+	strip := func(rec *httptest.ResponseRecorder) string {
+		var m map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatal(err)
+		}
+		delete(m, "instance")
+		out, _ := json.Marshal(m)
+		return fmt.Sprintf("%d %s", rec.Code, out)
+	}
+	missing := e.addLink(t, "user-a", "ticket", src.ID, "", body("change", uuid.Must(uuid.NewV7()).String()))
+	unreadable := e.addLink(t, "user-a", "ticket", src.ID, "", body("change", hidden.ID))
+	if missing.Code != http.StatusUnprocessableEntity || patchProblemCode(t, missing) != "link_target_not_found" {
+		t.Fatalf("control: a missing target = %d: %s, want 422 link_target_not_found", missing.Code, missing.Body)
+	}
+	if strip(unreadable) != strip(missing) {
+		t.Errorf("an unreadable target = %s, want the missing target's %s", strip(unreadable), strip(missing))
+	}
+	// The same call by the agent, who reads the change, links it.
+	if rec := e.addLink(t, "admin-a", "ticket", src.ID, "", body("change", hidden.ID)); rec.Code != http.StatusCreated {
+		t.Errorf("control: the agent linking the change = %d: %s, want 201", rec.Code, rec.Body)
+	}
+	// A cursor that is not a cursor at all.
+	if rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+src.ID+"/comments?cursor=%21%21%21", "admin-a", "", ""); rec.Code != http.StatusBadRequest || patchProblemCode(t, rec) != "invalid_cursor" {
+		t.Errorf("garbage cursor = %d: %s, want 400 invalid_cursor", rec.Code, rec.Body)
+	}
+}

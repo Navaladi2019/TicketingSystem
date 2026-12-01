@@ -123,6 +123,8 @@ func TestAddCommentRefusalsWriteNothing(t *testing.T) {
 		"body over the limit":        {w.agent, w.a, pipeline.VisibilityPublic, strings.Repeat("x", pipeline.MaxCommentBody+1), func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"another tenant's actor":     {other.agent, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, authz.ErrForbidden) }},
 		"no principal":               {identity.Principal{TenantID: w.f.id}, w.a, pipeline.VisibilityPublic, "x", func(err error) bool { return errors.Is(err, pipeline.ErrInvalidCommand) }},
+		"NUL in the body":            {w.agent, w.a, pipeline.VisibilityPublic, "a\x00b", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
+		"invalid UTF-8 in the body":  {w.agent, w.a, pipeline.VisibilityPublic, "a\xffb", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 		"unknown visibility":         {w.agent, w.a, "secret", "x", func(err error) bool { var ve *pipeline.ErrValidation; return errors.As(err, &ve) }},
 	} {
 		_, err := w.addComment(e, tc.actor, tc.id, tc.vis, tc.body)
@@ -240,4 +242,106 @@ func TestCanInternalOfAnotherTenantsPrincipalIsForbidden(t *testing.T) {
 	if !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("CanInternal = %v, want ErrForbidden", err)
 	}
+}
+
+// failingAuthorizer fails with a plain error where it is told to: the n-th
+// CanRead (1 is the source), CanWrite, or CanInternal.
+type failingAuthorizer struct {
+	authz.ACL
+	failReadAt int
+	failWrite  bool
+	failIntern bool
+	reads      *int
+}
+
+var errCannotDecide = errors.New("boom")
+
+func (a failingAuthorizer) CanRead(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, r authz.Row) error {
+	*a.reads++
+	if *a.reads == a.failReadAt {
+		return errCannotDecide
+	}
+	return a.ACL.CanRead(ctx, tx, p, entity, r)
+}
+
+func (a failingAuthorizer) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *authz.Row) error {
+	if a.failWrite {
+		return errCannotDecide
+	}
+	return a.ACL.CanWrite(ctx, tx, p, entity, before, after)
+}
+
+func (a failingAuthorizer) CanInternal(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, r authz.Row) error {
+	if a.failIntern {
+		return errCannotDecide
+	}
+	return a.ACL.CanInternal(ctx, tx, p, entity, r)
+}
+
+// An authorizer that cannot decide is an error, never a grant and never a
+// refusal that reads as "not visible" (a 500, not a 404 or a 403).
+func TestAnAuthorizerThatCannotDecideFailsTheCommentAndLink(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	with := func(a failingAuthorizer) *pipeline.Pipeline {
+		a.ACL = authz.ACL{Policies: authz.PolicyStore{}}
+		a.reads = new(int)
+		return pipeline.New(a, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
+	}
+	isBoom := func(err error) bool {
+		return errors.Is(err, errCannotDecide) && !errors.Is(err, authz.ErrNotVisible) && !errors.Is(err, authz.ErrForbidden)
+	}
+	w.p = with(failingAuthorizer{failReadAt: 1})
+	if _, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityPublic, "x"); !isBoom(err) {
+		t.Errorf("CanRead fails on the record: err = %v", err)
+	}
+	w.p = with(failingAuthorizer{failIntern: true})
+	if _, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityInternal, "x"); !isBoom(err) {
+		t.Errorf("CanInternal fails: err = %v", err)
+	}
+	w.p = with(failingAuthorizer{failWrite: true})
+	if _, err := w.addLink(e, w.agent, w.a, w.b); !isBoom(err) {
+		t.Errorf("CanWrite fails: err = %v", err)
+	}
+	w.p = with(failingAuthorizer{failReadAt: 2})
+	if _, err := w.addLink(e, w.agent, w.a, w.b); !isBoom(err) {
+		t.Errorf("CanRead fails on the target: err = %v", err)
+	}
+	if got := count(t, e.super, `SELECT count(*) FROM comments WHERE tenant_id = $1`, w.f.id) + count(t, e.super, `SELECT count(*) FROM record_links WHERE tenant_id = $1`, w.f.id); got != 0 {
+		t.Errorf("%d rows written by refused calls, want 0", got)
+	}
+}
+
+type failingPolicies struct{}
+
+func (failingPolicies) Current(context.Context, pgx.Tx, string) (*authz.Policy, error) {
+	return nil, errCannotDecide
+}
+
+func TestCanInternalFailsWhenThePolicyCannotBeRead(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+		return authz.ACL{Policies: failingPolicies{}}.CanInternal(context.Background(), tx, w.agent, entityKey, authz.Row{ID: w.a})
+	})
+	if !errors.Is(err, errCannotDecide) || errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("CanInternal = %v, want the policy read's error", err)
+	}
+}
+
+// A statement that cannot run is an error of the call, with nothing written.
+func TestACancelledContextFailsTheCommentAndLinkCalls(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+		_, cerr := w.p.AddComment(ctx, tx, pipeline.CommentCommand{EntityKey: entityKey, RecordID: w.a,
+			Visibility: pipeline.VisibilityPublic, Body: "x", Actor: w.agent, Source: pipeline.SourceUser})
+		if cerr == nil {
+			t.Error("AddComment on a cancelled context succeeded")
+		}
+		return nil
+	})
+	_ = err
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -113,6 +114,10 @@ func (p *Pipeline) AddComment(ctx context.Context, tx pgx.Tx, cmd CommentCommand
 	}
 	if n := utf8.RuneCountInString(cmd.Body); n < 1 || n > MaxCommentBody {
 		fields = append(fields, metadata.FieldError{Path: "/body", Code: "length"})
+	}
+	if !utf8.ValidString(cmd.Body) || strings.IndexByte(cmd.Body, 0) >= 0 {
+		// PostgreSQL text holds neither: a database error would be a 500.
+		fields = append(fields, metadata.FieldError{Path: "/body", Code: "characters"})
 	}
 	if len(fields) > 0 {
 		return Comment{}, &ErrValidation{Fields: fields}

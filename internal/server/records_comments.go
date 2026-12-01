@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -158,10 +159,13 @@ func (h *handlers) ListRecordComments(ctx context.Context, req api.ListRecordCom
 	var after *pipeline.CommentPos
 	if req.Params.Cursor != nil {
 		pos, err := h.cursors.Decode(claims, *req.Params.Cursor)
-		if err != nil {
-			return nil, &problemError{problem.InvalidCursor, nil, err}
+		var (
+			at  time.Time
+			cid uuid.UUID
+		)
+		if err == nil {
+			at, cid, err = decodeHistoryPos(pos)
 		}
-		at, cid, err := decodeHistoryPos(pos)
 		if err != nil {
 			return nil, &problemError{problem.InvalidCursor, nil, err}
 		}
