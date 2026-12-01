@@ -314,6 +314,13 @@ type runOptions struct {
 	remover *backfill.Remove
 	// onBatch runs after each Batch activity completes, with its workflow id.
 	onBatch func(workflowID string)
+	// onActivity runs after any activity completes, with its name and
+	// result (TICK-1220's hooks between a transition's steps).
+	onActivity func(name string, result converter.EncodedValue)
+	// promote and demote replace FieldIndexPromote's and FieldIndexDemote's
+	// settings (zero: the defaults).
+	promote *backfill.Promote
+	demote  *backfill.Demote
 	// onHeartbeat runs on each Barrier heartbeat.
 	onHeartbeat func()
 	workflowID  string
@@ -377,11 +384,25 @@ func newRun(t *testing.T, tenant uuid.UUID, o runOptions) *run {
 		rm.Register(r.env)
 	}
 
+	p := o.promote
+	if p == nil {
+		p = &backfill.Promote{}
+	}
+	p.Register(r.env)
+	d := o.demote
+	if d == nil {
+		d = &backfill.Demote{}
+	}
+	d.Register(r.env)
+
 	r.env.SetOnActivityStartedListener(func(_ *activity.Info, _ context.Context, args converter.EncodedValues) {
 		r.record(args)
 	})
 	r.env.SetOnActivityCompletedListener(func(info *activity.Info, result converter.EncodedValue, _ error) {
 		r.recordOne(result)
+		if o.onActivity != nil {
+			o.onActivity(info.ActivityType.Name, result)
+		}
 		if info.ActivityType.Name == backfill.BatchActivity {
 			var c backfill.Cursor
 			if result != nil && result.HasValue() {

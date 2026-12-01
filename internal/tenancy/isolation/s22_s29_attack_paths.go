@@ -656,11 +656,14 @@ var s22JSONBOnData = regexp.MustCompile(`(?i)\bdata\s*(::\s*jsonb\s*)?(@>|<@|->>
 // records.data, none of them a filter route:
 //   - the field-index backfill and the schema backfill's fill read the
 //     document to index or to queue records (ADR-006 D10, ADR-009 D2);
+//   - the promoted-slot sweeps derive px_<slot> from the document, as the
+//     BEFORE trigger does (ADR-006-A3 A3-5, TICK-1220);
 //   - the uniqueness probe (x-nava-unique) compares one property;
 //   - the isolation suite's own adversarial SQL.
 func s22JSONBAllowed(rel string) bool {
 	for _, p := range []string{
 		"internal/fieldindex/backfill/batch.go",
+		"internal/fieldindex/backfill/slot_batch.go",
 		"internal/records/store/unique.go",
 		"internal/schemabackfill/",
 		"internal/tenancy/isolation/",

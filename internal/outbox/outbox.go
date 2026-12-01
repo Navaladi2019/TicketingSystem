@@ -144,10 +144,15 @@ const FieldIndexPromoteKind = "field_index.promote"
 // Its rows go through EnqueueFieldIndexTransition only.
 const FieldIndexDemoteKind = "field_index.demote"
 
-// IsFieldIndexKind reports whether kind is one of the two field-index
-// kinds, which the relay delivers to the tenant's coordinator.
+// IsFieldIndexKind reports whether kind is one of the four field-index
+// kinds (backfill, remove, promote, demote), which the relay delivers to the
+// tenant's coordinator.
 func IsFieldIndexKind(kind string) bool {
-	return kind == FieldIndexBackfillKind || kind == FieldIndexRemoveKind
+	switch kind {
+	case FieldIndexBackfillKind, FieldIndexRemoveKind, FieldIndexPromoteKind, FieldIndexDemoteKind:
+		return true
+	}
+	return false
 }
 
 // Delivery is the single argument the relay passes to Temporal for one row:
