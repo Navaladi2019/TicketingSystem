@@ -1,0 +1,52 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "assignment_group": {
+        "id": "01a233ed-9d63-73a6-bbbe-0ff1ff231638",
+        "removed": false
+      },
+      "created_at": "2026-12-01T23:27:27.295977Z",
+      "data": {
+        "assignment_group": "01a233ed-9d63-73a6-bbbe-0ff1ff231638",
+        "priority": 3,
+        "requester": "01a233ed-9d57-7155-a6b7-867ae5dd42ac",
+        "short_description": "S12 415c053a A",
+        "state": "new"
+      },
+      "id": "01a233ef-403a-7041-b8c9-590688b9cded",
+      "number": "INC0000001",
+      "schema_version": 1,
+      "state": "new",
+      "updated_at": "2026-12-01T23:27:27.295977Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "version 1",
+      "status": "pass"
+    },
+    {
+      "test": "ETag W/\"1\"",
+      "status": "pass"
+    }
+  ]
+}
