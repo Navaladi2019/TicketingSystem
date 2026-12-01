@@ -97,3 +97,35 @@ func TestPacerBounds(t *testing.T) {
 		}
 	}
 }
+
+// NewPacer moves the floor (TICK-927, CI-12): the pause starts there and
+// never halves below it; contention still doubles it up to MaxPause.
+func TestNewPacerFloor(t *testing.T) {
+	p := NewPacer(100 * time.Millisecond)
+	got := pauses(&p, flat(400*time.Millisecond, 10)...)
+	for i, d := range got {
+		if d != 100*time.Millisecond {
+			t.Fatalf("flat series, pause %d = %v, want the 100ms floor", i, d)
+		}
+	}
+	contended := pauses(&p, flat(time.Second, 40)...)
+	if last := contended[len(contended)-1]; last <= 100*time.Millisecond {
+		t.Errorf("contended series ends at %v, want above the floor", last)
+	}
+	calm := pauses(&p, flat(400*time.Millisecond, 80)...)
+	if last := calm[len(calm)-1]; last != 100*time.Millisecond {
+		t.Errorf("calm again ends at %v, want back at the 100ms floor", last)
+	}
+}
+
+// A zero floor turns the pause off: every pause is 0 whatever the batches
+// do, so the pages run back to back (CI-12 "pause 0").
+func TestNewPacerZeroFloorIsOff(t *testing.T) {
+	p := NewPacer(0)
+	ds := append(flat(400*time.Millisecond, 10), flat(2*time.Second, 40)...)
+	for i, d := range pauses(&p, ds...) {
+		if d != 0 {
+			t.Fatalf("pause %d = %v, want 0", i, d)
+		}
+	}
+}
