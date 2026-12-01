@@ -1,5 +1,5 @@
 meta {
-  name: S12.6 Alice creates a second incident: 201
+  name: S12.6 The admin raises incident B, assigned to /service-desk: 201
   type: http
   seq: 6
 }
@@ -11,7 +11,7 @@ post {
 }
 
 headers {
-  Authorization: Bearer {{alice_token}}
+  Authorization: Bearer {{admin_a_token}}
   Idempotency-Key: tick905-s12-{{s12_run}}-b
   Content-Type: application/json
 }
@@ -19,7 +19,8 @@ headers {
 body:json {
   {
     "data": {
-      "short_description": "S12 {{s12_run}} B"
+      "short_description": "S12 {{s12_run}} B",
+      "assignment_group": "{{s12_sd}}"
     }
   }
 }

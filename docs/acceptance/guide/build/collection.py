@@ -1254,6 +1254,15 @@ N.noLeak(bru.getVar('s9_id'), 'S9 ' + bru.getVar('s9_run') + ' printer');"""),
 
 
 # --------------------------------------------------------------------------- S12
+S12_ADMIN_PRE = LOAD_PRE + r"""
+const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'), { timeout: 15000 });
+if (t.status !== 200) throw new Error('admin sign-in: HTTP ' + t.status);
+bru.setVar('admin_a_token', t.data.access_token);
+const me = await N.send({ url: N.url('{{core_url}}/api/v1/me'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('alice_token') } });
+const g = ((me.data && me.data.group_paths) || []).find(x => x.path === '/service-desk');
+if (!g) throw new Error('Alice has no /service-desk group');
+bru.setVar('s12_sd', g.id);
+"""
 # S12.34 on: the story criteria of kit TICK-907, docs/acceptance/guide/build/kits_s12.py.
 import kits_s12  # noqa: E402  (build.py puts this folder on sys.path)
 
@@ -1291,11 +1300,17 @@ N.status(404);"""
             req("S12.4 The requester's principal id", "GET", "{{core_url}}/api/v1/me", auth="auditor_token",
                 desc="Kept so S12.5 can name the requester on the incident.",
                 tests="N.me('" + A + "');\nbru.setVar('s12_aud', N.json().user_id);"),
-            req("S12.5 Alice creates an incident for the requester: 201", "POST", inc, auth="alice_token", headers=key("a"),
-                body={"data": {"short_description": "S12 {{s12_run}} A", "requester": "{{s12_aud}}"}},
+            # Kit TICK-907: the admin raises both incidents, assigned to /service-desk, so Alice holds
+            # read, write and `internal` on each. Alice may not raise one for another requester (the
+            # fresh-stack run: 403), as in S10's kit, where the admin does it.
+            req("S12.5 The admin raises incident A for the requester, assigned to /service-desk: 201", "POST", inc,
+                auth="admin_a_token", headers=key("a"), pre=S12_ADMIN_PRE,
+                body={"data": {"short_description": "S12 {{s12_run}} A", "requester": "{{s12_aud}}",
+                               "assignment_group": "{{s12_sd}}"}},
+                desc="The pre-request script signs in `admin@tenant-a` and reads Alice's `/service-desk` group id.",
                 tests="N.status(201);\nbru.setVar('s12_a', N.json().id);"),
-            req("S12.6 Alice creates a second incident: 201", "POST", inc, auth="alice_token", headers=key("b"),
-                body={"data": {"short_description": "S12 {{s12_run}} B"}},
+            req("S12.6 The admin raises incident B, assigned to /service-desk: 201", "POST", inc, auth="admin_a_token",
+                headers=key("b"), body={"data": {"short_description": "S12 {{s12_run}} B", "assignment_group": "{{s12_sd}}"}},
                 tests="N.status(201);\nbru.setVar('s12_b', N.json().id);"),
             req("S12.7 Alice adds a public comment: 201", "POST", one + "/comments", auth="alice_token", headers=key("c1"), body=pub,
                 desc="One comment, one audit entry; the incident's version does not change.",
