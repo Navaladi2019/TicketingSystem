@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
@@ -344,4 +345,93 @@ func TestACancelledContextFailsTheCommentAndLinkCalls(t *testing.T) {
 		return nil
 	})
 	_ = err
+}
+
+// faultTx wraps a real transaction and fails its failAt-th statement (counted
+// from 0 over Exec, Query and QueryRow) with errInjected.
+type faultTx struct {
+	pgx.Tx
+	failAt int
+	n      int
+}
+
+var errInjected = errors.New("injected statement failure")
+
+func (f *faultTx) next() error {
+	f.n++
+	if f.n-1 == f.failAt {
+		return errInjected
+	}
+	return nil
+}
+
+func (f *faultTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if err := f.next(); err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	return f.Tx.Exec(ctx, sql, args...)
+}
+
+func (f *faultTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if err := f.next(); err != nil {
+		return nil, err
+	}
+	return f.Tx.Query(ctx, sql, args...)
+}
+
+func (f *faultTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if err := f.next(); err != nil {
+		return errRow{err}
+	}
+	return f.Tx.QueryRow(ctx, sql, args...)
+}
+
+type errRow struct{ err error }
+
+func (r errRow) Scan(...any) error { return r.err }
+
+// Whichever statement of AddComment or AddLink fails, the call is an error,
+// is never mistaken for a refusal of the caller (not visible, forbidden, no
+// such target, link exists), and leaves no comment or link behind: a write
+// never commits without its audit entry.
+func TestAnyFailedStatementFailsTheWholeCommentOrLink(t *testing.T) {
+	e := migrated(t)
+	w := seedCommentWorld(t, e)
+	refusals := []error{authz.ErrNotVisible, authz.ErrForbidden, pipeline.ErrLinkTargetNotFound, pipeline.ErrInvalidCommand}
+	run := func(name string, call func(ctx context.Context, tx pgx.Tx) error, rows string) {
+		t.Helper()
+		for failAt := 0; failAt < 60; failAt++ {
+			var ftx *faultTx
+			err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
+				ftx = &faultTx{Tx: tx, failAt: failAt}
+				return call(context.Background(), ftx)
+			})
+			if err == nil {
+				if ftx.n > failAt {
+					t.Fatalf("%s: statement %d failed and the call still succeeded", name, failAt)
+				}
+				return // failAt is past the last statement: the call committed
+			}
+			for _, r := range refusals {
+				var le *pipeline.ErrLinkExists
+				if errors.Is(err, r) || errors.As(err, &le) {
+					t.Errorf("%s: a failed statement %d came back as the caller's refusal: %v", name, failAt, err)
+				}
+			}
+			if n := count(t, e.super, `SELECT count(*) FROM `+rows+` WHERE tenant_id = $1`, w.f.id); n != 0 {
+				t.Fatalf("%s: statement %d failed and %d rows were left", name, failAt, n)
+			}
+		}
+		t.Fatalf("%s: still failing after 60 statements", name)
+	}
+	run("AddComment", func(ctx context.Context, tx pgx.Tx) error {
+		_, err := w.p.AddComment(ctx, tx, pipeline.CommentCommand{EntityKey: entityKey, RecordID: w.a,
+			Visibility: pipeline.VisibilityInternal, Body: "x", Actor: w.agent, Source: pipeline.SourceUser})
+		return err
+	}, "comments")
+	run("AddLink", func(ctx context.Context, tx pgx.Tx) error {
+		_, err := w.p.AddLink(ctx, tx, pipeline.LinkCommand{EntityKey: entityKey, SourceID: w.a, TargetID: w.b, TargetEntityKey: entityKey,
+			LinkType: pipeline.LinkTypeRelatesTo, Actor: w.agent, Source: pipeline.SourceUser})
+		return err
+	}, "record_links")
 }
