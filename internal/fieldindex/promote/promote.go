@@ -372,14 +372,12 @@ ORDER BY s LIMIT 1`, tenant, r.defID, slots).Scan(&slot)
 	if err != nil {
 		return fmt.Errorf("promote: pick slot: %w", err)
 	}
-	tag, err := tx.Exec(ctx, `
+	// readField holds the row FOR UPDATE and the state was checked above, so
+	// the row cannot have changed: no state predicate, no zero-row case.
+	if _, err := tx.Exec(ctx, `
 UPDATE record_index_fields SET slot = $3, state = 'promoting', updated_at = now()
-WHERE tenant_id = $1 AND id = $2 AND state = 'ready' AND storage = 'side' AND slot IS NULL`, tenant, r.id, slot)
-	if err != nil {
+WHERE tenant_id = $1 AND id = $2`, tenant, r.id, slot); err != nil {
 		return fmt.Errorf("promote: assign slot: %w", err)
-	}
-	if tag.RowsAffected() != 1 {
-		return ErrBusy
 	}
 	r.slot, r.state = &slot, fieldindex.StatePromoting
 	return nil
@@ -391,14 +389,12 @@ func demote(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r *row) error {
 	if r.state != fieldindex.StateReady || r.storage != fieldindex.StorageSlot {
 		return ErrBusy
 	}
-	tag, err := tx.Exec(ctx, `
+	// The row is locked FOR UPDATE by readField: it cannot have changed since
+	// the check above.
+	if _, err := tx.Exec(ctx, `
 UPDATE record_index_fields SET state = 'demoting', updated_at = now()
-WHERE tenant_id = $1 AND id = $2 AND state = 'ready' AND storage = 'slot'`, tenant, r.id)
-	if err != nil {
+WHERE tenant_id = $1 AND id = $2`, tenant, r.id); err != nil {
 		return fmt.Errorf("promote: demote: %w", err)
-	}
-	if tag.RowsAffected() != 1 {
-		return ErrBusy
 	}
 	r.state = fieldindex.StateDemoting
 	return nil

@@ -538,6 +538,11 @@ func TestGetFieldIndexShowsThePromotionState(t *testing.T) {
 	}
 
 	before := fiWrites(t, v, a)
+	nilTenant := uuid.Nil
+	wantStatusNamed(t, "nil tenant", get(nilTenant, "asset", "n1", op), http.StatusNotFound, problem.NotFound)
+	for _, opName := range []string{"promote", "demote"} {
+		wantStatusNamed(t, opName+" nil tenant", v.call(t, http.MethodPost, fiPath(nilTenant, "asset", "n1", opName), op, "nil-"+opName, fiBody("x")), http.StatusNotFound, problem.NotFound)
+	}
 	wantStatusNamed(t, "unknown field", get(a, "asset", "nope", op), http.StatusNotFound, problem.NotFound)
 	wantStatusNamed(t, "unknown type", get(a, "nope", "n1", op), http.StatusNotFound, problem.NotFound)
 	wantStatusNamed(t, "unknown tenant", get(uuid.New(), "asset", "n1", op), http.StatusNotFound, problem.NotFound)
