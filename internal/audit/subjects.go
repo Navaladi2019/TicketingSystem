@@ -21,6 +21,8 @@ const (
 	SubjectNumberFormat       = subjects.NumberFormat
 	SubjectTenantSetting      = subjects.TenantSetting
 	SubjectTenantLimits       = subjects.TenantLimits
+	SubjectComment            = subjects.Comment
+	SubjectRecordLink         = subjects.RecordLink
 	SubjectAuditExport        = subjects.AuditExport
 	SubjectAuditChain         = subjects.AuditChain
 	SubjectErasureRequest     = subjects.ErasureRequest

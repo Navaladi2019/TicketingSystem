@@ -233,7 +233,7 @@ func (c *policyCheck) rule(ptr string, v any, seen map[string]bool) {
 			for i, o := range arr {
 				if s, isStr := o.(string); !isStr {
 					c.bad(child(child(ptr, "ops"), i), RuleType)
-				} else if s != OpRead && s != OpWrite {
+				} else if !ValidOp(s) {
 					c.bad(child(child(ptr, "ops"), i), RuleValue)
 				}
 			}
