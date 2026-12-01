@@ -1,0 +1,36 @@
+meta {
+  name: S21d.24 AC5: when the S29 job ends, the same 2,000 still match (now stored, through the slot)
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[s21d_level]=3&filter[s21d_score][gte]=2000&limit=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const ss = await T.until(async () => { const t = await T.type('admin_a_token', 'incident'); return { state: t.data && t.data.backfill && t.data.backfill.state, backfill: t.data && t.data.backfill }; },
+                           s => ['done', 'failed_records', 'superseded'].includes(s.state) || !s.backfill, { every: 3000, limit: 1200000 });
+  const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
+  bru.setVar('s21d_ac5_done', JSON.stringify({ ss: ss.map(s => [s.at_s, s.state]), last: ss[ss.length - 1].backfill, n: at.ids.length, md5: T.md5(at.ids) }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const o = JSON.parse(bru.getVar('s21d_ac5_done'));
+  test(`the S29 job ended: ${o.last && o.last.state}`, () => expect(o.last && o.last.state).to.eql('done'));
+  test('the same 2,000 match after the rewrite', () => { expect(o.n).to.eql(Number(N.v('s21d_nolevel_n'))); expect(o.md5).to.eql(N.v('s21d_nolevel_md5')); });
+}
+
+docs {
+  Waits for the S29 job (at most 20 minutes). Its per-record rewrite goes through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 on each of the 2,000 (verify.sql). The list is unchanged: the same 2,000 ids.
+}

@@ -1,0 +1,8 @@
+meta {
+  name: S21d promoted filter slots
+  seq: 22
+}
+
+docs {
+  Story S21d, TICK-1212 (kit TICK-1224, docs/acceptance/S21d/README.md): an operator promotes a heavy custom field of a ticket type into a fast filter slot (ADR-006-A3); a background sweep copies its values in, and filters on it then read the slot. Needs the stack docs/acceptance/S21d/tools/run-kit.sh prepares: tenant A's 400,000 incidents with `priority` (10% at 2, 20% at 3), `s21d_level` (masked to admins; absent on 2,000 old tickets) and `s21d_score`, all three flagged and indexed on side tables; tenant B's 50 incidents with `s21d_weight` flagged; and the s21d_* expectations (a JSON scan) as environment variables. Story users: `operator` promotes and demotes, `admin@tenant-a` publishes and writes, `agent@tenant-a` is Alice (service-desk: about 6% of the incidents), `admin@tenant-b` filters tenant B. AC1 (S21d.6-S21d.7, S21d.12-S21d.13): Alice's 10% and 20% lists return the same rows on side tables and on the slot, and the slot answers p95 <= 150 ms. AC2 (S21d.10-S21d.11, S21d.27-S21d.29): writes while `promoting` and `demoting` are found with the new value, never the old. AC3 (S21d.14-S21d.18): tenant B on its own slot 1 never sees tenant A; a masked promoted field is 400; no `px_*` in a payload. AC4 (S21d.19-S21d.22, S21d.25-S21d.26): over quota is 422 `index_quota_exceeded` per type and per tenant; unflagging a promoted field frees its slot with no stale value. AC5 (S21d.23-S21d.24): a default published on a promoted field matches old tickets at once. Runs once per prepared stack.
+}

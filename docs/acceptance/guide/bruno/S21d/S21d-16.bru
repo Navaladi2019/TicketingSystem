@@ -1,0 +1,32 @@
+meta {
+  name: S21d.16 AC3: the operator names tenant B's field under tenant A: 404 not_found
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/s21d_weight/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-cross-tenant
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit refused: tenant B's field under tenant A (S21d.16)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}
+
+docs {
+  T2b scenario 7: `s21d_weight` exists only in tenant B. Under tenant A's path it is unknown: 404, the same answer as a field that exists nowhere, and nothing is written (verify.sql: no audit entry with a `refused` reason).
+}

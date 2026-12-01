@@ -1,0 +1,42 @@
+meta {
+  name: S21d.29 AC1, AC2: after the demote: side storage, slot freed; the writes found, never stale; Alice's lists unchanged
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987655&limit=200
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const ss = await T.watch('a', 'incident', 'priority', s => s.state === 'ready' && s.storage === 'side' && s.slot === null, { every: 5000, limit: 2700000 });
+  const stale = await T.all('admin_a_token', 'incident', 'filter[priority]=1&filter[s21d_score]=987655');
+  const lists = {};
+  for (const p of [2, 3]) { const r = await T.all('alice_token', 'incident', 'filter[priority]=' + p); lists[p] = { n: r.ids.length, md5: T.md5(r.ids) }; }
+  bru.setVar('s21d_demoted', JSON.stringify({ ss: ss.map(s => [s.at_s, s.state, s.storage, s.slot]), stale: stale.ids, lists,
+    took_s: Math.round((Date.now() - Number(bru.getVar('s21d_demoted_at'))) / 1000) }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const o = JSON.parse(bru.getVar('s21d_demoted'));
+  test(`demoted in ${o.took_s} s: ready, side, slot freed`, () => expect(o.ss[o.ss.length - 1].slice(1)).to.eql(['ready', 'side', null]));
+  const w = JSON.parse(bru.getVar('s21d_writes_demoting')).writes.map(x => x.id).sort();
+  test('after the demote, the new value finds exactly the 5 writes', () => expect(N.json().items.map(i => i.id).sort()).to.eql(w));
+  test('the old value finds none of them', () => expect(o.stale).to.eql([]));
+  [2, 3].forEach(p => test(`Alice filter[priority]=${p}: still the JSON scan's rows`, () => { expect(o.lists[p].n).to.eql(Number(N.v('s21d_p' + p + '_agent_n'))); expect(o.lists[p].md5).to.eql(N.v('s21d_p' + p + '_agent_md5')); }));
+  console.log('S21d.29 samples', JSON.stringify(o.ss));
+}
+
+docs {
+  Polls the registry row every 5 s (at most 45 minutes: the side rebuild of 400,000 values, then the NULL sweep) until `ready`, `side`, no slot. Then: the new value finds exactly the 5 writes of S21d.28, the old none; Alice's 10% and 20% lists are still the JSON scan's rows. verify.sql checks `px_num_1` is NULL on every incident and the rebuilt side rows equal the JSON scan.
+}

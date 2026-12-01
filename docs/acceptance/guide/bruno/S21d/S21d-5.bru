@@ -1,0 +1,39 @@
+meta {
+  name: S21d.5 The incident type: priority, s21d_level and s21d_score flagged, on side tables, ready
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const out = {};
+  for (const f of ['priority', 's21d_level', 's21d_score']) out[f] = await T.index('a', 'incident', f);
+  bru.setVar('s21d_start', JSON.stringify(out));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  const p = b.schema.properties;
+  test('priority, s21d_level and s21d_score are flagged x-nava-filterable', () => ['priority', 's21d_level', 's21d_score'].forEach(f => expect(p[f]['x-nava-filterable'], f).to.eql(true)));
+  const o = JSON.parse(bru.getVar('s21d_start'));
+  Object.entries(o).forEach(([f, s]) => test(`${f}: registry row ready, side, no slot`, () => { expect(s.status).to.eql(200); expect([s.state, s.storage, s.slot]).to.eql(['ready', 'side', null]); }));
+  bru.setVar('s21d_prev', String(b.version));
+  bru.setVar('s21d_def', JSON.stringify({ schema: b.schema, fixed_columns: b.fixed_columns, states: b.states }));
+}
+
+docs {
+  run-kit.sh (kit.mjs setup and flag) added `s21d_level` (integer 1-4, masked to tenant A's admins) and `s21d_score` (integer), seeded 400,000 incidents, flagged the three fields and waited for their side-table backfills. Each registry row (assumption A-1: the operator read of the field) is `ready`, storage `side`, no slot. Kept for the publishes below: the current schema, fixed columns and states.
+}

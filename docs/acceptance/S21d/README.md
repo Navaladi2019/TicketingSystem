@@ -1,0 +1,109 @@
+# S21d acceptance kit: an operator promotes a heavy custom field to a fast filter slot (TICK-1212)
+
+Kit task TICK-1224 (PLAN-007-A3 T10). Story branch `TICK-1212/promoted-slots`. Design: [[ADR-006-A3-promoted-filter-slots]] A3-1 to A3-8, with errata E3 and E4; ADR-006 D6, D9 to D12; ADR-009 D12 (S29's default window).
+
+**Status (2026-12-01): written, not run yet.** The kit was written from the story's acceptance criteria and the task contracts (T2b TICK-1218 to T7 TICK-1223) before their code merged ("write now, run later"). Only T1 (TICK-1216, the `px_*` columns) and T2a (TICK-1217, the registry `storage`/`slot`) are on the story branch. The fresh-stack run waits until T1 to T7 are merged. Where a contract leaves a shape open, the kit assumes one (see "Assumptions"); the run confirms or corrects each.
+
+## What you can now do
+
+- As the operator, promote a flagged number, text or date-time field of a ticket type into one of five shared slots on the ticket table, with a reason. The answer is 202 `promoting`. A background sweep copies the values in; the field becomes `ready` on its slot.
+- Filters on a promoted field then read the slot. On the seeded 400,000-ticket type, an agent who sees about 6% of the tickets lists a 10% or 20% filter in under 150 ms, where the side table took 200-400 ms. The rows are the same before, during and after.
+- Writes during the move are found with their new value, never their old one.
+- A third number field on one type, or an 11th promoted field in a tenant, is refused with 422 `index_quota_exceeded`, and nothing is written.
+- Unflagging a promoted field frees its slot, and the next field given that slot never matches the old values.
+- A default published on a promoted field (S29) matches old tickets at once.
+- The operator can demote a field back to its side table.
+
+## Try it (about 75 minutes, most of it backfills and sweeps)
+
+From the repository root, on the story branch, with Docker running, Git Bash or any POSIX shell, and Node.js 22:
+
+```sh
+sh docs/acceptance/S21d/tools/run-kit.sh
+```
+
+It deletes the stack's volumes (`docker compose down -v`), then:
+
+1. starts a fresh stack with the `operator` profile, runs `docs/acceptance/guide/tools/seed.sh` (tenants A and B and their users) and `tools/tunnels.sh up` (the operator API at `{{onboard_url}}`);
+2. `tools/kit.mjs setup`: tenant A's `incident` gains `s21d_level` (integer 1-4) and `s21d_score` (integer), with every flag removed, and `s21d_level` is masked to tenant A's admins. Tenant B's `incident` gains `s21d_weight` (integer 1-4, flagged), and admin B creates 50 incidents through the API;
+3. `tools/seed.sql`: **400,000 tenant A incidents**, as the database superuser, in one statement (about 30 s);
+4. `tools/kit.mjs flag`: flags `priority`, `s21d_level` and `s21d_score`, then waits until the platform has backfilled their side tables (about 25 minutes);
+5. `tools/expect.sql`: what a plain JSON scan of the records gives for every filter the kit checks, passed to Bruno;
+6. the Bruno folder **S21d promoted filter slots** (`docs/acceptance/guide/bruno/S21d/`, 29 requests). While it runs, `evidence/registry-samples.txt` records the registry rows every 10 s, plus how many incidents have `px_num_1` and `px_num_2` set while a field is moving;
+7. `tools/verify.sql`: the database end state. Every `check|` line must end `|ok`;
+8. the logs of every `nava-*` service: no `px_*` column name and no criterion-2 marker value (`evidence/log-check.txt`).
+
+You should see `s21d: PASS ... run validity VALID`. The folder runs once per prepared stack: it promotes, creates types and publishes versions. `S21D_P95_SECONDS` (default 15) sets the length of each p95 cell. `S21D_KEEP_STACK=1` reuses a stack that has had nothing but `seed.sh` and `tunnels.sh`.
+
+**Host rule (as in the S21 kit).** Criterion 1's p95 counts only on a fresh stack on an idle host. `host-check.txt` (at the start) and `host-check-end.txt` (right after the folder) list other `nava-it-*`, `nava-a2gate-*` and `nava-aclperf-*` containers, other compose projects and `go test`/`vet`/`list` jobs. If either shows `host: busy`, the script ends `run validity VOID` with exit code 3: re-run on an idle host, do not score. A run with a busy host still counts for the functional checks. This kit's cells are short (6 cells of 17 s, twice); they are not a CPU-slot benchmark, but a busy host makes them meaningless.
+
+| Story user | Seeded user | What they do here |
+|---|---|---|
+| `operator@nava.local` | `operator@nava.test` (client `nava-operator-cli`) | promotes and demotes fields (tenants A and B) |
+| `admin@tenant-a` | `admin@tenant-a.test` | publishes versions, writes records, lists |
+| `agent@tenant-a` | `alice@tenant-a.test` (service-desk) | the narrow-ACL agent: about 6% of the incidents visible |
+| `admin@tenant-b` | `admin@tenant-b.test` | lists tenant B, whose slot 1 holds a different field |
+
+Passwords: dev-only seed users, `docs/acceptance/guide/bruno/environments/local.bru`.
+
+## The seed
+
+`tools/seed.sql` writes records directly, as the S21 kit does. Every value is a hash of the record's ordinal, so reruns give the same rows.
+
+| Field | Values in tenant A |
+|---|---|
+| `priority` | 1: 1% · **2: 10%** · **3: 20%** · 4: 69% |
+| `s21d_level` | 1-4, evenly; **absent on 2,000 records** (every 200th: criterion 5's old tickets). Masked to the admins group |
+| `s21d_score` | 1000-1999 where `s21d_level` is set; 2000-2009 where it is absent. Never below 1000, never 987654 or 987655 |
+| assignment group | service-desk for 6%, none for the rest. Alice reads only the service-desk ones |
+
+So `filter[s21d_score][gte]=2000` is exactly the 2,000 records without `s21d_level`, and any hit for `s21d_score` = 1 to 4 would be a stale `s21d_level` value left in a slot.
+
+Tenant B: 50 incidents, `s21d_weight` and `priority` both `1 + n % 4`.
+
+## The run, in order
+
+| Steps | What happens | Registry end state |
+|---|---|---|
+| S21d.5-S21d.7 | three fields `ready` on side tables; Alice's 10%/20% lists and their side-table p95 (recorded) | |
+| S21d.8-S21d.13 | promote `priority`, replay, writes while `promoting`, wait for `ready` on slot 1, same lists, **scored cell** | `priority` slot 1 |
+| S21d.14-S21d.18 | tenant B promotes `s21d_weight` (its slot 1); 404 across tenants; 403 for a tenant token; promote `s21d_level` (slot 2), masked from Alice | `s21d_level` slot 2; B `s21d_weight` slot 1 |
+| S21d.19-S21d.22 | third `num` on the type: 422; 8 promotions on two empty types bring tenant A to 10; the 11th: 422 | tenant A: 10 promoted |
+| S21d.23-S21d.24 | default 3 on `s21d_level`: the 2,000 old tickets match at once, then the S29 job ends | |
+| S21d.25-S21d.26 | unflag `s21d_level`: 400 at once, registry row gone; `s21d_score` takes the freed slot 2, no stale match | `s21d_score` slot 2; tenant A: 10 |
+| S21d.27-S21d.29 | demote `priority`, writes while `demoting`, wait for `side`; same lists | `priority` side, no slot; tenant A: 9 |
+
+## Acceptance criteria
+
+| # | Criterion | Steps | What is asserted | Result |
+|---|---|---|---|---|
+| 1 | After promotion reaches `ready`, Alice's 10% and 20% filtered lists answer p95 ≤ 150 ms in the kit's scored cell, and return exactly the rows they returned on side tables | S21d.6, S21d.7, S21d.11-S21d.13, S21d.29 | S21d.6: Alice's `priority=2` and `priority=3`, page by page, equal the JSON scan (count and md5 of the sorted ids) on side tables. S21d.11: the registry row goes `promoting` → `ready`, storage `slot`, slot 1. S21d.12: the same lists on the slot: the same md5 as S21d.6 and the scan. S21d.13: 8 clients, 15 s each, 40 requests/s: Alice `priority=2` and `priority=3` **p95 ≤ 150 ms**; admin lists and no-filter controls reported. S21d.7 records the side-table p95 for comparison (A3-7 band (iii): a measured miss on side tables). S21d.29: the lists are still the scan's rows after the demote. | not run |
+| 2 | During promotion (`promoting`) and demotion (`demoting`), a ticket saved mid-sweep is found with its new value and never with its old one | S21d.10, S21d.11, S21d.26, S21d.28, S21d.29; verify.sql; `registry-samples.txt` | While the row is `promoting` (checked before and after the writes): 3 seeded records move from priority 1 to 4 and 2 are created with 4, all with `s21d_score` 987654. `priority=4 AND s21d_score=987654` lists exactly those 5, `priority=1 AND …` none, during the move and again on the slot (S21d.11) and through `s21d_score`'s own slot (S21d.26). The same while `demoting` with marker 987655 (S21d.28), and again after the demote (S21d.29). `registry-samples.txt` shows `px_num_1`'s fill rising around the write times, so the writes land mid-sweep. verify.sql: the 10 written records hold priority 4; the rebuilt side rows equal the JSON scan. | not run |
+| 3 | Tenant B, using slot 1 for a different field, never sees tenant A's values; masked fields still answer 400, and slot values never appear in a payload, export or log | S21d.14-S21d.18; verify.sql; `log-check.txt` | S21d.14/15: tenant B's `s21d_weight` takes its own slot 1 (`px_num_1`, where tenant A's `priority` sits). Admin B's `s21d_weight=1` lists exactly B's scan (md5); tenant A's `s21d_weight` filter is 400 `field_not_filterable`. S21d.16: tenant B's field named under tenant A, 404. S21d.17: tenant token on the operator route, 403. S21d.18: `s21d_level`, promoted to slot 2 and masked to admins: Alice's filter is 400 `masked_field`; Alice's list and record read never show it; no `px_*` key in any list item, record read, 202 body or problem body (checked on every request that reads records). verify.sql: B's `px_num_1` equals its `s21d_weight` on every row, no B side row under an A field id, no audit entry (the source of the audit export) names a `px_` column. `log-check.txt`: 0 log lines name a `px_*` column, 0 carry a marker value. | not run |
+| 4 | A promotion over quota answers 422 `index_quota_exceeded` and writes nothing; unflagging a promoted field leaves every `px_<s>` NULL for the type before the slot is freed | S21d.19-S21d.22, S21d.25, S21d.26; verify.sql | S21d.19: a third `num` on `incident`, 422; S21d.20: `s21d_score` still `ready`, `side`, no slot. S21d.21/22: tenant A at 10 promoted fields (across `num`, `text` and `ts` slots); an 11th, inside its type's quota, 422. S21d.25: the unflag answers 201; filters 400 at once; the registry row is deleted in the end. S21d.26: `s21d_score` takes the freed slot 2, and `s21d_score` = 1, 2, 3, 4 lists nothing (no stale `s21d_level` value). verify.sql: `px_num_2` equals `s21d_score` on every incident, none below 1000; no audit entry for a refused request (every refusal's reason says `S21d kit refused`); exactly 12 audit entries for tenant A's accepted operator requests and 1 for tenant B's (the replay of S21d.9 added none). The exact ordering "NULL before the slot is cleared" is T6's integration test (a hook between its steps 4 and 5); the kit checks its outcome. | not run |
+| 5 | Publishing a default for a promoted field (S29) makes old tickets match the default right away, through the slot | S21d.23, S21d.24; verify.sql | S21d.23: before the publish, `s21d_level=3 AND s21d_score>=2000` lists 0. Right after the publish of `default: 3`, with `s21d_level` on slot 2, it lists exactly the 2,000 records that lack the key (scan md5); `s21d_level=4 AND …` lists 0. S21d.24: once the S29 job is `done`, the same 2,000. | not run |
+
+## Assumptions (to confirm on the run)
+
+| # | The kit assumes | Where | If it is different |
+|---|---|---|---|
+| A-1 | **A read of the field's registry row**: `GET {{onboard_url}}/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}` answers `{ state, storage, slot }`, and 404 once the row is deleted. T2b's contract has promote and demote only. The story says "the field shows `promoting`, then `ready`", so the operator needs a read, and so does every wait in this kit. Requested on TICK-1218. | `lib/s21d.js` `T.index` | change `T.index` to the real read. Without any read the kit cannot wait for `ready` from Bruno, and run-kit.sh would have to split the folder at every transition and poll the database |
+| A-2 | `{type}` and `{field}` in the operator path are the entity-type key and the property name (`incident`, `priority`) | every operator request | change `T.fieldPath` and the URLs in `kits_s21d.py` |
+| A-3 | The 202 body is the registry row with `state`, `storage` and `slot` at the top level | S21d.8, S21d.14, S21d.26, S21d.27 | adjust `_promote_tests` |
+| A-4 | Refusals: cross-tenant 404 `not_found`; tenant token 403 `forbidden`; over quota 422 `index_quota_exceeded` | S21d.16, S21d.17, S21d.19, S21d.22 | as T2b's contract; adjust if it changes |
+| A-5 | Demote ends with `state = ready`, `storage = side`, `slot = null` | S21d.29 | A3-5 demote steps 4-6 |
+| A-6 | The unflag of a promoted field (T6) deletes the registry row in the end, as S22's removal does | S21d.25 | adjust the wait |
+
+## Not included
+
+- The exact interleavings of CI-A3-5 (a write between a batch and the flip, between the flip and `ready`): T4's race tests with hooks. The kit's writes land at whatever point of the sweep they hit, recorded in `registry-samples.txt`.
+- The write-cost and sweep budgets (A3 §2, D10's +25%): SP-4 and TICK-1205, measured on a CPU slot, not here.
+- Broad values the newest tickets lack (residual R-e), and sorts other than `updated_at`.
+- The per-type flag quota raise (S22's kit).
+
+## Known limits
+
+- **Runs once per prepared stack** (it promotes, creates two types and publishes versions; `seed.sql` refuses a tenant that already has incidents).
+- **The seed bypasses the API**, as in the S21 kit: no audit entries or history for the 400,000 seeded incidents. Every record the folder writes goes through the API.
+- **p95 at the client, paced** to 40 requests/s (the tenant rate limit is 50/s), through nava-core and PgBouncer: close to, not the same as, the in-process numbers of the design spikes.
+- **Docker on Windows:** run the script from Git Bash. `run-kit.sh` sets `MSYS_NO_PATHCONV`.

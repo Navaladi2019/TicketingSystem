@@ -1,0 +1,53 @@
+meta {
+  name: S21d.12 AC1 after: Alice's 10% and 20% lists on the slot give exactly the same rows
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[priority]=2&limit=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const out = {};
+  for (const p of [2, 3]) {
+    const r = await T.all('alice_token', 'incident', 'filter[priority]=' + p);
+    out[p] = { status: r.status, n: r.ids.length, md5: T.md5(r.ids), dupes: r.dupes, broken: r.broken, pages: r.pages,
+               px: r.items.flatMap(i => T.pxKeys(i)).slice(0, 5), index: null };
+  }
+  out.index = await T.index('a', 'incident', 'priority');
+  bru.setVar('s21d_after', JSON.stringify(out));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const o = JSON.parse(bru.getVar('s21d_after'));
+  test('priority reads from slot storage here', () => expect(o.index.storage).to.eql('slot'));
+  [[2, '10%'], [3, '20%']].forEach(([p, band]) => {
+    const n = Number(N.v('s21d_p' + p + '_agent_n')), md5 = N.v('s21d_p' + p + '_agent_md5');
+    test(`Alice filter[priority]=${p} (${band} of the type): exactly the JSON scan's ${n} rows (${o[p].pages} pages)`, () => {
+      expect(o[p].status).to.eql(200);
+      expect(o[p].n).to.eql(n);
+      expect(o[p].md5).to.eql(md5);
+      expect(o[p].dupes).to.eql(0);
+      expect(o[p].broken).to.eql([]);
+    });
+    test(`Alice filter[priority]=${p}: no px_* key in any item`, () => expect(o[p].px).to.eql([]));
+  });
+  const b = JSON.parse(bru.getVar('s21d_before'));
+  const a = JSON.parse(bru.getVar('s21d_after'));
+  test('the same rows as on side tables (S21d.6)', () => { expect(a[2].md5).to.eql(b[2].md5); expect(a[3].md5).to.eql(b[3].md5); });
+}
+
+docs {
+  The lists of S21d.6 again, now read from `px_num_1`: the same count and the same md5 of the sorted ids, equal to the JSON scan. Criterion 2's writes are invisible to Alice (no group) and moved 1 to 4, so neither list moves.
+}
