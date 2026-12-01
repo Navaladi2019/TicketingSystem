@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a field's promotion state (operator token only)
+         * @description Returns the field's registry row (state, storage, slot), the shape of the promote and demote 202 body, so an operator can see a promotion move from promoting to ready, or a demotion or an unflag end. Requires an operator token; a tenant token is 403. An unknown tenant, entity type or field is 404, and so is a field whose row an unflag has deleted. It never returns a promoted column's values.
+         */
+        get: operations["getFieldIndex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote": {
         parameters: {
             query?: never;
@@ -1167,6 +1187,38 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getFieldIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The field's registry row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

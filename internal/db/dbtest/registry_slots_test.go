@@ -91,6 +91,7 @@ func TestTICK1217SlotUniqueAndTyped(t *testing.T) {
 		newID(4): {tenantA, tenantA, "flag", "bool"},
 		newID(5): {tenantA, tenantA, "due", "ts"},
 		newID(6): {tenantA, typeA2, "score", "num"},
+		newID(7): {tenantA, typeA2, "effort", "num"},
 		fieldB:   {tenantB, tenantB, "score", "num"},
 	}
 	for id, f := range fields {
@@ -121,7 +122,9 @@ func TestTICK1217SlotUniqueAndTyped(t *testing.T) {
 
 	refused("a text field on slot 1", 1, newID(3), "23514")
 	refused("a text field on slot 5", 5, newID(3), "23514")
-	refused("a num field on slot 3", 3, newID(6), "23514")
+	// newID(7), not newID(6): newID(6) is promoting by now, and the slot guard
+	// (TICK-1218) refuses before the CHECK; this one is still ready on its side.
+	refused("a num field on slot 3", 3, newID(7), "23514")
 	refused("a ts field on slot 4", 4, newID(5), "23514")
 	refused("a bool field on slot 3", 3, newID(4), "23514")
 	refused("slot 0", 0, newID(3), "23514")
@@ -319,6 +322,8 @@ func TestTICK1217MigrationDownUp(t *testing.T) {
 	if _, err := execIn(asRole(t, "nava_app"), tenantA, insertField, tenantA, fieldA, tenantA, "num"); err != nil {
 		t.Fatalf("after up again: nava_app registers a field: %v", err)
 	}
+	// The slot guard (TICK-1218) assigns a slot only to a ready side field.
+	exec(t, super, `UPDATE record_index_fields SET state = 'ready' WHERE id = $1`, fieldA)
 	if n, err := execIn(asRole(t, "nava_app"), tenantA, setSlot, tenantA, 1, fieldA); err != nil || n != 1 {
 		t.Errorf("after up again: nava_app assigns slot 1: rows %d, err %v", n, err)
 	}
