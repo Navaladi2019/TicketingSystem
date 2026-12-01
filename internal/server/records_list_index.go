@@ -306,3 +306,19 @@ func (h *handlers) observeIndexedList(ctx context.Context, d time.Duration, page
 // the I5 mutants of the isolation suite supply one (WithListIndexTerm,
 // integration builds only); production lists render real unchanged.
 type IndexTerm func(real, table, field string) string
+
+// slotTerm renders a ready data filter on a promoted field as plain column
+// predicates on records (ADR-006-A3 A3-6): r.px_<slot> = $v, = ANY($v), <, <=,
+// >, >=, the operators and value types of existsTerm, in the same statement as
+// the row ACL. The column name comes from fieldindex.SlotColumn's fixed set. A
+// storage = 'slot' row with no valid slot cannot exist (CHECK); it fails closed.
+func slotTerm(fs []listFilter, next func(v any, cast string) string) string {
+	col, ok := "", false
+	if s := fs[0].idx.Slot; s != nil {
+		col, ok = fieldindex.SlotColumn(*s)
+	}
+	if !ok {
+		return "false"
+	}
+	return "(" + fieldCmps(fs, "r."+col, next) + ")"
+}
