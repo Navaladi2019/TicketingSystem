@@ -4,9 +4,9 @@ section: database
 status: delivered
 tables: [acl_versions, record_shares]
 adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2]
-stories: [S10, S30, S31]
-sources: [docs/data/acl-tables.md, docs/data/acl-versions-shape-check.md, db/migrations/20261119100000_acl_rules_valid_format2.sql, db/migrations/20261119100100_acl_versions_bytes_validate.sql, db/migrations/20261121000100_acl_tenant_ids_org_units.sql, db/migrations/20261121161036_acl2_under_sets_cap.sql, db/grants.yaml]
-tests: [TestTICK940Format2Fixtures, TestTICK940Caps, TestTICK940ForeignIDs, TestTICK940ByteCeilings, TestTICK940WorkerCannotPublish, TestTICK940MigrationOverFormat1Rows, TestTICK1059UnderSetsCap]
+stories: [S10, S30, S31, S12]
+sources: [docs/data/acl-tables.md, docs/data/acl-versions-shape-check.md, db/migrations/20261119100000_acl_rules_valid_format2.sql, db/migrations/20261119100100_acl_versions_bytes_validate.sql, db/migrations/20261121000100_acl_tenant_ids_org_units.sql, db/migrations/20261121161036_acl2_under_sets_cap.sql, db/migrations/20261201120300_acl_op_internal.sql, internal/onboard/acl.go, db/grants.yaml]
+tests: [TestTICK940Format2Fixtures, TestTICK940Caps, TestTICK940ForeignIDs, TestTICK940ByteCeilings, TestTICK940WorkerCannotPublish, TestTICK940MigrationOverFormat1Rows, TestTICK1059UnderSetsCap, TestTick902ACLOpInternal, TestInternalOpValidation]
 ---
 
 Authorization runs inside the query (ADR-001 I5), from two insert-only
@@ -53,6 +53,36 @@ maps to the same 422 it would have given itself.
 only role in the `acl_versions_insert` policy and with `INSERT` on the table
 and `EXECUTE` on the check functions. `nava_worker` reads versions but cannot
 publish one. See [Roles and grants](roles-and-grants.md).
+
+## The op `internal` (S12)
+
+On the S12 story branch (`TICK-338/comments-notes-links`, not yet on `main`)
+a rule may grant a third op beside `read` and `write`: **`internal`**. It lets
+the rule's subject read and add **work notes** (internal comments, see
+[Comments, work notes and links](comments-links.md)) on the records the rule
+matches (S12 D-3-22, PLAN-003 D-3-30). No rule grants it unless it names it,
+so by default nobody sees work notes: fail closed. Masks never involve it.
+
+Migration `20261201120300` widens the ops list in the two check functions,
+`acl_rules_valid` (format 1) and `acl2_problem` (format 2), exactly as
+`authz.ValidOp` does in Go. Any other op is still refused at the same pointer
+with the same code. Only the function bodies change; the `CHECK` keeps its
+name and its validated state, because accepting one more value cannot fail a
+stored row.
+
+**The default incident ACL** (`onboard.DefaultIncidentRules`) grants
+`internal` to the `default-admins` rule and the `default-service-desk` rule
+(the incidents assigned to one of the agent's groups), never to a requester
+rule. A requester therefore sees public comments on their own ticket and can
+reply, but never sees a work note.
+
+**Tenants onboarded before S12 have no `internal` grant.** Their stored ACL
+was published without it, and S12 does not migrate stored ACLs. Until a
+tenant admin republishes the incident ACL with `internal` on the agents'
+rules (`PUT /api/v1/entity-types/incident/access`), their agents get `403
+forbidden` when adding a work note and see none. Nothing leaks in the
+meantime: the gap fails closed. A fresh stack and every tenant onboarded
+after S12 get the grant from the default ACL.
 
 ## Diagram
 

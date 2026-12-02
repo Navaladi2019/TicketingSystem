@@ -3,14 +3,14 @@ title: "Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/Can
 section: system
 status: delivered
 normative: docs/architecture/record-acl.md
-sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
+sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
 packages: [internal/authz, internal/server, internal/onboard]
 adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-E3]
-stories: [S10, S30, S31, S21]
+stories: [S10, S30, S31, S21, S12]
 invariants: [I5, I1, I8]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord]
 tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates]
-tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero]
+tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal]
 ---
 
 ## Purpose
@@ -229,6 +229,24 @@ The database `CHECK` repeats `under_sets_exceeded`; the trigger
 
 **Freshness.** The closure is as current as the last group sync. Until it
 runs, a tombstoned or moved unit still grants its old subtree (ADR-010 R3).
+
+## The op `internal`: work notes (S12, story branch)
+
+On `TICK-338/comments-notes-links`, not yet on `main` (TICK-902; S12 D-3-22
+= PLAN-003 D-3-30). A rule's `ops` may hold `read`, `write` and now
+`internal` (`authz.OpInternal`; `authz.ValidOp` is the one list, mirrored by
+the database check, see [Access control and
+masks](../database/acl.md#the-op-internal-s12)). `internal` lets the rule's
+subject read and add work notes on the records it matches. It is planned like
+any op: `plan(pol, p, OpInternal)`, so a policy that does not name it grants
+nothing, and a voided policy grants nothing (fail closed).
+
+| Where | What |
+|---|---|
+| `ACL.CanInternal(ctx, tx, p, entity, row)` (`caninternal.go`) | The one-record check behind adding a work note and reading work notes: `nil` or `ErrForbidden`. A principal of another tenant is `ErrForbidden`. `under` is resolved first, as for `CanRead`. It is its own interface, `authz.InternalChecker`, so `Authorizer` keeps its shape; a pipeline whose authorizer lacks it refuses every work note (`TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes`). |
+| `authz.CompileOp(pol, p, op, alias, argBase)` (`acl.go`) | `CompileRead` generalised to any op. The I5 agreement suite runs `CompileOp(internal)` against `Allows(internal)` on the same generated policies, principals and records (`I5 agreement, op internal`). |
+| `authz.Explain` | Also reports `internal`: whether the target user may read and add work notes on the record, by the same `Allows` (`explainAccess` response field `internal`). |
+| `onboard.DefaultIncidentRules` | Grants `internal` to the admins rule and the service-desk rule, never to a requester rule. Tenants onboarded before S12 get it only when an admin republishes the ACL. |
 
 ## The node registry (ADR-010 D11)
 

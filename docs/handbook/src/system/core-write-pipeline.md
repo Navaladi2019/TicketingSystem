@@ -3,14 +3,14 @@ title: "Core: record write pipeline (write, read, list)"
 section: system
 status: delivered
 normative: docs/architecture/record-write-pipeline.md
-sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go]
+sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server]
 adrs: [ADR-001, ADR-004, ADR-005, ADR-009]
-stories: [S29]
+stories: [S29, S12]
 invariants: [I1, I4, I5, I7]
-operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory]
-tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups]
-tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault]
+operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks]
+tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
+tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault, TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone, TestAddCommentRefusalsWriteNothing, TestAddLinkRules, TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes, TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType, TestCanInternalOfAnotherTenantsPrincipalIsForbidden, TestAnyFailedStatementFailsTheWholeCommentOrLink, TestAddCommentVisibilityAndRefusals, TestAddCommentReplayWritesOnce, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestLinks, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget]
 ---
 
 ## Purpose
@@ -105,6 +105,61 @@ Because `updated_at` is kept while `version` moves, "last updated" still means
 the last change to the record's content (ADR-009 R8). An edit form left open
 during the rewrite gets one `412 version_conflict` and re-reads (R2).
 
+## Comments and links (S12)
+
+**On the story branch `TICK-338/comments-notes-links`, not yet on `main`**
+(TICK-905, PR #1024; contract on TICK-338, S12 D-3-22 to D-3-25 = PLAN-003
+D-3-30 to D-3-33). Two entry points sit beside `Write` in
+`internal/records/pipeline/comments.go`, under the same transaction rules:
+the caller's `tenancy.InTenantTx`, the actor's tenant must be the
+transaction's, and `Source` is `user` only.
+
+```go
+func (p *Pipeline) AddComment(ctx context.Context, tx pgx.Tx, cmd CommentCommand) (Comment, error)
+func (p *Pipeline) AddLink(ctx context.Context, tx pgx.Tx, cmd LinkCommand) (Link, error)
+```
+
+| # | Step | Comment | Link |
+|---|---|---|---|
+| 1 | Command and tenant | `Source` other than `user`, no actor, record or type: `ErrInvalidCommand`; an actor of another tenant: `authz.ErrForbidden` | same |
+| 2 | Record exists, is of the named type and is readable | else `authz.ErrNotVisible` (the one 404) | the source; same |
+| 3 | Op check (S12 D-3-23) | `public`: `read` is enough; `internal` (work note): `CanInternal`, else `authz.ErrForbidden` | `CanWrite` on the source, else `authz.ErrForbidden` |
+| 4 | Validation | empty or over 65,536 characters, unknown visibility: `*ErrValidation` | self link, unknown link type: `*ErrValidation` |
+| 5 | Target (link only) | | must exist, be of the named type and be readable, else `ErrLinkTargetNotFound` (the cases are not told apart) |
+| 6 | `INSERT`, then exactly one `audit.Append` (subject `comment` / `record_link`) | | a duplicate in either direction: `*ErrLinkExists` |
+
+Neither touches the record: no `version` bump, no `If-Match`, no
+`EventSink` call (S12 D-3-24). Every statement failing fails the whole call,
+and a refusal writes nothing (`TestAddCommentRefusalsWriteNothing`,
+`TestAnyFailedStatementFailsTheWholeCommentOrLink`).
+
+**Reads.** `store.ListComments(ctx, tx, tenantID, recordID, includeInternal, after, limit)`
+pages oldest first by `(created_at, id)`; a work note is filtered **in the
+query** when the caller lacks `internal`, so pages, cursors and sizes never
+reveal one. `store.ListLinks(ctx, tx, tenantID, recordID)` returns links with the record at
+either end, oldest first, in one `source = $1 OR target = $1` query (at most `MaxLinks`, 1,000); the handler (`readableLinks`) swaps to
+the far end and drops every link whose far end the caller cannot read, so it
+is neither shown nor counted. Record history adds the comment and link
+entries the caller may see; see [Audit](../database/audit.md).
+
+**HTTP** (`internal/server/records_comments.go`). Writes are mounted
+`authn -> ratelimit -> idempotency` like every write, so a replayed
+`Idempotency-Key` returns the first response byte for byte. Checks run in the
+records order: authn, entity type, record and read (one 404), then the op,
+then the body.
+
+| Operation | Route | Success | Errors |
+|---|---|---|---|
+| `addRecordComment` | `POST /api/v1/records/{entity}/{id}/comments` `{visibility, body}` | `201` comment | `404 not_found`; `403 forbidden` (a work note without `internal`); `422 record_invalid` |
+| `listRecordComments` | `GET .../comments?cursor&limit` (limit 1 to 200, default 50) | `200 {items, next_cursor}`, oldest first | `404 not_found`; `400 invalid_cursor` |
+| `addRecordLink` | `POST /api/v1/records/{entity}/{id}/links` `{target_entity, target_id, link_type}` | `201` link | `404 not_found` (source); `403 forbidden` (no `write` on the source); `422 link_target_not_found` (also a `target_id` that is not a UUID); `409 link_exists`; `422 record_invalid` |
+| `listRecordLinks` | `GET .../links` | `200`, both directions, each with `other: {entity, id, number}` | `404 not_found` |
+
+A comment is `{id, record_id, visibility, body, author_id, created_at}`; a
+link is `{id, link_type, other, created_by, created_at}`. The 404 on these
+routes carries no `instance`, so another tenant's record, an unreadable one
+and a made-up id answer byte for byte alike.
+
 ## Read and list
 
 - **Get**: `pipeline.Get` answers a record created in the same transaction from
@@ -158,6 +213,8 @@ write used.
 | `ErrVersionConflict` | 412 | `version_conflict` (current `ETag` re-read) |
 | `ErrRetryable` (deadlock, serialization failure, allocation timeout) | 503 | `retry_later` |
 | `*ErrNumberSpaceExhausted` (`overflow: refuse`, the scope is full; S18) | 409 | `number_space_exhausted` (`errors` `/entity`, `scope:<scope key>`). The handler appends one audit entry after the create's transaction has ended: see [core-numbering](core-numbering.md) |
+| `ErrLinkTargetNotFound` (link target missing, unreadable, of another type or tenant; S12) | 422 | `link_target_not_found` |
+| `*ErrLinkExists` (S12) | 409 | `link_exists` |
 | foreign-key `23503` on a fixed column | 422 | `record_invalid` (rule `reference`) |
 | `ErrInvalidCommand`, `*ErrIdempotencyConflict`, `outbox.ErrCascadeTooDeep` | 500 | `internal_error`: the HTTP handlers never send a key or causation, so these are system-writer results only |
 
