@@ -1,0 +1,33 @@
+meta {
+  name: S21d.20 AC4: after the refusal, s21d_score is unchanged: side, no slot
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[s21d_score]=1500&limit=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  bru.setVar('s21d_score_after_422', JSON.stringify(await T.index('a', 'incident', 's21d_score')));
+  await T.fresh('admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const s = JSON.parse(bru.getVar('s21d_score_after_422'));
+  test('s21d_score: ready, side, no slot', () => expect([s.state, s.storage, s.slot]).to.eql(['ready', 'side', null]));
+}
+
+docs {
+  The registry row of the refused field: still `ready`, storage `side`, no slot; its filter still answers from the side table.
+}

@@ -46,7 +46,7 @@ func (v ValueType) SideTable() (string, bool) {
 type State string
 
 // The five states. Promoting and demoting are A3-5's transitions
-// (TICK-1217, 20261130130000_field_index_slots.sql).
+// (TICK-1217, 20261202091000_field_index_slots.sql).
 const (
 	// StateBackfilling: the field is flagged and its existing values are
 	// being copied (D10). The trigger keeps new writes; a filter answers 422
@@ -88,7 +88,7 @@ const (
 func Storages() []Storage { return []Storage{StorageSide, StorageSlot} }
 
 // slotColumns is record_index_fields.slot -> records column, slot n at n-1
-// (A3-2; 20261130120000_records_px_slots.sql).
+// (A3-2; 20261202090000_records_px_slots.sql).
 var slotColumns = [...]string{"px_num_1", "px_num_2", "px_text_1", "px_text_2", "px_ts_1"} //nolint:gochecknoglobals // fixed table
 
 // SlotColumn returns the records column of slot n, and false for a number

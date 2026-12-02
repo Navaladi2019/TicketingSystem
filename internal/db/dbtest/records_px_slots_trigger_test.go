@@ -19,9 +19,9 @@ import (
 // TICK-1219 (S21d T3; ADR-006-A3 A3-4, ADR-006-E3 E3-4 (a)): the BEFORE
 // trigger that keeps records.px_* in step with data, and D4's AFTER trigger
 // keyed on storage and state, so a field in promoting or demoting is written
-// to both storages. Migration 20261201120000_records_px_slots_trigger.sql.
+// to both storages. Migration 20261202093000_records_px_slots_trigger.sql.
 
-const pxTriggerMigration = 20261201120000
+const pxTriggerMigration = 20261202093000
 
 // slotField is one registry row of the slot fixtures.
 type slotField struct {

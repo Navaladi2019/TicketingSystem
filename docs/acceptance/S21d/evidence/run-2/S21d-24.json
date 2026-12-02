@@ -1,0 +1,77 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:28080/api/v1/records/incident?filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010&limit=1",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:28080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-10-30T20:40:00Z",
+          "data": {
+            "priority": 3,
+            "requester": "01a23545-dd03-719d-b0d9-56da0ffc0d82",
+            "s21d_level": 3,
+            "s21d_score": 2000,
+            "short_description": "S21d seed 200",
+            "state": "in_progress"
+          },
+          "id": "a2a2de0f-b7aa-2718-cd52-ad42ca29fe71",
+          "number": "INC0000200",
+          "schema_version": 2,
+          "state": "in_progress",
+          "updated_at": "2026-10-31T20:40:00Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": "dev1.eyJzIjoidXBkYXRlZF9hdCIsImQiOnRydWUsInYiOiIyMDI2LTEwLTMxIDIwOjQwOjAwKzAwIiwiaSI6ImEyYTJkZTBmLWI3YWEtMjcxOC1jZDUyLWFkNDJjYTI5ZmU3MSJ9.Gu9EyCYkcrVgmHwtdnHg3H-2h-FLQTYCHZjL3LpkC7M",
+      "total": 1000,
+      "total_capped": true,
+      "total_state": "capped"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the S29 job is working: [[\"filling\",0,0],[\"filling\",0,0],[\"running\",1,321],[\"running\",6,1200],[\"running\",10,2090],[\"running\",21,2979]]",
+      "status": "pass"
+    },
+    {
+      "test": "sample 1 (job filling, 0 rewritten): exactly the same 2000 ids",
+      "status": "pass"
+    },
+    {
+      "test": "sample 2 (job filling, 0 rewritten): exactly the same 2000 ids",
+      "status": "pass"
+    },
+    {
+      "test": "sample 3 (job running, 1 rewritten): exactly the same 2000 ids",
+      "status": "pass"
+    },
+    {
+      "test": "sample 4 (job running, 6 rewritten): exactly the same 2000 ids",
+      "status": "pass"
+    },
+    {
+      "test": "sample 5 (job running, 10 rewritten): exactly the same 2000 ids",
+      "status": "pass"
+    },
+    {
+      "test": "sample 6 (job running, 21 rewritten): exactly the same 2000 ids",
+      "status": "pass"
+    }
+  ]
+}

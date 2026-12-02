@@ -56,7 +56,7 @@
 -- instead of queueing record writes behind a long transaction. No registry
 -- row holds a slot until T2b ships, so until then the BEFORE trigger stores
 -- NULL everywhere, which is what every existing row already reads
--- (20261130120000): no backfill. Down drops the BEFORE trigger and restores
+-- (20261202090000): no backfill. Down drops the BEFORE trigger and restores
 -- 20261127110200's AFTER body.
 
 -- +goose Up

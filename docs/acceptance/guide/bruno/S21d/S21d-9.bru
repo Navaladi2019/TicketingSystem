@@ -1,0 +1,33 @@
+meta {
+  name: S21d.9 The same request replayed with its Idempotency-Key: the same 202
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-promote-priority
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit ok: promote priority (S21d.8)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(202);
+  test('the stored answer: slot 1', () => expect(N.json().slot).to.eql(1));
+}
+
+docs {
+  T2b scenario 6: a replay answers the stored 202 and writes nothing (verify.sql: one audit entry for it, no second promotion).
+}

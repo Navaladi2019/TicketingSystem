@@ -62,7 +62,7 @@ T2a's registry CHECK relies on that order.
 
 For each slot `<s>`, both partial `WHERE <s> IS NOT NULL` and built
 `CONCURRENTLY`. Each slot has its own `NO TRANSACTION` file,
-`20261130120100` to `20261130120500`:
+`20261202090100` to `20261202090500`:
 
 | Name | Key | Serves |
 |---|---|---|
@@ -111,7 +111,7 @@ there as "derived from `records.data` (and `updated_at`), rebuildable".
 
 ## Migration and rollback
 
-- `20261130120000_records_px_slots.sql` (transactional,
+- `20261202090000_records_px_slots.sql` (transactional,
   `lock_timeout = 5s`): expand step, catalogue-only `ADD COLUMN`.
 - Five `NO TRANSACTION` index files. A failed build leaves an `INVALID`
   index, and the re-run drops it before building again.
@@ -122,7 +122,7 @@ there as "derived from `records.data` (and `updated_at`), rebuildable".
 
 ## Registry: `storage` and `slot` (TICK-1217, S21d T2a)
 
-ADR-006-A3 A3-2 and A3-5. Migration `20261130130000_field_index_slots.sql`.
+ADR-006-A3 A3-2 and A3-5. Migration `20261202091000_field_index_slots.sql`.
 `record_index_fields` records where a field's filter reads and which slot
 the field holds.
 
@@ -213,7 +213,7 @@ process, on its `nava_app` pool, in one `InTenantTx` for the path's tenant
 A refused request rolls back with its key claim and writes nothing. Until
 T4 (TICK-1220) the relay has no workflow for the two kinds.
 
-**Slot guard** (`20261130140000_field_index_slot_guard.sql`):
+**Slot guard** (`20261202092000_field_index_slot_guard.sql`):
 `record_index_fields_slot_guard`, `BEFORE UPDATE OF slot ... WHEN (OLD.slot
 IS DISTINCT FROM NEW.slot)`. For `current_user = 'nava_app'` the only slot
 change allowed is `ready`/`side`/`NULL` to a slot with `state = 'promoting'`
@@ -225,7 +225,7 @@ checked. Unflagging a field that is `promoting` or `demoting` is 409
 ## Write path (TICK-1219, S21d T3)
 
 ADR-006-A3 A3-4, with E3-4 (a) (P-1 adopted: the trigger also fires on
-`updated_at`). Migration `20261201120000_records_px_slots_trigger.sql`.
+`updated_at`). Migration `20261202093000_records_px_slots_trigger.sql`.
 
 **Evidence.** SP-4 measured this trigger shape (`sp4_slot_sync`, `BEFORE
 INSERT OR UPDATE OF data, updated_at`; `sp4-raw.md` (a)): `CREATE TRIGGER`

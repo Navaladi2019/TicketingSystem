@@ -3,7 +3,7 @@
 --
 -- storage routes reads (A3-4): 'side' reads the rfv_<type> side table, 'slot'
 -- reads records.px_<s>. slot is the slot number, 1-5, against the five columns
--- of 20261130120000_records_px_slots.sql:
+-- of 20261202090000_records_px_slots.sql:
 --   1 px_num_1   2 px_num_2   3 px_text_1   4 px_text_2   5 px_ts_1
 -- A slot is local to its entity type: type A's slot 1 and type B's slot 1 are
 -- different fields (the px_* index keys lead with tenant_id,
