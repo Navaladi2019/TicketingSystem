@@ -1,0 +1,29 @@
+meta {
+  name: S12.15 A key used once: 201
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-dup
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "visibility": "public",
+    "body": "S12 once"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

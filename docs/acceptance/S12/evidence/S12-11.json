@@ -1,0 +1,48 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded/comments",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "42",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "tick905-s12-415c053a-c5",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"visibility\": \"public\",\n  \"body\": \"\"\n}"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "type": "urn:nava:problem:record_invalid",
+      "title": "Record invalid",
+      "status": 422,
+      "code": "record_invalid",
+      "detail": "The record is not accepted. See errors for the failing fields.",
+      "instance": "urn:nava:request:cffcc66b235611fa3cd56a3974d2a43d",
+      "errors": [
+        {
+          "pointer": "/body",
+          "rule": "length"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 422",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code record_invalid",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}

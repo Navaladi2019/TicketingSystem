@@ -75,6 +75,8 @@ const (
 	// references, so a DELETE of it can only be stopped by a grant or a
 	// policy, never by a foreign key (TICK-952 QA review item 1).
 	OrgUnitA2 = "0a000000-0000-4000-8000-0000000005a2"
+	// CommentB1 is a tenant B work note on its record RecordB1 (TICK-902).
+	CommentB1 = "0b000000-0000-4000-8000-0000000017b1"
 	// NewID is an id no seeded row uses, for inserts.
 	NewID = "0c000000-0000-4000-8000-0000000000c1"
 )
@@ -665,8 +667,10 @@ func Paths() []Path {
 	paths = append(paths, auditReaderPaths()...)
 	paths = append(paths, aclPaths()...)
 	paths = append(paths, aclAttackPaths()...)
+	paths = append(paths, commentLinkPaths()...)
 	paths = append(paths, numberFormatPaths()...)
 	paths = append(paths, closurePaths()...)
 	paths = append(paths, orgUnitFKPaths()...)
+	paths = append(paths, s12AttackPaths()...)
 	return append(paths, boundaryPaths()...)
 }

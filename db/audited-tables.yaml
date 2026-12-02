@@ -140,6 +140,21 @@ audited:
     subject_type: tenant_limits
     subject_id_column: tenant_id
     attached: true
+  # S12 P3-50 (TICK-902, 20261201120200, D-3-24): insert-only. Each comment,
+  # work note and link is one record-domain entry under its own subject,
+  # keyed by its id; the pipeline (P3-51) writes it in the same transaction.
+  comments:
+    writer_roles: [nava_app]
+    audited_columns: []
+    subject_type: comment
+    subject_id_column: id
+    attached: true
+  record_links:
+    writer_roles: [nava_app]
+    audited_columns: []
+    subject_type: record_link
+    subject_id_column: id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and

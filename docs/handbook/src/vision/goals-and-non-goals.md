@@ -41,4 +41,4 @@ ADR-001 and its reading guide list what is deliberately left out, because each i
 
 ## Planned, not on `main`
 
-Stories S12, S18, S19 and S20 are planned and are not described in this handbook; the [stories section](../stories/index.md) lists them.
+Stories S19 and S20 are planned and are not described in this handbook; the [stories section](../stories/index.md) lists them. S18 is delivered. [S12](../stories/s12.md) (comments, work notes and links) is built on its story branch and described there; it is not on `main` yet.

@@ -1,0 +1,23 @@
+meta {
+  name: S12.18 Alice lists the comments: both, oldest first
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments?limit=50
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the work note is listed', () => expect(b.items.some(c => c.visibility === 'internal' && c.body === 'S12 work note')).to.eql(true));
+  test('oldest first', () => { const t = b.items.map(c => c.created_at); expect(t).to.eql([...t].sort()); });
+}

@@ -214,7 +214,16 @@ stories:
   - id: S12
     issue: TICK-338
     title: Agents comment, write internal work notes, and link records
-    status: planned
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-02
+    verdict_comment: "Fresh-stack kit PASS on 2a80e913 (52 requests, 152 tests); s12_comments PASS in CI run 46810303016 on 02f598f5; story PR #1033"
+    bruno: [S12]
+    evidence:
+      - docs/acceptance/S12/README.md
+      - docs/acceptance/S12/evidence/run-summary.json
+      - docs/acceptance/S12/evidence/verify.txt
+      - docs/reviews/tick-906-s12-isolation-attacks.md
   - id: S18
     issue: TICK-669
     title: A tenant admin defines a number format and links it to a ticket type (release R2, M3)

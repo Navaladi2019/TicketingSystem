@@ -1,5 +1,6 @@
 [
   {"name": "empty", "doc": {"format": 2, "conditions": [], "policies": []}},
+  {"name": "op internal (S12 D-3-22)", "doc": {"format": 2, "conditions": [], "policies": [{"name": "desk", "ops": ["read", "write", "internal"], "when": {"shared": true}}, {"name": "notes", "ops": ["internal"], "when": {"shared": true}}]}},
   {"name": "every kind", "doc": {"format": 2,
     "conditions": [
       {"name": "is_requester", "expr": {"cmp": {"column": "requester_id", "op": "eq", "caller": "self"}}},

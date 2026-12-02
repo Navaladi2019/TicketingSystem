@@ -11,8 +11,10 @@
 #   sh scratch/field-index-measured/run.sh
 # Env: see the test's header (NAVA_PERF_LIST_SECONDS, NAVA_PERF_WRITE_SECONDS,
 # NAVA_PERF_WRITE_ROUNDS, NAVA_PERF_LIVE_SECONDS, NAVA_PERF_LIVE_MAX,
-# NAVA_PERF_PHASES, NAVA_PERF_CLIENTS, NAVA_PERF_OUT); BENCH_KEEP=1 keeps the
-# container.
+# NAVA_PERF_PHASES, NAVA_PERF_CLIENTS, NAVA_PERF_OUT, NAVA_PERF_CELLS);
+# BENCH_KEEP=1 keeps the container.
+# TICK-1002 rescore (the five provisional cells plus the control, lists only):
+#   NAVA_PERF_PHASES=lists NAVA_PERF_CELLS='text in (2 values)@0.25%;bool eq@0.25%;text eq@2%;text in (2 values)@40%' #     sh scratch/field-index-measured/run.sh
 set -eu
 cd "$(dirname "$0")/../.."
 pgtag=$(sed -n 's/^| `postgres` | \([^ |]*\) |.*/\1/p' docs/pins.md)
