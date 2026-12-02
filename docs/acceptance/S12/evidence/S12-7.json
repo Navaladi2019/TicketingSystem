@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded/comments",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "60",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "tick905-s12-415c053a-c1",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"visibility\": \"public\",\n  \"body\": \"S12 public comment\"\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "author_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+      "body": "S12 public comment",
+      "created_at": "2026-12-01T23:27:27.479992Z",
+      "id": "01a233ef-4102-7ca5-889c-838e8e280334",
+      "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+      "visibility": "public"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "a public comment of the record",
+      "status": "pass"
+    }
+  ]
+}

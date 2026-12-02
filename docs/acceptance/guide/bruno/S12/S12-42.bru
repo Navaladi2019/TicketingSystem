@@ -1,0 +1,44 @@
+meta {
+  name: S12.42 C4: Alice's history of A: each comment once, the link once, one create, no update
+  type: http
+  seq: 42
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const want = JSON.parse(bru.getVar('s12_comment_ids'));
+  N.status(200);
+
+  const items = N.json().items || [];
+  const comments = items.filter(e => e.subject === 'comment');
+  const links = items.filter(e => e.subject === 'record_link');
+  const own = items.filter(e => !e.subject);
+
+  test('four comment entries: three public, one internal', () => {
+    expect(comments).to.have.length(4);
+    expect(comments.filter(e => e.after.visibility === 'internal')).to.have.length(1);
+  });
+  test('each comment id exactly once (when after carries the id)', () => {
+    if (comments.every(e => e.after.id)) expect(comments.map(e => e.after.id).sort()).to.eql([...want].sort());
+  });
+  test('one link entry', () => expect(links).to.have.length(1));
+  test("the record's own entries: one create, no update", () => {
+    expect(own.filter(e => e.action === 'create')).to.have.length(1);
+    expect(own.filter(e => e.action === 'update')).to.have.length(0);
+  });
+  test('every entry by a user', () => items.forEach(e => expect(e.source).to.eql('user')));
+}
+
+docs {
+  Alice holds `internal`, so the work note's entry is listed. The refused writes (S12.10, S12.11, S12.16, S12.25 to S12.30) added none.
+}

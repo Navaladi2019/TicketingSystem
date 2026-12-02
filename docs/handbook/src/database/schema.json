@@ -1171,6 +1171,141 @@
       ]
     },
     {
+      "name": "comments",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "record_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "visibility",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "comments_author_fkey",
+          "columns": [
+            "tenant_id",
+            "author_id"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "comments_record_fkey",
+          "columns": [
+            "tenant_id",
+            "record_id"
+          ],
+          "ref_table": "records",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "comments_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "comments_record",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "record_id",
+            "created_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "comments_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "comments_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
       "name": "entity_definition_versions",
       "kind": "table",
       "partition_of": "",
@@ -3759,6 +3894,176 @@
           "permissive": true,
           "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
           "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "record_links",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "source_record_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "target_record_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "link_type",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "record_links_created_by_fkey",
+          "columns": [
+            "tenant_id",
+            "created_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "record_links_source_fkey",
+          "columns": [
+            "tenant_id",
+            "source_record_id"
+          ],
+          "ref_table": "records",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "record_links_target_fkey",
+          "columns": [
+            "tenant_id",
+            "target_record_id"
+          ],
+          "ref_table": "records",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "record_links_pair",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "LEAST(source_record_id, target_record_id)",
+            "GREATEST(source_record_id, target_record_id)",
+            "link_type"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "record_links_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "record_links_source",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "source_record_id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "record_links_target",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "target_record_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "record_links_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "record_links_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
         }
       ]
     },

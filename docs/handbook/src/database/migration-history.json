@@ -1332,30 +1332,95 @@
     },
     {
       "file": "20261127110300_schema_backfill_tables.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
     },
     {
       "file": "20261127110400_schema_backfill_rollout.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
     },
     {
       "file": "20261127110500_audit_log_subject_tenant_limits.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
     },
     {
       "file": "20261127110600_audit_log_subject_tenant_limits_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
     },
     {
       "file": "20261127110700_tenant_limits.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
     },
     {
       "file": "20261127110800_entity_versions_published_by_system.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
     },
     {
       "file": "20261127110900_entity_versions_published_by_system_validate.sql",
+      "on_main": true,
+      "commit": "a3f72ea9",
+      "date": "2026-11-30",
+      "pr": "1011",
+      "story": "",
+      "tickets": [
+        "TICK-740"
+      ]
+    },
+    {
+      "file": "20261201120000_audit_log_subject_comment_record_link.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261201120100_audit_log_subject_comment_record_link_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261201120200_comments_record_links.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261201120300_acl_op_internal.sql",
       "on_main": false
     }
   ]

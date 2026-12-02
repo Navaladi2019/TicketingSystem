@@ -397,7 +397,10 @@ paths:
         format-2 object (`{format: 2, conditions, policies}`, see
         `AccessDocument`). Either is stored as format 2, and every response
         returns format 2. A format-1 rule with an empty `who` is refused
-        (`child_count` at its `who`).
+        (`child_count` at its `who`). `ops` holds `read`, `write` and
+        `internal`; `internal` lets the rule's subject read and add work notes
+        (internal comments) on the records it matches, and no rule grants it
+        unless it names it.
 
 
         The platform's limits on a format-2 document, checked on save, each a
@@ -585,7 +588,7 @@ components:
                 type: array
                 items:
                   type: string
-                  enum: [read, write]
+                  enum: [read, write, internal]
               when:
                 type: object
     CreateEntityTypeRequest:

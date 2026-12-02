@@ -18,7 +18,9 @@ paths:
         was converted from one. `trace` lists the named conditions reached and
         their values: the granting policy's on an allow, every valid read
         policy's on a deny. `invalid` lists read policies the planner voided
-        (they grant nothing) with their problem code.
+        (they grant nothing) with their problem code. `internal` is whether
+        the user may read and add work notes on the record (op `internal`),
+        decided by the same Allows a comment read uses.
       parameters:
         - name: entity
           in: query
@@ -73,6 +75,8 @@ components:
           type: array
           items:
             type: string
+        internal:
+          type: boolean
         policy:
           type: string
         trace:

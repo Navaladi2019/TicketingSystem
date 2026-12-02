@@ -7,6 +7,7 @@ identity: [principals, groups, group_members, tenant_identity_binding, tenant_em
            pending_invite, tenant_admin_group, tenant_auditor_group]
 entity-definitions: [entity_definitions, entity_definition_versions]
 records: [records, record_write_keys]
+comments-links: [comments, record_links]
 record-estimates: [entity_record_estimates]
 org-units: [org_units, org_unit_members, org_unit_closure]
 acl: [acl_versions, record_shares]

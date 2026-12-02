@@ -1,0 +1,30 @@
+meta {
+  name: S12.41 C3: B's links: exactly the same link, to A
+  type: http
+  seq: 41
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_b}}/links
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const it = N.json().items;
+  test('one link, the same id', () => expect(it.map(l => l.id)).to.eql([bru.getVar('s12_link')]));
+  test('other is incident A with its number', () => {
+    expect(it[0].other.id).to.eql(bru.getVar('s12_a'));
+    expect(it[0].other.number).to.be.a('string').and.not.empty;
+  });
+}
+
+docs {
+  The reverse link (S12.25) was refused, so B shows the one link, not two.
+}

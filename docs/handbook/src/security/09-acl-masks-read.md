@@ -2,14 +2,14 @@
 title: "9. ACL and field masks on the read side"
 section: security
 status: delivered
-sources: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, docs/security/accepted-risks.md]
-evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md]
+sources: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md]
+evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-E4]
 invariants: [I5, I1]
-stories: [S31, S10, S30]
+stories: [S31, S10, S30, S12]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding]
 packages: [internal/authz, internal/tenancy/isolation]
-tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly]
+tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation]
 ---
 
 ## Boundary
@@ -164,6 +164,48 @@ outside the touched subtrees, which only a group-sync bug or a database
 credential can write, lasts until an applied run with no tree change
 (`AR-TICK-1118-01`). After an operator repairs a stored `org_unit_id` property,
 no mask can be added for the old name (`AR-S31-04`).
+
+## Comments, work notes and links (S12, story branch)
+
+On `TICK-338/comments-notes-links`, not yet on `main`. The boundary above
+now covers three more things: a **work note** reaches only a caller holding
+the ACL op `internal` on its record ([core-acl](../system/core-acl.md#the-op-internal-work-notes-s12-story-branch)),
+a **link** shows only when the caller can read the record at its other end,
+and neither a comment nor a link route tells a hidden record from a missing
+one. Enforcement:
+
+- **Work notes are filtered in the query.** `store.ListComments` leaves them
+  out when the caller lacks `internal`, so page sizes, cursors and
+  `next_cursor` say nothing about them. History selects only the comment ids
+  the caller may see. Adding one without `internal` is `403 forbidden`, and
+  only after the record itself was found readable, so the 403 is no oracle.
+- **Links are filtered on their far end.** A link whose other end the caller
+  cannot read is dropped from the list and from history, incoming and
+  outgoing alike, with no count and no id. Linking to a missing, unreadable,
+  other-type or other-tenant target is one `422 link_target_not_found` body.
+- **One 404.** Every comment and link route answers a missing, unreadable or
+  other-tenant record with the same 404, which carries no `instance`.
+- **Database.** `comments` and `record_links` are FORCE-RLS, insert-only for
+  `nava_app` only, and every FK carries `tenant_id`
+  ([tables](../database/comments-links.md)).
+
+Attack rows (TICK-906, `internal/tenancy/isolation/s12_attack_paths.go`; the
+review note is [tick-906-s12-isolation-attacks.md](../../../reviews/tick-906-s12-isolation-attacks.md)).
+Each was shown red by removing the one check it guards:
+
+| Row | Case | Attack | Turned red by removing |
+|---|---|---|---|
+| S12 1 | CI-2 | Tenant B posts comments, work notes and links on A's records, links its own record to them, and lists their comments, links and history; A links to B's record | the `recordForRead` gate on the comment list |
+| S12 2 | CI-8 | The requester through every read path: list, cursor pages, the agent's cursor, history and its pages, links, audit entries, the S16 export | the `includeInternal` filter on `ListComments` |
+| S12 3 | CI-8 | `link_target_not_found` for a missing versus an unreadable target, before and after linking (`link_exists` oracle); an unreadable source; an incoming link from a hidden record | the read check on the link target; the far-end swap in `readableLinks` |
+| S12 4 | CI-2 | `AddComment` / `AddLink` with tenant B's actor or record ids in A's transaction | the actor-tenant check in `readableRecord` |
+| S12 5 | CI-8 | The ACL is republished without `internal`: the desk's work notes vanish at once | `CanInternal` (by treating `write` as `internal`) |
+| S12 6 | CI-8 | History leaves out a `record_link` entry whose other end the caller cannot read | the `readableLinks` filter on history; the far-end swap |
+| S12 7 | CI-8 | A replayed `POST /links` with one `Idempotency-Key` writes once; the same key from another principal or tenant is its own request | the links route bypassing the idempotency middleware |
+
+All seven pass without their mutation (2026-12-02). No exploitable finding.
+The I5 agreement suite also checks `CompileOp(internal)` against
+`Allows(internal)`.
 
 ## Fixture that turns it red
 

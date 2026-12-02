@@ -1,0 +1,21 @@
+meta {
+  name: S12.31 B lists its links: A is there
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_b}}/links
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the link shows on the other end', () => expect(N.json().items.some(l => l.other.id === bru.getVar('s12_a'))).to.eql(true));
+}

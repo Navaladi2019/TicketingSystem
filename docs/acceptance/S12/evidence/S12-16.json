@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded/comments",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "51",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "tick905-s12-415c053a-dup",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"visibility\": \"public\",\n  \"body\": \"S12 twice\"\n}"
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "type": "urn:nava:problem:idempotency_key_reuse",
+      "title": "Idempotency key reused",
+      "status": 409,
+      "code": "idempotency_key_reuse",
+      "detail": "The Idempotency-Key was already used with a different request.",
+      "instance": "urn:nava:request:c459da9da29c1741d1ec95d3b931c014"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 409",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code idempotency_key_reuse",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}

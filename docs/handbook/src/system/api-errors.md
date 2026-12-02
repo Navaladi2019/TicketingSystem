@@ -4,8 +4,8 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go]
 adrs: [ADR-001]
-stories: [S6, GO127]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord]
+stories: [S6, GO127, S12]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing]
 ---
@@ -82,3 +82,20 @@ at each repeat's pointer, for example `/rules/policies/1/when/under/of/2`
 (ADR-010-A2 A2-8). Its siblings are `under_nested` (a unit and one of its
 ancestors) and `under_sets_exceeded` (more than 4 distinct start sets in a
 policy). The full list is on the [access API page](access-api.md#problem-codes).
+
+## Comment and link codes (S12)
+
+On the S12 story branch (`TICK-338/comments-notes-links`, not yet on
+`main`), `api/errors.yaml` gains two codes for `addRecordLink`:
+
+| Code | Status | When |
+|---|---|---|
+| `link_target_not_found` | 422 | The record to link to does not exist, cannot be read by the caller, is of another type than `target_entity` names, or is another tenant's. The cases share one body, so a link attempt reveals nothing about the target. |
+| `link_exists` | 409 | The two records are already linked with this type, in either direction. Nothing was added. |
+
+A body error on `addRecordComment` or `addRecordLink` (an empty or
+over-long body, an unknown visibility, a self link, an unknown link type) is
+`422 record_invalid`, the code create and PATCH use for the same kind of
+failure. `400 validation_failed` stays the answer to a request that breaks the
+API contract itself. The full table of each route's answers is on
+[core-write-pipeline](core-write-pipeline.md#comments-and-links-s12).

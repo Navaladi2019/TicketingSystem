@@ -46,4 +46,6 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
-S12 and S18 to S20 (planned) have no page: they are not on `main`. The table above lists them apart from the delivered stories.
+- [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
+
+S19 and S20 (planned) have no page: they are not on `main`. The table above lists them apart from the delivered stories.

@@ -1,0 +1,35 @@
+meta {
+  name: S12.7 Alice adds a public comment: 201
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-c1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "visibility": "public",
+    "body": "S12 public comment"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const b = N.json();
+  test('a public comment of the record', () => { expect(b.visibility).to.eql('public'); expect(b.body).to.eql('S12 public comment'); expect(b.record_id).to.eql(bru.getVar('s12_a')); });
+}
+
+docs {
+  One comment, one audit entry; the incident's version does not change.
+}

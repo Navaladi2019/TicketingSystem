@@ -186,7 +186,7 @@ export interface paths {
          * Publish the next access policy version (tenant admin)
          * @description Publishes immutable ACL version N+1 from the body `{rules, masks}` (`masks` optional). Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. A body that is not a JSON object is 400 `validation_failed` (the validator); 422 is for an object that breaks the policy rules. Check order: authentication, admin (403), entity type (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422 `invalid_access_policy` with `errors[].pointer` and `rule`). The body is refused when a column, op or `caller` is unknown, a shape rule of the database is broken, a rule id repeats, a mask field is not a top-level schema property, a mask subject sets `requester`, `assignee` or `shared`, a mask's `write` names a group or user its `read` does not, or any group or user id (in a subject or a condition) is not in the tenant (`not_in_tenant`, the same for an unknown id and another tenant's). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
          *
-         *     `rules` is either a format-1 array (`[{id, ops, who, where?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`).
+         *     `rules` is either a format-1 array (`[{id, ops, who, where?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`). `ops` holds `read`, `write` and `internal`; `internal` lets the rule's subject read and add work notes (internal comments) on the records it matches, and no rule grants it unless it names it.
          *
          *     The platform's limits on a format-2 document, checked on save, each a 422 with `errors[].pointer` and `rule`: a reference to a condition that does not exist (`unresolved_ref`); a reference cycle (`ref_cycle`); 1 to 16 children in an `all` or `any` (`child_count`); depth at most 8 after references expand (`depth_exceeded`); at most 128 leaves in a policy (`policy_leaves_exceeded`); at most 64 policies (`policies_exceeded`); at most 128 leaves in all policies of a document (`document_leaves_exceeded`); every group and user id belongs to the tenant, and every org unit an `under` lists is a live unit of the tenant (`foreign_id` at the id's pointer, for format 1 `not_in_tenant`); at most 4 distinct `under` start sets in a policy after references expand, where `{"of": "caller"}` is one and the same ids in any order are one (`under_sets_exceeded` at the policy's pointer); no `under` that lists a unit and one of its ancestors (`under_nested` at that `under`'s `of`); no `under` that lists the same unit twice (`under_duplicate_id` at the second occurrence); an unknown node kind (`unknown_key`); a name that is not `^[a-z][a-z0-9_]{0,62}$` or repeats (`invalid_name`, `duplicate_name`). `rules` and `masks` are each limited to the platform's configured limit, 32 KiB by default, measured on the stored form; above it the 422 is `document_too_large` at `/rules` or `/masks`, and the limit is in that error's `detail`. The accepted publish may carry `warnings` (`{pointer, code}`), for example `not_over_caller_leaf` on a `not` over a leaf that depends on the caller; a warning does not refuse the document.
          *     A reused key is 409: `idempotency_key_reuse` (same key, different body) or `idempotency_in_flight` (same key while the first request is still running; `Retry-After: 60`).
@@ -340,7 +340,7 @@ export interface paths {
         };
         /**
          * Why a user can or cannot read a record (tenant admin)
-         * @description Tenant admins only, own tenant only. Evaluates the entity type's newest published access policy for the user and the record, as a read does. `decision` is `allow` or `deny`; `rule_id` names the first rule that grants read, and is null for a deny. `acl_version` is the version evaluated, 0 when none is published (nobody can read: fail closed). `masked_fields` lists the fields the policy hides from the user, leaving out every field the calling admin cannot read itself. An unknown entity type, record or user, one that is another tenant's, and a malformed id give the same 404, byte for byte, with no `instance`. `policy` names the first policy, in declared order, that grants read (absent for a deny); `rule_id` is its format-1 id when it was converted from one. `trace` lists the named conditions reached and their values: the granting policy's on an allow, every valid read policy's on a deny. `invalid` lists read policies the planner voided (they grant nothing) with their problem code.
+         * @description Tenant admins only, own tenant only. Evaluates the entity type's newest published access policy for the user and the record, as a read does. `decision` is `allow` or `deny`; `rule_id` names the first rule that grants read, and is null for a deny. `acl_version` is the version evaluated, 0 when none is published (nobody can read: fail closed). `masked_fields` lists the fields the policy hides from the user, leaving out every field the calling admin cannot read itself. An unknown entity type, record or user, one that is another tenant's, and a malformed id give the same 404, byte for byte, with no `instance`. `policy` names the first policy, in declared order, that grants read (absent for a deny); `rule_id` is its format-1 id when it was converted from one. `trace` lists the named conditions reached and their values: the granting policy's on an allow, every valid read policy's on a deny. `invalid` lists read policies the planner voided (they grant nothing) with their problem code. `internal` is whether the user may read and add work notes on the record (op `internal`), decided by the same Allows a comment read uses.
          */
         get: operations["explainAccess"];
         put?: never;
@@ -468,11 +468,59 @@ export interface paths {
         };
         /**
          * A record's change history
-         * @description A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404. The record's `create` and `update` audit rows, newest first, cursor-paged. The cursor is bound to the tenant, the principal and the route. `before` and `after` are the record's `data` before and after the write (merge-patch semantics: an absent key is a removed key; `before` is absent on a create). `changed` lists the JSON pointers, under `/data`, of the properties that differ; arrays count as one value. A property the ACL's field masks hide from the caller is absent from `before`, `after` and `changed`; an entry that changed only such properties is still listed, with an empty `changed`. Secret properties read `{"redacted":"mask"}`. The 404 is that of getRecord, byte for byte, with no `instance`. A record with more than 500 audit entries is a 422 `history_too_long`: one page replays the whole history, so the history is capped (docs/budgets.md).
+         * @description A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404. The record's `create` and `update` audit rows, and the entries of its comments and links (`subject`), newest first, cursor-paged. The cursor is bound to the tenant, the principal and the route. `before` and `after` are the record's `data` before and after the write (merge-patch semantics: an absent key is a removed key; `before` is absent on a create). `changed` lists the JSON pointers, under `/data`, of the properties that differ; arrays count as one value. A property the ACL's field masks hide from the caller is absent from `before`, `after` and `changed`; an entry that changed only such properties is still listed, with an empty `changed`. Secret properties read `{"redacted":"mask"}`. The 404 is that of getRecord, byte for byte, with no `instance`. A record with more than 500 audit entries is a 422 `history_too_long`: one page replays the whole history, so the history is capped (docs/budgets.md).
          */
         get: operations["getRecordHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{entity}/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a record's comments, oldest first
+         * @description A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Public comments, and work notes only for a caller who holds the ACL op `internal`: a requester's list has no work note, and nothing says one exists. Oldest first by creation time and id, cursor-paged; the cursor is bound to the tenant, the principal and the route.
+         */
+        get: operations["listRecordComments"];
+        put?: never;
+        /**
+         * Add a public comment or a work note to a record
+         * @description Check order: authentication, then the entity type, then the record, then read authorization (an unknown entity type, a missing record, another tenant's record and a record the caller cannot read are the one 404 of getRecord, byte for byte, with no `instance`), then the op, then the body. A `public` comment needs `read` on the record, so a requester can reply on their own ticket. An `internal` comment (a work note) needs the ACL op `internal`; a caller who reads the record but does not hold it gets 403 `forbidden`, and with no rule granting `internal` nobody may (fail closed). An empty body, a body over 65,536 characters and an unknown `visibility` are 422 `record_invalid`, with `errors[].pointer` `/body` or `/visibility`. A comment does not change the record: no version bump, no `If-Match`, no `record.changed` event. It writes one audit entry (domain `record`, action `create`, subject type `comment`). `Idempotency-Key` is required: a retry with the same key returns the stored response and adds one comment. There is no edit and no delete (D-3-25).
+         */
+        post: operations["addRecordComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{entity}/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the records linked to a record, from either end
+         * @description A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Every link with the record at either end, each with `other`, the record at the far end. A link whose other end the caller cannot read is left out entirely: no count, no id. At most 1,000.
+         */
+        get: operations["listRecordLinks"];
+        put?: never;
+        /**
+         * Link a record to another record
+         * @description Needs `write` on the source record (403 `forbidden` otherwise, after the source's 404 check as for comments) and `read` on the target. A target that is missing, of another entity type than `target_entity`, another tenant's or unreadable to the caller is one 422 `link_target_not_found`, the same body for every cause. A link to the record itself and an unknown `link_type` (only `relates_to`) are 422 `record_invalid` (pointers `/target_id`, `/link_type`). Linking A to B when B is already linked to A (or A to B again) is 409 `link_exists`. A link is one row seen from both ends. It does not change either record and writes one audit entry (subject type `record_link`). `Idempotency-Key` is required: a retry with the same key returns the stored response and adds one link.
+         */
+        post: operations["addRecordLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -519,6 +567,7 @@ export interface components {
             rule_id: string | null;
             acl_version: number;
             masked_fields: string[];
+            internal?: boolean;
             policy?: string;
             trace?: {
                 policy: string;
@@ -634,7 +683,7 @@ export interface components {
             }[];
             policies: {
                 name: string;
-                ops: ("read" | "write")[];
+                ops: ("read" | "write" | "internal")[];
                 when: Record<string, never>;
             }[];
         };
@@ -929,6 +978,11 @@ export interface components {
             source: string;
             /** @enum {string} */
             action: "create" | "update";
+            /**
+             * @description Absent on a change of the record itself. `comment` or `record_link` marks the entry of a comment or link added to the record (action `create`); `after` is then the object the entry created, and a work note's entry is listed only to a caller who holds the ACL op `internal`.
+             * @enum {string}
+             */
+            subject?: "comment" | "record_link";
             changed: string[];
             /** @description Absent on a create. */
             before?: {
@@ -937,6 +991,57 @@ export interface components {
             after: {
                 [key: string]: unknown;
             };
+        };
+        AddCommentRequest: {
+            /** @description `public` or `internal`; `internal` is a work note and needs the ACL op `internal`. Any other value is 422 `record_invalid`. */
+            visibility: string;
+            /** @description 1 to 65,536 characters; any other length is 422 `record_invalid`. */
+            body: string;
+        };
+        Comment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            record_id: string;
+            /** @description `public` or `internal` (a work note). */
+            visibility: string;
+            body: string;
+            /** Format: uuid */
+            author_id: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CommentList: {
+            items: components["schemas"]["Comment"][];
+            /** @description Absent on the last page. */
+            next_cursor?: string;
+        };
+        AddLinkRequest: {
+            target_entity: string;
+            /** @description The target record id. Its shape is not checked here, an id that cannot exist is `link_target_not_found`. */
+            target_id: string;
+            /** @description `relates_to`; any other value is 422 `record_invalid`. */
+            link_type: string;
+        };
+        RecordLinkOther: {
+            entity: string;
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        RecordLink: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            link_type: "relates_to";
+            other: components["schemas"]["RecordLinkOther"];
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        RecordLinkList: {
+            items: components["schemas"]["RecordLink"][];
         };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
         PutTenantTimeZoneRequest: {
@@ -2089,6 +2194,172 @@ export interface operations {
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+        };
+    };
+    listRecordComments: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    addRecordComment: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The comment exists. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRecordLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visible links. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordLinkList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    addRecordLink: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description The link exists. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordLink"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }

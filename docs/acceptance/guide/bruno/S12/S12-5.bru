@@ -1,0 +1,48 @@
+meta {
+  name: S12.5 The admin raises incident A for the requester, assigned to /service-desk: 201
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-a
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S12 {{s12_run}} A",
+      "requester": "{{s12_aud}}",
+      "assignment_group": "{{s12_sd}}"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'), { timeout: 15000 });
+  if (t.status !== 200) throw new Error('admin sign-in: HTTP ' + t.status);
+  bru.setVar('admin_a_token', t.data.access_token);
+  const me = await N.send({ url: N.url('{{core_url}}/api/v1/me'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('alice_token') } });
+  const g = ((me.data && me.data.group_paths) || []).find(x => x.path === '/service-desk');
+  if (!g) throw new Error('Alice has no /service-desk group');
+  bru.setVar('s12_sd', g.id);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s12_a', N.json().id);
+}
+
+docs {
+  The pre-request script signs in `admin@tenant-a` and reads Alice's `/service-desk` group id.
+}

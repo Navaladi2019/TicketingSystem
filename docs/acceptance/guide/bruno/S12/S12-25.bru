@@ -1,0 +1,30 @@
+meta {
+  name: S12.25 B to A, the reverse: 409 link_exists
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_b}}/links
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-l2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "target_entity": "incident",
+    "target_id": "{{s12_a}}",
+    "link_type": "relates_to"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('link_exists', 409);
+}

@@ -1,0 +1,21 @@
+meta {
+  name: S12.34 Alice's principal id
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.me('00000000-0000-4000-8000-0000000000a1');
+  bru.setVar('s12_alice', N.json().user_id);
+}
