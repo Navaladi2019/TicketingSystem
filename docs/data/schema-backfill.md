@@ -65,7 +65,12 @@ stateDiagram-v2
   back, then a separate transaction moves the id to `schema_backfill_failures`
   with the pipeline's code (`validation_failed`, ..., or `db_error`). No
   savepoints are used. When a pass finds no id after its cursor, the next pass
-  starts from the first id. An empty queue ends the job.
+  starts from the first id. An empty queue ends the job. Between pages the
+  ADR-006 D10 controller pauses, starting at and never halving below
+  `NAVA_SCHEMA_BACKFILL_PAUSE_START` (default 500 ms; `0s` turns the pause
+  off). A job records the value once when its pages start (a Temporal side
+  effect), so a worker restarted with another value replays it unchanged
+  (TICK-927, tuned from CI-12).
 - **Supersede (D8).** Admission and every page check for a newer job of the
   type. If one exists, the job is set to `superseded`, its pending and failure
   rows are deleted, and the workflow ends.

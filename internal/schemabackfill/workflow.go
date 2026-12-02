@@ -53,6 +53,38 @@ type Workflow struct {
 	R6After                 time.Duration
 	AdmittedPoll            time.Duration
 	SlotHeartbeat           time.Duration
+	// PauseStart is the pause controller's start value and floor between
+	// pages (NAVA_SCHEMA_BACKFILL_PAUSE_START, TICK-927); 0 turns the pause
+	// off. Nil: fieldindex.InitialPause. A run records the value once, as a
+	// side effect, so a worker restarted with another value replays it
+	// unchanged.
+	PauseStart *time.Duration
+}
+
+// pauseStartChange gates the recorded pause start: runs started before it
+// replay with the default pacer and no marker (TICK-927).
+const pauseStartChange = "pause-start"
+
+// pacer is the run's pause controller. The configured start value is read
+// once through a side effect, so a replay on a worker with another
+// NAVA_SCHEMA_BACKFILL_PAUSE_START, where a 0 pause starts no timer, stays
+// deterministic.
+func (w *Workflow) pacer(ctx workflow.Context) (fieldindex.Pacer, error) {
+	if workflow.GetVersion(ctx, pauseStartChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return fieldindex.Pacer{}, nil
+	}
+	conf := int64(-1)
+	if w.PauseStart != nil {
+		conf = int64(*w.PauseStart)
+	}
+	var start int64
+	if err := workflow.SideEffect(ctx, func(workflow.Context) any { return conf }).Get(&start); err != nil {
+		return fieldindex.Pacer{}, err
+	}
+	if start < 0 {
+		return fieldindex.Pacer{}, nil
+	}
+	return fieldindex.NewPacer(time.Duration(start)), nil
 }
 
 // RegisterWorkflow adds schema.backfill to r with the defaults. It is the
@@ -129,7 +161,10 @@ func (w *Workflow) Run(ctx workflow.Context, in outbox.Delivery) error {
 	}
 
 	pctx := withActivity(ctx, pageStartToClose, 0)
-	var p fieldindex.Pacer
+	p, err := w.pacer(ctx)
+	if err != nil {
+		return err
+	}
 	var cursor Cursor
 	for {
 		start := workflow.Now(ctx)

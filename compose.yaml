@@ -459,6 +459,9 @@ services:
       # PgBouncer's session-mode nava_slots entry, never the nava transaction
       # pool. Required; the worker refuses to start without it.
       NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL: postgres://nava_worker:${NAVA_WORKER_DB_PASSWORD:-dev-only-worker}@pgbouncer:5432/nava_slots?sslmode=disable
+      # The pause between a schema backfill's pages (TICK-927): empty is the
+      # 500 ms default; CI-12 sets 0s for its pause-0 run.
+      NAVA_SCHEMA_BACKFILL_PAUSE_START: ${NAVA_SCHEMA_BACKFILL_PAUSE_START:-}
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

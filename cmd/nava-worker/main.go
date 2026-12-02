@@ -34,6 +34,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/estimates"
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/db"
@@ -296,7 +297,7 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	registerInterpreter(w, acts)
 	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
 	registerSchemaBackfill(bw, &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
-		Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn}, &schemabackfill.Workflow{R6After: sb.r6After}, workflows)
+		Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn}, &schemabackfill.Workflow{R6After: sb.r6After, PauseStart: sb.pauseStart}, workflows)
 	return workerGroup{Worker: w, others: []worker.Worker{bw}}, mon, refresher, closeAll, nil
 }
 
@@ -351,6 +352,12 @@ const (
 	// SchemaBackfillR6AfterEnv is how long a failed_records job waits before
 	// its R6 check (D-10-3), a Go duration. Default 168h.
 	SchemaBackfillR6AfterEnv = "NAVA_SCHEMA_BACKFILL_R6_AFTER"
+	// SchemaBackfillPauseStartEnv is the pause controller's start value and
+	// floor between a job's pages, a Go duration from 0 (no pause) to
+	// fieldindex.MaxPause (TICK-927, tuned from CI-12). Unset: the ADR-006
+	// D10 default, fieldindex.InitialPause. A running job keeps the value it
+	// started with.
+	SchemaBackfillPauseStartEnv = "NAVA_SCHEMA_BACKFILL_PAUSE_START"
 	// SchemaBackfillSlotDatabaseURLEnv is the session-pooled path the slots'
 	// advisory locks are taken on (TICK-1208): PgBouncer's nava_slots entry,
 	// pool_mode=session. Required, and never the same entry as
@@ -362,6 +369,7 @@ const (
 type schemaBackfillSettings struct {
 	concurrency int
 	r6After     time.Duration
+	pauseStart  *time.Duration // nil: the default
 	slotConn    *pgx.ConnConfig
 }
 
@@ -384,6 +392,13 @@ func schemaBackfillConfig(lookup config.LookupFunc, poolURL string) (schemaBackf
 			return s, errors.New("config: " + SchemaBackfillR6AfterEnv + " must be a duration of at least 1s")
 		}
 		s.r6After = d
+	}
+	if v, ok := lookup(SchemaBackfillPauseStartEnv); ok && v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 || d > fieldindex.MaxPause {
+			return s, errors.New("config: " + SchemaBackfillPauseStartEnv + " must be a duration from 0 to " + fieldindex.MaxPause.String())
+		}
+		s.pauseStart = &d
 	}
 	v, _ := lookup(SchemaBackfillSlotDatabaseURLEnv)
 	if v == "" {
