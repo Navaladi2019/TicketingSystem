@@ -2,6 +2,16 @@
 
 Kit task TICK-1224 (PLAN-007-A3 T10). Story branch `TICK-1212/promoted-slots`. Design: [[ADR-006-A3-promoted-filter-slots]] A3-1 to A3-8, with errata E3 and E4; ADR-006 D6, D9 to D12; ADR-009 D12 (S29's default window).
 
+**Run 3 (2026-12-02, `evidence/run-3/`, TICK-1248): every functional check passes; criterion 1's p95 is not scored, because the no-filter control missed the host gate.** Fresh stack `nava-s21d` from `88ee348c`, the story branch with `main` merged (`ahead_by: 0`, TICK-1247). The run went from 16:55Z to 18:56Z on an idle host: `host-check.txt` and `host-check-end.txt` are both `quiet`, and only the Multica platform stack ran beside it (`host-before-run3.txt`, `host-during-run3.txt`). Bruno: 30 requests, 0 failed tests. `verify.sql`: 22 of 22 `ok`. The script ended `FAILED: log-check` for a kit bug, not a leak. Its marker regex `98765[45]` matched one nava-core access-log line, `"duration":98765417` (nanoseconds). The regex now needs a whole number. A recheck of the same stack's logs found 0 `px_*` lines and 0 marker values (`log-check-recheck.txt`).
+
+| # | Criterion | Run 3 |
+|---|---|---|
+| 1 | Same rows on side and slot; p95 ≤ 150 ms | Rows ✅ (Alice 2,401 and 4,877 ids = scan md5, on side, on slot and after the demote). **p95 not scored.** The slot cells started at 17:44:55Z, the second the 400k-row promote sweep reached `ready` (809 s). Every slot cell was slower than its side-table twin, including the controls: admin no-filter p95 **89 ms**, over the TICK-1205 gate of 80.3 ms (side run: 47 ms); admin `priority=3` 291 ms (side run: 60 ms). The host was quiet, so the load came from inside the stack, from the work after the sweep. Readings, not scored: Alice `priority=2` **137 ms**, `priority=3` **94 ms** (limit 150). |
+| 2 | Writes during `promoting` / `demoting`: new value, never old | ✅ both directions; promote `ready` in 809 s, demote in 1,405 s |
+| 3 | Tenant B slot 1 isolated; masked 400; no `px_*` in payloads, audit, logs | ✅ B's slot 1 lists its 12 rows only; A's filter on B's field answers 400 `validation_failed`; masked promoted field 400 `masked_field`; no `px_*` in any body; logs clean (recheck) |
+| 4 | Over quota 422, nothing written; unflag NULLs before freeing | ✅ 422 `index_quota_exceeded`; 8 small promotions on slots 1-5 and 1-3; the freed slot 2 holds no stale value; S21d.30 never takes a slot |
+| 5 | Default on a promoted field matches old tickets at once | ✅ 587 ms after the publish: exactly the 2,000; the same ids in six samples while the S29 job rewrites |
+
 **Run 2 (2026-12-02, `evidence/run-2/`): every functional check passes; the timed cell was contended and is not scored.** Fresh stack `nava-s21d` from `9045a283` (the story branch with T1-T7 plus the kit fixes), 05:34Z to 07:46Z, beside TICK-927's slot run (stack `nava` on the default ports, so this run used shifted ports in a local `.env`; `host-before-run2.txt`, `host-during-run2.txt`). Bruno: 30 requests, 1 failed test, the contended timed cell. `verify.sql`: 22 of 22 `ok`. Log check: 0 `px_*` lines, 0 marker values.
 
 | # | Criterion | Run 2 |

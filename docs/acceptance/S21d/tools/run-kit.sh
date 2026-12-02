@@ -173,7 +173,8 @@ docker compose logs --no-log-prefix $svcs > "$EV/.all-logs.txt" 2>/dev/null || t
   # Migration file names (records_px_slots.sql ...) are not values: skipped.
   n=$(grep -E 'px_(num|text|ts)_[0-9]|px_list_at' "$EV/.all-logs.txt" | grep -vcE '\.sql' || true)
   echo "lines naming a px_* column: $n"
-  m=$(grep -cE '98765[45]' "$EV/.all-logs.txt" || true)
+  # A whole number only: "duration":98765417 (ns) is not the marker (TICK-1248).
+  m=$(grep -cE '(^|[^0-9])98765[45]([^0-9]|$)' "$EV/.all-logs.txt" || true)
   echo "lines carrying a criterion-2 marker value (987654, 987655): $m"
 } | tee "$EV/log-check.txt"
 grep -iE 'field_index|fieldindex|promot|demot|remove' "$EV/.all-logs.txt" | tail -n 300 > "$EV/worker-field-index-log.txt" || true
