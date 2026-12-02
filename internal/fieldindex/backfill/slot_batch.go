@@ -93,8 +93,11 @@ const (
 	// next promotion, only once no record of the type holds a value in it,
 	// so the next field given the slot never matches a stale value (A3-5,
 	// TA re-check fix 3).
+	// FieldIndexRemove runs it too, for an unflagged promoted field (A3-5
+	// unflag step 5, D-7A3-5): $5 is the state the row must be in, ready after
+	// a demotion, removing after an unflag.
 	freeSlotSQL = `UPDATE record_index_fields SET slot = NULL, updated_at = now()
-		WHERE tenant_id = $1 AND id = $2 AND state = 'ready' AND storage = 'side' AND slot = $3
+		WHERE tenant_id = $1 AND id = $2 AND state = $5 AND storage = 'side' AND slot = $3
 		AND NOT EXISTS (SELECT 1 FROM records WHERE tenant_id = $1 AND entity_definition_id = $4 AND %s IS NOT NULL)`
 	// The four flips. Each changes the row only from the state before it.
 	promoteStorageSQL = `UPDATE record_index_fields SET storage = 'slot', updated_at = now()
@@ -105,6 +108,13 @@ const (
 		WHERE tenant_id = $1 AND id = $2 AND state = 'demoting' AND storage = 'slot'`
 	demoteReadySQL = `UPDATE record_index_fields SET state = 'ready', updated_at = now()
 		WHERE tenant_id = $1 AND id = $2 AND state = 'demoting' AND storage = 'side'`
+	// removeStorageSQL is the unflag's flip (A3-5 unflag step 2, D-7A3-5): a
+	// removing field on its slot moves to storage side, so the BEFORE
+	// trigger's predicate (storage = 'slot' OR state IN ('promoting',
+	// 'demoting')) no longer holds for it and no write fills px_<s> again
+	// once the barrier after it has passed.
+	removeStorageSQL = `UPDATE record_index_fields SET storage = 'side', updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND state = 'removing' AND storage = 'slot'`
 )
 
 // slotRow is the part of a registry row a transition step reads.
@@ -275,16 +285,16 @@ func purgeSide(ctx context.Context, pool *pgxpool.Pool, c child, size int) (bool
 	return more, err
 }
 
-// clearSlot is one batch of the demote NULL sweep (A3-5 demote step 5),
-// while c's row is ready on its side table and still holds the slot: up to
-// size records of the type that hold a value in the slot get NULL. It
-// reports whether it cleared a full batch.
-func clearSlot(ctx context.Context, pool *pgxpool.Pool, c child, size int) (bool, error) {
+// clearSlot is one batch of the NULL sweep (A3-5 demote step 5, and unflag
+// step 3), while c's row is in state on its side table and still holds the
+// slot: up to size records of the type that hold a value in the slot get
+// NULL. It reports whether it cleared a full batch.
+func clearSlot(ctx context.Context, pool *pgxpool.Pool, c child, state fieldindex.State, size int) (bool, error) {
 	more := false
 	err := tenancy.InTenantTx(ctx, pool, c.tenant, func(tx pgx.Tx) error {
 		more = false
 		row, ok, err := lockSlotRow(ctx, tx, c)
-		if err != nil || !ok || !row.is(fieldindex.StateReady, fieldindex.StorageSide) {
+		if err != nil || !ok || !row.is(state, fieldindex.StorageSide) {
 			return err
 		}
 		col, err := row.column()
@@ -301,29 +311,56 @@ func clearSlot(ctx context.Context, pool *pgxpool.Pool, c child, size int) (bool
 	return more, err
 }
 
-// freeSlot is demote step 6: c's slot is cleared once no record of the type
-// holds a value in it. It reports whether values are still there (a record
-// the sweep has not reached), so the workflow goes back to clearSlot.
-func freeSlot(ctx context.Context, pool *pgxpool.Pool, c child) (bool, error) {
+// freeSlot is demote step 6 and unflag steps 4 and 5: c's slot is cleared,
+// while the row is in state on its side table, once no record of the type
+// holds a value in it (the NOT EXISTS is the assertion, in the same
+// statement). It reports whether values are still there (a record the sweep
+// has not reached), so the workflow goes back to clearSlot. freed, when set,
+// runs in the transaction right after the slot is cleared (test-only).
+func freeSlot(ctx context.Context, pool *pgxpool.Pool, c child, state fieldindex.State, freed func(context.Context, pgx.Tx)) (bool, error) {
 	left := false
 	err := tenancy.InTenantTx(ctx, pool, c.tenant, func(tx pgx.Tx) error {
 		left = false
 		row, ok, err := lockSlotRow(ctx, tx, c)
-		if err != nil || !ok || !row.is(fieldindex.StateReady, fieldindex.StorageSide) {
+		if err != nil || !ok || !row.is(state, fieldindex.StorageSide) {
 			return err
 		}
 		col, err := row.column()
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, fmt.Sprintf(freeSlotSQL, col), c.tenant, c.field, *row.slot, row.entityDefinition)
+		tag, err := tx.Exec(ctx, fmt.Sprintf(freeSlotSQL, col), c.tenant, c.field, *row.slot, row.entityDefinition, string(state))
 		if err != nil {
 			return fmt.Errorf("free slot: %w", err)
 		}
 		left = tag.RowsAffected() == 0
+		if !left && freed != nil {
+			freed(ctx, tx)
+		}
 		return nil
 	})
 	return left, err
+}
+
+// removeStorage is unflag step 2: c's row, removing, moves to storage side.
+// It reports whether the row still holds a slot, so the removal runs the
+// barrier and the NULL sweep before it retires the row. A row that is gone,
+// not removing, or holds no slot reports false.
+func removeStorage(ctx context.Context, pool *pgxpool.Pool, c child) (bool, error) {
+	held := false
+	err := tenancy.InTenantTx(ctx, pool, c.tenant, func(tx pgx.Tx) error {
+		held = false
+		if _, err := tx.Exec(ctx, removeStorageSQL, c.tenant, c.field); err != nil {
+			return fmt.Errorf("remove storage: %w", err)
+		}
+		row, ok, err := lockSlotRow(ctx, tx, c)
+		if err != nil || !ok {
+			return err
+		}
+		held = row.is(fieldindex.StateRemoving, fieldindex.StorageSide)
+		return nil
+	})
+	return held, err
 }
 
 // slotChildOf parses the calling workflow's id as a wt child's.
@@ -410,36 +447,68 @@ func (a *Activities) DemoteReady(ctx context.Context) error {
 	return a.flip(ctx, fieldindex.DemoteWorkflowType, demoteReadySQL, "demote ready")
 }
 
-// ClearSlot is demote step 5: one batch of px_<s> set to NULL. Its result is
-// Pending with the field while a full batch was cleared.
+// clearingChildOf parses the calling workflow's id as a demotion's or a
+// removal's, the two children that run the NULL sweep (D-7A3-5), and returns
+// the state the registry row must be in for it: ready after a demotion,
+// removing after an unflag.
+func clearingChildOf(ctx context.Context) (child, fieldindex.State, error) {
+	id := activity.GetInfo(ctx).WorkflowExecution.ID
+	if c, err := parseChildID(id, fieldindex.DemoteWorkflowType); err == nil {
+		return c, fieldindex.StateReady, nil
+	}
+	if c, err := parseChildID(id, fieldindex.RemoveWorkflowType); err == nil {
+		return c, fieldindex.StateRemoving, nil
+	}
+	return child{}, "", temporal.NewNonRetryableApplicationError("field index: "+errNotChildID.Error(), ErrTypeNoChild, nil)
+}
+
+// ClearSlot is demote step 5 and unflag step 3: one batch of px_<s> set to
+// NULL. Its result is Pending with the field while a full batch was
+// cleared.
 func (a *Activities) ClearSlot(ctx context.Context) (Pending, error) {
-	c, err := slotChildOf(ctx, fieldindex.DemoteWorkflowType)
+	c, state, err := clearingChildOf(ctx)
 	if err != nil {
 		return Pending{}, err
 	}
-	more, err := clearSlot(ctx, a.Pool, c, a.batchSize())
+	more, err := clearSlot(ctx, a.Pool, c, state, a.batchSize())
 	if err != nil {
 		return Pending{}, fmt.Errorf("field index clear slot: %w", err)
 	}
 	return pending(c, more), nil
 }
 
-// FreeSlot is demote step 6: the slot cleared once px_<s> is NULL for every
-// record of the type. Its result is Pending with the field when a value is
-// still there, so the workflow goes back to ClearSlot.
+// FreeSlot is demote step 6 and unflag steps 4 and 5: the slot cleared once
+// px_<s> is NULL for every record of the type. Its result is Pending with
+// the field when a value is still there, so the workflow goes back to
+// ClearSlot.
 func (a *Activities) FreeSlot(ctx context.Context) (Pending, error) {
-	c, err := slotChildOf(ctx, fieldindex.DemoteWorkflowType)
+	c, state, err := clearingChildOf(ctx)
 	if err != nil {
 		return Pending{}, err
 	}
-	left, err := freeSlot(ctx, a.Pool, c)
+	left, err := freeSlot(ctx, a.Pool, c, state, a.slotFreed)
 	if err != nil {
 		return Pending{}, fmt.Errorf("field index free slot: %w", err)
 	}
-	if !left {
+	if !left && state == fieldindex.StateReady {
 		a.logger().InfoContext(ctx, "field index demoted", a.attrs(ctx)...)
 	}
 	return pending(c, left), nil
+}
+
+// RemoveStorage is unflag step 2: a removing field on its slot moves to
+// storage side. Its result is Pending with the field while the row holds a
+// slot, so the removal runs the barrier and the NULL sweep first.
+func (a *Activities) RemoveStorage(ctx context.Context) (Pending, error) {
+	c, err := slotChildOf(ctx, fieldindex.RemoveWorkflowType)
+	if err != nil {
+		return Pending{}, err
+	}
+	held, err := removeStorage(ctx, a.Pool, c)
+	if err != nil {
+		return Pending{}, fmt.Errorf("field index remove storage: %w", err)
+	}
+	return pending(c, held), nil
 }
 
 func (a *Activities) flip(ctx context.Context, wt, sql, step string) error {

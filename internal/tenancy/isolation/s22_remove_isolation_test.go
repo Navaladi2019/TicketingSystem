@@ -303,8 +303,11 @@ func s22Remove1b(ctx context.Context, cl Cluster, e *etIso, fx *s21Fixture) (err
 	if err := r.execute(fieldindex.RemoveWorkflowType, backfill.FieldRef{FieldID: noteB}); err != nil {
 		return fmt.Errorf("case 2: FieldIndexRemove %s = %w, want nil (it finds no field and deletes nothing)", child, err)
 	}
-	if r.count(backfill.BarrierActivity) != 1 || r.count(backfill.RemoveBatchActivity) != 1 || r.count(backfill.RetireActivity) != 1 {
-		return fmt.Errorf("control: case 2: FieldIndexRemove %s ran %v, want one barrier, one batch and one retire", child, r.counts())
+	// TICK-1222: RemoveStorage finds no row of tenant B's under tenant A, so
+	// no NULL sweep (ClearSlot, FreeSlot) runs.
+	if r.count(backfill.RemoveStorageActivity) != 1 || r.count(backfill.BarrierActivity) != 1 || r.count(backfill.RemoveBatchActivity) != 1 ||
+		r.count(backfill.RetireActivity) != 1 || r.count(backfill.ClearSlotActivity) != 0 || r.count(backfill.FreeSlotActivity) != 0 {
+		return fmt.Errorf("control: case 2: FieldIndexRemove %s ran %v, want one storage flip, one barrier, one batch and one retire, no NULL sweep", child, r.counts())
 	}
 	if err := s22Untouched(ctx, e, noteA, noteB, regB, 2); err != nil {
 		return fmt.Errorf("case 2 (FieldIndexRemove under tenant A on tenant B's field): %w", err)
