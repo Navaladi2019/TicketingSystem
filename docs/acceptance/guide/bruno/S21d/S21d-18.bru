@@ -27,6 +27,7 @@ script:pre-request {
     adm: { status: adm.status, n: adm.data && adm.data.items && adm.data.items.length, levels: [...new Set(((adm.data && adm.data.items) || []).map(i => i.data.s21d_level))], px: T.pxKeys(adm.data) },
     mine: { status: mine.status, px: T.pxKeys(mine.data), level: ((mine.data && mine.data.items) || []).some(i => 's21d_level' in (i.data || {})) },
     one: { status: one.status, px: T.pxKeys(one.data), level: !!(one.data && one.data.data && 's21d_level' in one.data.data) } }));
+  await T.fresh('alice_token');
 }
 
 tests {

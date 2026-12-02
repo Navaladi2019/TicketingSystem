@@ -34,6 +34,7 @@ script:pre-request {
   const stale = await T.all('admin_a_token', 'incident', 'filter[priority]=1&filter[s21d_score]=987655');
   out.during = { fresh: { status: fresh.status, ids: fresh.ids }, stale: { status: stale.status, ids: stale.ids }, index: await T.index('a', 'incident', 'priority') };
   bru.setVar('s21d_writes_demoting', JSON.stringify(out));
+  await T.fresh('admin_a_token');
 }
 
 tests {

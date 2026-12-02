@@ -23,6 +23,7 @@ script:pre-request {
   for (const p of [2, 3]) { const r = await T.all('alice_token', 'incident', 'filter[priority]=' + p); lists[p] = { n: r.ids.length, md5: T.md5(r.ids) }; }
   bru.setVar('s21d_demoted', JSON.stringify({ ss: ss.map(s => [s.at_s, s.state, s.storage, s.slot]), stale: stale.ids, lists,
     took_s: Math.round((Date.now() - Number(bru.getVar('s21d_demoted_at'))) / 1000) }));
+  await T.fresh('admin_a_token');
 }
 
 tests {

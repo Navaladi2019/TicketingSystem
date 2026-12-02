@@ -25,19 +25,20 @@ body:json {
 script:pre-request {
   const N = require('./lib/nava')({ bru });
   const T = require('./lib/s21d')(N, bru);
-  const before = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
+  const before = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
   bru.setVar('s21d_ac5_before', JSON.stringify({ status: before.status, n: before.ids.length, index: await T.index('a', 'incident', 's21d_level') }));
   const d = JSON.parse(bru.getVar('s21d_def'));
   d.schema.properties.s21d_level.default = 3;
   req.setBody({ definition: d });
+  await T.fresh('admin_a_token');
 }
 
 script:post-response {
   const N = require('./lib/nava')({ bru });
   const T = require('./lib/s21d')(N, bru);
   const t0 = Date.now();
-  const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
-  const none = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=4&filter[s21d_score][gte]=2000');
+  const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
+  const none = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=4&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
   const t = await T.type('admin_a_token', 'incident');
   bru.setVar('s21d_ac5', JSON.stringify({ ms: Date.now() - t0, status: at.status, n: at.ids.length, md5: T.md5(at.ids), dupes: at.dupes,
     none: { status: none.status, n: none.ids.length }, backfill: t.data && t.data.backfill, index: await T.index('a', 'incident', 's21d_level') }));
@@ -64,5 +65,5 @@ tests {
 }
 
 docs {
-  S29 (ADR-009 D12) as reworked by T7 (TICK-1223): the 2,000 seeded incidents without `s21d_level` (exactly those with `s21d_score` >= 2000) start matching the default as soon as the version is published, before the S29 job has rewritten them. Before the publish the filter `s21d_level=3 AND s21d_score>=2000` lists none; right after it lists exactly the 2,000 (tools/expect.sql's md5), while `s21d_level` is on the slot (`<stored>` is the slot predicate, `<f absent>` the key check). `s21d_level=4` with the same narrowing lists none.
+  S29 (ADR-009 D12) as reworked by T7 (TICK-1223): the 2,000 seeded incidents without `s21d_level` (exactly those with `s21d_score` 2000-2009) start matching the default as soon as the version is published, before the S29 job has rewritten them. Before the publish the filter `s21d_level=3 AND 2000 <= s21d_score < 2010` lists none; right after it lists exactly the 2,000 (tools/expect.sql's md5), while `s21d_level` is on the slot (`<stored>` is the slot predicate, `<f absent>` the key check). `s21d_level=4` with the same narrowing lists none.
 }

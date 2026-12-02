@@ -23,6 +23,7 @@ script:pre-request {
   const a1 = await T.list('admin_a_token', 'incident', 'filter[s21d_weight]=1&limit=1');
   bru.setVar('s21d_b', JSON.stringify({ ss, w1: { status: w1.status, ids: w1.ids, md5: T.md5(w1.ids), px: w1.items.flatMap(i => T.pxKeys(i)) },
                                         p1: { status: p1.status, ids: p1.ids }, a1: { status: a1.status, code: a1.data && a1.data.code } }));
+  await T.fresh('admin_b_token');
 }
 
 tests {
@@ -37,9 +38,9 @@ tests {
     expect(o.w1.px).to.eql([]);
   });
   test('tenant B priority=1 lists at most B\'s own incidents', () => { expect(o.p1.status).to.eql(200); expect(o.p1.ids.length).to.be.at.most(Number(N.v('s21d_b_n'))); });
-  test('tenant A filters on s21d_weight (not its field): 400 field_not_filterable', () => expect([o.a1.status, o.a1.code]).to.eql([400, 'field_not_filterable']));
+  test('tenant A filters on s21d_weight (a property its type does not have): 400 validation_failed', () => expect([o.a1.status, o.a1.code]).to.eql([400, 'validation_failed']));
 }
 
 docs {
-  Waits for tenant B's sweep (50 records). Then, as tenant B's admin: `filter[s21d_weight]=1` lists exactly tools/expect.sql's tenant B scan (count and md5), so no tenant A record whose `px_num_1` (priority) is 1 leaks in; there are 3,9xx of them. `filter[priority]=1` in tenant B (its side table) lists only B's incidents. Tenant A has no `s21d_weight`: its filter is 400 `field_not_filterable`. CI-A3-1 is the SQL-level version of this check.
+  Waits for tenant B's sweep (50 records). Then, as tenant B's admin: `filter[s21d_weight]=1` lists exactly tools/expect.sql's tenant B scan (count and md5), so no tenant A record whose `px_num_1` (priority) is 1 leaks in; there are 3,9xx of them. `filter[priority]=1` in tenant B (its side table) lists only B's incidents. Tenant A's incident type has no `s21d_weight` property: its filter is 400 `validation_failed` (rule `unknown` at `/filter/s21d_weight`), with no rows. CI-A3-1 is the SQL-level version of this check.
 }

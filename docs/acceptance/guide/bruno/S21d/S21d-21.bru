@@ -36,14 +36,18 @@ script:pre-request {
   }
   const [q1, q2] = Object.keys(types);
   bru.setVar('s21d_q2', q2);
+  bru.setVar('s21d_q2_def', JSON.stringify(mk(q2, types[q2])));
   // No records: the backfills and sweeps are instant. 5 on q1, 3 on q2: 2 + 8 = 10 in the tenant.
   for (const [key, field] of [[q1, 'n1'], [q1, 'n2'], [q1, 't1'], [q1, 't2'], [q1, 'd1'], [q2, 'n1'], [q2, 'n2'], [q2, 't1']]) {
-    await T.watch('a', key, field, s => s.state === 'ready', { every: 1000, limit: 120000 });
+    // The tenant's coordinator backfills the nine new flags one at a time, so wait long enough.
+    const rdy = await T.watch('a', key, field, s => s.state === 'ready', { every: 2000, limit: 900000 });
+    if (rdy[rdy.length - 1].state !== 'ready') throw new Error(`${key}.${field} not ready after 900 s: ${JSON.stringify(rdy[rdy.length - 1])}`);
     const p = await T.promote('a', key, field, `s21d-${run}-small-${key}-${field}`, `S21d kit ok: promote ${key}.${field} (S21d.21)`);
     const ss = await T.watch('a', key, field, s => s.state === 'ready' && s.storage === 'slot', { every: 1000, limit: 300000 });
     out.promotes.push({ key, field, status: p.status, slot: p.data && p.data.slot, final: ss[ss.length - 1] });
   }
   bru.setVar('s21d_small', JSON.stringify(out));
+  await T.fresh('admin_a_token');
 }
 
 tests {

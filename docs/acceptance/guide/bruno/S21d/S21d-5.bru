@@ -20,6 +20,7 @@ script:pre-request {
   const out = {};
   for (const f of ['priority', 's21d_level', 's21d_score']) out[f] = await T.index('a', 'incident', f);
   bru.setVar('s21d_start', JSON.stringify(out));
+  await T.fresh('admin_a_token');
 }
 
 tests {

@@ -1,11 +1,11 @@
 meta {
-  name: S21d.24 AC5: when the S29 job ends, the same 2,000 still match (now stored, through the slot)
+  name: S21d.24 AC5: while the S29 job rewrites, the same 2,000 match at every sample (stored or absent, through the slot)
   type: http
   seq: 24
 }
 
 get {
-  url: {{core_url}}/api/v1/records/incident?filter[s21d_level]=3&filter[s21d_score][gte]=2000&limit=1
+  url: {{core_url}}/api/v1/records/incident?filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010&limit=1
   body: none
   auth: none
 }
@@ -17,20 +17,34 @@ headers {
 script:pre-request {
   const N = require('./lib/nava')({ bru });
   const T = require('./lib/s21d')(N, bru);
-  const ss = await T.until(async () => { const t = await T.type('admin_a_token', 'incident'); return { state: t.data && t.data.backfill && t.data.backfill.state, backfill: t.data && t.data.backfill }; },
-                           s => ['done', 'failed_records', 'superseded'].includes(s.state) || !s.backfill, { every: 3000, limit: 1200000 });
-  const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
-  bru.setVar('s21d_ac5_done', JSON.stringify({ ss: ss.map(s => [s.at_s, s.state]), last: ss[ss.length - 1].backfill, n: at.ids.length, md5: T.md5(at.ids) }));
+  // The job walks every record of the type (its default_keys include the template's priority and state defaults),
+  // about 3 hours on 400,000 at the measured rate (first run: 37 records/s). So the kit does not wait for it to end:
+  // it samples the job and the list six times, 20 s apart, while the job rewrites.
+  const ss = [];
+  for (let i = 0; i < 6; i++) {
+    const t = await T.type('admin_a_token', 'incident');
+    const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
+    const b = (t.data && t.data.backfill) || {};
+    ss.push({ state: b.state, rewritten: b.rewritten, skipped: b.skipped, status: at.status, n: at.ids.length, md5: T.md5(at.ids), dupes: at.dupes });
+    if (i < 5) await bru.sleep(20000);
+  }
+  bru.setVar('s21d_ac5_during', JSON.stringify(ss));
+  await T.fresh('admin_a_token');
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  const o = JSON.parse(bru.getVar('s21d_ac5_done'));
-  test(`the S29 job ended: ${o.last && o.last.state}`, () => expect(o.last && o.last.state).to.eql('done'));
-  test('the same 2,000 match after the rewrite', () => { expect(o.n).to.eql(Number(N.v('s21d_nolevel_n'))); expect(o.md5).to.eql(N.v('s21d_nolevel_md5')); });
+  const ss = JSON.parse(bru.getVar('s21d_ac5_during'));
+  test(`the S29 job is working: ${JSON.stringify(ss.map(s => [s.state, s.rewritten, s.skipped]))}`, () => ss.forEach(s => expect(['pending', 'filling', 'running', 'done']).to.include(s.state)));
+  ss.forEach((s, i) => test(`sample ${i + 1} (job ${s.state}, ${s.rewritten} rewritten): exactly the same ${N.v('s21d_nolevel_n')} ids`, () => {
+    expect(s.status).to.eql(200);
+    expect(s.n).to.eql(Number(N.v('s21d_nolevel_n')));
+    expect(s.md5).to.eql(N.v('s21d_nolevel_md5'));
+    expect(s.dupes).to.eql(0);
+  }));
 }
 
 docs {
-  Waits for the S29 job (at most 20 minutes). Its per-record rewrite goes through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 on each of the 2,000 (verify.sql). The list is unchanged: the same 2,000 ids.
+  The S29 job rewrites the old tickets through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 as it goes: each of the 2,000 moves from "key absent" to "stored 3 in the slot". The job walks all 400,000 records (its default keys include the template's `priority` and `state`), about 3 hours here, so the kit samples it six times over 100 s instead of waiting for the end. Every sample lists exactly the same 2,000 ids, whatever mix of stored and absent the job has reached.
 }

@@ -25,6 +25,7 @@ script:pre-request {
   }
   out.index = await T.index('a', 'incident', 'priority');
   bru.setVar('s21d_before', JSON.stringify(out));
+  await T.fresh('alice_token');
 }
 
 tests {

@@ -1,0 +1,791 @@
+{
+  "requests": 29,
+  "tests": 150,
+  "failed": 10,
+  "results": [
+    {
+      "request": "S21d-1",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-2",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-3",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-4",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        },
+        {
+          "test": "aud nava-operator-api",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-5",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "priority, s21d_level and s21d_score are flagged x-nava-filterable",
+          "status": "pass"
+        },
+        {
+          "test": "priority: registry row ready, side, no slot",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_level: registry row ready, side, no slot",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_score: registry row ready, side, no slot",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-6",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "priority reads from side storage here",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2 (10% of the type): exactly the JSON scan's 2401 rows (13 pages)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2: no px_* key in any item",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3 (20% of the type): exactly the JSON scan's 4877 rows (25 pages)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: no px_* key in any item",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-7",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the cells ran with priority on side storage",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 581 requests, p50 89 p95 147 max 174 ms, from 2026-12-02T03:18:50.496Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2: every 200 meets the total contract; total_state {\"capped\":581}",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 583 requests, p50 67 p95 93 max 118 ms, from 2026-12-02T03:19:07.699Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":583}",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 41 p95 58 max 122 ms, from 2026-12-02T03:19:24.880Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=2: every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 579 requests, p50 41 p95 72 max 163 ms, from 2026-12-02T03:19:42.081Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":579}",
+          "status": "pass"
+        },
+        {
+          "test": "admin (none) (no filter (control, reported)): only 200s, 584 requests, p50 26 p95 44 max 70 ms, from 2026-12-02T03:19:59.280Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin (none): every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        },
+        {
+          "test": "Alice (none) (no filter (control, reported)): only 200s, 584 requests, p50 30 p95 44 max 98 ms, from 2026-12-02T03:20:16.462Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice (none): every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-8",
+      "status": 202,
+      "tests": [
+        {
+          "test": "HTTP 202",
+          "status": "pass"
+        },
+        {
+          "test": "the body is the registry row: state, storage, slot",
+          "status": "pass"
+        },
+        {
+          "test": "state promoting, storage side, slot 1",
+          "status": "pass"
+        },
+        {
+          "test": "no px_* key in the body",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-9",
+      "status": 202,
+      "tests": [
+        {
+          "test": "HTTP 202",
+          "status": "pass"
+        },
+        {
+          "test": "the stored answer: slot 1",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-10",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the registry row was promoting before and after the writes",
+          "status": "pass"
+        },
+        {
+          "test": "3 edits 200 (each was priority 1), 2 creates 201",
+          "status": "pass"
+        },
+        {
+          "test": "during promoting: the new value finds exactly the 5 writes",
+          "status": "pass"
+        },
+        {
+          "test": "during promoting: the old value finds none of them",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-11",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "ready on the slot 568 s after the promote (114 samples)",
+          "status": "pass"
+        },
+        {
+          "test": "every sample before: promoting, slot 1",
+          "status": "pass"
+        },
+        {
+          "test": "on the slot, the new value finds exactly the 5 writes",
+          "status": "pass"
+        },
+        {
+          "test": "on the slot, the old value finds none of them",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-12",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "priority reads from slot storage here",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2 (10% of the type): exactly the JSON scan's 2401 rows (13 pages)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2: no px_* key in any item",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3 (20% of the type): exactly the JSON scan's 4877 rows (25 pages)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: no px_* key in any item",
+          "status": "pass"
+        },
+        {
+          "test": "the same rows as on side tables (S21d.6)",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-13",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the cells ran with priority on slot storage",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 584 requests, p50 37 p95 63 max 118 ms, from 2026-12-02T03:30:14.410Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2: every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2: p95 63 ms <= 150 ms (A3-7: a promoted field, 150 ms in every band)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 584 requests, p50 29 p95 49 max 160 ms, from 2026-12-02T03:30:31.588Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: p95 49 ms <= 150 ms (A3-7: a promoted field, 150 ms in every band)",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 30 p95 45 max 68 ms, from 2026-12-02T03:30:48.750Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=2: every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 28 p95 46 max 86 ms, from 2026-12-02T03:31:05.928Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":584}",
+          "status": "pass"
+        },
+        {
+          "test": "admin (none) (no filter (control, reported)): only 200s, 583 requests, p50 27 p95 46 max 76 ms, from 2026-12-02T03:31:23.103Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin (none): every 200 meets the total contract; total_state {\"capped\":583}",
+          "status": "pass"
+        },
+        {
+          "test": "Alice (none) (no filter (control, reported)): only 200s, 576 requests, p50 31 p95 55 max 83 ms, from 2026-12-02T03:31:40.311Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice (none): every 200 meets the total contract; total_state {\"capped\":576}",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-14",
+      "status": 202,
+      "tests": [
+        {
+          "test": "HTTP 202",
+          "status": "pass"
+        },
+        {
+          "test": "the body is the registry row: state, storage, slot",
+          "status": "pass"
+        },
+        {
+          "test": "state promoting, slot 1",
+          "status": "pass"
+        },
+        {
+          "test": "no px_* key in the body",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-15",
+      "status": 200,
+      "tests": [
+        {
+          "test": "tenant A filters on s21d_weight (not its field): 400 field_not_filterable",
+          "status": "fail",
+          "error": "expected [ 400, 'validation_failed' ] to deeply equal [ 400, 'field_not_filterable' ]"
+        },
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "tenant B s21d_weight ready on slot 1",
+          "status": "pass"
+        },
+        {
+          "test": "filter[s21d_weight]=1: exactly tenant B's 12 rows",
+          "status": "pass"
+        },
+        {
+          "test": "tenant B priority=1 lists at most B's own incidents",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-16",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-17",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code forbidden",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-18",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code masked_field",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "promote s21d_level: 202, slot 2",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_level ready on slot 2",
+          "status": "pass"
+        },
+        {
+          "test": "the admin filters s21d_level=1 and priority=2 on the slots: 200, every item level 1",
+          "status": "pass"
+        },
+        {
+          "test": "no px_* key in the admin list, Alice's list or Alice's record read",
+          "status": "pass"
+        },
+        {
+          "test": "Alice never sees s21d_level (masked) in a list or a read",
+          "status": "pass"
+        },
+        {
+          "test": "the problem body carries no value and no px_* key",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-19",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code index_quota_exceeded",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-20",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_score: ready, side, no slot",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-21",
+      "status": 401,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "fail",
+          "error": "expected 401 to deeply equal 200"
+        },
+        {
+          "test": "8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot",
+          "status": "fail",
+          "error": "expected [ 409, 202, 202, 202, 202, 202, …(2) ] to deeply equal [ 202, 202, 202, 202, 202, 202, …(2) ]"
+        },
+        {
+          "test": "both types created: 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-22",
+      "status": 202,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "fail",
+          "error": "expected 202 to deeply equal 422"
+        },
+        {
+          "test": "problem+json, code index_quota_exceeded",
+          "status": "fail",
+          "error": "expected 'application/json' to include 'application/problem+json'"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "fail",
+          "error": "expected undefined to deeply equal 'urn:nava:request:92f83ae2c137e58bb901…'"
+        }
+      ]
+    },
+    {
+      "request": "S21d-23",
+      "status": 201,
+      "tests": [
+        {
+          "test": "at once (558 ms after the publish): exactly the 2000 old tickets without s21d_level",
+          "status": "fail",
+          "error": "expected 2002 to deeply equal 2000"
+        },
+        {
+          "test": "s21d_level=4 with the same narrowing: none",
+          "status": "fail",
+          "error": "expected [ 200, 2 ] to deeply equal [ 200, +0 ]"
+        },
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_level defaults to 3",
+          "status": "pass"
+        },
+        {
+          "test": "before the publish: none of the old tickets match s21d_level=3",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_level is on the slot before and after",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-24",
+      "status": 200,
+      "tests": [
+        {
+          "test": "the S29 job ended: running",
+          "status": "fail",
+          "error": "expected 'running' to deeply equal 'done'"
+        },
+        {
+          "test": "the same 2,000 match after the rewrite",
+          "status": "fail",
+          "error": "expected 2002 to deeply equal 2000"
+        },
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-25",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "at once: 400 field_not_filterable",
+          "status": "pass"
+        },
+        {
+          "test": "the registry row is deleted in the end (404)",
+          "status": "pass"
+        },
+        {
+          "test": "while it existed, it held slot 2 and was never ready on the slot again",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-26",
+      "status": 202,
+      "tests": [
+        {
+          "test": "HTTP 202",
+          "status": "pass"
+        },
+        {
+          "test": "the body is the registry row: state, storage, slot",
+          "status": "pass"
+        },
+        {
+          "test": "state promoting, slot 2 (freed by the unflag)",
+          "status": "pass"
+        },
+        {
+          "test": "no px_* key in the body",
+          "status": "pass"
+        },
+        {
+          "test": "s21d_score ready on slot 2",
+          "status": "pass"
+        },
+        {
+          "test": "filter[s21d_score]=1: 200, nothing (no stale s21d_level value)",
+          "status": "pass"
+        },
+        {
+          "test": "filter[s21d_score]=2: 200, nothing (no stale s21d_level value)",
+          "status": "pass"
+        },
+        {
+          "test": "filter[s21d_score]=3: 200, nothing (no stale s21d_level value)",
+          "status": "pass"
+        },
+        {
+          "test": "filter[s21d_score]=4: 200, nothing (no stale s21d_level value)",
+          "status": "pass"
+        },
+        {
+          "test": "filter[s21d_score]=987654 on the slot: the 5 records of S21d.10",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-27",
+      "status": 202,
+      "tests": [
+        {
+          "test": "HTTP 202",
+          "status": "pass"
+        },
+        {
+          "test": "the body is the registry row: state, storage, slot",
+          "status": "pass"
+        },
+        {
+          "test": "state demoting, still slot 1",
+          "status": "pass"
+        },
+        {
+          "test": "no px_* key in the body",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-28",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the registry row was demoting before and after the writes",
+          "status": "pass"
+        },
+        {
+          "test": "3 edits 200 (each was priority 1), 2 creates 201",
+          "status": "pass"
+        },
+        {
+          "test": "during demoting: the new value finds exactly the 5 writes",
+          "status": "pass"
+        },
+        {
+          "test": "during demoting: the old value finds none of them",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21d-29",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "demoted in 1670 s: ready, side, slot freed",
+          "status": "pass"
+        },
+        {
+          "test": "after the demote, the new value finds exactly the 5 writes",
+          "status": "pass"
+        },
+        {
+          "test": "the old value finds none of them",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=2: still the JSON scan's rows",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: still the JSON scan's rows",
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}

@@ -20,6 +20,7 @@ script:pre-request {
   const ss = await T.watch('a', 'incident', 'priority', s => s.state === 'ready' && s.storage === 'slot', { every: 5000, limit: 1800000 });
   const stale = await T.all('admin_a_token', 'incident', 'filter[priority]=1&filter[s21d_score]=987654');
   bru.setVar('s21d_ready', JSON.stringify({ ss, stale: { status: stale.status, ids: stale.ids }, took_s: Math.round((Date.now() - Number(bru.getVar('s21d_promoted_at'))) / 1000) }));
+  await T.fresh('admin_a_token');
 }
 
 tests {

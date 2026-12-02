@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types?limit=200",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "urn:nava:problem:invalid_token",
+      "title": "Invalid token",
+      "status": 401,
+      "code": "invalid_token",
+      "detail": "The access token is missing, expired or invalid.",
+      "instance": "urn:nava:request:5ee807c91d7398462d2adb20cdefa7af"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "fail",
+      "error": "expected 401 to deeply equal 200"
+    },
+    {
+      "test": "8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot",
+      "status": "fail",
+      "error": "expected [ 409, 202, 202, 202, 202, 202, …(2) ] to deeply equal [ 202, 202, 202, 202, 202, 202, …(2) ]"
+    },
+    {
+      "test": "both types created: 201",
+      "status": "pass"
+    }
+  ]
+}

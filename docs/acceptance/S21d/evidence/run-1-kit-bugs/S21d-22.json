@@ -1,0 +1,44 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18082/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/s21d_q2_372e570e/fields/t2/promote",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "77",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s21d-372e570e-over-tenant",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"reason\": \"S21d kit refused: 11th promoted field in tenant A (S21d.22)\"\n}"
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "field": "t2",
+      "slot": 4,
+      "state": "promoting",
+      "storage": "side",
+      "value_type": "text"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 422",
+      "status": "fail",
+      "error": "expected 202 to deeply equal 422"
+    },
+    {
+      "test": "problem+json, code index_quota_exceeded",
+      "status": "fail",
+      "error": "expected 'application/json' to include 'application/problem+json'"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'urn:nava:request:92f83ae2c137e58bb901…'"
+    }
+  ]
+}

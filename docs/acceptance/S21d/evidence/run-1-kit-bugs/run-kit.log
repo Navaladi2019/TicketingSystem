@@ -1,0 +1,1332 @@
+checked_at: 2026-12-02T02:48:25Z
+containers: 
+go_jobs: "C:\Program Files\Git\bin\bash.exe" -c "source /c/Users/vknav/.claude-Naval/shell-snapshots/snapshot-bash-1796178667842-xo0c7q.sh 2>/dev/null || true && export ;"C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "source /c/Users/vknav/.claude-Naval/shell-snapshots/snapshot-bash-1796178667842-xo0c7q.sh 2>/dev/null || true;"C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "source /c/Users/vknav/.claude-Naval/shell-snapshots/snapshot-bash-1796178667842-xo0c7q.sh 2>/dev/null || true;"C:\Program Files\Go\bin\go.exe" test -count=1 -run ^TestHandbook ./api/;C:\Users\vknav\go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.4.windows-amd64\bin\go test -count=1 -run ^TestHandbook ./api/
+other_compose_projects: 
+host: busy
+s21d: 1. fresh stack from 207b6be48fc5ad7ec14653fdddde6eff85a0c9ce (2026-12-02T02:48:28Z)
+deploy/compose/certs already holds a dev CA (FORCE=1 to reissue)
+ Container nava-s21d-nava-core-1 Stopping 
+ Container nava-s21d-nava-onboard-1 Stopping 
+ Container nava-s21d-nava-worker-1 Stopping 
+ Container nava-s21d-nava-relay-1 Stopping 
+ Container nava-s21d-nava-purge-1 Stopping 
+ Container nava-s21d-nava-groupsync-1 Stopping 
+ Container nava-s21d-temporal-ui-1 Stopping 
+ Container nava-s21d-prometheus-1 Stopping 
+ Container nava-s21d-openobserve-1 Stopping 
+ Container nava-s21d-nava-groupsync-1 Stopped 
+ Container nava-s21d-nava-groupsync-1 Removing 
+ Container nava-s21d-nava-groupsync-1 Removed 
+ Container nava-s21d-nava-worker-1 Stopped 
+ Container nava-s21d-nava-worker-1 Removing 
+ Container nava-s21d-nava-worker-1 Removed 
+ Container nava-s21d-nava-purge-1 Stopped 
+ Container nava-s21d-nava-purge-1 Removing 
+ Container nava-s21d-nava-purge-1 Removed 
+ Container nava-s21d-nava-onboard-1 Stopped 
+ Container nava-s21d-nava-onboard-1 Removing 
+ Container nava-s21d-nava-onboard-1 Removed 
+ Container nava-s21d-keycloak-1 Stopping 
+ Container nava-s21d-nava-relay-1 Stopped 
+ Container nava-s21d-nava-relay-1 Removing 
+ Container nava-s21d-nava-relay-1 Removed 
+ Container nava-s21d-temporal-ui-1 Stopped 
+ Container nava-s21d-temporal-ui-1 Removing 
+ Container nava-s21d-temporal-ui-1 Removed 
+ Container nava-s21d-nava-core-1 Stopped 
+ Container nava-s21d-nava-core-1 Removing 
+ Container nava-s21d-nava-core-1 Removed 
+ Container nava-s21d-temporal-1 Stopping 
+ Container nava-s21d-otel-collector-1 Stopping 
+ Container nava-s21d-pgbouncer-1 Stopping 
+ Container nava-s21d-prometheus-1 Stopped 
+ Container nava-s21d-prometheus-1 Removing 
+ Container nava-s21d-prometheus-1 Removed 
+ Container nava-s21d-openobserve-1 Stopped 
+ Container nava-s21d-openobserve-1 Removing 
+ Container nava-s21d-openobserve-1 Removed 
+ Container nava-s21d-otel-collector-1 Stopped 
+ Container nava-s21d-otel-collector-1 Removing 
+ Container nava-s21d-otel-collector-1 Removed 
+ Container nava-s21d-pgbouncer-1 Stopped 
+ Container nava-s21d-pgbouncer-1 Removing 
+ Container nava-s21d-pgbouncer-1 Removed 
+ Container nava-s21d-migrate-1 Stopping 
+ Container nava-s21d-migrate-1 Stopped 
+ Container nava-s21d-migrate-1 Removing 
+ Container nava-s21d-migrate-1 Removed 
+ Container nava-s21d-keycloak-1 Stopped 
+ Container nava-s21d-keycloak-1 Removing 
+ Container nava-s21d-keycloak-1 Removed 
+ Container nava-s21d-temporal-1 Stopped 
+ Container nava-s21d-temporal-1 Removing 
+ Container nava-s21d-temporal-1 Removed 
+ Container nava-s21d-temporal-server-1 Stopping 
+ Container nava-s21d-temporal-server-1 Stopped 
+ Container nava-s21d-temporal-server-1 Removing 
+ Container nava-s21d-temporal-server-1 Removed 
+ Container nava-s21d-temporal-schema-1 Stopping 
+ Container nava-s21d-temporal-schema-1 Stopped 
+ Container nava-s21d-temporal-schema-1 Removing 
+ Container nava-s21d-temporal-schema-1 Removed 
+ Container nava-s21d-db-roles-1 Stopping 
+ Container nava-s21d-db-roles-1 Stopped 
+ Container nava-s21d-db-roles-1 Removing 
+ Container nava-s21d-db-roles-1 Removed 
+ Container nava-s21d-postgres-1 Stopping 
+ Container nava-s21d-postgres-1 Stopped 
+ Container nava-s21d-postgres-1 Removing 
+ Container nava-s21d-postgres-1 Removed 
+ Volume nava-s21d_pgdata Removing 
+ Volume nava-s21d_openobserve-data Removing 
+ Volume nava-s21d_pgsocket Removing 
+ Network nava-s21d_internal Removing 
+ Network nava-s21d_default Removing 
+ Network nava-s21d_temporal-backplane Removing 
+ Network nava-s21d_operator Removing 
+ Network nava-s21d_internal Resource is still in use 
+ Network nava-s21d_operator Resource is still in use 
+ Network nava-s21d_default Resource is still in use 
+ Volume nava-s21d_pgdata Removed 
+ Volume nava-s21d_openobserve-data Removed 
+ Volume nava-s21d_pgsocket Removed 
+ Network nava-s21d_temporal-backplane Removed 
+ Image nava/nava-db:s21d Building 
+ Image nava/nava-purge:s21d Building 
+ Image nava/nava-onboard:s21d Building 
+ Image nava/otel-collector:s21d Building 
+ Image nava/keycloak:s21d Building 
+ Image nava/nava-core:s21d Building 
+ Image nava/nava-worker:s21d Building 
+ Image nava/nava-db:s21d Building 
+ Image nava/nava-groupsync:s21d Building 
+ Image nava/temporal-server:s21d Building 
+ Image nava/nava-relay:s21d Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 7.08kB done
+#1 DONE 0.0s
+
+#2 [migrate internal] load build definition from Dockerfile
+#2 transferring dockerfile: 551B 0.1s done
+#2 DONE 0.2s
+
+#3 [nava-relay internal] load build definition from Dockerfile
+#3 transferring dockerfile: 470B 0.0s done
+#3 DONE 0.1s
+
+#4 [nava-purge internal] load build definition from Dockerfile
+#4 transferring dockerfile: 470B 0.0s done
+#4 DONE 0.1s
+
+#5 [nava-worker internal] load build definition from Dockerfile
+#5 transferring dockerfile: 765B 0.0s done
+#5 DONE 0.2s
+
+#6 [otel-collector internal] load build definition from Dockerfile
+#6 transferring dockerfile: 463B 0.0s done
+#6 DONE 0.2s
+
+#7 [nava-core internal] load build definition from Dockerfile
+#7 transferring dockerfile: 477B 0.0s done
+#7 DONE 0.2s
+
+#8 [otel-collector internal] load metadata for docker.io/library/alpine:3.22.1
+#8 ...
+
+#9 [nava-onboard internal] load build definition from Dockerfile
+#9 transferring dockerfile: 492B 0.0s done
+#9 DONE 0.2s
+
+#10 [keycloak internal] load build definition from Dockerfile
+#10 transferring dockerfile: 659B 0.0s done
+#10 DONE 0.2s
+
+#11 [nava-groupsync internal] load build definition from Dockerfile
+#11 transferring dockerfile: 490B 0.0s done
+#11 DONE 0.2s
+
+#12 [temporal-server internal] load build definition from Dockerfile
+#12 transferring dockerfile: 1.89kB 0.1s done
+#12 DONE 0.2s
+
+#13 [temporal-server internal] load metadata for docker.io/library/debian:bookworm-20261005-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+#13 DONE 0.0s
+
+#8 [nava-groupsync internal] load metadata for docker.io/library/alpine:3.22.1
+#8 ...
+
+#14 [auth] library/golang:pull token for registry-1.docker.io
+#14 DONE 0.0s
+
+#15 [auth] library/alpine:pull token for registry-1.docker.io
+#15 DONE 0.0s
+
+#16 [auth] otel/opentelemetry-collector-contrib:pull token for registry-1.docker.io
+#16 DONE 0.0s
+
+#17 [nava-groupsync internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#17 ...
+
+#18 [keycloak internal] load metadata for quay.io/keycloak/keycloak:26.8.1
+#18 DONE 1.3s
+
+#19 [keycloak internal] load .dockerignore
+#19 transferring context: 101B 0.1s done
+#19 DONE 0.1s
+
+#20 [temporal-server internal] load metadata for docker.io/library/golang:1.27.4-bookworm
+#20 ...
+
+#21 [keycloak 1/3] FROM quay.io/keycloak/keycloak:26.8.1@sha256:3f3c5f8e03c614774b4bd9173b88391fefa4153bfc010d8012d59ad825377332
+#21 DONE 0.0s
+
+#22 [keycloak internal] load build context
+#22 transferring context: 866B 0.1s done
+#22 DONE 0.1s
+
+#23 [keycloak 2/3] COPY deploy/compose/keycloak/quarkus.properties /opt/keycloak/conf/quarkus.properties
+#23 CACHED
+
+#24 [keycloak 3/3] RUN /opt/keycloak/bin/kc.sh build
+#24 CACHED
+
+#25 [keycloak] exporting to image
+#25 exporting layers done
+#25 writing image sha256:b4ca3a776d45f84ba4b761bbe6127ba726a83c9c63a15646d538d945bdbf343b 0.0s done
+#25 naming to docker.io/nava/keycloak:s21d done
+#25 DONE 0.0s
+
+#26 [keycloak] resolving provenance for metadata file
+#26 DONE 0.0s
+
+#27 [otel-collector internal] load metadata for docker.io/otel/opentelemetry-collector-contrib:0.139.0
+#27 DONE 3.2s
+
+#17 [nava-core internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#17 DONE 3.2s
+
+#20 [temporal-server internal] load metadata for docker.io/library/golang:1.27.4-bookworm
+#20 DONE 3.1s
+
+#8 [nava-groupsync internal] load metadata for docker.io/library/alpine:3.22.1
+#8 ...
+
+#28 [temporal-server internal] load .dockerignore
+#28 transferring context: 88B 0.1s done
+#28 DONE 0.1s
+
+#29 [temporal-server build 1/7] FROM docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+#29 DONE 0.0s
+
+#30 [temporal-server stage-1 1/7] FROM docker.io/library/debian:bookworm-20261005-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+#30 DONE 0.0s
+
+#31 [temporal-server internal] load build context
+#31 transferring context: 2.41kB 0.0s done
+#31 DONE 0.0s
+
+#32 [temporal-server build 7/7] RUN go build -trimpath -o /out/temporal-server ./cmd/server  && go build -trimpath -o /out/temporal-sql-tool go.temporal.io/server/cmd/tools/sql  && cp -r "$(go list -m -f '{{.Dir}}' go.temporal.io/server)/schema/postgresql/v12" /out/schema  && chmod -R a+rX /out/schema
+#32 CACHED
+
+#33 [temporal-server build 2/7] WORKDIR /src
+#33 CACHED
+
+#34 [temporal-server build 3/7] COPY go.mod go.sum ./
+#34 CACHED
+
+#35 [temporal-server build 5/7] RUN go build -trimpath       go.temporal.io/server/temporal       go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql       go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite       go.temporal.io/server/cmd/tools/sql
+#35 CACHED
+
+#36 [temporal-server stage-1 4/7] COPY --from=build /out/temporal-sql-tool /usr/local/bin/temporal-sql-tool
+#36 CACHED
+
+#37 [temporal-server build 4/7] RUN go mod download
+#37 CACHED
+
+#38 [temporal-server stage-1 3/7] COPY --from=build /out/temporal-server /usr/local/bin/temporal-server
+#38 CACHED
+
+#39 [temporal-server stage-1 6/7] COPY scripts/setup-schema.sh /usr/local/bin/setup-schema.sh
+#39 CACHED
+
+#40 [temporal-server build 6/7] COPY . .
+#40 CACHED
+
+#41 [temporal-server stage-1 5/7] COPY --from=build /out/schema /etc/temporal/schema
+#41 CACHED
+
+#42 [temporal-server stage-1 2/7] RUN useradd --system --uid 10001 --no-create-home temporal
+#42 CACHED
+
+#43 [temporal-server stage-1 7/7] COPY config /etc/temporal/config
+#43 CACHED
+
+#44 [temporal-server] exporting to image
+#44 exporting layers done
+#44 writing image sha256:6bbe7e86a9828d1fcedf71cd327e66f3a91f9facae34f0bea84c805772bf3525 done
+#44 naming to docker.io/nava/temporal-server:s21d done
+#44 DONE 0.0s
+
+#45 [temporal-server] resolving provenance for metadata file
+#45 DONE 0.1s
+
+#8 [nava-groupsync internal] load metadata for docker.io/library/alpine:3.22.1
+#8 DONE 4.5s
+
+#19 [nava-worker internal] load .dockerignore
+#19 CACHED
+
+#46 [db-roles build 1/8] FROM docker.io/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+#46 DONE 0.0s
+
+#47 [otel-collector stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#47 DONE 0.0s
+
+#48 [otel-collector internal] load .dockerignore
+#48 transferring context: 2B 0.0s done
+#48 DONE 0.0s
+
+#49 [otel-collector collector 1/1] FROM docker.io/otel/opentelemetry-collector-contrib:0.139.0@sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd
+#49 DONE 0.0s
+
+#50 [nava-purge internal] load build context
+#50 ...
+
+#51 [otel-collector internal] load build context
+#51 transferring context: 33B 0.1s done
+#51 DONE 0.1s
+
+#52 [otel-collector stage-1 2/3] COPY --from=collector /otelcol-contrib /otelcol-contrib
+#52 CACHED
+
+#53 [otel-collector stage-1 3/3] COPY config.yaml /etc/otelcol/config.yaml
+#53 CACHED
+
+#54 [otel-collector] exporting to image
+#54 exporting layers done
+#54 writing image sha256:e9fc5757b8e73d5af72d63002c7d5fe9762cb86f87c9fae1bceb9ef184915c5c done
+#54 naming to docker.io/nava/otel-collector:s21d done
+#54 DONE 0.0s
+
+#50 [nava-purge internal] load build context
+#50 ...
+
+#55 [otel-collector] resolving provenance for metadata file
+#55 DONE 0.2s
+
+#50 [nava-purge internal] load build context
+#50 ...
+
+#56 [db-roles internal] load build context
+#56 transferring context: 97.60kB 0.9s done
+#56 DONE 1.0s
+
+#57 [migrate build 7/8] COPY internal ./internal
+#57 CACHED
+
+#58 [migrate build 3/8] COPY go.mod go.sum ./
+#58 CACHED
+
+#59 [migrate build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-db ./cmd/nava-db
+#59 CACHED
+
+#60 [migrate stage-1 2/3] RUN adduser -D -u 10001 nava
+#60 CACHED
+
+#61 [migrate build 2/8] WORKDIR /src
+#61 CACHED
+
+#62 [migrate build 4/8] RUN go mod download
+#62 CACHED
+
+#63 [migrate build 5/8] COPY cmd ./cmd
+#63 CACHED
+
+#64 [migrate build 6/8] COPY db ./db
+#64 CACHED
+
+#65 [migrate stage-1 3/3] COPY --from=build /out/nava-db /usr/local/bin/nava-db
+#65 CACHED
+
+#66 [migrate] exporting to image
+#66 exporting layers done
+#66 writing image sha256:24535045773da2ac9ef3442d426799bba7f2dc8f205244e99d8f0ecf34ab465c 0.0s done
+#66 naming to docker.io/nava/nava-db:s21d 0.0s done
+#66 DONE 0.0s
+
+#67 [db-roles] exporting to image
+#67 exporting layers done
+#67 writing image sha256:0a814f512ccfd40cc14ad5bc7b6422bad6a08e02c42014cecd9ee5299129e904 0.0s done
+#67 naming to docker.io/nava/nava-db:s21d 0.0s done
+#67 DONE 0.0s
+
+#50 [nava-purge internal] load build context
+#50 ...
+
+#68 [migrate] resolving provenance for metadata file
+#68 DONE 0.1s
+
+#69 [db-roles] resolving provenance for metadata file
+#69 DONE 0.1s
+
+#50 [nava-purge internal] load build context
+#50 transferring context: 11.58MB 5.1s done
+#50 transferring context: 11.58MB 5.1s done
+#50 DONE 5.1s
+
+#70 [nava-onboard build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-onboard ./cmd/nava-onboard
+#70 CACHED
+
+#71 [nava-onboard stage-1 3/3] COPY --from=build /out/nava-onboard /usr/local/bin/nava-onboard
+#71 CACHED
+
+#72 [nava-groupsync build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-groupsync ./cmd/nava-groupsync
+#72 CACHED
+
+#73 [nava-groupsync stage-1 3/3] COPY --from=build /out/nava-groupsync /usr/local/bin/nava-groupsync
+#73 CACHED
+
+#74 [nava-purge build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-purge ./cmd/nava-purge
+#74 CACHED
+
+#75 [nava-purge stage-1 3/3] COPY --from=build /out/nava-purge /usr/local/bin/nava-purge
+#75 CACHED
+
+#76 [nava-relay build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-relay ./cmd/nava-relay
+#76 CACHED
+
+#77 [nava-relay stage-1 3/3] COPY --from=build /out/nava-relay /usr/local/bin/nava-relay
+#77 CACHED
+
+#78 [nava-core build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-core ./cmd/nava-core
+#78 CACHED
+
+#79 [nava-core stage-1 3/3] COPY --from=build /out/nava-core /usr/local/bin/nava-core
+#79 CACHED
+
+#61 [nava-groupsync build 2/8] WORKDIR /src
+#61 CACHED
+
+#80 [nava-worker build 8/8] RUN CGO_ENABLED=0 go build -trimpath -tags "" -o /out/nava-worker ./cmd/nava-worker
+#80 CACHED
+
+#81 [nava-groupsync build 6/8] COPY internal ./internal
+#81 CACHED
+
+#82 [nava-groupsync build 4/8] RUN go mod download
+#82 CACHED
+
+#60 [nava-groupsync stage-1 2/3] RUN adduser -D -u 10001 nava
+#60 CACHED
+
+#83 [nava-groupsync build 5/8] COPY cmd ./cmd
+#83 CACHED
+
+#84 [nava-groupsync build 3/8] COPY go.mod go.sum ./
+#84 CACHED
+
+#85 [nava-groupsync build 7/8] COPY api ./api
+#85 CACHED
+
+#86 [nava-worker stage-1 3/3] COPY --from=build /out/nava-worker /usr/local/bin/nava-worker
+#86 CACHED
+
+#87 [nava-groupsync] exporting to image
+#87 exporting layers done
+#87 writing image sha256:fd81a274c072247f70be52c8e0c9b9e572f14f94cc1849ef917f12cf34a1ef8e
+#87 ...
+
+#88 [nava-core] exporting to image
+#88 exporting layers done
+#88 writing image sha256:a3612202173ef04f05b09b902a9a9af6ed7ff1052f987ba322df86ddbfeb347a 0.0s done
+#88 naming to docker.io/nava/nava-core:s21d 0.0s done
+#88 DONE 0.1s
+
+#87 [nava-groupsync] exporting to image
+#87 writing image sha256:fd81a274c072247f70be52c8e0c9b9e572f14f94cc1849ef917f12cf34a1ef8e 0.0s done
+#87 naming to docker.io/nava/nava-groupsync:s21d 0.1s done
+#87 ...
+
+#89 [nava-onboard] exporting to image
+#89 exporting layers done
+#89 writing image sha256:0ef3229cc12759d117b0bcf94132c3e295d458cce88b40f2c2f48ea8e187a0f5 0.0s done
+#89 naming to docker.io/nava/nava-onboard:s21d 0.0s done
+#89 DONE 0.2s
+
+#90 [nava-purge] exporting to image
+#90 exporting layers done
+#90 writing image sha256:93ca12e1a29f033f4b68cecc5b0f93de3f4331c8e41de4748da122d278c65a61 0.0s done
+#90 naming to docker.io/nava/nava-purge:s21d 0.1s done
+#90 DONE 0.2s
+
+#87 [nava-groupsync] exporting to image
+#87 DONE 0.2s
+
+#91 [nava-relay] exporting to image
+#91 exporting layers done
+#91 writing image sha256:388f801c6795b15144cd8ca49b62ce3deb0dccd7f92ae5ee7a592ec9875dfb54 0.1s done
+#91 naming to docker.io/nava/nava-relay:s21d 0.0s done
+#91 DONE 0.2s
+
+#92 [nava-worker] exporting to image
+#92 exporting layers done
+#92 writing image sha256:5210199d02f43a8347795910bb958108b03c3dd6610ce063f0c17756e8a21181 0.1s done
+#92 naming to docker.io/nava/nava-worker:s21d 0.0s done
+#92 DONE 0.2s
+
+#93 [nava-core] resolving provenance for metadata file
+#93 DONE 0.1s
+
+#94 [nava-groupsync] resolving provenance for metadata file
+#94 DONE 0.2s
+
+#95 [nava-onboard] resolving provenance for metadata file
+#95 DONE 0.2s
+
+#96 [nava-relay] resolving provenance for metadata file
+#96 DONE 0.1s
+
+#97 [nava-worker] resolving provenance for metadata file
+#97 DONE 0.1s
+
+#98 [nava-purge] resolving provenance for metadata file
+#98 DONE 0.0s
+ Image nava/nava-worker:s21d Built 
+ Image nava/nava-relay:s21d Built 
+ Image nava/temporal-server:s21d Built 
+ Image nava/nava-db:s21d Built 
+ Image nava/nava-onboard:s21d Built 
+ Image nava/nava-core:s21d Built 
+ Image nava/nava-purge:s21d Built 
+ Image nava/nava-groupsync:s21d Built 
+ Image nava/nava-db:s21d Built 
+ Image nava/keycloak:s21d Built 
+ Image nava/otel-collector:s21d Built 
+ Volume nava-s21d_pgsocket Creating 
+ Volume nava-s21d_pgdata Creating 
+ Network nava-s21d_temporal-backplane Creating 
+ Volume nava-s21d_openobserve-data Creating 
+ Container nava-s21d-otel-collector-1 Creating 
+ Container nava-s21d-prometheus-1 Creating 
+ Volume nava-s21d_pgsocket Created 
+ Volume nava-s21d_pgdata Created 
+ Volume nava-s21d_openobserve-data Created 
+ Container nava-s21d-openobserve-1 Creating 
+ Network nava-s21d_temporal-backplane Created 
+ Container nava-s21d-postgres-1 Creating 
+ Container nava-s21d-otel-collector-1 Created 
+ Container nava-s21d-prometheus-1 Created 
+ Container nava-s21d-openobserve-1 Created 
+ Container nava-s21d-postgres-1 Created 
+ Container nava-s21d-db-roles-1 Creating 
+ Container nava-s21d-db-roles-1 Created 
+ Container nava-s21d-keycloak-1 Creating 
+ Container nava-s21d-temporal-schema-1 Creating 
+ Container nava-s21d-migrate-1 Creating 
+ Container nava-s21d-migrate-1 Created 
+ Container nava-s21d-pgbouncer-1 Creating 
+ Container nava-s21d-keycloak-1 Created 
+ Container nava-s21d-temporal-schema-1 Created 
+ Container nava-s21d-temporal-server-1 Creating 
+ Container nava-s21d-pgbouncer-1 Created 
+ Container nava-s21d-nava-purge-1 Creating 
+ Container nava-s21d-nava-onboard-1 Creating 
+ Container nava-s21d-nava-groupsync-1 Creating 
+ Container nava-s21d-temporal-server-1 Created 
+ Container nava-s21d-temporal-1 Creating 
+ Container nava-s21d-nava-purge-1 Created 
+ Container nava-s21d-nava-groupsync-1 Created 
+ Container nava-s21d-nava-onboard-1 Created 
+ Container nava-s21d-temporal-1 Created 
+ Container nava-s21d-temporal-ui-1 Creating 
+ Container nava-s21d-nava-relay-1 Creating 
+ Container nava-s21d-nava-worker-1 Creating 
+ Container nava-s21d-nava-core-1 Creating 
+ Container nava-s21d-nava-relay-1 Created 
+ Container nava-s21d-nava-core-1 Created 
+ Container nava-s21d-temporal-ui-1 Created 
+ Container nava-s21d-nava-worker-1 Created 
+ Container nava-s21d-openobserve-1 Starting 
+ Container nava-s21d-otel-collector-1 Starting 
+ Container nava-s21d-postgres-1 Starting 
+ Container nava-s21d-prometheus-1 Starting 
+ Container nava-s21d-openobserve-1 Started 
+ Container nava-s21d-otel-collector-1 Started 
+ Container nava-s21d-otel-collector-1 Waiting 
+ Container nava-s21d-prometheus-1 Started 
+ Container nava-s21d-postgres-1 Started 
+ Container nava-s21d-postgres-1 Waiting 
+ Container nava-s21d-otel-collector-1 Healthy 
+ Container nava-s21d-postgres-1 Healthy 
+ Container nava-s21d-db-roles-1 Starting 
+ Container nava-s21d-db-roles-1 Started 
+ Container nava-s21d-db-roles-1 Waiting 
+ Container nava-s21d-db-roles-1 Exited 
+ Container nava-s21d-temporal-schema-1 Starting 
+ Container nava-s21d-migrate-1 Starting 
+ Container nava-s21d-keycloak-1 Starting 
+ Container nava-s21d-temporal-schema-1 Started 
+ Container nava-s21d-temporal-schema-1 Waiting 
+ Container nava-s21d-keycloak-1 Started 
+ Container nava-s21d-keycloak-1 Waiting 
+ Container nava-s21d-migrate-1 Started 
+ Container nava-s21d-migrate-1 Waiting 
+ Container nava-s21d-temporal-schema-1 Exited 
+ Container nava-s21d-temporal-server-1 Starting 
+ Container nava-s21d-temporal-server-1 Started 
+ Container nava-s21d-temporal-server-1 Waiting 
+ Container nava-s21d-migrate-1 Exited 
+ Container nava-s21d-pgbouncer-1 Starting 
+ Container nava-s21d-temporal-server-1 Healthy 
+ Container nava-s21d-temporal-1 Starting 
+ Container nava-s21d-pgbouncer-1 Started 
+ Container nava-s21d-pgbouncer-1 Waiting 
+ Container nava-s21d-temporal-1 Started 
+ Container nava-s21d-temporal-1 Waiting 
+ Container nava-s21d-pgbouncer-1 Healthy 
+ Container nava-s21d-nava-purge-1 Starting 
+ Container nava-s21d-nava-purge-1 Started 
+ Container nava-s21d-temporal-1 Healthy 
+ Container nava-s21d-temporal-ui-1 Starting 
+ Container nava-s21d-nava-relay-1 Starting 
+ Container nava-s21d-nava-core-1 Starting 
+ Container nava-s21d-nava-worker-1 Starting 
+ Container nava-s21d-temporal-ui-1 Started 
+ Container nava-s21d-nava-relay-1 Started 
+ Container nava-s21d-nava-core-1 Started 
+ Container nava-s21d-nava-worker-1 Started 
+ Container nava-s21d-keycloak-1 Healthy 
+ Container nava-s21d-nava-groupsync-1 Starting 
+ Container nava-s21d-nava-onboard-1 Starting 
+ Container nava-s21d-nava-groupsync-1 Started 
+ Container nava-s21d-nava-onboard-1 Started 
+ Container nava-s21d-nava-worker-1 Waiting 
+ Container nava-s21d-nava-onboard-1 Waiting 
+ Container nava-s21d-prometheus-1 Waiting 
+ Container nava-s21d-temporal-server-1 Waiting 
+ Container nava-s21d-nava-core-1 Waiting 
+ Container nava-s21d-db-roles-1 Waiting 
+ Container nava-s21d-openobserve-1 Waiting 
+ Container nava-s21d-nava-purge-1 Waiting 
+ Container nava-s21d-temporal-1 Waiting 
+ Container nava-s21d-pgbouncer-1 Waiting 
+ Container nava-s21d-keycloak-1 Waiting 
+ Container nava-s21d-temporal-schema-1 Waiting 
+ Container nava-s21d-temporal-ui-1 Waiting 
+ Container nava-s21d-postgres-1 Waiting 
+ Container nava-s21d-otel-collector-1 Waiting 
+ Container nava-s21d-migrate-1 Waiting 
+ Container nava-s21d-nava-groupsync-1 Waiting 
+ Container nava-s21d-nava-relay-1 Waiting 
+ Container nava-s21d-migrate-1 Exited 
+ Container nava-s21d-db-roles-1 Exited 
+ Container nava-s21d-temporal-schema-1 Exited 
+ Container nava-s21d-prometheus-1 Healthy 
+ Container nava-s21d-nava-core-1 Healthy 
+ Container nava-s21d-temporal-server-1 Healthy 
+ Container nava-s21d-nava-purge-1 Healthy 
+ Container nava-s21d-nava-worker-1 Healthy 
+ Container nava-s21d-openobserve-1 Healthy 
+ Container nava-s21d-otel-collector-1 Healthy 
+ Container nava-s21d-pgbouncer-1 Healthy 
+ Container nava-s21d-temporal-ui-1 Healthy 
+ Container nava-s21d-nava-relay-1 Healthy 
+ Container nava-s21d-keycloak-1 Healthy 
+ Container nava-s21d-temporal-1 Healthy 
+ Container nava-s21d-postgres-1 Healthy 
+ Container nava-s21d-nava-groupsync-1 Healthy 
+ Container nava-s21d-nava-onboard-1 Healthy 
+seed: tenants A and B, issuer http://localhost:18081/realms/nava
+                tenant                | state  |               issuer               
+--------------------------------------+--------+------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | active | http://localhost:18081/realms/nava
+ 00000000-0000-4000-8000-0000000000b1 | active | http://localhost:18081/realms/nava
+(2 rows)
+
+seed: audit chain head and first seal row in A and B
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+                tenant                | head_version | sealed_seq 
+--------------------------------------+--------------+------------
+ 00000000-0000-4000-8000-0000000000a1 |            1 |          0
+ 00000000-0000-4000-8000-0000000000b1 |            1 |          0
+(2 rows)
+
+seed: admin@tenant-a.test is in /t/00000000-0000-4000-8000-0000000000a1/admins
+seed: /t/00000000-0000-4000-8000-0000000000b1/admins exists
+seed: one group sync cycle (nava-groupsync --once)
+ Container nava-s21d-nava-groupsync-run-5278518383a0 Creating 
+ Container nava-s21d-nava-groupsync-run-5278518383a0 Created 
+{"time":"2026-12-02T02:51:03.442384632Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":8,"principals_tombstoned":0,"groups_written":4,"groups_deleted":0,"org_units_written":6,"org_units_deleted":0,"org_members_written":5,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":true,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-02T02:51:03.811791965Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":1,"principals_tombstoned":0,"groups_written":3,"groups_deleted":0,"org_units_written":3,"org_units_deleted":0,"org_members_written":1,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":true,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-02T02:51:03.812473845Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-02T02:51:03.812553206Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+seed: tenant A's admin group, incident/request/change at version 1 in A and B
+                tenant                |   key    | current_version |                         v1_schema_sha256                         
+--------------------------------------+----------+-----------------+------------------------------------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | change   |               1 | d2b754f491dec0207b69fcb7c1591be830ed5c3f98d91cd669bcb566133ac889
+ 00000000-0000-4000-8000-0000000000a1 | incident |               1 | 461fdade5c60b9e9fbbad51cd4d7b373b7fbfdeee72592706c2eeb7a0b2ca0d0
+ 00000000-0000-4000-8000-0000000000a1 | request  |               1 | 3f6a6b800e3ee5e4c5799aee9bbffaa4d390b9eed81f9e710516552ebed77e95
+ 00000000-0000-4000-8000-0000000000b1 | change   |               1 | d2b754f491dec0207b69fcb7c1591be830ed5c3f98d91cd669bcb566133ac889
+ 00000000-0000-4000-8000-0000000000b1 | incident |               1 | 461fdade5c60b9e9fbbad51cd4d7b373b7fbfdeee72592706c2eeb7a0b2ca0d0
+ 00000000-0000-4000-8000-0000000000b1 | request  |               1 | 3f6a6b800e3ee5e4c5799aee9bbffaa4d390b9eed81f9e710516552ebed77e95
+(6 rows)
+
+seed: default incident ACL in A and B (nava-onboard reconcile-default-acl)
+{"time":"2026-12-02T02:51:06.542279854Z","level":"INFO","msg":"default acl published","tenant_id":"00000000-0000-4000-8000-0000000000a1"}
+{"time":"2026-12-02T02:51:06.554616761Z","level":"INFO","msg":"default acl published","tenant_id":"00000000-0000-4000-8000-0000000000b1"}
+{"time":"2026-12-02T02:51:06.55466086Z","level":"INFO","msg":"default acl reconcile done","published":2,"unchanged":0,"failed":0}
+                tenant                | incident_acl_version | default_acl 
+--------------------------------------+----------------------+-------------
+ 00000000-0000-4000-8000-0000000000a1 |                    1 | t
+ 00000000-0000-4000-8000-0000000000b1 |                    1 | t
+(2 rows)
+
+seed: field-index registry rows for the template-flagged fields in A and B
+                tenant                |   key    | field_key | value_type | state 
+--------------------------------------+----------+-----------+------------+-------
+ 00000000-0000-4000-8000-0000000000a1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000a1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000a1 | request  | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000b1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | request  | priority  | num        | ready
+(6 rows)
+
+seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
+seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
+seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
+tunnels: 127.0.0.1:18082 -> nava-onboard:8081
+tunnels: 127.0.0.1:19090 -> nava-core:9090
+tunnels: 127.0.0.1:19091 -> nava-onboard:9090
+tunnels: 127.0.0.1:19092 -> nava-groupsync:9090
+tunnels: 127.0.0.1:19093 -> nava-relay:9090
+tunnels: 127.0.0.1:19094 -> nava-worker:9090
+tunnels: 127.0.0.1:19095 -> nava-purge:9090
+tunnels: 127.0.0.1:18233 -> temporal-ui:8080
+s18: admin@tenant-b.test is in organization tenant-b and in /t/00000000-0000-4000-8000-0000000000b1/admins
+ Container nava-s21d-nava-groupsync-run-244951586478 Creating 
+ Container nava-s21d-nava-groupsync-run-244951586478 Created 
+{"time":"2026-12-02T02:51:51.04147968Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-02T02:51:51.451710463Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":1,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-02T02:51:51.452567547Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-02T02:51:51.452640968Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+s21d: 2. the S21d fields, the s21d_level mask, tenant B (2026-12-02T02:51:52Z)
+s21d setup: tenant A incident version 2 (s21d_level, s21d_score; unflagged priority), ACL version 2 masks s21d_level; tenant B incident version 2 flags s21d_weight, 50 incidents
+s21d: tenant A incident flags removed (waited 0 s)
+s21d: 3. 400k incidents in tenant A (2026-12-02T02:51:56Z)
+Timing is on.
+SET
+Time: 0.383 ms
+SET
+Time: 0.265 ms
+SELECT 1
+Time: 6.346 ms
+DO
+Time: 6.296 ms
+INSERT 0 400000
+Time: 23735.859 ms (00:23.736)
+INSERT 0 1
+Time: 1.633 ms
+SET
+Time: 0.221 ms
+RESET
+Time: 0.110 ms
+VACUUM
+Time: 791.575 ms
+              tenant_id               | incidents | priority_2 | priority_3 | no_level | service_desk 
+--------------------------------------+-----------+------------+------------+----------+--------------
+ 00000000-0000-4000-8000-0000000000a1 |    400000 |      39884 |      80139 |     2000 |        24196
+ 00000000-0000-4000-8000-0000000000b1 |        50 |         13 |         13 |       50 |            0
+(2 rows)
+
+Time: 482.202 ms
+seed took 26 s
+s21d: 4. flag priority, s21d_level, s21d_score and wait for the backfills (2026-12-02T02:52:22Z)
+s21d flag: incident version 3 flags priority, s21d_level, s21d_score
+s21d: three tenant A backfills ready (waited 1340 s)
+backfills took 1501 s
+ANALYZE
+ANALYZE
+s21d: 5. the JSON scan's expectations (2026-12-02T03:17:25Z)
+s21d_a_n=400000
+s21d_agent_n=24196
+s21d_p2_agent_n=2401
+s21d_p2_agent_md5=bb47ae12b236cc6e5ad19637d13cc8aa
+s21d_p3_agent_n=4877
+s21d_p3_agent_md5=1cb82585caa5cd4b3c6311ca274a9e12
+s21d_p2_admin_n=39884
+s21d_p3_admin_n=80139
+s21d_p1_admin_n=3955
+s21d_edit_ids=00096f6a-fd73-af71-a173-294342f8a2da,0022b258-c9f4-9eaa-11c1-ece78bd1da96,00240db3-15db-f636-51a6-d68c0400a4d4,00245f78-2bf5-8566-61af-fb2c54d691db,003a3ad2-8f44-b80f-9935-4b393298fd4f,003f19fd-2f68-5c04-602a-907831aafced
+s21d_nolevel_n=2000
+s21d_nolevel_md5=102794c782060f0b0d3c3e811269b8bd
+s21d_score2000_n=2000
+s21d_b_w1_n=12
+s21d_b_w1_md5=12469e2950359220c6e1aab41cd1868f
+s21d_b_n=50
+s21d: 6. Bruno folder S21d (2026-12-02T03:17:27Z)
+bruno-cli: npm ci in /c/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/tools/bruno (from package-lock.json)
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+npm warn deprecated crypto-js@4.2.0: Active development of CryptoJS has been discontinued. This library is no longer maintained.
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated uuid@10.0.0: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+
+added 509 packages in 59s
+S21d\S21d-1 (200 OK) - 102 ms
+S21d run 372e570e
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21d\S21d-2 (200 OK) - 66 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21d\S21d-3 (200 OK) - 48 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21d\S21d-4 (200 OK) - 78 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+   ✓ aud nava-operator-api
+S21d\S21d-5 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority, s21d_level and s21d_score are flagged x-nava-filterable
+   ✓ priority: registry row ready, side, no slot
+   ✓ s21d_level: registry row ready, side, no slot
+   ✓ s21d_score: registry row ready, side, no slot
+S21d\S21d-6 (200 OK) - 46 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority reads from side storage here
+   ✓ Alice filter[priority]=2 (10% of the type): exactly the JSON scan's 2401 rows (13 pages)
+   ✓ Alice filter[priority]=2: no px_* key in any item
+   ✓ Alice filter[priority]=3 (20% of the type): exactly the JSON scan's 4877 rows (25 pages)
+   ✓ Alice filter[priority]=3: no px_* key in any item
+S21d\S21d-7 (200 OK) - 18 ms
+s21d_cells_side Alice filter[priority]=2: p50 89 p95 147 max 174 ms, 581 requests (38.7/s), {"200":581}, total_state {"capped":581}
+s21d_cells_side Alice filter[priority]=3: p50 67 p95 93 max 118 ms, 583 requests (38.9/s), {"200":583}, total_state {"capped":583}
+s21d_cells_side admin filter[priority]=2: p50 41 p95 58 max 122 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_side admin filter[priority]=3: p50 41 p95 72 max 163 ms, 579 requests (38.6/s), {"200":579}, total_state {"capped":579}
+s21d_cells_side admin (none): p50 26 p95 44 max 70 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_side Alice (none): p50 30 p95 44 max 98 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+host at the start of the run: busy
+Tests
+   ✓ HTTP 200
+   ✓ the cells ran with priority on side storage
+   ✓ Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 581 requests, p50 89 p95 147 max 174 ms, from 2026-12-02T03:18:50.496Z
+   ✓ Alice filter[priority]=2: every 200 meets the total contract; total_state {"capped":581}
+   ✓ Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 583 requests, p50 67 p95 93 max 118 ms, from 2026-12-02T03:19:07.699Z
+   ✓ Alice filter[priority]=3: every 200 meets the total contract; total_state {"capped":583}
+   ✓ admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 41 p95 58 max 122 ms, from 2026-12-02T03:19:24.880Z
+   ✓ admin filter[priority]=2: every 200 meets the total contract; total_state {"capped":584}
+   ✓ admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 579 requests, p50 41 p95 72 max 163 ms, from 2026-12-02T03:19:42.081Z
+   ✓ admin filter[priority]=3: every 200 meets the total contract; total_state {"capped":579}
+   ✓ admin (none) (no filter (control, reported)): only 200s, 584 requests, p50 26 p95 44 max 70 ms, from 2026-12-02T03:19:59.280Z
+   ✓ admin (none): every 200 meets the total contract; total_state {"capped":584}
+   ✓ Alice (none) (no filter (control, reported)): only 200s, 584 requests, p50 30 p95 44 max 98 ms, from 2026-12-02T03:20:16.462Z
+   ✓ Alice (none): every 200 meets the total contract; total_state {"capped":584}
+S21d\S21d-8 (202 Accepted) - 41 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state promoting, storage side, slot 1
+   ✓ no px_* key in the body
+S21d\S21d-9 (202 Accepted) - 14 ms
+Tests
+   ✓ HTTP 202
+   ✓ the stored answer: slot 1
+S21d\S21d-10 (200 OK) - 27 ms
+S21d promoting writes [{"kind":"edit","id":"00096f6a-fd73-af71-a173-294342f8a2da","was":1,"status":200,"at":"2026-12-02T03:20:42.713Z"},{"kind":"edit","id":"0022b258-c9f4-9eaa-11c1-ece78bd1da96","was":1,"status":200,"at":"2026-12-02T03:20:42.775Z"},{"kind":"edit","id":"00240db3-15db-f636-51a6-d68c0400a4d4","was":1,"status":200,"at":"2026-12-02T03:20:42.826Z"},{"kind":"create","id":"01a234c4-ce56-79e1-a718-e53a07a181d6","status":201,"at":"2026-12-02T03:20:42.848Z"},{"kind":"create","id":"01a234c4-ce6c-7c47-b947-3b9b2e277d0f","status":201,"at":"2026-12-02T03:20:42.869Z"}] index [{"status":200,"state":"promoting","storage":"side","slot":1},{"status":200,"state":"promoting","storage":"side","slot":1},{"status":200,"state":"promoting","storage":"side","slot":1}]
+Tests
+   ✓ HTTP 200
+   ✓ the registry row was promoting before and after the writes
+   ✓ 3 edits 200 (each was priority 1), 2 creates 201
+   ✓ during promoting: the new value finds exactly the 5 writes
+   ✓ during promoting: the old value finds none of them
+S21d\S21d-11 (200 OK) - 13 ms
+S21d.11 registry samples [[0,"promoting","side",1],[5,"promoting","side",1],[10,"promoting","side",1],[15,"promoting","side",1],[20,"promoting","side",1],[25,"promoting","side",1],[30,"promoting","side",1],[35,"promoting","side",1],[40,"promoting","side",1],[45,"promoting","side",1],[50,"promoting","side",1],[55,"promoting","side",1],[60,"promoting","side",1],[65,"promoting","side",1],[70,"promoting","side",1],[75,"promoting","side",1],[80,"promoting","side",1],[85,"promoting","side",1],[90,"promoting","side",1],[96,"promoting","side",1],[101,"promoting","side",1],[106,"promoting","side",1],[111,"promoting","side",1],[116,"promoting","side",1],[121,"promoting","side",1],[126,"promoting","side",1],[131,"promoting","side",1],[136,"promoting","side",1],[141,"promoting","side",1],[146,"promoting","side",1],[151,"promoting","side",1],[156,"promoting","side",1],[161,"promoting","side",1],[166,"promoting","side",1],[171,"promoting","side",1],[176,"promoting","side",1],[181,"promoting","side",1],[186,"promoting","side",1],[191,"promoting","side",1],[196,"promoting","side",1],[201,"promoting","side",1],[206,"promoting","side",1],[211,"promoting","side",1],[216,"promoting","side",1],[221,"promoting","side",1],[226,"promoting","side",1],[231,"promoting","side",1],[236,"promoting","side",1],[241,"promoting","side",1],[246,"promoting","side",1],[251,"promoting","side",1],[256,"promoting","side",1],[261,"promoting","side",1],[266,"promoting","side",1],[271,"promoting","side",1],[276,"promoting","side",1],[281,"promoting","side",1],[286,"promoting","side",1],[291,"promoting","side",1],[296,"promoting","side",1],[301,"promoting","side",1],[307,"promoting","side",1],[312,"promoting","side",1],[317,"promoting","side",1],[322,"promoting","side",1],[327,"promoting","side",1],[332,"promoting","side",1],[337,"promoting","side",1],[342,"promoting","side",1],[347,"promoting","side",1],[352,"promoting","side",1],[357,"promoting","side",1],[362,"promoting","side",1],[367,"promoting","side",1],[372,"promoting","side",1],[377,"promoting","side",1],[382,"promoting","side",1],[387,"promoting","side",1],[392,"promoting","side",1],[397,"promoting","side",1],[402,"promoting","side",1],[407,"promoting","side",1],[412,"promoting","side",1],[417,"promoting","side",1],[422,"promoting","side",1],[427,"promoting","side",1],[432,"promoting","side",1],[437,"promoting","side",1],[442,"promoting","side",1],[447,"promoting","side",1],[452,"promoting","side",1],[457,"promoting","side",1],[462,"promoting","side",1],[467,"promoting","side",1],[472,"promoting","side",1],[477,"promoting","side",1],[482,"promoting","side",1],[487,"promoting","side",1],[492,"promoting","side",1],[497,"promoting","side",1],[502,"promoting","side",1],[507,"promoting","side",1],[512,"promoting","side",1],[518,"promoting","side",1],[523,"promoting","side",1],[528,"promoting","side",1],[533,"promoting","side",1],[538,"promoting","side",1],[543,"promoting","side",1],[548,"promoting","side",1],[553,"promoting","side",1],[558,"promoting","side",1],[563,"promoting","side",1],[568,"ready","slot",1]]
+Tests
+   ✓ HTTP 200
+   ✓ ready on the slot 568 s after the promote (114 samples)
+   ✓ every sample before: promoting, slot 1
+   ✓ on the slot, the new value finds exactly the 5 writes
+   ✓ on the slot, the old value finds none of them
+S21d\S21d-12 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority reads from slot storage here
+   ✓ Alice filter[priority]=2 (10% of the type): exactly the JSON scan's 2401 rows (13 pages)
+   ✓ Alice filter[priority]=2: no px_* key in any item
+   ✓ Alice filter[priority]=3 (20% of the type): exactly the JSON scan's 4877 rows (25 pages)
+   ✓ Alice filter[priority]=3: no px_* key in any item
+   ✓ the same rows as on side tables (S21d.6)
+S21d\S21d-13 (200 OK) - 13 ms
+s21d_cells_slot Alice filter[priority]=2: p50 37 p95 63 max 118 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_slot Alice filter[priority]=3: p50 29 p95 49 max 160 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_slot admin filter[priority]=2: p50 30 p95 45 max 68 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_slot admin filter[priority]=3: p50 28 p95 46 max 86 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_slot admin (none): p50 27 p95 46 max 76 ms, 583 requests (38.9/s), {"200":583}, total_state {"capped":583}
+s21d_cells_slot Alice (none): p50 31 p95 55 max 83 ms, 576 requests (38.4/s), {"200":576}, total_state {"capped":576}
+host at the start of the run: busy
+Tests
+   ✓ HTTP 200
+   ✓ the cells ran with priority on slot storage
+   ✓ Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 584 requests, p50 37 p95 63 max 118 ms, from 2026-12-02T03:30:14.410Z
+   ✓ Alice filter[priority]=2: every 200 meets the total contract; total_state {"capped":584}
+   ✓ Alice filter[priority]=2: p95 63 ms <= 150 ms (A3-7: a promoted field, 150 ms in every band)
+   ✓ Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 584 requests, p50 29 p95 49 max 160 ms, from 2026-12-02T03:30:31.588Z
+   ✓ Alice filter[priority]=3: every 200 meets the total contract; total_state {"capped":584}
+   ✓ Alice filter[priority]=3: p95 49 ms <= 150 ms (A3-7: a promoted field, 150 ms in every band)
+   ✓ admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 30 p95 45 max 68 ms, from 2026-12-02T03:30:48.750Z
+   ✓ admin filter[priority]=2: every 200 meets the total contract; total_state {"capped":584}
+   ✓ admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 28 p95 46 max 86 ms, from 2026-12-02T03:31:05.928Z
+   ✓ admin filter[priority]=3: every 200 meets the total contract; total_state {"capped":584}
+   ✓ admin (none) (no filter (control, reported)): only 200s, 583 requests, p50 27 p95 46 max 76 ms, from 2026-12-02T03:31:23.103Z
+   ✓ admin (none): every 200 meets the total contract; total_state {"capped":583}
+   ✓ Alice (none) (no filter (control, reported)): only 200s, 576 requests, p50 31 p95 55 max 83 ms, from 2026-12-02T03:31:40.311Z
+   ✓ Alice (none): every 200 meets the total contract; total_state {"capped":576}
+S21d\S21d-14 (202 Accepted) - 18 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state promoting, slot 1
+   ✓ no px_* key in the body
+S21d\S21d-15 (200 OK) - 17 ms
+Tests
+   ✕ tenant A filters on s21d_weight (not its field): 400 field_not_filterable
+
+File: S21d\S21d-15.bru
+
+  35 |      expect(o.w1.ids.length).to.eql(Number(N.v('s21d_b_w1_n')));
+  36 |      expect(o.w1.md5).to.eql(N.v('s21d_b_w1_md5'));
+  37 |      expect(o.w1.px).to.eql([]);
+  38 |    });
+  39 |    test('tenant B priority=1 lists at most B\'s own incidents', () => { expect(o.p1.status).to.eql(200); expect(o.p1.ids.length).to.be.at.most(Number(N.v('s21d_b_n'))); });
+> 40 |    test('tenant A filters on s21d_weight (not its field): 400 field_not_filterable', () => expect([o.a1.status, o.a1.code]).to.eql([400, 'field_not_filterable']));
+  41 |  }
+  42 |  
+  43 |  docs {
+  44 |    Waits for tenant B's sweep (50 records). Then, as tenant B's admin: `filter[s21d_weight]=1` lists exactly tools/expect.sql's tenant B scan (count and md5), so no tenant A record whose `px_num_1` (priority) is 1 leaks in; there are 3,9xx of them. `filter[priority]=1` in tenant B (its side table) lists only B's incidents. Tenant A has no `s21d_weight`: its filter is 400 `field_not_filterable`. CI-A3-1 is the SQL-level version of this check.
+  45 |  }
+
+AssertionError: expected [ 400, 'validation_failed' ] to deeply equal [ 400, 'field_not_filterable' ]
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-15.bru:40:125
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-15.bru:40:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-15.bru:41:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-15.bru:17:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ HTTP 200
+   ✓ tenant B s21d_weight ready on slot 1
+   ✓ filter[s21d_weight]=1: exactly tenant B's 12 rows
+   ✓ tenant B priority=1 lists at most B's own incidents
+S21d\S21d-16 (404 Not Found) - 17 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-17 (403 Forbidden) - 13 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-18 (400 Bad Request) - 18 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code masked_field
+   ✓ problem instance is this response's X-Request-Id
+   ✓ promote s21d_level: 202, slot 2
+   ✓ s21d_level ready on slot 2
+   ✓ the admin filters s21d_level=1 and priority=2 on the slots: 200, every item level 1
+   ✓ no px_* key in the admin list, Alice's list or Alice's record read
+   ✓ Alice never sees s21d_level (masked) in a list or a read
+   ✓ the problem body carries no value and no px_* key
+S21d\S21d-19 (422 Unprocessable Entity) - 26 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code index_quota_exceeded
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-20 (200 OK) - 39 ms
+Tests
+   ✓ HTTP 200
+   ✓ s21d_score: ready, side, no slot
+S21d\S21d-21 (401 Unauthorized) - 8 ms
+Tests
+   ✕ HTTP 200
+
+expected 401 to deeply equal 200
+AssertionError: expected 401 to deeply equal 200
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:36:61
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at Object.status (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:36:7)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:5:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:13:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:14:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+
+   ✕ 8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot
+
+File: S21d\S21d-21.bru
+
+  50 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  51 |    N.status(200);
+  52 |    const o = JSON.parse(bru.getVar('s21d_small'));
+  53 |    test('both types created: 201', () => expect(o.creates.map(c => c.status)).to.eql([201, 201]));
+  54 |    test('8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot', () => {
+> 55 |      expect(o.promotes.map(p => p.status)).to.eql([202, 202, 202, 202, 202, 202, 202, 202]);
+  56 |      expect(o.promotes.map(p => p.slot)).to.eql([1, 2, 3, 4, 5, 1, 2, 3]);
+  57 |      o.promotes.forEach(p => expect([p.final.state, p.final.storage], p.key + '.' + p.field).to.eql(['ready', 'slot']));
+  58 |    });
+  59 |  }
+  60 |  
+
+AssertionError: expected [ 409, 202, 202, 202, 202, 202, …(2) ] to deeply equal [ 202, 202, 202, 202, 202, 202, …(2) ]
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:55:44
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:54:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:59:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-21.bru:14:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ both types created: 201
+S21d\S21d-22 (202 Accepted) - 55 ms
+Tests
+   ✕ HTTP 422
+
+expected 202 to deeply equal 422
+AssertionError: expected 202 to deeply equal 422
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:40:63
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at Object.problem (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:40:7)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:5:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:6:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:7:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+
+   ✕ problem+json, code index_quota_exceeded
+
+expected 'application/json' to include 'application/problem+json'
+AssertionError: expected 'application/json' to include 'application/problem+json'
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:42:51
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at Object.problem (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:41:7)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:5:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:6:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:7:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+
+   ✕ problem instance is this response's X-Request-Id
+
+expected undefined to deeply equal 'urn:nava:request:92f83ae2c137e58bb901…'
+AssertionError: expected undefined to deeply equal 'urn:nava:request:92f83ae2c137e58bb901…'
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:53:38
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at Object.problem (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\lib\nava.js:50:7)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:5:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:6:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-22.bru:7:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+
+S21d\S21d-23 (201 Created) - 29 ms
+S21d.23 job when listed {"failed":0,"finished_at":null,"remaining":0,"rewritten":0,"skipped":0,"started_at":"2026-12-02T03:54:17.155641Z","state":"filling","target_version":4}
+Tests
+   ✕ at once (558 ms after the publish): exactly the 2000 old tickets without s21d_level
+
+File: S21d\S21d-23.bru
+
+  53 |    const o = JSON.parse(bru.getVar('s21d_ac5'));
+  54 |    test('before the publish: none of the old tickets match s21d_level=3', () => { expect(b.status).to.eql(200); expect(b.n).to.eql(0); });
+  55 |    test('s21d_level is on the slot before and after', () => { expect(b.index.storage).to.eql('slot'); expect(o.index.storage).to.eql('slot'); });
+  56 |    test(`at once (${o.ms} ms after the publish): exactly the ${N.v('s21d_nolevel_n')} old tickets without s21d_level`, () => {
+  57 |      expect(o.status).to.eql(200);
+> 58 |      expect(o.n).to.eql(Number(N.v('s21d_nolevel_n')));
+  59 |      expect(o.md5).to.eql(N.v('s21d_nolevel_md5'));
+  60 |      expect(o.dupes).to.eql(0);
+  61 |    });
+  62 |    test('s21d_level=4 with the same narrowing: none', () => expect([o.none.status, o.none.n]).to.eql([200, 0]));
+  63 |    console.log('S21d.23 job when listed', JSON.stringify(o.backfill));
+
+AssertionError: expected 2002 to deeply equal 2000
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:58:18
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:56:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:64:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:22:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✕ s21d_level=4 with the same narrowing: none
+
+File: S21d\S21d-23.bru
+
+  57 |      expect(o.status).to.eql(200);
+  58 |      expect(o.n).to.eql(Number(N.v('s21d_nolevel_n')));
+  59 |      expect(o.md5).to.eql(N.v('s21d_nolevel_md5'));
+  60 |      expect(o.dupes).to.eql(0);
+  61 |    });
+> 62 |    test('s21d_level=4 with the same narrowing: none', () => expect([o.none.status, o.none.n]).to.eql([200, 0]));
+  63 |    console.log('S21d.23 job when listed', JSON.stringify(o.backfill));
+  64 |  }
+  65 |  
+  66 |  docs {
+  67 |    S29 (ADR-009 D12) as reworked by T7 (TICK-1223): the 2,000 seeded incidents without `s21d_level` (exactly those with `s21d_score` >= 2000) start matching the default as soon as the version is published, before the S29 job has rewritten them. Before the publish the filter `s21d_level=3 AND s21d_score>=2000` lists none; right after it lists exactly the 2,000 (tools/expect.sql's md5), while `s21d_level` is on the slot (`<stored>` is the slot predicate, `<f absent>` the key check). `s21d_level=4` with the same narrowing lists none.
+
+AssertionError: expected [ 200, 2 ] to deeply equal [ 200, +0 ]
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:62:95
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:62:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:64:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-23.bru:22:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ HTTP 201
+   ✓ s21d_level defaults to 3
+   ✓ before the publish: none of the old tickets match s21d_level=3
+   ✓ s21d_level is on the slot before and after
+S21d\S21d-24 (200 OK) - 29 ms
+Tests
+   ✕ the S29 job ended: running
+
+File: S21d\S21d-24.bru
+
+  25 |  
+  26 |  tests {
+  27 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  28 |    N.status(200);
+  29 |    const o = JSON.parse(bru.getVar('s21d_ac5_done'));
+> 30 |    test(`the S29 job ended: ${o.last && o.last.state}`, () => expect(o.last && o.last.state).to.eql('done'));
+  31 |    test('the same 2,000 match after the rewrite', () => { expect(o.n).to.eql(Number(N.v('s21d_nolevel_n'))); expect(o.md5).to.eql(N.v('s21d_nolevel_md5')); });
+  32 |  }
+  33 |  
+  34 |  docs {
+  35 |    Waits for the S29 job (at most 20 minutes). Its per-record rewrite goes through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 on each of the 2,000 (verify.sql). The list is unchanged: the same 2,000 ids.
+
+AssertionError: expected 'running' to deeply equal 'done'
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:30:94
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:30:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:32:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:10:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✕ the same 2,000 match after the rewrite
+
+File: S21d\S21d-24.bru
+
+  26 |  tests {
+  27 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  28 |    N.status(200);
+  29 |    const o = JSON.parse(bru.getVar('s21d_ac5_done'));
+  30 |    test(`the S29 job ended: ${o.last && o.last.state}`, () => expect(o.last && o.last.state).to.eql('done'));
+> 31 |    test('the same 2,000 match after the rewrite', () => { expect(o.n).to.eql(Number(N.v('s21d_nolevel_n'))); expect(o.md5).to.eql(N.v('s21d_nolevel_md5')); });
+  32 |  }
+  33 |  
+  34 |  docs {
+  35 |    Waits for the S29 job (at most 20 minutes). Its per-record rewrite goes through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 on each of the 2,000 (verify.sql). The list is unchanged: the same 2,000 ids.
+  36 |  }
+
+AssertionError: expected 2002 to deeply equal 2000
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:31:71
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:31:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:32:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-24.bru:10:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ HTTP 200
+S21d\S21d-25 (201 Created) - 25 ms
+S21d.25 samples [[0,200,"removing","slot",2],[5,200,"removing","side",2],[10,200,"removing","side",2],[15,200,"removing","side",2],[20,200,"removing","side",2],[25,200,"removing","side",2],[30,200,"removing","side",2],[35,200,"removing","side",2],[40,200,"removing","side",2],[45,200,"removing","side",2],[50,200,"removing","side",2],[55,200,"removing","side",2],[60,200,"removing","side",2],[65,200,"removing","side",2],[70,200,"removing","side",2],[75,200,"removing","side",2],[80,200,"removing","side",2],[85,200,"removing","side",2],[91,200,"removing","side",2],[96,200,"removing","side",2],[101,200,"removing","side",2],[106,200,"removing","side",2],[111,200,"removing","side",2],[116,200,"removing","side",2],[121,200,"removing","side",2],[126,200,"removing","side",2],[131,200,"removing","side",2],[136,200,"removing","side",2],[141,200,"removing","side",2],[146,200,"removing","side",2],[151,200,"removing","side",2],[156,200,"removing","side",2],[161,200,"removing","side",2],[166,200,"removing","side",2],[171,200,"removing","side",2],[176,200,"removing","side",2],[181,200,"removing","side",2],[186,200,"removing","side",2],[191,200,"removing","side",2],[196,200,"removing","side",2],[201,200,"removing","side",2],[206,200,"removing","side",2],[211,200,"removing","side",2],[216,200,"removing","side",2],[221,200,"removing","side",2],[226,200,"removing","side",2],[231,200,"removing","side",2],[236,200,"removing","side",2],[241,200,"removing","side",2],[246,200,"removing","side",2],[251,200,"removing","side",2],[256,200,"removing","side",2],[261,200,"removing","side",2],[266,200,"removing","side",2],[271,200,"removing","side",2],[276,200,"removing","side",2],[281,200,"removing","side",2],[286,200,"removing","side",2],[291,200,"removing","side",2],[297,200,"removing","side",2],[302,200,"removing","side",2],[307,200,"removing","side",2],[312,200,"removing","side",2],[317,200,"removing","side",2],[322,200,"removing","side",2],[327,200,"removing","side",2],[332,200,"removing","side",2],[337,200,"removing","side",2],[342,200,"removing","side",2],[347,200,"removing","side",2],[352,200,"removing","side",2],[357,200,"removing","side",2],[362,200,"removing","side",2],[367,200,"removing","side",2],[372,200,"removing","side",2],[377,200,"removing","side",2],[382,200,"removing","side",2],[387,200,"removing","side",2],[392,200,"removing","side",2],[397,200,"removing","side",2],[402,200,"removing","side",2],[407,200,"removing","side",2],[412,200,"removing","side",2],[417,200,"removing","side",2],[422,200,"removing","side",2],[427,200,"removing","side",2],[432,200,"removing","side",2],[437,200,"removing","side",2],[442,200,"removing","side",2],[447,200,"removing","side",2],[452,200,"removing","side",2],[457,200,"removing","side",2],[462,200,"removing","side",2],[467,200,"removing","side",2],[472,200,"removing","side",2],[478,200,"removing","side",2],[483,200,"removing","side",2],[488,200,"removing","side",2],[493,200,"removing","side",2],[498,200,"removing","side",2],[503,200,"removing","side",2],[508,200,"removing","side",2],[513,200,"removing","side",2],[518,200,"removing","side",2],[523,200,"removing","side",2],[528,200,"removing","side",2],[533,200,"removing","side",null],[538,404,null,null,null]]
+Tests
+   ✓ HTTP 201
+   ✓ at once: 400 field_not_filterable
+   ✓ the registry row is deleted in the end (404)
+   ✓ while it existed, it held slot 2 and was never ready on the slot again
+S21d\S21d-26 (202 Accepted) - 44 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state promoting, slot 2 (freed by the unflag)
+   ✓ no px_* key in the body
+   ✓ s21d_score ready on slot 2
+   ✓ filter[s21d_score]=1: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=2: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=3: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=4: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=987654 on the slot: the 5 records of S21d.10
+S21d\S21d-27 (202 Accepted) - 100 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state demoting, still slot 1
+   ✓ no px_* key in the body
+S21d\S21d-28 (200 OK) - 69 ms
+S21d demoting writes [{"kind":"edit","id":"00245f78-2bf5-8566-61af-fb2c54d691db","was":1,"status":200,"at":"2026-12-02T04:38:55.118Z"},{"kind":"edit","id":"003a3ad2-8f44-b80f-9935-4b393298fd4f","was":1,"status":200,"at":"2026-12-02T04:38:55.230Z"},{"kind":"edit","id":"003f19fd-2f68-5c04-602a-907831aafced","was":1,"status":200,"at":"2026-12-02T04:38:55.346Z"},{"kind":"create","id":"01a2350c-68af-749a-bed0-3bc3314b0dd6","status":201,"at":"2026-12-02T04:38:55.458Z"},{"kind":"create","id":"01a2350c-6908-728c-b354-92198e6a0d9a","status":201,"at":"2026-12-02T04:38:55.515Z"}] index [{"status":200,"state":"demoting","storage":"slot","slot":1},{"status":200,"state":"demoting","storage":"slot","slot":1},{"status":200,"state":"demoting","storage":"slot","slot":1}]
+Tests
+   ✓ HTTP 200
+   ✓ the registry row was demoting before and after the writes
+   ✓ 3 edits 200 (each was priority 1), 2 creates 201
+   ✓ during demoting: the new value finds exactly the 5 writes
+   ✓ during demoting: the old value finds none of them
+S21d\S21d-29 (200 OK) - 35 ms
+S21d.29 samples [[0,"demoting","slot",1],[9,"demoting","slot",1],[14,"demoting","slot",1],[19,"demoting","slot",1],[24,"demoting","slot",1],[29,"demoting","slot",1],[34,"demoting","slot",1],[39,"demoting","slot",1],[44,"demoting","slot",1],[49,"demoting","slot",1],[54,"demoting","slot",1],[59,"demoting","slot",1],[64,"demoting","slot",1],[69,"demoting","slot",1],[74,"demoting","slot",1],[79,"demoting","slot",1],[84,"demoting","slot",1],[89,"demoting","slot",1],[94,"demoting","slot",1],[99,"demoting","slot",1],[105,"demoting","slot",1],[110,"demoting","slot",1],[115,"demoting","slot",1],[120,"demoting","slot",1],[125,"demoting","slot",1],[130,"demoting","slot",1],[135,"demoting","slot",1],[140,"demoting","slot",1],[145,"demoting","slot",1],[150,"demoting","slot",1],[155,"demoting","slot",1],[160,"demoting","slot",1],[165,"demoting","slot",1],[170,"demoting","slot",1],[175,"demoting","slot",1],[180,"demoting","slot",1],[185,"demoting","slot",1],[190,"demoting","slot",1],[195,"demoting","slot",1],[200,"demoting","slot",1],[205,"demoting","slot",1],[210,"demoting","slot",1],[215,"demoting","slot",1],[221,"demoting","slot",1],[226,"demoting","slot",1],[231,"demoting","slot",1],[236,"demoting","slot",1],[241,"demoting","slot",1],[246,"demoting","slot",1],[251,"demoting","slot",1],[256,"demoting","slot",1],[261,"demoting","slot",1],[266,"demoting","slot",1],[271,"demoting","slot",1],[276,"demoting","slot",1],[281,"demoting","slot",1],[286,"demoting","slot",1],[291,"demoting","slot",1],[296,"demoting","slot",1],[301,"demoting","slot",1],[306,"demoting","slot",1],[311,"demoting","slot",1],[316,"demoting","slot",1],[321,"demoting","slot",1],[326,"demoting","slot",1],[331,"demoting","slot",1],[336,"demoting","slot",1],[341,"demoting","slot",1],[346,"demoting","slot",1],[352,"demoting","slot",1],[357,"demoting","slot",1],[362,"demoting","slot",1],[367,"demoting","slot",1],[372,"demoting","slot",1],[377,"demoting","slot",1],[382,"demoting","slot",1],[387,"demoting","slot",1],[392,"demoting","slot",1],[397,"demoting","slot",1],[402,"demoting","slot",1],[407,"demoting","slot",1],[412,"demoting","slot",1],[417,"demoting","slot",1],[422,"demoting","slot",1],[427,"demoting","slot",1],[432,"demoting","slot",1],[437,"demoting","slot",1],[442,"demoting","slot",1],[447,"demoting","slot",1],[453,"demoting","slot",1],[458,"demoting","slot",1],[463,"demoting","slot",1],[468,"demoting","slot",1],[473,"demoting","slot",1],[478,"demoting","slot",1],[483,"demoting","slot",1],[488,"demoting","slot",1],[493,"demoting","slot",1],[498,"demoting","slot",1],[503,"demoting","slot",1],[508,"demoting","slot",1],[513,"demoting","slot",1],[518,"demoting","slot",1],[523,"demoting","slot",1],[528,"demoting","slot",1],[533,"demoting","slot",1],[538,"demoting","slot",1],[543,"demoting","slot",1],[548,"demoting","slot",1],[553,"demoting","slot",1],[558,"demoting","slot",1],[563,"demoting","slot",1],[568,"demoting","slot",1],[573,"demoting","slot",1],[578,"demoting","slot",1],[583,"demoting","slot",1],[589,"demoting","slot",1],[594,"demoting","slot",1],[599,"demoting","slot",1],[604,"demoting","slot",1],[609,"demoting","slot",1],[614,"demoting","slot",1],[619,"demoting","slot",1],[624,"demoting","slot",1],[629,"demoting","slot",1],[634,"demoting","slot",1],[639,"demoting","slot",1],[644,"demoting","slot",1],[649,"demoting","slot",1],[654,"demoting","slot",1],[659,"demoting","slot",1],[664,"demoting","slot",1],[669,"demoting","slot",1],[674,"demoting","slot",1],[679,"demoting","slot",1],[685,"demoting","slot",1],[690,"demoting","slot",1],[695,"demoting","slot",1],[700,"demoting","slot",1],[705,"demoting","slot",1],[710,"demoting","slot",1],[715,"demoting","slot",1],[720,"demoting","slot",1],[725,"demoting","slot",1],[730,"demoting","slot",1],[735,"demoting","slot",1],[740,"demoting","slot",1],[745,"demoting","slot",1],[750,"demoting","slot",1],[755,"demoting","slot",1],[760,"demoting","slot",1],[765,"demoting","slot",1],[770,"demoting","slot",1],[775,"demoting","slot",1],[780,"demoting","slot",1],[785,"demoting","slot",1],[790,"demoting","slot",1],[795,"demoting","slot",1],[800,"demoting","slot",1],[806,"demoting","slot",1],[811,"demoting","slot",1],[816,"demoting","slot",1],[821,"demoting","slot",1],[826,"demoting","slot",1],[831,"demoting","slot",1],[836,"demoting","slot",1],[841,"demoting","slot",1],[846,"demoting","slot",1],[851,"demoting","slot",1],[856,"demoting","slot",1],[861,"demoting","slot",1],[866,"demoting","slot",1],[871,"demoting","slot",1],[876,"demoting","slot",1],[881,"demoting","slot",1],[886,"demoting","slot",1],[891,"demoting","slot",1],[896,"demoting","slot",1],[901,"demoting","slot",1],[906,"demoting","slot",1],[911,"demoting","slot",1],[916,"demoting","slot",1],[922,"demoting","slot",1],[927,"demoting","slot",1],[932,"demoting","slot",1],[937,"demoting","slot",1],[942,"demoting","slot",1],[947,"demoting","slot",1],[952,"demoting","slot",1],[957,"demoting","slot",1],[962,"demoting","slot",1],[967,"demoting","slot",1],[972,"demoting","slot",1],[977,"demoting","slot",1],[982,"demoting","slot",1],[987,"demoting","slot",1],[992,"demoting","slot",1],[997,"demoting","slot",1],[1002,"demoting","slot",1],[1007,"demoting","slot",1],[1012,"demoting","slot",1],[1017,"demoting","slot",1],[1022,"demoting","slot",1],[1027,"demoting","slot",1],[1032,"demoting","slot",1],[1037,"demoting","slot",1],[1042,"demoting","slot",1],[1047,"demoting","slot",1],[1052,"demoting","slot",1],[1057,"demoting","slot",1],[1062,"demoting","slot",1],[1068,"demoting","slot",1],[1073,"demoting","slot",1],[1078,"demoting","slot",1],[1083,"demoting","slot",1],[1088,"demoting","slot",1],[1093,"demoting","slot",1],[1098,"demoting","slot",1],[1103,"demoting","slot",1],[1108,"demoting","slot",1],[1113,"demoting","slot",1],[1118,"demoting","slot",1],[1123,"demoting","slot",1],[1128,"demoting","slot",1],[1133,"demoting","slot",1],[1138,"ready","side",1],[1143,"ready","side",1],[1148,"ready","side",1],[1153,"ready","side",1],[1158,"ready","side",1],[1163,"ready","side",1],[1168,"ready","side",1],[1173,"ready","side",1],[1178,"ready","side",1],[1183,"ready","side",1],[1188,"ready","side",1],[1193,"ready","side",1],[1198,"ready","side",1],[1203,"ready","side",1],[1208,"ready","side",1],[1214,"ready","side",1],[1219,"ready","side",1],[1224,"ready","side",1],[1229,"ready","side",1],[1234,"ready","side",1],[1239,"ready","side",1],[1244,"ready","side",1],[1249,"ready","side",1],[1254,"ready","side",1],[1259,"ready","side",1],[1264,"ready","side",1],[1269,"ready","side",1],[1274,"ready","side",1],[1279,"ready","side",1],[1284,"ready","side",1],[1290,"ready","side",1],[1295,"ready","side",1],[1300,"ready","side",1],[1305,"ready","side",1],[1310,"ready","side",1],[1315,"ready","side",1],[1320,"ready","side",1],[1325,"ready","side",1],[1330,"ready","side",1],[1335,"ready","side",1],[1340,"ready","side",1],[1345,"ready","side",1],[1350,"ready","side",1],[1355,"ready","side",1],[1360,"ready","side",1],[1365,"ready","side",1],[1370,"ready","side",1],[1375,"ready","side",1],[1380,"ready","side",1],[1385,"ready","side",1],[1390,"ready","side",1],[1395,"ready","side",1],[1400,"ready","side",1],[1405,"ready","side",1],[1410,"ready","side",1],[1415,"ready","side",1],[1420,"ready","side",1],[1425,"ready","side",1],[1430,"ready","side",1],[1435,"ready","side",1],[1440,"ready","side",1],[1445,"ready","side",1],[1450,"ready","side",1],[1455,"ready","side",1],[1461,"ready","side",1],[1466,"ready","side",1],[1471,"ready","side",1],[1476,"ready","side",1],[1481,"ready","side",1],[1486,"ready","side",1],[1491,"ready","side",1],[1496,"ready","side",1],[1501,"ready","side",1],[1506,"ready","side",1],[1511,"ready","side",1],[1516,"ready","side",1],[1521,"ready","side",1],[1526,"ready","side",1],[1531,"ready","side",1],[1536,"ready","side",1],[1541,"ready","side",1],[1546,"ready","side",1],[1551,"ready","side",1],[1556,"ready","side",1],[1561,"ready","side",1],[1566,"ready","side",1],[1571,"ready","side",1],[1576,"ready","side",1],[1581,"ready","side",1],[1586,"ready","side",1],[1592,"ready","side",1],[1597,"ready","side",1],[1602,"ready","side",1],[1607,"ready","side",1],[1612,"ready","side",1],[1617,"ready","side",1],[1622,"ready","side",1],[1627,"ready","side",1],[1632,"ready","side",1],[1637,"ready","side",1],[1642,"ready","side",1],[1647,"ready","side",null]]
+Tests
+   ✓ HTTP 200
+   ✓ demoted in 1670 s: ready, side, slot freed
+   ✓ after the demote, the new value finds exactly the 5 writes
+   ✓ the old value finds none of them
+   ✓ Alice filter[priority]=2: still the JSON scan's rows
+   ✓ Alice filter[priority]=3: still the JSON scan's rows
+
+📊 Execution Summary
+┌───────────────┬──────────────────────────┐
+│ Metric        │          Result          │
+├───────────────┼──────────────────────────┤
+│ Status        │          ✗ FAIL          │
+├───────────────┼──────────────────────────┤
+│ Requests      │ 29 (24 Passed, 5 Failed) │
+├───────────────┼──────────────────────────┤
+│ Tests         │         140/150          │
+├───────────────┼──────────────────────────┤
+│ Assertions    │           0/0            │
+├───────────────┼──────────────────────────┤
+│ Duration (ms) │         6481503          │
+└───────────────┴──────────────────────────┘
+Wrote html results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.html
+Wrote json results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.json
+Wrote junit results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.junit.xml
+api-test: reports in /c/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.{junit.xml,html,json}
+api-test: FAILED (bru exit 1)
+checked_at: 2026-12-02T05:06:59Z
+containers: 
+go_jobs: go run ./tools/ci/racelock -- go run ./tools/ci/suiteran -- go test -json -race -trimpath -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...;C:\Users\vknav\go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.4.windows-amd64\bin\go run ./tools/ci/racelock -- go run ./tools/ci/suiteran -- go test -json -race;C:\Users\vknav\AppData\Local\go-build\94\940687d8632d7d370664b90e4ead89cd8ab1ffe90faac2b28704bd1214490dec-d\racelock.exe -- go run ./tools/ci/suiteran -- go tes;go run ./tools/ci/suiteran -- go test -json -race -trimpath -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...;C:\Users\vknav\AppData\Local\go-build\53\53d41ec0b46bbf44ac7da1c1b81420ad922099069d3304d5ec3e2ff655ade824-d\suiteran.exe -- go test -json -race -trimpath -cover;go test -json -race -trimpath -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...;go list -tags "integration perf" -buildvcs=false -e -json=Name,ImportPath,Error,Dir,GoFiles,IgnoredGoFiles,IgnoredOtherFiles,CFiles,CgoFiles,CXXFiles,MFiles,HFi;C:\Users\vknav\go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.4.windows-amd64\bin\go list -tags "integration perf" -buildvcs=false -e -json=Name,ImportPath,Error;go list -f "{{if not .Standard}}{{.Dir}}{{end}}" -tags integration,temporalstack,identitystack,workerstack,demooutbox,interptest,interpcrash ./...
+other_compose_projects: 
+host: busy
+s21d: 7. the database end state (2026-12-02T05:08:08Z)
+Output format is unaligned.
+SELECT 400004
+SELECT 17
+registry|00000000-0000-4000-8000-0000000000a1|change|risk|text|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|incident|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|incident|s21d_score|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|request|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_372e570e|d1|ts|ready|slot|5
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_372e570e|n1|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_372e570e|n2|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_372e570e|t1|text|ready|slot|3
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_372e570e|t2|text|ready|slot|4
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_372e570e|n1|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_372e570e|n2|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_372e570e|t1|text|ready|slot|3
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_372e570e|t2|text|ready|slot|4
+registry|00000000-0000-4000-8000-0000000000b1|change|risk|text|ready|side|-
+registry|00000000-0000-4000-8000-0000000000b1|incident|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000b1|incident|s21d_weight|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000b1|request|priority|num|ready|side|-
+check|A incident priority: demoted back to side, ready, slot freed|1|ok
+check|A incident s21d_level: unflagged, no registry row|0|ok
+check|A incident s21d_score: in the freed slot 2, ready|1|ok
+check|tenant A promoted fields at the end (10 cap reached, one unflagged, one demoted, score added: 9)|9|ok
+check|B incident s21d_weight: slot 1, ready|1|ok
+check|no field of either tenant left in promoting or demoting|0|ok
+check|A incidents with px_num_1 set after the demote (0)|0|ok
+check|A incidents whose px_num_2 differs from s21d_score (0)|0|ok
+check|A incidents with a px_num_2 below 1000 (a stale s21d_level value) (0)|0|ok
+check|A incidents with a text or ts slot set (0)|0|ok
+check|A incidents whose px_list_at is not updated_at-if-any-slot (0)|0|ok
+SELECT 1
+check|priority side rows missing against the JSON scan (0)|0|ok
+check|priority side rows surplus or wrong against the JSON scan (0)|0|ok
+check|criterion 2 records: 10 written, all priority 4 in data|10|ok
+check|B incidents whose px_num_1 differs from s21d_weight (0)|0|ok
+check|B side rows under a tenant A field id (0)|0|ok
+check|audit entries of refused promotions (0)|1|FAIL
+check|tenant A audit entries of accepted promotions and demotions (12)|11|FAIL
+check|tenant B audit entries of accepted promotions (1)|1|ok
+check|promotion audit entries that carry a px_ column or slot value (0)|0|ok
+check|record audit entries naming a px_ column (0)|0|ok
+audit|2026-12-02 03:20:42.525492+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:32:08.49899+00|00000000-0000-4000-8000-0000000000b1|config|update|tenant_limits
+audit|2026-12-02 03:32:10.854857+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:06.800378+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:09.926788+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:10.994192+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:12.068932+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:13.149296+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:14.199674+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:15.268247+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 03:54:16.562341+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 04:23:18.060786+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 04:38:51.093464+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+check|seeded A incidents not written by the folder but no longer at version 1 or their seeded updated_at (0)|0|ok
+Output format is aligned.
+ relname | n_live_tup | n_dead_tup |        last_autovacuum        |       last_autoanalyze        
+---------+------------+------------+-------------------------------+-------------------------------
+ records |     401051 |      31695 | 2026-12-02 05:06:09.783146+00 | 2026-12-02 05:06:11.415111+00
+ rfv_num |     400054 |          2 | 2026-12-02 04:56:44.869718+00 | 2026-12-02 04:57:44.994173+00
+
+      indexrelname       |    size    | idx_scan 
+-------------------------+------------+----------
+ records_px_num_1_grp    | 87 MB      |     2736
+ records_px_num_1_plain  | 78 MB      |     1995
+ records_px_num_2_grp    | 76 MB      |        2
+ records_px_num_2_plain  | 68 MB      |       97
+ records_px_text_1_grp   | 8192 bytes |        0
+ records_px_text_1_plain | 8192 bytes |        0
+ records_px_text_2_grp   | 8192 bytes |        0
+ records_px_text_2_plain | 8192 bytes |        0
+ records_px_ts_1_grp     | 8192 bytes |        0
+ records_px_ts_1_plain   | 8192 bytes |        0
+
+s21d: verify FAILED
+s21d: 8. no px_* column and no slot value in any service log (2026-12-02T05:08:25Z)
+services: nava-core nava-groupsync nava-onboard nava-purge nava-relay nava-worker 
+lines naming a px_* column: 0
+lines carrying a criterion-2 marker value (987654, 987655): 0
+evidence: 29 requests, 10 failed tests
+run validity: VOID (host at start: busy; at end: busy)
+s21d: FAILED: S21d verify at 207b6be48fc5ad7ec14653fdddde6eff85a0c9ce, run validity VOID; evidence in docs/acceptance/S21d/evidence (2026-12-02T05:09:28Z)
+EXIT 1

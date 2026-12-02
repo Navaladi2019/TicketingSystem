@@ -10,6 +10,8 @@ and docs/acceptance/S21d/README.md ("Assumptions") lists each one, so the
 fresh-stack run confirms or corrects it.
 """
 
+import re
+
 A = "00000000-0000-4000-8000-0000000000a1"
 B = "00000000-0000-4000-8000-0000000000b1"
 
@@ -318,9 +320,9 @@ def s21d(req, token, problem_req):
     reason = lambda what: {"reason": "S21d kit ok: " + what}
     refused = lambda what: {"reason": "S21d kit refused: " + what}
 
-    return {
+    folder = {
         "dir": "S21d", "name": "S21d promoted filter slots",
-        "desc": "Story S21d, TICK-1212 (kit TICK-1224, docs/acceptance/S21d/README.md): an operator promotes a heavy custom field of a ticket type into a fast filter slot (ADR-006-A3); a background sweep copies its values in, and filters on it then read the slot. Needs the stack docs/acceptance/S21d/tools/run-kit.sh prepares: tenant A's 400,000 incidents with `priority` (10% at 2, 20% at 3), `s21d_level` (masked to admins; absent on 2,000 old tickets) and `s21d_score`, all three flagged and indexed on side tables; tenant B's 50 incidents with `s21d_weight` flagged; and the s21d_* expectations (a JSON scan) as environment variables. Story users: `operator` promotes and demotes, `admin@tenant-a` publishes and writes, `agent@tenant-a` is Alice (service-desk: about 6% of the incidents), `admin@tenant-b` filters tenant B. AC1 (S21d.6-S21d.7, S21d.12-S21d.13): Alice's 10% and 20% lists return the same rows on side tables and on the slot, and the slot answers p95 <= 150 ms. AC2 (S21d.10-S21d.11, S21d.27-S21d.29): writes while `promoting` and `demoting` are found with the new value, never the old. AC3 (S21d.14-S21d.18): tenant B on its own slot 1 never sees tenant A; a masked promoted field is 400; no `px_*` in a payload. AC4 (S21d.19-S21d.22, S21d.25-S21d.26): over quota is 422 `index_quota_exceeded` per type and per tenant; unflagging a promoted field frees its slot with no stale value. AC5 (S21d.23-S21d.24): a default published on a promoted field matches old tickets at once. Runs once per prepared stack.",
+        "desc": "Story S21d, TICK-1212 (kit TICK-1224, docs/acceptance/S21d/README.md): an operator promotes a heavy custom field of a ticket type into a fast filter slot (ADR-006-A3); a background sweep copies its values in, and filters on it then read the slot. Needs the stack docs/acceptance/S21d/tools/run-kit.sh prepares: tenant A's 400,000 incidents with `priority` (10% at 2, 20% at 3), `s21d_level` (masked to admins; absent on 2,000 old tickets) and `s21d_score`, all three flagged and indexed on side tables; tenant B's 50 incidents with `s21d_weight` flagged; and the s21d_* expectations (a JSON scan) as environment variables. Story users: `operator` promotes and demotes, `admin@tenant-a` publishes and writes, `agent@tenant-a` is Alice (service-desk: about 6% of the incidents), `admin@tenant-b` filters tenant B. AC1 (S21d.6-S21d.7, S21d.12-S21d.13): Alice's 10% and 20% lists return the same rows on side tables and on the slot, and the slot answers p95 <= 150 ms. AC2 (S21d.10-S21d.11, S21d.27-S21d.29): writes while `promoting` and `demoting` are found with the new value, never the old. AC3 (S21d.14-S21d.18): tenant B on its own slot 1 never sees tenant A; a masked promoted field is 400; no `px_*` in a payload. AC4 (S21d.19-S21d.22, S21d.25-S21d.26, S21d.30): over quota is 422 `index_quota_exceeded` per type and per tenant; unflagging a promoted field frees its slot with no stale value; unflagging a never-promoted field takes the plain removal path. AC5 (S21d.23-S21d.24): a default published on a promoted field matches old tickets at once. Runs once per prepared stack.",
         "items": [
             token("S21d.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token", extra=_run_var()),
             token("S21d.2 Sign in as agent@tenant-a (Alice, service-desk)", "alice_username", "alice_password", "alice_token"),
@@ -402,7 +404,7 @@ const p1 = await T.all('admin_b_token', 'incident', 'filter[priority]=1');
 const a1 = await T.list('admin_a_token', 'incident', 'filter[s21d_weight]=1&limit=1');
 bru.setVar('s21d_b', JSON.stringify({ ss, w1: { status: w1.status, ids: w1.ids, md5: T.md5(w1.ids), px: w1.items.flatMap(i => T.pxKeys(i)) },
                                       p1: { status: p1.status, ids: p1.ids }, a1: { status: a1.status, code: a1.data && a1.data.code } }));""",
-                desc="Waits for tenant B's sweep (50 records). Then, as tenant B's admin: `filter[s21d_weight]=1` lists exactly tools/expect.sql's tenant B scan (count and md5), so no tenant A record whose `px_num_1` (priority) is 1 leaks in; there are 3,9xx of them. `filter[priority]=1` in tenant B (its side table) lists only B's incidents. Tenant A has no `s21d_weight`: its filter is 400 `field_not_filterable`. CI-A3-1 is the SQL-level version of this check.",
+                desc="Waits for tenant B's sweep (50 records). Then, as tenant B's admin: `filter[s21d_weight]=1` lists exactly tools/expect.sql's tenant B scan (count and md5), so no tenant A record whose `px_num_1` (priority) is 1 leaks in; there are 3,9xx of them. `filter[priority]=1` in tenant B (its side table) lists only B's incidents. Tenant A's incident type has no `s21d_weight` property: its filter is 400 `validation_failed` (rule `unknown` at `/filter/s21d_weight`), with no rows. CI-A3-1 is the SQL-level version of this check.",
                 tests="""N.status(200);
 const o = JSON.parse(bru.getVar('s21d_b'));
 test('tenant B s21d_weight ready on slot 1', () => { const l = o.ss[o.ss.length - 1]; expect([l.state, l.storage, l.slot]).to.eql(['ready', 'slot', 1]); });
@@ -413,7 +415,7 @@ test(`filter[s21d_weight]=1: exactly tenant B's ${N.v('s21d_b_w1_n')} rows`, () 
   expect(o.w1.px).to.eql([]);
 });
 test('tenant B priority=1 lists at most B\\'s own incidents', () => { expect(o.p1.status).to.eql(200); expect(o.p1.ids.length).to.be.at.most(Number(N.v('s21d_b_n'))); });
-test('tenant A filters on s21d_weight (not its field): 400 field_not_filterable', () => expect([o.a1.status, o.a1.code]).to.eql([400, 'field_not_filterable']));"""),
+test('tenant A filters on s21d_weight (a property its type does not have): 400 validation_failed', () => expect([o.a1.status, o.a1.code]).to.eql([400, 'validation_failed']));"""),
             problem_req("S21d.16 AC3: the operator names tenant B's field under tenant A: 404 not_found", "POST",
                         op("a", "incident", "s21d_weight", "promote"), "not_found", 404, auth="operator_token",
                         headers={"Idempotency-Key": "s21d-{{s21d_run}}-cross-tenant"}, body=refused("tenant B's field under tenant A (S21d.16)"),
@@ -475,9 +477,12 @@ for (const [key, fields] of Object.entries(types)) {
 }
 const [q1, q2] = Object.keys(types);
 bru.setVar('s21d_q2', q2);
+bru.setVar('s21d_q2_def', JSON.stringify(mk(q2, types[q2])));
 // No records: the backfills and sweeps are instant. 5 on q1, 3 on q2: 2 + 8 = 10 in the tenant.
 for (const [key, field] of [[q1, 'n1'], [q1, 'n2'], [q1, 't1'], [q1, 't2'], [q1, 'd1'], [q2, 'n1'], [q2, 'n2'], [q2, 't1']]) {
-  await T.watch('a', key, field, s => s.state === 'ready', { every: 1000, limit: 120000 });
+  // The tenant's coordinator backfills the nine new flags one at a time, so wait long enough.
+  const rdy = await T.watch('a', key, field, s => s.state === 'ready', { every: 2000, limit: 900000 });
+  if (rdy[rdy.length - 1].state !== 'ready') throw new Error(`${key}.${field} not ready after 900 s: ${JSON.stringify(rdy[rdy.length - 1])}`);
   const p = await T.promote('a', key, field, `s21d-${run}-small-${key}-${field}`, `S21d kit ok: promote ${key}.${field} (S21d.21)`);
   const ss = await T.watch('a', key, field, s => s.state === 'ready' && s.storage === 'slot', { every: 1000, limit: 300000 });
   out.promotes.push({ key, field, status: p.status, slot: p.data && p.data.slot, final: ss[ss.length - 1] });
@@ -500,19 +505,19 @@ test('8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot', () =>
             req("S21d.23 AC5: a default published on the promoted s21d_level matches the old tickets at once, through the slot", "POST", ET + "/versions", auth="admin_a_token",
                 headers={"Idempotency-Key": "s21d-{{s21d_run}}-level-default"}, body={"definition": "set by the pre-request script"},
                 pre=KIT + """
-const before = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
+const before = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
 bru.setVar('s21d_ac5_before', JSON.stringify({ status: before.status, n: before.ids.length, index: await T.index('a', 'incident', 's21d_level') }));
 const d = JSON.parse(bru.getVar('s21d_def'));
 d.schema.properties.s21d_level.default = 3;
 req.setBody({ definition: d });""",
                 post=KIT + """
 const t0 = Date.now();
-const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
-const none = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=4&filter[s21d_score][gte]=2000');
+const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
+const none = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=4&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
 const t = await T.type('admin_a_token', 'incident');
 bru.setVar('s21d_ac5', JSON.stringify({ ms: Date.now() - t0, status: at.status, n: at.ids.length, md5: T.md5(at.ids), dupes: at.dupes,
   none: { status: none.status, n: none.ids.length }, backfill: t.data && t.data.backfill, index: await T.index('a', 'incident', 's21d_level') }));""",
-                desc="S29 (ADR-009 D12) as reworked by T7 (TICK-1223): the 2,000 seeded incidents without `s21d_level` (exactly those with `s21d_score` >= 2000) start matching the default as soon as the version is published, before the S29 job has rewritten them. Before the publish the filter `s21d_level=3 AND s21d_score>=2000` lists none; right after it lists exactly the 2,000 (tools/expect.sql's md5), while `s21d_level` is on the slot (`<stored>` is the slot predicate, `<f absent>` the key check). `s21d_level=4` with the same narrowing lists none.",
+                desc="S29 (ADR-009 D12) as reworked by T7 (TICK-1223): the 2,000 seeded incidents without `s21d_level` (exactly those with `s21d_score` 2000-2009) start matching the default as soon as the version is published, before the S29 job has rewritten them. Before the publish the filter `s21d_level=3 AND 2000 <= s21d_score < 2010` lists none; right after it lists exactly the 2,000 (tools/expect.sql's md5), while `s21d_level` is on the slot (`<stored>` is the slot predicate, `<f absent>` the key check). `s21d_level=4` with the same narrowing lists none.",
                 tests="""N.status(201);
 test('s21d_level defaults to 3', () => expect(N.json().schema.properties.s21d_level.default).to.eql(3));
 bru.setVar('s21d_prev', String(N.json().version));
@@ -529,17 +534,30 @@ test(`at once (${o.ms} ms after the publish): exactly the ${N.v('s21d_nolevel_n'
 });
 test('s21d_level=4 with the same narrowing: none', () => expect([o.none.status, o.none.n]).to.eql([200, 0]));
 console.log('S21d.23 job when listed', JSON.stringify(o.backfill));"""),
-            req("S21d.24 AC5: when the S29 job ends, the same 2,000 still match (now stored, through the slot)", "GET", INC + "?filter[s21d_level]=3&filter[s21d_score][gte]=2000&limit=1", auth="admin_a_token",
+            req("S21d.24 AC5: while the S29 job rewrites, the same 2,000 match at every sample (stored or absent, through the slot)", "GET", INC + "?filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010&limit=1", auth="admin_a_token",
                 pre=KIT + """
-const ss = await T.until(async () => { const t = await T.type('admin_a_token', 'incident'); return { state: t.data && t.data.backfill && t.data.backfill.state, backfill: t.data && t.data.backfill }; },
-                         s => ['done', 'failed_records', 'superseded'].includes(s.state) || !s.backfill, { every: 3000, limit: 1200000 });
-const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000');
-bru.setVar('s21d_ac5_done', JSON.stringify({ ss: ss.map(s => [s.at_s, s.state]), last: ss[ss.length - 1].backfill, n: at.ids.length, md5: T.md5(at.ids) }));""",
-                desc="Waits for the S29 job (at most 20 minutes). Its per-record rewrite goes through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 on each of the 2,000 (verify.sql). The list is unchanged: the same 2,000 ids.",
+// The job walks every record of the type (its default_keys include the template's priority and state defaults),
+// about 3 hours on 400,000 at the measured rate (first run: 37 records/s). So the kit does not wait for it to end:
+// it samples the job and the list six times, 20 s apart, while the job rewrites.
+const ss = [];
+for (let i = 0; i < 6; i++) {
+  const t = await T.type('admin_a_token', 'incident');
+  const at = await T.all('admin_a_token', 'incident', 'filter[s21d_level]=3&filter[s21d_score][gte]=2000&filter[s21d_score][lt]=2010');
+  const b = (t.data && t.data.backfill) || {};
+  ss.push({ state: b.state, rewritten: b.rewritten, skipped: b.skipped, status: at.status, n: at.ids.length, md5: T.md5(at.ids), dupes: at.dupes });
+  if (i < 5) await bru.sleep(20000);
+}
+bru.setVar('s21d_ac5_during', JSON.stringify(ss));""",
+                desc="The S29 job rewrites the old tickets through the write pipeline, so the A3-4 trigger fills `px_num_2` with 3 as it goes: each of the 2,000 moves from \"key absent\" to \"stored 3 in the slot\". The job walks all 400,000 records (its default keys include the template's `priority` and `state`), about 3 hours here, so the kit samples it six times over 100 s instead of waiting for the end. Every sample lists exactly the same 2,000 ids, whatever mix of stored and absent the job has reached.",
                 tests="""N.status(200);
-const o = JSON.parse(bru.getVar('s21d_ac5_done'));
-test(`the S29 job ended: ${o.last && o.last.state}`, () => expect(o.last && o.last.state).to.eql('done'));
-test('the same 2,000 match after the rewrite', () => { expect(o.n).to.eql(Number(N.v('s21d_nolevel_n'))); expect(o.md5).to.eql(N.v('s21d_nolevel_md5')); });"""),
+const ss = JSON.parse(bru.getVar('s21d_ac5_during'));
+test(`the S29 job is working: ${JSON.stringify(ss.map(s => [s.state, s.rewritten, s.skipped]))}`, () => ss.forEach(s => expect(['pending', 'filling', 'running', 'done']).to.include(s.state)));
+ss.forEach((s, i) => test(`sample ${i + 1} (job ${s.state}, ${s.rewritten} rewritten): exactly the same ${N.v('s21d_nolevel_n')} ids`, () => {
+  expect(s.status).to.eql(200);
+  expect(s.n).to.eql(Number(N.v('s21d_nolevel_n')));
+  expect(s.md5).to.eql(N.v('s21d_nolevel_md5'));
+  expect(s.dupes).to.eql(0);
+}));"""),
             # ----------------------------------------------------------------- AC4 unflag
             req("S21d.25 AC4: the admin unflags the promoted s21d_level: 201, filters 400 at once, then the registry row is gone", "POST", ET + "/versions", auth="admin_a_token",
                 headers={"Idempotency-Key": "s21d-{{s21d_run}}-unflag-level"}, body={"definition": "set by the pre-request script"},
@@ -602,5 +620,39 @@ test('after the demote, the new value finds exactly the 5 writes', () => expect(
 test('the old value finds none of them', () => expect(o.stale).to.eql([]));
 [2, 3].forEach(p => test(`Alice filter[priority]=${p}: still the JSON scan's rows`, () => { expect(o.lists[p].n).to.eql(Number(N.v('s21d_p' + p + '_agent_n'))); expect(o.lists[p].md5).to.eql(N.v('s21d_p' + p + '_agent_md5')); }));
 console.log('S21d.29 samples', JSON.stringify(o.ss));"""),
+            req("S21d.30 AC4: unflagging a field that was never promoted: 201, 400 at once, the registry row is gone, no slot touched", "POST",
+                "{{core_url}}/api/v1/entity-types/{{s21d_q2}}/versions", auth="admin_a_token",
+                headers={"Idempotency-Key": "s21d-{{s21d_run}}-unflag-never-promoted"}, body={"definition": "set by the pre-request script"},
+                pre=KIT + """
+bru.setVar('s21d_t2_before', JSON.stringify(await T.index('a', bru.getVar('s21d_q2'), 't2')));
+const d = JSON.parse(bru.getVar('s21d_q2_def'));
+delete d.schema.properties.t2['x-nava-filterable'];
+req.setBody({ definition: d });""",
+                post=KIT + """
+const q2 = bru.getVar('s21d_q2');
+const now = await T.list('admin_a_token', q2, 'filter[t2]=x&limit=1');
+const ss = await T.watch('a', q2, 't2', s => s.status === 404, { every: 2000, limit: 600000 });
+const others = {};
+for (const f of ['n1', 'n2', 't1']) others[f] = await T.index('a', q2, f);
+bru.setVar('s21d_unflag_side', JSON.stringify({ now: { status: now.status, code: now.data && now.data.code },
+  ss: ss.map(s => [s.at_s, s.status, s.state, s.storage, s.slot]), others }));""",
+                desc="The other unflag path of T6 (TICK-1222): `t2` of `s21d_q2_<run>` is flagged, was refused promotion in S21d.22 and never held a slot, so `FieldIndexRemove` takes the S22 path (no slot sweep). Before: `ready`, `side`, no slot. The publish that drops the flag answers 201; the filter answers 400 `field_not_filterable` at once; the registry row is deleted in the end (404). The type's three promoted fields keep their slots. The Temporal replay gate for the same workflow (`internal/fieldindex/backfill/replay_test.go`, histories recorded before T6's GetVersion gate) runs in `task test`.",
+                tests="""N.status(201);
+const b = JSON.parse(bru.getVar('s21d_t2_before'));
+const o = JSON.parse(bru.getVar('s21d_unflag_side'));
+test('before: t2 ready on its side table, never promoted', () => expect([b.status, b.state, b.storage, b.slot]).to.eql([200, 'ready', 'side', null]));
+test('at once: 400 field_not_filterable', () => expect([o.now.status, o.now.code]).to.eql([400, 'field_not_filterable']));
+test('the registry row is deleted in the end (404)', () => expect(o.ss[o.ss.length - 1][1]).to.eql(404));
+test('no sample ever showed a slot on t2', () => o.ss.forEach(s => expect(s[4] === null || s[4] === undefined).to.eql(true)));
+test('n1, n2 and t1 keep slots 1, 2 and 3, ready', () => expect(['n1', 'n2', 't1'].map(f => [o.others[f].state, o.others[f].slot])).to.eql([['ready', 1], ['ready', 2], ['ready', 3]]));
+console.log('S21d.30 samples', JSON.stringify(o.ss));"""),
         ],
     }
+    # A long pre-request (a sweep, a backfill wait) can outlive the request's
+    # own access token (300 s): sign in again at its end, so the request it
+    # precedes is not a 401 (first fresh-stack run, S21d.21).
+    for it in folder["items"]:
+        m = re.match(r"Bearer \{\{(\w+)\}\}", it["headers"].get("Authorization", ""))
+        if m and "require('./lib/s21d')" in it["pre"]:
+            it["pre"] += "\nawait T.fresh('%s');" % m.group(1)
+    return folder

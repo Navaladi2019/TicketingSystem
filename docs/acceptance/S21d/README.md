@@ -2,7 +2,17 @@
 
 Kit task TICK-1224 (PLAN-007-A3 T10). Story branch `TICK-1212/promoted-slots`. Design: [[ADR-006-A3-promoted-filter-slots]] A3-1 to A3-8, with errata E3 and E4; ADR-006 D6, D9 to D12; ADR-009 D12 (S29's default window).
 
-**Status (2026-12-02): written, not run yet.** T1 to T5 and T7 are merged into the story branch, and this kit branch has them (merge `3b18031d`). The kit's assumptions A-1 to A-4 match the merged code. The fresh-stack run waits for T6 (TICK-1222, PR #1030) and for a CPU slot.
+**Status (2026-12-02): first fresh-stack run done; the product passed every check it reached, and the kit had four bugs, now fixed. A rerun in a new CPU slot is needed for a clean pass.** Run 1 (`evidence/run-1-kit-bugs/`): stack `nava-s21d` from `207b6be4` (the story branch with T1-T7, PR #1030 merged), 02:48Z to 05:09Z; Bruno 29 requests, 10 failed tests, `verify.sql` 2 of 22 checks failed, log check clean. Result `FAILED`, validity `VOID` (another session's `go test` was running at the start and at the end).
+
+| Criterion | Run 1 | Note |
+|---|---|---|
+| 1 | **pass**: same rows on side and slot (2,401 and 4,877 ids, scan md5); scored cell Alice `priority=2` p95 **63 ms**, `priority=3` **49 ms** (limit 150); side tables 93 ms / 67 ms p50 recorded | promote of 400k: `ready` 568 s after the 202 |
+| 2 | **pass**: writes while `promoting` and `demoting` found with the new value, never the old; demote took 1,670 s | |
+| 3 | **pass** except one kit expectation: tenant B's slot 1 lists only its 12 rows (md5); masked promoted field 400 `masked_field`; no `px_*` in any payload, audit entry or log. Tenant A's filter on B's field answers 400 `validation_failed` (unknown property), not `field_not_filterable` as the kit expected | kit fixed |
+| 4 | type quota 422 **pass**; unflag of a promoted field **pass** (`removing` → `side` → row gone; the freed slot 2 took `s21d_score` and `s21d_score`=1..4 match nothing); px_num_1 NULL on all 400k after the demote. The tenant-cap case did not run as designed: S21d.21's first small-type promote ran before its backfill was `ready` (409, correct) and its own request lost its token (401), so S21d.22 was the 10th, not the 11th (202). verify.sql's audit counts failed as a consequence | kit fixed: waits up to 900 s for `ready` and fails loudly; every long pre-request signs in again at its end |
+| 5 | **pass in substance**: right after the publish the old tickets matched through the slot, but the kit counted 2,002: its narrowing `s21d_score >= 2000` also caught two of criterion 2's marker records (987654), created without `s21d_level`. S21d.24 waited 20 min for the S29 job, which walks all 400k records (its default keys include the template's `priority` and `state`) at about 37 records/s, about 3 hours | kit fixed: narrowing is `2000 <= s21d_score < 2010`; S21d.24 samples the job six times instead of waiting for its end |
+
+Also fixed after run 1: `run-kit.sh` seeds `admin@tenant-b` (as the S29 kit does), its host check no longer counts the always-on Multica platform stack as load, and S21d.30 (unflag a never-promoted field), which run 1 did not have, is in the folder.
 
 ## What you can now do
 

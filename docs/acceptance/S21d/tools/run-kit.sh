@@ -74,7 +74,9 @@ host_check() {
       jobs=$(ps -eo args 2>/dev/null | grep -E '^(\S*/)?go (test|vet|list)( |$)' | cut -c1-160 || true)
     fi
     echo "go_jobs: $(printf '%s' "$jobs" | tr '\n' ';')"
-    echo "other_compose_projects: $(docker ps --format '{{.Label "com.docker.compose.project"}}' | sort -u | grep -v "^$COMPOSE_PROJECT_NAME\$" | grep . | tr '\n' ' ')"
+    # Other nava compose stacks only: the Multica platform that runs the
+    # agents (project multica) is always up and is not a test load.
+    echo "other_compose_projects: $(docker ps --format '{{.Label "com.docker.compose.project"}}' | sort -u | grep '^nava' | grep -v "^$COMPOSE_PROJECT_NAME\$" | tr '\n' ' ')"
   } > "$1"
   if grep -qE '^(containers|go_jobs|other_compose_projects): .*[^ ]' "$1"; then echo "host: busy" >> "$1"; else echo "host: quiet" >> "$1"; fi
   cat "$1"
@@ -89,6 +91,10 @@ if [ "${S21D_KEEP_STACK:-}" != 1 ]; then
   env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/seed.sh
   env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/tunnels.sh up
 fi
+# admin@tenant-b (S21d.3, kit.mjs setup) as the S29 kit seeds it: the S18
+# helper (idempotent), then one group sync cycle so its admins group resolves.
+node docs/acceptance/S18/tools/kit.mjs admin-b "$EV"
+docker compose run --rm --no-deps nava-groupsync --once
 
 wait_sql() { # <label> <limit seconds> <SQL that returns 1 when done>
   i=0

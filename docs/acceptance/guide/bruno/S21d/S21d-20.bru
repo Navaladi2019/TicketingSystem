@@ -18,6 +18,7 @@ script:pre-request {
   const N = require('./lib/nava')({ bru });
   const T = require('./lib/s21d')(N, bru);
   bru.setVar('s21d_score_after_422', JSON.stringify(await T.index('a', 'incident', 's21d_score')));
+  await T.fresh('admin_a_token');
 }
 
 tests {
