@@ -25,6 +25,27 @@ run against the row alone on a fresh cluster (2026-12-02, story branch at
 | S12 6 | CI-8 | History must leave out a `record_link` entry whose other end the caller cannot read (the entry's diff carries `target_record_id`) | `records_comments.go` `historyRelated`: every link id listed, without the `readableLinks` filter | FAIL: the requester's history of t has 3 `record_link` entries, want 1; the unreadable ones carry `target_record_id` |
 | S12 7 | CI-8 | Replaying POST `/links` with one `Idempotency-Key` writes once. The same key from another principal or tenant is its own request. | `internal/platform/idempotency/idempotency.go` `Handler`: the links route bypasses the idempotency middleware | FAIL: the agent's replay = 409 `link_exists`, want the first 201 byte for byte |
 
+### Incoming links (Technical Architect, PR #1018 `VERDICT: CHANGES`)
+
+`store.ListLinks` returns links with the record at either end, and
+`readableLinks` picks the other end with a swap. Every link in rows 3 and 6
+used to have the record under test as its source, so dropping the swap left
+all seven rows green. Changes:
+
+- **Row 3:** the agent also stores `hidden -> t2`, a link into `t2` that
+  the desk cannot follow. The desk's links of `t2` must be the `t` link
+  alone, its history of `t2` must hold one `record_link` entry, and neither
+  may name hidden's id or number.
+- **Row 6:** the hidden link is stored as `hidden -> t` (incoming), in place
+  of `t -> hidden`.
+
+| Mutation | Row | Result with the mutation |
+|---|---|---|
+| `internal/server/records_comments.go` `readableLinks`: the `if otherID == rec.ID { otherID = l.SourceID }` swap removed | S12 3 | FAIL: the desk's links of t2 hold 2 items. The incoming hidden link is kept with `other` = t2 itself, a count oracle. |
+| same | S12 6 | FAIL: the requester's history of t has 2 `record_link` entries, want 1. The extra entry's diff carries hidden's id as `source_record_id`. |
+
+Without the mutation, all seven rows pass (2026-12-02).
+
 ### Findings while running the rows against TICK-905
 
 None exploitable. The rows found two test-side assumptions that the code

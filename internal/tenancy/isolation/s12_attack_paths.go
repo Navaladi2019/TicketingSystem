@@ -656,7 +656,10 @@ func s12WorkNoteLeak(ctx context.Context, e *etIso, fx *s12Fixture) error {
 // from t: the answer for hidden is the random id's 422, before and after
 // the agent links t to hidden, so link_exists never answers for a record
 // the caller cannot read. GET links and the history of t never name hidden
-// for the desk or the requester.
+// for the desk or the requester. The agent also links hidden to t2, a link
+// that points into the record under test (Technical Architect, PR #1018):
+// the desk's links and history of t2 hold t only, so readableLinks resolves
+// the other end in both directions.
 func s12LinkOracle(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	missing := func(what string) error {
 		got := e.ci8Do(ctx, e.h, http.MethodPost, s12Records+"/"+fx.t+"/links", s12Desk, s12LinkBody(s12Key, fx.hidden), nil)
@@ -687,6 +690,9 @@ func s12LinkOracle(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	if _, err := s12Link(ctx, e, s12Agent, fx.t, fx.t2, http.StatusCreated); err != nil {
 		return err
 	}
+	if _, err := s12Link(ctx, e, s12Agent, fx.hidden, fx.t2, http.StatusCreated); err != nil {
+		return err
+	}
 	if r, err := s12Link(ctx, e, s12Desk, fx.t2, fx.t, http.StatusConflict); err != nil || !strings.Contains(r.body, "link_exists") {
 		return fmt.Errorf("control: the desk's reverse duplicate t2-t: %s (%w), want 409 link_exists", r.body, s22Err(err))
 	}
@@ -706,14 +712,33 @@ func s12LinkOracle(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	if err := s12Unmoved(ctx, e, before, "the desk's refused links"); err != nil {
 		return err
 	}
-	// Control: the agent's links of t and its history name hidden.
-	for _, suffix := range []string{"/links", "/history"} {
-		_, raw, err := s12Get(ctx, e, s12Agent, s12Records+"/"+fx.t+suffix)
-		if err != nil {
-			return err
-		}
-		if !strings.Contains(raw, fx.hidden) {
-			return fmt.Errorf("control: the agent's %s of t does not name hidden: %s", suffix, raw)
+	// The desk's links of t2: the incoming hidden-to-t2 link is dropped, so
+	// the list is the t link alone, and the history of t2 has one link entry.
+	p2, raw2, err := s12Get(ctx, e, s12Desk, s12Records+"/"+fx.t2+"/links")
+	if err != nil {
+		return err
+	}
+	if len(p2.Items) != 1 || !strings.Contains(raw2, fx.t) {
+		return fmt.Errorf("the desk's links of t2: %s, want the t link alone (the incoming hidden link is kept)", raw2)
+	}
+	_, hist2, err := s12Get(ctx, e, s12Desk, s12Records+"/"+fx.t2+"/history")
+	if err != nil {
+		return err
+	}
+	if n, err := s12Subjects(hist2); err != nil || n["record_link"] != 1 {
+		return fmt.Errorf("the desk's history of t2 has %d record_link entries (%w), want 1 (t's): %s", n["record_link"], s22Err(err), hist2)
+	}
+	// Control: the agent's links and history of t (outgoing t to hidden)
+	// and of t2 (incoming hidden to t2) name hidden.
+	for _, rec := range []string{fx.t, fx.t2} {
+		for _, suffix := range []string{"/links", "/history"} {
+			_, raw, err := s12Get(ctx, e, s12Agent, s12Records+"/"+rec+suffix)
+			if err != nil {
+				return err
+			}
+			if !strings.Contains(raw, fx.hidden) {
+				return fmt.Errorf("control: the agent's %s of %s does not name hidden: %s", suffix, rec, raw)
+			}
 		}
 	}
 	// The desk's links of t: t2, and no trace of hidden (no id, no number,
@@ -746,6 +771,7 @@ func s12LinkOracle(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	}
 	for _, c := range []struct{ what, raw string }{
 		{"the desk's links of t", raw}, {"the desk's history of t", hist},
+		{"the desk's links of t2", raw2}, {"the desk's history of t2", hist2},
 		{"the requester's links of t", rraw}, {"the requester's history of t", rhist},
 	} {
 		if strings.Contains(c.raw, fx.hidden) || strings.Contains(c.raw, fx.hiddenNumber) {
@@ -867,17 +893,18 @@ func s12Subjects(raw string) (map[string]int, error) {
 }
 
 // Row 6 (Technical Lead, TICK-906, after TICK-905's review). The agent links
-// t to t3 (the requester's own ticket too), to t2 and to hidden; the
-// requester reads t and t3 only. Its history of t has exactly one
-// record_link entry, t3's, and names neither t2 nor hidden: a link entry's
-// diff carries target_record_id, so listing it would leak the id.
+// t to t3 (the requester's own ticket too) and to t2, and hidden to t (a
+// link pointing into t, Technical Architect on PR #1018); the requester
+// reads t and t3 only. Its history of t has exactly one record_link entry,
+// t3's, and names neither t2 nor hidden: a link entry's diff carries
+// source_record_id and target_record_id, so listing it would leak the id.
 func s12HistoryLinkLeak(ctx context.Context, e *etIso, fx *s12Fixture) error {
 	t3, err := s12Create(ctx, e, s12Agent, fmt.Sprintf(`{"data": {"note": "t3", "group": %q, "requester": %q}}`, auditorGroupA, principalA2))
 	if err != nil {
 		return err
 	}
-	for _, target := range []string{t3, fx.t2, fx.hidden} {
-		if _, err := s12Link(ctx, e, s12Agent, fx.t, target, http.StatusCreated); err != nil {
+	for _, l := range [][2]string{{fx.t, t3}, {fx.t, fx.t2}, {fx.hidden, fx.t}} {
+		if _, err := s12Link(ctx, e, s12Agent, l[0], l[1], http.StatusCreated); err != nil {
 			return err
 		}
 	}
