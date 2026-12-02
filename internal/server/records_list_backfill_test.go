@@ -45,7 +45,7 @@ func TestRenderORShapeInAnOpenWindow(t *testing.T) {
 }
 
 // The UNION ALL shape: the first arm is the stored predicate, the second is
-// queued AND default true AND absent AND NOT stored, with its own placeholders.
+// queued AND default true AND absent AND (stored) IS NOT TRUE, with its own placeholders.
 func TestRenderUnionShapeArms(t *testing.T) {
 	pl := &listPlan{
 		filters: []listFilter{idxFilter("severity", fieldindex.TypeText, "in", "low", "mid")},
@@ -56,7 +56,7 @@ func TestRenderUnionShapeArms(t *testing.T) {
 	if strings.Contains(first, "record_field_coerce") || strings.Contains(first, "schema_backfill") {
 		t.Errorf("first arm = %s, want the stored predicate", first)
 	}
-	for _, want := range []string{"schema_backfill_pending", "schema_backfill_failures", "record_field_coerce(", "AND NOT EXISTS", "$1", "$2"} {
+	for _, want := range []string{"schema_backfill_pending", "schema_backfill_failures", "record_field_coerce(", ") IS NOT TRUE)", "$1", "$2"} {
 		if !strings.Contains(second, want) {
 			t.Errorf("second arm %s lacks %q", second, want)
 		}
@@ -187,5 +187,23 @@ func TestRenderAbsentIsKeyPresenceNotNoSideRow(t *testing.T) {
 	out := &listPlan{filters: []listFilter{idxFilter("severity", fieldindex.TypeText, "eq", "low")}}
 	if w, _ := out.where(2); strings.Contains(w, "r.data") {
 		t.Errorf("outside the window: %s reads data", w)
+	}
+}
+
+// A promoted field's second arm tests the slot with IS NOT TRUE: px_<s> is NULL
+// for a record that lacks the field, and NOT (NULL) would match nothing (TICK-1223).
+func TestRenderUnionShapeArmsOnASlotField(t *testing.T) {
+	pl := &listPlan{
+		filters: []listFilter{slotFilter("severity", "eq", fieldindex.TypeText, 3, uuid.New(), "low")},
+		win:     &filterWindow{fields: map[string]any{"severity": "low"}, union: true, target: 3},
+	}
+	second, _ := pl.whereSecond(2)
+	for _, want := range []string{"schema_backfill_pending", "r.px_text_1", ") IS NOT TRUE)"} {
+		if !strings.Contains(second, want) {
+			t.Errorf("second arm %s lacks %q", second, want)
+		}
+	}
+	if strings.Contains(second, "NOT r.px_") || strings.Contains(second, "NOT (r.px_") {
+		t.Errorf("second arm %s negates the slot predicate with NOT", second)
 	}
 }
