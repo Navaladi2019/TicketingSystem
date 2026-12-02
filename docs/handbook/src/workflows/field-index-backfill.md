@@ -1,13 +1,13 @@
 ---
-title: "Field-index backfill (field_index.coordinator, field_index.backfill.run)"
+title: "Field-index workflows: backfill, removal, promote and demote"
 section: workflows
 status: in-progress
 build: production
-workflows: [field_index.coordinator, field_index.backfill.run, field_index.remove.run]
-activities: [field_index.Barrier, field_index.Classify, field_index.Batch, field_index.Ready, field_index.RemoveBatch, field_index.Retire]
-adrs: [ADR-006, ADR-006-E1, ADR-001]
-stories: [S21, S22]
-invariants: [I1, I2, I6, I7]
+workflows: [field_index.coordinator, field_index.backfill.run, field_index.remove.run, field_index.promote.run, field_index.demote.run]
+activities: [field_index.Barrier, field_index.Classify, field_index.Batch, field_index.Ready, field_index.RemoveBatch, field_index.Retire, field_index.RemoveStorage, field_index.PromoteSweep, field_index.PromoteStorage, field_index.PromoteReady, field_index.PurgeSide, field_index.DemoteRebuild, field_index.DemoteStorage, field_index.DemoteReady, field_index.ClearSlot, field_index.FreeSlot]
+adrs: [ADR-006, ADR-006-E1, ADR-006-A3, ADR-001]
+stories: [S21, S22, S21d]
+invariants: [I1, I2, I4, I6, I7]
 packages: [internal/fieldindex, internal/fieldindex/backfill, internal/relay, cmd/nava-worker]
 sources:
   - docs/data/field-index-backfill.md
@@ -19,13 +19,18 @@ sources:
   - internal/fieldindex/backfill/workflow.go
   - internal/fieldindex/backfill/batch.go
   - internal/fieldindex/backfill/remove.go
+  - internal/fieldindex/backfill/slot.go
+  - internal/fieldindex/backfill/slot_batch.go
+  - docs/data/promoted-slots.md
   - internal/relay/dispatch.go
   - internal/outbox/outbox.go
-tests: [TestR1WriterAcrossTheFlip, TestOtherTenantsFieldWritesNothing, TestVersionBumpMidBackfill, TestBackfillCountsUncoercedValues, TestBarrierHeartbeatKeepsWaitSetBounds, TestBarrierWaitsForTheNewestXID, TestBarrierResumesItsSnapshot, TestOnlyFieldindexNamesItsWorkflowTypes, TestRemoveEmptiesTheFieldAndDeletesItsRow, TestRemoveWaitsForTheTenantsBackfill, TestRemoveCannotReachAnotherTenantsField, TestR3WriterAcrossTheFlip, TestR3WritersAcrossTheFlipAndTheDeletes, TestRemoveShapesAreReferencesOnly]
+tests: [TestR1WriterAcrossTheFlip, TestOtherTenantsFieldWritesNothing, TestVersionBumpMidBackfill, TestBackfillCountsUncoercedValues, TestBarrierHeartbeatKeepsWaitSetBounds, TestBarrierWaitsForTheNewestXID, TestBarrierResumesItsSnapshot, TestOnlyFieldindexNamesItsWorkflowTypes, TestRemoveEmptiesTheFieldAndDeletesItsRow, TestRemoveWaitsForTheTenantsBackfill, TestRemoveCannotReachAnotherTenantsField, TestR3WriterAcrossTheFlip, TestR3WritersAcrossTheFlipAndTheDeletes, TestRemoveShapesAreReferencesOnly, TestPromoteThenDemote, TestPromoteRaceAcrossBothFlips, TestDemoteRaceAcrossBothFlips, TestWriterOpenAcrossTheStartFlip, TestTransitionReplayIsANoOp, TestTransitionBatchRetriedAfterCommit, TestPromoteStopsWhenTheFieldIsRemoved, TestTransitionsLeaveOtherTenantsSlot, TestOnlyTheWorkerRoleRunsTheTransitions, TestUnflagPromotedNullsEverySlotValueBeforeTheSlotIsFreed, TestUnflagMidPromotionClearsThePartialSweep, TestRemoveVersionGateCoversEveryNewCommand, TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField, TestReplayRemoveHistories, TestRemoveHistoriesShape]
 ---
 
-**Built on the story branch `TICK-739/filterable-fields` (S21), not yet on
-`main`.** Normative note:
+The backfill (S21) and the removal (S22) are on `main`. **Promote, demote and
+the removal's slot steps are on the story branch `TICK-1212/promoted-slots`
+(S21d), not yet on `main`.** Normative notes:
+[promoted-slots.md](../../../data/promoted-slots.md) (S21d) and
 [field-index-backfill.md](../../../data/field-index-backfill.md) (P7-05,
 TICK-745, with TICK-974, TICK-976, TICK-980 and TICK-991). Measurements:
 [field-index-measured.md](../../../data/field-index-measured.md).
@@ -104,8 +109,8 @@ exactly one record missing.
 
 ## Removal
 
-**S22, on the story branch `TICK-740/search-finish`** (ADR-006 D8, D11, R3;
-TICK-750). Normative: the removal section of
+**S22, on `main`** (ADR-006 D8, D11, R3; TICK-750), with the S21d rework for a
+promoted field below. Normative: the removal section of
 [field-index-backfill.md](../../../data/field-index-backfill.md).
 
 A publish that drops `x-nava-filterable` from a property is accepted (`201`).
@@ -132,11 +137,18 @@ sequenceDiagram
     P->>DB: registry row = removing + field_index.remove outbox row (one tx)
     R->>C: SignalWithStart, item op: remove
     C->>X: child, after any backfill queued ahead of it
+    X->>DB: RemoveStorage: storage = side (version 1; no-op unless promoted)
     X->>DB: Barrier
+    opt the row still holds a slot (S21d, version 1)
+        loop until FreeSlot finds no px_s left
+            X->>DB: ClearSlot: px_s = NULL on up to 1,000 rows (D10 pause)
+            X->>DB: FreeSlot: slot = NULL only WHERE NOT EXISTS px_s of the type
+        end
+    end
     loop until a batch deletes fewer than 1,000
         X->>DB: RemoveBatch: one InTenantTx, DELETE up to 1,000 side rows
     end
-    X->>DB: Retire: DELETE the registry row only if NOT EXISTS a side row
+    X->>DB: Retire: DELETE the registry row only if NOT EXISTS a side row and slot IS NULL
     Note over X,DB: a side row is left: back to RemoveBatch
 ```
 
@@ -153,6 +165,127 @@ sequenceDiagram
   replaced by a no-op, Retire is refused by the foreign key.
 - **History.** Results are `{pending: <field id>}` or `{}`, references only. A
   run continues as new after 1,000 steps.
+
+### Unflag of a promoted field (S21d, story branch)
+
+ADR-006-A3 A3-5 and PLAN-007-A3 D-7A3-5 (T6, TICK-1222). The removal first
+sets `storage = 'side'` (`RemoveStorage`), then runs the barrier. From then on
+the BEFORE trigger, whose predicate is `storage = 'slot' OR state IN
+('promoting', 'demoting')`, writes no `px_<s>` for the field. T4's `ClearSlot`
+and `FreeSlot` then empty the slot as a demotion does, with the row expected
+in `removing`. `FreeSlot` frees the slot only if no record of the type holds a
+value in it: the check and the release are one statement, and a value found
+sends the run back to `ClearSlot`. Only then do the side rows go and the row
+retire. A demote-then-remove would rebuild every side row only to purge it.
+`TestUnflagPromotedNullsEverySlotValueBeforeTheSlotIsFreed` reads every
+`px_<s>` in the transaction that frees the slot, while writers run; a field
+promoted into the freed slot never matches the old values.
+
+### The version gate (`tick-1222-unflag-slot`)
+
+`FieldIndexRemove` was already on `main` (S22), so its new commands sit behind
+`workflow.GetVersion(ctx, "tick-1222-unflag-slot", DefaultVersion, 1)`. This
+follows the rule in the [decision log](../../../delivery/decision-log.md)
+(TICK-1242): a workflow type already on `main` whose command sequence changes
+gets a gate named after the task, and a test of the old branch.
+
+| Version | Who takes it | Sequence |
+|---|---|---|
+| `DefaultVersion` | a removal recorded before the new worker rolled out | S22's: barrier → `RemoveBatch` batches → `Retire`. No storage flip, no slot sweep, no pause after `Retire`. Right for it, because no field held a slot before S21d |
+| 1 | every new run, and every run continued as new | `RemoveStorage` → barrier → (`ClearSlot` / `FreeSlot` while a slot is held) → batches → `Retire`; a `Retire` that finds work left waits one second before the next batch |
+
+The one-second pause is a timer, which is a new command, so it is behind the
+gate too. `Retire` logs a `Warn` if the row still holds a slot. Proofs:
+`TestRemoveVersionGateCoversEveryNewCommand`,
+`TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField`, and the replay
+gate `TestReplayRemoveHistories`, which replays three removal histories
+recorded before the gate (`internal/fieldindex/backfill/testdata/histories/`)
+against today's worker. With the gate bypassed all three fail with TMPRL1100.
+More histories: `make fieldindex-record-histories` (a developer target, never
+CI; append-only).
+
+`field_index.promote.run` and `field_index.demote.run` are new types and need
+no gate. T4's coordinator change (the op in the dedupe key) still replays older
+coordinator histories.
+
+## Promote and demote (S21d, story branch)
+
+ADR-006-A3 A3-5, I4, I6, I7 (T4, TICK-1220). Code:
+`internal/fieldindex/backfill/slot.go` (workflows) and `slot_batch.go`
+(steps). The operator route ([S21d](../stories/s21d.md)) sets the registry row
+to `promoting` with a slot, or to `demoting`, and writes a
+`field_index.promote` or `field_index.demote` outbox row in the same
+transaction. The relay signal-with-starts the tenant's coordinator with an
+`OpPromote` or `OpDemote` item. `Classify` starts `field_index.promote.run` or
+`field_index.demote.run` as a child,
+`t:<tenant>:<type>:<field>:<requested_version>`, one at a time per tenant,
+beside no backfill or removal.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "ready / side, no slot" as RS
+    state "promoting / side, slot" as PS
+    state "promoting / slot" as PP
+    state "ready / slot" as RP
+    state "demoting / slot" as DS
+    state "demoting / side" as DD
+    state "ready / side, slot" as RD
+    RS --> PS: operator promote
+    PS --> PP: barrier, sweep px, flip storage
+    PP --> RP: barrier, flip ready, barrier
+    RP --> RP: purge side rows
+    RP --> DS: operator demote
+    DS --> DD: barrier, rebuild side rows, flip storage
+    DD --> RD: barrier, flip ready, barrier
+    RD --> RS: px NULL sweep, free slot
+```
+
+| Activity | One `InTenantTx` as `nava_worker`, READ COMMITTED | Acts only while |
+|---|---|---|
+| `PromoteSweep` | keyset of 1,000 record ids, then `UPDATE records SET px_<s> = <the trigger's value>, px_list_at = …` | `promoting` |
+| `PromoteStorage`, `PromoteReady` | `storage = 'slot'`; then `state = 'ready'` | `promoting` / `side`; `promoting` / `slot` |
+| `PurgeSide` | delete up to 1,000 of the field's side rows | `ready` / `slot` |
+| `DemoteRebuild` | keyset `FOR SHARE`, delete and insert the batch's side rows (D10) | `demoting` |
+| `DemoteStorage`, `DemoteReady` | `storage = 'side'`; then `state = 'ready'` | `demoting` / `slot`; `demoting` / `side` |
+| `ClearSlot` | `px_<s> = NULL` on up to 1,000 rows `WHERE px_<s> IS NOT NULL` | `ready` (demote) or `removing` (unflag), `side`, slot held |
+| `FreeSlot` | `slot = NULL` only `WHERE NOT EXISTS` a record of the type with `px_<s>` set | same |
+
+- **No missing or stale value (CI-A3-5).** While the field moves, every write
+  lands in both storages. A writer open across the start flip is waited for
+  by the first barrier; with the barrier stubbed out its record is missing
+  (`TestWriterOpenAcrossTheStartFlip`). Writes between a batch and the storage
+  flip, and between that flip and `ready`, leave no missing and no stale
+  value (`TestPromoteRaceAcrossBothFlips`, `TestDemoteRaceAcrossBothFlips`).
+- **I4.** The sweeps are column-list `UPDATE`s naming only `px_*` and
+  `px_list_at`, so neither records trigger fires, and `data`, `version`,
+  `updated_at` and the audit log stay unchanged (`TestPromoteThenDemote`). The
+  D-3-6 architecture gate allows `slot_batch.go` exactly that one statement
+  shape; the slot is a parameter, never spliced into `SET`.
+- **Only the worker.** As `nava_app` the sweep, the storage flip and the slot
+  release fail (`TestOnlyTheWorkerRoleRunsTheTransitions`). Both types are
+  child-only in `temporal-server/authz` (`TestTransitionsAreChildOnly`).
+- **I6, I7.** Every step re-reads the row `FOR SHARE` and does nothing outside
+  its state. A replayed outbox row is deduplicated by the coordinator, whose
+  dedupe key now includes the op, so a promote and the demote after it at the
+  same `requested_version` both run (`TestTransitionReplayIsANoOp`). A batch
+  whose worker was lost after commit converges on retry
+  (`TestTransitionBatchRetriedAfterCommit`).
+- **Resume.** A run continues as new every 1,000 batches, carrying the sweep
+  cursor or the last step's `Tail`.
+- **Unflag mid-promotion.** The field turns `removing`, the sweep stops, and
+  the removal frees the slot (`TestPromoteStopsWhenTheFieldIsRemoved`,
+  `TestUnflagMidPromotionClearsThePartialSweep`).
+- **Cross-tenant.** A transition in tenant A leaves tenant B's slot values,
+  side rows, registry and record bytes unchanged, on the same slot, type key
+  and field key (`TestTransitionsLeaveOtherTenantsSlot`).
+
+**Measured** (SP-4 (e), 400k records, live mix of 8 clients): promote sweep
+13 min 49 s, +5.9% live p95; demote 10 min 10 s, +2.5%; both within D10's
++25%. On the S21d kit's fresh stack a 400k promote reached `ready` 568 s after
+the `202`, and a demote took 1,367–1,670 s. `REINDEX CONCURRENTLY` of one slot
+index raised live p95 to 964.9 ms for 6.8 s: operator action only, off-peak
+(`AR-TICK-1206-02`). See [Benchmarks](../benchmarks/index.md).
 
 ## Measured (TICK-992, reference machine, story head `9ec4e1f5`)
 

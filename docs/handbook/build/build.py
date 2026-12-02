@@ -1210,7 +1210,12 @@ def audit_status(f, table):
         return ""
     if table in (f.audited.get("audited") or {}):
         a = f.audited["audited"][table]
-        return "audited (subject `%s`, writers %s)" % (cell(a.get("subject_type", "")), md_list(a.get("writer_roles", [])))
+        st = "audited (subject `%s`, writers %s)" % (cell(a.get("subject_type", "")), md_list(a.get("writer_roles", [])))
+        d = (f.audited.get("derived") or {}).get(table)
+        if d:
+            # TICK-1225: derived columns (TICK-1216) are updatable with no audit entry.
+            st += "; derived, not audited: %s" % md_list(d.get("columns", []))
+        return st
     if table in (f.audited.get("exempt") or {}):
         return "exempt from the audit log: %s" % cell((f.audited["exempt"][table] or {}).get("reason", "")).rstrip(".")
     return ""
@@ -1440,6 +1445,14 @@ def gen_audited(f):
                                                         cell(a.get("subject_type", "")), a.get("attached", "false")))
     for t, a in sorted((f.audited.get("exempt") or {}).items()):
         out.append("| `%s` | exempt | %s | - | - |" % (t, cell((a or {}).get("reason", ""))))
+    derived = sorted((f.audited.get("derived") or {}).items())
+    if derived:
+        # TICK-1225: the derived class of db/audited-tables.yaml (TICK-1216).
+        out += ["", "Derived columns of audited tables: a role may update them with no audit entry, and they are "
+                    "never in the audit diff or the record payload.", "",
+                "| Table | Columns | Reason |", "|---|---|---|"]
+        for t, d in derived:
+            out.append("| `%s` | %s | %s |" % (t, md_list((d or {}).get("columns", [])), cell((d or {}).get("reason", ""))))
     return "\n".join(out) + "\n"
 
 

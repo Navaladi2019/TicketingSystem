@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S21d: An operator promotes a heavy custom field to a fast filter slot - Nava handbook</title>
+<link rel="stylesheet" href="../assets/handbook.css">
+</head>
+<body data-root="../">
+<aside class="sidebar">
+<a class="brand" href="../index.html">Nava handbook</a>
+<div class="search"><input id="hb-q" type="search" placeholder="Search the handbook" autocomplete="off" aria-label="Search"><ul id="hb-results" hidden></ul></div>
+<nav aria-label="Sections">
+<details class="nav-group"><summary>Start here</summary><ul><li><a href="../index.html">About this handbook</a></li><li><a href="../vision/index.html">What the product is</a></li><li><a href="../vision/goals-and-non-goals.html">Goals and non-goals</a></li></ul></details><details class="nav-group"><summary>Product tour</summary><ul><li><a href="../tour/index.html">Tour at a glance</a></li><li><a href="../tour/01-onboard-a-tenant.html">1. Onboard a tenant</a></li><li><a href="../tour/02-sign-in.html">2. Sign in</a></li><li><a href="../tour/03-create-groups.html">3. Create groups</a></li><li><a href="../tour/04-add-users-to-groups.html">4. Add users to groups</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Access rules and masks</a></li><li><a href="../tour/08-workflows.html">8. Workflows</a></li><li><a href="../tour/09-create-and-work-with-records.html">9. Create and work with records</a></li><li><a href="../tour/10-audit.html">10. Audit</a></li></ul></details><details class="nav-group"><summary>Concepts</summary><ul><li><a href="../database/tenancy.html">Tenants</a></li><li><a href="../database/identity.html">Users and groups</a></li><li><a href="../database/entity-definitions.html">Entity types</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/org-units.html">Org units</a></li><li><a href="../database/acl.html">Access rules and masks</a></li><li><a href="../workflows/index.html">Workflows</a></li><li><a href="../database/audit.html">Audit</a></li><li><a href="../database/numbering.html">Record numbers</a></li></ul></details><details class="nav-group"><summary>How it works</summary><ul><li><details><summary><a href="../system/index.html">System map and components</a></summary><ul><li><a href="../system/core-acl.html">Record access rules</a></li><li><a href="../system/access-api.html">Access API: publish, read, explain</a></li><li><a href="../system/core-cascades.html">Cascade bounds</a></li><li><a href="../system/core-masks.html">Field masks</a></li><li><a href="../system/core-metadata.html">Metadata engine</a></li><li><a href="../system/core-numbering.html">Record numbering</a></li><li><a href="../system/core-tenancy.html">Tenant transactions</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-core.html">nava-core</a></li><li><a href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot)</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li><li><a href="../system/nava-relay.html">nava-relay</a></li><li><a href="../system/nava-worker.html">nava-worker</a></li><li><a href="../system/openobserve.html">openobserve</a></li><li><a href="../system/otel-collector.html">otel-collector</a></li><li><a href="../system/pgbouncer.html">pgbouncer</a></li><li><a href="../system/postgres.html">postgres</a></li><li><a href="../system/prometheus.html">prometheus</a></li><li><a href="../system/temporal-server.html">temporal-server</a></li><li><a href="../system/temporal-ui.html">temporal-ui</a></li><li><a href="../system/temporal.html">temporal (gateway)</a></li></ul></details></li><li><a href="../system/core-write-pipeline.html">The write pipeline</a></li><li><a href="../system/api-errors.html">API errors and strict JSON bodies</a></li><li><a href="../system/id-generation.html">Id generation (UUIDv7)</a></li><li><a href="../workflows/outbox-relay-worker.html">Workflows: outbox, relay, worker</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter</a></li><li><a href="../workflows/audit-seal.html">Audit sealer</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill and removal</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill</a></li><li><details><summary><a href="../security/index.html">Security and tenant isolation</a></summary><ul><li><a href="../security/01-token.html">Token validation</a></li><li><a href="../security/02-tenant-resolution.html">Tenant resolution</a></li><li><a href="../security/03-transaction.html">Tenant transaction</a></li><li><a href="../security/04-database.html">Database: RLS, owner and roles</a></li><li><a href="../security/05-temporal.html">Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../security/06-opaque-tokens.html">Opaque tokens: cursors and idempotency keys</a></li><li><a href="../security/07-identity-boundary.html">Identity boundary and deprovisioning</a></li><li><a href="../security/08-exports-erasure.html">Audit export and erasure</a></li><li><a href="../security/09-acl-masks-read.html">ACL and field masks on the read side</a></li><li><a href="../security/10-audit-chain.html">Audit chain and offline verify</a></li><li><a href="../security/accepted-risks.html">Accepted risks</a></li></ul></details></li><li><details><summary><a href="../vision/invariants.html">The invariants</a></summary><ul><li><a href="../vision/tenant-wall.html">I1 Tenant wall</a></li><li><a href="../vision/tenant-source.html">I2 Tenant source</a></li><li><a href="../vision/least-privilege-roles.html">I3 Least-privilege roles</a></li><li><a href="../vision/one-write-pipeline.html">I4 One write pipeline</a></li><li><a href="../vision/one-authorization-layer.html">I5 One authorization layer</a></li><li><a href="../vision/durable-path-outbox.html">I6 Durable path</a></li><li><a href="../vision/idempotent-side-effects.html">I7 Idempotent side effects</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8 Contracts and configuration</a></li><li><a href="../vision/bounded-cascades.html">I9 Bounded cascades</a></li></ul></details></li></ul></details><details class="nav-group" open><summary>Reference</summary><ul><li><details><summary><a href="../database/index.html">Database</a></summary><ul><li><a href="../database/schema.html">Schema snapshot</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../database/migrations.html">Migration history</a></li><li><a href="../database/record-estimates.html">Record estimates</a></li><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../database/outbox.html">Outbox</a></li><li><a href="../database/workflow-state.html">Workflow state</a></li><li><a href="../database/field-index.html">Field index (filterable fields)</a></li><li><a href="../database/schema-backfill.html">Schema backfill tables</a></li></ul></details></li><li><details><summary><a href="../adr/index.html">Decisions (ADRs)</a></summary><ul><li><details><summary><a href="../adr/adr-001.html">ADR-001 Platform blueprint</a></summary><ul><li><a href="../adr/adr-001-a1.html">A1: Temporal server v1.29.7 and the workload allow-list</a></li><li><a href="../adr/adr-001-a2.html">A2: closing system-workflow and task-queue reach (F2)</a></li><li><a href="../adr/adr-001-a5.html">A5: a cascade cycle suppresses the re-start</a></li><li><a href="../adr/adr-001-a6.html">A6: audit roles and start rows not tied to a record</a></li><li><a href="../adr/adr-001-e1.html">E1: command inspection for continue-as-new</a></li><li><a href="../adr/adr-001-e3.html">E3: the onboarding role reads its own tenant row</a></li><li><a href="../adr/adr-001-e4.html">E4: when the vulnerability scan runs, and what a failure blocks</a></li><li><a href="../adr/adr-001-a7.html">A7: the vulnerability scan runs without make</a></li></ul></details></li><li><details><summary><a href="../adr/adr-002.html">ADR-002 /me shows group paths</a></summary><ul><li><a href="../adr/adr-002-e1.html">E1: a line-scoped nolint replaces the api.go exclusion</a></li></ul></details></li><li><a href="../adr/adr-003.html">ADR-003 Retiring interpreter histories</a></li><li><details><summary><a href="../adr/adr-004.html">ADR-004 Audit log and hash chain</a></summary><ul><li><a href="../adr/adr-004-a1.html">A1: only nava_audit_reader reads the raw diff</a></li><li><a href="../adr/adr-004-e1.html">E1: cascade audit entries and diff_truncated</a></li><li><a href="../adr/adr-004-e2.html">E2: verifiability is computed, the trailer must agree</a></li><li><a href="../adr/adr-004-e3.html">E3: the commit-check probe is planned on every call</a></li><li><a href="../adr/adr-004-e4.html">E4: commit-check ceilings are report-only in CI</a></li><li><a href="../adr/adr-004-e5.html">E5: no FK actions on audited tables, no secrets in records</a></li><li><a href="../adr/adr-004-e6.html">E6: the E4-R1 cue is a per-model 1.2x band</a></li><li><a href="../adr/adr-004-e7.html">E7: A1 books the 10 s interval when work is pending</a></li><li><a href="../adr/adr-004-e8.html">E8: the reader also reads the chain columns</a></li><li><a href="../adr/adr-004-e9.html">E9: the audit row for a number_space_exhausted refusal</a></li><li><a href="../adr/adr-004-e10.html">E10: diff_nul_escaped joins the hash envelope</a></li></ul></details></li><li><details><summary><a href="../adr/adr-005.html">ADR-005 Record numbering</a></summary><ul><li><a href="../adr/adr-005-e1.html">E1: the first create of a type can fail between M2 and M3</a></li><li><a href="../adr/adr-005-e2.html">E2: grow is refused when a digit touches {seq:N}</a></li></ul></details></li><li><details><summary><a href="../adr/adr-006.html">ADR-006 Filterable tenant fields</a></summary><ul><li><a href="../adr/adr-006-e1.html">E1: the D9 barrier also waits on running xids at or above xmax (proposed)</a></li><li><a href="../adr/adr-006-a1.html">A1: the D13 350 ms residual follows the fan-out, not the ACL</a></li><li><a href="../adr/adr-006-a2.html">A2: the capped count runs under a 200 ms budget; total may be unknown</a></li><li><a href="../adr/adr-006-e2.html">E2: count budget 170 ms, serial count, pg_ls_tmpdir() leak check</a></li><li><a href="../adr/adr-006-e3.html">E3: SP-4 delete cost is residual R-g; slot order key adopted; no per-group merge</a></li><li><a href="../adr/adr-006-e4.html">E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope</a></li><li><a href="../adr/adr-006-a3.html">A3: a heavy filterable field may be promoted to a typed slot column</a></li></ul></details></li><li><details><summary><a href="../adr/adr-007.html">ADR-007 Embedding widget and SDK</a></summary><ul><li><a href="../adr/adr-007-a1.html">A1: embedding clients always name the organization</a></li></ul></details></li><li><a href="../adr/adr-008.html">ADR-008 Competitive Gate in every ADR</a></li><li><details><summary><a href="../adr/adr-009.html">ADR-009 Records catch up when a default is added</a></summary><ul><li><a href="../adr/adr-009-e1.html">E1: a unique field with a default answers invalid_definition</a></li></ul></details></li><li><details><summary><a href="../adr/adr-010.html">ADR-010 Composable access rules</a></summary><ul><li><a href="../adr/adr-010-a1.html">A1: SP-2 caps, a configurable byte limit, publish as nava_app only</a></li><li><a href="../adr/adr-010-a2.html">A2: region leaf on org_unit_closure, capped count, C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">A3: a concentrated type under a large subtree reads its own records (R)</a></li><li><a href="../adr/adr-010-a4.html">A4: R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-e1.html">E1: CI-6 SQL text equal up to two named rewrites</a></li><li><a href="../adr/adr-010-e2.html">E2: a stale If-Match on the access PUT is 412, not 409</a></li><li><a href="../adr/adr-010-e3.html">E3: CI-6 rewrite (c), one-group my_groups renders scalar =</a></li><li><a href="../adr/adr-010-e4.html">E4: the region tree is kept current with partial writes</a></li></ul></details></li></ul></details></li><li><details open><summary><a href="../stories/index.html">Stories</a></summary><ul><li><a href="../stories/s1.html">Local stack and CI</a></li><li><a href="../stories/s2.html">Tenant isolation in queries</a></li><li><a href="../stories/s3.html">Tenant sign-in</a></li><li><a href="../stories/s4.html">Onboard a tenant</a></li><li><a href="../stories/s5.html">Group changes and deprovisioning</a></li><li><a href="../stories/s6.html">API ground rules</a></li><li><a href="../stories/s7.html">Outbox runs one workflow</a></li><li><a href="../stories/s8.html">Publish an incident type</a></li><li><a href="../stories/s9.html">Log and update an incident</a></li><li><a href="../stories/s10.html">Group-scoped access and masks</a></li><li><a href="../stories/s11a.html">Workflow interpreter on Temporal</a></li><li><a href="../stories/s11b.html">Records start workflows</a></li><li><a href="../stories/s13.html">Verify an audit export offline</a></li><li><a href="../stories/s14.html">One audit log</a></li><li><a href="../stories/s15.html">Audit hash chain</a></li><li><a href="../stories/s16.html">Export and prove the audit log</a></li><li><a href="../stories/s17.html">Record numbers during counter moves</a></li><li><a href="../stories/s18.html">Number formats on ticket types</a></li><li><a href="../stories/s21.html">Filter on flagged fields</a></li><li><a href="../stories/s22.html">Unflag fields, raise the limit</a></li><li><a href="../stories/s29.html">Old records get a new default</a></li><li class="current"><a href="../stories/s21d.html" aria-current="page">Promote a field to a filter slot (in progress)</a></li><li><a href="../stories/hb2.html">Handbook v2: vision and product tour</a></li><li><a href="../stories/s25.html">Install the TypeScript SDK</a></li><li><a href="../stories/s27.html">CI checks the Competitive Gate and the configuration surface</a></li><li><a href="../stories/s30.html">Compose access rules from named conditions</a></li><li><a href="../stories/s31.html">Tickets in my region (org units)</a></li><li><a href="../stories/s32.html">A workflow step checks a named policy</a></li><li><a href="../stories/go127.html">Go 1.27, UUIDv7 ids and strict JSON</a></li><li><a href="../stories/s28.html">Time to the first workflow-routed record (X1a)</a></li></ul></details></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../glossary/index.html">Glossary</a></li></ul></details><details class="nav-group"><summary>Operations</summary><ul><li><a href="../operations/index.html">Operations overview</a></li><li><a href="../operations/local-stack.html">Local stack</a></li><li><a href="../operations/go-toolchain.html">Go toolchain and setup</a></li><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../operations/observability.html">Traces, logs and metrics</a></li><li><a href="../operations/acl-document-limit.html">Access document size limit</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li><li><a href="../operations/listeners.html">Unpublished listeners</a></li></ul></details>
+</nav>
+</aside>
+<main>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S21d: An operator promotes a heavy custom field to a fast filter slot</span></nav>
+<p class="badge">In progress: not on main yet</p>
+<article>
+<h1 class="page-title">S21d: An operator promotes a heavy custom field to a fast filter slot</h1>
+<p>Story TICK-1212, plan <a href="../../../docs/delivery/plan-adr-006-a3.md">PLAN-007-A3</a>
+(TICK-1211), design <a href="../adr/adr-006-a3.html">ADR-006-A3</a> with errata
+<a href="../adr/adr-006-e3.html">E3</a> and <a href="../adr/adr-006-e4.html">E4</a>. **In progress:
+every build task is merged on the story branch <code>TICK-1212/promoted-slots</code>. Not
+on <code>main</code>, not yet accepted.** The kit's second fresh-stack run (2026-12-02)
+passed every functional check. Its timed cell (criterion 1's p95) ran on a
+contended host and is not scored yet.</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TICK-1215 E-1: ADR-006-E4, SP-4 and T9 results and R-e's final scope</td>
+<td>ACCEPTED (PR #1009, on <code>main</code>)</td>
+</tr>
+<tr>
+<td>TICK-1216 T1: the five <code>px_*</code> slots, <code>px_list_at</code>, ten partial indexes, column grants, the <code>derived</code> audit class</td>
+<td>merged (PR #1015)</td>
+</tr>
+<tr>
+<td>TICK-1217 T2a: registry <code>storage</code>, <code>slot</code>, <code>promoting</code> / <code>demoting</code>; a taken or mistyped slot is refused</td>
+<td>merged (PR #1016)</td>
+</tr>
+<tr>
+<td>TICK-1218 T2b: operator promote / demote / read routes, quotas, audit</td>
+<td>merged (PR #1022)</td>
+</tr>
+<tr>
+<td>TICK-1219 T3: the BEFORE trigger fills the slots; both storages written while moving</td>
+<td>merged (PR #1020)</td>
+</tr>
+<tr>
+<td>TICK-1220 T4: <code>field_index.promote.run</code>, <code>field_index.demote.run</code></td>
+<td>merged (PR #1028)</td>
+</tr>
+<tr>
+<td>TICK-1221 T5: a promoted filter compiles to a slot predicate</td>
+<td>merged (PR #1029)</td>
+</tr>
+<tr>
+<td>TICK-1222 T6 (S22 rework): unflag of a promoted field</td>
+<td>merged (PR #1030)</td>
+</tr>
+<tr>
+<td>TICK-1223 T7 (S29 rework): the default window reads the slot</td>
+<td>merged (PR #1031)</td>
+</tr>
+<tr>
+<td>TICK-1224 T10: acceptance kit (Bruno S21d)</td>
+<td>merged (PR #1019); run 2 functional pass, timed cell to rerun</td>
+</tr>
+<tr>
+<td>TICK-1225 T11: this handbook update</td>
+<td>open</td>
+</tr>
+</tbody>
+</table>
+<p>T8 (TICK-1226, the slow-list line that names <code>side</code> or <code>slot</code>) belongs to S21b
+(PLAN-007-A3 D-7A3-8). The E4-8 rerun of two equality cells is TICK-1236
+(<code>Performance pending</code>, backlog). Neither gates S21d.</p>
+<h2 id="what-a-user-can-now-do">What a user can now do</h2>
+<ul>
+<li><strong>Promote a field.</strong> An operator moves one flagged <code>num</code>, <code>text</code> or <code>ts</code>
+field of a type from its side table into a shared slot column on <code>records</code>,
+with a reason. The answer is <code>202</code> with the field <code>promoting</code>. A background
+sweep copies the values, and the field ends <code>ready</code> on its slot.</li>
+<li><strong>Fast filters.</strong> On a 400,000-ticket type, an agent who sees about 6% of
+the tickets lists a 10% or 20% filter on the promoted field from the slot.
+Run 1 read 63 and 49 ms p95 (side table: 93 and 67 ms p50). The rows are
+the same before, during and after the move.</li>
+<li><strong>Writes while moving.</strong> A ticket saved during a promotion or demotion is
+found with its new value and never with its old one.</li>
+<li><strong>Limits.</strong> Each type has five slots (2 <code>num</code>, 2 <code>text</code>, 1 <code>ts</code>), and a
+tenant has at most 10 promoted fields. Over either limit is <code>422 index_quota_exceeded</code>, and nothing is written.</li>
+<li><strong>Demote.</strong> The operator can move a field back to its side table.</li>
+<li><strong>Unflag a promoted field.</strong> Its slot is emptied before it is freed, so the
+next field given the slot never matches the old values (<a href="../stories/s22.html">S22</a>).</li>
+<li><strong>Defaults.</strong> A default published on a promoted field matches old tickets at
+once, through the slot (<a href="../stories/s29.html">S29</a>).</li>
+</ul>
+<h2 id="rules-a-caller-sees">Rules a caller sees</h2>
+<p>Routes on the operator API (<a href="../system/nava-onboard.html">nava-onboard</a>),
+<code>/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST .../promote</code> with a reason and an <code>Idempotency-Key</code>, field <code>ready</code> on its side table</td>
+<td><code>202</code>, the registry row: <code>state: promoting</code>, <code>storage: side</code>, the lowest free slot of its type</td>
+</tr>
+<tr>
+<td><code>POST .../demote</code>, field <code>ready</code> on its slot</td>
+<td><code>202</code>, <code>state: demoting</code>, slot kept until the sweep has emptied it</td>
+</tr>
+<tr>
+<td><code>GET</code> the field</td>
+<td><code>200</code> <code>{field, value_type, state, storage, slot}</code>; <code>404</code> once its row is gone</td>
+</tr>
+<tr>
+<td>Same key, same body</td>
+<td>the stored <code>202</code> again, one audit entry</td>
+</tr>
+<tr>
+<td>Same key, other body</td>
+<td><code>409 idempotency_key_reuse</code></td>
+</tr>
+<tr>
+<td>Unknown tenant, type or field, or a field of another tenant</td>
+<td><code>404</code></td>
+</tr>
+<tr>
+<td>A tenant token</td>
+<td><code>403</code></td>
+</tr>
+<tr>
+<td>Field not flagged</td>
+<td><code>400 field_not_filterable</code></td>
+</tr>
+<tr>
+<td>A <code>bool</code> or array field</td>
+<td><code>422 field_not_promotable</code></td>
+</tr>
+<tr>
+<td>Field not <code>ready</code> in the storage the change starts from</td>
+<td><code>409 field_index_busy</code></td>
+</tr>
+<tr>
+<td>No free slot of the type's value type, or 10 promoted in the tenant</td>
+<td><code>422 index_quota_exceeded</code></td>
+</tr>
+<tr>
+<td>A body with a duplicate member or invalid UTF-8</td>
+<td><code>422 invalid_field_index_change</code></td>
+</tr>
+<tr>
+<td>A tenant unflags a field that is <code>promoting</code> or <code>demoting</code></td>
+<td><code>409 field_index_busy</code></td>
+</tr>
+<tr>
+<td>A filter on a masked promoted field</td>
+<td><code>400 masked_field</code>, as on a side table</td>
+</tr>
+</tbody>
+</table>
+<p>Every accepted request writes one config audit entry (actor
+<code>operator:&lt;subject&gt;</code>, the row before and after, the reason). A refused one
+writes nothing. A promoted field still counts against the flag quota of S22.</p>
+<h2 id="how-it-works">How it works</h2>
+<figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart LR
+  O[&quot;operator&lt;br/&gt;POST .../promote&quot;] --&gt; T[&quot;one InTenantTx (nava_app)&lt;br/&gt;registry: promoting + slot&lt;br/&gt;outbox field_index.promote&lt;br/&gt;audit entry&quot;]
+  T --&gt; R[nava-relay]
+  R --&gt; C[&quot;field_index.coordinator&lt;br/&gt;t:tenant&quot;]
+  C --&gt; P[&quot;field_index.promote.run (child)&lt;br/&gt;barrier, sweep px, flip storage,&lt;br/&gt;flip ready, purge side rows&quot;]
+  W[&quot;records writers&quot;] --&gt; B[&quot;BEFORE trigger&lt;br/&gt;px_s and px_list_at from data&quot;]
+  L[&quot;GET /records?filter&quot;] --&gt; Q[&quot;one list statement&lt;br/&gt;r.px_s = $v, row ACL,&lt;br/&gt;ORDER BY px_list_at, id&quot;]
+</pre></div></figure>
+<ul>
+<li><strong>Schema.</strong> Five nullable columns on <code>records</code> (<code>px_num_1</code>, <code>px_num_2</code>,
+<code>px_text_1</code>, <code>px_text_2</code>, <code>px_ts_1</code>) and <code>px_list_at</code>, with two partial
+indexes per slot. One platform migration: a promotion changes a registry
+row and runs a sweep, never DDL (I8). See <a href="../database/records.html#promoted-filter-slots-s21d-story-branch">Records</a>.</li>
+<li><strong>Registry.</strong> <code>record_index_fields.storage</code> routes reads and <code>state</code> routes
+writes. See <a href="../database/field-index.html#promoted-slots-s21d-story-branch">Field index</a>.</li>
+<li><strong>Write path.</strong> A BEFORE trigger sets every slot from <code>data</code> on each write
+and ignores any value a writer supplies. While a field moves, both storages
+are written.</li>
+<li><strong>Transitions.</strong> <a href="../workflows/field-index-backfill.html#promote-and-demote-s21d-story-branch">Field-index workflows:
+promote and demote</a>.</li>
+<li><strong>Read path.</strong> A filter on a <code>ready</code> slot field is a plain column predicate
+in the same single statement as the row ACL. The <code>updated_at</code> sort orders
+by <code>(px_list_at, id)</code>. There is no per-group merge (E3-6). See <a href="../database/records.html#filters-on-data-fields">Records:
+filters</a>.</li>
+</ul>
+<h2 id="isolation-and-the-guards">Isolation and the guards</h2>
+<ul>
+<li>Every slot index starts with <code>tenant_id</code>, and the predicate runs under the
+canonical RLS policy. Tenant B's slot 1 can hold a different field from
+tenant A's slot 1 (<code>TestListSlotFilterIsTenantScoped</code>; kit criterion 3).</li>
+<li>Only <code>nava_worker</code> may update <code>px_*</code>. <code>nava_app</code> changes them only through
+the trigger (<code>TestTICK1216PxGrants</code>, <code>TestOnlyTheWorkerRoleRunsTheTransitions</code>).
+<code>nava_app</code> may set <code>slot</code> only from <code>ready</code> / <code>side</code> / no slot to
+<code>promoting</code> (<code>record_index_fields_slot_guard</code>), and cannot insert <code>storage</code>
+or <code>slot</code> (the S21 D14 attack row now covers both).</li>
+<li><code>px_*</code> is in the <code>derived</code> audit class: never in a payload, an audit diff
+or a log (kit criterion 3, <code>log-check.txt</code>).</li>
+<li><code>field_index.promote.run</code> and <code>field_index.demote.run</code> are child-only:
+neither the relay nor an interpreter can start them
+(<code>TestTransitionsAreChildOnly</code>, <a href="../security/05-temporal.html">Temporal authorization</a>).</li>
+<li>A transition in tenant A leaves tenant B's slot values, side rows and
+registry unchanged (<code>TestTransitionsLeaveOtherTenantsSlot</code>).</li>
+</ul>
+<h2 id="try-it">Try it</h2>
+<p><code>sh docs/acceptance/S21d/tools/run-kit.sh</code> from the repository root, about 75
+minutes (most of it backfills and sweeps). It runs the Bruno folder **S21d
+promoted filter slots** (30 requests) on a fresh stack with 400,000 seeded
+incidents. Steps, users and criteria: <a href="../../../docs/acceptance/S21d/README.md">the S21d kit</a>.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Run 2 (2026-12-02, <code>9045a283</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Same rows on side and slot; p95 ≤ 150 ms</td>
+<td>rows pass; p95 not scored (contended: 130 / 156 ms). Run 1 read 63 / 49 ms on a run marked <code>VOID</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>A write during <code>promoting</code> / <code>demoting</code> is found with its new value only</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Tenant B's slot isolated; masked field 400; no <code>px_*</code> in a payload, audit entry or log</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Over quota 422, nothing written; unflag empties the slot before freeing it</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>5</td>
+<td>A default on a promoted field matches old tickets at once</td>
+<td>pass</td>
+</tr>
+</tbody>
+</table>
+<h2 id="not-in-this-story">Not in this story</h2>
+<ul>
+<li><strong>Residual R-e</strong> (<code>AR-TICK-1206-03</code>): ranges and <code>in</code> lists that fetch more
+than about 5,000–7,000 rows before their sort, and sorts other than
+<code>updated_at</code>, miss 150 ms on a promoted field.</li>
+<li><strong>Residual R-h</strong> (<code>AR-TICK-1215-01</code>): a promoted field under an ADR-010
+region rule is unmeasured.</li>
+<li><strong>Delete cost</strong> on promoted types is residual R-g (<code>AR-TICK-1213-01</code>).</li>
+<li>The slow-list line with <code>storage</code> (T8, TICK-1226) is in S21b.</li>
+<li>Arrays and <code>bool</code> fields are never promoted. Adding slots is a platform
+migration.</li>
+</ul>
+</article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="../stories/s29.html">&larr; S29: Old tickets pick up a new default value, and filters find them before the job ends</a><a class="next" href="../stories/hb2.html">HB2: A first-time reader learns the product from the handbook &rarr;</a></nav>
+<section class="backlinks"><h2>Also named by</h2>
+<h3>Table record_index_fields</h3><ul><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li></ul>
+<h3>Table records</h3><ul><li><a href="../adr/adr-004-e5.html">ADR-004-E5: no FK actions on audited tables, no secrets in records</a></li><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li><li><a href="../tour/09-create-and-work-with-records.html">9. Create and work with records</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Workflow field_index.coordinator</h3><ul><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>Workflow field_index.demote.run</h3><ul><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>Workflow field_index.promote.run</h3><ul><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>Workflow field_index.remove.run</h3><ul><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>Story S21d</h3><ul><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>Story S22</h3><ul><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>Story S29</h3><ul><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/schema-backfill.html">Schema backfill: job, queue and failures</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>ADR ADR-006</h3><ul><li><a href="../adr/adr-006-a1.html">ADR-006-A1: the D13 350 ms residual follows the fan-out, not the ACL</a></li><li><a href="../adr/adr-006-a2.html">ADR-006-A2: the capped count runs under a 200 ms budget, and total may be unknown</a></li><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006-e1.html">ADR-006-E1: the D9 barrier also waits on running xids at or above xmax</a></li><li><a href="../adr/adr-006-e2.html">ADR-006-E2: CountBudget 170 ms, the count runs without parallel workers, and the leak check uses pg_ls_tmpdir()</a></li><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>ADR ADR-006-A3</h3><ul><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
+<h3>ADR ADR-006-E3</h3><ul><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li></ul>
+<h3>ADR ADR-006-E4</h3><ul><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li></ul>
+<h3>ADR ADR-009</h3><ul><li><a href="../adr/adr-009-e1.html">ADR-009-E1: a unique field with a default is refused with invalid_definition</a></li><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../database/schema-backfill.html">Schema backfill: job, queue and failures</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Operation listRecords</h3><ul><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s25.html">S25: A developer installs the TypeScript SDK and lists, reads and creates records</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li><li><a href="../tour/09-create-and-work-with-records.html">9. Create and work with records</a></li></ul>
+<h3>Operation publishEntityTypeVersion</h3><ul><li><a href="../stories/s14.html">S14: Every record and entity-type change lands in one audit log</a></li><li><a href="../stories/s18.html">S18: A tenant admin defines a number format and links it to a ticket type</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s8.html">S8: A tenant admin publishes an incident type and reads every version</a></li><li><a href="../system/api-errors.html">API errors and strict JSON bodies</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li></ul>
+<h3>Invariant I1</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/schema-backfill.html">Schema backfill: job, queue and failures</a></li><li><a href="../security/03-transaction.html">3. Tenant transaction</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/08-exports-erasure.html">8. Audit export and erasure</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/postgres.html">postgres</a></li><li><a href="../vision/tenant-wall.html">I1: Tenant wall in the database</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Invariant I3</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/schema-backfill.html">Schema backfill: job, queue and failures</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/08-exports-erasure.html">8. Audit export and erasure</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot)</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li><li><a href="../system/pgbouncer.html">pgbouncer</a></li><li><a href="../vision/least-privilege-roles.html">I3: Least-privilege database roles</a></li></ul>
+<h3>Invariant I4</h3><ul><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/one-write-pipeline.html">I4: One write pipeline with optimistic concurrency</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Invariant I6</h3><ul><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/nava-relay.html">nava-relay</a></li><li><a href="../system/nava-worker.html">nava-worker</a></li><li><a href="../system/temporal-server.html">temporal-server</a></li><li><a href="../system/temporal-ui.html">temporal-ui</a></li><li><a href="../system/temporal.html">temporal (gateway)</a></li><li><a href="../vision/durable-path-outbox.html">I6: The durable path is deterministic, versioned and entered only through the outbox</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Invariant I7</h3><ul><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/idempotent-side-effects.html">I7: Every side effect is idempotent</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
+<h3>Invariant I8</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li></ul>
+</section>
+<footer><p class="hb-footer">Content generated against main @ a3f72ea97b4e (2026-11-30)</p></footer>
+</main>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/mermaid.min.js"></script>
+<script src="../assets/handbook.js"></script>
+</body>
+</html>

@@ -3,9 +3,9 @@ title: "Audit log and seal chain"
 section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6]
-stories: [S18]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3]
+stories: [S18, S21d]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -74,6 +74,20 @@ guard.
 
 Only `nava_audit_reader` reads `diff` and `diff_salt` (ADR-004-A1). The
 migrator generates the `audit_log` policies from `db/audited-tables.yaml`.
+
+**Derived columns (S21d story branch, TICK-1216).** `db/audited-tables.yaml`
+has a third class besides `audited` and `exempt`: `derived`, a list of columns
+of an audited table that are derived from another column of the same row and
+can be rebuilt from it. A role may `UPDATE` a derived column with no audit
+entry: the commit check's `UPDATE OF` list leaves it out, and CI-A3 accepts it
+as updatable outside `audited_columns`. Manifest validation refuses a derived
+column that is in `audited_columns` (so in the audit diff) or in
+`metadata.PayloadColumns()` (so in any entry's content). The only entry is
+`records.px_num_1`, `px_num_2`, `px_text_1`, `px_text_2`, `px_ts_1` and
+`px_list_at`, the promoted filter slots: the value is already audited in
+`data`, and the promote and demote sweeps that rewrite only these columns are
+bookkeeping. See [Records](records.md#promoted-filter-slots-s21d-story-branch)
+and the [generated list](roles-and-grants.md#audited-and-exempt-tables).
 
 ## Diagram
 
