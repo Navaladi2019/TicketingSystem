@@ -182,6 +182,26 @@ func (e *etIso) cleanup() error {
 	for _, q := range []string{
 		`DELETE FROM audit_log WHERE subject_type = 'record' AND subject_id IN (SELECT r.id FROM records r JOIN entity_definitions d
 			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso_et_%')`,
+		// S12: a record's comments and links go before the record they
+		// reference. Both tables have the commit check on DELETE too, so each
+		// delete writes its own delete entry in the same statement, and the
+		// next statement removes every entry of the two subject types.
+		`WITH l AS (DELETE FROM record_links WHERE source_record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			OR target_record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			RETURNING tenant_id, id, source_record_id)
+			INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id, actor_system, source)
+			SELECT l.tenant_id, gen_random_uuid(), 'record', 'delete', 'record_link', l.id, r.entity_definition_id, 'system', 'system'
+			FROM l JOIN records r ON r.tenant_id = l.tenant_id AND r.id = l.source_record_id`,
+		`WITH c AS (DELETE FROM comments WHERE record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			RETURNING tenant_id, id, record_id)
+			INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id, actor_system, source)
+			SELECT c.tenant_id, gen_random_uuid(), 'record', 'delete', 'comment', c.id, r.entity_definition_id, 'system', 'system'
+			FROM c JOIN records r ON r.tenant_id = c.tenant_id AND r.id = c.record_id`,
+		`DELETE FROM audit_log WHERE subject_type IN ('comment', 'record_link')
+			AND entity_definition_id IN (SELECT id FROM entity_definitions WHERE key LIKE 'iso\_et\_%')`,
 		// The delete writes each record's entry, as the records commit-check
 		// trigger requires (P5-13c); the next statement removes those
 		// entries before their definitions go.

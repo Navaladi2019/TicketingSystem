@@ -1,0 +1,17 @@
+ Container nava-nava-worker-1 Recreate 
+ Container nava-nava-worker-1 Recreated 
+ Container nava-nava-worker-1 Starting 
+ Container nava-nava-worker-1 Started 
+ Container nava-nava-worker-1 Waiting 
+ Container nava-nava-worker-1 Healthy 
+=== RUN   TestCI12RealBackfill
+    ci12_perf_test.go:165: CI-12 pause-0: 100000 records, 4 writers; p95 18.1 -> 24.4 ms (+35.2%), after 20.5 ms; job 1463 s (done, 48566 rewritten, 51162 skipped, 0 failed); WAL 915070976 B (3111 B/rewrite); max sealer lag 14 s; history 6044 ; triggers map[R1_p95:TRIPPED: live p95 +35.2% vs before, +19.3% vs after (limit +25%, run pause-0) R1_wall:pass: job wall 1463 s for 100000 records (limit 30 min per 100k) R5:pass: max sealer lag 14 s (ADR-004 R-A2 alert 600 s) R9:pass: 6044 history events for 100000 records (limit 25k per 100k)]; written /out/ci12-pause-0.json
+--- PASS: TestCI12RealBackfill (1834.37s)
+PASS
+ Container nava-nava-worker-1 Recreate 
+ Container nava-nava-worker-1 Recreated 
+ Container nava-nava-worker-1 Starting 
+ Container nava-nava-worker-1 Started 
+ Container nava-nava-worker-1 Waiting 
+ Container nava-nava-worker-1 Healthy 
+EXIT 0

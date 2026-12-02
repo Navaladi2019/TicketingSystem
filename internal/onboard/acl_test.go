@@ -42,8 +42,8 @@ func TestDefaultIncidentRulesAreTheContractsDefault(t *testing.T) {
 	admins, desk := uuid.New(), uuid.New()
 	rules := DefaultIncidentRules(admins, []uuid.UUID{desk})
 	want := []authz.Rule{
-		{ID: "default-admins", Ops: []string{"read", "write"}, Who: authz.Subject{Groups: []uuid.UUID{admins}}},
-		{ID: "default-service-desk", Ops: []string{"read", "write"}, Who: authz.Subject{Groups: []uuid.UUID{desk}},
+		{ID: "default-admins", Ops: []string{"read", "write", "internal"}, Who: authz.Subject{Groups: []uuid.UUID{admins}}},
+		{ID: "default-service-desk", Ops: []string{"read", "write", "internal"}, Who: authz.Subject{Groups: []uuid.UUID{desk}},
 			Where: []authz.Cond{{Column: "assignment_group_id", Op: "in", Caller: "my_groups"}}},
 		{ID: "default-requester", Ops: []string{"read"}, Who: authz.Subject{Requester: true}},
 		{ID: "default-requester-new", Ops: []string{"read", "write"}, Who: authz.Subject{Requester: true},
@@ -144,6 +144,13 @@ func TestDefaultIncidentRulesDecide(t *testing.T) {
 		{"agent does not write an unassigned one", agent, authz.OpWrite, raised, false},
 		{"admin triages an unassigned one", admin, authz.OpWrite, raised, true},
 		{"stranger reads nothing", user, authz.OpRead, theirs, false},
+		// S12 D-3-22: work notes for the admins and the service desk only.
+		{"admin sees work notes", admin, authz.OpInternal, theirs, true},
+		{"admin sees an unassigned one's work notes", admin, authz.OpInternal, raised, true},
+		{"agent sees its group's work notes", agent, authz.OpInternal, mine, true},
+		{"agent does not see another group's work notes", agent, authz.OpInternal, theirs, false},
+		{"requester does not see its own work notes", user, authz.OpInternal, mine, false},
+		{"requester does not see work notes while new", user, authz.OpInternal, raised, false},
 	} {
 		if _, _, ok := authz.Allows(pol, tc.p, tc.op, tc.row); ok != tc.allow {
 			t.Errorf("%s: allowed = %v, want %v", tc.name, ok, tc.allow)

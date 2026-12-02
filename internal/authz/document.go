@@ -435,8 +435,8 @@ func (c *policyCheck) name(obj map[string]any, ptr string, seen map[string]bool)
 	return s
 }
 
-// ops reads obj["ops"]: a non-empty array of read and write, as a format-1
-// rule's ops.
+// ops reads obj["ops"]: a non-empty array of read, write and internal
+// (ValidOp), as a format-1 rule's ops.
 func (c *policyCheck) ops(obj map[string]any, ptr string) []string {
 	ptr = child(ptr, "ops")
 	v, present := obj["ops"]
@@ -459,7 +459,7 @@ func (c *policyCheck) ops(obj map[string]any, ptr string) []string {
 		switch {
 		case !isStr:
 			c.bad(child(ptr, i), RuleType)
-		case s != OpRead && s != OpWrite:
+		case !ValidOp(s):
 			c.bad(child(ptr, i), RuleValue)
 		default:
 			out = append(out, s)

@@ -1,0 +1,11 @@
+Output format is unaligned.
+SELECT 2
+check|this run's incidents (2)|2|ok
+check|incidents still at version 1 (D-3-24)|S12 415c053a A=1, S12 415c053a B=1|ok
+SELECT 4
+check|C1 comments on incident A (public internal: 3 1)|3 1|ok
+SELECT 1
+check|C3 links between the two incidents (1, relates_to)|1 relates_to|ok
+check|C4 audit entries per comment and link (each 1, record/create/user)|comment=1, comment=1, comment=1, comment=1, record_link=1|ok
+check|C4 no record update entry for either incident|0|ok
+check|isolation: tenant B comments or links naming the incidents|0|ok

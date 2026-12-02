@@ -1,0 +1,2140 @@
+{
+  "Label": "pause-0",
+  "Tenant": "00000000-0000-4000-8000-0000000000a1",
+  "EntityKey": "ci12_0a24bdfb",
+  "WorkflowID": "t:00000000-0000-4000-8000-0000000000a1:schema.backfill:01a23584-0325-72ff-9f1c-f270f014e93a:2",
+  "N": 100000,
+  "Writers": 4,
+  "Cadence": "20ms",
+  "Started": "2026-12-02T06:49:33.610522364Z",
+  "Host": {
+    "checkpoint_timeout": "5min",
+    "fsync": "off",
+    "full_page_writes": "off",
+    "harness_cpus": "16",
+    "harness_os": "linux/amd64",
+    "max_wal_size": "1GB",
+    "postgres": "PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "shared_buffers": "128MB",
+    "synchronous_commit": "off"
+  },
+  "SeedSeconds": 31.35561213,
+  "SealerCatchUpSeconds": 125.955852993,
+  "Job": {
+    "State": "done",
+    "Rewritten": 48566,
+    "Skipped": 51162,
+    "Failed": 0,
+    "Started": "2026-12-02T06:54:41.77006Z",
+    "Finished": "2026-12-02T07:19:05.009857Z"
+  },
+  "JobWallSeconds": 1463.239797,
+  "PublishToEndSeconds": 1466.177469819,
+  "WALBytes": 915070976,
+  "WALBytesPerRewrite": 3111,
+  "LiveWALBytesPerSec": 521053,
+  "BackfillWALBytesEst": 151114626,
+  "SizesBefore": {
+    "audit_log": 524402688,
+    "records": 602406912,
+    "schema_backfill_pending": 16531456
+  },
+  "SizesAfter": {
+    "audit_log": 759013376,
+    "records": 752852992,
+    "schema_backfill_pending": 25337856
+  },
+  "Baseline": {
+    "Writes": 15058,
+    "P50ms": 10.137,
+    "P95ms": 18.079,
+    "P99ms": 28.755,
+    "Maxms": 372.347
+  },
+  "During": {
+    "Writes": 159369,
+    "P50ms": 14.321,
+    "P95ms": 24.44,
+    "P99ms": 37.605,
+    "Maxms": 5505.338
+  },
+  "After": {
+    "Writes": 6208,
+    "P50ms": 11.193,
+    "P95ms": 20.493,
+    "P99ms": 35.266,
+    "Maxms": 6714.668
+  },
+  "P95ChangePct": 35.18446816748715,
+  "P95ChangeVsAfterPct": 19.26023520226421,
+  "WriteErrors": 0,
+  "SealerLagMaxSecs": 13.548069817,
+  "HistoryEvents": 6044,
+  "HistoryError": "",
+  "Triggers": {
+    "R1_p95": "TRIPPED: live p95 +35.2% vs before, +19.3% vs after (limit +25%, run pause-0)",
+    "R1_wall": "pass: job wall 1463 s for 100000 records (limit 30 min per 100k)",
+    "R5": "pass: max sealer lag 14 s (ADR-004 R-A2 alert 600 s)",
+    "R9": "pass: 6044 history events for 100000 records (limit 25k per 100k)"
+  },
+  "Samples": [
+    {
+      "At": "2026-12-02T06:54:41.578732523Z",
+      "State": "pending",
+      "Rewritten": 0,
+      "SealerLagSecs": 8.746165245,
+      "UnsealedOldest": "2026-12-02T06:54:32.832566Z"
+    },
+    {
+      "At": "2026-12-02T06:54:46.584483732Z",
+      "State": "filling",
+      "Rewritten": 0,
+      "SealerLagSecs": 3.671335036,
+      "UnsealedOldest": "2026-12-02T06:54:42.913146Z"
+    },
+    {
+      "At": "2026-12-02T06:54:51.587794592Z",
+      "State": "filling",
+      "Rewritten": 0,
+      "SealerLagSecs": 8.674647968,
+      "UnsealedOldest": "2026-12-02T06:54:42.913146Z"
+    },
+    {
+      "At": "2026-12-02T06:54:56.59205834Z",
+      "State": "running",
+      "Rewritten": 299,
+      "SealerLagSecs": 3.5634806489999997,
+      "UnsealedOldest": "2026-12-02T06:54:53.028577Z"
+    },
+    {
+      "At": "2026-12-02T06:55:01.595306909Z",
+      "State": "running",
+      "Rewritten": 672,
+      "SealerLagSecs": 8.566729273,
+      "UnsealedOldest": "2026-12-02T06:54:53.028577Z"
+    },
+    {
+      "At": "2026-12-02T06:55:06.598620637Z",
+      "State": "running",
+      "Rewritten": 909,
+      "SealerLagSecs": 2.673648663,
+      "UnsealedOldest": "2026-12-02T06:55:03.924971Z"
+    },
+    {
+      "At": "2026-12-02T06:55:11.601818255Z",
+      "State": "running",
+      "Rewritten": 1266,
+      "SealerLagSecs": 7.67684648,
+      "UnsealedOldest": "2026-12-02T06:55:03.924971Z"
+    },
+    {
+      "At": "2026-12-02T06:55:16.604963405Z",
+      "State": "running",
+      "Rewritten": 1623,
+      "SealerLagSecs": 2.445613055,
+      "UnsealedOldest": "2026-12-02T06:55:14.159349Z"
+    },
+    {
+      "At": "2026-12-02T06:55:21.608305111Z",
+      "State": "running",
+      "Rewritten": 1943,
+      "SealerLagSecs": 7.448955535,
+      "UnsealedOldest": "2026-12-02T06:55:14.159349Z"
+    },
+    {
+      "At": "2026-12-02T06:55:26.610329794Z",
+      "State": "running",
+      "Rewritten": 2271,
+      "SealerLagSecs": 1.8724370399999999,
+      "UnsealedOldest": "2026-12-02T06:55:24.737892Z"
+    },
+    {
+      "At": "2026-12-02T06:55:31.613005124Z",
+      "State": "running",
+      "Rewritten": 2609,
+      "SealerLagSecs": 6.875112464,
+      "UnsealedOldest": "2026-12-02T06:55:24.737892Z"
+    },
+    {
+      "At": "2026-12-02T06:55:36.616139122Z",
+      "State": "running",
+      "Rewritten": 2921,
+      "SealerLagSecs": 1.735076409,
+      "UnsealedOldest": "2026-12-02T06:55:34.881062Z"
+    },
+    {
+      "At": "2026-12-02T06:55:41.618607518Z",
+      "State": "running",
+      "Rewritten": 3236,
+      "SealerLagSecs": 6.737544455,
+      "UnsealedOldest": "2026-12-02T06:55:34.881062Z"
+    },
+    {
+      "At": "2026-12-02T06:55:46.621891998Z",
+      "State": "running",
+      "Rewritten": 3557,
+      "SealerLagSecs": 1.303497858,
+      "UnsealedOldest": "2026-12-02T06:55:45.318393Z"
+    },
+    {
+      "At": "2026-12-02T06:55:51.624849823Z",
+      "State": "running",
+      "Rewritten": 3895,
+      "SealerLagSecs": 6.306456155,
+      "UnsealedOldest": "2026-12-02T06:55:45.318393Z"
+    },
+    {
+      "At": "2026-12-02T06:55:56.628092024Z",
+      "State": "running",
+      "Rewritten": 4211,
+      "SealerLagSecs": 1.24099698,
+      "UnsealedOldest": "2026-12-02T06:55:55.387094Z"
+    },
+    {
+      "At": "2026-12-02T06:56:01.632246672Z",
+      "State": "running",
+      "Rewritten": 4568,
+      "SealerLagSecs": 6.245151651,
+      "UnsealedOldest": "2026-12-02T06:55:55.387094Z"
+    },
+    {
+      "At": "2026-12-02T06:56:06.635093902Z",
+      "State": "running",
+      "Rewritten": 4861,
+      "SealerLagSecs": 0.616536285,
+      "UnsealedOldest": "2026-12-02T06:56:06.018557Z"
+    },
+    {
+      "At": "2026-12-02T06:56:11.638175592Z",
+      "State": "running",
+      "Rewritten": 5165,
+      "SealerLagSecs": 5.619617723,
+      "UnsealedOldest": "2026-12-02T06:56:06.018557Z"
+    },
+    {
+      "At": "2026-12-02T06:56:16.641963767Z",
+      "State": "running",
+      "Rewritten": 5474,
+      "SealerLagSecs": 0.137092849,
+      "UnsealedOldest": "2026-12-02T06:56:16.50487Z"
+    },
+    {
+      "At": "2026-12-02T06:56:21.644980244Z",
+      "State": "running",
+      "Rewritten": 5832,
+      "SealerLagSecs": 5.140109606,
+      "UnsealedOldest": "2026-12-02T06:56:16.50487Z"
+    },
+    {
+      "At": "2026-12-02T06:56:26.649873566Z",
+      "State": "running",
+      "Rewritten": 6082,
+      "SealerLagSecs": 10.145001868,
+      "UnsealedOldest": "2026-12-02T06:56:16.50487Z"
+    },
+    {
+      "At": "2026-12-02T06:56:31.652634006Z",
+      "State": "running",
+      "Rewritten": 6365,
+      "SealerLagSecs": 4.947133161,
+      "UnsealedOldest": "2026-12-02T06:56:26.7055Z"
+    },
+    {
+      "At": "2026-12-02T06:56:36.656297368Z",
+      "State": "running",
+      "Rewritten": 6679,
+      "SealerLagSecs": 9.950796611,
+      "UnsealedOldest": "2026-12-02T06:56:26.7055Z"
+    },
+    {
+      "At": "2026-12-02T06:56:41.659949812Z",
+      "State": "running",
+      "Rewritten": 7009,
+      "SealerLagSecs": 4.5042381989999996,
+      "UnsealedOldest": "2026-12-02T06:56:37.155711Z"
+    },
+    {
+      "At": "2026-12-02T06:56:46.663309642Z",
+      "State": "running",
+      "Rewritten": 7329,
+      "SealerLagSecs": 9.50759709,
+      "UnsealedOldest": "2026-12-02T06:56:37.155711Z"
+    },
+    {
+      "At": "2026-12-02T06:56:51.666328539Z",
+      "State": "running",
+      "Rewritten": 7639,
+      "SealerLagSecs": 3.927108001,
+      "UnsealedOldest": "2026-12-02T06:56:47.73922Z"
+    },
+    {
+      "At": "2026-12-02T06:56:56.670944014Z",
+      "State": "running",
+      "Rewritten": 7963,
+      "SealerLagSecs": 8.931723072,
+      "UnsealedOldest": "2026-12-02T06:56:47.73922Z"
+    },
+    {
+      "At": "2026-12-02T06:57:01.675290294Z",
+      "State": "running",
+      "Rewritten": 8264,
+      "SealerLagSecs": 3.778506597,
+      "UnsealedOldest": "2026-12-02T06:56:57.896782Z"
+    },
+    {
+      "At": "2026-12-02T06:57:06.679573002Z",
+      "State": "running",
+      "Rewritten": 8594,
+      "SealerLagSecs": 8.782789525,
+      "UnsealedOldest": "2026-12-02T06:56:57.896782Z"
+    },
+    {
+      "At": "2026-12-02T06:57:11.687280339Z",
+      "State": "running",
+      "Rewritten": 8863,
+      "SealerLagSecs": 3.296232914,
+      "UnsealedOldest": "2026-12-02T06:57:08.391046Z"
+    },
+    {
+      "At": "2026-12-02T06:57:16.689667035Z",
+      "State": "running",
+      "Rewritten": 9171,
+      "SealerLagSecs": 8.298620278,
+      "UnsealedOldest": "2026-12-02T06:57:08.391046Z"
+    },
+    {
+      "At": "2026-12-02T06:57:21.692903051Z",
+      "State": "running",
+      "Rewritten": 9487,
+      "SealerLagSecs": 2.684116083,
+      "UnsealedOldest": "2026-12-02T06:57:19.008786Z"
+    },
+    {
+      "At": "2026-12-02T06:57:26.696249658Z",
+      "State": "running",
+      "Rewritten": 9813,
+      "SealerLagSecs": 7.687462925,
+      "UnsealedOldest": "2026-12-02T06:57:19.008786Z"
+    },
+    {
+      "At": "2026-12-02T06:57:31.699794955Z",
+      "State": "running",
+      "Rewritten": 10110,
+      "SealerLagSecs": 2.128514052,
+      "UnsealedOldest": "2026-12-02T06:57:29.57128Z"
+    },
+    {
+      "At": "2026-12-02T06:57:36.704492726Z",
+      "State": "running",
+      "Rewritten": 10375,
+      "SealerLagSecs": 7.133212085,
+      "UnsealedOldest": "2026-12-02T06:57:29.57128Z"
+    },
+    {
+      "At": "2026-12-02T06:57:41.707081431Z",
+      "State": "running",
+      "Rewritten": 10684,
+      "SealerLagSecs": 1.623213883,
+      "UnsealedOldest": "2026-12-02T06:57:40.083867Z"
+    },
+    {
+      "At": "2026-12-02T06:57:46.710256375Z",
+      "State": "running",
+      "Rewritten": 11006,
+      "SealerLagSecs": 6.626388592,
+      "UnsealedOldest": "2026-12-02T06:57:40.083867Z"
+    },
+    {
+      "At": "2026-12-02T06:57:51.713952119Z",
+      "State": "running",
+      "Rewritten": 11261,
+      "SealerLagSecs": 0.949513275,
+      "UnsealedOldest": "2026-12-02T06:57:50.764438Z"
+    },
+    {
+      "At": "2026-12-02T06:57:56.717382389Z",
+      "State": "running",
+      "Rewritten": 11584,
+      "SealerLagSecs": 5.952943623,
+      "UnsealedOldest": "2026-12-02T06:57:50.764438Z"
+    },
+    {
+      "At": "2026-12-02T06:58:01.721538469Z",
+      "State": "running",
+      "Rewritten": 11890,
+      "SealerLagSecs": 0.532111382,
+      "UnsealedOldest": "2026-12-02T06:58:01.189426Z"
+    },
+    {
+      "At": "2026-12-02T06:58:06.725056323Z",
+      "State": "running",
+      "Rewritten": 12194,
+      "SealerLagSecs": 5.535629538,
+      "UnsealedOldest": "2026-12-02T06:58:01.189426Z"
+    },
+    {
+      "At": "2026-12-02T06:58:11.729048611Z",
+      "State": "running",
+      "Rewritten": 12456,
+      "SealerLagSecs": 10.539620061,
+      "UnsealedOldest": "2026-12-02T06:58:01.189426Z"
+    },
+    {
+      "At": "2026-12-02T06:58:16.732405803Z",
+      "State": "running",
+      "Rewritten": 12677,
+      "SealerLagSecs": 4.881895821,
+      "UnsealedOldest": "2026-12-02T06:58:11.850509Z"
+    },
+    {
+      "At": "2026-12-02T06:58:21.736325861Z",
+      "State": "running",
+      "Rewritten": 12968,
+      "SealerLagSecs": 9.885815705,
+      "UnsealedOldest": "2026-12-02T06:58:11.850509Z"
+    },
+    {
+      "At": "2026-12-02T06:58:26.739127712Z",
+      "State": "running",
+      "Rewritten": 13221,
+      "SealerLagSecs": 4.351092827,
+      "UnsealedOldest": "2026-12-02T06:58:22.388034Z"
+    },
+    {
+      "At": "2026-12-02T06:58:31.743588583Z",
+      "State": "running",
+      "Rewritten": 13520,
+      "SealerLagSecs": 9.355553768,
+      "UnsealedOldest": "2026-12-02T06:58:22.388034Z"
+    },
+    {
+      "At": "2026-12-02T06:58:36.74732034Z",
+      "State": "running",
+      "Rewritten": 13753,
+      "SealerLagSecs": 3.7242473499999997,
+      "UnsealedOldest": "2026-12-02T06:58:33.023072Z"
+    },
+    {
+      "At": "2026-12-02T06:58:41.751334314Z",
+      "State": "running",
+      "Rewritten": 14003,
+      "SealerLagSecs": 8.728261197,
+      "UnsealedOldest": "2026-12-02T06:58:33.023072Z"
+    },
+    {
+      "At": "2026-12-02T06:58:46.75504246Z",
+      "State": "running",
+      "Rewritten": 14207,
+      "SealerLagSecs": 3.079917547,
+      "UnsealedOldest": "2026-12-02T06:58:43.675124Z"
+    },
+    {
+      "At": "2026-12-02T06:58:51.759252215Z",
+      "State": "running",
+      "Rewritten": 14475,
+      "SealerLagSecs": 8.084127518,
+      "UnsealedOldest": "2026-12-02T06:58:43.675124Z"
+    },
+    {
+      "At": "2026-12-02T06:58:56.761422514Z",
+      "State": "running",
+      "Rewritten": 14741,
+      "SealerLagSecs": 2.4766616040000002,
+      "UnsealedOldest": "2026-12-02T06:58:54.28476Z"
+    },
+    {
+      "At": "2026-12-02T06:59:01.763072461Z",
+      "State": "running",
+      "Rewritten": 15042,
+      "SealerLagSecs": 7.478311299,
+      "UnsealedOldest": "2026-12-02T06:58:54.28476Z"
+    },
+    {
+      "At": "2026-12-02T06:59:06.765058125Z",
+      "State": "running",
+      "Rewritten": 15308,
+      "SealerLagSecs": 2.042229114,
+      "UnsealedOldest": "2026-12-02T06:59:04.722828Z"
+    },
+    {
+      "At": "2026-12-02T06:59:11.766265366Z",
+      "State": "running",
+      "Rewritten": 15568,
+      "SealerLagSecs": 7.043436316,
+      "UnsealedOldest": "2026-12-02T06:59:04.722828Z"
+    },
+    {
+      "At": "2026-12-02T06:59:16.768609117Z",
+      "State": "running",
+      "Rewritten": 15826,
+      "SealerLagSecs": 1.477138242,
+      "UnsealedOldest": "2026-12-02T06:59:15.29147Z"
+    },
+    {
+      "At": "2026-12-02T06:59:21.770639619Z",
+      "State": "running",
+      "Rewritten": 16075,
+      "SealerLagSecs": 6.479168593,
+      "UnsealedOldest": "2026-12-02T06:59:15.29147Z"
+    },
+    {
+      "At": "2026-12-02T06:59:26.773304127Z",
+      "State": "running",
+      "Rewritten": 16359,
+      "SealerLagSecs": 0.981887814,
+      "UnsealedOldest": "2026-12-02T06:59:25.791415Z"
+    },
+    {
+      "At": "2026-12-02T06:59:31.775016272Z",
+      "State": "running",
+      "Rewritten": 16653,
+      "SealerLagSecs": 5.983600603,
+      "UnsealedOldest": "2026-12-02T06:59:25.791415Z"
+    },
+    {
+      "At": "2026-12-02T06:59:36.776971344Z",
+      "State": "running",
+      "Rewritten": 16937,
+      "SealerLagSecs": 0.379541511,
+      "UnsealedOldest": "2026-12-02T06:59:36.397429Z"
+    },
+    {
+      "At": "2026-12-02T06:59:41.78025093Z",
+      "State": "running",
+      "Rewritten": 17211,
+      "SealerLagSecs": 5.382821122,
+      "UnsealedOldest": "2026-12-02T06:59:36.397429Z"
+    },
+    {
+      "At": "2026-12-02T06:59:46.784936116Z",
+      "State": "running",
+      "Rewritten": 17442,
+      "SealerLagSecs": 10.387505787,
+      "UnsealedOldest": "2026-12-02T06:59:36.397429Z"
+    },
+    {
+      "At": "2026-12-02T06:59:51.787162828Z",
+      "State": "running",
+      "Rewritten": 17701,
+      "SealerLagSecs": 4.828393876,
+      "UnsealedOldest": "2026-12-02T06:59:46.958768Z"
+    },
+    {
+      "At": "2026-12-02T06:59:56.789300036Z",
+      "State": "running",
+      "Rewritten": 17937,
+      "SealerLagSecs": 9.830531202,
+      "UnsealedOldest": "2026-12-02T06:59:46.958768Z"
+    },
+    {
+      "At": "2026-12-02T07:00:01.792324106Z",
+      "State": "running",
+      "Rewritten": 18193,
+      "SealerLagSecs": 4.295961275,
+      "UnsealedOldest": "2026-12-02T06:59:57.496362Z"
+    },
+    {
+      "At": "2026-12-02T07:00:06.79578648Z",
+      "State": "running",
+      "Rewritten": 18468,
+      "SealerLagSecs": 9.299423531,
+      "UnsealedOldest": "2026-12-02T06:59:57.496362Z"
+    },
+    {
+      "At": "2026-12-02T07:00:11.798035831Z",
+      "State": "running",
+      "Rewritten": 18723,
+      "SealerLagSecs": 3.7388607990000002,
+      "UnsealedOldest": "2026-12-02T07:00:08.059174Z"
+    },
+    {
+      "At": "2026-12-02T07:00:16.800951365Z",
+      "State": "running",
+      "Rewritten": 18975,
+      "SealerLagSecs": 8.741776264,
+      "UnsealedOldest": "2026-12-02T07:00:08.059174Z"
+    },
+    {
+      "At": "2026-12-02T07:00:21.804296552Z",
+      "State": "running",
+      "Rewritten": 19197,
+      "SealerLagSecs": 3.215529756,
+      "UnsealedOldest": "2026-12-02T07:00:18.588766Z"
+    },
+    {
+      "At": "2026-12-02T07:00:26.806619206Z",
+      "State": "running",
+      "Rewritten": 19411,
+      "SealerLagSecs": 8.217851544,
+      "UnsealedOldest": "2026-12-02T07:00:18.588766Z"
+    },
+    {
+      "At": "2026-12-02T07:00:31.808301822Z",
+      "State": "running",
+      "Rewritten": 19616,
+      "SealerLagSecs": 3.144810781,
+      "UnsealedOldest": "2026-12-02T07:00:28.66349Z"
+    },
+    {
+      "At": "2026-12-02T07:00:36.810200986Z",
+      "State": "running",
+      "Rewritten": 19857,
+      "SealerLagSecs": 8.146710303,
+      "UnsealedOldest": "2026-12-02T07:00:28.66349Z"
+    },
+    {
+      "At": "2026-12-02T07:00:41.813258858Z",
+      "State": "running",
+      "Rewritten": 20134,
+      "SealerLagSecs": 3.099701407,
+      "UnsealedOldest": "2026-12-02T07:00:38.713556Z"
+    },
+    {
+      "At": "2026-12-02T07:00:46.815099489Z",
+      "State": "running",
+      "Rewritten": 20351,
+      "SealerLagSecs": 8.101542966,
+      "UnsealedOldest": "2026-12-02T07:00:38.713556Z"
+    },
+    {
+      "At": "2026-12-02T07:00:51.817667537Z",
+      "State": "running",
+      "Rewritten": 20595,
+      "SealerLagSecs": 2.487886786,
+      "UnsealedOldest": "2026-12-02T07:00:49.32978Z"
+    },
+    {
+      "At": "2026-12-02T07:00:56.820003184Z",
+      "State": "running",
+      "Rewritten": 20827,
+      "SealerLagSecs": 7.490222518,
+      "UnsealedOldest": "2026-12-02T07:00:49.32978Z"
+    },
+    {
+      "At": "2026-12-02T07:01:01.822450516Z",
+      "State": "running",
+      "Rewritten": 21104,
+      "SealerLagSecs": 2.454923781,
+      "UnsealedOldest": "2026-12-02T07:00:59.367526Z"
+    },
+    {
+      "At": "2026-12-02T07:01:06.825749093Z",
+      "State": "running",
+      "Rewritten": 21296,
+      "SealerLagSecs": 7.458221491,
+      "UnsealedOldest": "2026-12-02T07:00:59.367526Z"
+    },
+    {
+      "At": "2026-12-02T07:01:11.829259663Z",
+      "State": "running",
+      "Rewritten": 21489,
+      "SealerLagSecs": 1.8668085030000001,
+      "UnsealedOldest": "2026-12-02T07:01:09.96245Z"
+    },
+    {
+      "At": "2026-12-02T07:01:16.831889391Z",
+      "State": "running",
+      "Rewritten": 21679,
+      "SealerLagSecs": 6.869438376,
+      "UnsealedOldest": "2026-12-02T07:01:09.96245Z"
+    },
+    {
+      "At": "2026-12-02T07:01:21.834083932Z",
+      "State": "running",
+      "Rewritten": 21849,
+      "SealerLagSecs": 1.649991064,
+      "UnsealedOldest": "2026-12-02T07:01:20.184092Z"
+    },
+    {
+      "At": "2026-12-02T07:01:26.836132028Z",
+      "State": "running",
+      "Rewritten": 22018,
+      "SealerLagSecs": 6.65203898,
+      "UnsealedOldest": "2026-12-02T07:01:20.184092Z"
+    },
+    {
+      "At": "2026-12-02T07:01:31.839198782Z",
+      "State": "running",
+      "Rewritten": 22175,
+      "SealerLagSecs": 1.131466112,
+      "UnsealedOldest": "2026-12-02T07:01:30.707731Z"
+    },
+    {
+      "At": "2026-12-02T07:01:36.843251642Z",
+      "State": "running",
+      "Rewritten": 22382,
+      "SealerLagSecs": 6.135519602,
+      "UnsealedOldest": "2026-12-02T07:01:30.707731Z"
+    },
+    {
+      "At": "2026-12-02T07:01:41.846809535Z",
+      "State": "running",
+      "Rewritten": 22589,
+      "SealerLagSecs": 0.633515764,
+      "UnsealedOldest": "2026-12-02T07:01:41.213293Z"
+    },
+    {
+      "At": "2026-12-02T07:01:46.850277346Z",
+      "State": "running",
+      "Rewritten": 22756,
+      "SealerLagSecs": 5.63698286,
+      "UnsealedOldest": "2026-12-02T07:01:41.213293Z"
+    },
+    {
+      "At": "2026-12-02T07:01:51.852068513Z",
+      "State": "running",
+      "Rewritten": 22947,
+      "SealerLagSecs": 0.552259803,
+      "UnsealedOldest": "2026-12-02T07:01:51.299808Z"
+    },
+    {
+      "At": "2026-12-02T07:01:56.854285419Z",
+      "State": "running",
+      "Rewritten": 23139,
+      "SealerLagSecs": 5.554476458,
+      "UnsealedOldest": "2026-12-02T07:01:51.299808Z"
+    },
+    {
+      "At": "2026-12-02T07:02:01.856726137Z",
+      "State": "running",
+      "Rewritten": 23330,
+      "SealerLagSecs": 10.556917028,
+      "UnsealedOldest": "2026-12-02T07:01:51.299808Z"
+    },
+    {
+      "At": "2026-12-02T07:02:06.859271239Z",
+      "State": "running",
+      "Rewritten": 23533,
+      "SealerLagSecs": 4.991788592,
+      "UnsealedOldest": "2026-12-02T07:02:01.867482Z"
+    },
+    {
+      "At": "2026-12-02T07:02:11.861799586Z",
+      "State": "running",
+      "Rewritten": 23745,
+      "SealerLagSecs": 9.994317023,
+      "UnsealedOldest": "2026-12-02T07:02:01.867482Z"
+    },
+    {
+      "At": "2026-12-02T07:02:16.863542895Z",
+      "State": "running",
+      "Rewritten": 23961,
+      "SealerLagSecs": 4.455689266,
+      "UnsealedOldest": "2026-12-02T07:02:12.407853Z"
+    },
+    {
+      "At": "2026-12-02T07:02:21.866016421Z",
+      "State": "running",
+      "Rewritten": 24163,
+      "SealerLagSecs": 9.458162699,
+      "UnsealedOldest": "2026-12-02T07:02:12.407853Z"
+    },
+    {
+      "At": "2026-12-02T07:02:26.869016628Z",
+      "State": "running",
+      "Rewritten": 24338,
+      "SealerLagSecs": 4.323862588,
+      "UnsealedOldest": "2026-12-02T07:02:22.545153Z"
+    },
+    {
+      "At": "2026-12-02T07:02:31.871667502Z",
+      "State": "running",
+      "Rewritten": 24481,
+      "SealerLagSecs": 9.326513484,
+      "UnsealedOldest": "2026-12-02T07:02:22.545153Z"
+    },
+    {
+      "At": "2026-12-02T07:02:36.873644217Z",
+      "State": "running",
+      "Rewritten": 24660,
+      "SealerLagSecs": 4.222671857,
+      "UnsealedOldest": "2026-12-02T07:02:32.650971Z"
+    },
+    {
+      "At": "2026-12-02T07:02:41.876191878Z",
+      "State": "running",
+      "Rewritten": 24843,
+      "SealerLagSecs": 9.225219671,
+      "UnsealedOldest": "2026-12-02T07:02:32.650971Z"
+    },
+    {
+      "At": "2026-12-02T07:02:46.878245215Z",
+      "State": "running",
+      "Rewritten": 24997,
+      "SealerLagSecs": 3.59621636,
+      "UnsealedOldest": "2026-12-02T07:02:43.282028Z"
+    },
+    {
+      "At": "2026-12-02T07:02:51.880096855Z",
+      "State": "running",
+      "Rewritten": 25207,
+      "SealerLagSecs": 8.598068278,
+      "UnsealedOldest": "2026-12-02T07:02:43.282028Z"
+    },
+    {
+      "At": "2026-12-02T07:02:56.88141992Z",
+      "State": "running",
+      "Rewritten": 25395,
+      "SealerLagSecs": 2.949832348,
+      "UnsealedOldest": "2026-12-02T07:02:53.931587Z"
+    },
+    {
+      "At": "2026-12-02T07:03:01.885208719Z",
+      "State": "running",
+      "Rewritten": 25590,
+      "SealerLagSecs": 7.953620634,
+      "UnsealedOldest": "2026-12-02T07:02:53.931587Z"
+    },
+    {
+      "At": "2026-12-02T07:03:06.888049331Z",
+      "State": "running",
+      "Rewritten": 25748,
+      "SealerLagSecs": 2.403419259,
+      "UnsealedOldest": "2026-12-02T07:03:04.484629Z"
+    },
+    {
+      "At": "2026-12-02T07:03:11.891161077Z",
+      "State": "running",
+      "Rewritten": 25921,
+      "SealerLagSecs": 7.406531315,
+      "UnsealedOldest": "2026-12-02T07:03:04.484629Z"
+    },
+    {
+      "At": "2026-12-02T07:03:16.894343387Z",
+      "State": "running",
+      "Rewritten": 26070,
+      "SealerLagSecs": 1.729501211,
+      "UnsealedOldest": "2026-12-02T07:03:15.164841Z"
+    },
+    {
+      "At": "2026-12-02T07:03:21.89728588Z",
+      "State": "running",
+      "Rewritten": 26256,
+      "SealerLagSecs": 6.732443922,
+      "UnsealedOldest": "2026-12-02T07:03:15.164841Z"
+    },
+    {
+      "At": "2026-12-02T07:03:26.900145518Z",
+      "State": "running",
+      "Rewritten": 26428,
+      "SealerLagSecs": 1.231866286,
+      "UnsealedOldest": "2026-12-02T07:03:25.668278Z"
+    },
+    {
+      "At": "2026-12-02T07:03:31.904037645Z",
+      "State": "running",
+      "Rewritten": 26602,
+      "SealerLagSecs": 6.2357575690000004,
+      "UnsealedOldest": "2026-12-02T07:03:25.668278Z"
+    },
+    {
+      "At": "2026-12-02T07:03:36.910656312Z",
+      "State": "running",
+      "Rewritten": 26744,
+      "SealerLagSecs": 0.534409934,
+      "UnsealedOldest": "2026-12-02T07:03:36.376245Z"
+    },
+    {
+      "At": "2026-12-02T07:03:41.91390465Z",
+      "State": "running",
+      "Rewritten": 26914,
+      "SealerLagSecs": 5.537657765,
+      "UnsealedOldest": "2026-12-02T07:03:36.376245Z"
+    },
+    {
+      "At": "2026-12-02T07:03:46.918203794Z",
+      "State": "running",
+      "Rewritten": 27064,
+      "SealerLagSecs": 3.419218661,
+      "UnsealedOldest": "2026-12-02T07:03:43.498984Z"
+    },
+    {
+      "At": "2026-12-02T07:03:51.920859006Z",
+      "State": "running",
+      "Rewritten": 27227,
+      "SealerLagSecs": 5.074099978,
+      "UnsealedOldest": "2026-12-02T07:03:46.846758Z"
+    },
+    {
+      "At": "2026-12-02T07:03:56.925980871Z",
+      "State": "running",
+      "Rewritten": 27396,
+      "SealerLagSecs": 10.079221633,
+      "UnsealedOldest": "2026-12-02T07:03:46.846758Z"
+    },
+    {
+      "At": "2026-12-02T07:04:01.928422354Z",
+      "State": "running",
+      "Rewritten": 27560,
+      "SealerLagSecs": 4.514530408,
+      "UnsealedOldest": "2026-12-02T07:03:57.413891Z"
+    },
+    {
+      "At": "2026-12-02T07:04:06.930085782Z",
+      "State": "running",
+      "Rewritten": 27760,
+      "SealerLagSecs": 9.516193875999999,
+      "UnsealedOldest": "2026-12-02T07:03:57.413891Z"
+    },
+    {
+      "At": "2026-12-02T07:04:11.932449088Z",
+      "State": "running",
+      "Rewritten": 27907,
+      "SealerLagSecs": 3.878382285,
+      "UnsealedOldest": "2026-12-02T07:04:08.054066Z"
+    },
+    {
+      "At": "2026-12-02T07:04:16.937679608Z",
+      "State": "running",
+      "Rewritten": 28077,
+      "SealerLagSecs": 8.883612343,
+      "UnsealedOldest": "2026-12-02T07:04:08.054066Z"
+    },
+    {
+      "At": "2026-12-02T07:04:21.94113421Z",
+      "State": "running",
+      "Rewritten": 28232,
+      "SealerLagSecs": 3.3869192679999998,
+      "UnsealedOldest": "2026-12-02T07:04:18.554214Z"
+    },
+    {
+      "At": "2026-12-02T07:04:26.944081449Z",
+      "State": "running",
+      "Rewritten": 28393,
+      "SealerLagSecs": 8.389866342,
+      "UnsealedOldest": "2026-12-02T07:04:18.554214Z"
+    },
+    {
+      "At": "2026-12-02T07:04:31.95199245Z",
+      "State": "running",
+      "Rewritten": 28575,
+      "SealerLagSecs": 2.840346259,
+      "UnsealedOldest": "2026-12-02T07:04:29.111645Z"
+    },
+    {
+      "At": "2026-12-02T07:04:36.95907558Z",
+      "State": "running",
+      "Rewritten": 28700,
+      "SealerLagSecs": 7.847428794,
+      "UnsealedOldest": "2026-12-02T07:04:29.111645Z"
+    },
+    {
+      "At": "2026-12-02T07:04:41.963342278Z",
+      "State": "running",
+      "Rewritten": 28754,
+      "SealerLagSecs": 5.272448189,
+      "UnsealedOldest": "2026-12-02T07:04:36.690893Z"
+    },
+    {
+      "At": "2026-12-02T07:04:46.967519326Z",
+      "State": "running",
+      "Rewritten": 28911,
+      "SealerLagSecs": 5.019788079,
+      "UnsealedOldest": "2026-12-02T07:04:41.94773Z"
+    },
+    {
+      "At": "2026-12-02T07:04:51.972209371Z",
+      "State": "running",
+      "Rewritten": 29102,
+      "SealerLagSecs": 1.916302481,
+      "UnsealedOldest": "2026-12-02T07:04:50.055906Z"
+    },
+    {
+      "At": "2026-12-02T07:04:56.975562356Z",
+      "State": "running",
+      "Rewritten": 29253,
+      "SealerLagSecs": 6.919655056,
+      "UnsealedOldest": "2026-12-02T07:04:50.055906Z"
+    },
+    {
+      "At": "2026-12-02T07:05:01.97779766Z",
+      "State": "running",
+      "Rewritten": 29440,
+      "SealerLagSecs": 1.8684838209999999,
+      "UnsealedOldest": "2026-12-02T07:05:00.109313Z"
+    },
+    {
+      "At": "2026-12-02T07:05:06.985473072Z",
+      "State": "running",
+      "Rewritten": 29608,
+      "SealerLagSecs": 6.876158878,
+      "UnsealedOldest": "2026-12-02T07:05:00.109313Z"
+    },
+    {
+      "At": "2026-12-02T07:05:11.991762596Z",
+      "State": "running",
+      "Rewritten": 29787,
+      "SealerLagSecs": 1.270563263,
+      "UnsealedOldest": "2026-12-02T07:05:10.721198Z"
+    },
+    {
+      "At": "2026-12-02T07:05:16.995642215Z",
+      "State": "running",
+      "Rewritten": 29942,
+      "SealerLagSecs": 6.274442928,
+      "UnsealedOldest": "2026-12-02T07:05:10.721198Z"
+    },
+    {
+      "At": "2026-12-02T07:05:21.99842503Z",
+      "State": "running",
+      "Rewritten": 30102,
+      "SealerLagSecs": 1.152113955,
+      "UnsealedOldest": "2026-12-02T07:05:20.84631Z"
+    },
+    {
+      "At": "2026-12-02T07:05:27.001488005Z",
+      "State": "running",
+      "Rewritten": 30281,
+      "SealerLagSecs": 6.155176608,
+      "UnsealedOldest": "2026-12-02T07:05:20.84631Z"
+    },
+    {
+      "At": "2026-12-02T07:05:32.004941681Z",
+      "State": "running",
+      "Rewritten": 30443,
+      "SealerLagSecs": 0.620750469,
+      "UnsealedOldest": "2026-12-02T07:05:31.38419Z"
+    },
+    {
+      "At": "2026-12-02T07:05:37.007638933Z",
+      "State": "running",
+      "Rewritten": 30611,
+      "SealerLagSecs": 5.623447608,
+      "UnsealedOldest": "2026-12-02T07:05:31.38419Z"
+    },
+    {
+      "At": "2026-12-02T07:05:42.011176289Z",
+      "State": "running",
+      "Rewritten": 30756,
+      "SealerLagSecs": 0.504875745,
+      "UnsealedOldest": "2026-12-02T07:05:41.506299Z"
+    },
+    {
+      "At": "2026-12-02T07:05:47.016851487Z",
+      "State": "running",
+      "Rewritten": 30878,
+      "SealerLagSecs": 5.510550932,
+      "UnsealedOldest": "2026-12-02T07:05:41.506299Z"
+    },
+    {
+      "At": "2026-12-02T07:05:52.019725577Z",
+      "State": "running",
+      "Rewritten": 31018,
+      "SealerLagSecs": 10.513425746,
+      "UnsealedOldest": "2026-12-02T07:05:41.506299Z"
+    },
+    {
+      "At": "2026-12-02T07:05:57.022334499Z",
+      "State": "running",
+      "Rewritten": 31185,
+      "SealerLagSecs": 4.948825787,
+      "UnsealedOldest": "2026-12-02T07:05:52.073508Z"
+    },
+    {
+      "At": "2026-12-02T07:06:02.024948297Z",
+      "State": "running",
+      "Rewritten": 31331,
+      "SealerLagSecs": 9.951439336,
+      "UnsealedOldest": "2026-12-02T07:05:52.073508Z"
+    },
+    {
+      "At": "2026-12-02T07:06:07.027223248Z",
+      "State": "running",
+      "Rewritten": 31519,
+      "SealerLagSecs": 4.321324398,
+      "UnsealedOldest": "2026-12-02T07:06:02.705898Z"
+    },
+    {
+      "At": "2026-12-02T07:06:12.030609377Z",
+      "State": "running",
+      "Rewritten": 31697,
+      "SealerLagSecs": 9.324710122,
+      "UnsealedOldest": "2026-12-02T07:06:02.705898Z"
+    },
+    {
+      "At": "2026-12-02T07:06:17.034692486Z",
+      "State": "running",
+      "Rewritten": 31845,
+      "SealerLagSecs": 3.776944701,
+      "UnsealedOldest": "2026-12-02T07:06:13.257746Z"
+    },
+    {
+      "At": "2026-12-02T07:06:22.038366287Z",
+      "State": "running",
+      "Rewritten": 31977,
+      "SealerLagSecs": 8.780619419,
+      "UnsealedOldest": "2026-12-02T07:06:13.257746Z"
+    },
+    {
+      "At": "2026-12-02T07:06:27.041304173Z",
+      "State": "running",
+      "Rewritten": 32126,
+      "SealerLagSecs": 3.0691232,
+      "UnsealedOldest": "2026-12-02T07:06:23.97218Z"
+    },
+    {
+      "At": "2026-12-02T07:06:32.044238131Z",
+      "State": "running",
+      "Rewritten": 32283,
+      "SealerLagSecs": 8.072057175,
+      "UnsealedOldest": "2026-12-02T07:06:23.97218Z"
+    },
+    {
+      "At": "2026-12-02T07:06:37.046377305Z",
+      "State": "running",
+      "Rewritten": 32448,
+      "SealerLagSecs": 2.595011657,
+      "UnsealedOldest": "2026-12-02T07:06:34.451365Z"
+    },
+    {
+      "At": "2026-12-02T07:06:42.050312527Z",
+      "State": "running",
+      "Rewritten": 32607,
+      "SealerLagSecs": 7.598946291,
+      "UnsealedOldest": "2026-12-02T07:06:34.451365Z"
+    },
+    {
+      "At": "2026-12-02T07:06:47.054673371Z",
+      "State": "running",
+      "Rewritten": 32710,
+      "SealerLagSecs": 2.073288877,
+      "UnsealedOldest": "2026-12-02T07:06:44.981383Z"
+    },
+    {
+      "At": "2026-12-02T07:06:52.058796244Z",
+      "State": "running",
+      "Rewritten": 32818,
+      "SealerLagSecs": 7.077412052,
+      "UnsealedOldest": "2026-12-02T07:06:44.981383Z"
+    },
+    {
+      "At": "2026-12-02T07:06:57.06257711Z",
+      "State": "running",
+      "Rewritten": 32980,
+      "SealerLagSecs": 1.951459908,
+      "UnsealedOldest": "2026-12-02T07:06:55.111116Z"
+    },
+    {
+      "At": "2026-12-02T07:07:02.065150935Z",
+      "State": "running",
+      "Rewritten": 33130,
+      "SealerLagSecs": 6.954033968,
+      "UnsealedOldest": "2026-12-02T07:06:55.111116Z"
+    },
+    {
+      "At": "2026-12-02T07:07:07.069482617Z",
+      "State": "running",
+      "Rewritten": 33308,
+      "SealerLagSecs": 1.433667877,
+      "UnsealedOldest": "2026-12-02T07:07:05.635814Z"
+    },
+    {
+      "At": "2026-12-02T07:07:12.073924438Z",
+      "State": "running",
+      "Rewritten": 33453,
+      "SealerLagSecs": 6.438109025,
+      "UnsealedOldest": "2026-12-02T07:07:05.635814Z"
+    },
+    {
+      "At": "2026-12-02T07:07:17.076342218Z",
+      "State": "running",
+      "Rewritten": 33630,
+      "SealerLagSecs": 1.353079638,
+      "UnsealedOldest": "2026-12-02T07:07:15.723262Z"
+    },
+    {
+      "At": "2026-12-02T07:07:22.079481164Z",
+      "State": "running",
+      "Rewritten": 33775,
+      "SealerLagSecs": 6.356218498,
+      "UnsealedOldest": "2026-12-02T07:07:15.723262Z"
+    },
+    {
+      "At": "2026-12-02T07:07:27.082846974Z",
+      "State": "running",
+      "Rewritten": 33913,
+      "SealerLagSecs": 1.140802033,
+      "UnsealedOldest": "2026-12-02T07:07:25.942044Z"
+    },
+    {
+      "At": "2026-12-02T07:07:32.088142999Z",
+      "State": "running",
+      "Rewritten": 34052,
+      "SealerLagSecs": 6.146096969,
+      "UnsealedOldest": "2026-12-02T07:07:25.942044Z"
+    },
+    {
+      "At": "2026-12-02T07:07:37.09058711Z",
+      "State": "running",
+      "Rewritten": 34214,
+      "SealerLagSecs": 0.636909055,
+      "UnsealedOldest": "2026-12-02T07:07:36.453677Z"
+    },
+    {
+      "At": "2026-12-02T07:07:42.093418044Z",
+      "State": "running",
+      "Rewritten": 34380,
+      "SealerLagSecs": 5.63974,
+      "UnsealedOldest": "2026-12-02T07:07:36.453677Z"
+    },
+    {
+      "At": "2026-12-02T07:07:47.095785663Z",
+      "State": "running",
+      "Rewritten": 34496,
+      "SealerLagSecs": 0.515892587,
+      "UnsealedOldest": "2026-12-02T07:07:46.579892Z"
+    },
+    {
+      "At": "2026-12-02T07:07:52.10007044Z",
+      "State": "running",
+      "Rewritten": 34624,
+      "SealerLagSecs": 5.520176875,
+      "UnsealedOldest": "2026-12-02T07:07:46.579892Z"
+    },
+    {
+      "At": "2026-12-02T07:07:57.102791123Z",
+      "State": "running",
+      "Rewritten": 34670,
+      "SealerLagSecs": 10.522897536,
+      "UnsealedOldest": "2026-12-02T07:07:46.579892Z"
+    },
+    {
+      "At": "2026-12-02T07:08:02.105290874Z",
+      "State": "running",
+      "Rewritten": 34807,
+      "SealerLagSecs": 5.141321299,
+      "UnsealedOldest": "2026-12-02T07:07:56.963969Z"
+    },
+    {
+      "At": "2026-12-02T07:08:07.108558116Z",
+      "State": "running",
+      "Rewritten": 34940,
+      "SealerLagSecs": 10.144588141,
+      "UnsealedOldest": "2026-12-02T07:07:56.963969Z"
+    },
+    {
+      "At": "2026-12-02T07:08:12.111650224Z",
+      "State": "running",
+      "Rewritten": 35082,
+      "SealerLagSecs": 4.441489514,
+      "UnsealedOldest": "2026-12-02T07:08:07.67016Z"
+    },
+    {
+      "At": "2026-12-02T07:08:17.114843204Z",
+      "State": "running",
+      "Rewritten": 35225,
+      "SealerLagSecs": 9.444682589,
+      "UnsealedOldest": "2026-12-02T07:08:07.67016Z"
+    },
+    {
+      "At": "2026-12-02T07:08:22.118131992Z",
+      "State": "running",
+      "Rewritten": 35363,
+      "SealerLagSecs": 4.34251415,
+      "UnsealedOldest": "2026-12-02T07:08:17.775617Z"
+    },
+    {
+      "At": "2026-12-02T07:08:27.121804293Z",
+      "State": "running",
+      "Rewritten": 35506,
+      "SealerLagSecs": 9.346186399,
+      "UnsealedOldest": "2026-12-02T07:08:17.775617Z"
+    },
+    {
+      "At": "2026-12-02T07:08:32.124267185Z",
+      "State": "running",
+      "Rewritten": 35630,
+      "SealerLagSecs": 3.623781364,
+      "UnsealedOldest": "2026-12-02T07:08:28.500485Z"
+    },
+    {
+      "At": "2026-12-02T07:08:37.127206015Z",
+      "State": "running",
+      "Rewritten": 35766,
+      "SealerLagSecs": 8.626720012,
+      "UnsealedOldest": "2026-12-02T07:08:28.500485Z"
+    },
+    {
+      "At": "2026-12-02T07:08:42.131686715Z",
+      "State": "running",
+      "Rewritten": 35909,
+      "SealerLagSecs": 3.128576026,
+      "UnsealedOldest": "2026-12-02T07:08:39.00311Z"
+    },
+    {
+      "At": "2026-12-02T07:08:47.134597142Z",
+      "State": "running",
+      "Rewritten": 36075,
+      "SealerLagSecs": 8.131486165,
+      "UnsealedOldest": "2026-12-02T07:08:39.00311Z"
+    },
+    {
+      "At": "2026-12-02T07:08:52.138615584Z",
+      "State": "running",
+      "Rewritten": 36192,
+      "SealerLagSecs": 3.058093524,
+      "UnsealedOldest": "2026-12-02T07:08:49.080521Z"
+    },
+    {
+      "At": "2026-12-02T07:08:57.141507345Z",
+      "State": "running",
+      "Rewritten": 36345,
+      "SealerLagSecs": 8.060985333,
+      "UnsealedOldest": "2026-12-02T07:08:49.080521Z"
+    },
+    {
+      "At": "2026-12-02T07:09:02.148186343Z",
+      "State": "running",
+      "Rewritten": 36480,
+      "SealerLagSecs": 2.549973046,
+      "UnsealedOldest": "2026-12-02T07:08:59.598212Z"
+    },
+    {
+      "At": "2026-12-02T07:09:07.151878858Z",
+      "State": "running",
+      "Rewritten": 36605,
+      "SealerLagSecs": 7.553666047,
+      "UnsealedOldest": "2026-12-02T07:08:59.598212Z"
+    },
+    {
+      "At": "2026-12-02T07:09:12.155233021Z",
+      "State": "running",
+      "Rewritten": 36760,
+      "SealerLagSecs": 2.082802089,
+      "UnsealedOldest": "2026-12-02T07:09:10.07243Z"
+    },
+    {
+      "At": "2026-12-02T07:09:17.158046309Z",
+      "State": "running",
+      "Rewritten": 36898,
+      "SealerLagSecs": 7.0856156200000004,
+      "UnsealedOldest": "2026-12-02T07:09:10.07243Z"
+    },
+    {
+      "At": "2026-12-02T07:09:22.162204735Z",
+      "State": "running",
+      "Rewritten": 37042,
+      "SealerLagSecs": 1.914791183,
+      "UnsealedOldest": "2026-12-02T07:09:20.247411Z"
+    },
+    {
+      "At": "2026-12-02T07:09:27.16613172Z",
+      "State": "running",
+      "Rewritten": 37195,
+      "SealerLagSecs": 6.918719785,
+      "UnsealedOldest": "2026-12-02T07:09:20.247411Z"
+    },
+    {
+      "At": "2026-12-02T07:09:32.169098119Z",
+      "State": "running",
+      "Rewritten": 37347,
+      "SealerLagSecs": 1.387240329,
+      "UnsealedOldest": "2026-12-02T07:09:30.781857Z"
+    },
+    {
+      "At": "2026-12-02T07:09:37.184406861Z",
+      "State": "running",
+      "Rewritten": 37465,
+      "SealerLagSecs": 6.402548654,
+      "UnsealedOldest": "2026-12-02T07:09:30.781857Z"
+    },
+    {
+      "At": "2026-12-02T07:09:42.188543857Z",
+      "State": "running",
+      "Rewritten": 37587,
+      "SealerLagSecs": 0.753834385,
+      "UnsealedOldest": "2026-12-02T07:09:41.434708Z"
+    },
+    {
+      "At": "2026-12-02T07:09:47.192139271Z",
+      "State": "running",
+      "Rewritten": 37726,
+      "SealerLagSecs": 5.757430366,
+      "UnsealedOldest": "2026-12-02T07:09:41.434708Z"
+    },
+    {
+      "At": "2026-12-02T07:09:52.196303275Z",
+      "State": "running",
+      "Rewritten": 37863,
+      "SealerLagSecs": 10.761593392,
+      "UnsealedOldest": "2026-12-02T07:09:41.434708Z"
+    },
+    {
+      "At": "2026-12-02T07:09:57.19989333Z",
+      "State": "running",
+      "Rewritten": 37958,
+      "SealerLagSecs": 4.887910198,
+      "UnsealedOldest": "2026-12-02T07:09:52.311982Z"
+    },
+    {
+      "At": "2026-12-02T07:10:02.202472578Z",
+      "State": "running",
+      "Rewritten": 38092,
+      "SealerLagSecs": 9.890489064,
+      "UnsealedOldest": "2026-12-02T07:09:52.311982Z"
+    },
+    {
+      "At": "2026-12-02T07:10:07.206273888Z",
+      "State": "running",
+      "Rewritten": 38225,
+      "SealerLagSecs": 4.5769285889999995,
+      "UnsealedOldest": "2026-12-02T07:10:02.629344Z"
+    },
+    {
+      "At": "2026-12-02T07:10:12.210348638Z",
+      "State": "running",
+      "Rewritten": 38354,
+      "SealerLagSecs": 9.581003609,
+      "UnsealedOldest": "2026-12-02T07:10:02.629344Z"
+    },
+    {
+      "At": "2026-12-02T07:10:17.214078601Z",
+      "State": "running",
+      "Rewritten": 38447,
+      "SealerLagSecs": 4.064485454,
+      "UnsealedOldest": "2026-12-02T07:10:13.149592Z"
+    },
+    {
+      "At": "2026-12-02T07:10:22.217230585Z",
+      "State": "running",
+      "Rewritten": 38589,
+      "SealerLagSecs": 9.067637535,
+      "UnsealedOldest": "2026-12-02T07:10:13.149592Z"
+    },
+    {
+      "At": "2026-12-02T07:10:27.220723446Z",
+      "State": "running",
+      "Rewritten": 38731,
+      "SealerLagSecs": 3.5541419899999998,
+      "UnsealedOldest": "2026-12-02T07:10:23.66658Z"
+    },
+    {
+      "At": "2026-12-02T07:10:32.223063487Z",
+      "State": "running",
+      "Rewritten": 38850,
+      "SealerLagSecs": 8.556482846,
+      "UnsealedOldest": "2026-12-02T07:10:23.66658Z"
+    },
+    {
+      "At": "2026-12-02T07:10:37.225479029Z",
+      "State": "running",
+      "Rewritten": 38976,
+      "SealerLagSecs": 3.429293269,
+      "UnsealedOldest": "2026-12-02T07:10:33.796185Z"
+    },
+    {
+      "At": "2026-12-02T07:10:42.238793902Z",
+      "State": "running",
+      "Rewritten": 38978,
+      "SealerLagSecs": 8.442608312,
+      "UnsealedOldest": "2026-12-02T07:10:33.796185Z"
+    },
+    {
+      "At": "2026-12-02T07:10:47.242544568Z",
+      "State": "running",
+      "Rewritten": 39047,
+      "SealerLagSecs": 3.700123272,
+      "UnsealedOldest": "2026-12-02T07:10:43.54242Z"
+    },
+    {
+      "At": "2026-12-02T07:10:52.244871136Z",
+      "State": "running",
+      "Rewritten": 39169,
+      "SealerLagSecs": 8.702450522,
+      "UnsealedOldest": "2026-12-02T07:10:43.54242Z"
+    },
+    {
+      "At": "2026-12-02T07:10:57.24817427Z",
+      "State": "running",
+      "Rewritten": 39269,
+      "SealerLagSecs": 3.085703022,
+      "UnsealedOldest": "2026-12-02T07:10:54.16247Z"
+    },
+    {
+      "At": "2026-12-02T07:11:02.250788485Z",
+      "State": "running",
+      "Rewritten": 39422,
+      "SealerLagSecs": 8.088317584,
+      "UnsealedOldest": "2026-12-02T07:10:54.16247Z"
+    },
+    {
+      "At": "2026-12-02T07:11:07.254127882Z",
+      "State": "running",
+      "Rewritten": 39547,
+      "SealerLagSecs": 2.522455603,
+      "UnsealedOldest": "2026-12-02T07:11:04.731671Z"
+    },
+    {
+      "At": "2026-12-02T07:11:12.256874538Z",
+      "State": "running",
+      "Rewritten": 39700,
+      "SealerLagSecs": 7.525202559,
+      "UnsealedOldest": "2026-12-02T07:11:04.731671Z"
+    },
+    {
+      "At": "2026-12-02T07:11:17.260709404Z",
+      "State": "running",
+      "Rewritten": 39817,
+      "SealerLagSecs": 2.039737127,
+      "UnsealedOldest": "2026-12-02T07:11:15.220971Z"
+    },
+    {
+      "At": "2026-12-02T07:11:22.262998319Z",
+      "State": "running",
+      "Rewritten": 39957,
+      "SealerLagSecs": 7.042026475,
+      "UnsealedOldest": "2026-12-02T07:11:15.220971Z"
+    },
+    {
+      "At": "2026-12-02T07:11:27.265288879Z",
+      "State": "running",
+      "Rewritten": 40107,
+      "SealerLagSecs": 1.441957911,
+      "UnsealedOldest": "2026-12-02T07:11:25.82333Z"
+    },
+    {
+      "At": "2026-12-02T07:11:32.268507449Z",
+      "State": "running",
+      "Rewritten": 40230,
+      "SealerLagSecs": 6.445176403,
+      "UnsealedOldest": "2026-12-02T07:11:25.82333Z"
+    },
+    {
+      "At": "2026-12-02T07:11:37.271491429Z",
+      "State": "running",
+      "Rewritten": 40366,
+      "SealerLagSecs": 0.891466697,
+      "UnsealedOldest": "2026-12-02T07:11:36.380024Z"
+    },
+    {
+      "At": "2026-12-02T07:11:42.274499233Z",
+      "State": "running",
+      "Rewritten": 40495,
+      "SealerLagSecs": 5.894474521,
+      "UnsealedOldest": "2026-12-02T07:11:36.380024Z"
+    },
+    {
+      "At": "2026-12-02T07:11:47.277574142Z",
+      "State": "running",
+      "Rewritten": 40628,
+      "SealerLagSecs": 0.235113248,
+      "UnsealedOldest": "2026-12-02T07:11:47.04246Z"
+    },
+    {
+      "At": "2026-12-02T07:11:52.280762924Z",
+      "State": "running",
+      "Rewritten": 40667,
+      "SealerLagSecs": 5.238301561,
+      "UnsealedOldest": "2026-12-02T07:11:47.04246Z"
+    },
+    {
+      "At": "2026-12-02T07:11:57.283796775Z",
+      "State": "running",
+      "Rewritten": 40765,
+      "SealerLagSecs": 10.241335926,
+      "UnsealedOldest": "2026-12-02T07:11:47.04246Z"
+    },
+    {
+      "At": "2026-12-02T07:12:02.287362904Z",
+      "State": "running",
+      "Rewritten": 40859,
+      "SealerLagSecs": 4.937990225,
+      "UnsealedOldest": "2026-12-02T07:11:57.349372Z"
+    },
+    {
+      "At": "2026-12-02T07:12:07.290033775Z",
+      "State": "running",
+      "Rewritten": 40982,
+      "SealerLagSecs": 9.940661176,
+      "UnsealedOldest": "2026-12-02T07:11:57.349372Z"
+    },
+    {
+      "At": "2026-12-02T07:12:12.293426107Z",
+      "State": "running",
+      "Rewritten": 41128,
+      "SealerLagSecs": 4.747874518,
+      "UnsealedOldest": "2026-12-02T07:12:07.545551Z"
+    },
+    {
+      "At": "2026-12-02T07:12:17.296144703Z",
+      "State": "running",
+      "Rewritten": 41238,
+      "SealerLagSecs": 9.750592925,
+      "UnsealedOldest": "2026-12-02T07:12:07.545551Z"
+    },
+    {
+      "At": "2026-12-02T07:12:22.299238498Z",
+      "State": "running",
+      "Rewritten": 41358,
+      "SealerLagSecs": 4.621801672,
+      "UnsealedOldest": "2026-12-02T07:12:17.677436Z"
+    },
+    {
+      "At": "2026-12-02T07:12:27.303235919Z",
+      "State": "running",
+      "Rewritten": 41471,
+      "SealerLagSecs": 9.62579873,
+      "UnsealedOldest": "2026-12-02T07:12:17.677436Z"
+    },
+    {
+      "At": "2026-12-02T07:12:32.308474199Z",
+      "State": "running",
+      "Rewritten": 41501,
+      "SealerLagSecs": 4.4159226050000004,
+      "UnsealedOldest": "2026-12-02T07:12:27.892551Z"
+    },
+    {
+      "At": "2026-12-02T07:12:37.311669046Z",
+      "State": "running",
+      "Rewritten": 41566,
+      "SealerLagSecs": 9.41911716,
+      "UnsealedOldest": "2026-12-02T07:12:27.892551Z"
+    },
+    {
+      "At": "2026-12-02T07:12:42.315500946Z",
+      "State": "running",
+      "Rewritten": 41678,
+      "SealerLagSecs": 4.114047135,
+      "UnsealedOldest": "2026-12-02T07:12:38.201453Z"
+    },
+    {
+      "At": "2026-12-02T07:12:47.320110065Z",
+      "State": "running",
+      "Rewritten": 41803,
+      "SealerLagSecs": 9.118656219,
+      "UnsealedOldest": "2026-12-02T07:12:38.201453Z"
+    },
+    {
+      "At": "2026-12-02T07:12:52.324462934Z",
+      "State": "running",
+      "Rewritten": 41916,
+      "SealerLagSecs": 3.222956579,
+      "UnsealedOldest": "2026-12-02T07:12:49.101505Z"
+    },
+    {
+      "At": "2026-12-02T07:12:57.328297432Z",
+      "State": "running",
+      "Rewritten": 42044,
+      "SealerLagSecs": 8.22679102,
+      "UnsealedOldest": "2026-12-02T07:12:49.101505Z"
+    },
+    {
+      "At": "2026-12-02T07:13:02.334674527Z",
+      "State": "running",
+      "Rewritten": 42139,
+      "SealerLagSecs": 2.831315001,
+      "UnsealedOldest": "2026-12-02T07:12:59.503358Z"
+    },
+    {
+      "At": "2026-12-02T07:13:07.337266553Z",
+      "State": "running",
+      "Rewritten": 42240,
+      "SealerLagSecs": 7.833907755,
+      "UnsealedOldest": "2026-12-02T07:12:59.503358Z"
+    },
+    {
+      "At": "2026-12-02T07:13:12.341422098Z",
+      "State": "running",
+      "Rewritten": 42315,
+      "SealerLagSecs": 2.702791906,
+      "UnsealedOldest": "2026-12-02T07:13:09.638629Z"
+    },
+    {
+      "At": "2026-12-02T07:13:17.345445432Z",
+      "State": "running",
+      "Rewritten": 42427,
+      "SealerLagSecs": 7.706815443,
+      "UnsealedOldest": "2026-12-02T07:13:09.638629Z"
+    },
+    {
+      "At": "2026-12-02T07:13:22.34976517Z",
+      "State": "running",
+      "Rewritten": 42539,
+      "SealerLagSecs": 2.098940013,
+      "UnsealedOldest": "2026-12-02T07:13:20.250824Z"
+    },
+    {
+      "At": "2026-12-02T07:13:27.35297379Z",
+      "State": "running",
+      "Rewritten": 42634,
+      "SealerLagSecs": 7.102148481,
+      "UnsealedOldest": "2026-12-02T07:13:20.250824Z"
+    },
+    {
+      "At": "2026-12-02T07:13:32.35752394Z",
+      "State": "running",
+      "Rewritten": 42743,
+      "SealerLagSecs": 1.597265876,
+      "UnsealedOldest": "2026-12-02T07:13:30.760257Z"
+    },
+    {
+      "At": "2026-12-02T07:13:37.361971707Z",
+      "State": "running",
+      "Rewritten": 42835,
+      "SealerLagSecs": 6.601713559,
+      "UnsealedOldest": "2026-12-02T07:13:30.760257Z"
+    },
+    {
+      "At": "2026-12-02T07:13:42.365722461Z",
+      "State": "running",
+      "Rewritten": 42932,
+      "SealerLagSecs": 1.401629038,
+      "UnsealedOldest": "2026-12-02T07:13:40.964092Z"
+    },
+    {
+      "At": "2026-12-02T07:13:47.370856057Z",
+      "State": "running",
+      "Rewritten": 43030,
+      "SealerLagSecs": 6.406763396,
+      "UnsealedOldest": "2026-12-02T07:13:40.964092Z"
+    },
+    {
+      "At": "2026-12-02T07:13:52.37497983Z",
+      "State": "running",
+      "Rewritten": 43137,
+      "SealerLagSecs": 0.852931115,
+      "UnsealedOldest": "2026-12-02T07:13:51.522048Z"
+    },
+    {
+      "At": "2026-12-02T07:13:57.380674045Z",
+      "State": "running",
+      "Rewritten": 43237,
+      "SealerLagSecs": 5.858624645,
+      "UnsealedOldest": "2026-12-02T07:13:51.522048Z"
+    },
+    {
+      "At": "2026-12-02T07:14:02.386325455Z",
+      "State": "running",
+      "Rewritten": 43330,
+      "SealerLagSecs": 0.202523989,
+      "UnsealedOldest": "2026-12-02T07:14:02.1838Z"
+    },
+    {
+      "At": "2026-12-02T07:14:07.392350801Z",
+      "State": "running",
+      "Rewritten": 43424,
+      "SealerLagSecs": 5.208549292,
+      "UnsealedOldest": "2026-12-02T07:14:02.1838Z"
+    },
+    {
+      "At": "2026-12-02T07:14:12.399388357Z",
+      "State": "running",
+      "Rewritten": 43520,
+      "SealerLagSecs": 10.215586799,
+      "UnsealedOldest": "2026-12-02T07:14:02.1838Z"
+    },
+    {
+      "At": "2026-12-02T07:14:17.404884504Z",
+      "State": "running",
+      "Rewritten": 43598,
+      "SealerLagSecs": 4.660986349,
+      "UnsealedOldest": "2026-12-02T07:14:12.743897Z"
+    },
+    {
+      "At": "2026-12-02T07:14:22.409953024Z",
+      "State": "running",
+      "Rewritten": 43677,
+      "SealerLagSecs": 9.666054715,
+      "UnsealedOldest": "2026-12-02T07:14:12.743897Z"
+    },
+    {
+      "At": "2026-12-02T07:14:27.413235211Z",
+      "State": "running",
+      "Rewritten": 43789,
+      "SealerLagSecs": 4.228600212,
+      "UnsealedOldest": "2026-12-02T07:14:23.184634Z"
+    },
+    {
+      "At": "2026-12-02T07:14:32.418259282Z",
+      "State": "running",
+      "Rewritten": 43884,
+      "SealerLagSecs": 9.233624147,
+      "UnsealedOldest": "2026-12-02T07:14:23.184634Z"
+    },
+    {
+      "At": "2026-12-02T07:14:37.422246099Z",
+      "State": "running",
+      "Rewritten": 43982,
+      "SealerLagSecs": 4.112273478,
+      "UnsealedOldest": "2026-12-02T07:14:33.309972Z"
+    },
+    {
+      "At": "2026-12-02T07:14:42.426608436Z",
+      "State": "running",
+      "Rewritten": 44093,
+      "SealerLagSecs": 9.116635625,
+      "UnsealedOldest": "2026-12-02T07:14:33.309972Z"
+    },
+    {
+      "At": "2026-12-02T07:14:47.430671618Z",
+      "State": "running",
+      "Rewritten": 44208,
+      "SealerLagSecs": 3.538328463,
+      "UnsealedOldest": "2026-12-02T07:14:43.892342Z"
+    },
+    {
+      "At": "2026-12-02T07:14:52.435704118Z",
+      "State": "running",
+      "Rewritten": 44313,
+      "SealerLagSecs": 8.543361274,
+      "UnsealedOldest": "2026-12-02T07:14:43.892342Z"
+    },
+    {
+      "At": "2026-12-02T07:14:57.440412898Z",
+      "State": "running",
+      "Rewritten": 44318,
+      "SealerLagSecs": 13.548069817,
+      "UnsealedOldest": "2026-12-02T07:14:43.892342Z"
+    },
+    {
+      "At": "2026-12-02T07:15:02.445644512Z",
+      "State": "running",
+      "Rewritten": 44392,
+      "SealerLagSecs": 4.829914134,
+      "UnsealedOldest": "2026-12-02T07:14:57.615729Z"
+    },
+    {
+      "At": "2026-12-02T07:15:07.453411491Z",
+      "State": "running",
+      "Rewritten": 44499,
+      "SealerLagSecs": 0.105099018,
+      "UnsealedOldest": "2026-12-02T07:15:07.348311Z"
+    },
+    {
+      "At": "2026-12-02T07:15:12.458591398Z",
+      "State": "running",
+      "Rewritten": 44579,
+      "SealerLagSecs": 5.110279289,
+      "UnsealedOldest": "2026-12-02T07:15:07.348311Z"
+    },
+    {
+      "At": "2026-12-02T07:15:17.463388894Z",
+      "State": "running",
+      "Rewritten": 44690,
+      "SealerLagSecs": 10.115076978,
+      "UnsealedOldest": "2026-12-02T07:15:07.348311Z"
+    },
+    {
+      "At": "2026-12-02T07:15:22.469569569Z",
+      "State": "running",
+      "Rewritten": 44784,
+      "SealerLagSecs": 4.576830139,
+      "UnsealedOldest": "2026-12-02T07:15:17.892738Z"
+    },
+    {
+      "At": "2026-12-02T07:15:27.475335312Z",
+      "State": "running",
+      "Rewritten": 44887,
+      "SealerLagSecs": 9.582596092,
+      "UnsealedOldest": "2026-12-02T07:15:17.892738Z"
+    },
+    {
+      "At": "2026-12-02T07:15:32.47973306Z",
+      "State": "running",
+      "Rewritten": 44970,
+      "SealerLagSecs": 3.982328817,
+      "UnsealedOldest": "2026-12-02T07:15:28.497403Z"
+    },
+    {
+      "At": "2026-12-02T07:15:37.484513302Z",
+      "State": "running",
+      "Rewritten": 45066,
+      "SealerLagSecs": 8.987109149,
+      "UnsealedOldest": "2026-12-02T07:15:28.497403Z"
+    },
+    {
+      "At": "2026-12-02T07:15:42.492627595Z",
+      "State": "running",
+      "Rewritten": 45168,
+      "SealerLagSecs": 3.903337528,
+      "UnsealedOldest": "2026-12-02T07:15:38.589289Z"
+    },
+    {
+      "At": "2026-12-02T07:15:47.498703286Z",
+      "State": "running",
+      "Rewritten": 45260,
+      "SealerLagSecs": 8.909412612,
+      "UnsealedOldest": "2026-12-02T07:15:38.589289Z"
+    },
+    {
+      "At": "2026-12-02T07:15:52.505434376Z",
+      "State": "running",
+      "Rewritten": 45376,
+      "SealerLagSecs": 3.377784874,
+      "UnsealedOldest": "2026-12-02T07:15:49.127647Z"
+    },
+    {
+      "At": "2026-12-02T07:15:57.510952233Z",
+      "State": "running",
+      "Rewritten": 45485,
+      "SealerLagSecs": 8.383304006,
+      "UnsealedOldest": "2026-12-02T07:15:49.127647Z"
+    },
+    {
+      "At": "2026-12-02T07:16:02.515092738Z",
+      "State": "running",
+      "Rewritten": 45588,
+      "SealerLagSecs": 2.7609328939999997,
+      "UnsealedOldest": "2026-12-02T07:15:59.754159Z"
+    },
+    {
+      "At": "2026-12-02T07:16:07.519344616Z",
+      "State": "running",
+      "Rewritten": 45695,
+      "SealerLagSecs": 7.765184969,
+      "UnsealedOldest": "2026-12-02T07:15:59.754159Z"
+    },
+    {
+      "At": "2026-12-02T07:16:12.524440442Z",
+      "State": "running",
+      "Rewritten": 45779,
+      "SealerLagSecs": 2.027510918,
+      "UnsealedOldest": "2026-12-02T07:16:10.496928Z"
+    },
+    {
+      "At": "2026-12-02T07:16:17.529688692Z",
+      "State": "running",
+      "Rewritten": 45865,
+      "SealerLagSecs": 7.032759071,
+      "UnsealedOldest": "2026-12-02T07:16:10.496928Z"
+    },
+    {
+      "At": "2026-12-02T07:16:22.534479847Z",
+      "State": "running",
+      "Rewritten": 45946,
+      "SealerLagSecs": 1.596874876,
+      "UnsealedOldest": "2026-12-02T07:16:20.937604Z"
+    },
+    {
+      "At": "2026-12-02T07:16:27.538896638Z",
+      "State": "running",
+      "Rewritten": 46058,
+      "SealerLagSecs": 6.601291637,
+      "UnsealedOldest": "2026-12-02T07:16:20.937604Z"
+    },
+    {
+      "At": "2026-12-02T07:16:32.544259299Z",
+      "State": "running",
+      "Rewritten": 46125,
+      "SealerLagSecs": 1.033761867,
+      "UnsealedOldest": "2026-12-02T07:16:31.510496Z"
+    },
+    {
+      "At": "2026-12-02T07:16:37.548688118Z",
+      "State": "running",
+      "Rewritten": 46181,
+      "SealerLagSecs": 6.038191449,
+      "UnsealedOldest": "2026-12-02T07:16:31.510496Z"
+    },
+    {
+      "At": "2026-12-02T07:16:42.552850903Z",
+      "State": "running",
+      "Rewritten": 46235,
+      "SealerLagSecs": 0.656035003,
+      "UnsealedOldest": "2026-12-02T07:16:41.896815Z"
+    },
+    {
+      "At": "2026-12-02T07:16:47.557412146Z",
+      "State": "running",
+      "Rewritten": 46320,
+      "SealerLagSecs": 5.66059609,
+      "UnsealedOldest": "2026-12-02T07:16:41.896815Z"
+    },
+    {
+      "At": "2026-12-02T07:16:52.562972276Z",
+      "State": "running",
+      "Rewritten": 46399,
+      "SealerLagSecs": 0.321265589,
+      "UnsealedOldest": "2026-12-02T07:16:52.241705Z"
+    },
+    {
+      "At": "2026-12-02T07:16:57.566164519Z",
+      "State": "running",
+      "Rewritten": 46460,
+      "SealerLagSecs": 5.324459025,
+      "UnsealedOldest": "2026-12-02T07:16:52.241705Z"
+    },
+    {
+      "At": "2026-12-02T07:17:02.571739265Z",
+      "State": "running",
+      "Rewritten": 46496,
+      "SealerLagSecs": 0.297892903,
+      "UnsealedOldest": "2026-12-02T07:17:02.273845Z"
+    },
+    {
+      "At": "2026-12-02T07:17:07.576062892Z",
+      "State": "running",
+      "Rewritten": 46579,
+      "SealerLagSecs": 5.302217035,
+      "UnsealedOldest": "2026-12-02T07:17:02.273845Z"
+    },
+    {
+      "At": "2026-12-02T07:17:12.581349167Z",
+      "State": "running",
+      "Rewritten": 46668,
+      "SealerLagSecs": 0.053961145,
+      "UnsealedOldest": "2026-12-02T07:17:12.527387Z"
+    },
+    {
+      "At": "2026-12-02T07:17:17.585869115Z",
+      "State": "running",
+      "Rewritten": 46737,
+      "SealerLagSecs": 5.058480175,
+      "UnsealedOldest": "2026-12-02T07:17:12.527387Z"
+    },
+    {
+      "At": "2026-12-02T07:17:22.589803629Z",
+      "State": "running",
+      "Rewritten": 46807,
+      "SealerLagSecs": 10.06241523,
+      "UnsealedOldest": "2026-12-02T07:17:12.527387Z"
+    },
+    {
+      "At": "2026-12-02T07:17:27.593431383Z",
+      "State": "running",
+      "Rewritten": 46919,
+      "SealerLagSecs": 4.577129463,
+      "UnsealedOldest": "2026-12-02T07:17:23.016301Z"
+    },
+    {
+      "At": "2026-12-02T07:17:32.599050588Z",
+      "State": "running",
+      "Rewritten": 47011,
+      "SealerLagSecs": 9.582747649,
+      "UnsealedOldest": "2026-12-02T07:17:23.016301Z"
+    },
+    {
+      "At": "2026-12-02T07:17:37.603169863Z",
+      "State": "running",
+      "Rewritten": 47086,
+      "SealerLagSecs": 4.02355316,
+      "UnsealedOldest": "2026-12-02T07:17:33.579616Z"
+    },
+    {
+      "At": "2026-12-02T07:17:42.60721974Z",
+      "State": "running",
+      "Rewritten": 47170,
+      "SealerLagSecs": 9.027603063,
+      "UnsealedOldest": "2026-12-02T07:17:33.579616Z"
+    },
+    {
+      "At": "2026-12-02T07:17:47.614004504Z",
+      "State": "running",
+      "Rewritten": 47250,
+      "SealerLagSecs": 3.868039871,
+      "UnsealedOldest": "2026-12-02T07:17:43.745963Z"
+    },
+    {
+      "At": "2026-12-02T07:17:52.616985352Z",
+      "State": "running",
+      "Rewritten": 47343,
+      "SealerLagSecs": 8.871021325,
+      "UnsealedOldest": "2026-12-02T07:17:43.745963Z"
+    },
+    {
+      "At": "2026-12-02T07:17:57.620010706Z",
+      "State": "running",
+      "Rewritten": 47456,
+      "SealerLagSecs": 3.3424161310000002,
+      "UnsealedOldest": "2026-12-02T07:17:54.277594Z"
+    },
+    {
+      "At": "2026-12-02T07:18:02.622055315Z",
+      "State": "running",
+      "Rewritten": 47560,
+      "SealerLagSecs": 8.344460439,
+      "UnsealedOldest": "2026-12-02T07:17:54.277594Z"
+    },
+    {
+      "At": "2026-12-02T07:18:07.623812992Z",
+      "State": "running",
+      "Rewritten": 47634,
+      "SealerLagSecs": 3.1424134,
+      "UnsealedOldest": "2026-12-02T07:18:04.481399Z"
+    },
+    {
+      "At": "2026-12-02T07:18:12.626984103Z",
+      "State": "running",
+      "Rewritten": 47718,
+      "SealerLagSecs": 8.145583535,
+      "UnsealedOldest": "2026-12-02T07:18:04.481399Z"
+    },
+    {
+      "At": "2026-12-02T07:18:17.629653865Z",
+      "State": "running",
+      "Rewritten": 47822,
+      "SealerLagSecs": 2.696672289,
+      "UnsealedOldest": "2026-12-02T07:18:14.932981Z"
+    },
+    {
+      "At": "2026-12-02T07:18:22.634066684Z",
+      "State": "running",
+      "Rewritten": 47888,
+      "SealerLagSecs": 7.701083553,
+      "UnsealedOldest": "2026-12-02T07:18:14.932981Z"
+    },
+    {
+      "At": "2026-12-02T07:18:27.637254516Z",
+      "State": "running",
+      "Rewritten": 47979,
+      "SealerLagSecs": 2.530364443,
+      "UnsealedOldest": "2026-12-02T07:18:25.106889Z"
+    },
+    {
+      "At": "2026-12-02T07:18:32.640981447Z",
+      "State": "running",
+      "Rewritten": 48053,
+      "SealerLagSecs": 7.534091505,
+      "UnsealedOldest": "2026-12-02T07:18:25.106889Z"
+    },
+    {
+      "At": "2026-12-02T07:18:37.644223811Z",
+      "State": "running",
+      "Rewritten": 48126,
+      "SealerLagSecs": 1.969138158,
+      "UnsealedOldest": "2026-12-02T07:18:35.675085Z"
+    },
+    {
+      "At": "2026-12-02T07:18:42.648837404Z",
+      "State": "running",
+      "Rewritten": 48221,
+      "SealerLagSecs": 6.973750826,
+      "UnsealedOldest": "2026-12-02T07:18:35.675085Z"
+    },
+    {
+      "At": "2026-12-02T07:18:47.653010667Z",
+      "State": "running",
+      "Rewritten": 48294,
+      "SealerLagSecs": 1.818024855,
+      "UnsealedOldest": "2026-12-02T07:18:45.834985Z"
+    },
+    {
+      "At": "2026-12-02T07:18:52.657565212Z",
+      "State": "running",
+      "Rewritten": 48374,
+      "SealerLagSecs": 6.822579204,
+      "UnsealedOldest": "2026-12-02T07:18:45.834985Z"
+    },
+    {
+      "At": "2026-12-02T07:18:57.661117553Z",
+      "State": "running",
+      "Rewritten": 48442,
+      "SealerLagSecs": 1.2874762450000001,
+      "UnsealedOldest": "2026-12-02T07:18:56.37364Z"
+    },
+    {
+      "At": "2026-12-02T07:19:02.664600573Z",
+      "State": "running",
+      "Rewritten": 48525,
+      "SealerLagSecs": 6.290959407,
+      "UnsealedOldest": "2026-12-02T07:18:56.37364Z"
+    },
+    {
+      "At": "2026-12-02T07:19:07.667947221Z",
+      "State": "done",
+      "Rewritten": 48566,
+      "SealerLagSecs": 0.77724079,
+      "UnsealedOldest": "2026-12-02T07:19:06.890705Z"
+    }
+  ]
+}
