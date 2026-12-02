@@ -545,3 +545,64 @@ func TestHistoryRefusesRatherThanDroppingCommentsAndLinks(t *testing.T) {
 		t.Errorf("history over the cap by links = %d: %s, want 422 history_too_long", rec.Code, rec.Body)
 	}
 }
+
+// A links read keeps paging past pages that hold only links the caller cannot
+// read, and still reports the right truncated value (TICK-1243).
+//
+// covers: listRecordLinks 200
+func TestLinksPagePastUnreadableLinks(t *testing.T) {
+	const limit = 3
+	e := newCommentEnvWith(t, server.WithLinkCap(limit), server.WithLinkPageSize(2))
+	linkTo := func(from, entity, to string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"target_entity": %q, "target_id": %q, "link_type": "relates_to"}`, entity, to)
+		if rec := e.addLink(t, "admin-a", "ticket", from, "", body); rec.Code != http.StatusCreated {
+			t.Fatalf("link = %d: %s", rec.Code, rec.Body)
+		}
+	}
+	list := func(token, id string) (ids []string, truncated bool) {
+		t.Helper()
+		rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+id+"/links", token, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list links = %d: %s", rec.Code, rec.Body)
+		}
+		var p struct {
+			Items []struct {
+				Other struct{ ID string } `json:"other"`
+			} `json:"items"`
+			Truncated bool `json:"truncated"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range p.Items {
+			ids = append(ids, it.Other.ID)
+		}
+		return ids, p.Truncated
+	}
+	// Five links the requester cannot read come first (older), so the first
+	// two pages of two hold nothing it may see; the readable ones follow.
+	build := func(name string, readable int) (string, []string) {
+		src := e.mustCreateRec(t, "admin-a", "ticket", name, `{"short_description": "s"}`)
+		for i := range 5 {
+			linkTo(src.ID, "change", e.mustCreateRec(t, "admin-a", "change", fmt.Sprintf("%s-h%d", name, i), `{"short_description": "h"}`).ID)
+		}
+		var want []string
+		for i := range readable {
+			o := e.mustCreateRec(t, "admin-a", "ticket", fmt.Sprintf("%s-r%d", name, i), `{"short_description": "r"}`)
+			linkTo(src.ID, "ticket", o.ID)
+			want = append(want, o.ID)
+		}
+		return src.ID, want
+	}
+	over, wantOver := build("pg-over", limit+1)
+	got, cut := list("user-a", over)
+	if !cut || len(got) != limit || fmt.Sprint(got) != fmt.Sprint(wantOver[:limit]) {
+		t.Errorf("over the cap: %v truncated=%v, want the oldest %d readable links and true", got, cut, limit)
+	}
+	under, wantUnder := build("pg-under", 2)
+	got, cut = list("user-a", under)
+	if cut || fmt.Sprint(got) != fmt.Sprint(wantUnder) {
+		t.Errorf("under the cap: %v truncated=%v, want the 2 readable links and false", got, cut)
+	}
+}

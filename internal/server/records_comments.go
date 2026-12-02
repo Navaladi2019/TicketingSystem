@@ -27,8 +27,9 @@ import (
 
 const listRecordCommentsRoute = "listRecordComments"
 
-// linkPageSize is how many raw links one readableLinks round reads and checks.
-const linkPageSize = 200
+// defaultLinkPageSize is how many raw links one readableLinks round reads and
+// checks.
+const defaultLinkPageSize = 200
 
 // linkView is a link and the record at its far end.
 type linkView struct {
@@ -258,15 +259,19 @@ func (h *handlers) AddRecordLink(ctx context.Context, req api.AddRecordLinkReque
 }
 
 // readableLinks is the record's links whose other end p may read, oldest first
-// (D-3-23), at most max of them. A link to a record p cannot read is dropped
-// without a trace, and only the links p may read count toward max: truncated
+// (D-3-23), at most limit of them. A link to a record p cannot read is dropped
+// without a trace, and only the links p may read count toward limit: truncated
 // is set when a further readable link exists, never because unreadable ones
 // were skipped (TICK-1243). The other ends of a page are read in one round
 // trip.
-func (h *handlers) readableLinks(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record, max int) (out []linkView, truncated bool, err error) {
+func (h *handlers) readableLinks(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record, limit int) (out []linkView, truncated bool, err error) {
 	var after *pipeline.LinkPos
+	pageSize := h.linkPageSize
+	if pageSize <= 0 {
+		pageSize = defaultLinkPageSize
+	}
 	for {
-		links, err := pipeline.ListLinks(ctx, tx, p.TenantID, rec.ID, after, linkPageSize)
+		links, err := pipeline.ListLinks(ctx, tx, p.TenantID, rec.ID, after, pageSize)
 		if err != nil {
 			return nil, false, err
 		}
@@ -275,12 +280,12 @@ func (h *handlers) readableLinks(ctx context.Context, tx pgx.Tx, p identity.Prin
 			return nil, false, err
 		}
 		for _, v := range views {
-			if len(out) == max {
+			if len(out) == limit {
 				return out, true, nil
 			}
 			out = append(out, v)
 		}
-		if len(links) < linkPageSize {
+		if len(links) < pageSize {
 			return out, false, nil
 		}
 		last := links[len(links)-1]

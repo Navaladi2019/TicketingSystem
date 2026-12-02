@@ -71,7 +71,8 @@ type options struct {
 	historyCap  int
 	historyRows func(int)
 	// linkCap overrides the links read cap (WithLinkCap); tests only.
-	linkCap int
+	linkCap      int
+	linkPageSize int
 	// auditMasker replaces the production read.DefinitionMasker; set by tests only.
 	auditMasker read.Masker
 	// exportPageSize and exportOnPage override the export's R21 page size and

@@ -25,6 +25,10 @@ func WithHistoryCap(limit int, rows func(int)) Option {
 // truncated (TICK-1243).
 func WithLinkCap(n int) Option { return func(o *options) { o.linkCap = n } }
 
+// WithLinkPageSize sets how many raw links a links read checks per round, so a
+// test can reach the paging path with a few links.
+func WithLinkPageSize(n int) Option { return func(o *options) { o.linkPageSize = n } }
+
 // WithAuditMasker replaces the audit masker, so a test can make it fail.
 func WithAuditMasker(m read.Masker) Option { return func(o *options) { o.auditMasker = m } }
 
