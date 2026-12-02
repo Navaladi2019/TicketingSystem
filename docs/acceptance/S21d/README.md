@@ -69,6 +69,8 @@ You should see `s21d: PASS ... run validity VALID`. The folder runs once per pre
 
 **Host rule (as in the S21 kit).** Criterion 1's p95 counts only on a fresh stack on an idle host. `host-check.txt` (at the start) and `host-check-end.txt` (right after the folder) list other `nava-it-*`, `nava-a2gate-*` and `nava-aclperf-*` containers, other compose projects and `go test`/`vet`/`list` jobs. If either shows `host: busy`, the script ends `run validity VOID` with exit code 3: re-run on an idle host, do not score. A run with a busy host still counts for the functional checks. This kit's cells are short (6 cells of 17 s, twice); they are not a CPU-slot benchmark, but a busy host makes them meaningless.
 
+**Settled table (decision on TICK-1248).** Criterion 1 is scored on a settled table, as the side-table cells are. S21d.13 runs each slot cell once right at `ready` as an unscored reading. It then calls `tools/settle.sh`: `VACUUM (ANALYZE) records`, then no autovacuum worker in `pg_stat_activity` for 60 s in a row, with a 15 min cap. `evidence/settle.txt` records `n_dead_tup` before and after and the settle time. Only then does it run the scored cells. If the cap is hit, the cells count as contended, the p95 is not asserted, and the run is VOID.
+
 | Story user | Seeded user | What they do here |
 |---|---|---|
 | `operator@nava.local` | `operator@nava.test` (client `nava-operator-cli`) | promotes and demotes fields (tenants A and B) |

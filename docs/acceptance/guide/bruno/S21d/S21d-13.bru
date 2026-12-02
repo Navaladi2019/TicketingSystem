@@ -15,11 +15,18 @@ headers {
 }
 
 script:post-response {
-  // The cells run after the request (as S21.19): about 6 x 17 s, longer than
-  // nava-core's 120 s idle timeout, so a pre-request loop would leave this
-  // request on a closed keep-alive socket (TICK-1195).
+  // Criterion 1 is scored on a settled table (decision on TICK-1248): the
+  // side-table cells (S21d.7) run on one. Right after the promote sweep reaches
+  // `ready`, autovacuum cleans up its dead tuples. So: each cell once at `ready`
+  // (unscored readings), then tools/settle.sh (VACUUM (ANALYZE) records, no
+  // autovacuum worker for 60 s, cap 15 min), then the scored cells. The cells
+  // run after the request (as S21.19): longer than nava-core's 120 s idle
+  // timeout, so a pre-request loop would leave this request on a closed
+  // keep-alive socket (TICK-1195).
   const N = require('./lib/nava')({ bru });
   const T = require('./lib/s21d')(N, bru);
+  const { execFile } = require('child_process');
+  const path = require('path');
   const secs = Number(N.v('s21d_p95_seconds') || 15);
   const a = Number(N.v('s21d_a_n'));
   const share = (n) => Math.round((Number(N.v(n)) / a) * 10000) / 100 + '%';
@@ -31,12 +38,25 @@ script:post-response {
     ['admin', 'admin_a_token', '', 'no filter (control, reported)', null],
     ['Alice', 'alice_token', '', 'no filter (control, reported)', null],
   ];
-  const out = { index: await T.index('a', 'incident', 'priority'), host: N.v('s21d_host') || 'unknown', cells: [] };
-  for (const [who, v, q, band, limit] of cells) {
-    const r = await T.cell(v, q, secs);
-    out.cells.push({ who, filter: q || '(none)', band, limit_ms: limit, ...r });
-    console.log(`s21d_cells_slot ${who} ${q || '(none)'}: p50 ${r.p50} p95 ${r.p95} max ${r.max} ms, ${r.n} requests (${r.rps}/s), ${JSON.stringify(r.statuses)}, total_state ${JSON.stringify(r.total_states)}`);
-  }
+  const runCells = async (tag, scored) => {
+    const list = [];
+    for (const [who, v, q, band, limit] of cells) {
+      const r = await T.cell(v, q, secs);
+      list.push({ who, filter: q || '(none)', band, limit_ms: scored ? limit : null, ...r });
+      console.log(`${tag} ${who} ${q || '(none)'}: p50 ${r.p50} p95 ${r.p95} max ${r.max} ms, ${r.n} requests (${r.rps}/s), ${JSON.stringify(r.statuses)}, total_state ${JSON.stringify(r.total_states)}`);
+    }
+    return list;
+  };
+  const out = { index: await T.index('a', 'incident', 'priority'), host: N.v('s21d_host') || 'unknown' };
+  out.at_ready = await runCells('s21d_cells_slot_at_ready', false);
+  // The collection root is docs/acceptance/guide/bruno (api-test.sh runs bru there).
+  const settle = path.resolve(process.cwd(), '..', '..', 'S21d', 'tools', 'settle.sh');
+  const log = await new Promise((ok, ko) => execFile('sh', [settle], { timeout: 1200000, maxBuffer: 1 << 20 },
+    (e, so, se) => (e ? ko(new Error(`settle.sh: ${e.message} ${se}`)) : ok(so))));
+  const line = (log.match(/^settle: .*/gm) || ['settle: no result line']).pop().trim();
+  console.log(log.trim());
+  out.settle = { line, settled: line.startsWith('settle: settled') };
+  out.cells = await runCells('s21d_cells_slot', out.settle.settled);
   bru.setVar('s21d_cells_slot', JSON.stringify(out));
 }
 
@@ -46,13 +66,18 @@ tests {
   const o = JSON.parse(bru.getVar('s21d_cells_slot'));
   test('the cells ran with priority on slot storage', () => expect(o.index.storage).to.eql('slot'));
   console.log('host at the start of the run:', o.host);
+  o.at_ready.forEach(c => {
+    test(`at ready (unscored reading) ${c.who} ${c.filter}: only 200s, ${c.n} requests, p50 ${c.p50} p95 ${c.p95} max ${c.max} ms, from ${c.started_at}`, () => { expect(Object.keys(c.statuses)).to.eql(['200']); expect(c.n).to.be.above(0); });
+  });
+  test(`settle step ran: ${o.settle.line}`, () => expect(o.settle.line).to.match(/^settle: (settled|contended)/));
+  if (!o.settle.settled) console.log('criterion 1 not scored: the settle step hit its cap (run-kit.sh marks the run VOID)');
   o.cells.forEach(c => {
     test(`${c.who} ${c.filter} (${c.band}): only 200s, ${c.n} requests, p50 ${c.p50} p95 ${c.p95} max ${c.max} ms, from ${c.started_at}`, () => { expect(Object.keys(c.statuses)).to.eql(['200']); expect(c.n).to.be.above(0); });
     test(`${c.who} ${c.filter}: every 200 meets the total contract; total_state ${JSON.stringify(c.total_states)}`, () => expect(c.broken).to.eql([]));
-    if (c.limit_ms !== null) test(`${c.who} ${c.filter}: p95 ${c.p95} ms <= ${c.limit_ms} ms (A3-7: a promoted field, 150 ms in every band)`, () => expect(c.p95).to.be.at.most(c.limit_ms));
+    if (c.limit_ms !== null) test(`${c.who} ${c.filter}: p95 ${c.p95} ms <= ${c.limit_ms} ms on a settled table (A3-7: a promoted field, 150 ms in every band)`, () => expect(c.p95).to.be.at.most(c.limit_ms));
   });
 }
 
 docs {
-  The scored cell of criterion 1: the cells of S21d.7, now on the slot. Alice's `priority=2` and `priority=3` must answer p95 <= 150 ms (ADR-006-A3 A3-7: a promoted field's target is 150 ms in every band; TICK-1205 S-c3 scored 10% and 20% with an ACL). The admin lists and the no-filter controls are reported. Host rule (as the S21 kit): the cell counts only on a fresh stack on an idle host; run-kit.sh records `host-check.txt` before and after the folder and marks a contended run VOID, to be re-run, not scored.
+  The scored cell of criterion 1: the cells of S21d.7, now on the slot, on a settled table (decision on TICK-1248). First each cell once right at `ready`: unscored readings, kept in the evidence. Then `docs/acceptance/S21d/tools/settle.sh`: `VACUUM (ANALYZE) records`, then no autovacuum worker in `pg_stat_activity` for 60 s in a row, capped at 15 min; `settle.txt` records `n_dead_tup` before and after and the time it took. Then the scored cells: Alice's `priority=2` and `priority=3` must answer p95 <= 150 ms (ADR-006-A3 A3-7: a promoted field's target is 150 ms in every band; TICK-1205 S-c3 scored 10% and 20% with an ACL). The admin lists and the no-filter controls are reported. If the settle step hits its cap, the p95 is not asserted and run-kit.sh marks the run VOID. Host rule (as the S21 kit): the cell counts only on a fresh stack on an idle host; run-kit.sh records `host-check.txt` before and after the folder and marks a contended run VOID, to be re-run, not scored.
 }
