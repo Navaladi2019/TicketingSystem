@@ -1,4 +1,4 @@
-# Field index measured on the merged S21 code (P7-07, TICK-992)
+# Field index measured on the merged S21 code (P7-07, TICK-992, TICK-1002)
 
 TICK-747, S21 (TICK-739). ADR-006 D10, D13, R-a, R-b, R12. Measured on the
 story branch `TICK-739/filterable-fields` at `c29c3361`, after TICK-745,
@@ -11,7 +11,74 @@ Harness: `TestFieldIndexPerf800k`
 `integration perf`), run by `scratch/field-index-measured/run.sh`. Raw
 output: `docs/data/field-index-measured/`.
 
+## TICK-1002: provisional cells rescored on an idle host (2026-12-02)
+
+This rerun covers the five provisional D13 cells from TICK-992. Each is scored
+against the ADR-006-A1 A1-8 lines: 350 ms for 2% with or without the ACL and
+for 40% with the ACL, and 150 ms everywhere else.
+
+**Host gate: passed, no waiver.** No `nava`, `nava-*`, `nava-it-*` or bench
+container ran. The only other containers were the Multica platform's own
+three containers, `multica-*`. Over 65 samples their CPU was: Postgres mean
+1.7% and max 11% of one core; backend mean 0.6% and max 4.2%
+(`tick1002-lists.contention`). The transport floor (`SELECT 1`, 8 clients)
+had a p50 of 1.09 ms at the start and 1.1–1.3 ms before every cell, under
+the 3 ms gate.
+
+Run details: harness commit `e66bacdb` (PR #1027, which adds the A1 lines
+and `NAVA_PERF_CELLS`), run at 2026-12-02 08:30Z. The machine and settings
+are those in § Setup: `postgres:16.10` and Docker Desktop on WSL2 with
+16 CPUs. Only the list phase ran, with 20 s per cell:
+
+```sh
+NAVA_PERF_PHASES=lists NAVA_PERF_CELLS='text in (2 values)@0.25%;bool eq@0.25%;text eq@2%;text in (2 values)@40%'   sh scratch/field-index-measured/run.sh
+```
+
+The no-filter control read **100.5 / 114.7 ms before and 121.5 / 105.7 ms
+after** (ACL / no ACL). That is higher than TICK-992's 86–99 ms and P3-36's
+73 ms, even though the gate passed. Docker showed nothing that would cost
+this much, so the cause is outside the Docker VM and was not identified.
+Read the cells as measured on this host, not deflated.
+
+Raw output: `tick1002-lists.md`, `tick1002-explain.md`,
+`tick1002-lists.host`, `tick1002-lists.contention`.
+
+| Cell | Line | TICK-992 (waived host) | **TICK-1002 (gated host)** | Margin | Status |
+| --- | --- | --- | --- | --- | --- |
+| 0.25% text `in`, ACL | 150 | 160.9 (miss) | **132.2** | 11.9% | **Pass, final** |
+| 0.25% text `in`, no ACL | 150 | 152.8 (miss) | **156.9** | −4.6% | **Miss (reported to the Technical Lead, A1-5)** |
+| 0.25% bool `eq`, ACL | 150 | 143.5 | **136.9** | 8.7% | Pass on the gated host; margin ≤ 10% |
+| 2% text `eq`, ACL | 350 | 317.6 | **182.6** | 47.8% | **Pass, final** |
+| 40% text `in`, ACL | 350 | 327.6 | **193.1** | 44.8% | **Pass, final** |
+
+The run also measured the partner cell of each pair. They are not rescored
+here: 0.25% bool `eq` without an ACL read 139.9 (TICK-992: 124.7), 2% text
+`eq` without an ACL read 223.8 (247.6), and 40% text `in` without an ACL read
+129.3 (100.1).
+
+**The miss is not in the plan.** The table below gives single-client server
+time from one EXPLAIN (ANALYZE) each (`tick1002-explain.md`). In every plan,
+all buffers are shared hits:
+
+| Cell | count (plan + exec) | page (plan + exec) | total |
+| --- | --- | --- | --- |
+| 0.25% text `in`, no ACL | 0.9 + 9.7 | 1.7 + 18.5 | **30.7 ms** |
+| 0.25% text `in`, ACL | 2.1 + 8.8 | 3.2 + 7.0 | 21.1 ms |
+
+The no-ACL page plan is index-only on `rfv_text_value`: 962 rows, 21
+buffers, 0.4 ms. It is followed by a HashAggregate and 962 `records_pkey`
+probes (3,848 hits, 9 ms), the `groups` left join (2,886 hits) and a top-N
+sort to 51 rows. At 8 clients the cell reads 156.9 ms. That is 42–51 ms over
+this run's no-filter no-ACL control (105.7–114.7), and TICK-992 showed the
+same 53–67 ms gap. The cost sits in the per-request path, the handler and the
+pool, not in the filter's SQL. A1-5 forbids changing the budget, so the
+cell stays a recorded miss for the Technical Lead to decide.
+
 ## TICK-992: scored on the reference machine (2026-11-19)
+
+**Superseded for five cells by § TICK-1002:** 0.25% `in` with and without
+the ACL, 0.25% bool + ACL, 2% `text eq` + ACL and 40% `text in` + ACL. The
+waiver below no longer applies to those cells.
 
 **Host condition: `nava` stack running at idle, waived by the Technical Lead
 on TICK-992.** These numbers were not taken on a fully empty host. The
