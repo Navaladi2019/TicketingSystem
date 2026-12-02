@@ -275,7 +275,7 @@ func (pl *listPlan) render(base int, second bool) (string, []any) {
 					terms = append(terms, stored)
 				case second:
 					dt, _ := defaultTrue(group, def, next)
-					terms = append(terms, "("+queued(pl.win.target, next)+" AND "+dt+" AND "+fieldAbsent(f, next)+" AND NOT "+stored+")")
+					terms = append(terms, "("+queued(pl.win.target, next)+" AND "+dt+" AND "+fieldAbsent(f, next)+" AND ("+stored+") IS NOT TRUE)")
 				default:
 					dt, _ := defaultTrue(group, def, next)
 					terms = append(terms, "("+stored+" OR ("+dt+" AND "+fieldAbsent(f, next)+"))")

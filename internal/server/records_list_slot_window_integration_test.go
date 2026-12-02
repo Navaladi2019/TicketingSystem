@@ -46,7 +46,7 @@ func (b *bfEnv) pxText(t *testing.T, tenant uuid.UUID, id string) *string {
 func TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase(t *testing.T) {
 	b := newBFEnv(t)
 	sideAll, sideTotal := b.list(t, "admin-a", "filter[severity]=low")
-	b.promoteSeverity(t, b.a.id, 1)
+	b.promoteSeverity(t, b.a.id, 3)
 	if p := b.pxText(t, b.a.id, b.high[0]); p == nil || *p != "high" {
 		t.Fatalf("px_text_1 of a stored-high record = %v, want high", p)
 	}
@@ -87,7 +87,7 @@ func TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase(t *testing.T) 
 // coerced default and the filter keeps returning it once the window is done.
 func TestListWindowOnAPromotedFieldAfterTheRewrite(t *testing.T) {
 	b := newBFEnv(t)
-	b.promoteSeverity(t, b.a.id, 1)
+	b.promoteSeverity(t, b.a.id, 3)
 	b.rewrite(t, b.old)
 	for _, id := range b.old {
 		if p := b.pxText(t, b.a.id, id); p == nil || *p != "low" {
@@ -105,14 +105,14 @@ func TestListWindowOnAPromotedFieldAfterTheRewrite(t *testing.T) {
 // tenant A's severity filter, and A's rows never match B's.
 func TestListWindowOnASlotNeverCrossesTenants(t *testing.T) {
 	b := newBFEnv(t)
-	b.promoteSeverity(t, b.a.id, 1)
-	// Tenant B: v2 adds extra with default "low"; extra is slot text 1 there.
+	b.promoteSeverity(t, b.a.id, 3)
+	// Tenant B: v2 adds extra with default "low"; extra is text slot 3 (px_text_1) there.
 	extra := `, "extra": {"type": "string", "default": "low"}`
 	if rec := b.do(t, http.MethodPost, "/api/v1/entity-types/job/versions", "admin-b", "bf-b-v2", bfPublishBody(extra)); rec.Code != http.StatusCreated {
 		t.Fatalf("publish B v2 = %d: %s", rec.Code, rec.Body)
 	}
 	b.flagField(t, b.b.id, "job", "extra", "text", "ready", 100)
-	b.superExec(t, `UPDATE record_index_fields SET storage = 'slot', slot = 1 WHERE tenant_id = $1 AND field_key = 'extra'`, b.b.id)
+	b.superExec(t, `UPDATE record_index_fields SET storage = 'slot', slot = 3 WHERE tenant_id = $1 AND field_key = 'extra'`, b.b.id)
 	var bIDs []string
 	for i := range 3 {
 		bIDs = append(bIDs, b.mustCreateRec(t, "admin-b", "job", "b-"+string(rune('a'+i)), `{"short_description": "b", "extra": "low"}`).ID)
@@ -148,7 +148,7 @@ func TestListWindowOnASlotNeverCrossesTenants(t *testing.T) {
 // (the side-storage twin is TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue).
 func TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue(t *testing.T) {
 	b := newBFEnv(t)
-	b.promoteSeverity(t, b.a.id, 1)
+	b.promoteSeverity(t, b.a.id, 3)
 	nullRec, oddRec := b.old[0], b.old[1]
 	for id, doc := range map[string]string{nullRec: `{"severity": null}`, oddRec: `{"severity": {"x": 1}}`} {
 		b.superExec(t, `UPDATE records SET data = data || $3::jsonb, version = version + 1 WHERE tenant_id = $1 AND id = $2`, b.a.id, id, doc)

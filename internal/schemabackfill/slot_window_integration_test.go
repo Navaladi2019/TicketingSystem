@@ -15,7 +15,7 @@ func TestRewriteFillsThePromotedSlotWithTheCoercedDefault(t *testing.T) {
 	f, j := jobAt(t, e, "pending")
 	// channel (default "email" in v2) is promoted to px_text_1 before the rewrite.
 	mustExec(t, e.super, `INSERT INTO record_index_fields (tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version, storage, slot)
-		VALUES ($1, gen_random_uuid(), $2, 'channel', 'text', 'ready', 100, 1, 'slot', 1)`, f.tenant, f.def)
+		VALUES ($1, gen_random_uuid(), $2, 'channel', 'text', 'ready', 100, 1, 'slot', 3)`, f.tenant, f.def)
 	ids := f.insertRecords(t, e, 3, plain)
 	for _, id := range ids {
 		var px *string
