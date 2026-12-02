@@ -337,7 +337,12 @@ const line = (log.match(/^settle: .*/gm) || ['settle: no result line']).pop().tr
 console.log(log.trim());
 out.settle = { line, settled: line.startsWith('settle: settled') };
 out.cells = await runCells('s21d_cells_slot', out.settle.settled);
-bru.setVar('s21d_cells_slot', JSON.stringify(out));"""
+bru.setVar('s21d_cells_slot', JSON.stringify(out));
+// run-kit.sh reads the admin no-filter control from here and applies the host
+// gate itself (TICK-1248 review, gap B). Timings only, no token or record.
+const root = path.resolve(process.cwd(), '..', '..', '..', '..');
+const ev = path.resolve(root, process.env.S21D_EVIDENCE || 'docs/acceptance/S21d/evidence');
+require('fs').writeFileSync(path.join(ev, 'slot-cells.json'), JSON.stringify(out, null, 2));"""
 
 
 def _slot_cells_tests():
