@@ -1,0 +1,28 @@
+meta {
+  name: S12.13 No token: 401
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick905-s12-{{s12_run}}-c7
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "visibility": "public",
+    "body": "S12 public comment"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

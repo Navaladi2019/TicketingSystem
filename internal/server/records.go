@@ -544,11 +544,25 @@ func (r *notFoundResponse) VisitGetRecordHistoryResponse(w http.ResponseWriter) 
 	return r.write(w)
 }
 func (r *notFoundResponse) VisitCreateRecordResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r *notFoundResponse) VisitGetRecordResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r *notFoundResponse) VisitAddRecordCommentResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+func (r *notFoundResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+func (r *notFoundResponse) VisitAddRecordLinkResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r *notFoundResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+func (r *notFoundResponse) VisitGetRecordResponse(w http.ResponseWriter) error { return r.write(w) }
 
 var (
-	_ api.CreateRecordResponseObject     = (*notFoundResponse)(nil)
-	_ api.GetRecordResponseObject        = (*notFoundResponse)(nil)
-	_ api.PatchRecordResponseObject      = (*notFoundResponse)(nil)
-	_ api.GetRecordHistoryResponseObject = (*notFoundResponse)(nil)
+	_ api.CreateRecordResponseObject       = (*notFoundResponse)(nil)
+	_ api.GetRecordResponseObject          = (*notFoundResponse)(nil)
+	_ api.PatchRecordResponseObject        = (*notFoundResponse)(nil)
+	_ api.GetRecordHistoryResponseObject   = (*notFoundResponse)(nil)
+	_ api.AddRecordCommentResponseObject   = (*notFoundResponse)(nil)
+	_ api.ListRecordCommentsResponseObject = (*notFoundResponse)(nil)
+	_ api.AddRecordLinkResponseObject      = (*notFoundResponse)(nil)
+	_ api.ListRecordLinksResponseObject    = (*notFoundResponse)(nil)
 )

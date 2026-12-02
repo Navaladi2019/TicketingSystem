@@ -44,6 +44,8 @@
       label: "Entity types"
     - page: database/records.md
       label: "Records"
+    - page: database/comments-links.md
+      label: "Comments, work notes and links"
     - page: database/org-units.md
       label: "Org units"
     - page: database/acl.md
@@ -332,6 +334,8 @@
             label: "Old records get a new default"
           - page: stories/s21d.md
             label: "Promote a field to a filter slot (in progress)"
+          - page: stories/s12.md
+            label: "Comments, work notes and links (in progress)"
           - page: stories/hb2.md
             label: "Handbook v2: vision and product tour"
           - page: stories/s25.md

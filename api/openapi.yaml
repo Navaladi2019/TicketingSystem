@@ -62,6 +62,10 @@ paths:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}"
   /api/v1/records/{entity}/{id}/history:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1history"
+  /api/v1/records/{entity}/{id}/comments:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1comments"
+  /api/v1/records/{entity}/{id}/links:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1links"
 components:
   schemas:
     Problem:

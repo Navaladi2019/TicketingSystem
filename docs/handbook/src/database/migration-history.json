@@ -1408,6 +1408,22 @@
       ]
     },
     {
+      "file": "20261201120000_audit_log_subject_comment_record_link.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261201120100_audit_log_subject_comment_record_link_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261201120200_comments_record_links.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261201120300_acl_op_internal.sql",
+      "on_main": false
+    },
+    {
       "file": "20261202090000_records_px_slots.sql",
       "on_main": false
     },

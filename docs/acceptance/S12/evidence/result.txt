@@ -1,0 +1,1 @@
+s12: PASS at 2a80e91331f86b59740aff2eb3bdee47a3d2571b; evidence in docs/acceptance/S12/evidence (2026-12-01T23:27:46Z)

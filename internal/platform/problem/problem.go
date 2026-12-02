@@ -88,6 +88,8 @@ const (
 	NumberFormatOverlap     Code = "number_format_overlap"
 	NumberFormatNotFound    Code = "number_format_not_found"
 	NumberSpaceExhausted    Code = "number_space_exhausted"
+	LinkTargetNotFound      Code = "link_target_not_found"
+	LinkExists              Code = "link_exists"
 )
 
 // Codes lists every Code constant.
@@ -103,6 +105,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted,
+		LinkTargetNotFound, LinkExists,
 	}
 }
 

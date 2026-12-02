@@ -7,6 +7,8 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2026-12-02: TICK-1242, a workflow type already on `main` whose command sequence changes needs a `workflow.GetVersion` gate and a test of the old branch](decisions/2026-12-02-tick-1242-workflow-versioning-rule.md)
+- [2026-12-02: TICK-1002, the 0.25% `in` no-ACL miss (156.9 ms) is recorded, not re-budgeted; the request path is tuned under TICK-1245](decisions/2026-12-02-tick-1002-025pct-in-miss.md)
+- [2026-12-02: D-3-30 to D-3-33, S12 contract: work notes are the ACL op `internal`; comments and links never change the record](decisions/2026-12-02-d-3-30-s12-interface-contract.md)
 - [2026-11-28: PLAN-007-A3 drafted: ADR-006-A3 lands as new story S21d after spikes SP-4 and T9 and one erratum; S22/S29 reworks move into S21d; TICK-1203 cancelled](decisions/2026-11-28-plan-007-a3-adr-006-a3.md)
 - [2026-11-27: TICK-1154, vulncheck required on `main`, ADR-001-E4 FU2](decisions/2026-11-27-tick-1154-vulncheck-required-on-main.md)
 - [2026-11-27: PLAN-001-A7 drafted: ADR-001-A7 lands as seven task PRs into main; S4 gates them; PR #950 closed unmerged](decisions/2026-11-27-plan-001-a7-adr-001-a7.md)

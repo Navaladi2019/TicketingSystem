@@ -1,0 +1,21 @@
+meta {
+  name: S12.45 C4: B is still version 1
+  type: http
+  seq: 45
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_b}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 1', () => expect(N.json().version).to.eql(1));
+}

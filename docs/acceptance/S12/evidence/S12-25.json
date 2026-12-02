@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-409d-7b4d-9c8a-6f8bdaf6c747/links",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "117",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "tick905-s12-415c053a-l2",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"target_entity\": \"incident\",\n  \"target_id\": \"01a233ef-403a-7041-b8c9-590688b9cded\",\n  \"link_type\": \"relates_to\"\n}"
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "type": "urn:nava:problem:link_exists",
+      "title": "Link exists",
+      "status": 409,
+      "code": "link_exists",
+      "detail": "The two records are already linked with this link type. Nothing was added.",
+      "instance": "urn:nava:request:382de92e1538dfe34cf2392743243807"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 409",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code link_exists",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}

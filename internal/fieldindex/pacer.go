@@ -39,6 +39,25 @@ type Pacer struct {
 	pause, baseline time.Duration
 	recent          [pacerWindow]time.Duration
 	n               int
+	floor           time.Duration
+	floorSet        bool
+	started         bool
+}
+
+// NewPacer is a Pacer whose first pause and floor is floor instead of
+// InitialPause (TICK-927: the schema backfill's start value, tuned from
+// CI-12). A zero floor turns the pause off: every pause is 0, contention or
+// not, because doubling 0 stays 0.
+func NewPacer(floor time.Duration) Pacer {
+	return Pacer{floor: max(floor, 0), floorSet: true}
+}
+
+// lowest is the floor: InitialPause unless NewPacer set another.
+func (p *Pacer) lowest() time.Duration {
+	if p.floorSet {
+		return p.floor
+	}
+	return InitialPause
 }
 
 const (
@@ -49,8 +68,8 @@ const (
 // Next takes the duration of the page just done, as the workflow measured
 // it, and returns the pause before the next one.
 func (p *Pacer) Next(d time.Duration) time.Duration {
-	if p.pause == 0 {
-		p.pause = InitialPause
+	if !p.started {
+		p.pause, p.started = p.lowest(), true
 	}
 	if d <= 0 {
 		return p.pause
@@ -71,7 +90,7 @@ func (p *Pacer) Next(d time.Duration) time.Duration {
 	case s*2 > p.baseline*3:
 		p.pause = min(p.pause*2, MaxPause)
 	case s*4 <= p.baseline*5:
-		p.pause = max(p.pause/2, InitialPause)
+		p.pause = max(p.pause/2, p.lowest())
 	}
 	return p.pause
 }
