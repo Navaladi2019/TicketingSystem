@@ -121,6 +121,17 @@ retire, and `Retire` also refuses a row that still holds a slot.
 `TestUnflagPromotedNullsEverySlotValueBeforeTheSlotIsFreed` reads every
 `px_<s>` in the transaction that frees the slot while writers run.
 
+**Versioning (TICK-1222 review).** `FieldIndexRemove` shipped with S22, so
+the new steps sit behind `workflow.GetVersion(ctx, "tick-1222-unflag-slot",
+DefaultVersion, 1)`. A removal recorded before the upgrade replays on
+`DefaultVersion` and keeps S22's sequence (barrier, batches, Retire). That
+sequence is right for it, because no field held a slot before S21d. New runs
+and runs continued as new take version 1. A `Retire` that finds work left is
+followed by a one-second pause, not an immediate batch. It also logs a `Warn`
+if the row still holds a slot.
+(`TestRemoveOnTheDefaultVersionKeepsTheS22Sequence`,
+`TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField`.)
+
 Results are `Pending{pending: <field id>}` while work is left and `{}` once
 done: the worker guard admits UUIDs only, so no count or boolean. A run
 continues as new after 1,000 steps and runs the barrier again (one poll).

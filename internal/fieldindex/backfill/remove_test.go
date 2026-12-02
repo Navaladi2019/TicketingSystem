@@ -96,6 +96,40 @@ func TestRemoveRunsBarrierBatchesThenRetire(t *testing.T) {
 	}
 }
 
+// The TICK-1222 versioning gate: a removal started before the upgrade
+// replays on workflow.DefaultVersion, so its command sequence is S22's:
+// the barrier, the batches and Retire, and no RemoveStorage or NULL sweep,
+// even when the stubs would report a slot held.
+func TestRemoveOnTheDefaultVersionKeepsTheS22Sequence(t *testing.T) {
+	f := uuid.New()
+	s := &removeStubs{held: []bool{true}, clears: []bool{true}, batches: []bool{true, false}}
+	env := removeEnv(t, s, &Remove{}, f)
+	env.OnGetVersion(UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion).Return(workflow.DefaultVersion)
+	env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{BarrierActivity, RemoveBatchActivity, RemoveBatchActivity, RetireActivity}
+	if !slices.Equal(s.calls, want) {
+		t.Fatalf("calls %v, want %v", s.calls, want)
+	}
+}
+
+// A new run (and a run continued as new) takes the gated version.
+func TestRemoveOnTheNewVersionRunsTheStorageFlipFirst(t *testing.T) {
+	f := uuid.New()
+	s := &removeStubs{}
+	env := removeEnv(t, s, &Remove{}, f)
+	env.OnGetVersion(UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion).Return(UnflagSlotVersion)
+	env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{RemoveStorageActivity, BarrierActivity, RemoveBatchActivity, RetireActivity}; !slices.Equal(s.calls, want) {
+		t.Fatalf("calls %v, want %v", s.calls, want)
+	}
+}
+
 // A3-5 unflag (D-7A3-5): for a field that still holds a slot, storage =
 // side and the barrier come first, then T4's NULL sweep (ClearSlot until one
 // clears fewer than a batch), then FreeSlot, which sends the run back to the

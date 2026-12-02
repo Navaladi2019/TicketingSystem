@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
@@ -264,6 +265,34 @@ func TestUnflagPromotedReplayIsANoOp(t *testing.T) {
 	}
 	if got := rowBytes(t, e, f.tenant); got != before {
 		t.Error("the replay changed records or audit bytes")
+	}
+	requireRemoved(t, e, f)
+}
+
+// The TICK-1222 versioning gate against PostgreSQL: a removal that replays
+// on workflow.DefaultVersion (started before the S21d upgrade) still removes
+// a field that was never promoted, through S22's barrier, batches and
+// Retire, and runs no RemoveStorage.
+func TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField(t *testing.T) {
+	e := migrated(t)
+	f := newFixture(t, e, "num", fieldindex.StateReady)
+	insertRecords(t, e, f, 15)
+	flipRemoving(t, e, f, 2)
+	var storageRuns atomic.Int64
+	r := newRun(t, f.tenant, runOptions{acts: &backfill.Activities{Pool: e.worker, BatchSize: 4},
+		onActivity: func(name string, _ converter.EncodedValue) {
+			if name == backfill.RemoveStorageActivity {
+				storageRuns.Add(1)
+			}
+		}})
+	r.env.OnGetVersion(backfill.UnflagSlotChange, workflow.DefaultVersion, backfill.UnflagSlotVersion).Return(workflow.DefaultVersion)
+	r.signal(removeItem(f, 2), 0)
+	if err := r.coordinate(workerguard.RunInput{}); err != nil {
+		t.Fatal(err)
+	}
+	r.requireGuardClean()
+	if n := storageRuns.Load(); n != 0 {
+		t.Errorf("RemoveStorage ran %d times on the default version, want 0", n)
 	}
 	requireRemoved(t, e, f)
 }

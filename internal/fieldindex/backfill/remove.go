@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -63,6 +64,17 @@ const (
 	RemoveStorageActivity = "field_index.RemoveStorage"
 )
 
+// The TICK-1222 workflow.GetVersion gate. FieldIndexRemove shipped with S22
+// as barrier, batches, Retire; the A3-5 unflag path puts RemoveStorage first
+// and the NULL sweep after the barrier. A removal recorded before the
+// upgrade replays on workflow.DefaultVersion and keeps S22's sequence, which
+// is right for it: no field held a slot before S21d. A new run, and a run
+// continued as new, records UnflagSlotVersion.
+const (
+	UnflagSlotChange  = "tick-1222-unflag-slot"
+	UnflagSlotVersion = workflow.Version(1)
+)
+
 // Pending is RemoveBatch's and Retire's result: the field's id while work
 // is left (a batch that deleted a full batch, or a Retire that found side rows
 // still there), absent once the step is done. It is a reference, never a
@@ -96,10 +108,12 @@ func (r *Remove) Run(ctx workflow.Context, in FieldRef) error {
 	if err != nil || c.field != in.FieldID {
 		return temporal.NewNonRetryableApplicationError("field index: input does not match the workflow id", ErrTypeNoChild, nil)
 	}
-	shctx := shortActivity(ctx)
 	var held Pending
-	if err := workflow.ExecuteActivity(shctx, RemoveStorageActivity).Get(shctx, &held); err != nil {
-		return err
+	if workflow.GetVersion(ctx, UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion) == UnflagSlotVersion {
+		shctx := shortActivity(ctx)
+		if err := workflow.ExecuteActivity(shctx, RemoveStorageActivity).Get(shctx, &held); err != nil {
+			return err
+		}
 	}
 	if err := barrier(ctx); err != nil {
 		return err
@@ -148,13 +162,25 @@ func (r *Remove) Run(ctx workflow.Context, in FieldRef) error {
 		if p.Field == nil {
 			return nil
 		}
+		// Work left after Retire (a side row that got through, or a row
+		// that still holds a slot, which Retire logs) is not a hot loop:
+		// the run pauses before the next batch.
+		if err := workflow.Sleep(ctx, retirePause); err != nil {
+			return err
+		}
 	}
 }
+
+// retirePause is the wait after a Retire that found work left.
+const retirePause = time.Second
 
 const (
 	// removalRowSQL reads the child's registry row. A step acts only while
 	// it is removing.
 	removalRowSQL = `SELECT value_type, state FROM record_index_fields WHERE tenant_id = $1 AND id = $2`
+	// slotHeldSQL reports whether a removing row still holds a slot, for
+	// Retire's log when it cannot delete the row.
+	slotHeldSQL = `SELECT slot IS NOT NULL FROM record_index_fields WHERE tenant_id = $1 AND id = $2`
 	// removeBatchSQL deletes up to $3 of the field's side rows and counts
 	// them. The subquery walks the side table's (tenant_id, field_id, ...)
 	// value index.
@@ -218,9 +244,9 @@ func removeBatch(ctx context.Context, pool *pgxpool.Pool, c child, size int) (bo
 // retire deletes c's registry row when no side row is left, and reports
 // whether side rows are still there. A row that is gone or not removing is
 // done.
-func retire(ctx context.Context, pool *pgxpool.Pool, c child) (left, deleted bool, err error) {
+func retire(ctx context.Context, pool *pgxpool.Pool, c child) (left, deleted, slotHeld bool, err error) {
 	err = tenancy.InTenantTx(ctx, pool, c.tenant, func(tx pgx.Tx) error {
-		left, deleted = false, false
+		left, deleted, slotHeld = false, false, false
 		table, ok, err := removalTable(ctx, tx, c)
 		if err != nil || !ok {
 			return err
@@ -231,9 +257,14 @@ func retire(ctx context.Context, pool *pgxpool.Pool, c child) (left, deleted boo
 		}
 		deleted = tag.RowsAffected() == 1
 		left = !deleted
+		if left {
+			if err := tx.QueryRow(ctx, slotHeldSQL, c.tenant, c.field).Scan(&slotHeld); err != nil {
+				return fmt.Errorf("read registry slot: %w", err)
+			}
+		}
 		return nil
 	})
-	return left, deleted, err
+	return left, deleted, slotHeld, err
 }
 
 // removalChildOf parses the calling workflow's id as a removal child's.
@@ -271,9 +302,14 @@ func (a *Activities) Retire(ctx context.Context) (Pending, error) {
 	if err != nil {
 		return Pending{}, err
 	}
-	left, deleted, err := retire(ctx, a.Pool, c)
+	left, deleted, slotHeld, err := retire(ctx, a.Pool, c)
 	if err != nil {
 		return Pending{}, fmt.Errorf("field index retire: %w", err)
+	}
+	if slotHeld {
+		// Not expected after FreeSlot: the run continues as new after
+		// MaxBatchesPerRun steps and frees the slot first.
+		a.logger().WarnContext(ctx, "field index retire found the slot still held", a.attrs(ctx)...)
 	}
 	if deleted {
 		a.logger().InfoContext(ctx, "field index removed", a.attrs(ctx)...)
