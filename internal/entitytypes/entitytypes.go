@@ -773,10 +773,12 @@ const compiledCap = 512
 
 // compiled holds metadata.Compile's result by the hash of everything that
 // goes into it (TICK-1245): every list request compiled the stored version
-// again, 7% of the handler's CPU at 8 clients. The key is content, not
+// again, a fifth of the handler's CPU at 8 clients. The key is content, not
 // (tenant, key, version), so one tenant's definition can never answer for
 // another's. A Compiled is read only, as the QueueCurrent prefetch already
 // shares it. Failures are not cached.
+//
+//nolint:gochecknoglobals // a process-wide cache of an immutable, content-keyed value
 var compiled = &compileCache{m: map[[sha256.Size]byte]*metadata.Compiled{}}
 
 type compileCache struct {
