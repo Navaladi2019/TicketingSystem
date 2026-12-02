@@ -23,7 +23,8 @@ const (
 	VisibilityInternal = "internal"
 )
 
-// MaxLinks bounds ListLinks; a record has far fewer in practice.
+// MaxLinks is the most links a links read returns before it says it is cut
+// short; a record has far fewer in practice.
 const MaxLinks = 1000
 
 // Comment is one comments row (S12, D-3-24): insert-only.
@@ -157,12 +158,28 @@ func scanLink(row pgx.Row) (*Link, error) {
 	return &l, nil
 }
 
-// ListLinks returns the links that have the record at either end, oldest
-// first, at most MaxLinks. The caller drops the links whose other end it may
-// not read (D-3-23).
-func ListLinks(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID) ([]Link, error) {
+// LinkPos is the keyset position of a link page: the (created_at, id) of its
+// last row.
+type LinkPos struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+// ListLinks returns up to limit links that have the record at either end,
+// oldest first by (created_at, id), after the position when it is not nil.
+// The caller drops the links whose other end it may not read (D-3-23), so it
+// pages until it has the visible links it wants (TICK-1243).
+func ListLinks(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID, after *LinkPos, limit int) ([]Link, error) {
+	var (
+		afterAt *time.Time
+		afterID *uuid.UUID
+	)
+	if after != nil {
+		afterAt, afterID = &after.At, &after.ID
+	}
 	rows, err := tx.Query(ctx, linkSelect+` WHERE tenant_id = $1 AND (source_record_id = $2 OR target_record_id = $2)
-ORDER BY created_at, id LIMIT $3`, tenantID, recordID, MaxLinks)
+  AND ($3::uuid IS NULL OR (created_at, id) > ($4::timestamptz, $3::uuid))
+ORDER BY created_at, id LIMIT $5`, tenantID, recordID, afterID, afterAt, limit)
 	if err != nil {
 		return nil, fmt.Errorf("records/store: list links: %w", err)
 	}

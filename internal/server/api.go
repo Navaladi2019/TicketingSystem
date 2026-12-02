@@ -124,7 +124,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -268,6 +268,10 @@ type handlers struct {
 	pool        *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
+	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
+	linkCap int
+	// linkPageSize overrides the links read page size; tests only.
+	linkPageSize int
 	// countDelay and skipCount are the list's test seams, set only through
 	// WithCountDelay / WithSkipCount (export_test.go).
 	countDelay time.Duration
