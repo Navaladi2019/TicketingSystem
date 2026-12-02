@@ -15,6 +15,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 )
 
@@ -353,4 +354,36 @@ func TestWorkflowAdmissionErrors(t *testing.T) {
 		t.Errorf("admitted error: %v, %v, released %d; want ErrTypeNoJob, no barrier, the slot released",
 			err, s.calls, s.cancels.Load())
 	}
+}
+
+// PauseStart (TICK-927): the pacer's start value and floor. Ten pages at
+// the default pause take at least 9 × InitialPause of test time; at 0 the
+// pages run back to back.
+func TestWorkflowPauseStart(t *testing.T) {
+	j, id, payload := stubJob()
+	pages := make([]PageResult, 10)
+	for i := range pages[:9] {
+		n := uuid.New()
+		pages[i] = PageResult{Next: &n}
+	}
+	run := func(w *Workflow) time.Duration {
+		s := &stubs{admit: []AdmitResult{{Admitted: &j.Definition}}, pages: pages}
+		if err := runStubbed(t, s, w, id, payload); err != nil || s.calls[PageActivity] != 10 {
+			t.Fatalf("%v, %v; want ten pages", err, s.calls)
+		}
+		return s.elapsed
+	}
+	def := run(nil)
+	zero := time.Duration(0)
+	off := run(&Workflow{PauseStart: &zero})
+	// Admission takes the same test time in both runs; the pauses are the
+	// difference.
+	if def-off < 9*fieldindex.InitialPause {
+		t.Errorf("default took %v, pause 0 took %v: want the default longer by at least 9 × %v",
+			def, off, fieldindex.InitialPause)
+	}
+	if off >= def/2 {
+		t.Errorf("pause 0 took %v, want well under the default's %v", off, def)
+	}
+
 }
