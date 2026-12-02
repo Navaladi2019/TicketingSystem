@@ -25,8 +25,10 @@ import (
 const shareArmBudgetMS = 50.0
 
 // TICK-654 bench, not a test of behaviour: the mine list (UNION ALL of
-// ReadBranches, the shipped form) for req1 as a member of one group holding
-// 10k, 50k or 200k record shares, on P3-01's 800k shape plus
+// ReadBranches, the shipped form) for a caller in one group holding 1k, 3k, 5k, 7k, 10k,
+// 50k or 200k record shares, as req1 (whose requester rows fill the page and the
+// capped count before the share arm runs) and as share-only (no requester or
+// assignee rows: the share arm produces every row, the worst case), on P3-01's 800k shape plus
 // scratch/tick-654/large_groups.sql. Page and count statements, page 1 and
 // page 20, medians of 7 warm EXPLAIN (ANALYZE, BUFFERS) runs as nava_app.
 // A median over shareArmBudgetMS fails the test. Skipped unless
@@ -48,48 +50,56 @@ func TestShareArmLargeGroupBench(t *testing.T) {
 	t.Cleanup(pool.Close)
 	tenant := uuid.MustParse("809d4580-aaed-4156-5abc-38d58f77f840")
 	def := uuid.MustParse("22a88e5c-3a76-b13d-e14d-5bdef46b3dc2")
-	req1 := uuid.MustParse("fccbb3fd-048d-a9ac-ec41-5c1548c480a0")
+	callers := []struct {
+		name string
+		id   uuid.UUID
+	}{
+		{"req1", uuid.MustParse("fccbb3fd-048d-a9ac-ec41-5c1548c480a0")},
+		{"share-only", md5UUID("share-only")},
+	}
 	pol := &authz.Policy{Version: 1, Document: authz.ConvertFormat1([]authz.Rule{{ID: "mine", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true, Assignee: true, Shared: true}}})}
 
 	shareArmIndexSizes(ctx, t, pool, tenant)
-	for _, size := range []string{"10k", "50k", "200k"} {
-		group := bigGroupID(size)
-		n := shareCount(ctx, pool, tenant, group)
-		if n == 0 {
-			t.Fatalf("group big/%s holds no shares: run scratch/tick-654/large_groups.sql", size)
-		}
-		p := identity.Principal{TenantID: tenant, PrincipalID: req1, Groups: []uuid.UUID{group}}
-		cursor := minePage20(ctx, pool, tenant, def, pol, p)
-		for _, page := range []int{1, 20} {
-			q := mineQuery(tenant, def, pol, p, true)
-			if page == 20 {
-				q.Keyset = "(r.updated_at, r.id) < ($" + fmt.Sprint(2+len(q.Args)+1) + "::timestamptz, $" + fmt.Sprint(2+len(q.Args)+2) + "::uuid)"
-				q.KeysetArgs = []any{cursor.ts, cursor.id}
+	for _, c := range callers {
+		for _, size := range []string{"1k", "3k", "5k", "7k", "10k", "50k", "200k"} {
+			group := md5UUID("big/" + size)
+			n := shareCount(ctx, pool, tenant, group)
+			if n == 0 {
+				t.Fatalf("group big/%s holds no shares: run scratch/tick-654/large_groups.sql", size)
 			}
-			pageSQL, pageArgs, err := pipeline.PageStatement(q)
-			mineMust(err)
-			countArgs := append([]any{tenant, def}, q.Args...)
-			if plans {
-				fmt.Printf("\n=== group %s (%d shares) page %d: page statement (EXPLAIN ANALYZE, BUFFERS)\n", size, n, page)
-			}
-			pg := mineExplain(ctx, pool, tenant, pageSQL, pageArgs, runs, plans)
-			if plans {
-				fmt.Printf("\n=== group %s (%d shares) page %d: count statement (EXPLAIN ANALYZE, BUFFERS)\n", size, n, page)
-			}
-			ct := mineExplain(ctx, pool, tenant, pipeline.CountStatement(q), countArgs, runs, plans)
-			fmt.Printf("group %-4s %6d shares page %-2d page stmt median %7.2f ms (min %.2f), count stmt median %7.2f ms (min %.2f)\n",
-				size, n, page, pg.med, pg.min, ct.med, ct.min)
-			if pg.med > shareArmBudgetMS || ct.med > shareArmBudgetMS {
-				t.Errorf("group %s page %d: over the %.0f ms budget (page %.2f ms, count %.2f ms)", size, page, shareArmBudgetMS, pg.med, ct.med)
+			p := identity.Principal{TenantID: tenant, PrincipalID: c.id, Groups: []uuid.UUID{group}}
+			cursor := minePage20(ctx, pool, tenant, def, pol, p)
+			for _, page := range []int{1, 20} {
+				q := mineQuery(tenant, def, pol, p, true)
+				if page == 20 {
+					q.Keyset = "(r.updated_at, r.id) < ($" + fmt.Sprint(2+len(q.Args)+1) + "::timestamptz, $" + fmt.Sprint(2+len(q.Args)+2) + "::uuid)"
+					q.KeysetArgs = []any{cursor.ts, cursor.id}
+				}
+				pageSQL, pageArgs, err := pipeline.PageStatement(q)
+				mineMust(err)
+				countArgs := append([]any{tenant, def}, q.Args...)
+				if plans {
+					fmt.Printf("\n=== %s group %s (%d shares) page %d: page statement (EXPLAIN ANALYZE, BUFFERS)\n", c.name, size, n, page)
+				}
+				pg := mineExplain(ctx, pool, tenant, pageSQL, pageArgs, runs, plans)
+				if plans {
+					fmt.Printf("\n=== %s group %s (%d shares) page %d: count statement (EXPLAIN ANALYZE, BUFFERS)\n", c.name, size, n, page)
+				}
+				ct := mineExplain(ctx, pool, tenant, pipeline.CountStatement(q), countArgs, runs, plans)
+				fmt.Printf("%-10s group %-4s %6d shares page %-2d page stmt median %7.2f ms (min %.2f), count stmt median %7.2f ms (min %.2f)\n",
+					c.name, size, n, page, pg.med, pg.min, ct.med, ct.min)
+				if pg.med > shareArmBudgetMS || ct.med > shareArmBudgetMS {
+					t.Errorf("%s group %s page %d: over the %.0f ms budget (page %.2f ms, count %.2f ms)", c.name, size, page, shareArmBudgetMS, pg.med, ct.med)
+				}
 			}
 		}
 	}
 }
 
-// bigGroupID is md5('big/' || size)::uuid, as large_groups.sql writes it.
-// PostgreSQL's md5(text)::uuid is the raw digest, with no version bits.
-func bigGroupID(size string) uuid.UUID {
-	sum := md5.Sum([]byte("big/" + size))
+// md5UUID is PostgreSQL's md5(s)::uuid, as large_groups.sql writes the ids:
+// the raw digest, with no version bits.
+func md5UUID(s string) uuid.UUID {
+	sum := md5.Sum([]byte(s))
 	id, err := uuid.FromBytes(sum[:])
 	mineMust(err)
 	return id
