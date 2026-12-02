@@ -51,6 +51,13 @@ func WithListStatement(f func(sql string, args []any)) Option {
 	return func(o *options) { o.listStatement = f }
 }
 
+// WithCountArm sets the (3e) arm: budget > 0 replaces CountBudget, parallel
+// keeps max_parallel_workers_per_gather at the server value inside the count
+// (ADR-006-E2 E2-4). WithCountArm(0, false) is the shipped behaviour.
+func WithCountArm(budget time.Duration, parallel bool) Option {
+	return func(o *options) { o.countBudgetOverride, o.countParallel = budget, parallel }
+}
+
 // WithSkipCount makes lists run no count; their total is unknown.
 func WithSkipCount() Option { return func(o *options) { o.skipCount = true } }
 
