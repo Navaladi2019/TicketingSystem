@@ -19,6 +19,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 const recSchema = `{
@@ -44,9 +45,12 @@ func recTypeBody(key, prefix string) string {
 
 // recEnv is the handler with entity type "ticket" in tenant A and "incident"
 // in tenant B only.
-func newRecEnv(t *testing.T) *etEnv {
+func newRecEnv(t *testing.T) *etEnv { return newRecEnvWith(t) }
+
+// newRecEnvWith is newRecEnv with extra handler options.
+func newRecEnvWith(t *testing.T, extra ...server.Option) *etEnv {
 	t.Helper()
-	e := newETEnv(t)
+	e := newETEnvWith(t, extra...)
 	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "t-a", recTypeBody("ticket", "TKT")); rec.Code != http.StatusCreated {
 		t.Fatalf("seed tenant A type = %d: %s", rec.Code, rec.Body)
 	}

@@ -27,9 +27,8 @@ import (
 
 const listRecordCommentsRoute = "listRecordComments"
 
-// maxHistoryRelated bounds the comment and link ids a history read names; a
-// history over the audit cap is refused whatever it holds.
-const maxHistoryRelated = 600
+// linkPageSize is how many raw links one readableLinks round reads and checks.
+const linkPageSize = 200
 
 // linkView is a link and the record at its far end.
 type linkView struct {
@@ -205,7 +204,7 @@ func (h *handlers) ListRecordComments(ctx context.Context, req api.ListRecordCom
 	return api.ListRecordComments200JSONResponse(out), nil
 }
 
-func linkBody(l pipeline.Link, self uuid.UUID, other *pipeline.Record) api.RecordLink {
+func linkBody(l pipeline.Link, other *pipeline.Record) api.RecordLink {
 	return api.RecordLink{
 		Id: l.ID, LinkType: api.RecordLinkLinkType(l.LinkType), CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt.UTC(),
 		Other: api.RecordLinkOther{Entity: other.EntityKey, Id: other.ID, Number: other.Number},
@@ -246,7 +245,7 @@ func (h *handlers) AddRecordLink(ctx context.Context, req api.AddRecordLinkReque
 		if err != nil {
 			return err
 		}
-		resp = api.AddRecordLink201JSONResponse(linkBody(l, id, other))
+		resp = api.AddRecordLink201JSONResponse(linkBody(l, other))
 		return idempotency.CompleteInTx(ctx, tx, resp.VisitAddRecordLinkResponse)
 	})
 	if isNotFound(err) {
@@ -259,29 +258,70 @@ func (h *handlers) AddRecordLink(ctx context.Context, req api.AddRecordLinkReque
 }
 
 // readableLinks is the record's links whose other end p may read, oldest first
-// (D-3-23). A link to a record p cannot read is dropped without a trace.
-func (h *handlers) readableLinks(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record) ([]linkView, error) {
-	links, err := pipeline.ListLinks(ctx, tx, p.TenantID, rec.ID)
-	if err != nil {
-		return nil, err
+// (D-3-23), at most max of them. A link to a record p cannot read is dropped
+// without a trace, and only the links p may read count toward max: truncated
+// is set when a further readable link exists, never because unreadable ones
+// were skipped (TICK-1243). The other ends of a page are read in one round
+// trip.
+func (h *handlers) readableLinks(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record, max int) (out []linkView, truncated bool, err error) {
+	var after *pipeline.LinkPos
+	for {
+		links, err := pipeline.ListLinks(ctx, tx, p.TenantID, rec.ID, after, linkPageSize)
+		if err != nil {
+			return nil, false, err
+		}
+		views, err := h.readablePage(ctx, tx, p, rec, links)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, v := range views {
+			if len(out) == max {
+				return out, true, nil
+			}
+			out = append(out, v)
+		}
+		if len(links) < linkPageSize {
+			return out, false, nil
+		}
+		last := links[len(links)-1]
+		after = &pipeline.LinkPos{At: last.CreatedAt, ID: last.ID}
 	}
-	var out []linkView
-	for _, l := range links {
+}
+
+// readablePage keeps the links of one page whose other end p may read, with
+// every other end and its shares read in one batch.
+func (h *handlers) readablePage(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record, links []pipeline.Link) ([]linkView, error) {
+	if len(links) == 0 {
+		return nil, nil
+	}
+	others := make([]*pipeline.Record, len(links))
+	shares := make([][]uuid.UUID, len(links))
+	b := &pgx.Batch{}
+	for i, l := range links {
 		otherID := l.TargetID
 		if otherID == rec.ID {
 			otherID = l.SourceID
 		}
-		other, err := pipeline.Get(ctx, tx, p.TenantID, otherID)
-		if err != nil {
+		pipeline.QueueGet(b, p.TenantID, otherID, &others[i])
+		if err := authz.QueueSharesFor(ctx, tx, b, p, otherID, &shares[i]); err != nil {
 			return nil, err
 		}
-		if err := h.canRead(ctx, tx, p, other); err != nil {
+	}
+	if err := tx.SendBatch(ctx, b).Close(); err != nil {
+		return nil, err
+	}
+	var out []linkView
+	for i, l := range links {
+		if others[i] == nil {
+			continue // a link whose end is gone is not readable either
+		}
+		if err := h.canReadRow(ctx, tx, p, others[i], pipeline.RowWith(others[i], shares[i])); err != nil {
 			if errors.Is(err, pipeline.ErrNotFound) {
 				continue
 			}
 			return nil, err
 		}
-		out = append(out, linkView{l, other})
+		out = append(out, linkView{l, others[i]})
 	}
 	return out, nil
 }
@@ -299,13 +339,16 @@ func (h *handlers) ListRecordLinks(ctx context.Context, req api.ListRecordLinksR
 	if impossibleKey(req.Entity) || perr != nil {
 		return h.notFound(ctx), nil
 	}
-	var views []linkView
+	var (
+		views     []linkView
+		truncated bool
+	)
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		rec, _, err := h.recordForRead(ctx, tx, p, req.Entity, id)
 		if err != nil {
 			return err
 		}
-		views, err = h.readableLinks(ctx, tx, p, rec)
+		views, truncated, err = h.readableLinks(ctx, tx, p, rec, h.maxLinks())
 		return err
 	})
 	if isNotFound(err) {
@@ -314,27 +357,39 @@ func (h *handlers) ListRecordLinks(ctx context.Context, req api.ListRecordLinksR
 	if err != nil {
 		return nil, err
 	}
-	out := api.RecordLinkList{Items: make([]api.RecordLink, 0, len(views))}
+	out := api.RecordLinkList{Items: make([]api.RecordLink, 0, len(views)), Truncated: truncated}
 	for _, v := range views {
-		out.Items = append(out.Items, linkBody(v.link, id, v.other))
+		out.Items = append(out.Items, linkBody(v.link, v.other))
 	}
 	return api.ListRecordLinks200JSONResponse(out), nil
+}
+
+// maxLinks is the most links a links read returns.
+func (h *handlers) maxLinks() int {
+	if h.linkCap > 0 {
+		return h.linkCap
+	}
+	return pipeline.MaxLinks
 }
 
 // historyRelated names the comment and link entries the caller may see in the
 // record's history: the comments it may read (a work note only with the
 // internal op) and the links whose other end it may read. The audit reader's
 // role cannot read those tables, so this runs in the caller's own transaction.
+// It names up to one more of each than the reader's entry cap: every one of
+// them is an audit entry, so a history with more is refused by the reader
+// (history_too_long) and none is dropped without a word (TICK-1243).
 func (h *handlers) historyRelated(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record, row authz.Row) ([]uuid.UUID, error) {
 	internal, err := h.pipe.CanInternal(ctx, tx, p, rec, row)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := pipeline.CommentIDs(ctx, tx, p.TenantID, rec.ID, internal, maxHistoryRelated)
+	limit := h.audit.EntryCap() + 1
+	ids, err := pipeline.CommentIDs(ctx, tx, p.TenantID, rec.ID, internal, limit)
 	if err != nil {
 		return nil, err
 	}
-	views, err := h.readableLinks(ctx, tx, p, rec)
+	views, _, err := h.readableLinks(ctx, tx, p, rec, limit)
 	if err != nil {
 		return nil, err
 	}

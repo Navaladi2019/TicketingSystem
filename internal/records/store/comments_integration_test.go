@@ -39,7 +39,7 @@ func TestCommentAndLinkStatementsReportAFailedStatement(t *testing.T) {
 			return store.InsertLink(ctx, tx, &store.Link{TenantID: tenant, ID: uuid.New(), SourceID: record, TargetID: uuid.New(), LinkType: "relates_to", CreatedBy: uuid.New()})
 		},
 		"ListLinks": func(ctx context.Context, tx pgx.Tx) error {
-			_, err := store.ListLinks(ctx, tx, tenant, record)
+			_, err := store.ListLinks(ctx, tx, tenant, record, nil, 10)
 			return err
 		},
 	} {
