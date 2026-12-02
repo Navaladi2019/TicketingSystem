@@ -3,9 +3,9 @@ title: "Records"
 section: database
 status: delivered
 tables: [records, record_write_keys]
-adrs: [ADR-001, ADR-004, ADR-010]
-stories: [S31]
-sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1]
+stories: [S31, S21b]
+sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go]
 ---
 
 `records` holds every tenant's tickets and other entities in one table.
@@ -70,3 +70,41 @@ field_not_ready` with `index_progress`, and `ready` compiles to one correlated
 carries the row ACL (ADR-006 D6, D7; TICK-746, TICK-989). All bounds on one
 field share the one `EXISTS`, so on an array field a single element must
 satisfy every bound. See the [S21 story page](../stories/s21.md).
+
+## Watching slow filtered lists (S21b, story branch)
+
+On the `TICK-1006/d13-watch` branch (not yet on `main`), every list with at
+least one data-field filter, through the field index or the legacy JSONB scan,
+is timed from the start of the handler to the response (ADR-006-A1 A1-4,
+`internal/server/records_list_watch.go`, TICK-1007):
+
+- **Histogram** `nava.records.list.data_filter`, in Prometheus
+  `nava_records_list_data_filter_seconds`. Its one label is `row_acl`
+  (`true` or `false`): `false` when one read policy admits every row for this
+  caller (an admin under the seeded ACL, TICK-1231), `true` otherwise. No
+  tenant, type, field or value label. The buckets are 25, 50, 100, 150, 250,
+  350, 500 ms, 1 s and 2 s; 350 ms must stay an edge, because the alert reads
+  `le="0.35"`.
+- **Which lists are observed.** Only a list whose list query ran. A request
+  refused before any SQL (`masked_field`, `field_not_filterable`,
+  `field_not_ready`, invalid input) is not observed. A list that fails after
+  its query, for the data-filter timeout or for another reason (a store
+  error, a cursor that cannot be encoded), is observed. A list with no data
+  filter, or with only fixed-column filters such as `filter[state]`, is not.
+- **Slow line.** A watched list slower than 350 ms writes one nava-core WARN
+  line, `records list slow`, with `tenant_id`, `entity_definition_id`, `op`
+  (the operators, sorted and comma-joined: `eq`, `in`, `lt`, `lte`, `gt`,
+  `gte`, or `range` for a field with both bounds), `row_acl`, `count` (the
+  capped total; absent when the list has none, such as `total_state:
+  unknown` or a failed query) and `duration_ms`. **It never carries a filter
+  value, a field name or field id, the query string or a record id.** Every
+  attribute is built in one function, `slowListAttrs`, so a new one is
+  reviewed against this list.
+- **What else is on the line.** In production the logger's context handler
+  adds the request's `trace_id`, `span_id`, `request_id`, `principal_id`
+  and a second `tenant_id` with the same value. None is request content.
+
+The `RecordsDataFilterListSlow` alert reads the histogram; its runbook, from
+the alert to the tenant, is on the [observability
+page](../operations/observability.md#field-index-s21-story-branch). See the
+[S21b story page](../stories/s21b.md).

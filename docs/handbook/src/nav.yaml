@@ -313,6 +313,8 @@
             label: "Number formats on ticket types"
           - page: stories/s21.md
             label: "Filter on flagged fields (in progress)"
+          - page: stories/s21b.md
+            label: "Watch slow filtered lists (in progress)"
           - page: stories/hb2.md
             label: "Handbook v2: vision and product tour"
           - page: stories/s25.md
