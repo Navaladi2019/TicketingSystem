@@ -55,14 +55,14 @@ func TestShareArmLargeGroupBench(t *testing.T) {
 		id   uuid.UUID
 	}{
 		{"req1", uuid.MustParse("fccbb3fd-048d-a9ac-ec41-5c1548c480a0")},
-		{"share-only", md5UUID("share-only")},
+		{"share-only", shareArmMD5UUID("share-only")},
 	}
 	pol := &authz.Policy{Version: 1, Document: authz.ConvertFormat1([]authz.Rule{{ID: "mine", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true, Assignee: true, Shared: true}}})}
 
 	shareArmIndexSizes(ctx, t, pool, tenant)
 	for _, c := range callers {
 		for _, size := range []string{"1k", "3k", "5k", "7k", "10k", "50k", "200k"} {
-			group := md5UUID("big/" + size)
+			group := shareArmMD5UUID("big/" + size)
 			n := shareCount(ctx, pool, tenant, group)
 			if n == 0 {
 				t.Fatalf("group big/%s holds no shares: run scratch/tick-654/large_groups.sql", size)
@@ -96,9 +96,9 @@ func TestShareArmLargeGroupBench(t *testing.T) {
 	}
 }
 
-// md5UUID is PostgreSQL's md5(s)::uuid, as large_groups.sql writes the ids:
+// shareArmMD5UUID is PostgreSQL's md5(s)::uuid, as large_groups.sql writes the ids:
 // the raw digest, with no version bits.
-func md5UUID(s string) uuid.UUID {
+func shareArmMD5UUID(s string) uuid.UUID {
 	sum := md5.Sum([]byte(s))
 	id, err := uuid.FromBytes(sum[:])
 	mineMust(err)

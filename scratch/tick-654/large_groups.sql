@@ -1,14 +1,17 @@
--- TICK-654 seed, run after scratch/tick-640's -seed by
---   go run scratch/tick-640/setup.go -url ... -seed -seed-file scratch/tick-654/large_groups.sql
--- (one statement per ";" line end; migrations already applied are skipped).
+-- TICK-654 seed, run after scratch/tick-640's -seed, as the superuser, with
+--   docker exec -i tick654-pg psql -U pgadmin -d nava -v ON_ERROR_STOP=1 -q < scratch/tick-654/large_groups.sql
+-- Not with a second setup.go -seed-file run: its catalogue checks refuse the
+-- first seed's perf_tenant table and pg_prewarm grants (README.md).
 --
 -- Adds seven groups to tenant 0 (P3-01's large tenant, 400,000 records) that
--- hold 1,000, 3,007, 5,000, 7,017, 10,000, 50,000 and 200,000 record shares, and makes two callers
--- members of all three: req1 (the TICK-644 requester, who is the requester
--- on more than 1,001 records, so the requester arm fills the page and the
--- capped count) and share-only, a new user who is neither requester nor
--- assignee on any record, so the share arm produces every row (worst case). Shares are picked by record
--- number, so they spread evenly over updated_at (it is random per record).
+-- hold 1,000, 3,007, 5,000, 7,017, 10,000, 50,000 and 200,000 record shares,
+-- and makes two callers members of all seven: req1 (the TICK-644 requester,
+-- who is the requester on more than 1,001 records, so the requester arm
+-- fills the page and the capped count) and share-only, a new user who is
+-- neither requester nor assignee on any record, so the share arm produces
+-- every row (worst case). Shares are picked by record number, so they spread
+-- evenly over updated_at (it is random per record). Skewed shares are
+-- TICK-1246.
 -- Deterministic: no random() here.
 
 SET session_replication_role = replica;
