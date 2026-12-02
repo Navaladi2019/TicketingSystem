@@ -44,7 +44,7 @@ func TestSchemaBackfillConfig(t *testing.T) {
 		return func(k string) (string, bool) { v, ok := with[k]; return v, ok }
 	}
 	s, err := schemaBackfillConfig(env(nil), testPoolURL)
-	if err != nil || s.concurrency != 4 || s.r6After != 7*24*time.Hour {
+	if err != nil || s.concurrency != 4 || s.r6After != 7*24*time.Hour || s.pauseStart != nil {
 		t.Fatalf("defaults = %+v, %v; want 4 and 168h", s, err)
 	}
 	if s.slotConn == nil || s.slotConn.Database != "nava_slots" || s.slotConn.Host != "pgbouncer" {
@@ -54,9 +54,16 @@ func TestSchemaBackfillConfig(t *testing.T) {
 	if err != nil || s.concurrency != 1 || s.r6After != 5*time.Second {
 		t.Fatalf("set = %+v, %v; want 1 and 5s", s, err)
 	}
+	for v, want := range map[string]time.Duration{"0s": 0, "0": 0, "250ms": 250 * time.Millisecond, "4s": 4 * time.Second} {
+		s, err = schemaBackfillConfig(env(map[string]string{SchemaBackfillPauseStartEnv: v}), testPoolURL)
+		if err != nil || s.pauseStart == nil || *s.pauseStart != want {
+			t.Errorf("pause start %q = %+v, %v; want %v", v, s.pauseStart, err, want)
+		}
+	}
 	for _, bad := range []map[string]string{
 		{SchemaBackfillConcurrencyEnv: "0"}, {SchemaBackfillConcurrencyEnv: "x"}, {SchemaBackfillConcurrencyEnv: "65"},
 		{SchemaBackfillR6AfterEnv: "7d"}, {SchemaBackfillR6AfterEnv: "1ms"},
+		{SchemaBackfillPauseStartEnv: "-1s"}, {SchemaBackfillPauseStartEnv: "5s"}, {SchemaBackfillPauseStartEnv: "x"},
 	} {
 		if _, err := schemaBackfillConfig(env(bad), testPoolURL); err == nil {
 			t.Errorf("%v accepted", bad)
