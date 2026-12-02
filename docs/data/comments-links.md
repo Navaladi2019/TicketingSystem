@@ -41,7 +41,7 @@ erDiagram
 | Pattern | Query shape | Index |
 |---|---|---|
 | List a record's comments, oldest first, keyset paging (`ListComments`) | `WHERE tenant_id = $t AND record_id = $r AND (created_at, id) > ($c, $i) ORDER BY created_at, id LIMIT n` | `comments_record (tenant_id, record_id, created_at, id)` |
-| List a record's links, both directions (`ListLinks`) | `WHERE source_record_id = $r UNION ALL ... WHERE target_record_id = $r` | `record_links_source`, `record_links_target` |
+| List a record's links, both directions, oldest first, capped at MaxLinks (`ListLinks`) | `WHERE tenant_id = $t AND (source_record_id = $r OR target_record_id = $r) ORDER BY created_at, id LIMIT MaxLinks` | `record_links_source`, `record_links_target` (BitmapOr) |
 | Refuse a duplicate link in either direction | unique on the unordered pair | `record_links_pair (tenant_id, LEAST(s, t), GREATEST(s, t), link_type)` |
 | Commit check (`audit_commit_check`) | probe `audit_log` by `(tenant_id, subject_type, subject_id)` | existing audit_log index |
 | Record delete (FK action check) | probe each referencing table by `(tenant_id, record_id)` | `comments_record`, `record_links_source`, `record_links_target` |

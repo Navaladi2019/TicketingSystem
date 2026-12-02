@@ -78,7 +78,11 @@ only with the op `internal`) and the link ids whose other end the caller may
 read, and the reader selects only those. An entry of a hidden work note or of
 an unreadable link is never selected, so it is neither shown nor counted.
 These entries carry ids and a comment body, never record data, so the
-type's secret-field masking does not apply to them.
+type's secret-field masking does not apply to them. The audit timeline
+(`listAuditEntries`) and the audit export are not filtered by the record ACL,
+by design: a holder of `audit.read` without the op `internal` still sees
+work-note bodies and link ids there. This is within the tenant, not an
+isolation gap.
 
 **`diff_nul_escaped` (ADR-004-E10).** A `boolean NOT NULL DEFAULT false`
 column beside `diff_truncated`. It is true when the previous schema the

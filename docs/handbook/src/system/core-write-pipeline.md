@@ -9,7 +9,7 @@ adrs: [ADR-001, ADR-004, ADR-005, ADR-009]
 stories: [S29, S12]
 invariants: [I1, I4, I5, I7]
 operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks]
-tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups]
+tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
 tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault, TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone, TestAddCommentRefusalsWriteNothing, TestAddLinkRules, TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes, TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType, TestCanInternalOfAnotherTenantsPrincipalIsForbidden, TestAnyFailedStatementFailsTheWholeCommentOrLink, TestAddCommentVisibilityAndRefusals, TestAddCommentReplayWritesOnce, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestLinks, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget]
 ---
 
@@ -133,11 +133,11 @@ Neither touches the record: no `version` bump, no `If-Match`, no
 and a refusal writes nothing (`TestAddCommentRefusalsWriteNothing`,
 `TestAnyFailedStatementFailsTheWholeCommentOrLink`).
 
-**Reads.** `store.ListComments(tx, recordID, includeInternal, after, limit)`
+**Reads.** `store.ListComments(ctx, tx, tenantID, recordID, includeInternal, after, limit)`
 pages oldest first by `(created_at, id)`; a work note is filtered **in the
 query** when the caller lacks `internal`, so pages, cursors and sizes never
-reveal one. `store.ListLinks(tx, recordID)` returns links with the record at
-either end (at most `MaxLinks`, 1,000); the handler (`readableLinks`) swaps to
+reveal one. `store.ListLinks(ctx, tx, tenantID, recordID)` returns links with the record at
+either end, oldest first, in one `source = $1 OR target = $1` query (at most `MaxLinks`, 1,000); the handler (`readableLinks`) swaps to
 the far end and drops every link whose far end the caller cannot read, so it
 is neither shown nor counted. Record history adds the comment and link
 entries the caller may see; see [Audit](../database/audit.md).
@@ -151,8 +151,8 @@ then the body.
 | Operation | Route | Success | Errors |
 |---|---|---|---|
 | `addRecordComment` | `POST /api/v1/records/{entity}/{id}/comments` `{visibility, body}` | `201` comment | `404 not_found`; `403 forbidden` (a work note without `internal`); `422 record_invalid` |
-| `listRecordComments` | `GET .../comments?cursor&limit` (limit 1 to 200, default 50) | `200 {items, next_cursor}`, oldest first | `404 not_found` |
-| `addRecordLink` | `POST /api/v1/records/{entity}/{id}/links` `{target_entity, target_id, link_type}` | `201` link | `404 not_found` (source); `403 forbidden` (no `write` on the source); `422 link_target_not_found`; `409 link_exists`; `422 record_invalid` |
+| `listRecordComments` | `GET .../comments?cursor&limit` (limit 1 to 200, default 50) | `200 {items, next_cursor}`, oldest first | `404 not_found`; `400 invalid_cursor` |
+| `addRecordLink` | `POST /api/v1/records/{entity}/{id}/links` `{target_entity, target_id, link_type}` | `201` link | `404 not_found` (source); `403 forbidden` (no `write` on the source); `422 link_target_not_found` (also a `target_id` that is not a UUID); `409 link_exists`; `422 record_invalid` |
 | `listRecordLinks` | `GET .../links` | `200`, both directions, each with `other: {entity, id, number}` | `404 not_found` |
 
 A comment is `{id, record_id, visibility, body, author_id, created_at}`; a

@@ -12,6 +12,7 @@
 
 **Amendments during delivery:**
 - 2026-12-01 (TICK-902, PR #1021): `record_links` also gets `record_links_source (tenant_id, source_record_id)`. The `LEAST`/`GREATEST` pair index cannot serve a lookup by source.
+- TICK-905 implemented `ListLinks` as one `source = $1 OR target = $1` query (a BitmapOr over both indexes), not the `UNION ALL` written on TICK-338 on 2026-12-01. Same indexes, same result; accepted at the TICK-908 review (Postgres & Data Modeling Specialist).
 - 2026-12-02 (TICK-905, PR #1024): body errors on the comment and link POSTs are `422 record_invalid`, not `422 validation_failed` (the 400 for a request that breaks the API contract).
 
 **Dissent:** none recorded. The kit notes that a requester may link from their own `new` ticket (it holds `write` there); that is by D-3-31.

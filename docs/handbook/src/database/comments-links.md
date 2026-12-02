@@ -46,7 +46,7 @@ entry for its subject fails at `COMMIT` with `23514`. Only
 | Pattern | Index |
 |---|---|
 | A record's comments, oldest first, keyset paged (`ListComments`) | `comments_record (tenant_id, record_id, created_at, id)` |
-| A record's links, both directions (`ListLinks`: `source = $1 UNION ALL target = $1`) | `record_links_source`, `record_links_target` |
+| A record's links, both directions, oldest first, capped at MaxLinks (`ListLinks`: `source = $1 OR target = $1`) | `record_links_source`, `record_links_target` (BitmapOr) |
 | Refuse a duplicate link in either direction | `record_links_pair (tenant_id, LEAST(source, target), GREATEST(source, target), link_type)`, unique |
 
 `record_links_source` was added at review (TICK-902): the pair index cannot
