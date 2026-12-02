@@ -109,7 +109,8 @@ func (r *Remove) Run(ctx workflow.Context, in FieldRef) error {
 		return temporal.NewNonRetryableApplicationError("field index: input does not match the workflow id", ErrTypeNoChild, nil)
 	}
 	var held Pending
-	if workflow.GetVersion(ctx, UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion) == UnflagSlotVersion {
+	v := workflow.GetVersion(ctx, UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion)
+	if v == UnflagSlotVersion {
 		shctx := shortActivity(ctx)
 		if err := workflow.ExecuteActivity(shctx, RemoveStorageActivity).Get(shctx, &held); err != nil {
 			return err
@@ -164,9 +165,13 @@ func (r *Remove) Run(ctx workflow.Context, in FieldRef) error {
 		}
 		// Work left after Retire (a side row that got through, or a row
 		// that still holds a slot, which Retire logs) is not a hot loop:
-		// the run pauses before the next batch.
-		if err := workflow.Sleep(ctx, retirePause); err != nil {
-			return err
+		// the run pauses before the next batch. The timer is a new command,
+		// so it is behind the gate too: DefaultVersion goes straight back
+		// to RemoveBatch, as S22 did.
+		if v == UnflagSlotVersion {
+			if err := workflow.Sleep(ctx, retirePause); err != nil {
+				return err
+			}
 		}
 	}
 }

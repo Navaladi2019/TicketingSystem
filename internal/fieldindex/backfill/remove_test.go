@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -98,35 +99,43 @@ func TestRemoveRunsBarrierBatchesThenRetire(t *testing.T) {
 
 // The TICK-1222 versioning gate: a removal started before the upgrade
 // replays on workflow.DefaultVersion, so its command sequence is S22's:
-// the barrier, the batches and Retire, and no RemoveStorage or NULL sweep,
-// even when the stubs would report a slot held.
-func TestRemoveOnTheDefaultVersionKeepsTheS22Sequence(t *testing.T) {
-	f := uuid.New()
-	s := &removeStubs{held: []bool{true}, clears: []bool{true}, batches: []bool{true, false}}
-	env := removeEnv(t, s, &Remove{}, f)
-	env.OnGetVersion(UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion).Return(workflow.DefaultVersion)
-	env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
-	if err := env.GetWorkflowError(); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{BarrierActivity, RemoveBatchActivity, RemoveBatchActivity, RetireActivity}
-	if !slices.Equal(s.calls, want) {
-		t.Fatalf("calls %v, want %v", s.calls, want)
-	}
-}
-
-// A new run (and a run continued as new) takes the gated version.
-func TestRemoveOnTheNewVersionRunsTheStorageFlipFirst(t *testing.T) {
-	f := uuid.New()
-	s := &removeStubs{}
-	env := removeEnv(t, s, &Remove{}, f)
-	env.OnGetVersion(UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion).Return(UnflagSlotVersion)
-	env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
-	if err := env.GetWorkflowError(); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{RemoveStorageActivity, BarrierActivity, RemoveBatchActivity, RetireActivity}; !slices.Equal(s.calls, want) {
-		t.Fatalf("calls %v, want %v", s.calls, want)
+// the barrier, the batches and Retire, and no RemoveStorage, NULL sweep or
+// timer, even when the stubs would report a slot held and a Retire finds
+// work left (S22 went straight back to RemoveBatch). On the new version the
+// same script starts with RemoveStorage and pauses after that Retire.
+func TestRemoveVersionGateCoversEveryNewCommand(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		version workflow.Version
+		want    []string
+		timers  int
+	}{
+		{"default version: S22's sequence, no timer", workflow.DefaultVersion,
+			[]string{BarrierActivity, RemoveBatchActivity, RetireActivity, RemoveBatchActivity, RetireActivity}, 0},
+		{"new version: storage flip first, a pause after the Retire with work left", UnflagSlotVersion,
+			[]string{RemoveStorageActivity, BarrierActivity, RemoveBatchActivity, RetireActivity, RemoveBatchActivity, RetireActivity}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := uuid.New()
+			s := &removeStubs{retires: []bool{true, false}}
+			if c.version == workflow.DefaultVersion {
+				s.held, s.clears = []bool{true}, []bool{true}
+			}
+			env := removeEnv(t, s, &Remove{}, f)
+			env.OnGetVersion(UnflagSlotChange, workflow.DefaultVersion, UnflagSlotVersion).Return(c.version)
+			var timers atomic.Int64
+			env.SetOnTimerScheduledListener(func(string, time.Duration) { timers.Add(1) })
+			env.ExecuteWorkflow(fieldindex.RemoveWorkflowType, FieldRef{FieldID: f})
+			if err := env.GetWorkflowError(); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(s.calls, c.want) {
+				t.Errorf("calls %v, want %v", s.calls, c.want)
+			}
+			if n := int(timers.Load()); n != c.timers {
+				t.Errorf("%d timers scheduled, want %d", n, c.timers)
+			}
+		})
 	}
 }
 

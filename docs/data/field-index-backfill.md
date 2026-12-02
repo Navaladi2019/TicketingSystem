@@ -126,10 +126,11 @@ the new steps sit behind `workflow.GetVersion(ctx, "tick-1222-unflag-slot",
 DefaultVersion, 1)`. A removal recorded before the upgrade replays on
 `DefaultVersion` and keeps S22's sequence (barrier, batches, Retire). That
 sequence is right for it, because no field held a slot before S21d. New runs
-and runs continued as new take version 1. A `Retire` that finds work left is
-followed by a one-second pause, not an immediate batch. It also logs a `Warn`
-if the row still holds a slot.
-(`TestRemoveOnTheDefaultVersionKeepsTheS22Sequence`,
+and runs continued as new take version 1. On version 1 only, a `Retire` that
+finds work left is followed by a one-second pause, not an immediate batch.
+The pause is a timer, which is a new command, so it sits behind the gate.
+`Retire` logs a `Warn` if the row still holds a slot.
+(`TestRemoveVersionGateCoversEveryNewCommand`,
 `TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField`.)
 
 Results are `Pending{pending: <field id>}` while work is left and `{}` once
