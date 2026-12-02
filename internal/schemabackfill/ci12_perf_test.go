@@ -77,9 +77,14 @@ func TestCI12RealBackfill(t *testing.T) {
 	// A fresh type at v1 and its records, each with its create entry (the
 	// records commit check), set-based in batches.
 	key := "ci12_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
+	// The number prefix is unique per tenant: a fresh one a run.
+	prefix := "Q"
+	for range 5 {
+		prefix += string(rune('A' + rand.IntN(26)))
+	}
 	ci12InTenant(t, app, tenant, func(tx pgx.Tx) error {
 		_, err := entitytypes.Store{}.Create(ctx, tx, tenant, entitytypes.NewInput{
-			Name: key, PublishedBy: principal, Definition: ci12Definition(key, ci12SchemaV1)})
+			Name: key, PublishedBy: principal, Definition: ci12Definition(key, prefix, ci12SchemaV1)})
 		return err
 	})
 	var def uuid.UUID
@@ -87,7 +92,7 @@ func TestCI12RealBackfill(t *testing.T) {
 	res.EntityKey = key
 	seedStart := time.Now()
 	for done := 0; done < c.n; done += 10000 {
-		ci12Exec(t, super, ci12SeedSQL, tenant, def, done, min(10000, c.n-done))
+		ci12Exec(t, super, ci12SeedSQL, tenant, def, done, min(10000, c.n-done), prefix)
 	}
 	ci12Exec(t, super, "ANALYZE records")
 	res.SeedSeconds = time.Since(seedStart).Seconds()
@@ -99,17 +104,29 @@ func TestCI12RealBackfill(t *testing.T) {
 	// during the job is the job's.
 	res.SealerCatchUpSeconds = ci12WaitSealed(t, super, tenant, 15*time.Minute)
 
+	// The seed leaves dead tuples, unset hint bits and dirty buffers: the
+	// first pause-500ms run's baseline, taken straight after it, read 35.7 ms
+	// p95 against 15.8 ms after the job. Settle them before the baseline,
+	// then warm the writers up for 30 s and drop those writes.
+	ci12Exec(t, super, "VACUUM (ANALYZE) records")
+	ci12Exec(t, super, "CHECKPOINT")
 	w := newCI12Writers(app, wpool, tenant, key, ids, c.cadence)
 	w.start(c.writers)
+	time.Sleep(30 * time.Second)
+	_ = w.cut()
+	walBaseline, baselineStart := ci12LSN(t, super), time.Now()
 	time.Sleep(c.baseline)
 	baseline := w.cut()
 
 	walBefore := ci12LSN(t, super)
+	// The live writers' own WAL rate, alone: subtracted from the job's
+	// window to estimate the backfill's share.
+	liveWALPerSec := float64(ci12WALDiff(t, super, walBefore, walBaseline)) / time.Since(baselineStart).Seconds()
 	sizesBefore := ci12Sizes(t, super)
 	publishedAt := time.Now()
 	ci12InTenant(t, app, tenant, func(tx pgx.Tx) error {
 		_, err := entitytypes.Store{}.Publish(ctx, tx, tenant, entitytypes.PublishInput{
-			Key: key, PublishedBy: principal, Definition: ci12Definition(key, ci12SchemaV2)})
+			Key: key, PublishedBy: principal, Definition: ci12Definition(key, prefix, ci12SchemaV2)})
 		return err
 	})
 	job := schemabackfill.Job{Tenant: tenant, Definition: def, Version: 2}
@@ -128,13 +145,18 @@ func TestCI12RealBackfill(t *testing.T) {
 		res.JobWallSeconds = st.Finished.Sub(*st.Started).Seconds()
 	}
 	res.WALBytes = ci12WALDiff(t, super, walAfter, walBefore)
+	res.LiveWALBytesPerSec = int64(liveWALPerSec)
+	res.BackfillWALBytesEst = max(0, res.WALBytes-int64(liveWALPerSec*res.PublishToEndSeconds))
 	if st.Rewritten > 0 {
-		res.WALBytesPerRewrite = res.WALBytes / st.Rewritten
+		res.WALBytesPerRewrite = res.BackfillWALBytesEst / st.Rewritten
 	}
 	res.SizesBefore, res.SizesAfter = sizesBefore, sizesAfter
 	res.Baseline, res.During, res.After = baseline, during, after
 	if baseline.P95ms > 0 {
 		res.P95ChangePct = (during.P95ms/baseline.P95ms - 1) * 100
+	}
+	if after.P95ms > 0 {
+		res.P95ChangeVsAfterPct = (during.P95ms/after.P95ms - 1) * 100
 	}
 	res.WriteErrors = w.errorCount()
 	res.HistoryEvents, res.HistoryError = ci12History(c, res.WorkflowID)
@@ -205,9 +227,9 @@ const (
     "channel": {"type": "string", "default": "email"}}}`
 )
 
-func ci12Definition(key, schema string) metadata.Definition {
+func ci12Definition(key, prefix, schema string) metadata.Definition {
 	return metadata.Definition{
-		Key: key, Schema: json.RawMessage(schema), NumberPrefix: "CIT",
+		Key: key, Schema: json.RawMessage(schema), NumberPrefix: prefix,
 		FixedColumns: map[string]string{"status": metadata.ColumnState},
 		States: metadata.StateModel{Initial: "open", States: []string{"open", "closed"},
 			Transitions: []metadata.Transition{{From: "open", To: "closed"}}},
@@ -215,11 +237,11 @@ func ci12Definition(key, schema string) metadata.Definition {
 }
 
 // ci12SeedSQL writes $4 v1 records numbered from $3 + 1, each with its
-// create entry: tenant $1, type $2. A summary of about 300 bytes gives the
+// create entry: tenant $1, type $2, number prefix $5. A summary of about 300 bytes gives the
 // rows a realistic width.
 const ci12SeedSQL = `WITH r AS (
 	INSERT INTO records (tenant_id, id, entity_definition_id, version, schema_version, number, state, data)
-	SELECT $1, gen_random_uuid(), $2, 1, 1, 'CIT-' || ($3::int + g), 'open',
+	SELECT $1, gen_random_uuid(), $2, 1, 1, $5 || '-' || ($3::int + g), 'open',
 		jsonb_build_object('title', 'ci12 record ' || ($3::int + g), 'priority', 'low', 'summary', repeat('s', 300))
 	FROM generate_series(1, $4::int) g
 	RETURNING tenant_id, id, version)
@@ -424,7 +446,10 @@ func ci12Sizes(t *testing.T, p *pgxpool.Pool) map[string]int64 {
 	out := map[string]int64{}
 	for _, rel := range []string{"records", "audit_log", "schema_backfill_pending"} {
 		var n int64
-		ci12Row(t, p, []any{&n}, `SELECT coalesce(sum(pg_total_relation_size(relid)), 0)::bigint FROM pg_partition_tree($1::regclass)`, rel)
+		// pg_partition_tree is empty for a plain table.
+		ci12Row(t, p, []any{&n}, `SELECT CASE WHEN c.relkind = 'p'
+			THEN (SELECT coalesce(sum(pg_total_relation_size(relid)), 0) FROM pg_partition_tree(c.oid))
+			ELSE pg_total_relation_size(c.oid) END::bigint FROM pg_class c WHERE c.oid = $1::regclass`, rel)
 		out[rel] = n
 	}
 	return out
@@ -470,7 +495,8 @@ func ci12Triggers(r ci12Result) map[string]string {
 		return "pass: " + why
 	}
 	out := map[string]string{
-		"R1_p95": pf(r.P95ChangePct > 25, fmt.Sprintf("live p95 %+.1f%% (limit +25%%, run %s)", r.P95ChangePct, r.Label)),
+		"R1_p95": pf(r.P95ChangePct > 25 || r.P95ChangeVsAfterPct > 25, fmt.Sprintf("live p95 %+.1f%% vs before, %+.1f%% vs after (limit +25%%, run %s)",
+			r.P95ChangePct, r.P95ChangeVsAfterPct, r.Label)),
 		"R1_wall": pf(r.JobWallSeconds > 1800*float64(r.N)/100000,
 			fmt.Sprintf("job wall %.0f s for %d records (limit 30 min per 100k)", r.JobWallSeconds, r.N)),
 		"R5": pf(r.SealerLagMaxSecs > 600, fmt.Sprintf("max sealer lag %.0f s (ADR-004 R-A2 alert 600 s)", r.SealerLagMaxSecs)),
@@ -494,9 +520,11 @@ type ci12Result struct {
 	Job                                  ci12Job
 	JobWallSeconds, PublishToEndSeconds  float64
 	WALBytes, WALBytesPerRewrite         int64
+	LiveWALBytesPerSec                   int64
+	BackfillWALBytesEst                  int64
 	SizesBefore, SizesAfter              map[string]int64
 	Baseline, During, After              ci12Latency
-	P95ChangePct                         float64
+	P95ChangePct, P95ChangeVsAfterPct    float64
 	WriteErrors                          int
 	SealerLagMaxSecs                     float64
 	HistoryEvents                        int64

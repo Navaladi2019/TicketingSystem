@@ -6,9 +6,9 @@ workflow, started by a real publish through the relay and run by the stack's
 the same type through the real pipeline (one transaction per write, 20 ms
 cadence, version conflicts retried and counted in the latency).
 
-**Status: harness ready, not yet run.** The run needs a CPU slot
-(TICK-927 slot request). Results go in `out/` and the numbers into
-`docs/budgets.md` "Schema backfill (ADR-009)".
+**Status: run on 2026-12-02 (TICK-927).** Results are in [RESULT.md](RESULT.md),
+the raw data in `out/`, and the numbers in `docs/budgets.md` "Schema backfill
+(ADR-009)". R1 tripped at pause 0.
 
 ## What it measures
 
@@ -38,7 +38,13 @@ On a fresh stack (`docker compose up -d`), inside the CPU slot:
 
 ```sh
 sh docs/adr/ADR-009/spikes/ci-12-real/run.sh
+# one run only: CI12_ONLY=0 (pause 0) or CI12_ONLY=start; a dry run: CI12_N=2000 CI12_BASELINE=20s
 ```
+
+The stack needs a tenant with an audit seal lineage: run
+`sh docs/acceptance/guide/tools/seed.sh` first and set
+`CI12_TENANT=00000000-0000-4000-8000-0000000000a1`. A test failure does not
+fail `run.sh` (the `tee` pipe), so read `out/ci12-<label>.log`.
 
 It builds `TestCI12RealBackfill` (`internal/schemabackfill/ci12_perf_test.go`,
 build tag `perf`, skipped without `CI12_PG_URL`), restarts `nava-worker` with
