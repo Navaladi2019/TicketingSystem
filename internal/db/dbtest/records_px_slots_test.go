@@ -25,7 +25,7 @@ import (
 const (
 	pxSlotsMigration = "20261202090000_records_px_slots.sql"
 	// beforePxSlotsVersion is the newest version before pxSlotsMigration.
-	beforePxSlotsVersion = 20261127110900
+	beforePxSlotsVersion = 20261201120300
 )
 
 // pxSlots are the five slots in slot-number order (1-5, T2a's registry
