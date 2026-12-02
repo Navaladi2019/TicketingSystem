@@ -214,7 +214,10 @@ stories:
   - id: S12
     issue: TICK-338
     title: Agents comment, write internal work notes, and link records
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-02
+    verdict_comment: "Fresh-stack kit PASS on 2a80e913 (52 requests, 152 tests); s12_comments PASS in CI run 46810303016 on 02f598f5; story PR #1033"
     bruno: [S12]
     evidence:
       - docs/acceptance/S12/README.md
