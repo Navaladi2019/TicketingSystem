@@ -1,0 +1,445 @@
+checked_at: 2026-12-02T05:43:13Z
+containers: 
+go_jobs: 
+other_compose_projects: nava 
+host: busy
+s18: admin@tenant-b.test is in organization tenant-b and in /t/00000000-0000-4000-8000-0000000000b1/admins
+ Container nava-s21d-nava-groupsync-run-86ecca671c87 Creating 
+ Container nava-s21d-nava-groupsync-run-86ecca671c87 Created 
+{"time":"2026-12-02T05:43:22.357904607Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-02T05:43:22.827311179Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":1,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-02T05:43:22.828209534Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-02T05:43:22.828281115Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+s21d: 2. the S21d fields, the s21d_level mask, tenant B (2026-12-02T05:43:23Z)
+s21d setup: tenant A incident version 2 (s21d_level, s21d_score; unflagged priority), ACL version 2 masks s21d_level; tenant B incident version 2 flags s21d_weight, 50 incidents
+s21d: tenant A incident flags removed (waited 0 s)
+s21d: 3. 400k incidents in tenant A (2026-12-02T05:43:31Z)
+Timing is on.
+SET
+Time: 0.426 ms
+SET
+Time: 0.612 ms
+SELECT 1
+Time: 4.490 ms
+DO
+Time: 8.873 ms
+INSERT 0 400000
+Time: 67526.769 ms (01:07.527)
+INSERT 0 1
+Time: 17.433 ms
+SET
+Time: 0.304 ms
+RESET
+Time: 0.366 ms
+VACUUM
+Time: 2161.067 ms (00:02.161)
+              tenant_id               | incidents | priority_2 | priority_3 | no_level | service_desk 
+--------------------------------------+-----------+------------+------------+----------+--------------
+ 00000000-0000-4000-8000-0000000000a1 |    400000 |      39884 |      80139 |     2000 |        24196
+ 00000000-0000-4000-8000-0000000000b1 |        50 |         13 |         13 |       50 |            0
+(2 rows)
+
+Time: 863.349 ms
+seed took 72 s
+s21d: 4. flag priority, s21d_level, s21d_score and wait for the backfills (2026-12-02T05:44:43Z)
+s21d flag: incident version 3 flags priority, s21d_level, s21d_score
+s21d: three tenant A backfills ready (waited 1640 s)
+backfills took 2136 s
+ANALYZE
+ANALYZE
+s21d: 5. the JSON scan's expectations (2026-12-02T06:20:22Z)
+s21d_a_n=400000
+s21d_agent_n=24196
+s21d_p2_agent_n=2401
+s21d_p2_agent_md5=bb47ae12b236cc6e5ad19637d13cc8aa
+s21d_p3_agent_n=4877
+s21d_p3_agent_md5=1cb82585caa5cd4b3c6311ca274a9e12
+s21d_p2_admin_n=39884
+s21d_p3_admin_n=80139
+s21d_p1_admin_n=3955
+s21d_edit_ids=00096f6a-fd73-af71-a173-294342f8a2da,0022b258-c9f4-9eaa-11c1-ece78bd1da96,00240db3-15db-f636-51a6-d68c0400a4d4,00245f78-2bf5-8566-61af-fb2c54d691db,003a3ad2-8f44-b80f-9935-4b393298fd4f,003f19fd-2f68-5c04-602a-907831aafced
+s21d_nolevel_n=2000
+s21d_nolevel_md5=102794c782060f0b0d3c3e811269b8bd
+s21d_score2000_n=2000
+s21d_b_w1_n=12
+s21d_b_w1_md5=2a00c4f11b974ba62661f1f82d74636c
+s21d_b_n=50
+s21d: 6. Bruno folder S21d (2026-12-02T06:20:25Z)
+S21d\S21d-1 (200 OK) - 195 ms
+S21d run eb8f641a
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21d\S21d-2 (200 OK) - 136 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21d\S21d-3 (200 OK) - 98 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21d\S21d-4 (200 OK) - 234 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+   ✓ aud nava-operator-api
+S21d\S21d-5 (200 OK) - 113 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority, s21d_level and s21d_score are flagged x-nava-filterable
+   ✓ priority: registry row ready, side, no slot
+   ✓ s21d_level: registry row ready, side, no slot
+   ✓ s21d_score: registry row ready, side, no slot
+S21d\S21d-6 (200 OK) - 63 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority reads from side storage here
+   ✓ Alice filter[priority]=2 (10% of the type): exactly the JSON scan's 2401 rows (13 pages)
+   ✓ Alice filter[priority]=2: no px_* key in any item
+   ✓ Alice filter[priority]=3 (20% of the type): exactly the JSON scan's 4877 rows (25 pages)
+   ✓ Alice filter[priority]=3: no px_* key in any item
+S21d\S21d-7 (200 OK) - 30 ms
+s21d_cells_side Alice filter[priority]=2: p50 113 p95 194 max 310 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_side Alice filter[priority]=3: p50 112 p95 161 max 236 ms, 578 requests (38.5/s), {"200":578}, total_state {"capped":578}
+s21d_cells_side admin filter[priority]=2: p50 81 p95 152 max 242 ms, 582 requests (38.8/s), {"200":582}, total_state {"capped":582}
+s21d_cells_side admin filter[priority]=3: p50 71 p95 126 max 183 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}
+s21d_cells_side admin (none): p50 46 p95 76 max 128 ms, 579 requests (38.6/s), {"200":579}, total_state {"capped":579}
+s21d_cells_side Alice (none): p50 52 p95 82 max 127 ms, 582 requests (38.8/s), {"200":582}, total_state {"capped":582}
+host at the start of the run: busy
+Tests
+   ✓ HTTP 200
+   ✓ the cells ran with priority on side storage
+   ✓ Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 584 requests, p50 113 p95 194 max 310 ms, from 2026-12-02T06:21:17.547Z
+   ✓ Alice filter[priority]=2: every 200 meets the total contract; total_state {"capped":584}
+   ✓ Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 578 requests, p50 112 p95 161 max 236 ms, from 2026-12-02T06:21:34.753Z
+   ✓ Alice filter[priority]=3: every 200 meets the total contract; total_state {"capped":578}
+   ✓ admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 582 requests, p50 81 p95 152 max 242 ms, from 2026-12-02T06:21:51.895Z
+   ✓ admin filter[priority]=2: every 200 meets the total contract; total_state {"capped":582}
+   ✓ admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 584 requests, p50 71 p95 126 max 183 ms, from 2026-12-02T06:22:09.080Z
+   ✓ admin filter[priority]=3: every 200 meets the total contract; total_state {"capped":584}
+   ✓ admin (none) (no filter (control, reported)): only 200s, 579 requests, p50 46 p95 76 max 128 ms, from 2026-12-02T06:22:26.281Z
+   ✓ admin (none): every 200 meets the total contract; total_state {"capped":579}
+   ✓ Alice (none) (no filter (control, reported)): only 200s, 582 requests, p50 52 p95 82 max 127 ms, from 2026-12-02T06:22:43.473Z
+   ✓ Alice (none): every 200 meets the total contract; total_state {"capped":582}
+S21d\S21d-8 (202 Accepted) - 170 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state promoting, storage side, slot 1
+   ✓ no px_* key in the body
+S21d\S21d-9 (202 Accepted) - 13 ms
+Tests
+   ✓ HTTP 202
+   ✓ the stored answer: slot 1
+S21d\S21d-10 (200 OK) - 56 ms
+S21d promoting writes [{"kind":"edit","id":"00096f6a-fd73-af71-a173-294342f8a2da","was":1,"status":200,"at":"2026-12-02T06:23:16.984Z"},{"kind":"edit","id":"0022b258-c9f4-9eaa-11c1-ece78bd1da96","was":1,"status":200,"at":"2026-12-02T06:23:17.144Z"},{"kind":"edit","id":"00240db3-15db-f636-51a6-d68c0400a4d4","was":1,"status":200,"at":"2026-12-02T06:23:17.383Z"},{"kind":"create","id":"01a2356b-f5af-7e98-8663-3d95266f5751","status":201,"at":"2026-12-02T06:23:17.461Z"},{"kind":"create","id":"01a2356b-f5fa-74b5-b3fb-bc3b14337464","status":201,"at":"2026-12-02T06:23:17.526Z"}] index [{"status":200,"state":"promoting","storage":"side","slot":1},{"status":200,"state":"promoting","storage":"side","slot":1},{"status":200,"state":"promoting","storage":"side","slot":1}]
+Tests
+   ✓ HTTP 200
+   ✓ the registry row was promoting before and after the writes
+   ✓ 3 edits 200 (each was priority 1), 2 creates 201
+   ✓ during promoting: the new value finds exactly the 5 writes
+   ✓ during promoting: the old value finds none of them
+S21d\S21d-11 (200 OK) - 45 ms
+S21d.11 registry samples [[0,"promoting","side",1],[5,"promoting","side",1],[10,"promoting","side",1],[15,"promoting","side",1],[20,"promoting","side",1],[25,"promoting","side",1],[30,"promoting","side",1],[35,"promoting","side",1],[40,"promoting","side",1],[45,"promoting","side",1],[50,"promoting","side",1],[55,"promoting","side",1],[60,"promoting","side",1],[65,"promoting","side",1],[70,"promoting","side",1],[76,"promoting","side",1],[81,"promoting","side",1],[86,"promoting","side",1],[91,"promoting","side",1],[96,"promoting","side",1],[101,"promoting","side",1],[106,"promoting","side",1],[111,"promoting","side",1],[116,"promoting","side",1],[121,"promoting","side",1],[126,"promoting","side",1],[131,"promoting","side",1],[136,"promoting","side",1],[141,"promoting","side",1],[146,"promoting","side",1],[151,"promoting","side",1],[156,"promoting","side",1],[161,"promoting","side",1],[166,"promoting","side",1],[171,"promoting","side",1],[176,"promoting","side",1],[181,"promoting","side",1],[186,"promoting","side",1],[191,"promoting","side",1],[197,"promoting","side",1],[202,"promoting","side",1],[207,"promoting","side",1],[212,"promoting","side",1],[217,"promoting","side",1],[222,"promoting","side",1],[227,"promoting","side",1],[232,"promoting","side",1],[237,"promoting","side",1],[242,"promoting","side",1],[247,"promoting","side",1],[252,"promoting","side",1],[257,"promoting","side",1],[262,"promoting","side",1],[267,"promoting","side",1],[272,"promoting","side",1],[277,"promoting","side",1],[282,"promoting","side",1],[287,"promoting","side",1],[292,"promoting","side",1],[297,"promoting","side",1],[302,"promoting","side",1],[307,"promoting","side",1],[312,"promoting","side",1],[317,"promoting","side",1],[322,"promoting","side",1],[327,"promoting","side",1],[332,"promoting","side",1],[337,"promoting","side",1],[342,"promoting","side",1],[347,"promoting","side",1],[352,"promoting","side",1],[357,"promoting","side",1],[362,"promoting","side",1],[367,"promoting","side",1],[372,"promoting","side",1],[377,"promoting","side",1],[383,"promoting","side",1],[388,"promoting","side",1],[393,"promoting","side",1],[398,"promoting","side",1],[403,"promoting","side",1],[408,"promoting","side",1],[413,"promoting","side",1],[421,"promoting","side",1],[426,"promoting","side",1],[431,"promoting","side",1],[436,"promoting","side",1],[441,"promoting","side",1],[446,"promoting","side",1],[451,"promoting","side",1],[456,"promoting","side",1],[461,"promoting","side",1],[466,"promoting","side",1],[471,"promoting","side",1],[476,"promoting","side",1],[481,"promoting","side",1],[486,"promoting","side",1],[491,"promoting","side",1],[496,"promoting","side",1],[501,"promoting","side",1],[506,"promoting","side",1],[511,"promoting","side",1],[516,"promoting","side",1],[521,"promoting","side",1],[526,"promoting","side",1],[531,"promoting","side",1],[536,"promoting","side",1],[541,"promoting","side",1],[546,"promoting","side",1],[551,"promoting","side",1],[556,"promoting","side",1],[561,"promoting","side",1],[566,"promoting","side",1],[571,"promoting","side",1],[576,"promoting","side",1],[581,"promoting","side",1],[586,"promoting","side",1],[591,"promoting","side",1],[596,"promoting","side",1],[601,"promoting","side",1],[606,"promoting","side",1],[611,"promoting","side",1],[617,"promoting","side",1],[622,"promoting","side",1],[627,"promoting","side",1],[632,"promoting","side",1],[637,"promoting","side",1],[642,"promoting","side",1],[647,"promoting","side",1],[652,"promoting","side",1],[657,"promoting","side",1],[662,"promoting","side",1],[667,"promoting","side",1],[672,"promoting","side",1],[677,"promoting","side",1],[682,"ready","slot",1]]
+Tests
+   ✓ HTTP 200
+   ✓ ready on the slot 683 s after the promote (136 samples)
+   ✓ every sample before: promoting, slot 1
+   ✓ on the slot, the new value finds exactly the 5 writes
+   ✓ on the slot, the old value finds none of them
+S21d\S21d-12 (200 OK) - 37 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority reads from slot storage here
+   ✓ Alice filter[priority]=2 (10% of the type): exactly the JSON scan's 2401 rows (13 pages)
+   ✓ Alice filter[priority]=2: no px_* key in any item
+   ✓ Alice filter[priority]=3 (20% of the type): exactly the JSON scan's 4877 rows (25 pages)
+   ✓ Alice filter[priority]=3: no px_* key in any item
+   ✓ the same rows as on side tables (S21d.6)
+S21d\S21d-13 (200 OK) - 26 ms
+s21d_cells_slot Alice filter[priority]=2: p50 70 p95 130 max 214 ms, 579 requests (38.6/s), {"200":579}, total_state {"capped":579}
+s21d_cells_slot Alice filter[priority]=3: p50 62 p95 156 max 599 ms, 564 requests (37.6/s), {"200":564}, total_state {"capped":564}
+s21d_cells_slot admin filter[priority]=2: p50 66 p95 110 max 146 ms, 577 requests (38.5/s), {"200":577}, total_state {"capped":577}
+s21d_cells_slot admin filter[priority]=3: p50 73 p95 152 max 375 ms, 575 requests (38.3/s), {"200":575}, total_state {"capped":575}
+s21d_cells_slot admin (none): p50 51 p95 107 max 198 ms, 577 requests (38.5/s), {"200":577}, total_state {"capped":577}
+s21d_cells_slot Alice (none): p50 50 p95 85 max 153 ms, 579 requests (38.6/s), {"200":579}, total_state {"capped":579}
+host at the start of the run: busy
+Tests
+   ✕ Alice filter[priority]=3: p95 156 ms <= 150 ms (A3-7: a promoted field, 150 ms in every band)
+
+File: S21d\S21d-13.bru
+
+  47 |    test('the cells ran with priority on slot storage', () => expect(o.index.storage).to.eql('slot'));
+  48 |    console.log('host at the start of the run:', o.host);
+  49 |    o.cells.forEach(c => {
+  50 |      test(`${c.who} ${c.filter} (${c.band}): only 200s, ${c.n} requests, p50 ${c.p50} p95 ${c.p95} max ${c.max} ms, from ${c.started_at}`, () => { expect(Object.keys(c.statuses)).to.eql(['200']); expect(c.n).to.be.above(0); });
+  51 |      test(`${c.who} ${c.filter}: every 200 meets the total contract; total_state ${JSON.stringify(c.total_states)}`, () => expect(c.broken).to.eql([]));
+> 52 |      if (c.limit_ms !== null) test(`${c.who} ${c.filter}: p95 ${c.p95} ms <= ${c.limit_ms} ms (A3-7: a promoted field, 150 ms in every band)`, () => expect(c.p95).to.be.at.most(c.limit_ms));
+  53 |    });
+  54 |  }
+  55 |  
+  56 |  docs {
+  57 |    The scored cell of criterion 1: the cells of S21d.7, now on the slot. Alice's `priority=2` and `priority=3` must answer p95 <= 150 ms (ADR-006-A3 A3-7: a promoted field's target is 150 ms in every band; TICK-1205 S-c3 scored 10% and 20% with an ACL). The admin lists and the no-filter controls are reported. Host rule (as the S21 kit): the cell counts only on a fresh stack on an idle host; run-kit.sh records `host-check.txt` before and after the folder and marks a contended run VOID, to be re-run, not scored.
+
+AssertionError: expected 156 to be at most 150
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-13.bru:52:170
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-13.bru:52:28
+    at Array.forEach (<anonymous>)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-13.bru:49:9
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-13.bru:54:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\docs\acceptance\guide\bruno\S21d\S21d-13.bru:15:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1224-06a68449dbb3\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+
+   ✓ HTTP 200
+   ✓ the cells ran with priority on slot storage
+   ✓ Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 579 requests, p50 70 p95 130 max 214 ms, from 2026-12-02T06:34:45.454Z
+   ✓ Alice filter[priority]=2: every 200 meets the total contract; total_state {"capped":579}
+   ✓ Alice filter[priority]=2: p95 130 ms <= 150 ms (A3-7: a promoted field, 150 ms in every band)
+   ✓ Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 564 requests, p50 62 p95 156 max 599 ms, from 2026-12-02T06:35:02.645Z
+   ✓ Alice filter[priority]=3: every 200 meets the total contract; total_state {"capped":564}
+   ✓ admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 577 requests, p50 66 p95 110 max 146 ms, from 2026-12-02T06:35:19.809Z
+   ✓ admin filter[priority]=2: every 200 meets the total contract; total_state {"capped":577}
+   ✓ admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 575 requests, p50 73 p95 152 max 375 ms, from 2026-12-02T06:35:37.012Z
+   ✓ admin filter[priority]=3: every 200 meets the total contract; total_state {"capped":575}
+   ✓ admin (none) (no filter (control, reported)): only 200s, 577 requests, p50 51 p95 107 max 198 ms, from 2026-12-02T06:35:54.203Z
+   ✓ admin (none): every 200 meets the total contract; total_state {"capped":577}
+   ✓ Alice (none) (no filter (control, reported)): only 200s, 579 requests, p50 50 p95 85 max 153 ms, from 2026-12-02T06:36:11.404Z
+   ✓ Alice (none): every 200 meets the total contract; total_state {"capped":579}
+S21d\S21d-14 (202 Accepted) - 47 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state promoting, slot 1
+   ✓ no px_* key in the body
+S21d\S21d-15 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant B s21d_weight ready on slot 1
+   ✓ filter[s21d_weight]=1: exactly tenant B's 12 rows
+   ✓ tenant B priority=1 lists at most B's own incidents
+   ✓ tenant A filters on s21d_weight (a property its type does not have): 400 validation_failed
+S21d\S21d-16 (404 Not Found) - 26 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-17 (403 Forbidden) - 31 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-18 (400 Bad Request) - 24 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code masked_field
+   ✓ problem instance is this response's X-Request-Id
+   ✓ promote s21d_level: 202, slot 2
+   ✓ s21d_level ready on slot 2
+   ✓ the admin filters s21d_level=1 and priority=2 on the slots: 200, every item level 1
+   ✓ no px_* key in the admin list, Alice's list or Alice's record read
+   ✓ Alice never sees s21d_level (masked) in a list or a read
+   ✓ the problem body carries no value and no px_* key
+S21d\S21d-19 (422 Unprocessable Entity) - 17 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code index_quota_exceeded
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-20 (200 OK) - 501 ms
+Tests
+   ✓ HTTP 200
+   ✓ s21d_score: ready, side, no slot
+S21d\S21d-21 (200 OK) - 32 ms
+Tests
+   ✓ HTTP 200
+   ✓ both types created: 201
+   ✓ 8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot
+S21d\S21d-22 (422 Unprocessable Entity) - 34 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code index_quota_exceeded
+   ✓ problem instance is this response's X-Request-Id
+S21d\S21d-23 (201 Created) - 54 ms
+S21d.23 job when listed {"failed":0,"finished_at":null,"remaining":0,"rewritten":0,"skipped":0,"started_at":"2026-12-02T07:01:18.860658Z","state":"filling","target_version":4}
+Tests
+   ✓ HTTP 201
+   ✓ s21d_level defaults to 3
+   ✓ before the publish: none of the old tickets match s21d_level=3
+   ✓ s21d_level is on the slot before and after
+   ✓ at once (893 ms after the publish): exactly the 2000 old tickets without s21d_level
+   ✓ s21d_level=4 with the same narrowing: none
+S21d\S21d-24 (200 OK) - 85 ms
+Tests
+   ✓ HTTP 200
+   ✓ the S29 job is working: [["filling",0,0],["filling",0,0],["running",1,321],["running",6,1200],["running",10,2090],["running",21,2979]]
+   ✓ sample 1 (job filling, 0 rewritten): exactly the same 2000 ids
+   ✓ sample 2 (job filling, 0 rewritten): exactly the same 2000 ids
+   ✓ sample 3 (job running, 1 rewritten): exactly the same 2000 ids
+   ✓ sample 4 (job running, 6 rewritten): exactly the same 2000 ids
+   ✓ sample 5 (job running, 10 rewritten): exactly the same 2000 ids
+   ✓ sample 6 (job running, 21 rewritten): exactly the same 2000 ids
+S21d\S21d-25 (201 Created) - 66 ms
+S21d.25 samples [[0,200,"removing","slot",2],[5,200,"removing","side",2],[10,200,"removing","side",2],[15,200,"removing","side",2],[20,200,"removing","side",2],[25,200,"removing","side",2],[30,200,"removing","side",2],[35,200,"removing","side",2],[40,200,"removing","side",2],[45,200,"removing","side",2],[50,200,"removing","side",2],[55,200,"removing","side",2],[60,200,"removing","side",2],[65,200,"removing","side",2],[70,200,"removing","side",2],[75,200,"removing","side",2],[80,200,"removing","side",2],[85,200,"removing","side",2],[91,200,"removing","side",2],[96,200,"removing","side",2],[101,200,"removing","side",2],[106,200,"removing","side",2],[111,200,"removing","side",2],[116,200,"removing","side",2],[121,200,"removing","side",2],[126,200,"removing","side",2],[131,200,"removing","side",2],[136,200,"removing","side",2],[141,200,"removing","side",2],[146,200,"removing","side",2],[151,200,"removing","side",2],[156,200,"removing","side",2],[161,200,"removing","side",2],[166,200,"removing","side",2],[171,200,"removing","side",2],[176,200,"removing","side",2],[181,200,"removing","side",2],[186,200,"removing","side",2],[191,200,"removing","side",2],[196,200,"removing","side",2],[201,200,"removing","side",2],[206,200,"removing","side",2],[211,200,"removing","side",2],[216,200,"removing","side",2],[221,200,"removing","side",2],[226,200,"removing","side",2],[231,200,"removing","side",2],[236,200,"removing","side",2],[241,200,"removing","side",2],[246,200,"removing","side",2],[251,200,"removing","side",2],[256,200,"removing","side",2],[261,200,"removing","side",2],[266,200,"removing","side",2],[272,200,"removing","side",2],[277,200,"removing","side",2],[282,200,"removing","side",2],[287,200,"removing","side",2],[292,200,"removing","side",2],[297,200,"removing","side",2],[302,200,"removing","side",2],[307,200,"removing","side",2],[312,200,"removing","side",2],[317,200,"removing","side",2],[322,200,"removing","side",2],[327,200,"removing","side",2],[332,200,"removing","side",2],[337,200,"removing","side",2],[342,200,"removing","side",2],[347,200,"removing","side",2],[352,200,"removing","side",2],[357,200,"removing","side",2],[362,200,"removing","side",2],[367,200,"removing","side",2],[372,200,"removing","side",2],[377,200,"removing","side",2],[382,200,"removing","side",2],[387,200,"removing","side",2],[392,200,"removing","side",2],[397,200,"removing","side",2],[403,200,"removing","side",2],[408,200,"removing","side",2],[413,200,"removing","side",2],[418,200,"removing","side",2],[423,200,"removing","side",2],[428,200,"removing","side",2],[433,200,"removing","side",2],[438,200,"removing","side",2],[443,200,"removing","side",2],[448,200,"removing","side",2],[453,200,"removing","side",2],[458,200,"removing","side",2],[463,200,"removing","side",2],[468,200,"removing","side",2],[473,200,"removing","side",2],[478,200,"removing","side",2],[483,200,"removing","side",2],[488,200,"removing","side",2],[493,200,"removing","side",2],[498,200,"removing","side",2],[503,200,"removing","side",2],[508,200,"removing","side",2],[513,404,null,null,null]]
+Tests
+   ✓ HTTP 201
+   ✓ at once: 400 field_not_filterable
+   ✓ the registry row is deleted in the end (404)
+   ✓ while it existed, it held slot 2 and was never ready on the slot again
+S21d\S21d-26 (202 Accepted) - 27 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state promoting, slot 2 (freed by the unflag)
+   ✓ no px_* key in the body
+   ✓ s21d_score ready on slot 2
+   ✓ filter[s21d_score]=1: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=2: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=3: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=4: 200, nothing (no stale s21d_level value)
+   ✓ filter[s21d_score]=987654 on the slot: the 5 records of S21d.10
+S21d\S21d-27 (202 Accepted) - 26 ms
+Tests
+   ✓ HTTP 202
+   ✓ the body is the registry row: state, storage, slot
+   ✓ state demoting, still slot 1
+   ✓ no px_* key in the body
+S21d\S21d-28 (200 OK) - 20 ms
+S21d demoting writes [{"kind":"edit","id":"00245f78-2bf5-8566-61af-fb2c54d691db","was":1,"status":200,"at":"2026-12-02T07:23:00.594Z"},{"kind":"edit","id":"003a3ad2-8f44-b80f-9935-4b393298fd4f","was":1,"status":200,"at":"2026-12-02T07:23:00.654Z"},{"kind":"edit","id":"003f19fd-2f68-5c04-602a-907831aafced","was":1,"status":200,"at":"2026-12-02T07:23:00.708Z"},{"kind":"create","id":"01a235a2-a2f2-70ba-88c6-5a248ea8e88e","status":201,"at":"2026-12-02T07:23:00.733Z"},{"kind":"create","id":"01a235a2-a30a-7802-b5f0-7157a94d33da","status":201,"at":"2026-12-02T07:23:00.755Z"}] index [{"status":200,"state":"demoting","storage":"slot","slot":1},{"status":200,"state":"demoting","storage":"slot","slot":1},{"status":200,"state":"demoting","storage":"slot","slot":1}]
+Tests
+   ✓ HTTP 200
+   ✓ the registry row was demoting before and after the writes
+   ✓ 3 edits 200 (each was priority 1), 2 creates 201
+   ✓ during demoting: the new value finds exactly the 5 writes
+   ✓ during demoting: the old value finds none of them
+S21d\S21d-29 (200 OK) - 14 ms
+S21d.29 samples [[0,"demoting","slot",1],[5,"demoting","slot",1],[10,"demoting","slot",1],[15,"demoting","slot",1],[20,"demoting","slot",1],[25,"demoting","slot",1],[30,"demoting","slot",1],[35,"demoting","slot",1],[40,"demoting","slot",1],[45,"demoting","slot",1],[50,"demoting","slot",1],[55,"demoting","slot",1],[60,"demoting","slot",1],[65,"demoting","slot",1],[70,"demoting","slot",1],[75,"demoting","slot",1],[80,"demoting","slot",1],[85,"demoting","slot",1],[90,"demoting","slot",1],[95,"demoting","slot",1],[100,"demoting","slot",1],[105,"demoting","slot",1],[110,"demoting","slot",1],[115,"demoting","slot",1],[121,"demoting","slot",1],[126,"demoting","slot",1],[131,"demoting","slot",1],[136,"demoting","slot",1],[141,"demoting","slot",1],[146,"demoting","slot",1],[151,"demoting","slot",1],[156,"demoting","slot",1],[161,"demoting","slot",1],[166,"demoting","slot",1],[171,"demoting","slot",1],[176,"demoting","slot",1],[181,"demoting","slot",1],[186,"demoting","slot",1],[191,"demoting","slot",1],[196,"demoting","slot",1],[201,"demoting","slot",1],[206,"demoting","slot",1],[211,"demoting","slot",1],[216,"demoting","slot",1],[221,"demoting","slot",1],[226,"demoting","slot",1],[231,"demoting","slot",1],[236,"demoting","slot",1],[241,"demoting","slot",1],[246,"demoting","slot",1],[251,"demoting","slot",1],[256,"demoting","slot",1],[261,"demoting","slot",1],[266,"demoting","slot",1],[271,"demoting","slot",1],[276,"demoting","slot",1],[281,"demoting","slot",1],[286,"demoting","slot",1],[291,"demoting","slot",1],[296,"demoting","slot",1],[301,"demoting","slot",1],[306,"demoting","slot",1],[311,"demoting","slot",1],[316,"demoting","slot",1],[321,"demoting","slot",1],[327,"demoting","slot",1],[332,"demoting","slot",1],[337,"demoting","slot",1],[342,"demoting","slot",1],[347,"demoting","slot",1],[352,"demoting","slot",1],[357,"demoting","slot",1],[362,"demoting","slot",1],[367,"demoting","slot",1],[372,"demoting","slot",1],[377,"demoting","slot",1],[382,"demoting","slot",1],[387,"demoting","slot",1],[392,"demoting","slot",1],[397,"demoting","slot",1],[402,"demoting","slot",1],[407,"demoting","slot",1],[412,"demoting","slot",1],[417,"demoting","slot",1],[422,"demoting","slot",1],[427,"demoting","slot",1],[432,"demoting","slot",1],[437,"demoting","slot",1],[442,"demoting","slot",1],[447,"demoting","slot",1],[452,"demoting","slot",1],[457,"demoting","slot",1],[462,"demoting","slot",1],[467,"demoting","slot",1],[472,"demoting","slot",1],[477,"demoting","slot",1],[482,"demoting","slot",1],[487,"demoting","slot",1],[492,"demoting","slot",1],[497,"demoting","slot",1],[502,"demoting","slot",1],[507,"demoting","slot",1],[512,"demoting","slot",1],[517,"demoting","slot",1],[522,"demoting","slot",1],[527,"demoting","slot",1],[532,"demoting","slot",1],[537,"demoting","slot",1],[542,"demoting","slot",1],[547,"demoting","slot",1],[552,"demoting","slot",1],[558,"demoting","slot",1],[563,"demoting","slot",1],[568,"demoting","slot",1],[573,"demoting","slot",1],[578,"demoting","slot",1],[583,"demoting","slot",1],[588,"demoting","slot",1],[593,"demoting","slot",1],[598,"demoting","slot",1],[603,"demoting","slot",1],[608,"demoting","slot",1],[613,"demoting","slot",1],[618,"demoting","slot",1],[623,"demoting","slot",1],[628,"demoting","slot",1],[633,"demoting","slot",1],[638,"demoting","slot",1],[643,"demoting","slot",1],[648,"demoting","slot",1],[653,"demoting","slot",1],[658,"demoting","slot",1],[663,"demoting","slot",1],[668,"demoting","slot",1],[673,"demoting","slot",1],[678,"demoting","slot",1],[683,"demoting","slot",1],[688,"demoting","slot",1],[693,"demoting","slot",1],[698,"demoting","slot",1],[703,"demoting","slot",1],[708,"demoting","slot",1],[713,"demoting","slot",1],[718,"demoting","slot",1],[723,"demoting","slot",1],[728,"demoting","slot",1],[733,"demoting","slot",1],[738,"demoting","slot",1],[743,"demoting","slot",1],[748,"demoting","slot",1],[753,"demoting","slot",1],[758,"demoting","slot",1],[763,"demoting","slot",1],[768,"demoting","slot",1],[773,"demoting","slot",1],[778,"demoting","slot",1],[784,"demoting","slot",1],[789,"demoting","slot",1],[794,"demoting","slot",1],[799,"demoting","slot",1],[804,"demoting","slot",1],[809,"demoting","slot",1],[814,"demoting","slot",1],[819,"demoting","slot",1],[824,"demoting","slot",1],[829,"demoting","slot",1],[834,"demoting","slot",1],[839,"demoting","slot",1],[844,"demoting","slot",1],[849,"demoting","slot",1],[854,"demoting","slot",1],[859,"demoting","slot",1],[864,"demoting","slot",1],[869,"demoting","slot",1],[874,"demoting","slot",1],[879,"demoting","slot",1],[884,"demoting","slot",1],[889,"demoting","slot",1],[894,"demoting","slot",1],[899,"demoting","slot",1],[904,"ready","side",1],[909,"ready","side",1],[914,"ready","side",1],[919,"ready","side",1],[924,"ready","side",1],[929,"ready","side",1],[934,"ready","side",1],[939,"ready","side",1],[944,"ready","side",1],[949,"ready","side",1],[954,"ready","side",1],[959,"ready","side",1],[964,"ready","side",1],[969,"ready","side",1],[974,"ready","side",1],[979,"ready","side",1],[984,"ready","side",1],[989,"ready","side",1],[994,"ready","side",1],[999,"ready","side",1],[1004,"ready","side",1],[1009,"ready","side",1],[1014,"ready","side",1],[1019,"ready","side",1],[1024,"ready","side",1],[1029,"ready","side",1],[1035,"ready","side",1],[1040,"ready","side",1],[1045,"ready","side",1],[1050,"ready","side",1],[1055,"ready","side",1],[1060,"ready","side",1],[1065,"ready","side",1],[1070,"ready","side",1],[1075,"ready","side",1],[1080,"ready","side",1],[1085,"ready","side",1],[1090,"ready","side",1],[1095,"ready","side",1],[1100,"ready","side",1],[1105,"ready","side",1],[1110,"ready","side",1],[1115,"ready","side",1],[1120,"ready","side",1],[1125,"ready","side",1],[1130,"ready","side",1],[1135,"ready","side",1],[1140,"ready","side",1],[1145,"ready","side",1],[1150,"ready","side",1],[1155,"ready","side",1],[1160,"ready","side",1],[1165,"ready","side",1],[1170,"ready","side",1],[1175,"ready","side",1],[1180,"ready","side",1],[1185,"ready","side",1],[1190,"ready","side",1],[1195,"ready","side",1],[1200,"ready","side",1],[1205,"ready","side",1],[1210,"ready","side",1],[1215,"ready","side",1],[1220,"ready","side",1],[1225,"ready","side",1],[1230,"ready","side",1],[1235,"ready","side",1],[1240,"ready","side",1],[1245,"ready","side",1],[1250,"ready","side",1],[1255,"ready","side",1],[1260,"ready","side",1],[1265,"ready","side",1],[1271,"ready","side",1],[1276,"ready","side",1],[1281,"ready","side",1],[1286,"ready","side",1],[1291,"ready","side",1],[1296,"ready","side",1],[1301,"ready","side",1],[1306,"ready","side",1],[1311,"ready","side",1],[1316,"ready","side",1],[1321,"ready","side",1],[1326,"ready","side",1],[1331,"ready","side",1],[1336,"ready","side",1],[1341,"ready","side",1],[1346,"ready","side",1],[1351,"ready","side",1],[1356,"ready","side",1],[1361,"ready","side",null]]
+Tests
+   ✓ HTTP 200
+   ✓ demoted in 1367 s: ready, side, slot freed
+   ✓ after the demote, the new value finds exactly the 5 writes
+   ✓ the old value finds none of them
+   ✓ Alice filter[priority]=2: still the JSON scan's rows
+   ✓ Alice filter[priority]=3: still the JSON scan's rows
+S21d\S21d-30 (201 Created) - 21 ms
+S21d.30 samples [[0,200,"removing","side",null],[2,404,null,null,null]]
+Tests
+   ✓ HTTP 201
+   ✓ before: t2 ready on its side table, never promoted
+   ✓ at once: 400 field_not_filterable
+   ✓ the registry row is deleted in the end (404)
+   ✓ no sample ever showed a slot on t2
+   ✓ n1, n2 and t1 keep slots 1, 2 and 3, ready
+
+📊 Execution Summary
+┌───────────────┬──────────────────────────┐
+│ Metric        │          Result          │
+├───────────────┼──────────────────────────┤
+│ Status        │          ✗ FAIL          │
+├───────────────┼──────────────────────────┤
+│ Requests      │ 30 (29 Passed, 1 Failed) │
+├───────────────┼──────────────────────────┤
+│ Tests         │         160/161          │
+├───────────────┼──────────────────────────┤
+│ Assertions    │           0/0            │
+├───────────────┼──────────────────────────┤
+│ Duration (ms) │         5082190          │
+└───────────────┴──────────────────────────┘
+Wrote html results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.html
+Wrote json results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.json
+Wrote junit results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.junit.xml
+api-test: reports in /c/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1224-06a68449dbb3/workdir/TicketingSystem/docs/acceptance/guide/reports/S21d.{junit.xml,html,json}
+api-test: FAILED (bru exit 1)
+checked_at: 2026-12-02T07:45:50Z
+containers: 
+go_jobs: 
+other_compose_projects: nava 
+host: busy
+s21d: 7. the database end state (2026-12-02T07:45:52Z)
+Output format is unaligned.
+SELECT 400004
+SELECT 16
+registry|00000000-0000-4000-8000-0000000000a1|change|risk|text|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|incident|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|incident|s21d_score|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|request|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_eb8f641a|d1|ts|ready|slot|5
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_eb8f641a|n1|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_eb8f641a|n2|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_eb8f641a|t1|text|ready|slot|3
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_eb8f641a|t2|text|ready|slot|4
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_eb8f641a|n1|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_eb8f641a|n2|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_eb8f641a|t1|text|ready|slot|3
+registry|00000000-0000-4000-8000-0000000000b1|change|risk|text|ready|side|-
+registry|00000000-0000-4000-8000-0000000000b1|incident|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000b1|incident|s21d_weight|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000b1|request|priority|num|ready|side|-
+check|A incident priority: demoted back to side, ready, slot freed|1|ok
+check|A incident s21d_level: unflagged, no registry row|0|ok
+check|A incident s21d_score: in the freed slot 2, ready|1|ok
+check|tenant A promoted fields at the end (10 cap reached, one unflagged, one demoted, score added: 9)|9|ok
+check|B incident s21d_weight: slot 1, ready|1|ok
+check|no field of either tenant left in promoting or demoting|0|ok
+check|A incidents with px_num_1 set after the demote (0)|0|ok
+check|A incidents whose px_num_2 differs from s21d_score (0)|0|ok
+check|A incidents with a px_num_2 below 1000 (a stale s21d_level value) (0)|0|ok
+check|A incidents with a text or ts slot set (0)|0|ok
+check|A incidents whose px_list_at is not updated_at-if-any-slot (0)|0|ok
+SELECT 1
+check|priority side rows missing against the JSON scan (0)|0|ok
+check|priority side rows surplus or wrong against the JSON scan (0)|0|ok
+check|criterion 2 records: 10 written, all priority 4 in data|10|ok
+check|B incidents whose px_num_1 differs from s21d_weight (0)|0|ok
+check|B side rows under a tenant A field id (0)|0|ok
+check|audit entries of refused promotions (0)|0|ok
+check|tenant A audit entries of accepted promotions and demotions (12)|12|ok
+check|tenant B audit entries of accepted promotions (1)|1|ok
+check|promotion audit entries that carry a px_ column or slot value (0)|0|ok
+check|record audit entries naming a px_ column (0)|0|ok
+audit|2026-12-02 06:23:16.640363+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 06:36:40.884507+00|00000000-0000-4000-8000-0000000000b1|config|update|tenant_limits
+audit|2026-12-02 06:36:43.578234+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:06.110518+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:09.256113+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:10.327432+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:11.409542+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:12.499961+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:13.579394+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:15.674409+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:01:16.834112+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:11:43.03664+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-02 07:23:00.443534+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+check|seeded A incidents not written by the folder but no longer at version 1 or their seeded updated_at (0)|0|ok
+Output format is aligned.
+ relname | n_live_tup | n_dead_tup |        last_autovacuum        |       last_autoanalyze        
+---------+------------+------------+-------------------------------+-------------------------------
+ records |     400038 |     106673 | 2026-12-02 07:44:07.312414+00 | 2026-12-02 07:44:08.525317+00
+ rfv_num |     401054 |          0 | 2026-12-02 07:37:39.467586+00 | 2026-12-02 07:37:39.63368+00
+
+      indexrelname       |    size    | idx_scan 
+-------------------------+------------+----------
+ records_px_num_1_grp    | 86 MB      |     2686
+ records_px_num_1_plain  | 77 MB      |     1711
+ records_px_num_2_grp    | 79 MB      |        2
+ records_px_num_2_plain  | 72 MB      |        8
+ records_px_text_1_grp   | 8192 bytes |        0
+ records_px_text_1_plain | 8192 bytes |        0
+ records_px_text_2_grp   | 8192 bytes |        0
+ records_px_text_2_plain | 8192 bytes |        0
+ records_px_ts_1_grp     | 8192 bytes |        0
+ records_px_ts_1_plain   | 8192 bytes |        0
+
+s21d: 8. no px_* column and no slot value in any service log (2026-12-02T07:46:02Z)
+services: nava-core nava-groupsync nava-onboard nava-purge nava-relay nava-worker 
+lines naming a px_* column: 0
+lines carrying a criterion-2 marker value (987654, 987655): 0
+evidence: 30 requests, 1 failed tests
+run validity: VOID (host at start: busy; at end: busy)
+s21d: FAILED: S21d at 9045a283d76009e99ce5335da9b44458992a3f2d, run validity VOID; evidence in docs/acceptance/S21d/evidence (2026-12-02T07:46:07Z)
+EXIT 1

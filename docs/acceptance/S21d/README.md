@@ -2,6 +2,18 @@
 
 Kit task TICK-1224 (PLAN-007-A3 T10). Story branch `TICK-1212/promoted-slots`. Design: [[ADR-006-A3-promoted-filter-slots]] A3-1 to A3-8, with errata E3 and E4; ADR-006 D6, D9 to D12; ADR-009 D12 (S29's default window).
 
+**Run 2 (2026-12-02, `evidence/run-2/`): every functional check passes; the timed cell was contended and is not scored.** Fresh stack `nava-s21d` from `9045a283` (the story branch with T1-T7 plus the kit fixes), 05:34Z to 07:46Z, beside TICK-927's slot run (stack `nava` on the default ports, so this run used shifted ports in a local `.env`; `host-before-run2.txt`, `host-during-run2.txt`). Bruno: 30 requests, 1 failed test, the contended timed cell. `verify.sql`: 22 of 22 `ok`. Log check: 0 `px_*` lines, 0 marker values.
+
+| # | Criterion | Run 2 |
+|---|---|---|
+| 1 | Same rows on side and slot; p95 ≤ 150 ms | Rows ✅ (Alice 2,401 / 4,877 ids = scan md5, before and after). **p95 not scored: contended.** The slot cells ran 06:32-06:34Z while TICK-927's Postgres used 80-205% CPU; the no-filter controls doubled against run 1 (admin p95 107 ms vs 44). Readings: Alice `priority=2` 130 ms, `priority=3` 156 ms. Run 1's uncontended readings were 63 and 49 ms. A short slot reruns the timed cells only |
+| 2 | Writes during `promoting` / `demoting`: new value, never old | ✅ both directions; demote 1,367 s |
+| 3 | Tenant B slot 1 isolated; masked 400; no `px_*` in payloads, audit, logs | ✅ (tenant A's filter on B's field: 400 `validation_failed`) |
+| 4 | Over quota 422, nothing written; unflag NULLs before freeing | ✅ type quota, tenant cap (8 small promotions, the 11th refused), unflag of a promoted field, freed slot without stale values, unflag of a never-promoted field (S21d.30); audit counts 12 / 1, no refused entry |
+| 5 | Default on a promoted field matches old tickets at once | ✅ 0.9 s after the publish: exactly the 2,000 (md5); stable across six samples while the S29 job rewrites |
+
+Two setup retries in run 2, both host-related and in the evidence: a port clash with TICK-927's stack (fixed with the shifted ports), and a Keycloak master-realm token that expired during `seed.sh` on the loaded host (seed re-run on the same fresh stack, then `S21D_KEEP_STACK=1`).
+
 **Status (2026-12-02): first fresh-stack run done; the product passed every check it reached, and the kit had four bugs, now fixed. A rerun in a new CPU slot is needed for a clean pass.** Run 1 (`evidence/run-1-kit-bugs/`): stack `nava-s21d` from `207b6be4` (the story branch with T1-T7, PR #1030 merged), 02:48Z to 05:09Z; Bruno 29 requests, 10 failed tests, `verify.sql` 2 of 22 checks failed, log check clean. Result `FAILED`, validity `VOID` (another session's `go test` was running at the start and at the end).
 
 | Criterion | Run 1 | Note |
