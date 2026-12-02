@@ -69,3 +69,19 @@ The drift question (73 → 100–121 ms) is answered by the profile: `Store.Curr
 ## Not in this PR (noted)
 
 - `task test` on the engineer's host failed `suiteran` ("4 registered isolation suites ran zero tests"). The diff touches no suite registration and no build tags. The CI run decides this.
+
+## Re-review: head `5fe77f71` (2026-12-02)
+
+### VERDICT: APPROVE
+
+All five findings are fixed:
+
+1. `compileCache.put` is now first-writer-wins, and `compile` returns the stored value. `TestCompileConcurrentCallsShareOneValue` covers concurrent cold callers. `go test -race -count=10 ./internal/entitytypes` passes locally.
+2. `gofmt -l` is clean on the perf harness. CI `lint` passes.
+3. `docs/budgets.md` is LF again, and its diff against `main` is one line.
+4. The key test now changes a valid fixed-column mapping (it drops `requester`) and the state model (it adds a transition), and it fails when a mutation doesn't compile.
+5. The `budgets.md` baseline reads "0 of 40 cells miss after TICK-1245" and keeps the TICK-1002 history.
+
+**CI:** `ci` run 46928748294 on `5fe77f71` is green: lint, unit, integration, integration-solo, isolation, commit-check-budget, temporal-server, sdk, coverage and stack. I cancelled the earlier run 46926588430 (head `2739a54d`, obsolete), because its `stack` job held the branch's concurrency group.
+
+The 0.25% `bool eq` + ACL cell (138.3 ms, a 7.8% margin) is still a reported miss against the issue's budget target. It doesn't gate this PR, and a follow-up is the Technical Lead's call.
