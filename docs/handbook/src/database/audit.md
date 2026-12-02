@@ -4,8 +4,8 @@ section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head]
 adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6]
-stories: [S18]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql]
+stories: [S18, S12]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -55,6 +55,34 @@ subject as the admin's access publishes), `actor_system: workflow`,
 the worker's tenant transaction of the test, which reads `principals` and
 `group_members` through TICK-1025's grants. The CHECK was widened `NOT VALID`
 (`20261120160100`), then validated (`20261120160200`).
+
+**Subject types `comment` and `record_link` (S12, story branch).** On
+`TICK-338/comments-notes-links`, not yet on `main`, each comment, work note
+and record link is one entry: domain `record`, action `create`, `source:
+user`, subject (`comment` or `record_link`, the row's id), and the
+`entity_definition_id` of the (source) record. The diff holds the object
+created: `{record_id, visibility, body}` for a comment,
+`{source_record_id, target_record_id, link_type}` for a link. The record's
+own `version` does not move and no record `update` entry is written (S12
+D-3-24). A new subject type is a platform migration (ADR-004 R2): the CHECK
+was widened `NOT VALID` (`20261201120000`), then validated
+(`20261201120100`). `audit/subjects` maps the two types to their tables for
+the commit check.
+
+**A record's history** (`getRecordHistory`, `read.RecordEntriesWith`) now
+also returns the entries of the record's comments and of links where the
+record is either end, oldest first, under the same entry cap. The reader's
+role cannot read `comments` or `record_links`, so the handler lists, in its
+own `nava_app` transaction, the comment ids the caller may see (work notes
+only with the op `internal`) and the link ids whose other end the caller may
+read, and the reader selects only those. An entry of a hidden work note or of
+an unreadable link is never selected, so it is neither shown nor counted.
+These entries carry ids and a comment body, never record data, so the
+type's secret-field masking does not apply to them. The audit timeline
+(`listAuditEntries`) and the audit export are not filtered by the record ACL,
+by design: a holder of `audit.read` without the op `internal` still sees
+work-note bodies and link ids there. This is within the tenant, not an
+isolation gap.
 
 **`diff_nul_escaped` (ADR-004-E10).** A `boolean NOT NULL DEFAULT false`
 column beside `diff_truncated`. It is true when the previous schema the

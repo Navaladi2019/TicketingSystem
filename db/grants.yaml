@@ -171,6 +171,10 @@ roles:
       # Tenant limits (TICK-751, ADR-006 D12, 20261127110700): publish reads
       # the row. Only nava_onboard writes it (AR-TICK-916-01).
       tenant_limits: { SELECT: [] }
+      # Comments, work notes and record links (S12, TICK-902, 20261201120200):
+      # insert-only (D-3-25: no edit, no delete, no unlink).
+      comments: { SELECT: [], INSERT: [] }
+      record_links: { SELECT: [], INSERT: [] }
     # TICK-629: acl_versions' rules and masks CHECKs call these, as the
     # inserting role. TICK-940: the format-2 rules CHECK calls the acl2_*
     # ones, and the tenant-id trigger (as the inserting role) acl2_id_pointers.

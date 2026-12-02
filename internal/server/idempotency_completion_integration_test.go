@@ -78,6 +78,14 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			e.h.ServeHTTP(w, req)
 			return w
 		},
+		"POST /api/v1/records/{entity}/{id}/comments": func(key string) *httptest.ResponseRecorder {
+			return e.do(t, http.MethodPost, "/api/v1/records/job/"+rec.ID+"/comments", "user-a", key, `{"visibility": "public", "body": "k487"}`)
+		},
+		"POST /api/v1/records/{entity}/{id}/links": func(key string) *httptest.ResponseRecorder {
+			tgt := e.mustCreateRec(t, "user-a", "job", key+"-target", `{"short_description": "link target"}`)
+			return e.do(t, http.MethodPost, "/api/v1/records/job/"+rec.ID+"/links", "user-a", key,
+				`{"target_entity": "job", "target_id": "`+tgt.ID+`", "link_type": "relates_to"}`)
+		},
 		"PUT /api/v1/entity-types/{key}/access": func(key string) *httptest.ResponseRecorder {
 			// Keeps the seeded principals able to use the types, as the test ACL did.
 			body := `{"rules": [{"id": "k487", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` + e.a.user.PrincipalID.String() + `"]}}]}`

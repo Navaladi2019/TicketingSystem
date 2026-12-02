@@ -1,0 +1,23 @@
+meta {
+  name: S12.22 The requester reads the history: the public comment, not the work note
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('a comment entry is there', () => expect(b.items.some(i => i.subject === 'comment')).to.eql(true));
+  test('the work note is not', () => expect(JSON.stringify(b)).to.not.include('S12 work note'));
+}

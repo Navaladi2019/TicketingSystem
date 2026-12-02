@@ -1,0 +1,48 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded/comments?limit=2&cursor=dev1.MTc5NjE2NzY0NzY3MzU5OTowMWEyMzNlZi00MWM0LTdmMTktODIwMi1lMDQ2ZTRiYzJjZjE.NGUUgyBt-8tIEGS0F3thHjjlErtb-aS3vNBHy2lDd9Y",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "author_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+          "body": "S12 once",
+          "created_at": "2026-12-01T23:27:28.129171Z",
+          "id": "01a233ef-4389-749b-ab2c-25a2c9e32b4b",
+          "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+          "visibility": "public"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the 4th comment only",
+      "status": "pass"
+    },
+    {
+      "test": "no further page",
+      "status": "pass"
+    },
+    {
+      "test": "response names nothing of the other tenant",
+      "status": "pass"
+    }
+  ]
+}
