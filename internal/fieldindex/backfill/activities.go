@@ -94,6 +94,10 @@ type Activities struct {
 	// afterSnapshot, when set, runs between the barrier's snapshot and its
 	// fence (test-only: it widens [lo, hi)).
 	afterSnapshot func(context.Context)
+
+	// slotFreed, when set, runs in FreeSlot's transaction right after the
+	// slot is cleared (test-only: TICK-1222 reads every px_<s> there).
+	slotFreed func(context.Context, pgx.Tx)
 }
 
 // UncoercedCounter is where a batch reports the values it skipped because
@@ -124,6 +128,7 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 	r.RegisterActivityWithOptions(a.DemoteReady, activity.RegisterOptions{Name: DemoteReadyActivity})
 	r.RegisterActivityWithOptions(a.ClearSlot, activity.RegisterOptions{Name: ClearSlotActivity})
 	r.RegisterActivityWithOptions(a.FreeSlot, activity.RegisterOptions{Name: FreeSlotActivity})
+	r.RegisterActivityWithOptions(a.RemoveStorage, activity.RegisterOptions{Name: RemoveStorageActivity})
 }
 
 // Barrier is the snapshot barrier (D9, R11), fieldindex/barrier.Wait. A backfill

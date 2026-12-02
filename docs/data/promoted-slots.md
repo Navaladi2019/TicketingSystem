@@ -364,8 +364,8 @@ stateDiagram-v2
   is retried and converges (`TestTransitionBatchRetriedAfterCommit`).
 - **Stops.** Every step re-reads the row `FOR SHARE` and does nothing outside
   its state. An unflag mid-promotion (`removing`) stops the sweep and leaves
-  the row to FieldIndexRemove (`TestPromoteStopsWhenTheFieldIsRemoved`; T6
-  owns that path).
+  the row to FieldIndexRemove (`TestPromoteStopsWhenTheFieldIsRemoved`).
+  The removal then frees the slot as below (`TestUnflagMidPromotionClearsThePartialSweep`).
 - **Cross-tenant.** A promotion and a demotion in tenant A leave tenant B's
   slot values, side rows, registry and record bytes on the same slot, type
   key and field key unchanged. A child of A that names B's field finds no row
@@ -373,3 +373,41 @@ stateDiagram-v2
 - **Not measured here.** The sweep's live-write cost (R-c, D10's +25%) was
   measured by TICK-1205 for promote. Demote and WAL volume are not measured;
   a measurement run needs a CPU slot.
+
+## Unflag of a promoted field (TICK-1222, S21d T6)
+
+ADR-006-A3 A3-5 (unflag) and PLAN-007-A3 D-7A3-5: `storage = side` plus the
+barrier, then a direct NULL sweep, inside FieldIndexRemove
+(`internal/fieldindex/backfill/remove.go`). Demote-then-remove would rebuild
+every side row of the type and then purge them all.
+
+```mermaid
+flowchart LR
+    A["publish: state = removing"] --> B["RemoveStorage: storage = side"]
+    B --> C["Barrier (D9)"]
+    C --> D{"slot held?"}
+    D -- yes --> E["ClearSlot (T4): px_s = NULL, batches of 1,000, D10 pause"]
+    E --> F{"FreeSlot: NOT EXISTS px_s of the type?"}
+    F -- no --> E
+    F -- "yes: slot = NULL" --> G["RemoveBatch, Retire (D11)"]
+    D -- no --> G
+```
+
+- After the barrier the BEFORE trigger writes no `px_<s>` for the field: its
+  predicate (`storage = 'slot' OR state IN ('promoting', 'demoting')`) is
+  false, and the AFTER trigger writes no side row in `removing`.
+- `ClearSlot` and `FreeSlot` are T4's activities. They run in a demotion
+  child with the row `ready`, and in a removal child with the row
+  `removing`. `freeSlotSQL` takes the state as a parameter.
+- `Retire` deletes the registry row only `WHERE slot IS NULL`. A row that
+  still holds a slot is not deleted, so its slot is never freed with values
+  in it.
+- Re-flagging while the removal runs answers 409 `field_index_busy`, as in
+  S22. A promoted field still counts against the D12 flag quota (A3-3,
+  `TestPublishSixthFlagCountsPromotedFields`).
+- Tests (`unflag_promoted_integration_test.go`): every `px_<s>` is NULL in
+  the transaction that frees the slot, under concurrent writes and across
+  continue-as-new. A write during the sweep does not refill `px_<s>`. A
+  different field promoted into the freed slot never matches the old values.
+  Unflag mid-promotion is covered, and a replay of the remove outbox row is a
+  no-op.
