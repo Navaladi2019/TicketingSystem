@@ -46,6 +46,35 @@ with the sort key and `id`, so every allowed sort is an ordered index scan
 with no `Sort` node. The evidence is in `docs/data/records-list-indexes.md`,
 linked from each index below.
 
+**`records_list_updated` covers `org_unit_id` (ADR-010-A4, TICK-1158).** The
+default-sort index is `(tenant_id, entity_definition_id, updated_at DESC, id
+DESC) INCLUDE (org_unit_id)`. The key, and so the list sort it serves, is
+unchanged. The `INCLUDE` lets the count of a region list in shape R
+([Core: record ACL](../system/core-acl.md)) be an Index Only Scan of the
+calling tenant's range for the type, instead of a read of the heap or of the
+whole table. The page still reads the table. A filter the index does not hold
+(`state IN (…)`, a data filter) or a negated R arm plans as before (A4-R2,
+A4-R5).
+
+- **Cost (A4-R4).** About 77.8 to 95.6 bytes a row (+23 %), +2.3 % across the
+  `records` indexes, about 62 to 77 MB at 800,000 rows. WAL +31 bytes per
+  update, +1.0 to 1.5 %. HOT updates were already lost to `updated_at`. The
+  build took 1.3 s at 800,000 rows; at production size it is not measured.
+  **Trigger:** the swap takes over 10 minutes in the stage rehearsal, or the
+  `records` write p95 rises by more than 5 %.
+- **The swap migration** `20261126120000_records_list_updated_covering.sql` is
+  a NO TRANSACTION file: it builds `records_list_updated_v2` CONCURRENTLY,
+  drops the old index CONCURRENTLY and renames v2 into its place. A leading
+  `DO` block drops an INVALID or wrongly shaped v2, and renames a finished
+  covering index to v2 so a re-run builds nothing. A run that stopped after
+  the drop finishes with the rename. The Down mirrors it
+  (`TestRecordsListUpdatedCoveringRerun`,
+  `TestNoTransactionMigrationsAreIdempotent`).
+- **It relies on the visibility map.** An Index Only Scan is cheap only while
+  most of `records` is all-visible. If autovacuum falls behind (`n_dead_tup`
+  above 20 % of `n_live_tup`, or no autovacuum for 24 h) while R lists slow
+  down, that is A3-R2's trigger 4.
+
 `record_write_keys` makes a pipeline write idempotent: a retry finds the key
 and its audit entry instead of writing twice. `records` is audited.
 `record_write_keys` is exempt, because the write it deduplicates is

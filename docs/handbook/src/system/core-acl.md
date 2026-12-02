@@ -3,14 +3,14 @@ title: "Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/Can
 section: system
 status: delivered
 normative: docs/architecture/record-acl.md
-sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
+sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-E3]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-E3]
 stories: [S10, S30, S31, S21, S12]
 invariants: [I5, I1, I8]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord]
 tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates]
-tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal]
+tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant]
 ---
 
 ## Purpose
@@ -152,33 +152,117 @@ Go never builds the subtree, and no request walks the tree. Normative note:
   no closure row and is outside every region. A caller with no units gets
   `under caller` false.
 
-### The list page: C3 or W0 (ADR-010-A2 A2-5, A2-5a, A2-9)
+### The list page: C3, W0 or R (ADR-010-A2 A2-5, A2-5a, A2-9; ADR-010-A3; ADR-010-A4)
 
 A list's region term (an `under` leaf, or an `all` with one as a child)
 picks its SQL shape per request. The shape changes the SQL text only, never
-the rows (A2-6): every shape computes the predicate `Allows` computes, so a
-wrong estimate or probe count costs time, never rows.
+the rows (A2-6, A3-4): every shape computes the predicate `Allows` computes,
+so a wrong estimate or probe count costs time, never rows.
+
+**Which leaves are probed.** Only an `under` leaf that drives a term of the
+list is probed and gets a shape. A leaf that drives no term, for example a
+`not under` leaf alone in its branch, keeps A2's text (TICK-1139). So "per
+surviving `under` leaf" in A3-2 means per leaf that drives a term.
 
 ```mermaid
 flowchart TD
-    L[list request: ResolveUnder, then ChooseListShapes] --> T{a region term?}
-    T -- no --> X[no probe, no estimate read]
+    L[list request: ResolveUnder, then ChooseListShapes] --> T{an under leaf drives a term?}
+    T -- no --> X[no probe, no estimate read; A2's text]
     T -- yes --> E["read N̂_e from entity_record_estimates<br/>K* = clamp(0.8 × √(page × N̂_e), 1000, 20000)<br/>no row: K* = 1000"]
-    E --> R{row exists and N̂_e ≤ K*?}
-    R -- "yes (A2-5a)" --> W2["page W0, count W0"]
-    R -- "no, or no row" --> P["probe P3: records under the canonical distinct U, capped at K* + 1"]
+    E --> RA{"row exists and N̂_e ≤ K*? (A2-5a)"}
+    RA -- yes --> W2["page W0, count W0, no probe"]
+    RA -- no --> KN{"N̂_e known and N̂_e ≤ α·U_cert (about 33,400)?"}
+    KN -- "no (no row, or a large type)" --> P["P3 alone: records under the canonical distinct U, capped at K* + 1"]
+    KN -- yes --> FP{"folded probe: closure count n,<br/>stopped at U_hash = 20,222"}
+    FP -- "⌈N̂_e/α⌉ ≤ n < U_hash" --> R["R: page and count read the type's records,<br/>hashed closure set"]
+    FP -- "n < ⌈N̂_e/α⌉, or n = U_hash (P3 in the same statement)" --> M
     P --> M{m ≤ K*?}
     M -- yes --> C3["page C3: MATERIALIZED CTE, then sort; count CC"]
     M -- no --> W0["page W0: sort-index walk with a closure probe per row; count CC"]
     P -. error .-> F[500, never another shape]
+    FP -. "error, or no P3 value off the R path" .-> F
 ```
 
 | Statement | What it does |
 |---|---|
 | P3, the probe | Counts the type's records under U, stopping at K\* + 1. It never sees a request filter |
+| Folded probe (A3-2 step 4) | One statement: counts the closure rows of U, stopping at U_hash, and computes P3 only in the `ELSE` of a `CASE`, so P3 never executes on an R path (`FoldedProbeStatement`) |
 | C3 page | Reads the region's records into a `MATERIALIZED` CTE, then sorts and takes the page. Chosen when m ≤ K\* |
 | W0 page | Walks the sort index and probes the closure primary key for each row (`OFFSET 0` SubPlan). Chosen above K\*, and for a rare type (A2-5a) |
-| CC count | Always used for the region term's count, whatever the probe says, except under A2-5a: the units of U not below another unit of U, then each unit's closure, then at most 1,001 records (`TotalCap` + 1) |
+| CC count | The region term's count under C3 and W0, except under A2-5a: the units of U not below another unit of U, then each unit's closure, then at most 1,001 records (`TotalCap` + 1) |
+| R page and count (A3-1) | `((r.org_unit_id IN (SELECT descendant_id FROM org_unit_closure WHERE tenant_id = $t AND ancestor_id = ANY($U))) IS TRUE)`. The page walks `records_list_updated` in order; the count keeps the 1,001 cap and has no closure driver and no `MATERIALIZED` CTE |
+
+**The selector, in order** (A3-2, `ChooseListShapes` and `probeLeaf` in
+`internal/authz/shape.go`), for each leaf that drives a term:
+
+1. **A2-5a first.** N̂_e ≤ K\*: W0 for the page and the count, no probe.
+2. **No estimate row:** never R. P3 runs as in A2.
+3. **N̂_e > α · U_cert** (about 33,400): R is impossible, so P3 runs alone and
+   the closure count is skipped. The ticket type at bench scale (N̂_e
+   400,000) never pays it.
+4. **Otherwise the folded probe.** R when ⌈N̂_e/α⌉ ≤ n < U_hash. Otherwise
+   P3's value, computed in the same statement, picks C3 or W0 and the count
+   stays CC, exactly as in A2. A subtree of U_hash units or more never gets R,
+   so R never runs without its hashed closure set.
+
+**Computed constants, not settings** (A3-3). Like K\*, they guard a budget
+every tenant shares, so no tenant or operator sets them:
+
+| Constant | Value | Where it comes from |
+|---|---|---|
+| α (`alpha`) | 3.3 | Where R and A2 cost the same on `bench_conc` (SP-1f, TICK-1092): N̂_e = α·\|S\| |
+| U_cert (`uCert`) | 10,111 | The certified unit count (A2-7), the threshold of `GroupsyncOrgUnitsAboveCertified`; one test keeps the two equal |
+| U_hash (`uHash`) | 20,222 = 2·U_cert | The largest subtree, exclusive, for which R runs. The CI plan test pins `hashed SubPlan` at 10,111 and 20,222 units |
+
+**Why R.** Under A2 the region term starts from the units, so a
+*concentrated* type (few records under S, many elsewhere) still visits every
+unit of S, at 3.4 to 5.9 µs per unit. R starts from the type's records and
+keeps those whose unit is in S, so its cost follows the type's size, not the
+subtree's. `IS TRUE` stops PostgreSQL from pulling the sublink up into a
+semi-join, which would let the planner drive the term from the units again.
+R has no `org_unit_id IS NOT NULL` conjunct: `NULL IN (…)` is NULL and `IS
+TRUE` makes it false, so `not under` stays true for a record with no unit.
+
+**The R count's plan (ADR-010-A4).** Since TICK-1158 (PR #930),
+`records_list_updated` holds `org_unit_id` as an `INCLUDE` column
+([Records](../database/records.md)). R's count text is unchanged, and:
+
+- **An un-negated R count is an Index Only Scan** of `records_list_updated`,
+  filter `(hashed SubPlan 1) IS TRUE`. Its range starts at `tenant_id`, so
+  it reads at most the calling tenant's index entries of the type (N̂_e,
+  which the selector caps at about 33,400) plus visibility-map pages, and no
+  row of another tenant (A4-8). CI-3 and CI-4 pin this
+  (`TestUnderListRecordsPlans`, `TestUnderListRecordsCountCovered`).
+- **The page arm is unchanged** (A4-3): it reads every column, so it stays an
+  `Index Scan` of `records_list_updated`.
+- **What still plans as before A4.** A filter the index does not hold
+  (`state IN (…)`, a data filter, A4-R2), and an R arm that follows another
+  policy branch, whose negation names a column the index does not hold, such
+  as `requester_id` (A4-R5). Those read the heap and keep the old plan choice,
+  a Seq Scan included.
+- **Without the covering index the plan was not stable** (A3-R2, TICK-1143).
+  Whether the unordered R count was a Seq Scan of the whole table, a read of
+  `records_org_unit` or of the type's slice depended on the table's rows
+  against N̂_e and on the calling tenant's share of the table, with several
+  cells near a cost tie. A4 removed that dependence for the unfiltered count.
+- **The A4-4 fallback did not fire.** Every CI pin showed an Index Only Scan,
+  so no `ORDER BY` was added to the count (TICK-1158).
+- **The visibility map matters.** The Index Only Scan stays cheap only while
+  `records` is mostly all-visible. Where autovacuum lags, the planner costs
+  heap fetches and can return to the old plan class (A3-R2 trigger 4).
+- **Generic plans (A2-R4 as reworded by A4-7).** R's count plans with the
+  statement's values (`QueryExecModeExec`; `plan_cache_mode =
+  force_custom_plan` on `nava_app`, `db/grants.yaml`). Before A4, under
+  `force_generic_plan` the count was a Seq Scan in four of five measured
+  cells. With A4 the generic plan is reported by CI-8, not pinned; TICK-1158
+  reported an Index Only Scan. A change to cached or prepared statements
+  re-runs the plan test under `force_generic_plan`.
+
+**The rerun after A3** (TICK-1105, 2026-11-29): every row passes 150 ms p95;
+the worst is 124.73 ms (250k wide world, m = 0, agents). A2-R6 is closed.
+R can still cost up to +32 ms p95 over A2 below the α ratio when the regional
+arm matches nothing (A3-R1, accepted as margin). Results:
+[Benchmarks](../benchmarks/index.md).
 
 - **K\*** = clamp(0.8 × √(page × N̂_e), 1,000, 20,000), about 3,600 at bench
   scale. N̂_e is the tenant's live-record estimate for the type, refreshed
@@ -186,20 +270,26 @@ flowchart TD
   K\* = 1,000 and the probe runs.
 - **Rare-type shortcut (A2-5a).** A type with N̂_e ≤ K\* skips the probe and
   uses W0 for both the page and the count.
-- **Bounded probes.** One P3 per distinct region leaf of the plan, so at most
-  16 (`ReadBranchThreshold`) per list, each of at most 20,001 records, plus one
-  lookup per live unit under U (about 10 µs each, no cap). Security's
+- **Bounded probes.** One probe per distinct region leaf of the plan, so at
+  most 16 (`ReadBranchThreshold`) per list, each of at most 20,001 records,
+  plus one lookup per live unit under U (about 10 µs each, no cap). Where R is
+  possible the folded probe adds a closure count of at most 20,222 rows
+  (about 5.5 ms off the R path, about 11 ms at worst on it). Security's
   finding on that load is deferred with a trigger (`AR-S31-05`,
   [decision](../../../delivery/decisions/2026-11-25-s31-probe-load-deferred.md)).
-- **Fail closed.** A probe error returns 500. There is no fallback shape.
-- **Nothing leaks.** The shape, the probe count, K\* and N̂_e reach no
-  response, header, application log line or error text. Every statement binds the
-  transaction's tenant. Within one tenant, page latency can still show which
-  shape was chosen: one coarse bit (`AR-TICK-1040-01`), counting records the
-  caller cannot read.
+- **Fail closed.** A probe error, or no P3 value when R is not chosen,
+  returns 500. There is no fallback shape.
+- **Nothing leaks.** The shape, the probe count, the closure count n, R's
+  cap, K\*, N̂_e, α and U_cert reach no response, header, application log
+  line or error text. Every statement binds the transaction's tenant, the
+  value set in `app.tenant_id`. Within one tenant, page latency can still
+  show which shape was chosen: whether more than K\* records sit under U,
+  whether N̂_e exceeds α·U_cert, whether S has at least ⌈N̂_e/α⌉ units, and
+  whether S has at least 20,222 units (`AR-TICK-1040-01`). A count read by a
+  Seq Scan can also take time over other tenants' rows (`AR-TICK-1143-01`).
 - **Metrics** (no tenant label): `authz_under_list_shape_total{shape}`, with
-  `shape` `c3` or `walk` (A2-5a counts as `walk`), and the histogram
-  `authz_under_probe_seconds`.
+  `shape` `c3`, `walk` (A2-5a counts as `walk`) or `records` (R), and the
+  histogram `authz_under_probe_seconds`, which also covers the folded probe.
 - **No size cap.** The old 10,000-unit `MaxUnderSet`, its 500
   `access_scope_too_large` and `authz_under_set_too_large_total` are gone
   (TICK-1034). The tree is certified to 10,111 live units per tenant; above
@@ -207,7 +297,7 @@ flowchart TD
   a sync ([nava-groupsync](nava-groupsync.md)).
 
 **Operations note (TICK-1036 security review).** A slow P3 probe's SQL text
-includes `LIMIT K*+1`. Keep `log_min_duration_statement` and `auto_explain`
+includes `LIMIT K*+1`, and the folded probe's binds carry R's cap and U_hash. Keep `log_min_duration_statement` and `auto_explain`
 off for the app role, and never ship the PostgreSQL server log anywhere a
 tenant can read it. A cancelled or failed probe is logged whatever these
 settings are (`log_min_error_statement` defaults to `error`), so the log rule
