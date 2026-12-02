@@ -488,3 +488,32 @@ Env: `NAVA_PERF_LIST_SECONDS` (20), `NAVA_PERF_WRITE_SECONDS` (60),
 `NAVA_PERF_WRITE_ROUNDS` (3), `NAVA_PERF_LIVE_SECONDS` (180),
 `NAVA_PERF_LIVE_MAX` (1200), `NAVA_PERF_ASIS_BATCHES` (40),
 `NAVA_PERF_FIX_BATCHES` (60), `NAVA_PERF_CLIENTS` (8), `NAVA_PERF_OUT`.
+
+## TICK-1245: the list request path (2026-12-02)
+
+**Finding.** CPU, mutex and block profiles of the no-filter control and the
+0.25% `text in` and `bool eq` cells at 8 clients (`NAVA_PERF_PROFILE_DIR`,
+800k fixture, `bf1122e8`) show no lock or pool wait: pool acquires never
+queued (empty-acquires 0, 3–12 ms wait over 20 s), about one acquire per request.
+The cost is CPU in the handler:
+of 32.9 s of handler CPU in the control, `entitytypes.Store.Current` took 7.7 s
+(23%), 6.5 s of it in `metadata.Compile` and the jsonschema compiler, because
+every list request recompiled the stored entity-type version.
+`store.scan` JSON decoding of the page's rows took 15 s (inherent to the
+response). GC was 21% of all samples (the harness shares the process).
+
+**Fix.** `entitytypes.compile` caches the `*metadata.Compiled` by the SHA-256
+of everything `metadata.Compile` takes (key, prefix, mode, schema bytes, fixed
+columns, states). Content, not tenant, is the key. No schema, index or API change.
+
+**Rerun** (`bf1122e8` + fix, gated host: transport floor p50 1.03 ms, only the
+`multica-*` containers beside it at 0.1–0.4% CPU). One run each, so ±10% noise:
+
+| Cell | Line | Before (TICK-1002 / profile run) | **After** | Margin |
+| --- | --- | --- | --- | --- |
+| No-filter control, ACL / no ACL, p95 | target ≤ 90 | 100.5–121.5 / 98.7, 118.6 | **72.3 / 76.1** (control after: 88.4 / 96.3) | met before; the after-control drifted to 96.3 |
+| 0.25% text `in`, no ACL | 150 | 156.9 (144.7 in the profile run) | **125.4** | 16.4% |
+| 0.25% bool `eq`, ACL | 150 | 136.9 (192.0 in the profile run) | **138.3** | **7.8%, below the 10% target** |
+
+Not changed by this: the bool `eq` ACL cell (13.8 ms execution, 5 ms planning
+with an ACL). The row decoding of the page remains the largest CPU item.
