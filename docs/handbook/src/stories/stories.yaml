@@ -214,7 +214,13 @@ stories:
   - id: S12
     issue: TICK-338
     title: Agents comment, write internal work notes, and link records
-    status: planned
+    status: in-progress
+    bruno: [S12]
+    evidence:
+      - docs/acceptance/S12/README.md
+      - docs/acceptance/S12/evidence/run-summary.json
+      - docs/acceptance/S12/evidence/verify.txt
+      - docs/reviews/tick-906-s12-isolation-attacks.md
   - id: S18
     issue: TICK-669
     title: A tenant admin defines a number format and links it to a ticket type (release R2, M3)
