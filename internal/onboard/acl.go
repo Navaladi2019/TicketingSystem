@@ -45,17 +45,19 @@ const (
 // DefaultIncidentRules is the default incident ACL v1: the tenant admins read
 // and write everything, the service-desk group reads and writes the incidents
 // assigned to one of its own groups, a requester reads the incidents it raised
-// and writes them while their state is new. An unassigned incident is
+// and writes them while their state is new. The admins and the service desk
+// also hold internal (S12, D-3-22): they read and add work notes on the
+// incidents they can read; no requester rule grants it. An unassigned incident is
 // triaged by the admins group (M1 has no null condition). There are no masks.
 // A tenant with no service-desk group (serviceDesk
 // empty) gets no service-desk rule: a rule that names no group matches no one.
 func DefaultIncidentRules(admins uuid.UUID, serviceDesk []uuid.UUID) []authz.Rule {
 	rules := []authz.Rule{{
-		ID: RuleAdmins, Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Groups: []uuid.UUID{admins}},
+		ID: RuleAdmins, Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Groups: []uuid.UUID{admins}},
 	}}
 	if len(serviceDesk) > 0 {
 		rules = append(rules, authz.Rule{
-			ID: RuleServiceDesk, Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Groups: serviceDesk},
+			ID: RuleServiceDesk, Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Groups: serviceDesk},
 			Where: []authz.Cond{{Column: metadata.ColumnAssignmentGroupID, Op: authz.CondIn, Caller: authz.CallerMyGroups}},
 		})
 	}

@@ -36,6 +36,9 @@ type Explanation struct {
 	// MaskedFields are the fields the policy hides from the target, leaving
 	// out every field the asking admin cannot read itself.
 	MaskedFields []string
+	// Internal is whether the target may read and add work notes on the row
+	// (OpInternal, S12 D-3-22), by the same Allows a comment read uses.
+	Internal bool
 }
 
 // InvalidPolicy is a policy voided by the planner: its name, the problem code
@@ -69,6 +72,7 @@ func Explain(pol *Policy, admin, target identity.Principal, row Row) Explanation
 			out.Trace = append(out.Trace, pp.trace(row)...)
 		}
 	}
+	_, _, out.Internal = Allows(pol, target, OpInternal, row)
 	out.MaskedFields = []string{}
 	for _, f := range MaskedFields(pol, target) {
 		if Readable(pol, admin, f) {

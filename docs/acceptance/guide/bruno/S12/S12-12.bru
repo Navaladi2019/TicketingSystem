@@ -1,0 +1,26 @@
+meta {
+  name: S12.12 A body with no members: 400
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-c6
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

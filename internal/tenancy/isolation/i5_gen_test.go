@@ -480,7 +480,8 @@ func (w *i5World) policy(r *rand.Rand) (*authz.Policy, []authz.Rule) {
 }
 
 func (w *i5World) rule(r *rand.Rand, i int) authz.Rule {
-	opSets := [][]string{{authz.OpRead}, {authz.OpRead}, {authz.OpWrite}, {authz.OpRead, authz.OpWrite}, {authz.OpWrite, authz.OpRead}, {}, {"READ"}}
+	opSets := [][]string{{authz.OpRead}, {authz.OpRead}, {authz.OpWrite}, {authz.OpRead, authz.OpWrite}, {authz.OpWrite, authz.OpRead}, {}, {"READ"},
+		{authz.OpInternal}, {authz.OpRead, authz.OpInternal}, {"internals"}}
 	rule := authz.Rule{ID: "r" + strconv.Itoa(i), Ops: i5Pick(r, opSets)}
 	groups := append(w.allGroups(), i5UUID(r)) // and a group the tenant does not have
 	users := append(w.allPrincipals(), uuid.Nil)

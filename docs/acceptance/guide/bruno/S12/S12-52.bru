@@ -1,0 +1,36 @@
+meta {
+  name: S12.52 D-3-23: the requester links its new ticket A to B, which it cannot read: S12.26's answer
+  type: http
+  seq: 52
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/links
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick907-s12-{{s12_run}}-req-link
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "target_entity": "incident",
+    "target_id": "{{s12_b}}",
+    "link_type": "relates_to"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('link_target_not_found', 422);
+  test('the same detail as a target that does not exist (S12.26)', () => expect(N.json().detail).to.eql(bru.getVar('s12_tgt404_detail')));
+  N.noLeak('S12 ' + bru.getVar('s12_run') + ' B');
+}
+
+docs {
+  The requester holds `write` on its own ticket while it is `new` (S10 A3), so the source check passes. B is assigned to /service-desk and unreadable to the requester: the answer is that of a target that does not exist (S12.26), so a link attempt is no oracle on B. Runs last: it writes nothing, so C1 to C4 above are unchanged.
+}

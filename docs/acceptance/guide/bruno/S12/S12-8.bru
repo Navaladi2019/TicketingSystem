@@ -1,0 +1,34 @@
+meta {
+  name: S12.8 Alice adds a work note: 201
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-c2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "visibility": "internal",
+    "body": "S12 work note"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('an internal comment', () => expect(N.json().visibility).to.eql('internal'));
+}
+
+docs {
+  Alice's service-desk rule holds `internal`.
+}

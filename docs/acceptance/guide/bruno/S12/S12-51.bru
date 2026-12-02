@@ -1,0 +1,23 @@
+meta {
+  name: S12.51 Isolation: A's comments are unchanged after Bob
+  type: http
+  seq: 51
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments?limit=50
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const want = JSON.parse(bru.getVar('s12_comment_ids'));
+  N.status(200);
+  test('still the four comments', () => expect(N.json().items.map(c => c.id)).to.eql(want));
+  test('nothing from tenant B', () => expect(N.text()).to.not.include('from tenant B'));
+}

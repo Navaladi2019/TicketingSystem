@@ -1,0 +1,927 @@
+{
+  "requests": 52,
+  "tests": 152,
+  "failed": 0,
+  "results": [
+    {
+      "request": "S12-1",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-2",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-3",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-4",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "tenant_id is 00000000-0000-4000-8000-0000000000a1",
+          "status": "pass"
+        },
+        {
+          "test": "Me has the contract fields",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-5",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-6",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-7",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "a public comment of the record",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-8",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "an internal comment",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-9",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-10",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code forbidden",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-11",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code record_invalid",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-12",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code validation_failed",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-13",
+      "status": 401,
+      "tests": [
+        {
+          "test": "HTTP 401",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code invalid_token",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-14",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404 problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-15",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-16",
+      "status": 409,
+      "tests": [
+        {
+          "test": "HTTP 409",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code idempotency_key_reuse",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-17",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "public comments only",
+          "status": "pass"
+        },
+        {
+          "test": "no work note is hinted at",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-18",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the work note is listed",
+          "status": "pass"
+        },
+        {
+          "test": "oldest first",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-19",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404 problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-20",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code validation_failed",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-21",
+      "status": 401,
+      "tests": [
+        {
+          "test": "HTTP 401",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code invalid_token",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-22",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "a comment entry is there",
+          "status": "pass"
+        },
+        {
+          "test": "the work note is not",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-23",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the work note entry is there",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-24",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "relates_to, other is B",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-25",
+      "status": 409,
+      "tests": [
+        {
+          "test": "HTTP 409",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code link_exists",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-26",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code link_target_not_found",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-27",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code forbidden",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-28",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404 problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-29",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code validation_failed",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-30",
+      "status": 401,
+      "tests": [
+        {
+          "test": "HTTP 401",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code invalid_token",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-31",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the link shows on the other end",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-32",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404 problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-33",
+      "status": 401,
+      "tests": [
+        {
+          "test": "HTTP 401",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code invalid_token",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-34",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "tenant_id is 00000000-0000-4000-8000-0000000000a1",
+          "status": "pass"
+        },
+        {
+          "test": "Me has the contract fields",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-35",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "four comments",
+          "status": "pass"
+        },
+        {
+          "test": "visibilities: public, internal, public, public",
+          "status": "pass"
+        },
+        {
+          "test": "bodies in order",
+          "status": "pass"
+        },
+        {
+          "test": "authors: Alice, Alice, the requester, Alice",
+          "status": "pass"
+        },
+        {
+          "test": "every comment is of A",
+          "status": "pass"
+        },
+        {
+          "test": "one page",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-36",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the 1st and 3rd comment",
+          "status": "pass"
+        },
+        {
+          "test": "a next page",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-37",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the 4th comment only",
+          "status": "pass"
+        },
+        {
+          "test": "no further page",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-38",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "incident A",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-39",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "three comment entries, all public",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-40",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "one link",
+          "status": "pass"
+        },
+        {
+          "test": "relates_to; other is incident B with its number",
+          "status": "pass"
+        },
+        {
+          "test": "created by Alice",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-41",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "one link, the same id",
+          "status": "pass"
+        },
+        {
+          "test": "other is incident A with its number",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-42",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "four comment entries: three public, one internal",
+          "status": "pass"
+        },
+        {
+          "test": "each comment id exactly once (when after carries the id)",
+          "status": "pass"
+        },
+        {
+          "test": "one link entry",
+          "status": "pass"
+        },
+        {
+          "test": "the record's own entries: one create, no update",
+          "status": "pass"
+        },
+        {
+          "test": "every entry by a user",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-43",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "one link entry",
+          "status": "pass"
+        },
+        {
+          "test": "no comment entry",
+          "status": "pass"
+        },
+        {
+          "test": "one create of B, nothing else",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-44",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "version 1",
+          "status": "pass"
+        },
+        {
+          "test": "ETag W/\"1\"",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-45",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "version 1",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-46",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-47",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "body byte-identical to the made-up id's 404 on this route",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-48",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "body byte-identical to the made-up id's 404 on this route",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-49",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-50",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        },
+        {
+          "test": "body byte-identical to the made-up id's 404 on this route",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-51",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "still the four comments",
+          "status": "pass"
+        },
+        {
+          "test": "nothing from tenant B",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S12-52",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code link_target_not_found",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "the same detail as a target that does not exist (S12.26)",
+          "status": "pass"
+        },
+        {
+          "test": "response names nothing of the other tenant",
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+meta {
+  name: S12.44 C4: A is still version 1 (comments and links do not change the record)
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 1', () => expect(N.json().version).to.eql(1));
+  test('ETag W/"1"', () => expect(N.header('ETag')).to.eql('W/"1"'));
+}
+
+docs {
+  D-3-24: no `records.version` bump, no `If-Match`.
+}

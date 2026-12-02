@@ -999,6 +999,17 @@ jobs:
           path: docs/acceptance/guide/reports/S11b.*
           if-no-files-found: warn
           retention-days: 14
+      # Written by the s12_comments case (TICK-907): the S12 kit's Bruno reports (folder S12
+      # comments). Same content and the same warn as the S10 report: the case SKIPs, and
+      # writes none, until the S12 feature tasks are on the branch.
+      - name: S12 comments report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s12-comments-report
+          path: docs/acceptance/guide/reports/S12.*
+          if-no-files-found: warn
+          retention-days: 14
       # Written by the s28_first_routed_record case (TICK-884): the S28 M-X1a kit's Bruno
       # reports, onboarding to the first workflow-routed record. Same content and warn as above.
       - name: S28 first routed record report

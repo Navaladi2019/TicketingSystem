@@ -1,0 +1,95 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded/history",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "action": "create",
+          "actor_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+          "after": {
+            "body": "S12 once",
+            "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+            "visibility": "public"
+          },
+          "at": "2026-12-01T23:27:28.129171Z",
+          "changed": [],
+          "source": "user",
+          "subject": "comment"
+        },
+        {
+          "action": "create",
+          "actor_id": "01a233ed-9d57-7155-a6b7-867ae5dd42ac",
+          "after": {
+            "body": "S12 public comment",
+            "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+            "visibility": "public"
+          },
+          "at": "2026-12-01T23:27:27.673599Z",
+          "changed": [],
+          "source": "user",
+          "subject": "comment"
+        },
+        {
+          "action": "create",
+          "actor_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+          "after": {
+            "body": "S12 public comment",
+            "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+            "visibility": "public"
+          },
+          "at": "2026-12-01T23:27:27.479992Z",
+          "changed": [],
+          "source": "user",
+          "subject": "comment"
+        },
+        {
+          "action": "create",
+          "actor_id": "01a233ed-9d57-70d5-ab89-90ff38944b34",
+          "after": {
+            "assignment_group": "01a233ed-9d63-73a6-bbbe-0ff1ff231638",
+            "priority": 3,
+            "requester": "01a233ed-9d57-7155-a6b7-867ae5dd42ac",
+            "short_description": "S12 415c053a A",
+            "state": "new"
+          },
+          "at": "2026-12-01T23:27:27.280203Z",
+          "changed": [
+            "/data/assignment_group",
+            "/data/priority",
+            "/data/requester",
+            "/data/short_description",
+            "/data/state"
+          ],
+          "source": "user"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "a comment entry is there",
+      "status": "pass"
+    },
+    {
+      "test": "the work note is not",
+      "status": "pass"
+    }
+  ]
+}

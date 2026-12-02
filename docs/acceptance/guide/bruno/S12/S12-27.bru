@@ -1,0 +1,50 @@
+meta {
+  name: S12.27 The requester links a ticket it can read but not write: 403
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_c}}/links
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-l4
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "target_entity": "incident",
+    "target_id": "{{s12_a}}",
+    "link_type": "relates_to"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  // Kit TICK-907: incident C, the requester's, past `new`, so the requester reads it and cannot write it.
+  const H = { Authorization: 'Bearer ' + bru.getVar('admin_a_token'), 'Content-Type': 'application/json' };
+  const run = bru.getVar('s12_run');
+  const c = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident'), method: 'POST',
+    headers: { ...H, 'Idempotency-Key': 'tick907-s12-' + run + '-c' },
+    data: { data: { short_description: 'S12 ' + run + ' C', requester: bru.getVar('s12_aud'), assignment_group: bru.getVar('s12_sd') } } });
+  if (c.status !== 201) throw new Error('incident C: HTTP ' + c.status);
+  const m = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident/' + c.data.id), method: 'PATCH',
+    headers: { ...H, 'Content-Type': 'application/merge-patch+json', 'If-Match': 'W/"1"', 'Idempotency-Key': 'tick907-s12-' + run + '-c-prog' },
+    data: { data: { state: 'in_progress' } } });
+  if (m.status !== 200) throw new Error('incident C to in_progress: HTTP ' + m.status);
+  bru.setVar('s12_c', c.data.id);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  Linking needs `write` on the source. The pre-request script has the admin raise incident C for the requester and move it to `in_progress`: past `new` the requester only reads it (S10 A3: `default_requester_new` grants write only while `new`). The target A is readable to the requester, so the answer is the source's 403. Kit TICK-907: on A, the requester's own `new` ticket, the requester holds `write` (fresh-stack run 2026-12-01), so S12.27 moved to C.
+}
