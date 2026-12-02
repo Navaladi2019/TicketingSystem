@@ -193,8 +193,89 @@ the raw reports (TICK-1105 comment 01a224d8-5a42).
 
 ## Filtered region lists (TICK-1101, information only)
 
-**Not run yet: waiting for a CPU slot.** This section fixes the method
-before any number exists. The results will replace this line.
+**All rows clean, every row under 150 ms.** The worst is the branch-only
+list at root, at 102.93 ms p95 (agents). The filter narrows the page, but
+not the work: under shape R, the regional arm still reads every record of
+the type (20,000), and only then keeps the 215 that match the branch. It
+reads every unit of S once, from the closure. The cost follows the type's
+size, not |S| and not the filter's matches.
+
+### Run (2026-12-02, 07:49 to 08:17Z, PR #1023 at `96e07a1e`)
+
+- **Commit.** `96e07a1e` is the harness, merged with `main` `993d2afa`.
+- **Host:**
+  - Pre-flight `docker ps` showed only the `multica-*` containers. The
+    TICK-1224 kit stack had been torn down.
+  - Power on AC, with a wake lock for the whole run.
+  - The 10 s container sampler logged no foreign container in 163 samples,
+    and its longest gap was 11 s.
+- **Gates.** All 16 attempts were first attempts with `gated=""`:
+  - floor p50 0.58 to 1.61 ms (gate 3 ms);
+  - base p95/p50 1.58 to 1.94 (gate 2.0). The highest is the root
+    `state=new` agents row.
+- **Setup.** 9 min 18 s. `regionBranchCheck`: the field is ready, with
+  20,000 side rows and 215 on `ou-9103`. N̂_e = 20,000 and K\* = 1,000.
+- **Raw report.** `acl-perf-region/tick1101-region-run.md` holds the rows
+  and the plan summary. The full raw report (every plan) and the log are
+  attached to TICK-1101.
+
+### Rows (handler p95 in ms, 1 client, information only)
+
+All four existing `bench_conc` rows ran in the same window as the reference.
+Every row ran as shape R (`records`).
+
+| Row | Agents | Count-only | Agents base / Δ | Count-only base / Δ |
+| --- | --- | --- | --- | --- |
+| 9,099, no filter | 76.31 | 60.01 | 43.65 / +32.66 | 37.83 / +22.18 |
+| 10,111, no filter | 59.04 | 60.71 | 39.59 / +19.46 | 38.75 / +21.96 |
+| 9,099, `state=new` | 52.51 | 37.93 | 32.08 / +20.43 | 32.36 / +5.57 |
+| 10,111, `state=new` | 71.52 | 54.44 | 38.17 / +33.35 | 33.16 / +21.28 |
+| **9,099, branch + `state=new`** | **51.08** | **47.66** | 30.88 / +20.19 | 29.95 / +17.71 |
+| **10,111, branch + `state=new`** | **52.55** | **50.59** | 29.57 / +22.98 | 30.04 / +20.55 |
+| **9,099, branch** | **65.20** | **63.39** | 36.01 / +29.19 | 36.21 / +27.18 |
+| **10,111, branch** | **102.93** | **95.77** | 42.63 / +60.30 | 41.10 / +54.67 |
+
+### Do the probe and the count still visit every unit of S with a filter?
+
+Known, from the captured plans:
+
+- **Probe (statement 8, R's folded probe): yes, once, and it never reads
+  `records`.** It counts S from the closure: `loops=9` × 1,011 rows at
+  9,099 units, and 10,111 rows at root. Its records branch is
+  `never executed`. It takes no filter (A2-6 requirement 1), so its cost
+  is the same with or without one: 3.3 to 4.3 ms.
+- **Page and count: every unit of S once, as a hashed subplan.** The
+  regional arm reads the closure in one Index Only Scan (9,099 or 10,111
+  rows) and tests each record against that hash. There is no per-unit
+  `records_org_unit` walk (A2's CC had `loops=9099`).
+- **Where the records side starts:**
+  - **branch + `state=new`:** a bitmap on `records_list_state` (982
+    rows), then a semi-join to the 215 `rfv_text` matches. The page runs
+    in 3.8 to 6.6 ms. The first page holds the whole result, so A2-4
+    skips the count.
+  - **branch only:** a bitmap on `records_number_key` for **every record
+    of the type** (20,000 rows, 3,334 heap blocks), then a Hash Semi Join
+    to the 215 `rfv_text` rows. The page takes 10.3 to 14.7 ms. At root,
+    the 215 matches fill more than a page, so the count runs as well and
+    repeats the same 20,000-row read (13.3 to 13.7 ms). That is why it
+    is the slowest row.
+  - At 9,099 units, the type has no record in S (m = 0). The branch-only
+    page still reads all 20,000 rows to find none; the count is skipped.
+- **The plan never starts from the filter.** No plan drives from the 215
+  `rfv_text` rows into `records_pkey`. The planner prefers the
+  type-wide bitmap scan, then hashes the side table.
+
+**Inferred:**
+
+- A selective data filter does not shorten the regional arm. It costs
+  N̂_e (the type's records), not m and not the matches. On this type
+  that is 20,000 rows, about 11 ms per statement. A type with 400k
+  records and a selective data filter would read 400k rows, twice when
+  the count runs. That is not measured here.
+- Adding a fixed-column filter (`state`) gives the planner a narrower
+  bitmap, so branch + state is the cheapest filtered row.
+
+### Method (fixed before the run)
 
 - **Question.** How long does a `bench_conc` list take once it is filtered
   by branch and state, or by branch only? Do the probe and CC still visit
