@@ -501,9 +501,11 @@ func registerSealer(w worker.Registry, acts *seal.Activities, workflows bool) {
 	acts.Register(w)
 }
 
-// registerFieldIndex registers the field-index coordinator and
-// FieldIndexBackfill (ADR-006 D10, TICK-745) when workflows is set, and
-// their activities always, like registerSealer.
+// registerFieldIndex registers the field-index coordinator and its
+// children, FieldIndexBackfill (ADR-006 D10, TICK-745), FieldIndexRemove
+// (D11, TICK-750), FieldIndexPromote and FieldIndexDemote (ADR-006-A3 A3-5,
+// TICK-1220), when workflows is set, and their activities always, like
+// registerSealer.
 func registerFieldIndex(w worker.Registry, acts *backfill.Activities, workflows bool) {
 	if workflows {
 		backfill.RegisterWorkflow(w)

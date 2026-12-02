@@ -194,6 +194,8 @@ const (
 	CoordinatorWorkflowType = "field_index.coordinator"
 	BackfillWorkflowType    = "field_index.backfill.run"
 	RemoveWorkflowType      = "field_index.remove.run"
+	PromoteWorkflowType     = "field_index.promote.run"
+	DemoteWorkflowType      = "field_index.demote.run"
 )
 """,
     "internal/fieldindex/backfill/workflow.go": """package backfill
@@ -202,6 +204,8 @@ func RegisterWorkflow(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(coordinatorRun, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 	r.RegisterWorkflowWithOptions(backfillRun, workflow.RegisterOptions{Name: fieldindex.BackfillWorkflowType})
 	r.RegisterWorkflowWithOptions(removeRun, workflow.RegisterOptions{Name: fieldindex.RemoveWorkflowType})
+	r.RegisterWorkflowWithOptions(promoteRun, workflow.RegisterOptions{Name: fieldindex.PromoteWorkflowType})
+	r.RegisterWorkflowWithOptions(demoteRun, workflow.RegisterOptions{Name: fieldindex.DemoteWorkflowType})
 }
 """,
     "internal/fieldindex/backfill/activities.go": """package backfill
@@ -549,7 +553,8 @@ class TestReferences(Base):
         r.load()
         self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal",
                                    "schema.backfill": "EnqueueSchemaBackfill"})
-        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator", "field_index.remove.run",
+        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator",
+                                         "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
                                          "nava.interpreter", "schema.backfill"])
         self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "field_index.Barrier", "field_index.Batch",
                                           "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",

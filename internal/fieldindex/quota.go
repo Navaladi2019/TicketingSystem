@@ -11,4 +11,8 @@ const (
 	// TenantLimit is the most flagged fields a tenant may have across all its
 	// entity types.
 	TenantLimit = 50
+	// PromotedTenantLimit is the most promoted fields (slot set) a tenant may
+	// have across all its entity types (ADR-006-A3 A3-3, rev 1 N-4). Per type
+	// the limit is the slots of each value type (ValueType.Slots).
+	PromotedTenantLimit = 10
 )

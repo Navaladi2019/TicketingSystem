@@ -73,6 +73,9 @@ const (
 	// ADR-006 D8, D12 (P7-04): publish refusals for the field-index registry.
 	IndexQuotaExceeded Code = "index_quota_exceeded"
 	FieldIndexBusy     Code = "field_index_busy"
+	// ADR-006-A3 A3-2 (TICK-1218): the operator promotes a bool or array
+	// field; only scalar num, text and ts fields take a slot.
+	FieldNotPromotable Code = "field_not_promotable"
 	// ADR-005 (S18): number formats.
 	NumberFormatExists            Code = "number_format_exists"
 	NumberFormatPrefixRequired    Code = "number_format_prefix_required"
@@ -80,9 +83,11 @@ const (
 	NumberingTemplatesUnavailable Code = "numbering_templates_unavailable"
 	InvalidTimeZone               Code = "invalid_time_zone"
 	InvalidTenantLimits           Code = "invalid_tenant_limits"
-	NumberFormatOverlap           Code = "number_format_overlap"
-	NumberFormatNotFound          Code = "number_format_not_found"
-	NumberSpaceExhausted          Code = "number_space_exhausted"
+	// TICK-1218: the operator's promote or demote body is not strict JSON.
+	InvalidFieldIndexChange Code = "invalid_field_index_change"
+	NumberFormatOverlap     Code = "number_format_overlap"
+	NumberFormatNotFound    Code = "number_format_not_found"
+	NumberSpaceExhausted    Code = "number_space_exhausted"
 )
 
 // Codes lists every Code constant.
@@ -95,8 +100,8 @@ func Codes() []Code {
 		MaskedField, FieldNotWritable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
-		IndexQuotaExceeded, FieldIndexBusy,
-		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits,
+		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
+		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted,
 	}
 }

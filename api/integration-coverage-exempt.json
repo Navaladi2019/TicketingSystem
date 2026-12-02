@@ -9,6 +9,15 @@
   "setTenantLimits": {
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
   },
+  "promoteField": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
+  "getFieldIndex": {
+    "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516)."
+  },
+  "demoteField": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
+  },
   "listEntityTypes": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },

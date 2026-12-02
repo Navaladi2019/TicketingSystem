@@ -47,6 +47,9 @@ type options struct {
 	// limitsPool is the nava_onboard pool of the operator's tenant limits route
 	// (WithOperatorLimits).
 	limitsPool *pgxpool.Pool
+	// fieldIndexPool is the nava_app pool of the operator's promote and
+	// demote routes (WithOperatorFieldIndex).
+	fieldIndexPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool

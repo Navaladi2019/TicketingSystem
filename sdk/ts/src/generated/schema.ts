@@ -64,6 +64,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a field's promotion state (operator token only)
+         * @description Returns the field's registry row (state, storage, slot), the shape of the promote and demote 202 body, so an operator can see a promotion move from promoting to ready, or a demotion or an unflag end. Requires an operator token; a tenant token is 403. An unknown tenant, entity type or field is 404, and so is a field whose row an unflag has deleted. It never returns a promoted column's values.
+         */
+        get: operations["getFieldIndex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote a filterable field to a slot (operator token only)
+         * @description Assigns a flagged field the lowest free promoted slot of its value type on its entity type and starts the promotion (ADR-006-A3 A3-3, A3-5): state promoting, the slot in the registry row, and the field_index.promote job, in one transaction with no DDL (I8). Filters keep reading the side table until the promotion completes. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Only a scalar num, text or ts field that is ready and on its side table can be promoted. The change is one audited entry under the tenant_limits subject, the operator as actor and the reason in the entry. A replay with the same Idempotency-Key answers the same 202 and writes nothing; the same key with another request is 409 idempotency_key_reuse. An unknown tenant, entity type or field is 404; a field the type does not flag is 400 field_not_filterable; a field that is not ready on its side table is 409 field_index_busy; a bool or array field is 422 field_not_promotable; a type with no free slot of the field's value type (2 num, 2 text, 1 ts), or a tenant with 10 promoted fields, is 422 index_quota_exceeded. A refused request writes nothing.
+         */
+        post: operations["promoteField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Demote a promoted field back to its side table (operator token only)
+         * @description Starts the demotion of a promoted field (ADR-006-A3 A3-5): state demoting and the field_index.demote job, in one transaction. The field keeps its slot until the demotion has cleared it. Requires an operator token; a tenant token is 403. Only a ready field that reads from its slot can be demoted; any other is 409 field_index_busy. The change is one audited entry under the tenant_limits subject, as for a promotion, and the Idempotency-Key, 404 and 400 rules are the promotion's.
+         */
+        post: operations["demoteField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entity-types": {
         parameters: {
             query?: never;
@@ -821,6 +881,24 @@ export interface components {
             /** @description Present when more formats follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        FieldIndexChangeRequest: {
+            /** @description Why the field moves (for example, the slow-list measurement). Recorded in the audit entry. */
+            reason: string;
+        };
+        FieldIndexAssignment: {
+            field: string;
+            /** @enum {string} */
+            value_type: "text" | "num" | "ts" | "bool";
+            /** @enum {string} */
+            state: "backfilling" | "ready" | "removing" | "promoting" | "demoting";
+            /**
+             * @description Where filters on the field read now.
+             * @enum {string}
+             */
+            storage: "side" | "slot";
+            /** @description The promoted slot (1-2 num, 3-4 text, 5 ts), or null. */
+            slot: number | null;
+        };
         SetTenantLimitsRequest: {
             /** @description The most filterable fields one entity type of the tenant may flag. */
             filterable_fields_per_type: number;
@@ -995,6 +1073,11 @@ export interface components {
         Key: string;
         /** @description The number format id. A value that is not a UUID is a 404. */
         FormatId: string;
+        OperatorTenant: string;
+        /** @description The entity type's key. */
+        OperatorEntityType: string;
+        /** @description The field's key, a top-level property of the entity type's schema. */
+        OperatorField: string;
         /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
         Entity: string;
         /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
@@ -1103,6 +1186,120 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getFieldIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The field's registry row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    promoteField: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldIndexChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The promotion started; the field's registry row (state promoting, its slot). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    demoteField: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldIndexChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The demotion started; the field's registry row (state demoting). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
