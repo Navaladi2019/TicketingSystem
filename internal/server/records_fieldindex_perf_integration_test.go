@@ -38,7 +38,7 @@
 // NAVA_PERF_ASIS_BATCHES (40) and NAVA_PERF_FIX_BATCHES (60) batches of each
 // as-merged and fix-candidate backfill sample (0 runs to the end),
 // NAVA_PERF_TEMPORAL_CLI (an existing temporal CLI binary; empty downloads
-// the SDK's default).
+// the SDK's default), NAVA_PERF_CELLS (only these list cells, fiCells).
 
 package server_test
 
@@ -74,10 +74,11 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 )
 
-// The ADR-006 targets this run is scored against (PLAN-007 P7-07).
+// The ADR-006 targets this run is scored against (PLAN-007 P7-07), with
+// D13's list lines as amended by ADR-006-A1 A1-8 (fiListTarget).
 const (
-	fiListTargetMS       = 150.0 // D13: every band
-	fiListACL2TargetMS   = 350.0 // D13: the 2% band with a narrowing ACL
+	fiListTargetMS       = 150.0 // A1-8: every cell not on the wide line
+	fiListWideTargetMS   = 350.0 // A1-8: 0.5-2% with or without ACL, >= 40% with ACL
 	fiInsertFloor        = 0.40  // insert tps with 5 flagged fields / baseline
 	fiLiveP95DeltaBudget = 0.25  // D10: live-write p95 under the backfill
 )
@@ -155,6 +156,44 @@ func fiOps() []fiOpDef {
 		{"bool eq", "b*", map[string]string{"40%": "filter%5Bb40%5D=true", "2%": "filter%5Bb2%5D=true",
 			"0.25%": "filter%5Bb025%5D=true", "0.01%": "filter%5Bb001%5D=true"}},
 	}
+}
+
+// fiListTarget is a list cell's p95 line (ADR-006-A1 A1-8): 350 ms for the
+// 0.5-2% band with or without the ACL and for the >= 40% band with the ACL,
+// 150 ms everywhere else.
+func fiListTarget(band string, acl bool) float64 {
+	switch {
+	case band == "2%", band == "40%" && acl:
+		return fiListWideTargetMS
+	default:
+		return fiListTargetMS
+	}
+}
+
+// fiCells is NAVA_PERF_CELLS, a ";"-separated list of "<operator>@<band>"
+// (text in (2 values)@0.25%): only those cells run, each with and without the
+// ACL. Empty runs every cell. A name that matches no cell fails the run.
+func fiCells(t *testing.T) map[string]bool {
+	t.Helper()
+	v := strings.TrimSpace(os.Getenv("NAVA_PERF_CELLS"))
+	if v == "" {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, op := range fiOps() {
+		for _, band := range fiBands() {
+			known[op.op+"@"+band] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, c := range strings.Split(v, ";") {
+		c = strings.TrimSpace(c)
+		if !known[c] {
+			t.Fatalf("NAVA_PERF_CELLS: no cell %q", c)
+		}
+		out[c] = true
+	}
+	return out
 }
 
 func fiEsc(s string) string { return strings.NewReplacer(":", "%3A", "+", "%2B").Replace(s) }
@@ -367,24 +406,27 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 	e.w("| Operator | 40%% | 2%% | 0.25%% | 0.01%% |")
 	e.w("| --- | --- | --- | --- | --- |")
 	var misses, plans, explains, floors []string
+	only := fiCells(t)
 	for _, op := range fiOps() {
 		row := "| " + op.op + " |"
+		ran := false
 		for _, band := range fiBands() {
+			if only != nil && !only[op.op+"@"+band] {
+				row += " - |"
+				continue
+			}
+			ran = true
 			q := op.q[band]
 			fl := e.transportFloor(t, clients)
 			a, ra := runOne(op.op+" "+band+", ACL", e.agents, q)
 			n, rn := runOne(op.op+" "+band+", no ACL", admin, q)
 			row += fmt.Sprintf(" %.1f / %.1f |", a.p95, n.p95)
 			floors = append(floors, fmt.Sprintf("%s %s %.1f", op.op, band, pct(fl, .5)))
-			target := fiListTargetMS
-			if band == "2%" {
-				target = fiListACL2TargetMS
+			if tgt := fiListTarget(band, true); a.p95 > tgt {
+				misses = append(misses, fmt.Sprintf("%s %s ACL p95 %.1f > %.0f", op.op, band, a.p95, tgt))
 			}
-			if a.p95 > target {
-				misses = append(misses, fmt.Sprintf("%s %s ACL p95 %.1f > %.0f", op.op, band, a.p95, target))
-			}
-			if n.p95 > fiListTargetMS {
-				misses = append(misses, fmt.Sprintf("%s %s no ACL p95 %.1f > %.0f", op.op, band, n.p95, fiListTargetMS))
+			if tgt := fiListTarget(band, false); n.p95 > tgt {
+				misses = append(misses, fmt.Sprintf("%s %s no ACL p95 %.1f > %.0f", op.op, band, n.p95, tgt))
 			}
 			if a.timeouts+n.timeouts > 0 {
 				misses = append(misses, fmt.Sprintf("%s %s: %d / %d 422 answers", op.op, band, a.timeouts, n.timeouts))
@@ -398,7 +440,9 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 				}
 			}
 		}
-		e.w("%s", row)
+		if ran {
+			e.w("%s", row)
+		}
 	}
 	ctlACL2, _ := runOne("control after: agent list, no filter", e.agents, "")
 	ctlAdm2, _ := runOne("control after: admin list, no filter", admin, "")
@@ -407,7 +451,8 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 	e.w("")
 	e.w("Transport floor p50 (SELECT 1, %d clients) before each cell, ms: %s", clients, strings.Join(floors, "; "))
 	e.w("")
-	e.w("Targets (D13): p95 <= %.0f ms in every cell, except 2%% with ACL <= %.0f ms.", fiListTargetMS, fiListACL2TargetMS)
+	e.w("Targets (ADR-006-A1 A1-8): p95 <= %.0f ms for 2%% with or without ACL and for 40%% with ACL; <= %.0f ms in every other cell.",
+		fiListWideTargetMS, fiListTargetMS)
 	if len(misses) == 0 {
 		e.w("**Lists: every cell meets its target.**")
 	} else {
@@ -1127,4 +1172,22 @@ func (e *fiEnv) probe(t *testing.T, clients int) {
 	}
 	m, errs := e.liveFor(t, clients, 5*time.Second, creates, mine)
 	e.w("- probe: %d creates, %d patches, errors %v", m.creates, m.patches, errs)
+}
+
+// TestFieldIndexListTargets pins the A1-8 lines: no database needed.
+func TestFieldIndexListTargets(t *testing.T) {
+	for _, c := range []struct {
+		band string
+		acl  bool
+		want float64
+	}{
+		{"40%", true, 350}, {"40%", false, 150},
+		{"2%", true, 350}, {"2%", false, 350},
+		{"0.25%", true, 150}, {"0.25%", false, 150},
+		{"0.01%", true, 150}, {"0.01%", false, 150},
+	} {
+		if got := fiListTarget(c.band, c.acl); got != c.want {
+			t.Errorf("fiListTarget(%q, acl=%v) = %.0f, want %.0f", c.band, c.acl, got, c.want)
+		}
+	}
 }
