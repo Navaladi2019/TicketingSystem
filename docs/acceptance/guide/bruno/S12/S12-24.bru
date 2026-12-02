@@ -1,0 +1,36 @@
+meta {
+  name: S12.24 Alice links A to B: 201
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/links
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick905-s12-{{s12_run}}-l1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "target_entity": "incident",
+    "target_id": "{{s12_b}}",
+    "link_type": "relates_to"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const b = N.json();
+  test('relates_to, other is B', () => { expect(b.link_type).to.eql('relates_to'); expect(b.other.id).to.eql(bru.getVar('s12_b')); expect(b.other.entity).to.eql('incident'); });
+}
+
+docs {
+  One link, seen from both ends; `other` is the record at the far end.
+}

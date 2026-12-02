@@ -1,0 +1,25 @@
+meta {
+  name: S12.4 The requester's principal id
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.me('00000000-0000-4000-8000-0000000000a1');
+  bru.setVar('s12_aud', N.json().user_id);
+}
+
+docs {
+  Kept so S12.5 can name the requester on the incident.
+}

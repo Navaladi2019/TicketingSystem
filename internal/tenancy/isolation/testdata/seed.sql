@@ -23,7 +23,7 @@ INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VAL
 -- row. The same holds for its entity types and versions. The commit-check
 -- triggers on records (P5-13c, ADR-004 decision 2) and on the two
 -- entity-definition tables (P5-32, migration B), acl_versions (P3-35) and the two
--- workflow definition tables (P3-41b) are off
+-- workflow definition tables (P3-41b), comments and record_links (TICK-902) are off
 -- for this one explicit transaction, from here to the COMMIT at the end of
 -- the file, and back on before it commits, so every row the suite writes
 -- later is checked. The transaction does not depend on how the loader sends
@@ -35,6 +35,8 @@ ALTER TABLE entity_definition_versions DISABLE TRIGGER entity_definition_version
 ALTER TABLE acl_versions DISABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE workflow_definitions DISABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions DISABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE comments DISABLE TRIGGER comments_audit_commit_check;
+ALTER TABLE record_links DISABLE TRIGGER record_links_audit_commit_check;
 
 INSERT INTO records (tenant_id, id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000000a1'),
@@ -398,6 +400,24 @@ INSERT INTO rfv_bool (tenant_id, field_id, record_id, ord, value) VALUES
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0a000000-0000-4000-8000-0000000000a1', 0, true),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0b000000-0000-4000-8000-0000000000b1', 0, false);
 
+-- Comments and links (S12 P3-50, TICK-902). Tenant B comments on and links
+-- its own record whose id is tenant A's record a1, so a lookup by record id
+-- alone reaches tenant B's rows.
+INSERT INTO comments (tenant_id, id, record_id, visibility, body, author_id) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000017a1', '0a000000-0000-4000-8000-0000000000a1', 'public', 'a1 public',
+        '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000017b1', '0b000000-0000-4000-8000-0000000000b1', 'internal', 'b1 work note',
+        '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000017b2', '0a000000-0000-4000-8000-0000000000a1', 'internal', 'b a1 work note',
+        '0b000000-0000-4000-8000-0000000003b1');
+INSERT INTO record_links (tenant_id, id, source_record_id, target_record_id, link_type, created_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000018a1', '0a000000-0000-4000-8000-0000000000a1',
+        '0a000000-0000-4000-8000-0000000000a2', 'relates_to', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000018b1', '0b000000-0000-4000-8000-0000000000b1',
+        '0b000000-0000-4000-8000-0000000000b2', 'relates_to', '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000018b2', '0a000000-0000-4000-8000-0000000000a1',
+        '0b000000-0000-4000-8000-0000000000b2', 'relates_to', '0b000000-0000-4000-8000-0000000003b1');
+
 -- Back on before the seed commits (see the DISABLE above the records rows).
 ALTER TABLE records ENABLE TRIGGER records_audit_commit_check;
 ALTER TABLE entity_definitions ENABLE TRIGGER entity_definitions_audit_commit_check;
@@ -405,6 +425,8 @@ ALTER TABLE acl_versions ENABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE entity_definition_versions ENABLE TRIGGER entity_definition_versions_audit_commit_check;
 ALTER TABLE workflow_definitions ENABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions ENABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE comments ENABLE TRIGGER comments_audit_commit_check;
+ALTER TABLE record_links ENABLE TRIGGER record_links_audit_commit_check;
 COMMIT;
 
 -- Schema backfill (P10-01, ADR-009 D7): tenant A has a finished job on its

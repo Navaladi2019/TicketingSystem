@@ -1,0 +1,24 @@
+meta {
+  name: S12.37 C2: the requester's second page: the last public comment, no further page
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments?limit=2&cursor={{s12_cursor}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const want = JSON.parse(bru.getVar('s12_comment_ids'));
+  N.status(200);
+  test('the 4th comment only', () => expect(N.json().items.map(c => c.id)).to.eql([want[3]]));
+  test('no further page', () => expect(N.json().next_cursor || '').to.eql(''));
+  N.noLeak(bru.getVar('s12_note_id'), 'S12 work note');
+}

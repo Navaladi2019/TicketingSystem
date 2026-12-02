@@ -84,6 +84,11 @@ CI-2 and row 2 under CI-8. All six run, including row 3b (TICK-975), which
 drives the real coordinator and backfill. They are listed on the [S21 story
 page](../stories/s21.md#attack-paths).
 
+On the S12 story branch (`TICK-338/comments-notes-links`, not yet on
+`main`) seven more paths are registered for comments, work notes and links:
+rows S12 1 and 4 under CI-2, rows 2, 3, 5, 6 and 7 under CI-8. All seven run.
+They are listed on [ACL and field masks](09-acl-masks-read.md#comments-work-notes-and-links-s12-story-branch).
+
 The committed report is
 [isolation-report-ci2-ci8.md](../../../acceptance/s9-evidence/isolation-report-ci2-ci8.md)
 and [isolation-report-ci10.md](../../../acceptance/s9-evidence/isolation-report-ci10.md),

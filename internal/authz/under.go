@@ -102,21 +102,21 @@ type underNeeds struct {
 	leaves []Under
 }
 
-// UnderNeeded reports whether a read or a write of pol by p reaches an under
-// leaf that survives folding.
+// UnderNeeded reports whether a read, a write or an internal (work-note)
+// check of pol by p reaches an under leaf that survives folding.
 func UnderNeeded(pol *Policy, p identity.Principal) bool {
 	n := needs(pol, p)
 	return len(n.leaves) > 0
 }
 
-// needs plans pol for p, read and write, without a binding, and collects the
+// needs plans pol for p, for every op, without a binding, and collects the
 // under leaves that survive folding in a valid policy.
 func needs(pol *Policy, p identity.Principal) underNeeds {
 	var out underNeeds
 	if pol == nil {
 		return out
 	}
-	for _, op := range []string{OpRead, OpWrite} {
+	for _, op := range []string{OpRead, OpWrite, OpInternal} {
 		pl := newPlanner(pol.Document, p)
 		pl.probe = true
 		for _, np := range pol.Document.Policies {

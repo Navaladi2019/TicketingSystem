@@ -1,0 +1,30 @@
+meta {
+  name: S12.40 C3: A's links: exactly one, to B, with B's number
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/links
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const it = N.json().items;
+  test('one link', () => expect(it).to.have.length(1));
+  test('relates_to; other is incident B with its number', () => {
+    expect(it[0].link_type).to.eql('relates_to');
+    expect(it[0].other.entity).to.eql('incident');
+    expect(it[0].other.id).to.eql(bru.getVar('s12_b'));
+    expect(it[0].other.number).to.be.a('string').and.not.empty;
+  });
+  test('created by Alice', () => expect(it[0].created_by).to.eql(bru.getVar('s12_alice')));
+  bru.setVar('s12_link', it[0] ? it[0].id : 'none');
+}

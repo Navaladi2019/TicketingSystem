@@ -1,0 +1,26 @@
+meta {
+  name: S12.32 Bob lists A's links: 404
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/links
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 404 problem+json, code not_found, no instance', () => {
+    expect(res.getStatus()).to.eql(404);
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+  N.status(404);
+}

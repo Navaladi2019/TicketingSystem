@@ -1,0 +1,8 @@
+meta {
+  name: S12 comments
+  seq: 35
+}
+
+docs {
+  Story S12, TICK-338 (endpoints TICK-905). A requester replies in public on their own ticket and never sees a work note, in the comment list or in the record history; an agent writes both; a link shows on both ends. Story users: `agent@tenant-a` is Alice (reads, writes and holds `internal`), the seeded `auditor@tenant-a.test` is the incident's requester (reads it only), `bob@tenant-b` is another tenant. Needs `tools/seed.sh` with the default incident ACL granting `internal` to the service desk. Runs again on the same stack: every pass creates two new incidents and uses new Idempotency-Keys. S12.1 to S12.33 are the route checks (TICK-905); S12.34 to S12.51 are the story criteria exactly, on the state S12.1 to S12.33 leave (kit TICK-907, docs/acceptance/S12/README.md): C1 S12.35, C2 S12.36 to S12.39, C3 S12.40 and S12.41, C4 S12.42 to S12.45, isolation S12.46 to S12.52.
+}

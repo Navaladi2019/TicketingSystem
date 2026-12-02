@@ -36,6 +36,17 @@ func Replay(entries []Entry) []Change {
 	)
 	for i, e := range entries {
 		c := Change{Entry: e}
+		if e.SubjectType == "comment" || e.SubjectType == "record_link" {
+			// A comment or link entry is not a step of the record's payload:
+			// its diff is the object it created, and the replay goes on.
+			if e.Diff != nil && !e.DiffTruncated && e.ErasedAt == nil {
+				if after, err := applyPatch(nil, e.Diff); err == nil {
+					c.Known, c.After = true, after
+				}
+			}
+			out[i] = c
+			continue
+		}
 		if e.Action == "create" {
 			cur, known = nil, true
 		}
