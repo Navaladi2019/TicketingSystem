@@ -3653,6 +3653,18 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "storage",
+          "type": "text",
+          "nullable": false,
+          "default": "'side'::text"
+        },
+        {
+          "name": "slot",
+          "type": "smallint",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -3697,6 +3709,18 @@
           ],
           "include": [],
           "predicate": ""
+        },
+        {
+          "name": "record_index_fields_slot_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "slot"
+          ],
+          "include": [],
+          "predicate": "slot IS NOT NULL"
         }
       ],
       "policies": [
@@ -4196,6 +4220,42 @@
           "type": "uuid",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "px_num_1",
+          "type": "double precision",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "px_num_2",
+          "type": "double precision",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "px_text_1",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "px_text_2",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "px_ts_1",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "px_list_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -4416,6 +4476,151 @@
           ],
           "include": [],
           "predicate": ""
+        },
+        {
+          "name": "records_px_num_1_grp",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_num_1",
+            "assignment_group_id",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_num_1 IS NOT NULL"
+        },
+        {
+          "name": "records_px_num_1_plain",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_num_1",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_num_1 IS NOT NULL"
+        },
+        {
+          "name": "records_px_num_2_grp",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_num_2",
+            "assignment_group_id",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_num_2 IS NOT NULL"
+        },
+        {
+          "name": "records_px_num_2_plain",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_num_2",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_num_2 IS NOT NULL"
+        },
+        {
+          "name": "records_px_text_1_grp",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_text_1",
+            "assignment_group_id",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_text_1 IS NOT NULL"
+        },
+        {
+          "name": "records_px_text_1_plain",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_text_1",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_text_1 IS NOT NULL"
+        },
+        {
+          "name": "records_px_text_2_grp",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_text_2",
+            "assignment_group_id",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_text_2 IS NOT NULL"
+        },
+        {
+          "name": "records_px_text_2_plain",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_text_2",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_text_2 IS NOT NULL"
+        },
+        {
+          "name": "records_px_ts_1_grp",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_ts_1",
+            "assignment_group_id",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_ts_1 IS NOT NULL"
+        },
+        {
+          "name": "records_px_ts_1_plain",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "px_ts_1",
+            "px_list_at",
+            "id"
+          ],
+          "include": [],
+          "predicate": "px_ts_1 IS NOT NULL"
         }
       ],
       "policies": [

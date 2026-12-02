@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -836,6 +837,18 @@ class TestGen(Base):
         a = self.html("database/audit.html")
         self.assertIn("exempt from the audit log: The log", a)
         self.assertIn("nava_app SELECT (id)", a)
+
+    def test_derived_audit_class(self):
+        # TICK-1225: db/audited-tables.yaml's derived section (TICK-1216) is shown.
+        f = types.SimpleNamespace(audited=build.parse_yaml(
+            "audited:\n  records:\n    subject_type: record\n    writer_roles: [nava_app]\n"
+            "derived:\n  records:\n    columns: [px_a, px_b]\n    reason: \"Rebuildable.\"\n"
+            "exempt:\n  other:\n    reason: \"The log.\"\n"))
+        g = build.gen_audited(f)
+        self.assertIn("| `records` | `px_a`, `px_b` | Rebuildable. |", g)
+        self.assertIn("derived, not audited: `px_a`, `px_b`", build.audit_status(f, "records"))
+        f.audited.pop("derived")
+        self.assertNotIn("Derived columns", build.gen_audited(f))
 
     def test_er_stubs_cross_area_targets(self):
         write(self.root, "docs/handbook/src/database/areas.yaml",
