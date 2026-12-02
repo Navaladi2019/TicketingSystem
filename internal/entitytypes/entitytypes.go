@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -748,6 +749,12 @@ func (Store) QueueCurrent(tx pgx.Tx, b *pgx.Batch, entityKey string) {
 // compile compiles a stored version. A stored row that no longer compiles is
 // a defect of the store, not of the caller, and is not ErrNotFound.
 func compile(v *Version) (*metadata.Compiled, error) {
+	key, keyed := compileKey(v)
+	if keyed {
+		if c, ok := compiled.get(key); ok {
+			return c, nil
+		}
+	}
 	c, err := metadata.Compile(metadata.Definition{
 		Key: v.Key, Schema: v.Schema, NumberPrefix: v.NumberPrefix, NumberingMode: v.NumberingMode,
 		FixedColumns: v.FixedColumns, States: v.States,
@@ -755,5 +762,61 @@ func compile(v *Version) (*metadata.Compiled, error) {
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: stored %s v%d does not compile: %v", v.Key, v.Version, err) //nolint:errorlint // %v on purpose: must not match *metadata.ErrInvalidDefinition (a caller 422)
 	}
+	if keyed {
+		compiled.put(key, c)
+	}
 	return c, nil
+}
+
+// compiledCap bounds the compile cache; a full cache is emptied, never grown.
+const compiledCap = 512
+
+// compiled holds metadata.Compile's result by the hash of everything that
+// goes into it (TICK-1245): every list request compiled the stored version
+// again, 7% of the handler's CPU at 8 clients. The key is content, not
+// (tenant, key, version), so one tenant's definition can never answer for
+// another's. A Compiled is read only, as the QueueCurrent prefetch already
+// shares it. Failures are not cached.
+var compiled = &compileCache{m: map[[sha256.Size]byte]*metadata.Compiled{}}
+
+type compileCache struct {
+	mu sync.Mutex
+	m  map[[sha256.Size]byte]*metadata.Compiled
+}
+
+func (c *compileCache) get(k [sha256.Size]byte) (*metadata.Compiled, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.m[k]
+	return v, ok
+}
+
+func (c *compileCache) put(k [sha256.Size]byte, v *metadata.Compiled) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.m) >= compiledCap {
+		clear(c.m)
+	}
+	c.m[k] = v
+}
+
+// compileKey hashes the inputs of metadata.Compile, length-prefixed. It
+// reports false when an input cannot be encoded, which skips the cache.
+func compileKey(v *Version) ([sha256.Size]byte, bool) {
+	fixed, err := json.Marshal(v.FixedColumns) // map keys are sorted
+	if err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	states, err := json.Marshal(v.States)
+	if err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	h := sha256.New()
+	for _, p := range [][]byte{[]byte(v.Key), []byte(v.NumberPrefix), []byte(v.NumberingMode), v.Schema, fixed, states} {
+		_, _ = fmt.Fprintf(h, "%d:", len(p))
+		h.Write(p)
+	}
+	var k [sha256.Size]byte
+	h.Sum(k[:0])
+	return k, true
 }

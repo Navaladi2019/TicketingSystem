@@ -51,6 +51,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/pprof"
 	"regexp"
 	"slices"
 	"strconv"
@@ -386,7 +388,9 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 	}
 	runOne := func(name string, tokens []string, q string) (cell, *perfResult) {
 		sc := perfScenario{name: name, kind: "data", tenant: "large", reqs: listReqs(tokens, q)}
+		stop := fiProfile(t, e, name)
 		r := e.run(t, sc, clients, d)
+		stop(len(r.lat))
 		c := cell{p95: pct(r.lat, .95), p50: pct(r.lat, .5), n: len(r.lat), timeouts: r.timeouts}
 		for _, x := range r.explains {
 			if m := fiPlanning.FindStringSubmatch(x); m != nil && strings.Contains(x, "rfv_") {
@@ -1189,5 +1193,44 @@ func TestFieldIndexListTargets(t *testing.T) {
 		if got := fiListTarget(c.band, c.acl); got != c.want {
 			t.Errorf("fiListTarget(%q, acl=%v) = %.0f, want %.0f", c.band, c.acl, got, c.want)
 		}
+	}
+}
+
+// fiProfile is NAVA_PERF_PROFILE_DIR (TICK-1245): when set, each list cell
+// writes a CPU, mutex and block profile there and logs the pool's wait
+// counters and the statements per request. The returned func ends it.
+func fiProfile(t *testing.T, e *fiEnv, name string) func(reqs int) {
+	dir := os.Getenv("NAVA_PERF_PROFILE_DIR")
+	if dir == "" {
+		return func(int) {}
+	}
+	_ = os.MkdirAll(dir, 0o750)
+	base := filepath.Join(dir, regexp.MustCompile(`[^a-zA-Z0-9]+`).ReplaceAllString(name, "_"))
+	f, err := os.Create(base + ".cpu.pprof")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := e.pool.Stat()
+	runtime.SetMutexProfileFraction(1)
+	runtime.SetBlockProfileRate(1000) // one sample per microsecond blocked
+	if err := pprof.StartCPUProfile(f); err != nil {
+		t.Fatal(err)
+	}
+	return func(reqs int) {
+		pprof.StopCPUProfile()
+		_ = f.Close()
+		for _, k := range []string{"mutex", "block"} {
+			if g, err := os.Create(base + "." + k + ".pprof"); err == nil {
+				_ = pprof.Lookup(k).WriteTo(g, 0)
+				_ = g.Close()
+			}
+		}
+		runtime.SetMutexProfileFraction(0)
+		runtime.SetBlockProfileRate(0)
+		after := e.pool.Stat()
+		e.w("- profile %q: %d requests; pool acquires %d, empty-acquires %d, wait %s, max conns %d",
+			name, reqs, after.AcquireCount()-before.AcquireCount(),
+			after.EmptyAcquireCount()-before.EmptyAcquireCount(),
+			after.AcquireDuration()-before.AcquireDuration(), after.MaxConns())
 	}
 }
