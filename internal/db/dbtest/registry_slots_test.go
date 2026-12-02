@@ -24,10 +24,10 @@ import (
 // and demoting states, and their grants.
 
 const (
-	registrySlotsMigration = "20261130130000_field_index_slots.sql"
+	registrySlotsMigration = "20261202091000_field_index_slots.sql"
 	// beforeRegistrySlotsVersion is the newest version before
 	// registrySlotsMigration.
-	beforeRegistrySlotsVersion = 20261130120500
+	beforeRegistrySlotsVersion = 20261202090500
 
 	// insertSlotField: tenant $1, id $2, entity type $3, field key $4,
 	// value_type $5, slot $6 (storage stays the default).

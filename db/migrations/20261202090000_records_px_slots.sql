@@ -17,7 +17,7 @@
 -- (no rewrite, every existing row reads NULL), under ACCESS EXCLUSIVE for a
 -- few milliseconds. lock_timeout makes the migration fail and be re-run
 -- instead of queueing writers behind a long record transaction.
--- The indexes are 20261130120100 to 20261130120500 (CREATE INDEX
+-- The indexes are 20261202090100 to 20261202090500 (CREATE INDEX
 -- CONCURRENTLY, one NO TRANSACTION file per slot).
 
 -- +goose Up

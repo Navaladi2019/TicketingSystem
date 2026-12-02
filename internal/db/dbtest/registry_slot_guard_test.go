@@ -17,8 +17,8 @@ import (
 // through the worker.
 
 // beforeSlotGuardVersion is the newest version before
-// 20261130140000_field_index_slot_guard.sql.
-const beforeSlotGuardVersion = 20261130130000
+// 20261202092000_field_index_slot_guard.sql.
+const beforeSlotGuardVersion = 20261202091000
 
 func TestTICK1218SlotGuardRefusesTheAppOutsidePromote(t *testing.T) {
 	migratedPlatform(t)

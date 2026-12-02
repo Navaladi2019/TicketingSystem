@@ -23,7 +23,7 @@ import (
 // grants (CI-A3-4) and the derived audit class.
 
 const (
-	pxSlotsMigration = "20261130120000_records_px_slots.sql"
+	pxSlotsMigration = "20261202090000_records_px_slots.sql"
 	// beforePxSlotsVersion is the newest version before pxSlotsMigration.
 	beforePxSlotsVersion = 20261127110900
 )
