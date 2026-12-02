@@ -1254,6 +1254,33 @@ N.noLeak(bru.getVar('s9_id'), 'S9 ' + bru.getVar('s9_run') + ' printer');"""),
 
 
 # --------------------------------------------------------------------------- S12
+S12_READONLY_PRE = LOAD_PRE + r"""
+// Kit TICK-907: incident C, the requester's, past `new`, so the requester reads it and cannot write it.
+const H = { Authorization: 'Bearer ' + bru.getVar('admin_a_token'), 'Content-Type': 'application/json' };
+const run = bru.getVar('s12_run');
+const c = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident'), method: 'POST',
+  headers: { ...H, 'Idempotency-Key': 'tick907-s12-' + run + '-c' },
+  data: { data: { short_description: 'S12 ' + run + ' C', requester: bru.getVar('s12_aud'), assignment_group: bru.getVar('s12_sd') } } });
+if (c.status !== 201) throw new Error('incident C: HTTP ' + c.status);
+const m = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident/' + c.data.id), method: 'PATCH',
+  headers: { ...H, 'Content-Type': 'application/merge-patch+json', 'If-Match': 'W/"1"', 'Idempotency-Key': 'tick907-s12-' + run + '-c-prog' },
+  data: { data: { state: 'in_progress' } } });
+if (m.status !== 200) throw new Error('incident C to in_progress: HTTP ' + m.status);
+bru.setVar('s12_c', c.data.id);
+"""
+S12_ADMIN_PRE = LOAD_PRE + r"""
+const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'), { timeout: 15000 });
+if (t.status !== 200) throw new Error('admin sign-in: HTTP ' + t.status);
+bru.setVar('admin_a_token', t.data.access_token);
+const me = await N.send({ url: N.url('{{core_url}}/api/v1/me'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('alice_token') } });
+const g = ((me.data && me.data.group_paths) || []).find(x => x.path === '/service-desk');
+if (!g) throw new Error('Alice has no /service-desk group');
+bru.setVar('s12_sd', g.id);
+"""
+# S12.34 on: the story criteria of kit TICK-907, docs/acceptance/guide/build/kits_s12.py.
+import kits_s12  # noqa: E402  (build.py puts this folder on sys.path)
+
+
 def s12():
     """Story S12 (TICK-338; endpoints TICK-905, kit P3-54): comments, work
     notes and links on an incident. Walked as agent@tenant-a (Alice, in
@@ -1278,20 +1305,26 @@ N.status(404);"""
     link_a = {"target_entity": "incident", "target_id": "{{s12_a}}", "link_type": "relates_to"}
     return {
         "dir": "S12", "name": "S12 comments",
-        "desc": "Story S12, TICK-338 (endpoints TICK-905). A requester replies in public on their own ticket and never sees a work note, in the comment list or in the record history; an agent writes both; a link shows on both ends. Story users: `agent@tenant-a` is Alice (reads, writes and holds `internal`), the seeded `auditor@tenant-a.test` is the incident's requester (reads it only), `bob@tenant-b` is another tenant. Needs `tools/seed.sh` with the default incident ACL granting `internal` to the service desk. Runs again on the same stack: every pass creates two new incidents and uses new Idempotency-Keys.",
+        "desc": "Story S12, TICK-338 (endpoints TICK-905). A requester replies in public on their own ticket and never sees a work note, in the comment list or in the record history; an agent writes both; a link shows on both ends. Story users: `agent@tenant-a` is Alice (reads, writes and holds `internal`), the seeded `auditor@tenant-a.test` is the incident's requester (reads it only), `bob@tenant-b` is another tenant. Needs `tools/seed.sh` with the default incident ACL granting `internal` to the service desk. Runs again on the same stack: every pass creates two new incidents and uses new Idempotency-Keys. S12.1 to S12.33 are the route checks (TICK-905); S12.34 to S12.51 are the story criteria exactly, on the state S12.1 to S12.33 leave (kit TICK-907, docs/acceptance/S12/README.md): C1 S12.35, C2 S12.36 to S12.39, C3 S12.40 and S12.41, C4 S12.42 to S12.45, isolation S12.46 to S12.52.",
         "items": [
             token("S12.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token",
-                  extra="bru.setVar('s12_run', Math.random().toString(16).slice(2, 10));"),
+                  extra="bru.setVar('s12_run', N.v('s12_run_id') || Math.random().toString(16).slice(2, 10));"),
             token("S12.2 Sign in as the requester (auditor@tenant-a)", "auditor_a_username", "auditor_a_password", "auditor_token"),
             token("S12.3 Sign in as bob@tenant-b", "bob_username", "bob_password", "bob_token"),
             req("S12.4 The requester's principal id", "GET", "{{core_url}}/api/v1/me", auth="auditor_token",
                 desc="Kept so S12.5 can name the requester on the incident.",
                 tests="N.me('" + A + "');\nbru.setVar('s12_aud', N.json().user_id);"),
-            req("S12.5 Alice creates an incident for the requester: 201", "POST", inc, auth="alice_token", headers=key("a"),
-                body={"data": {"short_description": "S12 {{s12_run}} A", "requester": "{{s12_aud}}"}},
+            # Kit TICK-907: the admin raises both incidents, assigned to /service-desk, so Alice holds
+            # read, write and `internal` on each. Alice may not raise one for another requester (the
+            # fresh-stack run: 403), as in S10's kit, where the admin does it.
+            req("S12.5 The admin raises incident A for the requester, assigned to /service-desk: 201", "POST", inc,
+                auth="admin_a_token", headers=key("a"), pre=S12_ADMIN_PRE,
+                body={"data": {"short_description": "S12 {{s12_run}} A", "requester": "{{s12_aud}}",
+                               "assignment_group": "{{s12_sd}}"}},
+                desc="The pre-request script signs in `admin@tenant-a` and reads Alice's `/service-desk` group id.",
                 tests="N.status(201);\nbru.setVar('s12_a', N.json().id);"),
-            req("S12.6 Alice creates a second incident: 201", "POST", inc, auth="alice_token", headers=key("b"),
-                body={"data": {"short_description": "S12 {{s12_run}} B"}},
+            req("S12.6 The admin raises incident B, assigned to /service-desk: 201", "POST", inc, auth="admin_a_token",
+                headers=key("b"), body={"data": {"short_description": "S12 {{s12_run}} B", "assignment_group": "{{s12_sd}}"}},
                 tests="N.status(201);\nbru.setVar('s12_b', N.json().id);"),
             req("S12.7 Alice adds a public comment: 201", "POST", one + "/comments", auth="alice_token", headers=key("c1"), body=pub,
                 desc="One comment, one audit entry; the incident's version does not change.",
@@ -1351,9 +1384,10 @@ test('relates_to, other is B', () => { expect(b.link_type).to.eql('relates_to');
                 tests="N.problem('link_exists', 409);"),
             req("S12.26 A target that does not exist: 422 link_target_not_found", "POST", one + "/links", auth="alice_token", headers=key("l3"),
                 body={"target_entity": "incident", "target_id": "0194f2c0-0000-7000-8000-0000000000ff", "link_type": "relates_to"},
-                tests="N.problem('link_target_not_found', 422);"),
-            req("S12.27 The requester links: 403", "POST", one + "/links", auth="auditor_token", headers=key("l4"), body=link_b,
-                desc="Linking needs `write` on the source; the requester only reads it.",
+                tests="N.problem('link_target_not_found', 422);\nbru.setVar('s12_tgt404_detail', N.json().detail);"),
+            req("S12.27 The requester links a ticket it can read but not write: 403", "POST", inc + "/{{s12_c}}/links",
+                auth="auditor_token", headers=key("l4"), body=link_a, pre=S12_READONLY_PRE,
+                desc="Linking needs `write` on the source. The pre-request script has the admin raise incident C for the requester and move it to `in_progress`: past `new` the requester only reads it (S10 A3: `default_requester_new` grants write only while `new`). The target A is readable to the requester, so the answer is the source's 403. Kit TICK-907: on A, the requester's own `new` ticket, the requester holds `write` (fresh-stack run 2026-12-01), so S12.27 moved to C.",
                 tests="N.problem('forbidden', 403);"),
             req("S12.28 Bob links tenant A's incident: 404", "POST", one + "/links", auth="bob_token", headers=key("l5"), body=link_b, tests=no404),
             req("S12.29 A link with no target: 400", "POST", one + "/links", auth="alice_token", headers=key("l6"),
@@ -1364,7 +1398,7 @@ test('relates_to, other is B', () => { expect(b.link_type).to.eql('relates_to');
 test('the link shows on the other end', () => expect(N.json().items.some(l => l.other.id === bru.getVar('s12_a'))).to.eql(true));"""),
             req("S12.32 Bob lists A's links: 404", "GET", one + "/links", auth="bob_token", tests=no404),
             req("S12.33 No token: 401", "GET", one + "/links", tests="N.problem('invalid_token', 401);"),
-        ],
+        ] + kits_s12.criteria(req, token, problem_req),
     }
 
 

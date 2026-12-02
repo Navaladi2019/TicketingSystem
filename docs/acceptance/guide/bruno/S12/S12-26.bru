@@ -27,4 +27,5 @@ body:json {
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.problem('link_target_not_found', 422);
+  bru.setVar('s12_tgt404_detail', N.json().detail);
 }

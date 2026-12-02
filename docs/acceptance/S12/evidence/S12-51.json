@@ -1,0 +1,68 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a233ef-403a-7041-b8c9-590688b9cded/comments?limit=50",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "author_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+          "body": "S12 public comment",
+          "created_at": "2026-12-01T23:27:27.479992Z",
+          "id": "01a233ef-4102-7ca5-889c-838e8e280334",
+          "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+          "visibility": "public"
+        },
+        {
+          "author_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+          "body": "S12 work note",
+          "created_at": "2026-12-01T23:27:27.570278Z",
+          "id": "01a233ef-415c-7bcf-b99f-f52a91842bb5",
+          "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+          "visibility": "internal"
+        },
+        {
+          "author_id": "01a233ed-9d57-7155-a6b7-867ae5dd42ac",
+          "body": "S12 public comment",
+          "created_at": "2026-12-01T23:27:27.673599Z",
+          "id": "01a233ef-41c4-7f19-8202-e046e4bc2cf1",
+          "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+          "visibility": "public"
+        },
+        {
+          "author_id": "01a233ed-9d57-7125-8b7b-f93bc3b63255",
+          "body": "S12 once",
+          "created_at": "2026-12-01T23:27:28.129171Z",
+          "id": "01a233ef-4389-749b-ab2c-25a2c9e32b4b",
+          "record_id": "01a233ef-403a-7041-b8c9-590688b9cded",
+          "visibility": "public"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "still the four comments",
+      "status": "pass"
+    },
+    {
+      "test": "nothing from tenant B",
+      "status": "pass"
+    }
+  ]
+}

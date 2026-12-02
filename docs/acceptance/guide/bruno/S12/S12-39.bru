@@ -1,0 +1,31 @@
+meta {
+  name: S12.39 C2: the requester's history of A: three public comment entries, no work-note entry
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+
+  const items = N.json().items || [];
+  const comments = items.filter(e => e.subject === 'comment');
+  const links = items.filter(e => e.subject === 'record_link');
+  const own = items.filter(e => !e.subject);
+
+  test('three comment entries, all public', () => {
+    expect(comments).to.have.length(3);
+    comments.forEach(e => expect(e.after.visibility).to.eql('public'));
+  });
+  N.noLeak(bru.getVar('s12_note_id'), 'S12 work note');
+}

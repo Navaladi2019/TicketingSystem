@@ -1,0 +1,29 @@
+meta {
+  name: S12.36 C2: the requester's first page of two: the two public comments, a next page
+  type: http
+  seq: 36
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments?limit=2
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const want = JSON.parse(bru.getVar('s12_comment_ids'));
+  N.status(200);
+  test('the 1st and 3rd comment', () => expect(N.json().items.map(c => c.id)).to.eql([want[0], want[2]]));
+  test('a next page', () => expect(N.json().next_cursor).to.be.a('string').and.not.empty);
+  bru.setVar('s12_cursor', encodeURIComponent(N.json().next_cursor || ''));
+  N.noLeak(bru.getVar('s12_note_id'), 'S12 work note');
+}
+
+docs {
+  The work note is filtered before paging: the first page is the 1st and 3rd comment, not a page with a hole.
+}

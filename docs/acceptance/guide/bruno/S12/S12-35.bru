@@ -1,0 +1,34 @@
+meta {
+  name: S12.35 C1: Alice lists A's comments: exactly the four written, oldest first
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/comments?limit=50
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const it = N.json().items;
+  test('four comments', () => expect(it).to.have.length(4));
+  test('visibilities: public, internal, public, public', () => expect(it.map(c => c.visibility)).to.eql(['public', 'internal', 'public', 'public']));
+  test('bodies in order', () => expect(it.map(c => c.body)).to.eql(['S12 public comment', 'S12 work note', 'S12 public comment', 'S12 once']));
+  test('authors: Alice, Alice, the requester, Alice', () => expect(it.map(c => c.author_id)).to.eql(
+    [bru.getVar('s12_alice'), bru.getVar('s12_alice'), bru.getVar('s12_aud'), bru.getVar('s12_alice')]));
+  test('every comment is of A', () => it.forEach(c => expect(c.record_id).to.eql(bru.getVar('s12_a'))));
+  test('one page', () => expect(N.json().next_cursor || '').to.eql(''));
+  bru.setVar('s12_comment_ids', JSON.stringify(it.map(c => c.id)));
+  bru.setVar('s12_note_id', it[1] ? it[1].id : 'none');
+}
+
+docs {
+  S12.7 (Alice, public), S12.8 (Alice, work note), S12.9 (the requester, public), S12.15 (Alice, public). The refused requester note (S12.10), the empty body (S12.11) and the reused key (S12.16) wrote nothing.
+}
