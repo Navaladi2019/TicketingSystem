@@ -1,0 +1,54 @@
+Wed Dec  2 17:14:28 UTC 2026
+nava-s21d-accept-ui	Up 11 minutes	nava-s21d
+nava-s21d-accept-admin-purge	Up 11 minutes	nava-s21d
+nava-s21d-accept-admin-worker	Up 11 minutes	nava-s21d
+nava-s21d-accept-admin-relay	Up 12 minutes	nava-s21d
+nava-s21d-accept-admin-groupsync	Up 12 minutes	nava-s21d
+nava-s21d-accept-admin-onboard	Up 12 minutes	nava-s21d
+nava-s21d-accept-admin	Up 12 minutes	nava-s21d
+nava-s21d-accept-onboard	Up 12 minutes	nava-s21d
+nava-s21d-nava-worker-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-temporal-ui-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-nava-core-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-nava-relay-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-nava-onboard-1	Up 12 minutes (healthy)	nava-s21d
+nava-s21d-nava-groupsync-1	Up 12 minutes (healthy)	nava-s21d
+nava-s21d-nava-purge-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-temporal-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-pgbouncer-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-temporal-server-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-keycloak-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-prometheus-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-postgres-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-otel-collector-1	Up 13 minutes (healthy)	nava-s21d
+nava-s21d-openobserve-1	Up 13 minutes (healthy)	nava-s21d
+multica-backend-1	Up 37 hours	multica
+multica-frontend-1	Up 37 hours	multica
+multica-postgres-1	Up 37 hours (healthy)	multica
+
+nava-s21d-accept-ui	0.00%	15.54MiB / 24.46GiB
+nava-s21d-accept-admin-purge	0.00%	18.24MiB / 24.46GiB
+nava-s21d-accept-admin-worker	0.00%	17.56MiB / 24.46GiB
+nava-s21d-accept-admin-relay	0.00%	15.89MiB / 24.46GiB
+nava-s21d-accept-admin-groupsync	0.00%	17.65MiB / 24.46GiB
+nava-s21d-accept-admin-onboard	0.00%	18.21MiB / 24.46GiB
+nava-s21d-accept-admin	0.00%	14.81MiB / 24.46GiB
+nava-s21d-accept-onboard	0.00%	18MiB / 24.46GiB
+nava-s21d-nava-worker-1	2.61%	50.9MiB / 24.46GiB
+nava-s21d-temporal-ui-1	0.00%	9.211MiB / 24.46GiB
+nava-s21d-nava-core-1	4.18%	46.25MiB / 24.46GiB
+nava-s21d-nava-relay-1	3.41%	37.19MiB / 24.46GiB
+nava-s21d-nava-onboard-1	4.01%	28.2MiB / 24.46GiB
+nava-s21d-nava-groupsync-1	4.69%	46.88MiB / 24.46GiB
+nava-s21d-nava-purge-1	0.17%	23.66MiB / 24.46GiB
+nava-s21d-temporal-1	8.60%	21.82MiB / 24.46GiB
+nava-s21d-pgbouncer-1	0.53%	3.953MiB / 24.46GiB
+nava-s21d-temporal-server-1	13.43%	262.4MiB / 24.46GiB
+nava-s21d-keycloak-1	1.28%	1.041GiB / 24.46GiB
+nava-s21d-prometheus-1	4.62%	38.57MiB / 24.46GiB
+nava-s21d-postgres-1	22.08%	519.3MiB / 24.46GiB
+nava-s21d-otel-collector-1	3.40%	44.26MiB / 24.46GiB
+nava-s21d-openobserve-1	0.13%	400.3MiB / 24.46GiB
+multica-backend-1	0.67%	54.1MiB / 24.46GiB
+multica-frontend-1	0.00%	174.3MiB / 24.46GiB
+multica-postgres-1	0.52%	227.7MiB / 24.46GiB

@@ -18,6 +18,11 @@
 #      every 10 s, and the px_num_1 / px_num_2 fill of tenant A's incidents
 #      while one of its fields is promoting, demoting or removing (no scan
 #      while the timed cells run: nothing is in transition then).
+#      S21d.13 times the slot cells on a settled table (decision on TICK-1248):
+#      each cell once at `ready` (unscored), then tools/settle.sh (VACUUM
+#      (ANALYZE) records, no autovacuum worker for 60 s, cap 15 min;
+#      evidence/settle.txt), then the scored cells. A capped settle makes the
+#      run VOID, as a busy host does.
 #   7. tools/verify.sql: the database end state behind criteria 1-5.
 #   8. The logs of every nava-* service: no px_* column name and no
 #      criterion-2 marker value (criterion 3: never in a log).
@@ -25,7 +30,8 @@
 # Usage, from the repository root (Git Bash or any POSIX shell), Docker up,
 # Node.js 22:
 #   sh docs/acceptance/S21d/tools/run-kit.sh
-# About 75 minutes: image build, three backfills, two promote sweeps, one
+# About 2 h 15 min on a 16-core host (run 3: 2 h 01 min, plus up to 15 min
+# of settle): image build, three backfills, two promote sweeps, one
 # unflag sweep and one demote (side rebuild + NULL sweep) over 400,000 rows.
 # It deletes the stack's volumes first (docker compose down -v).
 # S21D_KEEP_STACK=1 skips step 1 on a stack that is up and has had nothing but
@@ -173,7 +179,8 @@ docker compose logs --no-log-prefix $svcs > "$EV/.all-logs.txt" 2>/dev/null || t
   # Migration file names (records_px_slots.sql ...) are not values: skipped.
   n=$(grep -E 'px_(num|text|ts)_[0-9]|px_list_at' "$EV/.all-logs.txt" | grep -vcE '\.sql' || true)
   echo "lines naming a px_* column: $n"
-  m=$(grep -cE '98765[45]' "$EV/.all-logs.txt" || true)
+  # A whole number only: "duration":98765417 (ns) is not the marker (TICK-1248).
+  m=$(grep -cE '(^|[^0-9])98765[45]([^0-9]|$)' "$EV/.all-logs.txt" || true)
   echo "lines carrying a criterion-2 marker value (987654, 987655): $m"
 } | tee "$EV/log-check.txt"
 grep -iE 'field_index|fieldindex|promot|demot|remove' "$EV/.all-logs.txt" | tail -n 300 > "$EV/worker-field-index-log.txt" || true
@@ -188,10 +195,14 @@ docker compose images --format '{{.Repository}}:{{.Tag}} {{.ID}}' 2>/dev/null | 
 docker info --format 'docker: {{.NCPU}} CPUs, {{.MemTotal}} bytes, {{.ServerVersion}}' >> "$EV/build.txt"
 validity=VALID
 if grep -q '^host: busy' "$EV/host-check.txt" "$EV/host-check-end.txt"; then validity=VOID; fi
-echo "run validity: $validity (host at start: $host; at end: $(sed -n 's/^host: //p' "$EV/host-check-end.txt"))" | tee -a "$EV/build.txt"
+# Criterion 1 is scored on a settled table (TICK-1248): a capped settle step
+# (or none at all) leaves the slot cells contended.
+settled=$(sed -n 's/^settle: //p' "$EV/settle.txt" 2>/dev/null | cut -d' ' -f1)
+if [ "$settled" != settled ]; then validity=VOID; fi
+echo "run validity: $validity (host at start: $host; at end: $(sed -n 's/^host: //p' "$EV/host-check-end.txt"); settle: ${settled:-missing})" | tee -a "$EV/build.txt"
 if [ -n "$FAILED" ]; then echo "s21d: FAILED:$FAILED at $(git rev-parse HEAD), run validity $validity; evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
 if [ "$validity" = VOID ]; then
-  echo "s21d: every check passed at $(git rev-parse HEAD), but run validity VOID (busy host): re-run on an idle host before scoring criterion 1's p95 ($(stamp))" | tee "$EV/result.txt" >&2
+  echo "s21d: every check passed at $(git rev-parse HEAD), but run validity VOID (busy host or unsettled table): re-run on an idle host before scoring criterion 1's p95 ($(stamp))" | tee "$EV/result.txt" >&2
   exit 3
 fi
 echo "s21d: PASS at $(git rev-parse HEAD), run validity VALID; evidence in $EV ($(stamp))" | tee "$EV/result.txt"
