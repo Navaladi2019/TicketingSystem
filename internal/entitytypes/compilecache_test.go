@@ -1,7 +1,10 @@
 package entitytypes
 
 import (
+	"maps"
 	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
 func versionOf(t *testing.T) *Version {
@@ -38,13 +41,20 @@ func TestCompileCacheKeysOnEveryInput(t *testing.T) {
 		"prefix": func(v *Version) { v.NumberPrefix += "Z" },
 		"mode":   func(v *Version) { v.NumberingMode = "gapless" },
 		"schema": func(v *Version) { v.Schema = append([]byte(nil), v.Schema...); v.Schema = append(v.Schema, ' ') },
-		"fixed":  func(v *Version) { v.FixedColumns = map[string]string{"zz": "title"} },
+		"fixed": func(v *Version) {
+			v.FixedColumns = maps.Clone(v.FixedColumns)
+			delete(v.FixedColumns, "requester")
+		},
+		"states": func(v *Version) {
+			v.States.Transitions = append(append([]metadata.Transition(nil), v.States.Transitions...),
+				metadata.Transition{From: "closed", To: "draft"})
+		},
 	} {
 		v := versionOf(t)
 		mut(v)
 		c, err := compile(v)
 		if err != nil {
-			continue // a mutation the compiler rejects cannot share an entry
+			t.Fatalf("%s: a valid change did not compile: %v", name, err)
 		}
 		if c == base {
 			t.Errorf("%s: a different definition got the cached one", name)
@@ -59,6 +69,28 @@ func TestCompileDoesNotCacheFailures(t *testing.T) {
 	for range 2 {
 		if _, err := compile(v); err == nil {
 			t.Fatal("a schema that does not compile was accepted")
+		}
+	}
+}
+
+// Two requests that compile at once get one value (first writer wins).
+func TestCompileConcurrentCallsShareOneValue(t *testing.T) {
+	t.Parallel()
+	v := versionOf(t)
+	got := make([]*metadata.Compiled, 8)
+	done := make(chan struct{})
+	for i := range got {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			got[i], _ = compile(v)
+		}()
+	}
+	for range got {
+		<-done
+	}
+	for i, c := range got {
+		if c == nil || c != got[0] {
+			t.Fatalf("call %d returned %p, call 0 returned %p", i, c, got[0])
 		}
 	}
 }

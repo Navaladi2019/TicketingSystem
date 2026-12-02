@@ -763,7 +763,7 @@ func compile(v *Version) (*metadata.Compiled, error) {
 		return nil, fmt.Errorf("entitytypes: stored %s v%d does not compile: %v", v.Key, v.Version, err) //nolint:errorlint // %v on purpose: must not match *metadata.ErrInvalidDefinition (a caller 422)
 	}
 	if keyed {
-		compiled.put(key, c)
+		c = compiled.put(key, c)
 	}
 	return c, nil
 }
@@ -793,13 +793,19 @@ func (c *compileCache) get(k [sha256.Size]byte) (*metadata.Compiled, bool) {
 	return v, ok
 }
 
-func (c *compileCache) put(k [sha256.Size]byte, v *metadata.Compiled) {
+// put stores v unless an entry exists, and returns the stored one: two
+// requests that compile at once get the same value.
+func (c *compileCache) put(k [sha256.Size]byte, v *metadata.Compiled) *metadata.Compiled {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if have, ok := c.m[k]; ok {
+		return have
+	}
 	if len(c.m) >= compiledCap {
 		clear(c.m)
 	}
 	c.m[k] = v
+	return v
 }
 
 // compileKey hashes the inputs of metadata.Compile, length-prefixed. It
