@@ -431,6 +431,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.NumberFormatNotFound:
 					h.reg.Write(w, r, problem.NumberFormatNotFound, pe.fields...)
 					return
+				case problem.MaskConflictsNumberFormat:
+					h.reg.Write(w, r, problem.MaskConflictsNumberFormat, pe.fields...)
+					return
 				case problem.NumberSpaceExhausted:
 					h.reg.Write(w, r, problem.NumberSpaceExhausted, pe.fields...)
 					return

@@ -371,52 +371,20 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 		// The key completes in this transaction, with the write (TICK-482).
 		return idempotency.CompleteInTx(ctx, tx, (&entityTypeResponse{status: http.StatusCreated, v: v}).VisitPublishEntityTypeVersionResponse)
 	})
-	var (
-		breaking *entitytypes.BreakingError
-		overlap  *entitytypes.OverlapError
-		token    *entitytypes.FieldTokenError
-		conflict *entitytypes.ConflictError
-		invalidD *metadata.ErrInvalidDefinition
-		refused  *metadata.RefusalError
-		secret   *entitytypes.SecretInContentError
-		required *entitytypes.SecretRequiredError
-		quota    *entitytypes.IndexQuotaError
-		busy     *entitytypes.FieldIndexBusyError
-	)
 	switch {
-	case errors.As(err, &refused):
-		return nil, refusalProblem(refused, "/definition", err)
-	case errors.As(err, &quota):
-		return nil, &problemError{problem.IndexQuotaExceeded, pointerErrors(quota.Paths, "index_quota_exceeded"), err}
-	case errors.As(err, &busy):
-		return nil, &problemError{problem.FieldIndexBusy, pointerErrors(busy.Paths, "field_index_busy"), err}
-	case errors.As(err, &secret):
-		return nil, h.secretProblem(ctx, secret, err)
-	case errors.As(err, &required):
-		return nil, h.secretRequiredProblem(ctx, required, err)
 	case errors.Is(err, authz.ErrForbidden):
 		return nil, &problemError{problem.Forbidden, nil, err}
 	case errors.Is(err, entitytypes.ErrNotFound):
 		return h.notFound(ctx), nil
-	case errors.As(err, &conflict):
+	}
+	var conflict *entitytypes.ConflictError
+	if errors.As(err, &conflict) {
 		return h.versionConflict(ctx, int64(conflict.Current)), nil
-	case errors.Is(err, entitytypes.ErrFormatNotFound), errors.As(err, &overlap):
-		return nil, formatLinkProblem(err)
-	case errors.As(err, &token):
-		return nil, fieldTokenProblem(token, err)
-	case errors.As(err, &breaking):
-		fields := make([]problem.FieldError, len(breaking.Paths))
-		for i, path := range breaking.Paths {
-			fields[i] = invalid("/definition"+path, "breaking")
-		}
-		return nil, &problemError{problem.SchemaBreakingChange, fields, err}
-	case errors.As(err, &invalidD):
-		fields := make([]problem.FieldError, len(invalidD.Paths))
-		for i, path := range invalidD.Paths {
-			fields[i] = invalid("/definition"+path, "invalid")
-		}
-		return nil, unprocessable(fields...)
-	case err != nil:
+	}
+	if pe := h.definitionProblem(ctx, err); pe != nil {
+		return nil, pe
+	}
+	if err != nil {
 		return nil, err
 	}
 	if modeOnly {
@@ -429,6 +397,52 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 			slog.Int("version", v.Version), slog.String("compat", v.Compat))
 	}
 	return &entityTypeResponse{status: http.StatusCreated, v: v}, nil
+}
+
+// definitionProblem maps the refusals of a definition publish (Store.Publish)
+// to their 422, 409 or 400 problem; nil when err is none of them. The
+// publish route and the coupled publish of PUT access share it.
+func (h *handlers) definitionProblem(ctx context.Context, err error) *problemError {
+	var (
+		breaking *entitytypes.BreakingError
+		overlap  *entitytypes.OverlapError
+		token    *entitytypes.FieldTokenError
+		invalidD *metadata.ErrInvalidDefinition
+		refused  *metadata.RefusalError
+		secret   *entitytypes.SecretInContentError
+		required *entitytypes.SecretRequiredError
+		quota    *entitytypes.IndexQuotaError
+		busy     *entitytypes.FieldIndexBusyError
+	)
+	switch {
+	case errors.As(err, &refused):
+		return refusalProblem(refused, "/definition", err)
+	case errors.As(err, &quota):
+		return &problemError{problem.IndexQuotaExceeded, pointerErrors(quota.Paths, "index_quota_exceeded"), err}
+	case errors.As(err, &busy):
+		return &problemError{problem.FieldIndexBusy, pointerErrors(busy.Paths, "field_index_busy"), err}
+	case errors.As(err, &secret):
+		return h.secretProblem(ctx, secret, err)
+	case errors.As(err, &required):
+		return h.secretRequiredProblem(ctx, required, err)
+	case errors.Is(err, entitytypes.ErrFormatNotFound), errors.As(err, &overlap):
+		return formatLinkProblem(err)
+	case errors.As(err, &token):
+		return fieldTokenProblem(token, err)
+	case errors.As(err, &breaking):
+		fields := make([]problem.FieldError, len(breaking.Paths))
+		for i, path := range breaking.Paths {
+			fields[i] = invalid("/definition"+path, "breaking")
+		}
+		return &problemError{problem.SchemaBreakingChange, fields, err}
+	case errors.As(err, &invalidD):
+		fields := make([]problem.FieldError, len(invalidD.Paths))
+		for i, path := range invalidD.Paths {
+			fields[i] = invalid("/definition"+path, "invalid")
+		}
+		return unprocessable(fields...)
+	}
+	return nil
 }
 
 // parsePublish validates the publish body: a `definition`, a `numbering_mode`

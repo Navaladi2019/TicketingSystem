@@ -91,8 +91,10 @@ const (
 	NumberFormatOverlap     Code = "number_format_overlap"
 	NumberFormatNotFound    Code = "number_format_not_found"
 	NumberSpaceExhausted    Code = "number_space_exhausted"
-	LinkTargetNotFound      Code = "link_target_not_found"
-	LinkExists              Code = "link_exists"
+	// ADR-005 section 3.4 (TICK-681): a mask on a field the number format uses.
+	MaskConflictsNumberFormat Code = "mask_conflicts_number_format"
+	LinkTargetNotFound        Code = "link_target_not_found"
+	LinkExists                Code = "link_exists"
 )
 
 // Codes lists every Code constant.
@@ -107,7 +109,7 @@ func Codes() []Code {
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
-		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted,
+		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists,
 	}
 }

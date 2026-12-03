@@ -65,6 +65,8 @@ const (
 type FieldTokenError struct {
 	Rule  string
 	Field string
+	// Format is the template of the linked format that names Field.
+	Format string
 }
 
 func (e *FieldTokenError) Error() string {
@@ -112,13 +114,13 @@ func checkFieldTokens(ctx context.Context, tx pgx.Tx, key string, def *metadata.
 	for _, f := range fields {
 		switch {
 		case !slices.Contains(def.RequiredProperties(), f):
-			return &FieldTokenError{Rule: RuleRequired, Field: f}
+			return &FieldTokenError{Rule: RuleRequired, Field: f, Format: templateText(c)}
 		case !slices.Contains(def.ImmutableProperties(), f):
-			return &FieldTokenError{Rule: RuleImmutable, Field: f}
+			return &FieldTokenError{Rule: RuleImmutable, Field: f, Format: templateText(c)}
 		case !enumMapped(def, f, c.Fields[f]):
-			return &FieldTokenError{Rule: RuleEnum, Field: f}
+			return &FieldTokenError{Rule: RuleEnum, Field: f, Format: templateText(c)}
 		case slices.Contains(masked, f):
-			return &FieldTokenError{Rule: RuleMasked, Field: f}
+			return &FieldTokenError{Rule: RuleMasked, Field: f, Format: templateText(c)}
 		}
 	}
 	return nil
@@ -384,4 +386,61 @@ ORDER BY d.key`, format, version)
 		return nil, fmt.Errorf("entitytypes: linked types: %w", err)
 	}
 	return keys, nil
+}
+
+// MaskConflictError is returned by CheckMaskCoupling when the ACL the
+// transaction holds masks a field that the type's current number format puts
+// in the number, for a type some role can read (ADR-005 §3.4, I5). Format is
+// the format's template and Field the property key.
+type MaskConflictError struct{ Format, Field string }
+
+func (e *MaskConflictError) Error() string {
+	return "entitytypes: field " + strconv.Quote(e.Field) + " is masked but number format " + strconv.Quote(e.Format) + " uses it"
+}
+
+// CheckMaskCoupling is the re-check of §3.4: after an ACL publish (a mask,
+// a rule, a role's mask edit) it refuses a state in which some role can read
+// the type while a field mask names a property the type's current number
+// format references. It reads the current definition version, so a publish
+// that drops the field from the format in the same transaction passes. It
+// runs in the transaction of the write: an error rolls the write back.
+// Numbers already issued are not touched (AR-TICK-653-01).
+func (Store) CheckMaskCoupling(ctx context.Context, tx pgx.Tx, key string, doc authz.Document, masks []authz.Mask) error {
+	if len(masks) == 0 || !grantsRead(doc) {
+		return nil
+	}
+	var compiled *string
+	err := tx.QueryRow(ctx, `
+SELECT v.number_compiled::text
+FROM entity_definitions d
+JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
+WHERE d.key = $1`, key).Scan(&compiled)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && compiled == nil) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("entitytypes: read pinned format: %w", err)
+	}
+	var c numbering.Compiled
+	if err := json.Unmarshal([]byte(*compiled), &c); err != nil {
+		return fmt.Errorf("entitytypes: stored compiled number format: %w", err)
+	}
+	for _, m := range masks {
+		if _, used := c.Fields[m.Field]; used {
+			return &MaskConflictError{Format: templateText(c), Field: m.Field}
+		}
+	}
+	return nil
+}
+
+// grantsRead reports whether any policy of the document grants read. A
+// policy whose condition matches no record still counts: the check errs
+// towards refusing (§3.4 rule 4 is conservative in the same way).
+func grantsRead(doc authz.Document) bool {
+	for _, p := range doc.Policies {
+		if slices.Contains(p.Ops, authz.OpRead) {
+			return true
+		}
+	}
+	return false
 }
