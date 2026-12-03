@@ -172,12 +172,12 @@ severity = &#x27;ERROR&#x27;                   -- by level
 <tr>
 <td><code>authz_under_list_shape_total{shape}</code></td>
 <td>nava-core</td>
-<td>Region terms of list requests by page shape, <code>c3</code> or <code>walk</code> (the rare-type shortcut counts as <code>walk</code>)</td>
+<td>Region terms of list requests by page shape: <code>c3</code>, <code>walk</code> (the rare-type shortcut counts as <code>walk</code>) or <code>records</code>, shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising <code>records</code> share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index)</td>
 </tr>
 <tr>
 <td><code>authz_under_probe_seconds</code></td>
 <td>nava-core</td>
-<td>Duration of each P3 probe. No alert. One list runs at most 16 probes of at most 20,001 records each, plus one lookup per live unit under U when the type has few records there (about 10 µs per unit, A2-7); a p95 above 25 ms for 15 minutes reopens that load (<a href="../../../docs/delivery/decisions/2026-11-25-s31-probe-load-deferred.md">decision</a>, <code>AR-S31-05</code>)</td>
+<td>Duration of each P3 probe, or of the folded probe (closure count plus P3, ADR-010-A3 A3-2) where shape R is possible. No alert. One list runs at most 16 probes of at most 20,001 records each, plus one lookup per live unit under U when the type has few records there (about 10 µs per unit, A2-7); a p95 above 25 ms for 15 minutes reopens that load (<a href="../../../docs/delivery/decisions/2026-11-25-s31-probe-load-deferred.md">decision</a>, <code>AR-S31-05</code>)</td>
 </tr>
 <tr>
 <td><code>authz_under_estimate_age_seconds</code></td>
@@ -267,7 +267,7 @@ Rule tests: <code>deploy/compose/prometheus/tests/records_test.yml</code>, run b
 <p>Spans carry no client values or personal data. Logs carry no raw path, query, headers, client IP or tokens. The full list of controls and known gaps is in <a href="../../../docs/architecture/observability-notes.md">observability-notes.md</a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../operations/sdk.html">&larr; Using the TypeScript SDK</a><a class="next" href="../operations/acl-document-limit.html">Access document size limit (NAVA_ACL_MAX_DOCUMENT_BYTES) &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ a3f72ea97b4e (2026-11-30)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 44370d36981f (2026-12-03)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>
