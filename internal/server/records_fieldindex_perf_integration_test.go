@@ -34,16 +34,11 @@
 // NAVA_PERF_LIST_SECONDS (20) per list scenario, NAVA_PERF_WRITE_SECONDS
 // (60) per insert round, NAVA_PERF_WRITE_ROUNDS (3), NAVA_PERF_LIVE_SECONDS
 // (180) per live-mix control, NAVA_PERF_LIVE_MAX (1200) cap on the live mix
-// under the backfill, NAVA_PERF_PHASES (lists,guard,writes,backfill; edges
-// and arms are the TICK-1009 and TICK-1039 spikes, see
-// records_fieldindex_spikes_perf_integration_test.go; slots is TICK-1205,
-// see records_fieldindex_slots_perf_integration_test.go; t9 is TICK-1214,
-// see records_fieldindex_t9_perf_integration_test.go; sp4 is TICK-1213,
-// see records_fieldindex_sp4_perf_integration_test.go),
+// under the backfill, NAVA_PERF_PHASES (lists,guard,writes,backfill),
 // NAVA_PERF_ASIS_BATCHES (40) and NAVA_PERF_FIX_BATCHES (60) batches of each
 // as-merged and fix-candidate backfill sample (0 runs to the end),
 // NAVA_PERF_TEMPORAL_CLI (an existing temporal CLI binary; empty downloads
-// the SDK's default).
+// the SDK's default), NAVA_PERF_CELLS (only these list cells, fiCells).
 
 package server_test
 
@@ -57,6 +52,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,10 +76,11 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 )
 
-// The ADR-006 targets this run is scored against (PLAN-007 P7-07).
+// The ADR-006 targets this run is scored against (PLAN-007 P7-07), with
+// D13's list lines as amended by ADR-006-A1 A1-8 (fiListTarget).
 const (
-	fiListTargetMS       = 150.0 // D13: every band
-	fiListACL2TargetMS   = 350.0 // D13: the 2% band with a narrowing ACL
+	fiListTargetMS       = 150.0 // A1-8: every cell not on the wide line
+	fiListWideTargetMS   = 350.0 // A1-8: 0.5-2% with or without ACL, >= 40% with ACL
 	fiInsertFloor        = 0.40  // insert tps with 5 flagged fields / baseline
 	fiLiveP95DeltaBudget = 0.25  // D10: live-write p95 under the backfill
 )
@@ -95,7 +93,6 @@ const fiSchemaExtra = `"tier": {"type": "string", "maxLength": 10},
     "score": {"type": "number"},
     "opened": {"type": "string", "format": "date-time"},
     "b40": {"type": "boolean"}, "b2": {"type": "boolean"}, "b025": {"type": "boolean"}, "b001": {"type": "boolean"},
-    "pk": {"type": "number"}, "age": {"type": "number"},
     `
 
 // fiU is a uniform draw in [0, 1,000,000) from md5(<k>tn/n): no random()
@@ -105,8 +102,7 @@ func fiU(k string) string {
 }
 
 // fiDataExtra builds the band values. tier: v40 40%, v2 2%, v025 0.25%, v001
-// 0.01%, and for the S1 band edge (TICK-1009) v5 5%, v10 10%, v20 20%, taken
-// from the 97 others, which keep the remaining 22.74% (about 0.23% each). zone: the same bands split
+// 0.01%, else one of 97 others (about 0.6% each). zone: the same bands split
 // into an a and b value, filtered with in. score: u/100, so lt 4000, 200, 25,
 // 1. opened: 2024-01-01 plus u minutes, ranges from u = 300,000. bools: true
 // under 400,000, 20,000, 2,500 and 100.
@@ -114,8 +110,7 @@ func fiDataExtra() string {
 	u1, u2, u3, u4, u5 := fiU("t"), fiU("z"), fiU("s"), fiU("o"), fiU("b")
 	return fmt.Sprintf(`,
 		'tier', CASE WHEN %[1]s < 400000 THEN 'v40' WHEN %[1]s < 420000 THEN 'v2' WHEN %[1]s < 422500 THEN 'v025'
-		             WHEN %[1]s < 422600 THEN 'v001' WHEN %[1]s < 472600 THEN 'v5' WHEN %[1]s < 572600 THEN 'v10'
-		             WHEN %[1]s < 772600 THEN 'v20' ELSE 'o' || (%[1]s %% 97) END,
+		             WHEN %[1]s < 422600 THEN 'v001' ELSE 'o' || (%[1]s %% 97) END,
 		'zone', CASE WHEN %[2]s < 200000 THEN 'p40a' WHEN %[2]s < 400000 THEN 'p40b' WHEN %[2]s < 410000 THEN 'p2a'
 		             WHEN %[2]s < 420000 THEN 'p2b' WHEN %[2]s < 421250 THEN 'p025a' WHEN %[2]s < 422500 THEN 'p025b'
 		             WHEN %[2]s < 422550 THEN 'p001a' WHEN %[2]s < 422600 THEN 'p001b' ELSE 'q' || (%[2]s %% 97) END,
@@ -163,6 +158,44 @@ func fiOps() []fiOpDef {
 		{"bool eq", "b*", map[string]string{"40%": "filter%5Bb40%5D=true", "2%": "filter%5Bb2%5D=true",
 			"0.25%": "filter%5Bb025%5D=true", "0.01%": "filter%5Bb001%5D=true"}},
 	}
+}
+
+// fiListTarget is a list cell's p95 line (ADR-006-A1 A1-8): 350 ms for the
+// 0.5-2% band with or without the ACL and for the >= 40% band with the ACL,
+// 150 ms everywhere else.
+func fiListTarget(band string, acl bool) float64 {
+	switch {
+	case band == "2%", band == "40%" && acl:
+		return fiListWideTargetMS
+	default:
+		return fiListTargetMS
+	}
+}
+
+// fiCells is NAVA_PERF_CELLS, a ";"-separated list of "<operator>@<band>"
+// (text in (2 values)@0.25%): only those cells run, each with and without the
+// ACL. Empty runs every cell. A name that matches no cell fails the run.
+func fiCells(t *testing.T) map[string]bool {
+	t.Helper()
+	v := strings.TrimSpace(os.Getenv("NAVA_PERF_CELLS"))
+	if v == "" {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, op := range fiOps() {
+		for _, band := range fiBands() {
+			known[op.op+"@"+band] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, c := range strings.Split(v, ";") {
+		c = strings.TrimSpace(c)
+		if !known[c] {
+			t.Fatalf("NAVA_PERF_CELLS: no cell %q", c)
+		}
+		out[c] = true
+	}
+	return out
 }
 
 func fiEsc(s string) string { return strings.NewReplacer(":", "%3A", "+", "%2B").Replace(s) }
@@ -263,7 +296,7 @@ func TestFieldIndexPerf800k(t *testing.T) {
 
 	ph := e.phases()
 	switch {
-	case ph["lists"] || ph["writes"] || ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"] || ph["sp4"]:
+	case ph["lists"] || ph["writes"]:
 		e.flagForLists(t, fiListFields(), false)
 	case ph["backfill"] || ph["probe"]:
 		// A backfill-only run flags the live mix's four fields on the large
@@ -272,28 +305,6 @@ func TestFieldIndexPerf800k(t *testing.T) {
 	}
 	if ph["lists"] {
 		e.lists(t, clients)
-	}
-	if ph["edges"] || ph["arms"] || ph["slots"] || ph["t9"] || ph["sp4"] {
-		e.broadAgents(t)
-	}
-	if ph["t9"] && (ph["arms"] || ph["slots"] || ph["sp4"]) {
-		// t9 builds TICK-1039's pk fixture and scratch columns itself.
-		t.Fatal("NAVA_PERF_PHASES: t9 runs alone (it rebuilds the arms fixture)")
-	}
-	if ph["edges"] {
-		e.edges(t, clients)
-	}
-	if ph["arms"] {
-		e.arms(t, clients)
-	}
-	if ph["slots"] {
-		e.slots(t, clients)
-	}
-	if ph["t9"] {
-		e.t9(t, clients)
-	}
-	if ph["sp4"] {
-		e.sp4(t, clients)
 	}
 	if ph["guard"] {
 		e.guard(t)
@@ -377,7 +388,9 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 	}
 	runOne := func(name string, tokens []string, q string) (cell, *perfResult) {
 		sc := perfScenario{name: name, kind: "data", tenant: "large", reqs: listReqs(tokens, q)}
+		stop := fiProfile(t, e, name)
 		r := e.run(t, sc, clients, d)
+		stop(len(r.lat))
 		c := cell{p95: pct(r.lat, .95), p50: pct(r.lat, .5), n: len(r.lat), timeouts: r.timeouts}
 		for _, x := range r.explains {
 			if m := fiPlanning.FindStringSubmatch(x); m != nil && strings.Contains(x, "rfv_") {
@@ -397,27 +410,30 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 	e.w("| Operator | 40%% | 2%% | 0.25%% | 0.01%% |")
 	e.w("| --- | --- | --- | --- | --- |")
 	var misses, plans, explains, floors []string
+	only := fiCells(t)
 	for _, op := range fiOps() {
 		row := "| " + op.op + " |"
+		ran := false
 		for _, band := range fiBands() {
+			if only != nil && !only[op.op+"@"+band] {
+				row += " - |"
+				continue
+			}
+			ran = true
 			q := op.q[band]
 			fl := e.transportFloor(t, clients)
 			a, ra := runOne(op.op+" "+band+", ACL", e.agents, q)
 			n, rn := runOne(op.op+" "+band+", no ACL", admin, q)
 			row += fmt.Sprintf(" %.1f / %.1f |", a.p95, n.p95)
 			floors = append(floors, fmt.Sprintf("%s %s %.1f", op.op, band, pct(fl, .5)))
-			target := fiListTargetMS
-			if band == "2%" {
-				target = fiListACL2TargetMS
+			if tgt := fiListTarget(band, true); a.p95 > tgt {
+				misses = append(misses, fmt.Sprintf("%s %s ACL p95 %.1f > %.0f", op.op, band, a.p95, tgt))
 			}
-			if a.p95 > target {
-				misses = append(misses, fmt.Sprintf("%s %s ACL p95 %.1f > %.0f", op.op, band, a.p95, target))
-			}
-			if n.p95 > fiListTargetMS {
-				misses = append(misses, fmt.Sprintf("%s %s no ACL p95 %.1f > %.0f", op.op, band, n.p95, fiListTargetMS))
+			if tgt := fiListTarget(band, false); n.p95 > tgt {
+				misses = append(misses, fmt.Sprintf("%s %s no ACL p95 %.1f > %.0f", op.op, band, n.p95, tgt))
 			}
 			if a.timeouts+n.timeouts > 0 {
-				misses = append(misses, fmt.Sprintf("%s %s: %d / %d filter_too_expensive", op.op, band, a.timeouts, n.timeouts))
+				misses = append(misses, fmt.Sprintf("%s %s: %d / %d 422 answers", op.op, band, a.timeouts, n.timeouts))
 			}
 			plans = append(plans, fmt.Sprintf("| %s | %s | %s | %s |", op.op, band, a.plan, n.plan))
 			for _, r := range []*perfResult{ra, rn} {
@@ -428,7 +444,9 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 				}
 			}
 		}
-		e.w("%s", row)
+		if ran {
+			e.w("%s", row)
+		}
 	}
 	ctlACL2, _ := runOne("control after: agent list, no filter", e.agents, "")
 	ctlAdm2, _ := runOne("control after: admin list, no filter", admin, "")
@@ -437,7 +455,8 @@ func (e *fiEnv) lists(t *testing.T, clients int) {
 	e.w("")
 	e.w("Transport floor p50 (SELECT 1, %d clients) before each cell, ms: %s", clients, strings.Join(floors, "; "))
 	e.w("")
-	e.w("Targets (D13): p95 <= %.0f ms in every cell, except 2%% with ACL <= %.0f ms.", fiListTargetMS, fiListACL2TargetMS)
+	e.w("Targets (ADR-006-A1 A1-8): p95 <= %.0f ms for 2%% with or without ACL and for 40%% with ACL; <= %.0f ms in every other cell.",
+		fiListWideTargetMS, fiListTargetMS)
 	if len(misses) == 0 {
 		e.w("**Lists: every cell meets its target.**")
 	} else {
@@ -1157,4 +1176,61 @@ func (e *fiEnv) probe(t *testing.T, clients int) {
 	}
 	m, errs := e.liveFor(t, clients, 5*time.Second, creates, mine)
 	e.w("- probe: %d creates, %d patches, errors %v", m.creates, m.patches, errs)
+}
+
+// TestFieldIndexListTargets pins the A1-8 lines: no database needed.
+func TestFieldIndexListTargets(t *testing.T) {
+	for _, c := range []struct {
+		band string
+		acl  bool
+		want float64
+	}{
+		{"40%", true, 350}, {"40%", false, 150},
+		{"2%", true, 350}, {"2%", false, 350},
+		{"0.25%", true, 150}, {"0.25%", false, 150},
+		{"0.01%", true, 150}, {"0.01%", false, 150},
+	} {
+		if got := fiListTarget(c.band, c.acl); got != c.want {
+			t.Errorf("fiListTarget(%q, acl=%v) = %.0f, want %.0f", c.band, c.acl, got, c.want)
+		}
+	}
+}
+
+// fiProfile is NAVA_PERF_PROFILE_DIR (TICK-1245): when set, each list cell
+// writes a CPU, mutex and block profile there and logs the pool's wait
+// counters and the statements per request. The returned func ends it.
+func fiProfile(t *testing.T, e *fiEnv, name string) func(reqs int) {
+	dir := os.Getenv("NAVA_PERF_PROFILE_DIR")
+	if dir == "" {
+		return func(int) {}
+	}
+	_ = os.MkdirAll(dir, 0o750)
+	base := filepath.Join(dir, regexp.MustCompile(`[^a-zA-Z0-9]+`).ReplaceAllString(name, "_"))
+	f, err := os.Create(base + ".cpu.pprof")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := e.pool.Stat()
+	runtime.SetMutexProfileFraction(1)
+	runtime.SetBlockProfileRate(1000) // one sample per microsecond blocked
+	if err := pprof.StartCPUProfile(f); err != nil {
+		t.Fatal(err)
+	}
+	return func(reqs int) {
+		pprof.StopCPUProfile()
+		_ = f.Close()
+		for _, k := range []string{"mutex", "block"} {
+			if g, err := os.Create(base + "." + k + ".pprof"); err == nil {
+				_ = pprof.Lookup(k).WriteTo(g, 0)
+				_ = g.Close()
+			}
+		}
+		runtime.SetMutexProfileFraction(0)
+		runtime.SetBlockProfileRate(0)
+		after := e.pool.Stat()
+		e.w("- profile %q: %d requests; pool acquires %d, empty-acquires %d, wait %s, max conns %d",
+			name, reqs, after.AcquireCount()-before.AcquireCount(),
+			after.EmptyAcquireCount()-before.EmptyAcquireCount(),
+			after.AcquireDuration()-before.AcquireDuration(), after.MaxConns())
+	}
 }

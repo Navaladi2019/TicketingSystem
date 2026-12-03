@@ -1,0 +1,9 @@
+## 2026-12-02: TICK-1242, a workflow type already on `main` whose command sequence changes needs a `workflow.GetVersion` gate and a test of the old branch
+
+- **Decided by:** the Technical Lead, on TICK-1242. The Quality, Testing & CI Advisor raised the issue in the review of TICK-1222 (PR #1030).
+- **Rule:** when a change alters the command sequence of a workflow type that is already on `main` (a new activity, timer, child, signal or a reordered step), the new commands sit behind `workflow.GetVersion` with a change id named after the task (`tick-<n>-<slug>`). The PR adds a test that the default-version branch still runs the old sequence. Where the change is risky, a replay test of histories recorded before the gate is added as well.
+- **Not needed:** a new workflow type, which has no old histories. A change that keeps the command sequence (an activity's body, a query) needs no gate.
+- **Rejected:** "drain before deploy", that is, letting every running instance finish before the new worker rolls out. Nothing enforces it, and a long-running coordinator or a removal of a large field can span a deploy.
+- **In S21d it applies only to `FieldIndexRemove`** (change id `tick-1222-unflag-slot`). On the default version a pre-upgrade removal runs S22's barrier, batches and `Retire`; version 1 adds `RemoveStorage`, the slot sweep and the pause after `Retire`. `field_index.promote.run` and `field_index.demote.run` are new types. T4's coordinator change (the op in the dedupe key) replays older coordinator histories unchanged. Proofs: `TestRemoveVersionGateCoversEveryNewCommand`, `TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField`, `TestReplayRemoveHistories`.
+- **Handbook:** [Field-index workflows: the version gate](../../handbook/src/workflows/field-index-backfill.md#the-version-gate-tick-1222-unflag-slot).
+- **Dissent:** none.

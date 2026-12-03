@@ -1,0 +1,32 @@
+meta {
+  name: S4.24 Negative: promoting with no reason
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-promote-noreason
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": ""
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}
+
+docs {
+  The reason is required: it goes into the audit entry (D25 governance). 400, and nothing is written.
+}

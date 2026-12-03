@@ -21,6 +21,14 @@ func WithHistoryCap(limit int, rows func(int)) Option {
 	return func(o *options) { o.historyCap, o.historyRows = limit, rows }
 }
 
+// WithLinkCap sets the most links a links read returns before it reports
+// truncated (TICK-1243).
+func WithLinkCap(n int) Option { return func(o *options) { o.linkCap = n } }
+
+// WithLinkPageSize sets how many raw links a links read checks per round, so a
+// test can reach the paging path with a few links.
+func WithLinkPageSize(n int) Option { return func(o *options) { o.linkPageSize = n } }
+
 // WithAuditMasker replaces the audit masker, so a test can make it fail.
 func WithAuditMasker(m read.Masker) Option { return func(o *options) { o.auditMasker = m } }
 
@@ -49,6 +57,12 @@ func WithCountDelay(d time.Duration) Option { return func(o *options) { o.countD
 // writes its "records list slow" line; 0 makes every one slow.
 func WithSlowListThreshold(d time.Duration) Option {
 	return func(o *options) { o.slowListAfter = &d }
+}
+
+// WithListStatement hands every list's page statement and arguments to f, so a
+// test can EXPLAIN what the request ran (ADR-009 D12).
+func WithListStatement(f func(sql string, args []any)) Option {
+	return func(o *options) { o.listStatement = f }
 }
 
 // WithSkipCount makes lists run no count; their total is unknown.

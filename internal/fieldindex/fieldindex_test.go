@@ -32,7 +32,7 @@ func TestValueTypes(t *testing.T) {
 }
 
 func TestStates(t *testing.T) {
-	want := []string{"backfilling", "ready", "removing"}
+	want := []string{"backfilling", "ready", "removing", "promoting", "demoting"}
 	var got []string
 	for _, s := range fieldindex.States() {
 		got = append(got, string(s))
@@ -54,6 +54,50 @@ func TestSideTable(t *testing.T) {
 	for _, v := range []fieldindex.ValueType{"", "numeric", "rfv_text", "text; DROP TABLE records"} {
 		if got, ok := v.SideTable(); ok || got != "" {
 			t.Errorf("%q.SideTable() = %q, %v; want \"\", false", v, got, ok)
+		}
+	}
+}
+
+// TICK-1217 (A3-2): storage's values, slot n -> px_* column, and the slots
+// each value type may hold. TestTICK1217SlotChecksMatchFieldindex in
+// internal/db/dbtest pins them against the migrated CHECKs.
+func TestStorages(t *testing.T) {
+	var got []string
+	for _, s := range fieldindex.Storages() {
+		got = append(got, string(s))
+	}
+	if want := []string{"side", "slot"}; !slices.Equal(got, want) {
+		t.Errorf("Storages() = %v, want %v", got, want)
+	}
+}
+
+func TestSlotColumn(t *testing.T) {
+	for n, want := range map[int16]string{1: "px_num_1", 2: "px_num_2", 3: "px_text_1", 4: "px_text_2", 5: "px_ts_1"} {
+		if got, ok := fieldindex.SlotColumn(n); !ok || got != want {
+			t.Errorf("SlotColumn(%d) = %q, %v; want %q, true", n, got, ok, want)
+		}
+	}
+	for _, n := range []int16{-1, 0, 6, 32767} {
+		if got, ok := fieldindex.SlotColumn(n); ok || got != "" {
+			t.Errorf("SlotColumn(%d) = %q, %v; want \"\", false", n, got, ok)
+		}
+	}
+}
+
+func TestSlots(t *testing.T) {
+	for v, want := range map[fieldindex.ValueType][]int16{
+		fieldindex.TypeNum: {1, 2}, fieldindex.TypeText: {3, 4}, fieldindex.TypeTS: {5}, fieldindex.TypeBool: nil, "numeric": nil,
+	} {
+		if got := v.Slots(); !slices.Equal(got, want) {
+			t.Errorf("%q.Slots() = %v, want %v", v, got, want)
+		}
+	}
+	// Every slot's column has the value type's prefix.
+	for _, v := range fieldindex.ValueTypes() {
+		for _, n := range v.Slots() {
+			if col, _ := fieldindex.SlotColumn(n); col[:len("px_")+len(v)] != "px_"+string(v) {
+				t.Errorf("slot %d of %s is %s", n, v, col)
+			}
 		}
 	}
 }

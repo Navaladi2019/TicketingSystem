@@ -66,3 +66,12 @@ demo-interpreter-down:
 ## S11a: starts a run and publishes fixture v2 while it waits on its timer (TENANT KEY PRIORITY).
 demo-interpreter-pinning:
 	$(DEMO_INTERPRETER) pinning
+
+# Records the field_index.remove.run histories its replay gate replays
+# (TICK-1224, from the TICK-1222 review) into
+# internal/fieldindex/backfill/testdata/histories/, the same way: a dev
+# server, the worker guard, stand-in activities; only missing files are
+# written.
+.PHONY: fieldindex-record-histories
+fieldindex-record-histories:
+	go test -tags recordhistories -run '^TestRecordHistories$$' -count=1 -v -timeout 15m ./internal/fieldindex/backfill

@@ -64,6 +64,9 @@ steps:
   - job: integration
     artifact: coverage-integration
     why: the integration coverage profile; without it DB-backed code drops out of the total
+  - job: integration-solo
+    artifact: coverage-integration-solo
+    why: the integration-solo half's coverage profile (NAVA_IT_PART=solo, TICK-1228); without it internal/server and records/pipeline drop out of the total
   # Enforcing: no COVERAGE_REPORT_ONLY (TICK-518).
   - job: coverage
     run: make check-coverage
@@ -79,9 +82,15 @@ steps:
   - job: integration
     run: make test-integration
     why: the -tags integration tests under suiteran; ISOLATION=0, the isolation job runs the suite (TICK-1003)
+  - job: integration-solo
+    run: make test-integration
+    why: the NAVA_IT_SOLO groups of the -tags integration tests (internal/server, groupsync, records/pipeline) on a runner of their own (TICK-1228)
   - job: isolation
     run: make isolation
     why: the isolation suite under suiteran, on full runs only (the daily run on main, ci:full, a manual run; TICK-652, AR-TICK-652-01); its own job since TICK-1003, so it no longer pushes integration past its timeout
+  - job: isolation-not-needed
+    run: make isolation-not-needed DOCS_ONLY="$DOCS_ONLY"
+    why: a docs-only pull request into main reports no isolation check and cannot merge without a labelled run (TICK-1193)
   - job: isolation
     artifact: isolation-report
     why: the CI-2 isolation report, uploaded on full runs (the daily run on main, ci:full, a manual run), with the suite that writes it (TICK-652, TICK-1003)
@@ -144,6 +153,10 @@ outputs:
     output: full
     value: ${{ steps.stages.outputs.full }}
     why: the isolation job and full-suite read it; make ci-stages writes it from the stages step's CI_FULL, story-branch rule included. env.CI_FULL lacks that rule, so PRs 801 and 805 merged into a story branch with the tenant isolation suite skipped
+  - job: changes
+    output: docs_only
+    value: ${{ steps.stages.outputs.docs_only }}
+    why: isolation-not-needed reads it; any expression that reads the labels or the event lets a later run of a code change's head report isolation as passed without the suite (TICK-1193, TICK-1146)
 
 # Required status checks that only a job which ran may report (TICK-1146).
 # GitHub names a skipped job's check run after its unevaluated name:
@@ -157,3 +170,6 @@ checks:
   - job: isolation
     check: isolation
     why: a run that skips the tenant isolation suite reports isolation as passed on the same commit and hides its red result (TICK-1146)
+  - job: isolation-not-needed
+    check: isolation
+    why: with a fixed name, every run that skips this job (every code change) reports isolation as passed (TICK-1193)

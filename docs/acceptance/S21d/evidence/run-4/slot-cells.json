@@ -1,0 +1,245 @@
+{
+  "index": {
+    "status": 200,
+    "state": "ready",
+    "storage": "slot",
+    "slot": 1
+  },
+  "host": "quiet",
+  "at_ready": [
+    {
+      "who": "Alice",
+      "filter": "filter[priority]=2",
+      "band": "9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:26:33.583Z",
+      "n": 588,
+      "rps": 39.2,
+      "p50": 28,
+      "p95": 47,
+      "max": 90,
+      "statuses": {
+        "200": 588
+      },
+      "total_states": {
+        "capped": 588
+      },
+      "broken": []
+    },
+    {
+      "who": "Alice",
+      "filter": "filter[priority]=3",
+      "band": "20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:26:50.784Z",
+      "n": 589,
+      "rps": 39.3,
+      "p50": 28,
+      "p95": 49,
+      "max": 74,
+      "statuses": {
+        "200": 589
+      },
+      "total_states": {
+        "capped": 589
+      },
+      "broken": []
+    },
+    {
+      "who": "admin",
+      "filter": "filter[priority]=2",
+      "band": "9.97% of the type, no narrowing ACL (reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:27:07.962Z",
+      "n": 588,
+      "rps": 39.2,
+      "p50": 26,
+      "p95": 40,
+      "max": 57,
+      "statuses": {
+        "200": 588
+      },
+      "total_states": {
+        "capped": 588
+      },
+      "broken": []
+    },
+    {
+      "who": "admin",
+      "filter": "filter[priority]=3",
+      "band": "20.03% of the type, no narrowing ACL (reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:27:25.154Z",
+      "n": 587,
+      "rps": 39.1,
+      "p50": 25,
+      "p95": 40,
+      "max": 62,
+      "statuses": {
+        "200": 587
+      },
+      "total_states": {
+        "capped": 587
+      },
+      "broken": []
+    },
+    {
+      "who": "admin",
+      "filter": "(none)",
+      "band": "no filter (control, reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:27:42.357Z",
+      "n": 589,
+      "rps": 39.3,
+      "p50": 21,
+      "p95": 36,
+      "max": 76,
+      "statuses": {
+        "200": 589
+      },
+      "total_states": {
+        "capped": 589
+      },
+      "broken": []
+    },
+    {
+      "who": "Alice",
+      "filter": "(none)",
+      "band": "no filter (control, reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:27:59.562Z",
+      "n": 589,
+      "rps": 39.3,
+      "p50": 25,
+      "p95": 50,
+      "max": 83,
+      "statuses": {
+        "200": 589
+      },
+      "total_states": {
+        "capped": 589
+      },
+      "broken": []
+    }
+  ],
+  "settle": {
+    "line": "settle: settled in 63 s (no autovacuum worker for 60 s; n_dead_tup 0 of 400052)",
+    "settled": true
+  },
+  "cells": [
+    {
+      "who": "Alice",
+      "filter": "filter[priority]=2",
+      "band": "9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)",
+      "limit_ms": 150,
+      "started_at": "2026-12-03T02:29:20.540Z",
+      "n": 589,
+      "rps": 39.3,
+      "p50": 26,
+      "p95": 47,
+      "max": 167,
+      "statuses": {
+        "200": 589
+      },
+      "total_states": {
+        "capped": 589
+      },
+      "broken": []
+    },
+    {
+      "who": "Alice",
+      "filter": "filter[priority]=3",
+      "band": "20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)",
+      "limit_ms": 150,
+      "started_at": "2026-12-03T02:29:37.746Z",
+      "n": 592,
+      "rps": 39.5,
+      "p50": 24,
+      "p95": 36,
+      "max": 53,
+      "statuses": {
+        "200": 592
+      },
+      "total_states": {
+        "capped": 592
+      },
+      "broken": []
+    },
+    {
+      "who": "admin",
+      "filter": "filter[priority]=2",
+      "band": "9.97% of the type, no narrowing ACL (reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:29:54.917Z",
+      "n": 592,
+      "rps": 39.5,
+      "p50": 22,
+      "p95": 34,
+      "max": 45,
+      "statuses": {
+        "200": 592
+      },
+      "total_states": {
+        "capped": 592
+      },
+      "broken": []
+    },
+    {
+      "who": "admin",
+      "filter": "filter[priority]=3",
+      "band": "20.03% of the type, no narrowing ACL (reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:30:12.117Z",
+      "n": 591,
+      "rps": 39.4,
+      "p50": 28,
+      "p95": 59,
+      "max": 87,
+      "statuses": {
+        "200": 591
+      },
+      "total_states": {
+        "capped": 591
+      },
+      "broken": []
+    },
+    {
+      "who": "admin",
+      "filter": "(none)",
+      "band": "no filter (control, reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:30:29.322Z",
+      "n": 589,
+      "rps": 39.3,
+      "p50": 24,
+      "p95": 38,
+      "max": 193,
+      "statuses": {
+        "200": 589
+      },
+      "total_states": {
+        "capped": 589
+      },
+      "broken": []
+    },
+    {
+      "who": "Alice",
+      "filter": "(none)",
+      "band": "no filter (control, reported)",
+      "limit_ms": null,
+      "started_at": "2026-12-03T02:30:46.569Z",
+      "n": 592,
+      "rps": 39.5,
+      "p50": 27,
+      "p95": 40,
+      "max": 51,
+      "statuses": {
+        "200": 592
+      },
+      "total_states": {
+        "capped": 592
+      },
+      "broken": []
+    }
+  ]
+}

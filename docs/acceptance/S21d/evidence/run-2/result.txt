@@ -1,0 +1,1 @@
+s21d: FAILED: S21d at 9045a283d76009e99ce5335da9b44458992a3f2d, run validity VOID; evidence in docs/acceptance/S21d/evidence (2026-12-02T07:46:07Z)

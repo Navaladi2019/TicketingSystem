@@ -1,0 +1,10 @@
+settle_started_at: 2026-12-03T02:28:14Z
+quiet_needed_s: 60, cap_s: 900
+records before: n_live_tup 400052, n_dead_tup 72002, last_autovacuum 02:25:16, autovacuum_count 3
+vacuum_analyze_s: 1
+autovacuum_samples_busy: 0
+records after: n_live_tup 400052, n_dead_tup 0, last_autovacuum 02:25:16, autovacuum_count 3
+dead_check: n_dead_tup 0 <= n_live_tup 400052 / 100: yes
+settle_ended_at: 2026-12-03T02:29:18Z
+settle_s: 63
+settle: settled in 63 s (no autovacuum worker for 60 s; n_dead_tup 0 of 400052)

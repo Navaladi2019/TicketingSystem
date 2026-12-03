@@ -15,6 +15,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/strictyaml"
 )
 
@@ -22,6 +23,11 @@ import (
 type Manifest struct {
 	Audited map[string]Table     `yaml:"audited"`
 	Exempt  map[string]Exemption `yaml:"exempt"`
+	// Derived lists, per audited table, the columns derived from another
+	// column of the same row and rebuildable from it (TICK-1216,
+	// ADR-006-A3 D1: records.px_*). A runtime role may UPDATE one with no
+	// audit entry; it is never an audited column nor a payload column.
+	Derived map[string]Derived `yaml:"derived"`
 	// AbsentLogColumns are R10 columns the database does not have yet. It is
 	// never read from YAML and is empty in production; a test that migrates
 	// only up to an earlier version sets it, so MergeGrants and Check name
@@ -37,6 +43,15 @@ type Table struct {
 	SubjectIDColumn string   `yaml:"subject_id_column"`
 	Attached        bool     `yaml:"attached"`
 }
+
+// Derived is the derived class of one audited table.
+type Derived struct {
+	Columns []string `yaml:"columns"`
+	Reason  string   `yaml:"reason"`
+}
+
+// DerivedColumns returns table's derived columns, or nil.
+func (a *Manifest) DerivedColumns(table string) []string { return a.Derived[table].Columns }
 
 // Exemption is a tenant table that is not audited, and why.
 type Exemption struct {
@@ -170,6 +185,33 @@ func (a *Manifest) Validate(m *grants.Manifest) error {
 		}
 		if !identRe.MatchString(t.SubjectIDColumn) {
 			bad("audited.%s: subject_id_column %q is not a lower-case identifier", name, t.SubjectIDColumn)
+		}
+	}
+	for name, d := range a.Derived {
+		t, ok := a.Audited[name]
+		if !ok {
+			bad("derived.%s: not an audited table", name)
+		}
+		if strings.TrimSpace(d.Reason) == "" {
+			bad("derived.%s: reason is required", name)
+		}
+		if len(d.Columns) == 0 {
+			bad("derived.%s: columns is empty", name)
+		}
+		if hasDup(d.Columns) {
+			bad("derived.%s: columns repeat", name)
+		}
+		for _, c := range d.Columns {
+			switch {
+			case !identRe.MatchString(c):
+				bad("derived.%s: derived column %q is not a lower-case identifier", name, c)
+			case slices.Contains(t.AuditedColumns, c):
+				// The commit check's UPDATE OF list, so the audit diff.
+				bad("derived.%s: derived column %s is in audited_columns", name, c)
+			case slices.Contains(metadata.PayloadColumns(), c):
+				// The record payload, so every entry's content and diff.
+				bad("derived.%s: derived column %s is a record payload column (metadata.PayloadColumns)", name, c)
+			}
 		}
 	}
 	for name, e := range a.Exempt {

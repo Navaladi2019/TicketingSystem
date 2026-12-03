@@ -3,7 +3,6 @@ package backfill
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,16 +30,11 @@ const (
 	DefaultMaxBatchesPerRun = 1000
 )
 
-// The adaptive pause between batches (D10.4, CTO ruling 5, PLAN-007 D-7-15).
+// The adaptive pause between batches (D10.4) is fieldindex.Pacer; its
+// bounds are kept here under their S21 names.
 const (
-	// InitialPause is the first pause, and the floor: the spike measured
-	// +31% live-write p95 at 200 ms.
-	InitialPause = 500 * time.Millisecond
-	// MaxPause caps the pause. One backfill runs per tenant at a time, so a
-	// batch of a few hundred milliseconds then this pause keeps the
-	// backfill's share of the database small (TICK-991: a 10 s cap made a
-	// 400k-record field take about an hour).
-	MaxPause = 4 * time.Second
+	InitialPause = fieldindex.InitialPause
+	MaxPause     = fieldindex.MaxPause
 )
 
 // Activity bounds. Every activity retries without an attempt cap (backoff up
@@ -54,12 +48,16 @@ const (
 	barrierHeartbeat    = 30 * time.Second
 )
 
-// RegisterWorkflow adds the coordinator and FieldIndexBackfill to r under
-// their workflow types, with the defaults. It is the form the handbook build
+// RegisterWorkflow adds the coordinator, FieldIndexBackfill,
+// FieldIndexRemove, FieldIndexPromote and FieldIndexDemote to r under their
+// workflow types, with the defaults. It is the form the handbook build
 // parses (docs/handbook/build/build.py GO_REGISTER_FUNCS).
 func RegisterWorkflow(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(coordinatorRun, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 	r.RegisterWorkflowWithOptions(backfillRun, workflow.RegisterOptions{Name: fieldindex.BackfillWorkflowType})
+	r.RegisterWorkflowWithOptions(removeRun, workflow.RegisterOptions{Name: fieldindex.RemoveWorkflowType})
+	r.RegisterWorkflowWithOptions(promoteRun, workflow.RegisterOptions{Name: fieldindex.PromoteWorkflowType})
+	r.RegisterWorkflowWithOptions(demoteRun, workflow.RegisterOptions{Name: fieldindex.DemoteWorkflowType})
 }
 
 // coordinatorRun and backfillRun are the workflows with the defaults.
@@ -142,7 +140,7 @@ func (b *Backfill) Run(ctx workflow.Context, in Input) error {
 		maxBatches = DefaultMaxBatchesPerRun
 	}
 	cursor := in.Cursor
-	var p pacer
+	var p fieldindex.Pacer
 	for n := 0; ; n++ {
 		if n == maxBatches && cursor != nil {
 			return workflow.NewContinueAsNewError(ctx, fieldindex.BackfillWorkflowType, Input{FieldID: in.FieldID, Cursor: cursor})
@@ -156,7 +154,7 @@ func (b *Backfill) Run(ctx workflow.Context, in Input) error {
 			break
 		}
 		cursor = out.Cursor
-		if err := workflow.Sleep(ctx, p.next(workflow.Now(ctx).Sub(start))); err != nil {
+		if err := workflow.Sleep(ctx, p.Next(workflow.Now(ctx).Sub(start))); err != nil {
 			return err
 		}
 	}
@@ -165,69 +163,6 @@ func (b *Backfill) Run(ctx workflow.Context, in Input) error {
 		return err
 	}
 	return barrier(ctx)
-}
-
-// pacer is the adaptive pause (D10.4, D-7-15). Its only input is each
-// batch's duration as the workflow measured it, workflow.Now() around the
-// activity, so a replay computes the same pauses.
-//
-// The signal is the median of the last pacerWindow batches, so one slow or
-// fast batch moves nothing; until the window is full the pause stays at
-// InitialPause. The baseline starts at the first full window's signal and
-// then follows the signal by at most 1/pacerCreep a batch, up or down. It is
-// not the fastest batch of the run: the first batches are the fastest and
-// later ones drift (cache, checkpoints), which ratcheted the pause to its
-// cap (TICK-991). A signal more than 1.5× the baseline means the batches
-// compete with live writes and the pause doubles, up to MaxPause; a signal
-// within 1.25× of it halves the pause, down to InitialPause; in between it
-// holds. A sudden doubling backs off for about 18 batches, holds while the
-// baseline follows it, and eases after about 30; when the contention ends
-// the pause halves at once, the rate it went up.
-type pacer struct {
-	pause, baseline time.Duration
-	recent          [pacerWindow]time.Duration
-	n               int
-}
-
-const (
-	pacerWindow = 5
-	pacerCreep  = 64
-)
-
-func (p *pacer) next(d time.Duration) time.Duration {
-	if p.pause == 0 {
-		p.pause = InitialPause
-	}
-	if d <= 0 {
-		return p.pause
-	}
-	p.recent[p.n%pacerWindow] = d
-	p.n++
-	if p.n < pacerWindow {
-		return p.pause
-	}
-	s := median(p.recent[:])
-	if p.baseline == 0 {
-		p.baseline = s
-	} else {
-		step := p.baseline / pacerCreep
-		p.baseline = min(max(s, p.baseline-step), p.baseline+step)
-	}
-	switch {
-	case s*2 > p.baseline*3:
-		p.pause = min(p.pause*2, MaxPause)
-	case s*4 <= p.baseline*5:
-		p.pause = max(p.pause/2, InitialPause)
-	}
-	return p.pause
-}
-
-// median is the middle of ds, the upper middle for an even count. ds is
-// not changed.
-func median(ds []time.Duration) time.Duration {
-	sorted := slices.Clone(ds)
-	slices.Sort(sorted)
-	return sorted[len(sorted)/2]
 }
 
 // Coordinator is the per-tenant queue (D10.5, PLAN-007 D-7-12): one child at
@@ -242,9 +177,12 @@ func (c *Coordinator) Register(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(c.Run, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 }
 
-// queued is one coordinator item: a field and the requested_version to pin
-// its child to, 0 for an item carried across continue-as-new.
+// queued is one coordinator item: its op, a field and the requested_version
+// to pin its child to; op "" and version 0 for an item carried across
+// continue-as-new. The op only keeps a promote and the demote that follows
+// it at one version apart in the dedupe: the child is chosen by Classify.
 type queued struct {
+	op      string
 	field   uuid.UUID
 	version int
 }
@@ -263,11 +201,12 @@ type pendingRefs struct {
 // (Seen) and the pending field ids (Refs).
 //
 // Each SignalEnqueue item is deduplicated twice: on its outbox id through
-// Seen (I7, kept across continue-as-new), and on (field, requested_version)
-// within the run. Then, one item at a time, Classify reads the field's
-// registry row and the matching child runs: FieldIndexBackfill for
-// backfilling, FieldIndexRemove (TICK-750) for removing, nothing for ready
-// or gone. A child that fails is logged and the queue moves on.
+// Seen (I7, kept across continue-as-new), and on (op, field,
+// requested_version) within the run. Then, one item at a time, Classify
+// reads the field's registry row and the matching child runs:
+// FieldIndexBackfill for backfilling, FieldIndexRemove for removing,
+// FieldIndexPromote for promoting, FieldIndexDemote for demoting, nothing
+// for ready or gone. A child that fails is logged and the queue moves on.
 //
 // After MaxItems items with more still queued the run continues as new
 // carrying them; with nothing queued for IdleTimeout it completes.
@@ -389,7 +328,9 @@ func continueWith(ctx workflow.Context, seen workerguard.AppliedSignals, queue [
 // parseItem validates a signal body: a known op, canonical ids, a version in
 // range. The op is checked but not used: Classify decides from the registry.
 func parseItem(it fieldindex.EnqueueItem) (queued, uuid.UUID, bool) {
-	if it.Op != fieldindex.OpBackfill && it.Op != fieldindex.OpRemove {
+	switch it.Op {
+	case fieldindex.OpBackfill, fieldindex.OpRemove, fieldindex.OpPromote, fieldindex.OpDemote:
+	default:
 		return queued{}, uuid.Nil, false
 	}
 	field, err := uuid.Parse(it.FieldID)
@@ -403,7 +344,7 @@ func parseItem(it fieldindex.EnqueueItem) (queued, uuid.UUID, bool) {
 	if it.RequestedVersion < 1 || it.RequestedVersion > maxVersion {
 		return queued{}, uuid.Nil, false
 	}
-	return queued{field: field, version: it.RequestedVersion}, outboxID, true
+	return queued{op: it.Op, field: field, version: it.RequestedVersion}, outboxID, true
 }
 
 // runItem classifies q and runs its child, if any, to completion.
@@ -422,6 +363,14 @@ func runItem(ctx workflow.Context, tenant uuid.UUID, q queued) error {
 		cctx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
 			WorkflowID: ChildID(tenant, fieldindex.RemoveWorkflowType, q.field, q.version)})
 		return workflow.ExecuteChildWorkflow(cctx, fieldindex.RemoveWorkflowType, FieldRef{FieldID: q.field}).Get(cctx, nil)
+	case cls.Promote != nil:
+		cctx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+			WorkflowID: ChildID(tenant, fieldindex.PromoteWorkflowType, q.field, q.version)})
+		return workflow.ExecuteChildWorkflow(cctx, fieldindex.PromoteWorkflowType, SlotInput{FieldID: q.field}).Get(cctx, nil)
+	case cls.Demote != nil:
+		cctx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+			WorkflowID: ChildID(tenant, fieldindex.DemoteWorkflowType, q.field, q.version)})
+		return workflow.ExecuteChildWorkflow(cctx, fieldindex.DemoteWorkflowType, SlotInput{FieldID: q.field}).Get(cctx, nil)
 	}
 	return nil
 }

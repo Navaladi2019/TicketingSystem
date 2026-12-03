@@ -12,13 +12,20 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/recordports"
 )
 
-// The worker registers the field-index coordinator and FieldIndexBackfill
-// (TICK-745) with workflows on, and their four activities on every build.
+// The worker registers the field-index coordinator, FieldIndexBackfill
+// (TICK-745), FieldIndexRemove (TICK-750), FieldIndexPromote and
+// FieldIndexDemote (TICK-1220) with workflows on, and their fifteen
+// activities on every build.
 func TestRegisterFieldIndex(t *testing.T) {
-	acts := []string{backfill.BarrierActivity, backfill.ClassifyActivity, backfill.BatchActivity, backfill.ReadyActivity}
+	acts := []string{backfill.BarrierActivity, backfill.ClassifyActivity, backfill.BatchActivity, backfill.ReadyActivity,
+		backfill.RemoveBatchActivity, backfill.RetireActivity,
+		backfill.PromoteSweepActivity, backfill.PromoteStorageActivity, backfill.PromoteReadyActivity, backfill.PurgeSideActivity,
+		backfill.DemoteRebuildActivity, backfill.DemoteStorageActivity, backfill.DemoteReadyActivity,
+		backfill.ClearSlotActivity, backfill.FreeSlotActivity, backfill.RemoveStorageActivity}
 	r := &recordingRegistry{}
 	registerFieldIndex(r, &backfill.Activities{}, true)
-	if want := []string{fieldindex.CoordinatorWorkflowType, fieldindex.BackfillWorkflowType}; !slices.Equal(r.workflows, want) {
+	if want := []string{fieldindex.CoordinatorWorkflowType, fieldindex.BackfillWorkflowType, fieldindex.RemoveWorkflowType,
+		fieldindex.PromoteWorkflowType, fieldindex.DemoteWorkflowType}; !slices.Equal(r.workflows, want) {
 		t.Errorf("workflows %v, want %v", r.workflows, want)
 	}
 	if !slices.Equal(r.activities, acts) {

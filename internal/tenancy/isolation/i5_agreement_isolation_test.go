@@ -54,9 +54,10 @@ const i5Budget = 120 * time.Second
 // The I5 row names (the report's Path column).
 const (
 	i5RowAgreement = "I5 agreement: SELECT … WHERE CompileRead equals {r | Allows(read, r)} for random policies × principals × records"
+	i5RowInternal  = "I5 agreement, op internal: SELECT … WHERE CompileOp(internal) equals {r | Allows(internal, r)} for the same policies × principals × records (S12 D-3-22)"
 	i5RowLoader    = "I5 loader: authz.SharesFor fills Row.SharedWith pair-matched, as the generator does (A1, AR-S10-01)"
 	i5RowMutant    = "I5 mutant %s: the suite catches a broken compiler"
-	i5RowFilters   = "I5 data filters: eq and in on data fields agree with the Go check on null, absent, defaulted and type-changed fields"
+	i5RowFilters   = "I5 data filters: eq and in on flagged ready data fields agree with the side-table oracle on null, absent, defaulted and type-changed fields; an unflagged field is 400"
 	i5RowListPage  = "I5 list route: a record the caller cannot read is on no page of GET /records/{entity}, and total is the readable count (PR #523 security finding 2)"
 )
 
@@ -94,7 +95,7 @@ func TestI5Agreement(t *testing.T) {
 	}
 	err = i5InWorld(t, w, func(ctx context.Context, tx pgx.Tx) error {
 		start := time.Now()
-		st, ferr := i5Agree(ctx, tx, w, cases, compile)
+		st, ferr := i5Agree(ctx, tx, w, cases, authz.OpRead, compile)
 		took := time.Since(start).Round(time.Millisecond)
 		switch {
 		case ferr != nil:
@@ -106,6 +107,18 @@ func TestI5Agreement(t *testing.T) {
 				seed, compiler, len(cases), i5Principals, len(w.Records), st.checks, st.proper, st.viaShare, took))
 		}
 
+		// S12 (TICK-902): the work-note op, compiled by CompileOp, agrees with
+		// Allows on the same world. A proper-subset floor of 1 in 20: fewer
+		// generated rules grant internal than read.
+		internal := func(pol *authz.Policy, p identity.Principal, alias string, argBase int) (string, []any) {
+			return authz.CompileOp(pol, p, authz.OpInternal, alias, argBase)
+		}
+		if st, ierr := i5Agree(ctx, tx, w, cases, authz.OpInternal, internal); ierr != nil {
+			add(i5RowInternal, statusFail, fmt.Sprintf("seed %d: %v", seed, ierr))
+		} else {
+			add(i5RowInternal, statusPass, fmt.Sprintf("seed %d: %d checks agree; %d cases admit a proper subset", seed, st.checks, st.proper))
+		}
+
 		if detail, lerr := i5Loader(ctx, tx, w, cases); lerr != nil {
 			add(i5RowLoader, statusFail, fmt.Sprintf("seed %d: %v", seed, lerr))
 		} else {
@@ -113,7 +126,7 @@ func TestI5Agreement(t *testing.T) {
 		}
 
 		for _, name := range i5MutantNames() {
-			_, merr := i5Agree(ctx, tx, w, cases, i5Mutants()[name])
+			_, merr := i5Agree(ctx, tx, w, cases, authz.OpRead, i5Mutants()[name])
 			var d *i5Disagreement
 			switch {
 			case errors.As(merr, &d):
@@ -248,10 +261,10 @@ func (d *i5Disagreement) Error() string {
 		d.Policy, d.Principal, d.Record, side, j(d.Pol), j(d.P), j(d.Row), d.Predicate)
 }
 
-// i5Agree checks every case with compile on the SQL side and authz.Allows on
-// the Go side. It returns the first disagreement as an *i5Disagreement, so a
+// i5Agree checks every case with compile on the SQL side and authz.Allows of
+// op on the Go side. It returns the first disagreement as an *i5Disagreement, so a
 // mutant's run stops at the first policy it breaks.
-func i5Agree(ctx context.Context, tx pgx.Tx, w *i5World, cases []i5Case, compile i5Compiler) (i5Stats, error) {
+func i5Agree(ctx context.Context, tx pgx.Tx, w *i5World, cases []i5Case, op string, compile i5Compiler) (i5Stats, error) {
 	var st i5Stats
 	for pi, c := range cases {
 		bySQL, preds, err := i5Select(ctx, tx, w, c, compile)
@@ -264,7 +277,7 @@ func i5Agree(ctx context.Context, tx pgx.Tx, w *i5World, cases []i5Case, compile
 			for _, rec := range w.Records {
 				st.checks++
 				row := rec.row(p)
-				_, _, goOK := authz.Allows(c.Policy, p, authz.OpRead, row)
+				_, _, goOK := authz.Allows(c.Policy, p, op, row)
 				sqlOK := bySQL[ki][rec.Row.ID]
 				if goOK {
 					admitted++
@@ -287,7 +300,11 @@ func i5Agree(ctx context.Context, tx pgx.Tx, w *i5World, cases []i5Case, compile
 		}
 	}
 	// The run must discriminate, or agreement proves nothing.
-	if total := len(cases) * i5Principals; st.proper < total/5 {
+	floor := 5
+	if op != authz.OpRead {
+		floor = 20
+	}
+	if total := len(cases) * i5Principals; st.proper < total/floor {
 		return st, fmt.Errorf("only %d of %d cases admit a proper subset of the records", st.proper, total)
 	}
 	return st, nil

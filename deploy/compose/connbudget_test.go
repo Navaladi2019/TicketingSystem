@@ -43,6 +43,13 @@ type pgbouncerConfig struct {
 	AuthUser        string
 	// DBPoolSize is each [databases] entry's pool_size, -1 when unset.
 	DBPoolSize map[string]int
+	// DBMaxConns is each [databases] entry's max_db_connections, the cap on
+	// all its server connections whatever the role (TICK-1208: nava_slots).
+	DBMaxConns map[string]int
+	// DBPoolMode is each [databases] entry's pool_mode, "" when unset.
+	DBPoolMode map[string]string
+	// PoolMode is [pgbouncer] pool_mode.
+	PoolMode string
 	// UserPoolSize is each [users] entry's pool_size.
 	UserPoolSize map[string]int
 }
@@ -56,7 +63,8 @@ func parsePgBouncerINI(t *testing.T, file string) pgbouncerConfig {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	c := pgbouncerConfig{DefaultPoolSize: 20, DBPoolSize: map[string]int{}, UserPoolSize: map[string]int{}}
+	c := pgbouncerConfig{DefaultPoolSize: 20, DBPoolSize: map[string]int{}, UserPoolSize: map[string]int{},
+		DBMaxConns: map[string]int{}, DBPoolMode: map[string]string{}}
 	section := ""
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
@@ -73,21 +81,30 @@ func parsePgBouncerINI(t *testing.T, file string) pgbouncerConfig {
 			t.Fatalf("%s: %q is not name = value", file, line)
 		}
 		name, val = strings.TrimSpace(name), strings.TrimSpace(val)
-		poolSize := func() int {
+		setting := func(key string) int {
 			for _, m := range iniKV.FindAllStringSubmatch(val, -1) {
-				if m[1] == "pool_size" {
+				if m[1] == key {
 					n, err := strconv.Atoi(m[2])
 					if err != nil {
-						t.Fatalf("%s: %s pool_size %q", file, name, m[2])
+						t.Fatalf("%s: %s %s %q", file, name, key, m[2])
 					}
 					return n
 				}
 			}
 			return -1
 		}
+		poolSize := func() int { return setting("pool_size") }
 		switch section {
 		case "databases":
 			c.DBPoolSize[name] = poolSize()
+			if n := setting("max_db_connections"); n >= 0 {
+				c.DBMaxConns[name] = n
+			}
+			for _, m := range iniKV.FindAllStringSubmatch(val, -1) {
+				if m[1] == "pool_mode" {
+					c.DBPoolMode[name] = m[2]
+				}
+			}
 		case "users":
 			if n := poolSize(); n >= 0 {
 				c.UserPoolSize[name] = n
@@ -102,6 +119,8 @@ func parsePgBouncerINI(t *testing.T, file string) pgbouncerConfig {
 				c.DefaultPoolSize = n
 			case "auth_user":
 				c.AuthUser = val
+			case "pool_mode":
+				c.PoolMode = val
 			case "reserve_pool_size":
 				// A reserve pool adds server connections on top of every
 				// pool; the budget below does not count them.
@@ -247,7 +266,9 @@ const healthProbeConns = 1
 // worker's pools share nava_worker's server pool. The main pool, the record
 // pipeline's own pool and the readiness probe must all fit in it, or a burst
 // of writes holds every server connection in an open transaction while their
-// audit transactions wait for one.
+// audit transactions wait for one. The schema backfill's slot connections
+// are not counted here: they go through nava_slots, a server pool of their
+// own capped by max_db_connections (TestSlotEntryIsSessionPooled, TICK-1208).
 func TestWorkerPoolsFitPgBouncer(t *testing.T) {
 	t.Parallel()
 	pgb := parsePgBouncerINI(t, pgbouncerINI)
@@ -295,10 +316,28 @@ func connectionBudget(t *testing.T, svcs map[string]composeService, pgb pgbounce
 		keys = append(keys, p)
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i][0]+"/"+keys[i][1] < keys[j][0]+"/"+keys[j][1] })
+	// An entry with max_db_connections opens no more than that, whatever
+	// its roles' pools and its auth_query pool add up to: it is counted once,
+	// at the smaller of the two.
+	perDB := map[string]int{}
 	for _, p := range keys {
+		if _, capped := pgb.DBMaxConns[p[0]]; capped {
+			perDB[p[0]] += pgb.serverPool(p[0], p[1])
+			continue
+		}
 		lines = append(lines, budgetLine{"pgbouncer " + p[0] + "/" + p[1], pgb.serverPool(p[0], p[1])})
 	}
+	dbs := make([]string, 0, len(entries))
 	for db := range entries {
+		dbs = append(dbs, db)
+	}
+	sort.Strings(dbs)
+	for _, db := range dbs {
+		if limit, capped := pgb.DBMaxConns[db]; capped {
+			n := min(perDB[db]+pgb.serverPool(db, pgb.AuthUser), limit)
+			lines = append(lines, budgetLine{fmt.Sprintf("pgbouncer %s (max_db_connections %d)", db, limit), n})
+			continue
+		}
 		lines = append(lines, budgetLine{"pgbouncer " + db + "/" + pgb.AuthUser + " (auth_query)", pgb.serverPool(db, pgb.AuthUser)})
 	}
 	kc, err := strconv.Atoi(envString(svcs["keycloak"].Environment["KC_DB_POOL_MAX_SIZE"]))
@@ -367,6 +406,48 @@ func TestConnectionBudgetCountsPrecedence(t *testing.T) {
 	}{{"nava", "x", 20}, {"nava_alloc", "x", 4}, {"nava", "r", 5}, {"nava_alloc", "r", 5}} {
 		if got := c.serverPool(tc.db, tc.role); got != tc.want {
 			t.Errorf("serverPool(%s, %s) = %d, want %d", tc.db, tc.role, got, tc.want)
+		}
+	}
+}
+
+// TestSlotEntryIsSessionPooled (TICK-1208 review): the schema backfill's
+// slots are session advisory locks, so the worker takes them through
+// PgBouncer's nava_slots entry, which must be session-pooled (a transaction
+// pool would keep a lock on a pooled server connection after Close, and hand
+// it to another job), must not be the worker's own nava entry, and must have
+// room for every held slot and at least one try more.
+func TestSlotEntryIsSessionPooled(t *testing.T) {
+	t.Parallel()
+	pgb := parsePgBouncerINI(t, pgbouncerINI)
+	if mode := pgb.DBPoolMode["nava_slots"]; mode != "session" {
+		t.Fatalf("PgBouncer nava_slots pool_mode = %q, want session", mode)
+	}
+	if pgb.PoolMode != "transaction" || pgb.DBPoolMode["nava"] != "" {
+		t.Errorf("the nava entry is no longer the transaction pool (pool_mode %q, nava %q): re-check this test", pgb.PoolMode, pgb.DBPoolMode["nava"])
+	}
+	for _, file := range []string{budgetCompose, "compose.test.yaml"} {
+		for name, s := range loadComposeServices(t, file) {
+			slot, ok := s.Environment["NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL"]
+			if _, worker := s.Environment["NAVA_TEMPORAL_ADDRESS"]; !worker || !strings.Contains(name, "worker") {
+				continue
+			}
+			if !ok {
+				t.Errorf("%s %s: no NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL; the worker refuses to start", file, name)
+				continue
+			}
+			u, err := url.Parse(envString(slot))
+			if err != nil || u.Hostname() != "pgbouncer" || strings.TrimPrefix(u.Path, "/") != "nava_slots" {
+				t.Errorf("%s %s: the slot URL is not pgbouncer/nava_slots", file, name)
+			}
+			slots := 4 // schemabackfill.DefaultSlots
+			if v, ok := s.Environment["NAVA_SCHEMA_BACKFILL_CONCURRENCY"]; ok {
+				if slots, err = strconv.Atoi(envString(v)); err != nil {
+					t.Fatalf("%s %s: NAVA_SCHEMA_BACKFILL_CONCURRENCY: %v", file, name, err)
+				}
+			}
+			if limit, ok := pgb.DBMaxConns["nava_slots"]; !ok || limit <= slots {
+				t.Errorf("%s %s: nava_slots max_db_connections %d must be above the %d held slots", file, name, limit, slots)
+			}
 		}
 	}
 }

@@ -22,7 +22,6 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
-	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 
 // operatorPrefix is the part of the contract served to operators only. Its
@@ -45,6 +44,12 @@ type Option func(*options)
 type options struct {
 	operators identity.OperatorResolver
 	onboarder Onboarder
+	// limitsPool is the nava_onboard pool of the operator's tenant limits route
+	// (WithOperatorLimits).
+	limitsPool *pgxpool.Pool
+	// fieldIndexPool is the nava_app pool of the operator's promote and
+	// demote routes (WithOperatorFieldIndex).
+	fieldIndexPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
@@ -57,30 +62,23 @@ type options struct {
 	cursors *cursor.Keyring
 	// aclMaxBytes is the access policy byte limit; 0 is the default.
 	aclMaxBytes int
-	// dataFilterTimeout overrides the data-filter list timeout; zero keeps the default.
-	dataFilterTimeout time.Duration
 	// countDelay and skipCount: list test seams, see handlers.
 	countDelay time.Duration
 	skipCount  bool
+	// listStatement: see handlers.
+	listStatement func(sql string, args []any)
+	// listIndexTerm: the I5 mutants' side-table term seam (WithListIndexTerm).
+	listIndexTerm IndexTerm
 	// slowListAfter overrides slowDataFilterList; only WithSlowListThreshold
 	// (export_test.go) sets it.
 	slowListAfter *time.Duration
-	// listDataTerm replaces the list's data-filter term; only
-	// WithListDataTerm (integration builds) sets it.
-	listDataTerm func(arg string) string
-	// legacyScan widens the legacy-scan allow-list; only WithLegacyScan
-	// (integration builds) sets it.
-	legacyScan func(typeKey, field string) bool
-	// listIndexTerm replaces the list's field-index EXISTS; only
-	// WithListIndexTerm (integration builds) sets it.
-	listIndexTerm IndexTermFunc
-	// listQuery rewrites the list statement before it runs; only
-	// WithListQuery (integration builds) sets it.
-	listQuery func(q *pipeline.ListQuery)
 	// historyCap and historyRows set the record-history cap and its row-count
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
 	historyRows func(int)
+	// linkCap overrides the links read cap (WithLinkCap); tests only.
+	linkCap      int
+	linkPageSize int
 	// auditMasker replaces the production read.DefinitionMasker; set by tests only.
 	auditMasker read.Masker
 	// exportPageSize and exportOnPage override the export's R21 page size and
@@ -126,12 +124,6 @@ func WithAllocatorPool(p *pgxpool.Pool) Option { return func(o *options) { o.all
 // audit_log.diff and diff_salt (ADR-004-A1). The audit.read gate, the cursor
 // and the record check stay on WithPool's nava_app pool (A1-7).
 func WithAuditReader(p *read.Pool) Option { return func(o *options) { o.auditPool = p } }
-
-// WithDataFilterTimeout sets the statement timeout of a list with a data filter
-// (default 2 s); a test uses a short one.
-func WithDataFilterTimeout(d time.Duration) Option {
-	return func(o *options) { o.dataFilterTimeout = d }
-}
 
 // WithCursors sets the keyring that signs list cursors. Without it the list
 // endpoints answer 501 not_implemented.

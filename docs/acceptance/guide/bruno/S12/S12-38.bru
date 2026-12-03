@@ -1,0 +1,22 @@
+meta {
+  name: S12.38 C2: the requester opens A by id: 200, nothing of the work note
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('incident A', () => expect(N.json().id).to.eql(bru.getVar('s12_a')));
+  N.noLeak(bru.getVar('s12_note_id'), 'S12 work note');
+}

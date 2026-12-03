@@ -1,0 +1,32 @@
+meta {
+  name: S4.26 Negative: promoting a field of a tenant that does not exist
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-promote-unknown
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "unknown tenant"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}
+
+docs {
+  An unknown tenant, entity type or field is the same 404, so another tenant's types never show; nothing is written.
+}

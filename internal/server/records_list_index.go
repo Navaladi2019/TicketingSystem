@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"regexp"
 	"strconv"
@@ -21,8 +22,7 @@ import (
 
 // List filters on data fields (ADR-006 D6, D7, P7-06). After the masked check,
 // each data filter is resolved against the field-index registry of the entity
-// type: not flagged is 400 field_not_filterable (except the fixed legacy
-// allow-list), backfilling is 422 field_not_ready, ready compiles to one
+// type: not flagged is 400 field_not_filterable, backfilling is 422 field_not_ready, ready compiles to one
 // correlated EXISTS on the typed side table inside the list statement.
 
 // maxTextBytes is the longest value record_field_coerce stores for a text
@@ -71,8 +71,6 @@ func (h *handlers) resolveFilters(ctx context.Context, tx pgx.Tx, tenantID, defI
 	if err != nil {
 		return err
 	}
-	types := def.PropertyTypes()
-	defaults := def.ApplyDefaults(nil)
 	for i := range pl.filters {
 		f := &pl.filters[i]
 		if f.col != "" {
@@ -84,16 +82,7 @@ func (h *handlers) resolveFilters(ctx context.Context, tx pgx.Tx, tenantID, defI
 			flagged = false
 		}
 		if !flagged {
-			if !fieldindex.LegacyScan(entity, f.prop) && (h.legacyScan == nil || !h.legacyScan(entity, f.prop)) {
-				return notFilterable(f.prop)
-			}
-			if f.op != "eq" && f.op != "in" {
-				return listInvalid(ptr, "operator")
-			}
-			if perr := parseLegacy(f, types[f.prop], defaults); perr != nil {
-				return perr
-			}
-			continue
+			return notFilterable(f.prop)
 		}
 		if row.State == fieldindex.StateBackfilling {
 			progress := min(max(row.Progress, 0), 100)
@@ -110,25 +99,6 @@ func (h *handlers) resolveFilters(ctx context.Context, tx pgx.Tx, tenantID, defI
 			f.values = append(f.values, v)
 		}
 		f.idx = &row
-	}
-	return nil
-}
-
-// parseLegacy parses the values of a legacy-scan data filter f, a property of
-// JSON type typ, into {prop: value} documents for r.data @>. A value equal to
-// the current version's default (defaults, from ApplyDefaults) also matches a
-// record that leaves the property out (I5, TICK-912).
-func parseLegacy(f *listFilter, typ string, defaults map[string]any) *problemError {
-	f.legacy = true
-	for _, raw := range f.raws {
-		v, ok := filterValue("", f.prop, typ, raw)
-		if !ok {
-			return listInvalid("/filter/"+escapePointer(f.prop), "type")
-		}
-		f.values = append(f.values, v)
-		if d, has := defaults[f.prop]; has && sameFilterValue(v, d) {
-			f.absentMatches = true
-		}
 	}
 	return nil
 }
@@ -192,15 +162,17 @@ func sqlOp(op string) string {
 // range, not two unselective halves. A text value is compared under COLLATE
 // "C", the column's own collation, so the value index serves it.
 func existsTerm(fs []listFilter, next func(v any, cast string) string) string {
-	table, fieldArg, cmp := existsParts(fs, next)
-	return "EXISTS (SELECT 1 FROM " + table + " v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = " + fieldArg + " AND " + cmp + ")"
+	f := fs[0]
+	table, _ := f.idx.ValueType.SideTable()
+	fieldArg := next(f.idx.ID.String(), "uuid")
+	return "EXISTS (SELECT 1 FROM " + table + " v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = " + fieldArg + " AND " + fieldCmps(fs, "v.value", next) + ")"
 }
 
-// existsParts renders the side table, the field placeholder and the ANDed
-// comparisons on v.value of existsTerm.
-func existsParts(fs []listFilter, next func(v any, cast string) string) (table, fieldArg, cmp string) {
+// fieldCmps renders the comparisons of fs, all the filters of one field, over
+// col, ANDed. It is the one place a data filter's operator and value become
+// SQL, for the stored value (existsTerm) and for a default (defaultTrue).
+func fieldCmps(fs []listFilter, col string, next func(v any, cast string) string) string {
 	f := fs[0]
-	table, _ = f.idx.ValueType.SideTable()
 	cast := map[fieldindex.ValueType]string{
 		fieldindex.TypeText: "text", fieldindex.TypeNum: "double precision",
 		fieldindex.TypeTS: "timestamptz", fieldindex.TypeBool: "boolean",
@@ -209,52 +181,57 @@ func existsParts(fs []listFilter, next func(v any, cast string) string) (table, 
 	if f.idx.ValueType == fieldindex.TypeText {
 		collate = ` COLLATE "C"`
 	}
-	fieldArg = next(f.idx.ID.String(), "uuid")
 	cmps := make([]string, 0, len(fs))
 	for _, f := range fs {
-		if f.op == "in" {
-			cmps = append(cmps, "v.value = ANY("+next(arrayOf(f.values), cast+"[]")+")")
+		// One value is an equality: the planner does not fold a one-element ANY, and
+		// only = walks (px_<s>, px_list_at, id) in order (CI-1, ADR-006-E4 E4-2).
+		if f.op == "in" && len(f.values) > 1 {
+			cmps = append(cmps, col+" = ANY("+next(arrayOf(f.values), cast+"[]")+")")
 		} else {
-			cmps = append(cmps, "v.value "+sqlOp(f.op)+" "+next(f.values[0], cast)+collate)
+			cmps = append(cmps, col+" "+sqlOp(f.op)+" "+next(f.values[0], cast)+collate)
 		}
 	}
-	return table, fieldArg, strings.Join(cmps, " AND ")
+	return strings.Join(cmps, " AND ")
 }
 
-// IndexTerm is one ready field's filter as the list compiler rendered it, for
-// IndexTermFunc. Placeholders in D7 and Cmp are bound by the list statement.
-type IndexTerm struct {
-	FieldID   uuid.UUID
-	ValueType fieldindex.ValueType
-	Table     string // the side table, fieldindex.SideTable's fixed set
-	FieldArg  string // the placeholder bound to FieldID
-	Cmp       string // the ANDed comparisons on v.value
-	D7        string // existsTerm: the term the list uses without a hook
-	Ops       []string
-	Values    [][]any // per op, the parsed values
-}
-
-// IndexTermFunc returns the SQL term that replaces in.D7 in the list
-// statement. It runs inside the list's tenant transaction. Only
-// WithListIndexTerm (integration builds) installs one: the TICK-1039 spike
-// arms. Production lists always render existsTerm.
-type IndexTermFunc func(ctx context.Context, tx pgx.Tx, in IndexTerm) string
-
-// indexTermOf describes the filters fs of one ready field and their rendered
-// D7 term. It binds no placeholder: the parts are re-rendered with a
-// throwaway counter and FieldArg and Cmp are read back from d7.
-func indexTermOf(fs []listFilter, d7 string) IndexTerm {
-	in := IndexTerm{FieldID: fs[0].idx.ID, ValueType: fs[0].idx.ValueType, D7: d7}
-	in.Table, _ = fs[0].idx.ValueType.SideTable()
-	const pre = " AND v.field_id = "
-	rest := d7[strings.Index(d7, pre)+len(pre):]
-	in.FieldArg, in.Cmp, _ = strings.Cut(rest, " AND ")
-	in.Cmp = strings.TrimSuffix(in.Cmp, ")")
-	for _, f := range fs {
-		in.Ops = append(in.Ops, f.op)
-		in.Values = append(in.Values, f.values)
+// defaultColumn is the column of record_field_coerce that holds a value of
+// type vt.
+func defaultColumn(vt fieldindex.ValueType) string {
+	switch vt {
+	case fieldindex.TypeNum:
+		return "value_num"
+	case fieldindex.TypeTS:
+		return "value_ts"
+	case fieldindex.TypeBool:
+		return "value_bool"
 	}
-	return in
+	return "value_text"
+}
+
+// defaultTrue renders "the filters of this field are true for def, the type's
+// default for it" (ADR-009 D12), evaluated in SQL through record_field_coerce,
+// the coercion the side table's own rows went through, never by Go-side
+// equality. It reads no row of records, so the planner evaluates it once per
+// statement.
+func defaultTrue(fs []listFilter, def any, next func(v any, cast string) string) (string, error) {
+	raw, err := json.Marshal(def)
+	if err != nil {
+		return "", err
+	}
+	f := fs[0]
+	vt := string(f.idx.ValueType)
+	return "EXISTS (SELECT 1 FROM record_field_coerce(" + next(string(raw), "jsonb") + ", " + next(vt, "text") + ") d WHERE " +
+		fieldCmps(fs, "d."+defaultColumn(f.idx.ValueType), next) + ")", nil
+}
+
+// fieldAbsent renders "the stored JSON lacks the key", the ADR-009 D12 test for
+// an absent field: key presence, the test the D7 queue fill and ApplyDefaults
+// use. A stored null or a value that does not coerce has the key, so it is not
+// absent and the default does not stand in for it. The key is bound from the
+// registry row of the compiled schema, never from request text. S22 attack 4
+// allows this one site, by function name and fragment.
+func fieldAbsent(f listFilter, next func(v any, cast string) string) string {
+	return "NOT (r.data ? " + next(f.idx.Key, "text") + ")"
 }
 
 // arrayOf returns vs as a typed slice pgx encodes as a PostgreSQL array.
@@ -324,4 +301,26 @@ func (h *handlers) observeIndexedList(ctx context.Context, d time.Duration, page
 		attribute.String("selectivity_band", band),
 		attribute.String("acl", acl),
 		attribute.String("total_state", string(page.TotalState))))
+}
+
+// IndexTerm rewrites the side-table EXISTS of one data field: real is the term
+// existsTerm rendered, table its side table and field the registry id. Only
+// the I5 mutants of the isolation suite supply one (WithListIndexTerm,
+// integration builds only); production lists render real unchanged.
+type IndexTerm func(real, table, field string) string
+
+// slotTerm renders a ready data filter on a promoted field as plain column
+// predicates on records (ADR-006-A3 A3-6): r.px_<slot> = $v, = ANY($v), <, <=,
+// >, >=, the operators and value types of existsTerm, in the same statement as
+// the row ACL. The column name comes from fieldindex.SlotColumn's fixed set. A
+// storage = 'slot' row with no valid slot cannot exist (CHECK); it fails closed.
+func slotTerm(fs []listFilter, next func(v any, cast string) string) string {
+	col, ok := "", false
+	if s := fs[0].idx.Slot; s != nil {
+		col, ok = fieldindex.SlotColumn(*s)
+	}
+	if !ok {
+		return "false"
+	}
+	return "(" + fieldCmps(fs, "r."+col, next) + ")"
 }

@@ -84,6 +84,12 @@ func (e2eResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, e
 
 func onboardService(t *testing.T) (*onboard.Service, *e2eDir) {
 	t.Helper()
+	return onboardServiceWithIndex(t, onboard.IndexStore{Pool: rolePool(t, "nava_app", 2)})
+}
+
+// onboardServiceWithIndex is onboardService with its SeedIndexer replaced.
+func onboardServiceWithIndex(t *testing.T, idx onboard.SeedIndexer) (*onboard.Service, *e2eDir) {
+	t.Helper()
 	specs := onboard.NewSpecs()
 	dir := &e2eDir{orgs: map[uuid.UUID]string{}}
 	svc, err := onboard.New(onboard.Options{
@@ -92,6 +98,7 @@ func onboardService(t *testing.T) (*onboard.Service, *e2eDir) {
 		Finder:    dir,
 		Domains:   onboard.NewRegistry(rolePool(t, "nava_app", 2)),
 		ACL:       onboard.ACLStore{Pool: rolePool(t, "nava_app", 2)},
+		Index:     idx,
 		Specs:     specs,
 		Resolver:  e2eResolver{},
 		Issuer:    "https://kc/realms/nava",
@@ -163,6 +170,16 @@ func TestP306bServiceOnboardSeedsThreeTypesAndActivates(t *testing.T) {
 		if exp := verID.String() + " 1 initial"; got != exp {
 			t.Errorf("%s version = %q, want %q", w.key, got, exp)
 		}
+	}
+	// S12 D-3-22 (TICK-902): the default incident ACL grants internal to the
+	// admins (and the service desk, which this tenant has no group for:
+	// onboard.DefaultIncidentRules), never to a requester rule.
+	if got := queryString(t, super, `SELECT coalesce(string_agg(p ->> 'name', ',' ORDER BY p ->> 'name')
+		FILTER (WHERE p -> 'ops' ? 'internal'), '') || ' | ' || coalesce(string_agg(p ->> 'name', ',' ORDER BY p ->> 'name')
+		FILTER (WHERE NOT p -> 'ops' ? 'internal'), '')
+		FROM acl_versions a CROSS JOIN jsonb_array_elements(a.rules -> 'policies') p
+		WHERE a.tenant_id = $1 AND a.version = 1`, want); got != "default_admins | default_requester,default_requester_new" {
+		t.Errorf("default ACL policies with internal | without = %q, want the admins | the requester rules", got)
 	}
 	fp := tenantFootprint(t, want)
 	if fp["entity_definitions"] != 3 || fp["entity_definition_versions"] != 3 {

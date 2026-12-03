@@ -1,0 +1,32 @@
+meta {
+  name: S4.27 Negative: the promote route on the tenant ingress (nava-core)
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{core_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-promote-core
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "wrong ingress"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_implemented', 501);
+}
+
+docs {
+  nava-core is not wired for operator routes: it answers 501, as S4.20 does for the limits.
+}

@@ -44,6 +44,8 @@
       label: "Entity types"
     - page: database/records.md
       label: "Records"
+    - page: database/comments-links.md
+      label: "Comments, work notes and links"
     - page: database/org-units.md
       label: "Org units"
     - page: database/acl.md
@@ -102,7 +104,9 @@
     - page: workflows/audit-seal.md
       label: "Audit sealer"
     - page: workflows/field-index-backfill.md
-      label: "Field-index backfill"
+      label: "Field-index backfill and removal"
+    - page: workflows/schema-backfill.md
+      label: "Schema backfill"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -172,6 +176,8 @@
             label: "Workflow state"
           - page: database/field-index.md
             label: "Field index (filterable fields)"
+          - page: database/schema-backfill.md
+            label: "Schema backfill tables"
     - page: adr/index.md
       label: "Decisions (ADRs)"
       children:
@@ -244,6 +250,12 @@
             label: "A2: the capped count runs under a 200 ms budget; total may be unknown"
           - page: adr/adr-006-e2.md
             label: "E2: count budget 170 ms, serial count, pg_ls_tmpdir() leak check"
+          - page: adr/adr-006-e3.md
+            label: "E3: SP-4 delete cost is residual R-g; slot order key adopted; no per-group merge"
+          - page: adr/adr-006-e4.md
+            label: "E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope"
+          - page: adr/adr-006-a3.md
+            label: "A3: a heavy filterable field may be promoted to a typed slot column"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
@@ -253,6 +265,9 @@
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
         label: "ADR-009 Records catch up when a default is added"
+        children:
+          - page: adr/adr-009-e1.md
+            label: "E1: a unique field with a default answers invalid_definition"
       - page: adr/adr-010.md
         label: "ADR-010 Composable access rules"
         children:
@@ -312,9 +327,17 @@
           - page: stories/s18.md
             label: "Number formats on ticket types"
           - page: stories/s21.md
-            label: "Filter on flagged fields (in progress)"
+            label: "Filter on flagged fields"
           - page: stories/s21b.md
             label: "Watch slow filtered lists (in progress)"
+          - page: stories/s22.md
+            label: "Unflag fields, raise the limit"
+          - page: stories/s29.md
+            label: "Old records get a new default"
+          - page: stories/s21d.md
+            label: "Promote a field to a filter slot (in progress)"
+          - page: stories/s12.md
+            label: "Comments, work notes and links (in progress)"
           - page: stories/hb2.md
             label: "Handbook v2: vision and product tour"
           - page: stories/s25.md

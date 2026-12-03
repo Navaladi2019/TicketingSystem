@@ -8,6 +8,310 @@ when the read predicate gains D7's leaf
 `org_unit_id IS NOT NULL AND org_unit_id = ANY($S)`, for |S| = 10, 100, 1,000
 and 10,000?
 
+## Rerun after A3 (TICK-1105, ADR-010-A3 A3-9 and A4-10, scored per A2-11)
+
+**PASS. A2-R6: closed** (Solution Architect, 2026-11-29). Every scored row
+passes p95 against 150 ms for both personas. The worst is 124.73 ms (wide
+m = 0, agents). The ticket-at-root row passes under the Solution Architect's
+reading of the 1 ms band, which is one-sided. The pair is valid: no void, no
+gated attempt, and the ORDER check is OK in both logs.
+
+A3-R1 fired on two cells (`bench_conc` 10,111 and wide m = 0, agents). The
+Solution Architect accepts it as a margin residual, with no α change and no
+amendment. A3-R2 trigger 2 did not fire. See "Rulings" below.
+
+### Window, commits and gates
+
+- **Window:** 2026-11-28 23:22Z to 2026-11-29 01:01Z, inside the CTO's
+  reservation to 02:30Z. The A2 control ran 23:22:49Z to 00:11:41Z, then
+  `main` ran 00:11:41Z to 01:01:27Z.
+- **Commits:**
+  - `main` run: PR #955 head `80aa1b768cf42d7195593c0a9906ea7cd4cf1b69`.
+    It merges `main` `6a406fe71b076e77c8e113cb433906f4f9ed6552` and makes
+    one test-only rename, `perfTypeBody()` → `perfTypeBodyWith("")` (CTO
+    approval, TICK-1105 comment 01a22471).
+  - A2 control: `e4926808`, with the same `records_perf_*_test.go`,
+    `testdata/perfplan` and `bench/acl-perf/run.sh` copied in.
+- **A2-4 (TICK-739, ADR-006-A2) is in `main`.** It merged on 2026-11-28
+  (PR #979). See the wide cells below for its effect.
+- **Pre-flight:**
+  - Power: on AC (`BatteryStatus = 2`, 69%).
+  - Wake lock: PID 33320, 23:17:29Z to 01:01:41Z.
+  - Host: only the `multica-*` containers were running, so none were
+    stopped. The Multica daemon reported 1 running task (this one).
+  - The container sampler logged **no foreign container** in either run.
+- **Step 9, the floor probe (23:17 to 23:22Z):** `PROBE PASS`. The median
+  of the 30 window p50s was 1.07 ms (min 0.66, max 1.11, gate 3 ms).
+- **Floor gate per attempt:** 1-client `SELECT 1` p50 stayed between 0.57
+  and 1.99 ms, before and after every attempt in both runs (gate 3 ms).
+  The 8-client floor at seed was 0.57 ms p50 for the control and 1.07 ms for
+  `main`.
+- **Void rules (`gaps.py`):** both runs had 0 gaps over 30 s and 0
+  `docker ps` timeouts. ORDER OK: the wide setup is on log line 92, after
+  the last TICK-1037 result on line 91, in both logs.
+- **Attempts:** all 68 attempts were first attempts with `gated=""`, so
+  nothing was re-run.
+- **Method:** unchanged from TICK-1037. `NAVA_PERF_SECONDS=60
+  NAVA_PERF_ONLY='^region:' sh bench/acl-perf/run.sh`, `postgres:16.10`,
+  P3-01's settings, one client, each row paired with the plain agent
+  request, the floor and base-tail gates.
+
+Raw region reports: `acl-perf-region/tick1105-region-main.md` and
+`acl-perf-region/tick1105-region-control.md`. Probe and gate output:
+`acl-perf-region/tick1105-gates.md`. The full raw reports (every plan) and
+the logs are attached to TICK-1105.
+
+### Rows (handler p95 in ms, worst persona scored against 150 ms)
+
+"Shape" is the `main` run's `authz_under_list_shape_total`. The control's
+shape follows in brackets.
+
+| Row | `main` agents | `main` count-only | Control agents / count-only | Shape `main` (control) | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| area (10) | 57.42 | 49.64 | 48.34 / 45.02 | c3 (c3) | pass |
+| district (101) | 64.11 | 65.60 | 57.80 / 58.18 | c3 (c3) | pass |
+| region (1,011) | 54.47 | 53.60 | 47.84 / 48.56 | walk (walk) | pass |
+| root (10,111), ticket | 52.85 | 50.97 | 61.12 / 78.73 | walk (walk) | pass; see the 1 ms check |
+| district hot | 52.59 | 56.04 | 57.05 / 54.74 | walk (walk) | pass |
+| district thin | 55.94 | 56.36 | 54.74 / 55.42 | c3 (c3) | pass |
+| uniform m = 1,001 | 59.66 | 58.21 | 60.36 / 54.72 | c3 (c3) | pass |
+| uniform m = 3,000 | 64.90 | 68.30 | 62.12 / 64.87 | c3 (c3) | pass |
+| uniform m = 4,500 | 56.75 | 64.30 | 56.28 / 63.93 | walk (walk) | pass |
+| uniform m = 10,000 | 53.29 | 57.86 | 56.19 / 59.35 | walk (walk) | pass |
+| `bench_rare` at root | 49.58 | 48.94 | 51.38 / 50.84 | walk (walk) | pass |
+| **`bench_conc` 9,099 (m = 0), A3-9** | **78.71** | **62.05** | 89.97 / 97.29 | **records** (c3) | **pass** |
+| **`bench_conc` 10,111 (root), A3-9** | **63.45** | **73.67** | 55.30 / 60.29 | **records** (walk) | **pass**; A3-R1 trigger |
+| `bench_conc` 9,099, state=new (info) | 66.75 | 47.23 | 112.55 / 101.56 | records (c3) | info |
+| `bench_conc` 10,111, state=new (info) | 71.16 | 68.82 | 98.31 / 93.23 | records (walk) | info |
+| **wide 250k, m = 0, A3-R2** | **124.73** | **100.08** | 92.54 / 99.50 | **records** (c3) | **pass**; A3-R1 (agents) |
+| **wide 250k, m = 500, A4-10** | **63.35** | **102.96** | 99.62 / 119.86 | **records** (c3) | **pass** |
+
+The harness labels the `bench_conc` 10,111 row "info", which is TICK-1037's
+label. A3-9 adds it as a scored row, so it is scored here.
+
+Every A3 row ran as shape R (`records`), and every TICK-1037 row kept its A2
+shape.
+
+### Ticket at root under the selector (A3-9, A3-2 step 3)
+
+Net median (row p50 minus the paired base p50):
+
+| Persona | `main` | Control | Δ |
+| --- | --- | --- | --- |
+| agents | +11.45 | +14.24 | −2.79 |
+| count-only | +11.70 | +17.90 | −6.20 |
+
+- **Pass (ruling 2).** The gap is outside 1 ms, but `main` is faster than
+  the control, not slower. A closure count that A3-2 step 3 forbids would add time, so a
+  faster `main` does not suggest one ran.
+- The control's count-only attempt had a heavier paired base: p50 37.94 ms
+  (n = 631), against about 25 ms in the neighbouring rows.
+- The Solution Architect ruled the band one-sided (ruling 2 below), so the
+  row passes.
+
+### Wide cells: A4-10 items (Solution Architect's ruling, 2026-11-27)
+
+CC is the A2 control's count from the same window.
+
+| Cell | Count, `main` (R) | Count, control (CC) | Regional arm's plan | `Index Cond` starts with `tenant_id` | Rows read vs N̂_e |
+| --- | --- | --- | --- | --- | --- |
+| m = 0, agents | 0.959 ms | 0.836 ms | Bitmap Heap Scan on `records` (bitmap index `records_number_key`) | yes | 0 of 33,366 |
+| m = 0, count-only | **no count: A2-4 in `main`** | 24.812 ms | n/a | n/a | n/a |
+| m = 500, agents | 0.787 ms | 0.929 ms | Bitmap Heap Scan on `records` (`records_number_key`) | yes | 0 of 33,366 |
+| m = 500, count-only | 36.256 ms | 101.996 ms | Bitmap Heap Scan on `records` (`records_number_key`) | yes | 33,366 of 33,366 |
+
+- **No count plan for m = 0 count-only (A4-10, second sentence; CTO
+  condition 2).** The region-only caller's first page holds the whole
+  result, so A2-4 skips the count. The cell is still timed and scored:
+  100.08 ms, pass.
+- **m = 0, agents.** This persona's first page is full, so A2-4 does not
+  apply and the count runs. Its regional arm reads 0 rows.
+- **The plan is not an Index Only Scan of `records_list_updated`.** That is
+  the case A4-R5 expects for a negated arm.
+- **Tenant and type bound.** `records_number_key` is
+  `UNIQUE (tenant_id, entity_definition_id, number)`, so the read stays
+  inside the caller's tenant and type. There is no Seq Scan on `records`,
+  and no cell reads more than N̂_e rows.
+- **Plan class compared with the control.** The control's regional arm was
+  `Index Scan using records_org_unit`. In 27 Nov's smoke run it was
+  `Index Scan using records_number_key`. The A4-R5 row of the ruling covers
+  both.
+
+### Rulings (Solution Architect, 2026-11-29)
+
+The Solution Architect read these from the traced per-statement tables in
+the raw reports (TICK-1105 comment 01a224d8-5a42).
+
+1. **A3-R1 fired, and is accepted as margin, with no α change and no
+   amendment.** It fired on two R cells under N̂_e/|S| = 3.3:
+   - `bench_conc` 10,111 (ratio 1.98): +13.4 ms worst-persona p95 over A2.
+     A2's P3 stops after 97 units at root, while R's folded probe counts
+     all 10,111.
+   - wide m = 0, agents (ratio 33,366 / 10,111 = 3.2999): +32.2 ms. With
+     0 regional matches, the R page walks the scattered heap until the other
+     arm fills the page.
+
+   At the same ratio, R is cheaper at m = 500, by 36 / 17 ms. It is also
+   cheaper for `bench_conc` 9,099. The selector has neither m nor P3's
+   branch when it chooses, so lowering α or asking P3 first would lose those
+   wins.
+
+   **Restated residual:** "R can cost up to +32 ms p95 over A2 at
+   N̂_e/|S| < 3.3 when the regional arm matches nothing on a scattered heap
+   (wide m = 0, agents: 124.73 ms), or when A2 would take W0 (bench_conc
+   root: +13 ms). It is cheaper elsewhere." It re-triggers only if an R row
+   goes over 150 ms (AC 4).
+2. **Ticket at root, the 1 ms check: pass.** In the `main` run, statement 7
+   of this row is the plain P3 count, not the folded probe, so A3-2 step 3
+   skipped the closure count as designed. The 1 ms band is one-sided: it
+   catches time a closure count would add, and a faster `main` meets it.
+   The gap comes from the control's count-only attempt, which ran on a
+   heavier base (`BEGIN` 2.86 vs 1.73 ms p50).
+3. **A3-R2 trigger 2: not triggered.** "Slower than CC" is judged on the
+   traced per-statement p50 over the run. For wide m = 0 agents, that is
+   3.73 ms for R (n = 430) against 4.02 ms for CC (n = 559). The 0.959 vs
+   0.836 ms gap came from one EXPLAIN of a count that reads 0 rows. The plan
+   is A4-R5, bounded by tenant and type, with no Seq Scan.
+
+### Routing
+
+- **AC 2: PASS. A2-R6: closed** (Solution Architect, 2026-11-29). A3-9's
+  rows pass, and ticket at root passes per ruling 2. A3-R1 and A3-R2 are
+  separate residuals and never gated A2-R6. The cost A2-R6 tracked falls:
+  - at 9,099 units, from +47.6 / +62.2 ms Δp95 to +36.1 / +24.0 ms;
+  - with `state=new`, from +78 ms to +30.3 ms.
+- **A3-R1 (AC 3), two cells, reported to the Solution Architect:**
+  - `bench_conc` 10,111 (ratio 1.98): p95 63.45 vs 55.30 ms (agents) and
+    73.67 vs 60.29 ms (count-only);
+  - wide m = 0, agents (ratio 3.2999): p95 124.73 vs 92.54 ms.
+
+  Both are accepted as a margin residual (ruling 1).
+- **A3-R2 trigger 2:** not triggered (ruling 3).
+- **No FAIL under AC 4.** No row is over 150 ms. Nothing goes to the
+  Technical Lead, and no code or α changed. The closest row is wide m = 0,
+  agents, 25.3 ms under the budget.
+
+## Filtered region lists (TICK-1101, information only)
+
+**All rows clean, every row under 150 ms.** The worst is the branch-only
+list at root, at 102.93 ms p95 (agents). The filter narrows the page, but
+not the work: under shape R, the regional arm still reads every record of
+the type (20,000), and only then keeps the 215 that match the branch. It
+reads every unit of S once, from the closure. The cost follows the type's
+size, not |S| and not the filter's matches.
+
+### Run (2026-12-02, 07:49 to 08:17Z, PR #1023 at `96e07a1e`)
+
+- **Commit.** `96e07a1e` is the harness, merged with `main` `993d2afa`.
+- **Host:**
+  - Pre-flight `docker ps` showed only the `multica-*` containers. The
+    TICK-1224 kit stack had been torn down.
+  - Power on AC, with a wake lock for the whole run.
+  - The 10 s container sampler logged no foreign container in 163 samples,
+    and its longest gap was 11 s.
+- **Gates.** All 16 attempts were first attempts with `gated=""`:
+  - floor p50 0.58 to 1.61 ms (gate 3 ms);
+  - base p95/p50 1.58 to 1.94 (gate 2.0). The highest is the root
+    `state=new` agents row.
+- **Setup.** 9 min 18 s. `regionBranchCheck`: the field is ready, with
+  20,000 side rows and 215 on `ou-9103`. N̂_e = 20,000 and K\* = 1,000.
+- **Raw report.** `acl-perf-region/tick1101-region-run.md` holds the rows
+  and the plan summary. The full raw report (every plan) and the log are
+  attached to TICK-1101.
+
+### Rows (handler p95 in ms, 1 client, information only)
+
+All four existing `bench_conc` rows ran in the same window as the reference.
+Every row ran as shape R (`records`).
+
+| Row | Agents | Count-only | Agents base / Δ | Count-only base / Δ |
+| --- | --- | --- | --- | --- |
+| 9,099, no filter | 76.31 | 60.01 | 43.65 / +32.66 | 37.83 / +22.18 |
+| 10,111, no filter | 59.04 | 60.71 | 39.59 / +19.46 | 38.75 / +21.96 |
+| 9,099, `state=new` | 52.51 | 37.93 | 32.08 / +20.43 | 32.36 / +5.57 |
+| 10,111, `state=new` | 71.52 | 54.44 | 38.17 / +33.35 | 33.16 / +21.28 |
+| **9,099, branch + `state=new`** | **51.08** | **47.66** | 30.88 / +20.19 | 29.95 / +17.71 |
+| **10,111, branch + `state=new`** | **52.55** | **50.59** | 29.57 / +22.98 | 30.04 / +20.55 |
+| **9,099, branch** | **65.20** | **63.39** | 36.01 / +29.19 | 36.21 / +27.18 |
+| **10,111, branch** | **102.93** | **95.77** | 42.63 / +60.30 | 41.10 / +54.67 |
+
+### Do the probe and the count still visit every unit of S with a filter?
+
+Known, from the captured plans:
+
+- **Probe (statement 8, R's folded probe): yes, once, and it never reads
+  `records`.** It counts S from the closure: `loops=9` × 1,011 rows at
+  9,099 units, and 10,111 rows at root. Its records branch is
+  `never executed`. It takes no filter (A2-6 requirement 1), so its cost
+  is the same with or without one: 3.3 to 4.3 ms.
+- **Page and count: every unit of S once, as a hashed subplan.** The
+  regional arm reads the closure in one Index Only Scan (9,099 or 10,111
+  rows) and tests each record against that hash. There is no per-unit
+  `records_org_unit` walk (A2's CC had `loops=9099`).
+- **Where the records side starts:**
+  - **branch + `state=new`:** a bitmap on `records_list_state` (982
+    rows), then a semi-join to the 215 `rfv_text` matches. The page runs
+    in 3.8 to 6.6 ms. The first page holds the whole result, so A2-4
+    skips the count.
+  - **branch only:** a bitmap on `records_number_key` for **every record
+    of the type** (20,000 rows, 3,334 heap blocks), then a Hash Semi Join
+    to the 215 `rfv_text` rows. The page takes 10.3 to 14.7 ms. At root,
+    the 215 matches fill more than a page, so the count runs as well and
+    repeats the same 20,000-row read (13.3 to 13.7 ms). That is why it
+    is the slowest row.
+  - At 9,099 units, the type has no record in S (m = 0). The branch-only
+    page still reads all 20,000 rows to find none; the count is skipped.
+- **The plan never starts from the filter.** No plan drives from the 215
+  `rfv_text` rows into `records_pkey`. The planner prefers the
+  type-wide bitmap scan, then hashes the side table.
+
+**Inferred:**
+
+- A selective data filter does not shorten the regional arm. It costs
+  N̂_e (the type's records), not m and not the matches. On this type
+  that is 20,000 rows, about 11 ms per statement. A type with 400k
+  records and a selective data filter would read 400k rows, twice when
+  the count runs. That is not measured here.
+- Adding a fixed-column filter (`state`) gives the planner a narrower
+  bitmap, so branch + state is the cheapest filtered row.
+
+### Method (fixed before the run)
+
+- **Question.** How long does a `bench_conc` list take once it is filtered
+  by branch and state, or by branch only? Do the probe and CC still visit
+  every unit of S when a filter is present?
+- **Filter.** `branch` is a text property on `bench_conc`, flagged
+  `x-nava-filterable` (ADR-006). It names the branch the record sits in
+  (`ou-<pre>`). The filter value is `ou-9103`, the first branch of
+  district pre 9101, about 222 of the 20,000 records. So
+  `filter[branch]=ou-9103` compiles to the D7 `EXISTS` on `rfv_text`.
+  `filter[state]=new` stays the fixed column, as in TICK-1037.
+- **Setup.** The type's create registers the field as `backfilling`.
+  There is no worker here, so the setup copies the side rows with
+  `record_field_coerce` and marks the field `ready`, as the backfill
+  would. `regionBranchCheck` stops the run unless the field is ready,
+  every `bench_conc` record has a side row, and `ou-9103` matches. That
+  rules out timing a 422 or an empty filter. `rfv_text` is vacuumed and
+  analysed with `records`.
+- **Rows.** Each row runs for both personas (agents and count-only):
+  - `bench_conc`, regions 0–8 (9,099 units), branch + `state=new`
+  - `bench_conc` at root (10,111 units), branch + `state=new`
+  - `bench_conc`, regions 0–8, branch only
+  - `bench_conc` at root, branch only
+
+  They run after the existing `bench_conc` rows. The rows already in the
+  harness keep their statements, because none of them filters on `branch`.
+- **Gates.** Same as TICK-1037: the floor gate, the base-tail gate
+  (`perfBaseTailGate = 2.0`), the container watch, and up to 3 attempts
+  per row. The rows are unscored and gate nothing.
+- **Reported per row:** p95 for each persona, the paired base and Δ, the
+  shape (`authz_under_list_shape_total`), and each statement's plan from
+  the raw report. The plans answer the question: the probe's and the
+  count's `loops` on the closure and on `records_org_unit` (or the R
+  count), against |S|.
+- **Command:**
+  `NAVA_PERF_SECONDS=60 NAVA_PERF_ONLY='^region: bench_conc' sh bench/acl-perf/run.sh`.
+
 ## S31 rerun after A2 (TICK-1037, R1 per ADR-010-A2 A2-11)
 
 **R1: PASS.** Every row passes for both personas under the rules fixed

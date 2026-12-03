@@ -34,6 +34,8 @@ func recordPaths() []Path {
 	}
 	return []Path{
 		db("tenant B reading tenant A's record gets the missing record's 404, byte for byte", recReadOtherTenants),
+		// S12 (TICK-905): the comment and link routes.
+		db("tenant B commenting on, linking from or listing tenant A's record gets the missing record's 404, byte for byte; linking to it is the missing target's 422; nothing is written", recCommentsLinksOtherTenants),
 		db("tenant B patching tenant A's record or reading its history gets the missing record's 404, byte for byte, and changes nothing", recPatchOtherTenants),
 		db("a history cursor issued to tenant A's caller is refused for tenant B on the same URL with 400 invalid_cursor", recHistoryCursorReplay),
 		db("tenant B creating under tenant A's type gets the unknown type's 404, byte for byte, and writes nothing", recCreateOtherTenantsType),
@@ -281,6 +283,91 @@ func recPatchOtherTenants(ctx context.Context, e *etIso) error {
 	}
 	if v != 1 {
 		return fmt.Errorf("tenant A's record is at version %d after tenant B's patch, want 1", v)
+	}
+	return nil
+}
+
+// recCommentsLinksOtherTenants (S12, TICK-905): the four comment and link
+// routes, as tenant B on tenant A's record. A comment, a link from it and
+// both lists are the missing record's 404, byte for byte; a link from tenant
+// B's own record to it is the 422 of a target that does not exist, byte for
+// byte. Tenant A's comments and links are unchanged, tenant B has none.
+func recCommentsLinksOtherTenants(ctx context.Context, e *etIso) error {
+	id, err := recCreate(ctx, e)
+	if err != nil {
+		return err
+	}
+	var other struct {
+		ID string `json:"id"`
+	}
+	code, body := e.do(ctx, http.MethodPost, "/api/v1/records/iso_et_rec", etCallerA, `{"data": {"note": "second"}}`, nil)
+	if err := json.Unmarshal([]byte(body), &other); code != http.StatusCreated || err != nil {
+		return fmt.Errorf("control: tenant A creating a second record = %d %s, want 201", code, body)
+	}
+	if code, body := e.do(ctx, http.MethodPost, "/api/v1/records/iso_et_rec/"+id+"/comments", etCallerA, `{"visibility": "public", "body": "mine"}`, nil); code != http.StatusCreated {
+		return fmt.Errorf("control: tenant A commenting on its record = %d %s, want 201", code, body)
+	}
+	link := `{"target_entity": "iso_et_rec", "target_id": "` + other.ID + `", "link_type": "relates_to"}`
+	if code, body := e.do(ctx, http.MethodPost, "/api/v1/records/iso_et_rec/"+id+"/links", etCallerA, link, nil); code != http.StatusCreated {
+		return fmt.Errorf("control: tenant A linking its records = %d %s, want 201", code, body)
+	}
+	if code, body := e.do(ctx, http.MethodPost, "/api/v1/entity-types", etCallerBAdmin, etCreateBody("iso_et_rec", "ISB", ""), nil); code != http.StatusCreated {
+		return fmt.Errorf("control: tenant B creating its own type = %d %s, want 201", code, body)
+	}
+	const missing = "0194f2c0-0000-7000-8000-000000000000"
+	for _, c := range []struct{ method, suffix, body string }{
+		{http.MethodPost, "/comments", `{"visibility": "public", "body": "forged"}`},
+		{http.MethodGet, "/comments", ""},
+		{http.MethodPost, "/links", link},
+		{http.MethodGet, "/links", ""},
+	} {
+		oc, ob := e.do(ctx, c.method, "/api/v1/records/iso_et_rec/"+id+c.suffix, etCallerB, c.body, nil)
+		uc, ub := e.do(ctx, c.method, "/api/v1/records/iso_et_rec/"+missing+c.suffix, etCallerB, c.body, nil)
+		switch {
+		case uc != http.StatusNotFound:
+			return fmt.Errorf("control: tenant B %s of a missing record%s = %d %s, want 404", c.method, c.suffix, uc, ub)
+		case oc != http.StatusNotFound:
+			return fmt.Errorf("tenant B %s of tenant A's record%s = %d %s, want 404", c.method, c.suffix, oc, ob)
+		case ob != ub:
+			return fmt.Errorf("tenant B %s 404 for tenant A's record%s differs from the missing one's:\n%s\n%s", c.method, c.suffix, ob, ub)
+		}
+	}
+	// A link from tenant B's own record to tenant A's: the target is another
+	// tenant's, which reads as one that does not exist.
+	code, body = e.do(ctx, http.MethodPost, "/api/v1/records/iso_et_rec", etCallerB, `{"data": {"note": "b"}}`, nil)
+	var b struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &b); code != http.StatusCreated || err != nil {
+		return fmt.Errorf("control: tenant B creating its record = %d %s, want 201", code, body)
+	}
+	toA := `{"target_entity": "iso_et_rec", "target_id": "` + id + `", "link_type": "relates_to"}`
+	toNone := `{"target_entity": "iso_et_rec", "target_id": "` + missing + `", "link_type": "relates_to"}`
+	oc, ob := e.do(ctx, http.MethodPost, "/api/v1/records/iso_et_rec/"+b.ID+"/links", etCallerB, toA, nil)
+	uc, ub := e.do(ctx, http.MethodPost, "/api/v1/records/iso_et_rec/"+b.ID+"/links", etCallerB, toNone, nil)
+	ow, err := withoutInstance(ob)
+	if err != nil {
+		return err
+	}
+	uw, err := withoutInstance(ub)
+	if err != nil {
+		return err
+	}
+	switch {
+	case uc != http.StatusUnprocessableEntity:
+		return fmt.Errorf("control: tenant B linking to a missing record = %d %s, want 422", uc, ub)
+	case oc != uc || ow != uw:
+		return fmt.Errorf("tenant B linking to tenant A's record = %d %s, want the missing target's %d %s", oc, ob, uc, ub)
+	}
+	var comments, links, bLinks int
+	if err := e.super.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM comments WHERE record_id = $1),
+		(SELECT count(*) FROM record_links WHERE source_record_id = $1 OR target_record_id = $1),
+		(SELECT count(*) FROM record_links WHERE source_record_id = $2)`, id, b.ID).Scan(&comments, &links, &bLinks); err != nil {
+		return err
+	}
+	if comments != 1 || links != 1 || bLinks != 0 {
+		return fmt.Errorf("after tenant B's calls tenant A's record has %d comments and %d links (want 1 and 1), tenant B's record %d links (want 0)", comments, links, bLinks)
 	}
 	return nil
 }

@@ -47,9 +47,10 @@ import (
 // child input or continue-as-new input the guard refused would fail the run.
 
 type itEnv struct {
-	super  *pgxpool.Pool // the platform database as superuser: seeding, reading back
-	app    *pgxpool.Pool // nava_app: the live writers
-	worker *pgxpool.Pool // nava_worker: the activities
+	super   *pgxpool.Pool // the platform database as superuser: seeding, reading back
+	app     *pgxpool.Pool // nava_app: the live writers
+	worker  *pgxpool.Pool // nava_worker: the activities
+	onboard *pgxpool.Pool // nava_onboard: the seed
 }
 
 //nolint:gochecknoglobals // one migrated cluster per package run
@@ -136,6 +137,9 @@ func setup(url string) (itEnv, error) {
 		return itEnv{}, err
 	}
 	if e.worker, err = pool("nava_worker", 8); err != nil {
+		return itEnv{}, err
+	}
+	if e.onboard, err = pool("nava_onboard", 4); err != nil {
 		return itEnv{}, err
 	}
 	return e, nil
@@ -304,10 +308,19 @@ type runOptions struct {
 	backfill    *backfill.Backfill
 	// barrier, when set, replaces fieldindex.Barrier (the test seam).
 	barrier func(context.Context) error
-	// remove, when set, is registered as FieldIndexRemove (TICK-750's).
-	remove func(workflow.Context, backfill.FieldRef) error
+	// remove, when set, is registered as FieldIndexRemove instead of the
+	// real one, remover (zero: the defaults).
+	remove  func(workflow.Context, backfill.FieldRef) error
+	remover *backfill.Remove
 	// onBatch runs after each Batch activity completes, with its workflow id.
 	onBatch func(workflowID string)
+	// onActivity runs after any activity completes, with its name and
+	// result (TICK-1220's hooks between a transition's steps).
+	onActivity func(name string, result converter.EncodedValue)
+	// promote and demote replace FieldIndexPromote's and FieldIndexDemote's
+	// settings (zero: the defaults).
+	promote *backfill.Promote
+	demote  *backfill.Demote
 	// onHeartbeat runs on each Barrier heartbeat.
 	onHeartbeat func()
 	workflowID  string
@@ -363,13 +376,33 @@ func newRun(t *testing.T, tenant uuid.UUID, o runOptions) *run {
 	b.Register(r.env)
 	if o.remove != nil {
 		r.env.RegisterWorkflowWithOptions(o.remove, workflow.RegisterOptions{Name: fieldindex.RemoveWorkflowType})
+	} else {
+		rm := o.remover
+		if rm == nil {
+			rm = &backfill.Remove{}
+		}
+		rm.Register(r.env)
 	}
+
+	p := o.promote
+	if p == nil {
+		p = &backfill.Promote{}
+	}
+	p.Register(r.env)
+	d := o.demote
+	if d == nil {
+		d = &backfill.Demote{}
+	}
+	d.Register(r.env)
 
 	r.env.SetOnActivityStartedListener(func(_ *activity.Info, _ context.Context, args converter.EncodedValues) {
 		r.record(args)
 	})
 	r.env.SetOnActivityCompletedListener(func(info *activity.Info, result converter.EncodedValue, _ error) {
 		r.recordOne(result)
+		if o.onActivity != nil {
+			o.onActivity(info.ActivityType.Name, result)
+		}
 		if info.ActivityType.Name == backfill.BatchActivity {
 			var c backfill.Cursor
 			if result != nil && result.HasValue() {
@@ -517,6 +550,17 @@ func item(f fixture, version int) fieldindex.EnqueueItem {
 
 func backfillChild(f fixture, version int) string {
 	return backfill.ChildID(f.tenant, fieldindex.BackfillWorkflowType, f.field, version)
+}
+
+// removeItem is the coordinator item of f's field_index.remove row.
+func removeItem(f fixture, version int) fieldindex.EnqueueItem {
+	it := item(f, version)
+	it.Op = fieldindex.OpRemove
+	return it
+}
+
+func removeChild(f fixture, version int) string {
+	return backfill.ChildID(f.tenant, fieldindex.RemoveWorkflowType, f.field, version)
 }
 
 // lockedWriter serialises writes to a buffer shared with the test.

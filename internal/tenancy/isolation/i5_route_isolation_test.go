@@ -4,10 +4,14 @@
 // the list route and the masked-field oracle, driven through the real
 // nava-core handler (etIso) over the suite's database as nava_app. The world
 // is i5_route_gen_test.go's; the oracle is the Go single-record path:
-// authz.Allows on the record's row, and the Go filter (i5rQuery.matches) on
-// the record as the read path serves it, defaults applied (an admin GET under
-// the allow-all ACL, checked against the generator's own defaulted record
-// first).
+// authz.Allows on the record's row, and the side-table oracle
+// (i5rQuery.matches) on the record as stored. Every data field the rows
+// filter on is flagged x-nava-filterable in v3 and brought to ready by the
+// real FieldIndexBackfill before any filter runs (TICK-752: the JSONB scan
+// and its absent-default rule are gone). The read path still serves v2's
+// prio default (an admin GET, checked against the generator's defaulted
+// record), and the data filters row counts the requests where that default
+// and the side table part: the list must not match them.
 
 package isolation
 
@@ -18,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +32,8 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
@@ -56,24 +63,25 @@ const (
 // test filter agreement, not the limiter.
 var i5rNoRateLimit = server.WithRateLimit(config.RateLimit{Rate: 1e6, Burst: 1 << 20}) //nolint:gochecknoglobals // read-only test/bench fixture, set once
 
-// i5rLegacyScan lets the route rows filter iso_et_i5r's unflagged fields
-// through the JSONB scan, the compiler these rows and the mutants check
-// (ADR-006 D6 refuses them otherwise with 400 field_not_filterable; that the
-// seed types' legacy fields still take this path is TestListDataFilterOnDefault*).
-var i5rLegacyScan = server.WithLegacyScan(func(typeKey, _ string) bool { return typeKey == i5rKey }) //nolint:gochecknoglobals // read-only test/bench fixture, set once
+// i5rFieldArg is the registry-id placeholder of a side-table term.
+var i5rFieldArg = regexp.MustCompile(`v\.field_id = (\$[0-9]+::uuid)`)
 
-// i5FilterMutants are broken data-filter compilers for the list route
-// (server.WithListDataTerm). arg is the bound JSON document {prop: value}.
-func i5FilterMutants() map[string]func(arg string) string {
-	return map[string]func(arg string) string{
-		// type_blind compares the text of the values, so the string "1" of a
-		// v1 row matches the integer filter 1.
-		"type_blind": func(arg string) string {
-			return "EXISTS (SELECT 1 FROM jsonb_each(" + arg + ") f WHERE r.data->>f.key = f.value#>>'{}')"
+// i5FilterMutants are broken side-table filter compilers for the list route
+// (server.WithListIndexTerm). real is the term the route renders, table its
+// side table and field the registry id of the filtered field.
+func i5FilterMutants() map[string]server.IndexTerm {
+	return map[string]server.IndexTerm{
+		// field_blind drops the field predicate: a value of any flagged field
+		// of the same value type matches (a cost of 1 answers kind = 1). The
+		// placeholder stays bound so the statement still prepares.
+		"field_blind": func(real, _, _ string) string {
+			return i5rFieldArg.ReplaceAllString(real, "$1 IS NOT NULL")
 		},
-		// null_matches lets a JSON null match any value.
-		"null_matches": func(arg string) string {
-			return "(r.data @> " + arg + " OR EXISTS (SELECT 1 FROM jsonb_each(" + arg + ") f WHERE r.data->f.key = 'null'::jsonb))"
+		// absent_matches lets a record with no side row for the field match
+		// every filter on it: the JSONB scan's absent-default rule, widened to
+		// a null and a value that does not coerce.
+		"absent_matches": func(real, table, field string) string {
+			return "(" + real + " OR NOT EXISTS (SELECT 1 FROM " + table + " v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = '" + field + "'::uuid))"
 		},
 	}
 }
@@ -110,8 +118,13 @@ func (run *i5rRun) token(name string, p identity.Principal) string {
 	return name
 }
 
-// i5rCleanup deletes everything a route run writes, as the superuser.
+// i5rCleanup deletes everything a route run writes, as the superuser: the
+// side rows, backfill outbox rows and registry rows first (s21Cleanup), then
+// the type and its records.
 func i5rCleanup(ctx context.Context, e *etIso) error {
+	if err := s21Cleanup(ctx, e); err != nil {
+		return err
+	}
 	if err := s10Cleanup(ctx, e); err != nil {
 		return err
 	}
@@ -136,10 +149,11 @@ func i5rCleanup(ctx context.Context, e *etIso) error {
 }
 
 // i5rSetup builds the route run's world: the type at v1, v2 published, the
-// pool's extra principals and groups, and the records and shares written past
-// the API (as rows of an older version would be).
+// pool's extra principals and groups, the records and shares written past
+// the API (as rows of an older version would be), then v3 published with the
+// data fields flagged and each field backfilled to ready.
 func i5rSetup(ctx context.Context, cl Cluster, seed uint64) (*i5rRun, func() error, error) {
-	e, err := newETIso(ctx, cl, i5rNoRateLimit, i5rLegacyScan)
+	e, err := newETIso(ctx, cl, i5rNoRateLimit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -153,7 +167,7 @@ func i5rSetup(ctx context.Context, cl Cluster, seed uint64) (*i5rRun, func() err
 		return err
 	}
 	for name, term := range i5FilterMutants() {
-		m, err := newETIso(ctx, cl, i5rNoRateLimit, i5rLegacyScan, server.WithListDataTerm(term))
+		m, err := newETIso(ctx, cl, i5rNoRateLimit, server.WithListIndexTerm(term))
 		if err != nil {
 			return nil, stop, err
 		}
@@ -176,6 +190,21 @@ func i5rSetup(ctx context.Context, cl Cluster, seed uint64) (*i5rRun, func() err
 	}
 	if err := i5rSeed(ctx, e, run.all); err != nil {
 		return nil, stop, fmt.Errorf("seed: %w", err)
+	}
+	// Before the flags: a filter on a data field no version flags is
+	// 400 field_not_filterable on the list route, whatever the records hold
+	// (ADR-006 D6 step 2; the JSONB scan is gone).
+	for _, q := range []string{"filter[prio]=" + i5rDefaultPrio, "filter[kind]=1", "filter[tag][in]=x,y"} {
+		r := e.ci8Do(ctx, e.h, http.MethodGet, i5rPath+"?"+q, s10Admin, "", nil)
+		if _, code, perr := s10Problem(r); perr != nil || r.code != http.StatusBadRequest || code != "field_not_filterable" {
+			return nil, stop, fmt.Errorf("control: ?%s on the unflagged type = %d %s, want 400 field_not_filterable", q, r.code, r.body)
+		}
+	}
+	if code, out := e.do(ctx, http.MethodPost, "/api/v1/entity-types/"+i5rKey+"/versions", s10Admin, `{"definition": `+i5rDefinition(i5rFlaggedVersion)+`}`, nil); code != http.StatusCreated {
+		return nil, stop, fmt.Errorf("control: publishing v%d of %s (the flags) = %d %s, want 201", i5rFlaggedVersion, i5rKey, code, out)
+	}
+	if err := i5rIndex(ctx, cl, e, run.all); err != nil {
+		return nil, stop, fmt.Errorf("index: %w", err)
 	}
 	// The oracle's view of each record is the read path's: GET as the admin
 	// under the allow-all ACL the harness published, which must be the
@@ -204,6 +233,87 @@ func i5rSetup(ctx context.Context, cl Cluster, seed uint64) (*i5rRun, func() err
 }
 
 func i5rJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// i5rIndex brings every flagged field of iso_et_i5r to ready through the
+// real FieldIndexBackfill and its activities on a nava_worker pool, the
+// child the coordinator would start for the field's registry row. The
+// records were written past the trigger, so only the backfill fills the side
+// tables. Controls: v3's publish left exactly i5rFlagged backfilling, and
+// afterwards each is ready at 100 with one side row per record whose stored
+// value i5rIndexed copies.
+func i5rIndex(ctx context.Context, cl Cluster, e *etIso, recs []i5rRecord) error {
+	type field struct {
+		id             uuid.UUID
+		key, vt, state string
+		progress, ver  int
+	}
+	read := func() ([]field, error) {
+		rows, err := e.super.Query(ctx, `SELECT f.id, f.field_key, f.value_type, f.state, f.progress, f.requested_version
+			FROM record_index_fields f JOIN entity_definitions d ON d.tenant_id = f.tenant_id AND d.id = f.entity_definition_id
+			WHERE f.tenant_id = $1 AND d.key = $2 ORDER BY f.field_key`, TenantA, i5rKey)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(r pgx.CollectableRow) (field, error) {
+			var f field
+			err := r.Scan(&f.id, &f.key, &f.vt, &f.state, &f.progress, &f.ver)
+			return f, err
+		})
+	}
+	fields, err := read()
+	if err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(fields))
+	for _, f := range fields {
+		keys = append(keys, f.key)
+		if f.state != string(fieldindex.StateBackfilling) {
+			return fmt.Errorf("control: after v%d's publish %s is %s, want backfilling", i5rFlaggedVersion, f.key, f.state)
+		}
+	}
+	if !slices.Equal(keys, i5rFlagged()) {
+		return fmt.Errorf("control: v%d's publish registered %v, want %v", i5rFlaggedVersion, keys, i5rFlagged())
+	}
+	pool, err := cl.PoolSize("nava_worker", 4)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	acts := &backfill.Activities{Pool: pool}
+	a := uuid.MustParse(TenantA)
+	for _, f := range fields {
+		r := s3bRun(a, backfill.ChildID(a, fieldindex.BackfillWorkflowType, f.id, f.ver), acts)
+		if err := r.execute(fieldindex.BackfillWorkflowType, backfill.Input{FieldID: f.id}); err != nil {
+			return fmt.Errorf("FieldIndexBackfill of %s = %w, want nil; log: %s", f.key, err, r.log())
+		}
+	}
+	if fields, err = read(); err != nil {
+		return err
+	}
+	for _, f := range fields {
+		if f.state != string(fieldindex.StateReady) || f.progress != 100 {
+			return fmt.Errorf("control: after its backfill %s is %s at %d, want ready at 100", f.key, f.state, f.progress)
+		}
+		table, ok := fieldindex.ValueType(f.vt).SideTable()
+		if !ok {
+			return fmt.Errorf("control: %s has value type %q", f.key, f.vt)
+		}
+		var got int
+		if err := e.super.QueryRow(ctx, `SELECT count(*) FROM `+table+` WHERE tenant_id = $1 AND field_id = $2`, TenantA, f.id).Scan(&got); err != nil {
+			return err
+		}
+		want := 0
+		for _, rec := range recs {
+			if _, ok := i5rIndexed(f.key, rec.Data[f.key]); ok {
+				want++
+			}
+		}
+		if got != want {
+			return fmt.Errorf("control: %s holds %d side rows for %s, want %d (one per record whose stored value coerces)", table, got, f.key, want)
+		}
+	}
+	return nil
+}
 
 // i5rSeed writes the pool's extra principals and groups, the records and
 // their shares as the superuser, past every trigger: the rows the read path
@@ -309,7 +419,12 @@ type i5rCounts struct {
 // i5rFilterResult is one filter request's verdict: the records on which the
 // route and the Go side differ.
 type i5rFilterResult struct {
-	checks, matched, masked, defaultHits int
+	checks, matched, masked int
+	// defaultMisses counts the readable records a request did not match only
+	// because their prio is v2's default on read and absent from the side
+	// table: where the JSONB scan's absent-default rule and the side table
+	// part (TICK-752).
+	defaultMisses int
 	// diffs keys each disagreement as case/principal/query/record.
 	diffs map[string]string
 	first string
@@ -349,11 +464,16 @@ func (run *i5rRun) filters(ctx context.Context, h *etIso, ci int, c i5rCase, pol
 			want := 0
 			for _, rec := range run.all {
 				goOK := false
-				if _, _, ok := authz.Allows(pol, p, authz.OpRead, rec.row(p)); ok && q.matches(run.views[rec.ID]) {
+				_, _, reads := authz.Allows(pol, p, authz.OpRead, rec.row(p))
+				if reads && q.matches(rec.filterView()) {
 					goOK = true
 					want++
-					if rec.Shapes["prio"] == i5rDefaulted && slices.ContainsFunc(q, func(f i5rFilter) bool { return f.Prop == "prio" }) {
-						res.defaultHits++
+					// A hit only the D12 window gives: prio absent as stored, the
+					// filter satisfied by v2's default.
+					if _, has := rec.Data["prio"]; !has && slices.ContainsFunc(q, func(f i5rFilter) bool {
+						return f.Prop == "prio" && slices.Contains(f.Values, i5rDefaultPrio)
+					}) {
+						res.defaultMisses++
 					}
 				}
 				if sqlOK := got[rec.ID.String()]; sqlOK != goOK {
@@ -648,12 +768,12 @@ func i5RouteRows(ctx context.Context, cl Cluster, seed uint64, filterMutant stri
 	case len(row.diffs) > 0:
 		add(i5RowFilters, statusFail, fmt.Sprintf("seed %d, %s: %d record disagreements in %d filter requests, by the filtered field's shape %s; first: %s",
 			seed, i5HandlerName(filterMutant), len(row.diffs), row.checks, i5rJSON(row.causes), row.first))
-	case row.matched*10 < row.checks*i5rMinMatchedTenths || row.masked == 0 || row.defaultHits == 0:
-		add(i5RowFilters, statusFail, fmt.Sprintf("seed %d: %d of %d requests match a record, %d are masked, %d hits on a defaulted prio; the row proves little",
-			seed, row.matched, row.checks, row.masked, row.defaultHits))
+	case row.matched*10 < row.checks*i5rMinMatchedTenths || row.masked == 0 || row.defaultMisses == 0:
+		add(i5RowFilters, statusFail, fmt.Sprintf("seed %d: %d of %d requests match a record, %d are masked, %d window hits on a prio absent as stored; the row proves little",
+			seed, row.matched, row.checks, row.masked, row.defaultMisses))
 	default:
-		add(i5RowFilters, statusPass, fmt.Sprintf("seed %d, %s: %d policies × %d principals × %d filter requests over %d records agree (%d match a record, %d hits on a defaulted prio, %d are 400 masked_field); %s",
-			seed, i5HandlerName(filterMutant), len(run.cases), i5rPrincipals, i5rFilters, len(run.all), row.matched, row.defaultHits, row.masked, took))
+		add(i5RowFilters, statusPass, fmt.Sprintf("seed %d, %s: %d policies × %d principals × %d filter requests over %d records agree with the side table (%d match a record, %d window hits on a prio absent as stored, %d are 400 masked_field); %s",
+			seed, i5HandlerName(filterMutant), len(run.cases), i5rPrincipals, i5rFilters, len(run.all), row.matched, row.defaultMisses, row.masked, took))
 	}
 
 	// A mutant is caught when it disagrees where the real compiler agreed.

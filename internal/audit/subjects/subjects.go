@@ -41,6 +41,20 @@ const (
 	// versioned), and content_sha256 is the SHA-256 of the after document,
 	// e.g. {"time_zone": "Asia/Kolkata"} (R3).
 	TenantSetting Type = "tenant_setting"
+	// TenantLimits is a tenant's limits row, tenant_limits (S22, TICK-751,
+	// ADR-006 D12; domain config): subject_id is the tenant id,
+	// version_before and version_after are NULL, and content_sha256 is the
+	// SHA-256 of the after document, e.g.
+	// {"filterable_fields_per_type": 10, "reason": "..."} (R3).
+	TenantLimits Type = "tenant_limits"
+	// Comment is one comment or work note on a record (S12, TICK-902,
+	// D-3-24; domain record): subject_id is the comment id,
+	// entity_definition_id that of the record.
+	Comment Type = "comment"
+	// RecordLink is one link between two records (S12, TICK-902, D-3-24;
+	// domain record): subject_id is the link id, entity_definition_id that
+	// of the source record.
+	RecordLink Type = "record_link"
 	// WorkflowDefinition is a workflow definition and its published
 	// versions (S11b, P3-40; domain config): subject_id is the workflow
 	// definition id, version_before and version_after are its versions.
@@ -64,6 +78,9 @@ func All() []Type {
 		ACLPolicy,
 		NumberFormat,
 		TenantSetting,
+		TenantLimits,
+		Comment,
+		RecordLink,
 		WorkflowDefinition,
 		AuditExport,
 		AuditChain,

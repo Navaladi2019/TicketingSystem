@@ -76,8 +76,8 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 | Metric | Service | What it is |
 |---|---|---|
-| `authz_under_list_shape_total{shape}` | nava-core | Region terms of list requests by page shape, `c3` or `walk` (the rare-type shortcut counts as `walk`) |
-| `authz_under_probe_seconds` | nava-core | Duration of each P3 probe. No alert. One list runs at most 16 probes of at most 20,001 records each, plus one lookup per live unit under U when the type has few records there (about 10 µs per unit, A2-7); a p95 above 25 ms for 15 minutes reopens that load ([decision](../../../delivery/decisions/2026-11-25-s31-probe-load-deferred.md), `AR-S31-05`) |
+| `authz_under_list_shape_total{shape}` | nava-core | Region terms of list requests by page shape: `c3`, `walk` (the rare-type shortcut counts as `walk`) or `records`, shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising `records` share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index) |
+| `authz_under_probe_seconds` | nava-core | Duration of each P3 probe, or of the folded probe (closure count plus P3, ADR-010-A3 A3-2) where shape R is possible. No alert. One list runs at most 16 probes of at most 20,001 records each, plus one lookup per live unit under U when the type has few records there (about 10 µs per unit, A2-7); a p95 above 25 ms for 15 minutes reopens that load ([decision](../../../delivery/decisions/2026-11-25-s31-probe-load-deferred.md), `AR-S31-05`) |
 | `authz_under_estimate_age_seconds` | nava-worker | Age of the oldest per-tenant estimate refresh |
 | `entity_record_estimates_refresh_failures_total` | nava-worker | Tenants whose estimate refresh failed |
 | `groupsync_org_subtree_max` | nava-groupsync | Most live units under any one unit a user belongs to. No alert and no log line of its own |

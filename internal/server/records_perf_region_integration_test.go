@@ -46,10 +46,12 @@ package server_test
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,13 +106,30 @@ func perfRegionSets() []perfRegionSet {
 		{"bench_conc, regions 0-8 (|S| 9,099)", regions08, "bench_conc", "", ""},
 		{"bench_conc at root (|S| 10,111, info)", []int{0}, "bench_conc", "information only (TICK-1091 optional item): bench_conc at the certified 10,111 units", ""},
 		// Technical Lead, 2026-11-22: real lists are filtered by state. state
-		// is a fixed column (records.state), filterable today. A branch
-		// filter needs ADR-006's x-nava-filterable, which is not on this
-		// branch, so it is not built.
+		// is a fixed column (records.state).
 		{"bench_conc, regions 0-8 (|S| 9,099), state=new (info)", regions08, "bench_conc", "information only: state-filtered list", "filter%5Bstate%5D=new"},
 		{"bench_conc at root (|S| 10,111), state=new (info)", []int{0}, "bench_conc", "information only: state-filtered list", "filter%5Bstate%5D=new"},
+		// TICK-1101: real lists are filtered by branch too. branch is
+		// bench_conc's x-nava-filterable data field (ADR-006), so the filter
+		// is the D7 EXISTS on rfv_text; state stays the fixed column.
+		{"bench_conc, regions 0-8 (|S| 9,099), branch+state=new (info)", regions08, "bench_conc", "information only: branch- and state-filtered list (TICK-1101)", perfRegionBranchFilter + "&filter%5Bstate%5D=new"},
+		{"bench_conc at root (|S| 10,111), branch+state=new (info)", []int{0}, "bench_conc", "information only: branch- and state-filtered list (TICK-1101)", perfRegionBranchFilter + "&filter%5Bstate%5D=new"},
+		{"bench_conc, regions 0-8 (|S| 9,099), branch (info)", regions08, "bench_conc", "information only: branch-filtered list (TICK-1101)", perfRegionBranchFilter},
+		{"bench_conc at root (|S| 10,111), branch (info)", []int{0}, "bench_conc", "information only: branch-filtered list (TICK-1101)", perfRegionBranchFilter},
 	}
 }
+
+// perfRegionBranch is the branch the TICK-1101 rows filter on: the first
+// branch of district pre 9101 (area 9102), one of bench_conc's 90 branches,
+// so about 20,000 / 90 = 222 of its records.
+const perfRegionBranch = 9103
+
+// perfRegionBranchField is bench_conc's x-nava-filterable text property: the
+// name of the branch ("ou-<pre>") the record sits in (TICK-1101).
+const perfRegionBranchField = `"branch": {"type": "string", "maxLength": 40, "x-nava-filterable": true},`
+
+// perfRegionBranchFilter is the list query for perfRegionBranch.
+var perfRegionBranchFilter = fmt.Sprintf("filter%%5Bbranch%%5D=ou-%d", perfRegionBranch) //nolint:gochecknoglobals // read-only bench fixture
 
 // perfRegion is the region bench's state once its setup ran.
 type perfRegion struct {
@@ -120,6 +139,54 @@ type perfRegion struct {
 	units    map[int]uuid.UUID    // pre -> org unit id
 	current  string               // the set whose memberships are in place
 	report   strings.Builder
+}
+
+// shapeSnapshot reads authz_under_list_shape_total from the handler's
+// telemetry registry, by shape label (TICK-1105).
+func (e *perfEnv) shapeSnapshot(t *testing.T) map[string]float64 {
+	t.Helper()
+	mfs, err := e.tel.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]float64{}
+	for _, mf := range mfs {
+		if !strings.HasPrefix(mf.GetName(), "authz_under_list_shape") {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() == "shape" {
+					out[l.GetValue()] += m.GetCounter().GetValue()
+				}
+			}
+		}
+	}
+	return out
+}
+
+// shapeDelta is after minus before, by shape label.
+func shapeDelta(before, after map[string]float64) map[string]float64 {
+	out := map[string]float64{}
+	for k, v := range after {
+		if d := v - before[k]; d != 0 {
+			out[k] = d
+		}
+	}
+	return out
+}
+
+// shapeCell is a row's shape counts, such as "records 241".
+func shapeCell(m map[string]float64) string {
+	if len(m) == 0 {
+		return "none counted"
+	}
+	keys := slices.Sorted(maps.Keys(m))
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s %.0f", k, m[k]))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // mdCell escapes the pipes in a set name ("|S|") for a markdown table cell.
@@ -186,7 +253,8 @@ func (e *perfEnv) regionDefs(t *testing.T) []perfDef {
 			out = append(out, perfDef{perfRegionName(s, persona), "list", "large", func() []perfReq { return e.regionReqs(t, s.key, s.query, persona) }, 1})
 		}
 	}
-	return out
+	// TICK-1105: the wide-tenant cell, after every TICK-1037 row.
+	return append(out, e.wideDefs(t)...)
 }
 
 func (e *perfEnv) regionExtras(t *testing.T) map[string]perfExtra {
@@ -197,6 +265,7 @@ func (e *perfEnv) regionExtras(t *testing.T) map[string]perfExtra {
 			m[perfRegionName(s, persona)] = perfExtra{before: func() { e.regionBefore(t, s) }, unscored: s.info}
 		}
 	}
+	maps.Copy(m, e.wideExtras(t)) // TICK-1105
 	return m
 }
 
@@ -334,12 +403,26 @@ INSERT INTO bench_x_src SELECT * FROM records WHERE tenant_id = $T AND entity_de
 UPDATE bench_x_src m SET id = gen_random_uuid(), entity_definition_id = $C,
   org_unit_id = (SELECT b.id FROM bench_ou b WHERE b.depth = 4 AND b.pre >= 9101 AND b.pre < 9202 ORDER BY b.pre OFFSET (abs(hashtext(m.id::text || 'c')) % 90) LIMIT 1)
   WHERE m.entity_definition_id = $D;
+-- TICK-1101: bench_conc's branch field names the branch the record sits in.
+UPDATE bench_x_src m SET data = m.data || jsonb_build_object('branch', 'ou-' || b.pre)
+  FROM bench_ou b WHERE b.id = m.org_unit_id AND m.entity_definition_id = $C;
 DO $$ DECLARE c text; BEGIN
   SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) INTO c FROM information_schema.columns
    WHERE table_schema = 'public' AND table_name = 'records' AND is_generated = 'NEVER';
   EXECUTE format('INSERT INTO records (%s) SELECT %s FROM bench_x_src', c, c);
 END $$;
 DROP TABLE bench_x_src;
+-- TICK-1101: the type's create registered branch as backfilling; with no
+-- worker here, copy its side rows with record_field_coerce (the trigger's and
+-- the backfill's function) and mark it ready, as the backfill would.
+INSERT INTO rfv_text (tenant_id, field_id, record_id, ord, value)
+SELECT r.tenant_id, f.id, r.id, c.ord, c.value_text
+FROM record_index_fields f JOIN records r ON r.tenant_id = f.tenant_id AND r.entity_definition_id = f.entity_definition_id,
+     LATERAL record_field_coerce(r.data -> f.field_key, f.value_type) c
+WHERE f.tenant_id = $T AND f.entity_definition_id = $C AND f.field_key = 'branch'
+ORDER BY r.updated_at;
+UPDATE record_index_fields SET state = 'ready', progress = 100, updated_at = now()
+ WHERE tenant_id = $T AND entity_definition_id = $C AND field_key = 'branch';
 SET session_replication_role = origin;
 `
 
@@ -351,7 +434,11 @@ func (e *perfEnv) regionSetup(t *testing.T) {
 	ctx := t.Context()
 	start := time.Now()
 	for _, k := range []string{"bench_rare", "bench_conc"} {
-		body := strings.Replace(perfTypeBodyWith(""), `"key": "ticket", "name": "Ticket", "number_prefix": "TKT"`,
+		extra := ""
+		if k == "bench_conc" {
+			extra = perfRegionBranchField // TICK-1101
+		}
+		body := strings.Replace(perfTypeBodyWith(extra), `"key": "ticket", "name": "Ticket", "number_prefix": "TKT"`,
 			fmt.Sprintf(`"key": %q, "name": %q, "number_prefix": %q`, k, k, strings.ToUpper(k[6:10])), 1)
 		if rec := e.serve(ctx, http.MethodPost, "/api/v1/entity-types", "admin-large", "perf-type-"+k, body); rec.Code != http.StatusCreated {
 			t.Fatalf("create type %s = %d: %s", k, rec.Code, rec.Body)
@@ -382,9 +469,10 @@ func (e *perfEnv) regionSetup(t *testing.T) {
 		e.region.units[p] = id
 	}
 	rows.Close()
+	e.regionBranchCheck(t)
 	// region.sql's compaction: the UPDATEs wrote a new version of every
 	// large-tenant row.
-	for _, s := range []string{"VACUUM FULL records", "VACUUM (ANALYZE) records", "ANALYZE org_units", "ANALYZE org_unit_closure",
+	for _, s := range []string{"VACUUM FULL records", "VACUUM (ANALYZE) records", "VACUUM (ANALYZE) rfv_text", "ANALYZE org_units", "ANALYZE org_unit_closure",
 		`SELECT pg_prewarm(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'i')`,
 		"CHECKPOINT"} {
 		e.exec(t, s)
@@ -396,6 +484,27 @@ func (e *perfEnv) regionSetup(t *testing.T) {
 	t.Logf("REGION setup (tree, closure, sets, bench_rare, bench_conc, VACUUM FULL, refresh, ACLs): %s", time.Since(start).Round(time.Second))
 }
 
+// regionBranchCheck fails the setup unless bench_conc's branch field is ready
+// and every bench_conc record has its side row, so a TICK-1101 row can never
+// time a 422 field_not_ready or a filter that matches nothing by mistake.
+func (e *perfEnv) regionBranchCheck(t *testing.T) {
+	t.Helper()
+	var state string
+	var recs, side, hit int64
+	if err := e.super.QueryRow(t.Context(), `SELECT f.state,
+		(SELECT count(*) FROM records r WHERE r.tenant_id = f.tenant_id AND r.entity_definition_id = f.entity_definition_id),
+		(SELECT count(*) FROM rfv_text v WHERE v.tenant_id = f.tenant_id AND v.field_id = f.id),
+		(SELECT count(*) FROM rfv_text v WHERE v.tenant_id = f.tenant_id AND v.field_id = f.id AND v.value = $3)
+		FROM record_index_fields f WHERE f.tenant_id = $1 AND f.entity_definition_id = $2 AND f.field_key = 'branch'`,
+		e.large.id, e.region.defs["bench_conc"], fmt.Sprintf("ou-%d", perfRegionBranch)).Scan(&state, &recs, &side, &hit); err != nil {
+		t.Fatalf("bench_conc branch field: %v", err)
+	}
+	if state != "ready" || side != recs || hit == 0 {
+		t.Fatalf("bench_conc branch field: state %s, %d side rows for %d records, %d on ou-%d", state, side, recs, hit, perfRegionBranch)
+	}
+	t.Logf("REGION branch field on bench_conc: ready, %d side rows, %d on ou-%d", side, hit, perfRegionBranch)
+}
+
 // regionRefresh runs one TICK-1071 refresh cycle as nava_worker. The job
 // lists tenants from tenant_identity_binding, which the P3-36 seed does not
 // fill, so every perf tenant gets a binding first, as a live tenant has.
@@ -403,6 +512,21 @@ func (e *perfEnv) regionRefresh(t *testing.T) {
 	t.Helper()
 	e.exec(t, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id)
 		SELECT tenant_id, 'https://kc.perf.test/realms/nava', 'perf-org-' || tn FROM perf_tenant ON CONFLICT DO NOTHING`)
+	e.estimatesCycle(t)
+	for _, k := range []string{"ticket", "bench_rare", "bench_conc"} {
+		var ne int64
+		if err := e.super.QueryRow(t.Context(), "SELECT live_records FROM entity_record_estimates WHERE tenant_id = $1 AND entity_definition_id = $2",
+			e.large.id, e.region.defs[k]).Scan(&ne); err != nil {
+			t.Fatalf("estimate %s: %v", k, err)
+		}
+		t.Logf("REGION estimate %s: N̂_e %d, K* %d", k, ne, authz.KStar(perfRegionPage, ne, true))
+	}
+}
+
+// estimatesCycle runs one TICK-1071 refresh cycle as nava_worker over every
+// bound tenant.
+func (e *perfEnv) estimatesCycle(t *testing.T) {
+	t.Helper()
 	u, err := url.Parse(os.Getenv("NAVA_TEST_PG_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -424,14 +548,6 @@ func (e *perfEnv) regionRefresh(t *testing.T) {
 	}
 	if failed := r.Cycle(t.Context()); failed > 0 {
 		t.Fatalf("estimates refresh: %d tenants failed", failed)
-	}
-	for _, k := range []string{"ticket", "bench_rare", "bench_conc"} {
-		var ne int64
-		if err := e.super.QueryRow(t.Context(), "SELECT live_records FROM entity_record_estimates WHERE tenant_id = $1 AND entity_definition_id = $2",
-			e.large.id, e.region.defs[k]).Scan(&ne); err != nil {
-			t.Fatalf("estimate %s: %v", k, err)
-		}
-		t.Logf("REGION estimate %s: N̂_e %d, K* %d", k, ne, authz.KStar(perfRegionPage, ne, true))
 	}
 }
 
@@ -470,7 +586,7 @@ func (e *perfEnv) regionReport(t *testing.T, results []*perfResult, out string) 
 	var b strings.Builder
 	b.WriteString("# TICK-1037 region rows (A2-11)\n\n## Sets (as each row ran)\n\n| Set | Type | \\|S\\| | m | N̂_e | K* | Shape (A2-5) |\n| --- | --- | --- | --- | --- | --- | --- |\n")
 	b.WriteString(e.region.report.String())
-	b.WriteString("\n## Rows: handler p95 against 150 ms, paired base beside it (1 client)\n\n| Row | Attempt | n | p50 | **p95** | Base n | Base p50 | Base p95 | Δp95 vs base | Floor p50 before / after | Gate | Verdict |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("\n## Rows: handler p95 against 150 ms, paired base beside it (1 client)\n\n| Row | Attempt | n | p50 | **p95** | Base n | Base p50 | Base p95 | Δp95 vs base | Net p50 | Floor p50 before / after | Gate | Verdict | Shape (authz_under_list_shape_total) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range results {
 		if !isRegionRow(r.sc.name) {
 			continue
@@ -485,8 +601,15 @@ func (e *perfEnv) regionReport(t *testing.T, results []*perfResult, out string) 
 		case p95 > perfListTargetMS:
 			v = "**FAIL**"
 		}
-		fmt.Fprintf(&b, "| %s | %d | %d | %.2f | **%.2f** | %d | %.2f | %.2f | %+.2f | %.2f / %.2f | %s | %s |\n", mdCell(r.sc.name), r.attempt, len(r.lat), pct(r.lat, .5), p95,
-			len(r.pairLat), pct(r.pairLat, .5), b95, p95-b95, r.floorStart, r.floorEnd, r.gateReason(), v)
+		fmt.Fprintf(&b, "| %s | %d | %d | %.2f | **%.2f** | %d | %.2f | %.2f | %+.2f | %+.2f | %.2f / %.2f | %s | %s | %s |\n", mdCell(r.sc.name), r.attempt, len(r.lat), pct(r.lat, .5), p95,
+			len(r.pairLat), pct(r.pairLat, .5), b95, p95-b95, pct(r.lat, .5)-pct(r.pairLat, .5), r.floorStart, r.floorEnd, r.gateReason(), v, shapeCell(r.shapes))
+	}
+	// TICK-1105 (A3-R2, A4-10): the wide cell's count plans.
+	b.WriteString("\n## Count plans, wide cell (A3-R2, A4-10)\n\n| Row | Count plan (captured request) |\n| --- | --- |\n")
+	for _, r := range results {
+		if strings.HasPrefix(r.sc.name, "region: wide ") {
+			fmt.Fprintf(&b, "| %s | %s |\n", mdCell(r.sc.name), mdCell(countPlan(r, perfWideType)))
+		}
 	}
 	path := strings.TrimSuffix(out, filepath.Ext(out)) + "-region.md"
 	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {

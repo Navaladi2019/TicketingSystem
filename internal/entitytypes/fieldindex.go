@@ -11,6 +11,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenantlimits"
 )
 
 // QuotaScope says which limit an IndexQuotaError hit.
@@ -37,7 +38,9 @@ func (e *IndexQuotaError) Error() string {
 }
 
 // FieldIndexBusyError is returned by Publish when a newly flagged field's
-// registry row is being removed (code field_index_busy). Nothing is written.
+// registry row is being removed, or an unflagged field's row is promoting or
+// demoting (ADR-006-A3 A3-5, TICK-1218) (code field_index_busy). Nothing is
+// written.
 type FieldIndexBusyError struct{ Paths []string }
 
 func (e *FieldIndexBusyError) Error() string {
@@ -50,24 +53,21 @@ func fieldPointer(key string) string {
 	return "/schema/properties/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(key)
 }
 
-// removedFilterable refuses a new version that no longer flags a field the
-// previous one flags, whether the flag or the whole property is gone (D-7-4):
-// the side rows stay until S22 adds removal.
-func removedFilterable(prev, next *metadata.Compiled) error {
+// removedFilterable returns the keys of the fields prev flags that next does
+// not, sorted: the flag is gone (ADR-006 D8). A property deleted outright is
+// Breaking, so Publish refuses it before this matters.
+func removedFilterable(prev, next *metadata.Compiled) []string {
 	nextKeys := map[string]bool{}
 	for _, f := range next.Filterable() {
 		nextKeys[f.Key] = true
 	}
-	var paths []string
+	var keys []string
 	for _, f := range prev.Filterable() { // sorted by key
 		if !nextKeys[f.Key] {
-			paths = append(paths, fieldPointer(f.Key))
+			keys = append(keys, f.Key)
 		}
 	}
-	if len(paths) == 0 {
-		return nil
-	}
-	return &metadata.RefusalError{Code: metadata.RefusalFilterableRemovalUnavailable, Paths: paths}
+	return keys
 }
 
 // addedFilterable returns the fields next flags that prev does not.
@@ -143,7 +143,7 @@ SELECT field_key, state FROM record_index_fields WHERE tenant_id = $1 AND entity
 	if len(create) == 0 {
 		return nil
 	}
-	typeLimit, err := fieldindex.PerTypeLimit(ctx, tx, tenantID)
+	typeLimit, err := tenantlimits.PerType(ctx, tx, tenantID)
 	if err != nil {
 		return fmt.Errorf("entitytypes: per-type index limit: %w", err)
 	}
@@ -171,6 +171,87 @@ VALUES ($1, $2, $3, $4, $5, $6, 0, $7)`,
 		if _, err := outbox.EnqueueFieldIndexBackfill(ctx, tx, id, version); err != nil {
 			return fmt.Errorf("entitytypes: enqueue field index backfill: %w", err)
 		}
+	}
+	return nil
+}
+
+// retireFilterableSQL flips the type's registry rows for keys to removing at
+// the publishing version (ADR-006 D11 step 1). A row already removing is left
+// alone. From the commit on, the records trigger writes nothing for the field
+// and a filter on it answers 400 field_not_filterable.
+const retireFilterableSQL = `
+UPDATE record_index_fields SET state = 'removing', requested_version = $4, updated_at = now()
+WHERE tenant_id = $1 AND entity_definition_id = $2 AND field_key = ANY($3::text[]) AND state <> 'removing'
+RETURNING id`
+
+// retireFilterable writes, in the publish transaction, the flip to removing
+// of each field the new version no longer flags, and one field_index.remove
+// outbox row per flipped row (ADR-006 D8, D11, TICK-750). The relay signals
+// the tenant's coordinator, which runs FieldIndexRemove after any backfill
+// ahead of it. A key with no registry row writes nothing. The tenant is the
+// caller's, from InTenantTx, never the request's.
+//
+// A field that is promoting or demoting (A3-5) cannot be unflagged until its
+// transition ends: that is *FieldIndexBusyError, and nothing is written. The
+// rows are locked first (lockRetiringSQL), so a promotion committing after
+// the check cannot slip under the flip.
+func retireFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, version int, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if err := refuseTransitioning(ctx, tx, tenantID, defID, keys); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, retireFilterableSQL, tenantID, defID, keys, version)
+	if err != nil {
+		return fmt.Errorf("entitytypes: flip field index registry rows to removing: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return fmt.Errorf("entitytypes: flip field index registry rows to removing: %w", err)
+	}
+	for _, id := range ids {
+		if _, err := outbox.EnqueueFieldIndexRemove(ctx, tx, id, version); err != nil {
+			return fmt.Errorf("entitytypes: enqueue field index removal: %w", err)
+		}
+	}
+	return nil
+}
+
+// lockRetiringSQL locks the registry rows of the keys an unflag retires and
+// returns those in a transition (A3-5), sorted. FOR UPDATE reads the latest
+// committed state: a promotion that committed while this transaction waited
+// is seen.
+const lockRetiringSQL = `
+SELECT field_key, state FROM record_index_fields
+WHERE tenant_id = $1 AND entity_definition_id = $2 AND field_key = ANY($3::text[])
+ORDER BY field_key
+FOR UPDATE`
+
+// refuseTransitioning returns *FieldIndexBusyError naming every key whose
+// registry row is promoting or demoting (TICK-1218, TICK-1217 review).
+func refuseTransitioning(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, keys []string) error {
+	rows, err := tx.Query(ctx, lockRetiringSQL, tenantID, defID, keys)
+	if err != nil {
+		return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
+	}
+	var busy []string
+	for rows.Next() {
+		var key string
+		var st fieldindex.State
+		if err := rows.Scan(&key, &st); err != nil {
+			rows.Close()
+			return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
+		}
+		if st == fieldindex.StatePromoting || st == fieldindex.StateDemoting {
+			busy = append(busy, fieldPointer(key))
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
+	}
+	if len(busy) > 0 {
+		return &FieldIndexBusyError{Paths: busy}
 	}
 	return nil
 }

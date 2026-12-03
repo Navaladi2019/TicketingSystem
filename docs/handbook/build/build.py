@@ -360,6 +360,7 @@ GO_PACKAGES = {
     "interp": "internal/workflow/interp",
     "backfill": "internal/fieldindex/backfill",
     "fieldindex": "internal/fieldindex",
+    "schemabackfill": "internal/schemabackfill",
 }
 # The closed kind list: notOwnEntryPointStart's array of {kind, Enqueue* entry point}.
 GO_KIND_FILE = "internal/outbox/outbox.go"
@@ -373,17 +374,24 @@ GO_REGISTER_FUNCS = [
     ("workerguard", "func (a *Activities) Register(", "activity"),
     ("backfill", "func RegisterWorkflow(", "workflow"),
     ("backfill", "func (a *Activities) Register(", "activity"),
+    ("schemabackfill", "func (w *Workflow) Register(", "workflow"),
+    ("schemabackfill", "func (a *Activities) Register(", "activity"),
 ]
 # Workflow types that no outbox kind starts directly, with how they start
 # (TICK-745). Every other registered type must be a kind of GO_KIND_FILE. The
 # relay signal-with-starts the field-index coordinator for a
-# field_index.backfill row, which is an outbox kind but not a workflow type,
-# and only the coordinator starts the backfill, as a child (PLAN-007 D-7-12,
+# field_index.backfill, field_index.remove, field_index.promote or
+# field_index.demote row, which are outbox kinds but not workflow types, and
+# only the coordinator starts the backfill, the removal, the promotion and
+# the demotion, as children (PLAN-007 D-7-12, TICK-750, TICK-1220,
 # temporal-server/authz childOnlyWorkflowTypes). An entry that no
 # RegisterWorkflow registers fails the build, so the list cannot go stale.
 GO_NON_KIND_WORKFLOWS = {
-    "field_index.coordinator": "the relay's SignalWithStart of a field_index.backfill outbox row",
+    "field_index.coordinator": "the relay's SignalWithStart of a field_index.backfill or field_index.remove outbox row",
     "field_index.backfill.run": "a child of field_index.coordinator only",
+    "field_index.remove.run": "a child of field_index.coordinator only",
+    "field_index.promote.run": "a child of field_index.coordinator only (a field_index.promote outbox row)",
+    "field_index.demote.run": "a child of field_index.coordinator only (a field_index.demote outbox row)",
 }
 # The worker's package main, scanned so no registration bypasses GO_REGISTER_FUNCS.
 GO_WORKER_DIR = "cmd/nava-worker"
@@ -391,19 +399,21 @@ GO_WORKER_CALL = re.compile(r"(\(&[\w.]+\{[^{}]*\}\)|[A-Za-z_][\w.]*)\.(Register
 
 
 def worker_receiver_package(text, pos, recv):
-    """The package alias of a Register call's receiver type: (&pkg.T{...}),
+    """The package alias and type of a Register call's receiver: (&pkg.T{...}),
     or a variable declared as `name *pkg.T`, `name := &pkg.T{` or
-    `name := pkg.T{` in the enclosing function. None if it cannot tell."""
-    m = re.match(r"^\(&(\w+)\.Activities\{", recv)
+    `name := pkg.T{` in the enclosing function, T Activities or Workflow
+    (TICK-920: a workflow with settings registers through its own Register).
+    (None, None) if it cannot tell."""
+    m = re.match(r"^\(&(\w+)\.(Activities|Workflow)\{", recv)
     if m:
-        return m.group(1)
+        return m.group(1), m.group(2)
     if not re.match(r"^\w+$", recv):
-        return None
+        return None, None
     start = text.rfind("\nfunc ", 0, pos)
     scope = text[start if start >= 0 else 0:pos]
-    m = (re.search(r"\b%s\s+\*?(\w+)\.Activities\b" % re.escape(recv), scope)
-         or re.search(r"\b%s\s*:?=\s*&?(\w+)\.Activities\{" % re.escape(recv), scope))
-    return m.group(1) if m else None
+    m = (re.search(r"\b%s\s+\*?(\w+)\.(Activities|Workflow)\b" % re.escape(recv), scope)
+         or re.search(r"\b%s\s*:?=\s*&?(\w+)\.(Activities|Workflow)\{" % re.escape(recv), scope))
+    return (m.group(1), m.group(2)) if m else (None, None)
 
 
 GO_REGISTER_CALL = re.compile(
@@ -503,7 +513,7 @@ class GoRegistry:
         """Every .Register(w) / RegisterWorkflow(w) call in the worker's package
         main must go through a function of GO_REGISTER_FUNCS, so a registration
         added there cannot bypass the parsed names. Returns the problems."""
-        known = {(alias, "workflow" if "RegisterWorkflow" in sig else "activity") for alias, sig, _w in GO_REGISTER_FUNCS}
+        known = {(alias, what) for alias, _sig, what in GO_REGISTER_FUNCS}
         d = os.path.join(self.root, *GO_WORKER_DIR.split("/"))
         if not os.path.isdir(d):
             return ["workflow registry: %s is not a directory" % GO_WORKER_DIR]
@@ -521,12 +531,12 @@ class GoRegistry:
                 if fn == "RegisterWorkflow":
                     key = (recv, "workflow")
                 else:
-                    pkg = worker_receiver_package(text, m.start(), recv)
+                    pkg, typ = worker_receiver_package(text, m.start(), recv)
                     if pkg is None:
                         problems.append("workflow registry: %s: cannot tell the receiver's type; register through "
                                         "a function the handbook build parses" % where)
                         continue
-                    key = (pkg, "activity")
+                    key = (pkg, "workflow" if typ == "Workflow" else "activity")
                 if key not in known:
                     problems.append("workflow registry: %s is not one of the Register functions the handbook build "
                                     "parses (GO_REGISTER_FUNCS)" % where)
@@ -1200,7 +1210,12 @@ def audit_status(f, table):
         return ""
     if table in (f.audited.get("audited") or {}):
         a = f.audited["audited"][table]
-        return "audited (subject `%s`, writers %s)" % (cell(a.get("subject_type", "")), md_list(a.get("writer_roles", [])))
+        st = "audited (subject `%s`, writers %s)" % (cell(a.get("subject_type", "")), md_list(a.get("writer_roles", [])))
+        d = (f.audited.get("derived") or {}).get(table)
+        if d:
+            # TICK-1225: derived columns (TICK-1216) are updatable with no audit entry.
+            st += "; derived, not audited: %s" % md_list(d.get("columns", []))
+        return st
     if table in (f.audited.get("exempt") or {}):
         return "exempt from the audit log: %s" % cell((f.audited["exempt"][table] or {}).get("reason", "")).rstrip(".")
     return ""
@@ -1430,6 +1445,14 @@ def gen_audited(f):
                                                         cell(a.get("subject_type", "")), a.get("attached", "false")))
     for t, a in sorted((f.audited.get("exempt") or {}).items()):
         out.append("| `%s` | exempt | %s | - | - |" % (t, cell((a or {}).get("reason", ""))))
+    derived = sorted((f.audited.get("derived") or {}).items())
+    if derived:
+        # TICK-1225: the derived class of db/audited-tables.yaml (TICK-1216).
+        out += ["", "Derived columns of audited tables: a role may update them with no audit entry, and they are "
+                    "never in the audit diff or the record payload.", "",
+                "| Table | Columns | Reason |", "|---|---|---|"]
+        for t, d in derived:
+            out.append("| `%s` | %s | %s |" % (t, md_list((d or {}).get("columns", [])), cell((d or {}).get("reason", ""))))
     return "\n".join(out) + "\n"
 
 

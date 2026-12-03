@@ -3,9 +3,10 @@ title: "Records"
 section: database
 status: delivered
 tables: [records, record_write_keys]
-adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1]
-stories: [S31, S21b]
-sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4]
+stories: [S31, S21b, S21, S29, S21d]
+sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go]
+tests: [TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue]
 ---
 
 `records` holds every tenant's tickets and other entities in one table.
@@ -19,7 +20,8 @@ Attributes are split two ways:
 - **`data jsonb`** holds the rest: the fields the type's JSON Schema defines.
   The service validates it against the schema version in `schema_version`.
   The diagram shows it as one attribute. Nothing indexes `data`, and there
-  are no expression indexes (PLAN-003 D25). Filterable fields ([ADR-006](../adr/adr-006.md)) are built on the S21 story branch, not yet on `main`: a flagged field's values are copied into typed side tables, described in [Field index](field-index.md) and [below](#filters-on-data-fields-s21-story-branch).
+  are no expression indexes (PLAN-003 D25). Filterable fields ([ADR-006](../adr/adr-006.md), S21): a flagged field's values are copied into typed side tables, described in [Field index](field-index.md) and [below](#filters-on-data-fields).
+- **Promoted filter slots** (S21d, on `main` since 2026-12-03): five typed columns that an operator may assign a heavy flagged field to, plus their sort key `px_list_at`. They are derived from `data`, never read into a payload. See [below](#promoted-filter-slots-s21d-story-branch).
 
 **`org_unit_id` (S31, ADR-010 D8).** The org unit a record belongs to, for
 the `under` access leaf ("tickets in my region"). The write pipeline sets it
@@ -45,6 +47,35 @@ with the sort key and `id`, so every allowed sort is an ordered index scan
 with no `Sort` node. The evidence is in `docs/data/records-list-indexes.md`,
 linked from each index below.
 
+**`records_list_updated` covers `org_unit_id` (ADR-010-A4, TICK-1158).** The
+default-sort index is `(tenant_id, entity_definition_id, updated_at DESC, id
+DESC) INCLUDE (org_unit_id)`. The key, and so the list sort it serves, is
+unchanged. The `INCLUDE` lets the count of a region list in shape R
+([Core: record ACL](../system/core-acl.md)) be an Index Only Scan of the
+calling tenant's range for the type, instead of a read of the heap or of the
+whole table. The page still reads the table. A filter the index does not hold
+(`state IN (…)`, a data filter) or a negated R arm plans as before (A4-R2,
+A4-R5).
+
+- **Cost (A4-R4).** From about 77.8 to 95.6 bytes a row (+23 %), +2.3 % across
+  the `records` indexes, from about 62 to 77 MB at 800,000 rows. WAL +31 bytes per
+  update, +1.0 to 1.5 %. HOT updates were already lost to `updated_at`. The
+  build took 1.3 s at 800,000 rows; at production size it is not measured.
+  **Trigger:** the swap takes over 10 minutes in the stage rehearsal, or the
+  `records` write p95 rises by more than 5 %.
+- **The swap migration** `20261126120000_records_list_updated_covering.sql` is
+  a NO TRANSACTION file: it builds `records_list_updated_v2` CONCURRENTLY,
+  drops the old index CONCURRENTLY and renames v2 into its place. A leading
+  `DO` block drops an INVALID or wrongly shaped v2, and renames a finished
+  covering index to v2 so a re-run builds nothing. A run that stopped after
+  the drop finishes with the rename. The Down mirrors it
+  (`TestRecordsListUpdatedCoveringRerun`,
+  `TestNoTransactionMigrationsAreIdempotent`).
+- **It relies on the visibility map.** An Index Only Scan is cheap only while
+  most of `records` is all-visible. If autovacuum falls behind (`n_dead_tup`
+  above 20 % of `n_live_tup`, or no autovacuum for 24 h) while R lists slow
+  down, that is A3-R2's trigger 4.
+
 `record_write_keys` makes a pipeline write idempotent: a retry finds the key
 and its audit entry instead of writing twice. `records` is audited.
 `record_write_keys` is exempt, because the write it deduplicates is
@@ -58,13 +89,14 @@ audited.
 
 <!-- gen:tables area=records -->
 
-## Filters on data fields (S21, story branch)
+## Filters on data fields
 
-On the `TICK-739/filterable-fields` branch (not yet on `main`), a list filter
+Since S21 (on `main`), a list filter
 on a `data` field is resolved against the [field-index
 registry](field-index.md) after the masked-field check: not flagged is `400
-field_not_filterable` (except `incident.priority`, `request.priority` and
-`change.risk`, which keep the JSONB scan until S22), `backfilling` is `422
+field_not_filterable` for every type (the seed fields `incident.priority`,
+`request.priority` and `change.risk` are flagged; the JSONB scan is gone),
+`backfilling` is `422
 field_not_ready` with `index_progress`, and `ready` compiles to one correlated
 `EXISTS` per field on the typed side table, inside the list statement that
 carries the row ACL (ADR-006 D6, D7; TICK-746, TICK-989). All bounds on one
@@ -108,3 +140,112 @@ The `RecordsDataFilterListSlow` alert reads the histogram; its runbook, from
 the alert to the tenant, is on the [observability
 page](../operations/observability.md#field-index-s21-story-branch). See the
 [S21b story page](../stories/s21b.md).
+**On a promoted field (S21d story branch, ADR-006-A3 A3-6, TICK-1221).** When
+the registry row is `storage = 'slot'`, the same filter compiles to plain
+column predicates on `records` instead of the `EXISTS`: `r.px_<s> = $v`,
+`= ANY($v)`, `<`, `<=`, `>`, `>=`, in the same single statement as the row
+ACL (`slotTerm`, `internal/server/records_list_index.go`). The column comes
+from `fieldindex.SlotColumn`'s fixed set, never from the request; a slot row
+with no valid slot renders `false`. A one-value `in` compiles to `=`, because
+only an equality walks `(px_<s>, px_list_at, id)` in order. With the default
+`updated_at` sort the page orders and pages by `(px_list_at, id)`
+(`orderColumn`), so the slot index serves it with no sort node (E3-4 P-1).
+There is no per-group `UNION ALL` merge (E3-6, E4-1). Masked fields, `422
+field_not_ready` and `400 field_not_filterable` answer as on a side table.
+`TestListSlotFilterEqualsSideFilter` shows the slot and side-table results are
+equal; `TestListSlotFilterPlanReadsOnlyThePage` (CI-1) asserts at most 102 rows
+per slot scan for equality, not an index name (E4-6).
+
+## Promoted filter slots (S21d, story branch)
+
+ADR-006-A3 A3-1, as built by E3-4 and E4-1 (TICK-1216, migrations
+`20261202090000` to `20261202090500`). Normative note:
+[promoted-slots.md](../../../data/promoted-slots.md).
+
+| Column | Type | Slot |
+|---|---|---|
+| `px_num_1`, `px_num_2` | `double precision` | 1, 2 |
+| `px_text_1`, `px_text_2` | `text COLLATE "C"` | 3, 4 |
+| `px_ts_1` | `timestamptz` | 5 |
+| `px_list_at` | `timestamptz` | the sort key: `updated_at` when any slot is set, else NULL |
+
+All six are nullable with no default. A slot is local to its entity type:
+tenant A's `incident` slot 1 and tenant B's slot 1 hold different fields.
+Each slot has two partial indexes, both `WHERE px_<s> IS NOT NULL` and built
+`CONCURRENTLY`, one `NO TRANSACTION` file per slot:
+
+| Index | Key | Serves |
+|---|---|---|
+| `records_px_<s>_grp` | `(tenant_id, entity_definition_id, px_<s>, assignment_group_id, px_list_at DESC, id DESC)` | a page under a row ACL with a group branch |
+| `records_px_<s>_plain` | `(tenant_id, entity_definition_id, px_<s>, px_list_at DESC, id DESC)` | a page with no ACL, or none with a group branch |
+
+A type that promotes nothing adds no index entry.
+
+- **Filled by a trigger.** `records_px_slots_sync` (`BEFORE INSERT OR UPDATE
+  OF data, updated_at`, TICK-1219) sets all six columns on every row it fires
+  for, from `data` through `record_field_coerce`, or NULL. A value a writer
+  supplies is overwritten (`TestTICK1219ForgedSlotValuesAreRecomputed`). Which
+  fields it fills follows the registry row; see [Field
+  index](field-index.md#promoted-slots-s21d-story-branch).
+- **Grants.** `nava_app` and `nava_worker` select them (table-level
+  `SELECT`). Only `nava_worker` may `UPDATE` them, for the promote and demote
+  sweeps. `nava_app` reaches them only through the trigger
+  (`TestTICK1216PxGrants`).
+- **Audit.** `records.px_*` is the `derived` class of
+  `db/audited-tables.yaml`: updatable with no audit entry, refused in
+  `audited_columns` and in the record payload. A sweep needs no audit entry,
+  since the value is already audited in `data`. See [Roles and
+  grants](roles-and-grants.md#audited-and-exempt-tables).
+- **Migrator writes.** `nava_migrator` sees no registry row, so a data
+  migration that writes `records` stores NULL in every slot. Run the promote
+  sweep afterwards.
+- **Rollback.** Down drops the indexes, then the columns
+  (`TestTICK1216MigrationDownUp`). The registry migration's down refuses while
+  a field reads from its slot.
+
+## Filters while a default is being backfilled (S29, story branch)
+
+While a schema backfill is open on a type, a filter on a field that the
+newest job defaults also returns the records that still lack the field
+(ADR-009 D12, S29, TICK-1192). The window is open from the publish until the
+type's newest `schema_backfills` row (highest `target_version`) is `done`, and
+it applies only when the filter is true for the default (the test runs inline
+in SQL through `record_field_coerce`). "Lacks the field" means the key is
+not in the stored JSON (`NOT (r.data ? key)`, the test the queue fill and
+`ApplyDefaults` use), so a stored `null` or a value that does not coerce is
+not absent: it has the key, the default does not stand in for it, and the list
+agrees with GET (TICK-1200).
+
+| Newest job | Shape |
+|---|---|
+| `pending` or `filling` (the queue cannot be trusted yet) | `(<stored predicate>) OR <field absent>` |
+| `running` or `failed_records`, more than 1,000 queued plus failed | the same `OR` shape |
+| `running` or `failed_records`, 1,000 or fewer | `(<stored>) UNION ALL (records joined to the queue and the failures, field absent, NOT <stored>)` |
+| two or more filtered fields in the window | the `OR` shape for each, ANDed; never a `UNION ALL` |
+| `done`, `superseded`, or no job | the filter is unchanged |
+
+The row ACL, the keyset and the `ORDER BY` are in **both** arms of the `UNION
+ALL`, and `total` (capped at 1,001) uses the same shape
+(`store.ListQuery.UnionWhere`, `UnionCountWhere`). The job is read once per
+list request, in the request's transaction as `nava_app`, and only when the
+request filters on an indexed field (side table or slot) (`resolveWindow`,
+`internal/server/records_list_backfill.go`). Proving tests:
+`TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending`,
+`TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape`,
+`TestListFilterOnADefaultAfterDoneAndWithFailedRecords`,
+`TestListFilterWindowIsPerTenantAndRefusesABadValue`,
+`TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords`,
+`TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue`. S29 attack
+row 3 checks both shapes across tenants and the ACL in the `UNION ALL` arm.
+
+**On a promoted field (S21d story branch, TICK-1223).** The window works the
+same way: `<stored>` is the slot predicate (`r.px_<s> …`), and the absent case
+is still key presence (`NOT (r.data ? key)`). The `UNION ALL` second arm uses
+`(<stored>) IS NOT TRUE` (`internal/server/records_list.go:278`), not `NOT
+<stored>`: a record without the key has a NULL slot, so `NOT <stored>` was
+NULL and dropped exactly the absent rows (a T5 bug, fixed by TICK-1223).
+Inside a window the page orders by `updated_at`, which every row has, not by
+`px_list_at`, which is NULL for the absent rows; the slot index is not used
+meanwhile. `TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase`,
+`TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue`,
+`TestListWindowOnASlotNeverCrossesTenants`.

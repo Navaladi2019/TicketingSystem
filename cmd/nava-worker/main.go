@@ -20,8 +20,11 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strconv"
 	"syscall"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
@@ -31,6 +34,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/estimates"
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/db"
@@ -38,7 +42,9 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/temporaltls"
+	"github.com/Navaladi2019/TicketingSystem/internal/schemabackfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/recordports"
 )
 
 // The namespace and the only task queue on the Authorizer's allow-list
@@ -267,12 +273,149 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 
 	// The sealer is registered unless WorkflowsEnv is off (a stack-only
 	// activity worker), so the worker polls workflow tasks on nava-tq.
+	// The schema backfill (ADR-009, TICK-920) runs on its own queue. Its D7
+	// cap is pool-wide (TICK-1208): at most sb.concurrency tenants have a
+	// job filling or running across every replica, each holding one of that
+	// many PostgreSQL advisory slots (schemabackfill.SlotLockClass). The
+	// worker's own activity slots are not the cap and stay at the SDK
+	// default: a held slot is a long-running activity.
+	sb, err := schemaBackfillConfig(lookup, cfg.Deps.DatabaseURL)
+	if err != nil {
+		closeAll()
+		return nil, nil, nil, nil, err
+	}
+	bm, err := schemabackfill.NewMetrics(tel.MeterProvider)
+	if err != nil {
+		closeAll()
+		return nil, nil, nil, nil, err
+	}
+
 	w := worker.New(c, taskQueue, workerOptions(g, workflows, fatal))
 	(&workerguard.Activities{Pool: pool}).Register(w)
 	registerSealer(w, &seal.Activities{Pool: pool, Metrics: sm, Log: log}, workflows)
 	registerFieldIndex(w, &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log}, workflows)
 	registerInterpreter(w, acts)
-	return w, mon, refresher, closeAll, nil
+	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
+	registerSchemaBackfill(bw, &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
+		Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn}, &schemabackfill.Workflow{R6After: sb.r6After, PauseStart: sb.pauseStart}, workflows)
+	return workerGroup{Worker: w, others: []worker.Worker{bw}}, mon, refresher, closeAll, nil
+}
+
+// workerGroup is the worker on nava-tq plus the others the process runs (the
+// schema backfill's, on schema-backfill). Its Registry is nava-tq's; Start
+// starts them all, stopping the ones it started if one fails; Stop stops
+// them all. They share the client, so a fatal poll error on any of them
+// reaches OnFatalError, and serve stops the group.
+type workerGroup struct {
+	worker.Worker
+	others []worker.Worker
+}
+
+func (g workerGroup) Start() error {
+	started := []worker.Worker{}
+	for _, w := range append([]worker.Worker{g.Worker}, g.others...) {
+		if err := w.Start(); err != nil {
+			for _, s := range started {
+				s.Stop()
+			}
+			return err
+		}
+		started = append(started, w)
+	}
+	return nil
+}
+
+func (g workerGroup) Stop() {
+	for _, w := range g.others {
+		w.Stop()
+	}
+	g.Worker.Stop()
+}
+
+// registerSchemaBackfill registers schema.backfill (ADR-009, TICK-920) on w,
+// the worker that polls schema-backfill, when workflows is set, and its
+// activities always, like registerSealer.
+func registerSchemaBackfill(w worker.Registry, acts *schemabackfill.Activities, wf *schemabackfill.Workflow, workflows bool) {
+	if workflows {
+		wf.Register(w)
+	}
+	acts.Register(w)
+}
+
+// The schema backfill's settings.
+const (
+	// SchemaBackfillConcurrencyEnv caps how many tenants have a schema
+	// backfill job filling or running at once across the whole worker pool,
+	// not per replica (ADR-009 D7, TICK-1208): the others' jobs stay pending
+	// until a slot frees. Every replica must set the same value. Default 4.
+	SchemaBackfillConcurrencyEnv = "NAVA_SCHEMA_BACKFILL_CONCURRENCY"
+	// SchemaBackfillR6AfterEnv is how long a failed_records job waits before
+	// its R6 check (D-10-3), a Go duration. Default 168h.
+	SchemaBackfillR6AfterEnv = "NAVA_SCHEMA_BACKFILL_R6_AFTER"
+	// SchemaBackfillPauseStartEnv is the pause controller's start value and
+	// floor between a job's pages, a Go duration from 0 (no pause) to
+	// fieldindex.MaxPause (TICK-927, tuned from CI-12). Unset: the ADR-006
+	// D10 default, fieldindex.InitialPause. A running job keeps the value it
+	// started with.
+	SchemaBackfillPauseStartEnv = "NAVA_SCHEMA_BACKFILL_PAUSE_START"
+	// SchemaBackfillSlotDatabaseURLEnv is the session-pooled path the slots'
+	// advisory locks are taken on (TICK-1208): PgBouncer's nava_slots entry,
+	// pool_mode=session. Required, and never the same entry as
+	// NAVA_DATABASE_URL: through the transaction pool a slot would never be
+	// freed and two jobs could hold the same one.
+	SchemaBackfillSlotDatabaseURLEnv = "NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL"
+)
+
+type schemaBackfillSettings struct {
+	concurrency int
+	r6After     time.Duration
+	pauseStart  *time.Duration // nil: the default
+	slotConn    *pgx.ConnConfig
+}
+
+// schemaBackfillConfig reads the schema backfill's settings; a malformed
+// value is an error, never a silent default. poolURL is NAVA_DATABASE_URL:
+// the slot URL must name another entry (host, port or database). No error
+// quotes a URL, which holds a credential.
+func schemaBackfillConfig(lookup config.LookupFunc, poolURL string) (schemaBackfillSettings, error) {
+	s := schemaBackfillSettings{concurrency: schemabackfill.DefaultSlots, r6After: schemabackfill.DefaultR6After}
+	if v, ok := lookup(SchemaBackfillConcurrencyEnv); ok && v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 64 {
+			return s, errors.New("config: " + SchemaBackfillConcurrencyEnv + " must be an integer from 1 to 64")
+		}
+		s.concurrency = n
+	}
+	if v, ok := lookup(SchemaBackfillR6AfterEnv); ok && v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Second {
+			return s, errors.New("config: " + SchemaBackfillR6AfterEnv + " must be a duration of at least 1s")
+		}
+		s.r6After = d
+	}
+	if v, ok := lookup(SchemaBackfillPauseStartEnv); ok && v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 || d > fieldindex.MaxPause {
+			return s, errors.New("config: " + SchemaBackfillPauseStartEnv + " must be a duration from 0 to " + fieldindex.MaxPause.String())
+		}
+		s.pauseStart = &d
+	}
+	v, _ := lookup(SchemaBackfillSlotDatabaseURLEnv)
+	if v == "" {
+		return s, errors.New("config: nava-worker needs " + SchemaBackfillSlotDatabaseURLEnv +
+			" (a session-pooled entry, PgBouncer's nava_slots)")
+	}
+	slot, err := pgx.ParseConfig(v)
+	if err != nil {
+		return s, errors.New("config: " + SchemaBackfillSlotDatabaseURLEnv + " is not a valid PostgreSQL connection string")
+	}
+	if pool, err := pgx.ParseConfig(poolURL); err == nil &&
+		pool.Host == slot.Host && pool.Port == slot.Port && pool.Database == slot.Database {
+		return s, errors.New("config: " + SchemaBackfillSlotDatabaseURLEnv + " names the same entry as NAVA_DATABASE_URL;" +
+			" it must be a session-pooled one (PgBouncer's nava_slots), not the transaction pool")
+	}
+	s.slotConn = slot
+	return s, nil
 }
 
 // clientOptions is the worker's Temporal client: namespace nava over mTLS,
@@ -373,9 +516,11 @@ func registerSealer(w worker.Registry, acts *seal.Activities, workflows bool) {
 	acts.Register(w)
 }
 
-// registerFieldIndex registers the field-index coordinator and
-// FieldIndexBackfill (ADR-006 D10, TICK-745) when workflows is set, and
-// their activities always, like registerSealer.
+// registerFieldIndex registers the field-index coordinator and its
+// children, FieldIndexBackfill (ADR-006 D10, TICK-745), FieldIndexRemove
+// (D11, TICK-750), FieldIndexPromote and FieldIndexDemote (ADR-006-A3 A3-5,
+// TICK-1220), when workflows is set, and their activities always, like
+// registerSealer.
 func registerFieldIndex(w worker.Registry, acts *backfill.Activities, workflows bool) {
 	if workflows {
 		backfill.RegisterWorkflow(w)

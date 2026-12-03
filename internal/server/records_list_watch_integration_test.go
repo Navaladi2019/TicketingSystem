@@ -20,7 +20,6 @@ package server_test
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -220,38 +219,6 @@ func TestDataFilterWatchObservations(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("data-filter timeout is observed", func(t *testing.T) {
-		// priority is a legacy-scan field for asset here, so the list runs under
-		// the data-filter timeout and the lock makes it wait the timeout out.
-		c := e.withThreshold(t, 0, server.WithDataFilterTimeout(300*time.Millisecond),
-			server.WithLegacyScan(func(typeKey, field string) bool { return typeKey == "asset" && field == "priority" }))
-		lock, err := e.super.Begin(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = lock.Rollback(context.Background()) }()
-		if _, err := lock.Exec(t.Context(), "LOCK TABLE records IN ACCESS EXCLUSIVE MODE"); err != nil {
-			t.Fatal(err)
-		}
-		before := observations(t, e)
-		rec, _ := c.list(t, "admin-a", "asset", "filter[priority]=1")
-		listCode(t, rec, http.StatusUnprocessableEntity, "filter_too_expensive")
-		if err := lock.Rollback(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		after := observations(t, e)
-		if d := after["false"] - before["false"]; d != 1 {
-			t.Errorf("timed-out list (%d %s): %d observations, want 1", rec.Code, rec.Body, d)
-		}
-		lines := slowLinesOf(c.logs.String())
-		if len(lines) != 1 {
-			t.Fatalf("%d slow lines for the timed-out list, want 1", len(lines))
-		}
-		if _, ok := lines[0]["count"]; ok {
-			t.Errorf("slow line of a timed-out list carries count: %v", lines[0])
-		}
-	})
 }
 
 // AC 3: with the threshold at 0, one line with exactly the six attributes;

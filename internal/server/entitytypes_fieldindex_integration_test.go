@@ -182,13 +182,10 @@ func TestPublishFieldIndexRefusalsWriteNothing(t *testing.T) {
 		code   problem.Code
 		want   []string // pointers that must be among the errors
 	}{
-		{name: "flag removed", schema: func(t *testing.T) string {
-			return strings.Replace(etSchema, `"properties": {`, `"properties": {"region": {"type": "string"}, `, 1)
-		}, status: http.StatusUnprocessableEntity, code: problem.FilterableFieldRemovalUnavailable,
-			want: []string{"/definition/schema/properties/region"}},
+		// Dropping the flag publishes (TestPublishUnflagFlipsToRemoving); deleting
+		// the flagged property outright is a breaking change and flips nothing.
 		{name: "flagged property deleted from the schema", schema: func(t *testing.T) string { return etSchema },
-			status: http.StatusUnprocessableEntity, code: problem.FilterableFieldRemovalUnavailable,
-			want: []string{"/definition/schema/properties/region"}},
+			status: http.StatusUnprocessableEntity, code: problem.SchemaBreakingChange},
 		{name: "type change", schema: func(t *testing.T) string {
 			return strings.Replace(etFlaggedProps(t, "region"), `"region": {"type": "string"`, `"region": {"type": "number"`, 1)
 		}, status: http.StatusUnprocessableEntity, code: problem.FilterableFieldTypeChange,
@@ -267,6 +264,46 @@ func TestPublishFiftyFirstFlagInTheTenantIsRefused(t *testing.T) {
 	}
 	if n := etVersionCount(t, e); n != 2 {
 		t.Errorf("%d versions, want 2 (the two creates)", n)
+	}
+}
+
+// ADR-006-A3 A3-3 (TICK-1222, S21d T6): a promoted field still counts
+// against the D12 flag quota. With five flagged fields on the type, two of
+// them promoted (ready on slots 3 and 4), a sixth flag is 422
+// index_quota_exceeded at the default per-type limit, and nothing is written.
+//
+// covers: publishEntityTypeVersion 422
+func TestPublishSixthFlagCountsPromotedFields(t *testing.T) {
+	e := newETEnv(t)
+	etCreateIncident(t, e)
+	five := []string{"f1", "f2", "f3", "f4", "f5"}
+	if rec := etPublishKey(t, e, "incident", "admin-a", "k-five", etFlaggedProps(t, five...)); rec.Code != http.StatusCreated {
+		t.Fatalf("publish of five flags = %d: %s", rec.Code, rec.Body)
+	}
+	if _, err := e.super.Exec(t.Context(), `UPDATE record_index_fields SET state = 'ready',
+		storage = CASE WHEN field_key IN ('f1', 'f2') THEN 'slot' ELSE 'side' END,
+		slot = CASE field_key WHEN 'f1' THEN 3 WHEN 'f2' THEN 4 END
+		WHERE tenant_id = $1`, e.a.id); err != nil {
+		t.Fatal(err)
+	}
+	var promoted int
+	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM record_index_fields WHERE tenant_id = $1 AND slot IS NOT NULL`,
+		e.a.id).Scan(&promoted); err != nil || promoted != 2 {
+		t.Fatalf("%d promoted fields (err %v), want 2", promoted, err)
+	}
+	rec := etPublishKey(t, e, "incident", "admin-a", "k-sixth", etFlaggedProps(t, append(five, "f6")...))
+	p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.IndexQuotaExceeded)
+	if got := pointers(p); !slices.Contains(got, "/definition/schema/properties/f6") {
+		t.Errorf("pointers = %v, want f6 named", got)
+	}
+	if n := len(etRegistry(t, e, e.a.id)); n != 5 {
+		t.Errorf("%d registry rows, want 5", n)
+	}
+	if n := len(etBackfillRows(t, e, e.a.id)); n != 5 {
+		t.Errorf("%d backfill outbox rows, want 5 (the first publish's)", n)
+	}
+	if n := etVersionCount(t, e); n != 2 {
+		t.Errorf("%d versions, want 2", n)
 	}
 }
 

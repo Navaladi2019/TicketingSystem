@@ -16,10 +16,20 @@ paths:
     $ref: "paths/me.yaml#/paths/~1api~1v1~1me"
   /api/v1/operator/tenants:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
+  /api/v1/operator/tenants/{tenant}/limits:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1limits"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1entity-types~1{type}~1fields~1{field}"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1entity-types~1{type}~1fields~1{field}~1promote"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1entity-types~1{type}~1fields~1{field}~1demote"
   /api/v1/entity-types:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types"
   /api/v1/entity-types/{key}:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}"
+  /api/v1/entity-types/{key}/backfill/failures:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1backfill~1failures"
   /api/v1/entity-types/{key}/versions:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions"
   /api/v1/entity-types/{key}/versions/{n}:
@@ -52,6 +62,10 @@ paths:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}"
   /api/v1/records/{entity}/{id}/history:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1history"
+  /api/v1/records/{entity}/{id}/comments:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1comments"
+  /api/v1/records/{entity}/{id}/links:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1links"
 components:
   schemas:
     Problem:

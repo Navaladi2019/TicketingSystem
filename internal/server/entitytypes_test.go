@@ -234,8 +234,9 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.OnboardingConflict: true, problem.InvalidCursor: true, problem.RateLimited: true, problem.RetryLater: true,
 		problem.NotFound: true, problem.MethodNotAllowed: true, problem.NotImplemented: true,
 		problem.InternalError: true, problem.EntityTypeExists: true, problem.NumberPrefixTaken: true, problem.IfMatchRequired: true, problem.VersionConflict: true,
-		problem.HistoryTooLong: true, problem.FilterTooExpensive: true, problem.FieldNotReady: true, problem.ExportInProgress: true, problem.ChainAlive: true,
+		problem.HistoryTooLong: true, problem.FieldNotReady: true, problem.ExportInProgress: true, problem.ChainAlive: true,
 		problem.NumberFormatExists: true, problem.NumberingTemplatesUnavailable: true,
+		problem.LinkTargetNotFound: true, problem.LinkExists: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}
