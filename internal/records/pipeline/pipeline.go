@@ -1103,18 +1103,12 @@ func (w *write) materialize(ctx context.Context) (Result, error) {
 		}
 	}
 	before := rec.Payload(stored.FixedColumns())
-	after := w.def.ApplyDefaults(deepCopy(before))
-	if reflect.DeepEqual(before, after) {
-		return Result{RecordID: rec.ID, Number: rec.Number, Version: rec.Version, SchemaVersion: rec.SchemaVersion}, nil
-	}
-	// P6-13: every update path keeps an immutable stored value. ApplyDefaults
-	// never overwrites a present key, so this holds today by construction; the
-	// check keeps it holding if defaults ever change.
-	if err := immutableChanges(w.def, before, after); err != nil {
+	after, changed, err := materialized(w.def, before, w.def.ApplyDefaults)
+	if err != nil {
 		return Result{}, err
 	}
-	if fe := w.def.Validate(after); fe != nil {
-		return Result{}, &ErrValidation{Fields: fe}
+	if !changed {
+		return Result{RecordID: rec.ID, Number: rec.Number, Version: rec.Version, SchemaVersion: rec.SchemaVersion}, nil
 	}
 	fixed := w.def.FixedColumns()
 	if err := w.checkUnique(ctx, rec.ID, before, after, fixed); err != nil {
@@ -1148,6 +1142,27 @@ func (w *write) materialize(ctx context.Context) (Result, error) {
 	}
 	rec.Version = v
 	return w.finish(ctx, rec, prev)
+}
+
+// materialized is materialize's payload step, before any SQL write: a copy of
+// before with apply (def.ApplyDefaults in production) run on it. changed is
+// false when that equals before (D3), and nothing is checked. Otherwise the
+// result must keep every immutable stored value (P6-13) and validate under
+// def. ApplyDefaults never overwrites a present key, so the immutable refusal
+// holds today by construction; the check keeps it holding if defaults ever
+// change, and apply is a parameter so a test can reach it.
+func materialized(def *metadata.Compiled, before map[string]any, apply func(map[string]any) map[string]any) (after map[string]any, changed bool, err error) {
+	after = apply(deepCopy(before))
+	if reflect.DeepEqual(before, after) {
+		return nil, false, nil
+	}
+	if err := immutableChanges(def, before, after); err != nil {
+		return nil, false, err
+	}
+	if fe := def.Validate(after); fe != nil {
+		return nil, false, &ErrValidation{Fields: fe}
+	}
+	return after, true, nil
 }
 
 // prior is what an update read of the record before it changed it: its

@@ -98,3 +98,43 @@ func TestErrorCodeFieldImmutable(t *testing.T) {
 		t.Fatalf("Error = %q, want %q", got, want)
 	}
 }
+
+// TestMaterializedRefusesImmutableChange reaches materialize's P6-13
+// defence in depth through a fake defaults step: ApplyDefaults never
+// overwrites a present key, so only a changed apply can produce the change
+// the guard refuses (TL decision Q2). The real ApplyDefaults path, the
+// unchanged compare and the validation refusal are covered alongside.
+func TestMaterializedRefusesImmutableChange(t *testing.T) {
+	def := immutableDef(t)
+	stored := func() map[string]any { return decoded(t, `{"status":"open","branch":"b1","a/b":1}`) }
+
+	overwrite := func(m map[string]any) map[string]any {
+		m["branch"] = "default-branch"
+		delete(m, "a/b")
+		return m
+	}
+	after, changed, err := pipeline.Materialized(def, stored(), overwrite)
+	var fi *pipeline.ErrFieldImmutable
+	if !errors.As(err, &fi) || !slices.Equal(fi.Fields, []string{"/a~1b", "/branch"}) || changed || after != nil {
+		t.Fatalf("Materialized(overwrite) = %v, %v, %v; want *ErrFieldImmutable [/a~1b /branch], nothing to write", after, changed, err)
+	}
+	if pipeline.ErrorCode(err) != pipeline.CodeFieldImmutable {
+		t.Errorf("ErrorCode = %q, want field_immutable", pipeline.ErrorCode(err))
+	}
+
+	// The production step: nothing to default, nothing changes (D3).
+	if after, changed, err := pipeline.Materialized(def, stored(), def.ApplyDefaults); err != nil || changed || after != nil {
+		t.Errorf("Materialized(ApplyDefaults) = %v, %v, %v; want unchanged", after, changed, err)
+	}
+	// A fill from absent is allowed and returned.
+	fill := func(m map[string]any) map[string]any { m["note"] = "n"; return m }
+	if after, changed, err := pipeline.Materialized(def, stored(), fill); err != nil || !changed || after["note"] != "n" || after["branch"] != "b1" {
+		t.Errorf("Materialized(fill) = %v, %v, %v; want the filled payload", after, changed, err)
+	}
+	// A result that fails the schema is the validation refusal.
+	bad := func(m map[string]any) map[string]any { m["note"] = 7; return m }
+	var ve *pipeline.ErrValidation
+	if _, _, err := pipeline.Materialized(def, stored(), bad); !errors.As(err, &ve) {
+		t.Errorf("Materialized(bad) err = %v, want *ErrValidation", err)
+	}
+}

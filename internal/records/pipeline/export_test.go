@@ -24,3 +24,9 @@ func SkipsAuthorizer(s Source) bool { return s.system() }
 func ImmutableChanges(def *metadata.Compiled, before, after map[string]any) error {
 	return immutableChanges(def, before, after)
 }
+
+// Materialized exposes materialized, materialize's payload step, to the unit
+// tests, with apply in place of the definition's ApplyDefaults.
+func Materialized(def *metadata.Compiled, before map[string]any, apply func(map[string]any) map[string]any) (map[string]any, bool, error) {
+	return materialized(def, before, apply)
+}
