@@ -1,0 +1,16 @@
+s21d_a_n=400000
+s21d_agent_n=24196
+s21d_p2_agent_n=2401
+s21d_p2_agent_md5=bb47ae12b236cc6e5ad19637d13cc8aa
+s21d_p3_agent_n=4877
+s21d_p3_agent_md5=1cb82585caa5cd4b3c6311ca274a9e12
+s21d_p2_admin_n=39884
+s21d_p3_admin_n=80139
+s21d_p1_admin_n=3955
+s21d_edit_ids=00096f6a-fd73-af71-a173-294342f8a2da,0022b258-c9f4-9eaa-11c1-ece78bd1da96,00240db3-15db-f636-51a6-d68c0400a4d4,00245f78-2bf5-8566-61af-fb2c54d691db,003a3ad2-8f44-b80f-9935-4b393298fd4f,003f19fd-2f68-5c04-602a-907831aafced
+s21d_nolevel_n=2000
+s21d_nolevel_md5=102794c782060f0b0d3c3e811269b8bd
+s21d_score2000_n=2000
+s21d_b_w1_n=12
+s21d_b_w1_md5=1dc28b1927f217f442e74b43c7aaf64c
+s21d_b_n=50
