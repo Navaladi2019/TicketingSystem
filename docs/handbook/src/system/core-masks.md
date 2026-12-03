@@ -3,14 +3,14 @@ title: "Core: field masks on read and write"
 section: system
 status: delivered
 normative: docs/architecture/record-field-masks.md
-sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go]
+sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go]
 packages: [internal/authz, internal/records/pipeline, internal/server]
 adrs: [ADR-001, ADR-004, ADR-010]
-stories: [S10, S31]
+stories: [S10, S31, S19]
 invariants: [I5]
 operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries]
 tables: [acl_versions, entity_definition_versions]
-tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails]
+tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber]
 ---
 
 ## Purpose
@@ -62,6 +62,15 @@ flowchart TB
 | 5a | Where the caller may not read the property mapped to the requester, redact `org_unit_id` too: the unit derives from the requester (TICK-1119) | `addOrgUnitMasks` (`audit.go`), as `nava_app`, tenant-filtered | Fails closed: a query or decode error, or a type with no version row, is a 500 | `TestAuditListMasksOrgUnitWithTheRequester`, `TestAuditListOrgUnitMaskIsPerTenant`, `TestAddOrgUnitMasks`, `TestExportFailsClosedWhenAMaskReadFails` (the decode error) |
 | 5b | Give each export request its own copy of the exporter with its masks, read before the lease | `ExportAuditEntries` (`audit_export.go`) | Two overlapping exports never share masks; a failed mask read leaves no file bytes, lease or `audit/export` entry | `TestOverlappingExportsKeepTheirOwnMasks`, `TestExportFailsClosedWhenAMaskReadFails` |
 
+| 6 | S19: an access publish (a new mask, a rule that grants `read`, a mask edit for a new role) is re-checked against the type's current number format: a field mask on a property a `{field:<key>}` token uses, while any policy grants `read`, is refused unless the same request publishes a definition whose format drops the field | `Store.CheckMaskCoupling` (`internal/entitytypes/numbering.go`), called in the publish transaction by `PUT .../access` (`access.go`) | I5: a number never shows a masked value (ADR-005 §3.4, Sec C5) | `TestMaskPublishOnAFormatFieldIsRefused`, `TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth`, `TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused`, `TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused`, `TestRoleMaskEditOnAFormatFieldIsRefused` |
+| 6a | The reverse order: a type publish that links a format whose token names a masked property is refused (rule `masked`); a mask publish and a link that race both lock the `entity_definitions` row first, so exactly one wins | `entitytypes.checkFieldTokens` | Same | `TestFieldTokenPublishRules`, `TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber` |
+
+Step 6 is conservative: any mask on the field refuses it, and a read grant
+whose condition matches no record still counts. Numbers issued before a
+coupled publish keep their code (accepted risk AR-TICK-653-01,
+`TestCoupledPublishLeavesIssuedNumbersUnchanged`). See [S19](../stories/s19.md)
+and the [access API](access-api.md).
+
 A caller who may read the requester still sees `org_unit_id` in the diffs of the
 audit list (permission `audit.read`) and the audit export (`audit.export`).
 
@@ -72,6 +81,7 @@ audit list (permission `audit.read`) and the audit export (`audit.export`).
 | `*authz.ErrFieldNotWritable{Fields}` | `422 field_not_writable`, one pointer per field, rule `mask` |
 | `*authz.ErrMaskedField{Field}` | `400 masked_field` |
 | a mask naming `requester`, `assignee` or `shared`, or an unknown property | `422 invalid_access_policy` at publish |
+| `*entitytypes.MaskConflictError{Format, Field}` (S19) | `422 mask_conflicts_number_format`, pointer `/masks`, rule `field:<key>`; nothing written |
 
 ## Links
 

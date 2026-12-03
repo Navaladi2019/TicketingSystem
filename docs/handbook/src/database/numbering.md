@@ -5,7 +5,7 @@ status: delivered
 tables: [record_counters, number_formats, number_format_versions, numbering_epochs, entity_definition_versions, tenants]
 adrs: [ADR-005, ADR-005-E1, ADR-005-E2]
 sources: [docs/adr/ADR-005-record-numbering.md, docs/adr/ADR-005-E1-first-create-race-in-expand-window.md, docs/data/record-counters-scope-key.md, db/migrations/20261112193000_record_counters_scope_columns.sql, db/migrations/20261112193100_record_counters_scope_key_len_validate.sql, db/migrations/20261112193200_record_counters_scoped_key.sql, db/migrations/20261112193300_record_counters_period_end.sql, db/migrations/20261113210000_record_counters_pkey_scope_key.sql, docs/data/number-formats.md, db/migrations/20261113210100_number_format_tables.sql, db/migrations/20261113210200_entity_definition_versions_number_format.sql, db/migrations/20261113210400_tenants_time_zone.sql, db/migrations/20261113210800_record_counters_purge.sql, db/migrations/20261113210900_tenants_time_zone_update_policy.sql, db/migrations/20261115100000_tenants_select_worker.sql, internal/purge/purge.go]
-stories: [S17, S18]
+stories: [S17, S18, S19]
 ---
 
 `record_counters` holds one row per `(tenant_id, entity_definition_id,
@@ -95,6 +95,20 @@ check runs as the owner and skips RLS).
   counter upsert.
 - Audited under subject type `number_format` (formats, versions) and
   `entity_definition` (epochs).
+
+## Field parts in the scope key (S19, story branch)
+
+On the story branch `TICK-678/field-number-tokens`; no migration. A format
+with `{field:<key>}` tokens (ADR-005 §3.4, §4.1) stores its value-to-code
+mapping in `number_format_versions.document` and in the `compiled` snapshot,
+but **not** in `compiled_sha256`: adding or changing a code keeps the epoch
+and its counters. The create binds the record's codes in Go and the upsert
+appends `|f:<code>` per token, in template order, after the date part:
+`e1|d:2611|f:BLR`, or `e1|f:BLR` for a field-only format. Codes are
+`[A-Z0-9]{1,10}` and enter SQL as bound parameters, so no tenant text reaches
+the key unchecked. A field-only row keeps `period_end` NULL and is never
+purged. The product of distinct codes per format is at most 1,000, which caps
+the counter rows one epoch and period can add.
 
 ## Scope keys and the purge of period counters (S18)
 

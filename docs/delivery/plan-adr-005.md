@@ -21,7 +21,7 @@ owner: Technical Lead
 | 0 | TICK-663 P6-00 (S10) | `docs/budgets.md` rows and the allocator pool in the connection sizing | §10, A5 |
 | 1 | TICK-664 **S17** | Counter key expand (M1, M2) and the 3-column upsert, release **R1**; plus the format compiler | §12 step 2, §3.1, §3.3 |
 | 2 | TICK-669 **S18** | M3, then format tables, links, epochs, the admin API, the allocator rendering formats, mandatory purge; release **R2** | §12 step 2 (M3), step 3 |
-| 3 | TICK-678 **S19** | Field tokens (enum only), `x-nava-immutable`, the coupled mask publish and re-check | §12 step 4 |
+| 3 | TICK-678 **S19** | Field tokens (enum only), `x-nava-immutable`, the coupled mask publish and re-check; last task TICK-1137, the handbook update (Technical Lead). Starts after S21 and S12 merge into `main` ([decision 2026-11-25](decisions/2026-11-25-s19-after-s21-and-s12.md)) | §12 step 4 |
 | — | TICK-684 **S20** | Plugin-authored formats. **Parked** in `backlog` on the plugin principal (C11) | §3.2 P-a, §3.7 C11 |
 
 Feature: TICK-662. Everything is created in `backlog`.
@@ -99,8 +99,10 @@ flowchart TD
       P615[TICK-681 P6-15 backend<br/>mask coupling]
       P616[TICK-682 P6-16 security<br/>attacks]
       P617[TICK-683 P6-17 qa<br/>S19 kit]
+      P618[TICK-1137 Technical Lead<br/>handbook update]
       P613 --> P614 --> P615 --> P616 --> P617
       P615 --> P617
+      P617 --> P618
     end
     P612 --> R2{{S18 merged}}
     R2 --> P613
