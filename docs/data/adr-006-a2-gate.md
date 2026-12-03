@@ -10,14 +10,19 @@ spill-then-cancel and parallel-plan cells: see
 
 ## (3e) serial-count check (TICK-1098, ADR-006-E2 E2-4)
 
-**No (3e) verdict yet. Four windows were started and none produced a block
-that passed its host gates, so nothing is pooled.** The rerun is pending.
+**(3e) INCONCLUSIVE (host gates), window 5 (2026-12-03 17:35–17:48Z).** No
+block passed its gates, so nothing is pooled. Five windows have now run, and
+none gave a verdict. In window 5 the host was idle apart from this run, but
+the control gate failed anyway (see "Window 5" below). Another run is
+needed, and it waits on a decision about the control gate.
 
 Harness: `TestA2Gate` with `NAVA_PERF_SPIKE_CELLS=serial`
 (`internal/server/records_e2_serial_perf_integration_test.go`). Runner:
 `scratch/tick-1098-e2-3e/run.sh`. Raw output:
-`docs/data/adr-006-a2-gate/run-e2-3e/window-N/`. Code: T-E2-1 (TICK-1097) at
-`d814a15b` plus this harness. PostgreSQL 16.10 in Docker 29.9.2 (WSL2 VM:
+`docs/data/adr-006-a2-gate/run-e2-3e/window-N/`. Code: windows 1–4 ran on
+T-E2-1 (TICK-1097) at `d814a15b`. Window 5 ran on its re-land on S21c
+(PR #1040, `TICK-1159/s21c-e2` at `bdbf14e7`), with the harness at `43f981ce`.
+PostgreSQL 16.10 in Docker 29.9.2–29.9.3 (WSL2 VM:
 16 CPUs, 24.5 GiB), P3-01's memory settings, server parallel settings
 `max_parallel_workers_per_gather = 2`, `max_parallel_workers = 8`,
 `max_worker_processes = 8`. Seed: P3-36's 800k records (400k on the large
@@ -62,6 +67,50 @@ tenant) plus the kit's `kp`.
 | 2 (11-22 17:52) | Lost. Docker and the WSL VM stopped answering at about 17:58, during the steps after the seed, and stayed down until 02:37. The cause is not known; this bench was writing its seed at the time |
 | 3 (11-23 02:47) | Lost. At 02:50:17 something outside the run force-removed the container together with its volume (`docker events`; `run.sh` removed no volumes then) |
 | 4 (11-23 02:52) | Lost. The Docker daemon was restarted at about 02:54, before the test connected |
+| 5 (12-03 17:35, owner's CPU slot) | Ran to the end in 13.5 min. **INCONCLUSIVE (host gates):** block 1 (arm A) of both cells failed on all 3 tries. Band (ii) control p95 94.2–182.3 ms; `a50` control p95 78.1–85.6 ms (2 of 5 readings pass). No arm-A check failed |
+
+### Window 5 (2026-12-03, S21c base)
+
+A smoke run on the same base at 17:24Z (`NAVA_E3_SMOKE=1`, 10.5 min, outputs
+not kept in the repo) ran every step with no errors and no verdict words. It
+was the first run to see the per-block `temp_files` counter above 0.
+
+Gate readings of the scored run, in order (control p95 gate 80.3 ms, floor
+p50 gate 3 ms):
+
+| Cell | Reading | Floor p50, ms | Control p95, ms | Control p50, ms |
+| --- | --- | --- | --- | --- |
+| band (ii) | try 1 before / after | 2.17 / 1.09 | **94.2 / 143.5** | 43.2 / 75.5 |
+| band (ii) | try 2 before / after | **3.14 / 4.50** | **127.8 / 181.5** | 66.6 / 110.7 |
+| band (ii) | try 3 before / after | 1.92 / 1.12 | **182.3 / 116.7** | 104.5 / 61.2 |
+| `a50` | try 1 before / after | 0.67 / 1.10 | 78.1 / **80.5** | 31.0 / 31.6 |
+| `a50` | try 2 before / after | 1.13 / 1.06 | **85.6** / 79.9 | 38.5 / 33.9 |
+| `a50` | try 3 after | 0.55 | **80.6** | 31.4 |
+
+- **The host was idle apart from this run.** The Docker VM's 1-minute load
+  stayed between 0.6 and 3.1 on 16 CPUs. The eight `nava-s19-accept-*`
+  containers (not ours, left running) peaked at 1.2% CPU, and `multica-*` at
+  9.4%. No other `go`, `golangci-lint` or test process ran on the Windows
+  host (`contention.txt`). Host CPU read 19% at the start and 3% at 17:44Z
+  (`snapshot-1744.txt`).
+- **So the gate did not catch other work here.** The `a50` controls sit on
+  the line (78–86 ms against 80.3). The band (ii) controls, taken right after
+  the seed, `VACUUM (ANALYZE)` and the field flag, ran 43–111 ms at the p50.
+  That is about twice the `a50` cell's p50 under the same conditions. Why is
+  not known: nothing recorded autovacuum or checkpoint activity then.
+- **The gate is P3-36's** (1.1 x 73 ms), measured on the list path before
+  S21c. On this base, an idle control p95 near 80 ms may be the code rather
+  than the host. Changing the gate is the Technical Architect's call, not the
+  harness's. The run follows the task's rule as written.
+- **Checks that don't depend on the gates:**
+  - Plan check on `a50, pk = 3`: arm A has no `Gather`; arm B has a `Gather`
+    with workers launched.
+  - The `agent-1` plan (reported only) has no `Gather` in either arm.
+  - (3a) leak reading: `pg_ls_tmpdir()` listed 0 files after the run and 60 s
+    later. `temp_files` rose by 3,430 (7.7 GB) over the blocks alone, so the
+    reading covered blocks that spilled.
+- **Not evidence:** the void `a50` arm A blocks answered `unknown` 142 / 652,
+  135 / 633 and 168 / 597 times. Arm B never ran.
 
 In window 1 no other container was running besides `multica-*`, and the VM's
 load stayed between 0.1 and 3.5 on 16 CPUs. Near its end another session's
