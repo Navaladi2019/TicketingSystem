@@ -845,6 +845,15 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if state, _ := after[w.def.StateProperty()].(string); state != w.def.InitialState() {
 		return Result{}, &ErrIllegalTransition{To: state}
 	}
+	// A format with {field:<key>} tokens takes the record's codes (ADR-005
+	// §3.4): its scope key and number carry them. The publish refused any
+	// enum value without a code and the record passed validation, so an
+	// unmapped value here is a bug (500), never the client's.
+	format, err := w.format.Bind(after)
+	if err != nil {
+		return Result{}, fmt.Errorf("pipeline: %w", err)
+	}
+	w.format = format
 	fixed := w.def.FixedColumns()
 	id, err := uuid.NewV7()
 	if err != nil {

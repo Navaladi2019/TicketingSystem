@@ -57,3 +57,30 @@ func TestAllowsTransition(t *testing.T) {
 		t.Fatal("States returned the compiled slice itself")
 	}
 }
+
+// The number-format publish reads required and enum through these (ADR-005
+// §3.4 rules 1 and 3, TICK-680); PropertyEnum hands out a copy.
+func TestRequiredPropertiesAndPropertyEnum(t *testing.T) {
+	c := mustCompile(t, baseDefinition(t, baseSchema()))
+	if got := c.RequiredProperties(); len(got) != 2 || got[0] != "state" || got[1] != "title" {
+		t.Fatalf("RequiredProperties = %v, want [state title]", got)
+	}
+	enum, ok := c.PropertyEnum("state")
+	if !ok || len(enum) != 2 || enum[0] != "open" || enum[1] != "closed" {
+		t.Fatalf("PropertyEnum(state) = %v, %v", enum, ok)
+	}
+	enum[0] = "changed"
+	if again, _ := c.PropertyEnum("state"); again[0] != "open" {
+		t.Fatal("PropertyEnum returned the compiled slice itself")
+	}
+	if p, ok := c.PropertyEnum("priority"); !ok || len(p) != 3 {
+		t.Errorf("PropertyEnum(priority) = %v, %v; want three numbers", p, ok)
+	} else if _, isString := p[0].(string); isString {
+		t.Errorf("PropertyEnum(priority)[0] is a string, want a number")
+	}
+	for _, name := range []string{"title", "missing"} {
+		if _, ok := c.PropertyEnum(name); ok {
+			t.Errorf("PropertyEnum(%s): ok, want no enum", name)
+		}
+	}
+}

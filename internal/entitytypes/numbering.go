@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/numbering"
 )
 
@@ -37,6 +40,109 @@ type OverlapError struct{ Template string }
 
 func (e *OverlapError) Error() string {
 	return "entitytypes: number format overlaps epoch " + strconv.Quote(e.Template)
+}
+
+// The rules a property must meet to appear in a {field:<key>} token of the
+// type's number format (ADR-005 §3.4, Sec C5-C7), checked at every publish
+// of a type whose new version links a format with field tokens.
+const (
+	// RuleRequired: the property is in the schema's top-level required.
+	RuleRequired = "required"
+	// RuleImmutable: the property is "x-nava-immutable": true (P6-13).
+	RuleImmutable = "immutable"
+	// RuleEnum: the property has an enum of strings, and the format maps
+	// every one of them to a code.
+	RuleEnum = "enum"
+	// RuleMasked: no field mask names the property, and it is not secret
+	// (I5): a code in a number would show the value to readers the mask or
+	// the secret marker hides it from.
+	RuleMasked = "masked"
+)
+
+// FieldTokenError is returned by Publish when a property a field token of
+// the linked format names breaks Rule. Field is the property key. Nothing
+// is written.
+type FieldTokenError struct {
+	Rule  string
+	Field string
+}
+
+func (e *FieldTokenError) Error() string {
+	return "entitytypes: number format field " + strconv.Quote(e.Field) + " breaks the " + e.Rule + " rule"
+}
+
+// checkFieldTokens checks every field token of the format the new version
+// links (lk) against def, the new version's schema, and the type's current
+// ACL masks (ADR-005 §3.4 rules 1-4; §3.2: a shared format is checked per
+// linked type, at that type's publish). It runs on every publish, so a
+// publish that keeps the link but drops required, immutable or an enum value
+// is refused too. Fields are checked in key order, rules in the order above.
+//
+// Rule 4 is checked conservatively: any field mask on the property refuses
+// it. A mask's read subject names groups and users only (authz.Mask), so a
+// requester, assignee or share holder who can read the record is always
+// outside it; a mask that hid the field from nobody would be no mask.
+func checkFieldTokens(ctx context.Context, tx pgx.Tx, key string, def *metadata.Compiled, lk link) error {
+	if lk.compiled == nil {
+		return nil
+	}
+	var c numbering.Compiled
+	if err := json.Unmarshal([]byte(*lk.compiled), &c); err != nil {
+		return fmt.Errorf("entitytypes: stored compiled number format: %w", err)
+	}
+	if len(c.Fields) == 0 {
+		return nil
+	}
+	pol, err := authz.PolicyStore{}.Current(ctx, tx, key)
+	if err != nil {
+		return fmt.Errorf("entitytypes: read masks: %w", err)
+	}
+	var masked []string
+	if pol != nil {
+		for _, m := range pol.Masks {
+			masked = append(masked, m.Field)
+		}
+	}
+	masked = append(masked, def.SecretProperties()...)
+	fields := make([]string, 0, len(c.Fields))
+	for f := range c.Fields {
+		fields = append(fields, f)
+	}
+	slices.Sort(fields)
+	for _, f := range fields {
+		switch {
+		case !slices.Contains(def.RequiredProperties(), f):
+			return &FieldTokenError{Rule: RuleRequired, Field: f}
+		case !slices.Contains(def.ImmutableProperties(), f):
+			return &FieldTokenError{Rule: RuleImmutable, Field: f}
+		case !enumMapped(def, f, c.Fields[f]):
+			return &FieldTokenError{Rule: RuleEnum, Field: f}
+		case slices.Contains(masked, f):
+			return &FieldTokenError{Rule: RuleMasked, Field: f}
+		}
+	}
+	return nil
+}
+
+// enumMapped reports whether the property has a non-empty enum of strings,
+// every one of which mapping has a code for: then a create, which
+// validates the value against the enum first, always finds its code.
+// Extra mapped values are harmless.
+func enumMapped(def *metadata.Compiled, field string, mapping map[string]string) bool {
+	enum, ok := def.PropertyEnum(field)
+	if !ok || len(enum) == 0 {
+		return false
+	}
+	for _, v := range enum {
+		s, ok := v.(string)
+		if !ok {
+			return false
+		}
+		if _, ok := mapping[s]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // ConflictError is returned by Publish when ExpectedVersion does not hold
@@ -116,11 +222,17 @@ SELECT compiled::text FROM number_format_versions WHERE format_id = $1 AND versi
 // epoch for a template it has used before (re-adopting a template continues
 // its counter), else the next one after the disjointness check against every
 // epoch of the type, epoch 0 included (§3.3).
+//
+// The registry stores each epoch's head text, not the character set of the
+// token after it (N1), so a stored head is first compared as if a field
+// code ([A-Z0-9], the widest set) followed it; only a pair that this
+// refuses reads the epoch's snapshot for its real set. An epoch with no
+// readable snapshot keeps the widest set, which can only refuse more.
 func takeEpoch(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, prefix string, c numbering.Compiled) (numbering.Compiled, error) {
 	if c.Epoch == 0 {
 		return c, nil
 	}
-	head, err := c.LiteralHead(prefix) // also refuses a compiled form that does not match its template
+	head, err := c.HeadOf(prefix) // also refuses a compiled form that does not match its template
 	if err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: stored compiled number format: %w", err)
 	}
@@ -137,7 +249,7 @@ SELECT epoch FROM numbering_epochs WHERE entity_definition_id = $1 AND compiled_
 	case !errors.Is(err, pgx.ErrNoRows):
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: read epoch: %w", err)
 	}
-	zero, err := numbering.Default().LiteralHead(prefix)
+	zero, err := numbering.Default().HeadOf(prefix)
 	if err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: default head: %w", err)
 	}
@@ -149,22 +261,37 @@ SELECT compiled_sha256, literal_head FROM numbering_epochs WHERE entity_definiti
 	if err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: read epochs: %w", err)
 	}
-	var clash []byte
+	type stored struct {
+		sum  []byte
+		head string
+	}
+	var suspects []stored
 	for rows.Next() {
-		var other []byte
-		var otherHead string
-		if err := rows.Scan(&other, &otherHead); err != nil {
+		var other stored
+		if err := rows.Scan(&other.sum, &other.head); err != nil {
 			rows.Close()
 			return numbering.Compiled{}, fmt.Errorf("entitytypes: scan epoch: %w", err)
 		}
-		if !numbering.DisjointHeads(otherHead, head) {
-			clash = other
-			break
+		if !numbering.DisjointHeads(numbering.Head{Text: other.head, Next: numbering.NextCode}, head) {
+			suspects = append(suspects, other)
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: read epochs: %w", err)
+	}
+	var clash []byte
+	for _, s := range suspects {
+		other := numbering.Head{Text: s.head, Next: numbering.NextCode}
+		if snap, ok := epochSnapshot(ctx, tx, defID, s.sum); ok {
+			if h, err := snap.HeadOf(""); err == nil {
+				other.Next = h.Next
+			}
+		}
+		if !numbering.DisjointHeads(other, head) {
+			clash = s.sum
+			break
+		}
 	}
 	if clash != nil {
 		return numbering.Compiled{}, &OverlapError{Template: epochTemplate(ctx, tx, defID, clash)}
@@ -175,7 +302,7 @@ SELECT coalesce(max(epoch), 0) + 1 FROM numbering_epochs WHERE entity_definition
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO numbering_epochs (tenant_id, entity_definition_id, epoch, compiled_sha256, literal_head)
-VALUES ($1, $2, $3, $4, $5)`, tenantID, defID, epoch, sum, head); err != nil {
+VALUES ($1, $2, $3, $4, $5)`, tenantID, defID, epoch, sum, head.Text); err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: insert epoch: %w", err)
 	}
 	c.Epoch = epoch
@@ -191,22 +318,33 @@ func templateText(c numbering.Compiled) string {
 // version that carries its snapshot. The registry stores no template, so a
 // version that no longer reads falls back to the hash.
 func epochTemplate(ctx context.Context, tx pgx.Tx, defID uuid.UUID, sum []byte) string {
+	if c, ok := epochSnapshot(ctx, tx, defID, sum); ok {
+		return templateText(c)
+	}
+	return hex.EncodeToString(sum)
+}
+
+// epochSnapshot is the compiled snapshot of the type's epoch with the given
+// hash, read from the newest version that carries it; false when no version
+// reads. Every epoch's first version carries its snapshot: the publish that
+// takes an epoch writes that version in the same transaction.
+func epochSnapshot(ctx context.Context, tx pgx.Tx, defID uuid.UUID, sum []byte) (numbering.Compiled, bool) {
 	want := hex.EncodeToString(sum)
 	rows, err := tx.Query(ctx, `
 SELECT number_compiled::text FROM entity_definition_versions
 WHERE definition_id = $1 AND number_compiled IS NOT NULL ORDER BY version DESC`, defID)
 	if err != nil {
-		return want
+		return numbering.Compiled{}, false
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var text string
 		var c numbering.Compiled
 		if rows.Scan(&text) == nil && json.Unmarshal([]byte(text), &c) == nil && c.CompiledSHA256 == want {
-			return templateText(c)
+			return c, true
 		}
 	}
-	return want
+	return numbering.Compiled{}, false
 }
 
 // mapFormatFK turns a violation of the format link key into ErrFormatNotFound.

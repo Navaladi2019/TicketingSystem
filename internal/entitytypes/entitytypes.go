@@ -420,8 +420,9 @@ type PublishInput struct {
 // returns it. It runs in the caller's transaction and locks the definition
 // row, so concurrent publishes queue and number 2..N with no gap or
 // duplicate. It returns ErrNoPublisher, ErrNotFound, *metadata.ErrInvalidDefinition
-// when the definition does not compile or holds a NUL, and *BreakingError when the change is
-// Breaking; nothing is written then. The caller's transaction is unusable
+// when the definition does not compile or holds a NUL, *BreakingError when the change is
+// Breaking, and *FieldTokenError when a field token of the linked number format names a
+// property that breaks an ADR-005 §3.4 rule; nothing is written then. The caller's transaction is unusable
 // after an error.
 func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput) (*Version, error) {
 	defer tenancy.Forget(tx, currentKey{in.Key})
@@ -502,6 +503,10 @@ SELECT coalesce(max(version), 0) + 1 FROM entity_definition_versions WHERE defin
 	// The epoch is taken after the row lock above, in this transaction (C10).
 	lk, err := resolveLink(ctx, tx, tenantID, defID, prefix, current, in.NumberFormat)
 	if err != nil {
+		return nil, err
+	}
+	// A field token's property must hold the §3.4 rules in this version.
+	if err := checkFieldTokens(ctx, tx, in.Key, next, lk); err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(d.Schema)

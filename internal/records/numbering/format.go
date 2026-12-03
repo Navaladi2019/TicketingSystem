@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // time zones validate the same on every host, with or without a zoneinfo database
@@ -29,6 +30,11 @@ type Format struct {
 	Overflow Overflow `json:"overflow"`
 	// TimeZone is an IANA name; "" means the tenant's setting (§3.6).
 	TimeZone string `json:"time_zone,omitempty"`
+	// Fields maps each {field:<key>} token's key to its mapping, from each
+	// enum value of the property to its code, ^[A-Z0-9]{1,10}$ (§3.4). That
+	// the mapping covers every enum value is checked per linked type, at
+	// that type's publish.
+	Fields map[string]map[string]string `json:"fields,omitempty"`
 }
 
 // ParseFormat validates b against format.schema.json, then compiles it with
@@ -63,11 +69,16 @@ func ParseFormat(b []byte) (Compiled, error) {
 //   - CodePrefixRequired: a template that does not start with {prefix}, or
 //     whose next token produces letters ({prefix}, {field:…}, or a literal
 //     starting with A-Z), at that token's position;
-//   - CodeInvalid: an unknown or {field:…} token, a character outside the
-//     literal set, a literal run over 16 characters, no or a second
-//     {seq:N}, N outside 1..12, a second {prefix}, grow when a digit touches
-//     {seq:N}, a rendering that can exceed 64 characters, an overflow other
-//     than grow or refuse, or a time zone time.LoadLocation does not know.
+//   - CodeInvalid: an unknown token, a character outside the literal set, a
+//     literal run over 16 characters, no or a second {seq:N}, N outside
+//     1..12, a second {prefix}, a {field:<key>} whose key is not a property
+//     key or repeats, two field tokens with no separator between them, grow
+//     when a digit or a field code touches {seq:N} or a field code runs on,
+//     a rendering that can exceed 64 characters, an overflow other than
+//     grow or refuse, a time zone time.LoadLocation does not know, a field
+//     token with no mapping, a mapping with no token, an empty mapping or a
+//     code outside ^[A-Z0-9]{1,10}$ (Field /fields/<key>), or field codes
+//     whose counts multiply past 1,000 (Rule RuleCardinality).
 //
 // The default ({prefix}{seq:7}, grow) is epoch 0; every other format is
 // EpochUnassigned until the publish takes its epoch (S18).
@@ -76,16 +87,63 @@ func CompileFormat(f Format) (Compiled, error) {
 	if ferr != nil {
 		return Compiled{}, ferr
 	}
+	if ferr := compileFields(ct, f.Fields); ferr != nil {
+		return Compiled{}, ferr
+	}
 	if err := checkTimeZone(f.TimeZone); err != nil {
 		return Compiled{}, err
 	}
-	c := fromTemplate(f.Template, f.Overflow, ct)
+	c := fromTemplate(f.Template, f.Overflow, ct, f.Fields)
 	c.TimeZone = f.TimeZone
 	if c.Epoch == 0 && c.TimeZone == "" {
 		// The default has no date part; its zone is pinned to UTC (P6-02).
 		c.TimeZone = Default().TimeZone
 	}
 	return c, nil
+}
+
+// compileFields checks fields against ct's field tokens (ADR-005 §3.4,
+// §4.3): one non-empty mapping per token and no other, every code
+// ^[A-Z0-9]{1,10}$, and the product of each token's distinct codes at most
+// MaxFieldCardinality. Values that share a code share a counter, so codes,
+// not values, are what the cap counts.
+func compileFields(ct compiled, fields map[string]map[string]string) *FormatError {
+	product := 1
+	for _, t := range ct.tokens {
+		if t.kind != tokField {
+			continue
+		}
+		m, ok := fields[t.key]
+		if !ok {
+			return invalid("template", t.pos, "the {field:<key>} token has no mapping in fields")
+		}
+		if len(m) == 0 {
+			return invalid("/fields/"+t.key, -1, "a field mapping needs at least one value")
+		}
+		codes := map[string]bool{}
+		for _, code := range m {
+			if !isCode(code) {
+				return invalid("/fields/"+t.key, -1, "a field code is 1 to 10 of A-Z and 0-9")
+			}
+			codes[code] = true
+		}
+		product *= len(codes)
+		if product > MaxFieldCardinality {
+			return &FormatError{Code: CodeInvalid, Field: "fields", Position: -1, Rule: RuleCardinality,
+				Reason: "the field tokens can name more than 1,000 scopes"}
+		}
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		if !slices.ContainsFunc(ct.tokens, func(t token) bool { return t.kind == tokField && t.key == k }) {
+			return invalid("/fields/"+k, -1, "the mapping has no {field:<key>} token in the template")
+		}
+	}
+	return nil
 }
 
 // checkTimeZone accepts "" (the tenant's setting) or an IANA name.
@@ -130,9 +188,14 @@ func (denyAll) Load(url string) (any, error) {
 	return nil, fmt.Errorf("numbering: schema loading is disabled (%s)", url)
 }
 
-// firstLeaf is the JSON pointer of the first leaf validation error.
+// firstLeaf is the JSON pointer of the first leaf validation error. A
+// refused property name (propertyNames) is reported at its object: the
+// name's own errors are located at the name, not in the document.
 func firstLeaf(ve *jsonschema.ValidationError) string {
 	for len(ve.Causes) > 0 {
+		if _, ok := ve.ErrorKind.(*kind.PropertyNames); ok {
+			break
+		}
 		ve = ve.Causes[0]
 	}
 	base := "/" + strings.Join(ve.InstanceLocation, "/")
