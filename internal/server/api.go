@@ -129,7 +129,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -154,6 +154,9 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			"nava.records.list.indexed.duration",
 			metric.WithDescription("Duration of record lists that filter on a field-index field, by selectivity band of the matched rows and by whether the row ACL narrows the list (ADR-006 D13, R-a). No tenant label."),
 			metric.WithUnit("s")); err != nil {
+			return nil, err
+		}
+		if h.listDataFilter, err = newDataFilterHistogram(tel.MeterProvider); err != nil {
 			return nil, err
 		}
 		if h.numberSpaceExhausted, err = tel.MeterProvider.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
@@ -290,9 +293,16 @@ type handlers struct {
 	// listIndexTerm rewrites the list's side-table filter term; nil in every
 	// production build (see listPlan.indexTerm).
 	listIndexTerm IndexTerm
-	store         entitytypes.Store
-	nfStore       numberformats.Store
-	tsStore       tenantsettings.Store
+	// slowListAfter replaces slowDataFilterList; nil in every production
+	// build (WithSlowListThreshold, export_test.go).
+	slowListAfter *time.Duration
+	// listDataFilter times every list with a data filter
+	// (nava_records_list_data_filter_seconds, ADR-006-A1 A1-4); nil records
+	// nothing.
+	listDataFilter metric.Float64Histogram
+	store          entitytypes.Store
+	nfStore        numberformats.Store
+	tsStore        tenantsettings.Store
 	// nfGate refuses a non-default number format until M3 has run.
 	nfGate *numberformats.Gate
 	// typePublishCheck is the right to publish one entity type's definition;
