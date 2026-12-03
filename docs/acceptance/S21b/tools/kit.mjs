@@ -6,7 +6,7 @@
 //     As admin@tenant-a on a freshly seeded stack: publishes the next incident
 //     version with one new optional text property, `s21b_site_code`, flagged
 //     x-nava-filterable (a text field: its index rows live in the side table
-//     rfv_text; ADR-006-A3 slots are not on the story branch), waits until a
+//     rfv_text; a new field is never on an ADR-006-A3 slot), waits until a
 //     filter on it answers 200 (field ready), then creates SEED_N incidents
 //     through the API: every 20th has the probe value PROBE, every 4th is in
 //     /service-desk (Alice's group).
@@ -50,13 +50,15 @@ const SEED_N = 300;
 const METRIC = 'nava_records_list_data_filter_seconds';
 
 // Every attribute the "records list slow" line must carry (ADR-006-A1 A1-4,
-// the six that ship with TICK-1007), with how its value is checked. TICK-1226
-// (T8) adds the side-table / slot attribute here, and only here.
+// the six that ship with TICK-1007, plus `storage` from TICK-1226 / ADR-006-A3
+// D-7A3-8), with how its value is checked. The kit's field is a side-table
+// field, so `storage` is "side".
 const SLOW_LINE_ATTRS = {
   tenant_id: (v, ctx) => v === TENANT_A,
   entity_definition_id: (v, ctx) => v === ctx.definitionId,
   op: (v) => v === 'eq',
   row_acl: (v) => v === false,
+  storage: (v) => v === 'side',
   count: (v, ctx) => v === ctx.probeCount,
   duration_ms: (v) => Number.isInteger(v) && v > 350,
 };
@@ -270,7 +272,7 @@ async function slowLine(file) {
   }
   check(line.level === 'WARN' && line.msg === 'records list slow', `slow line level ${line.level}, msg "${line.msg}"`);
   const extra = Object.keys(line).filter((k) => !(k in SLOW_LINE_ATTRS) && !LOGGER_KEYS.includes(k));
-  check(extra.length === 0, `slow line has no key beyond the six and the logger's own (${LOGGER_KEYS.join(', ')})${extra.length ? ': ' + extra.join(', ') : ''}`);
+  check(extra.length === 0, `slow line has no key beyond SLOW_LINE_ATTRS and the logger's own (${LOGGER_KEYS.join(', ')})${extra.length ? ': ' + extra.join(', ') : ''}`);
   const lower = raw.toLowerCase();
   check(!lower.includes(FIELD.toLowerCase()) && !lower.includes('site_code'), `the field name ${FIELD} appears nowhere in the line`);
   check(!lower.includes(PROBE.toLowerCase()) && !lower.includes('kestrel') && !lower.includes('4417'), `the filter value appears nowhere in the line`);

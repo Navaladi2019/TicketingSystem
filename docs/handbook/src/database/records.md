@@ -126,7 +126,10 @@ is timed from the start of the handler to the response (ADR-006-A1 A1-4,
 - **Slow line.** A watched list slower than 350 ms writes one nava-core WARN
   line, `records list slow`, with `tenant_id`, `entity_definition_id`, `op`
   (the operators, sorted and comma-joined: `eq`, `in`, `lt`, `lte`, `gt`,
-  `gte`, or `range` for a field with both bounds), `row_acl`, `count` (the
+  `gte`, or `range` for a field with both bounds), `row_acl`, `storage`
+  (`side` when every data filter reads a side table, `slot` when every one
+  reads a promoted slot, `mixed` otherwise; ADR-006-A3 D-7A3-8, TICK-1226;
+  the signal for R-a and R-e), `count` (the
   capped total; absent when the list has none, such as `total_state:
   unknown` or a failed query) and `duration_ms`. **It never carries a filter
   value, a field name or field id, the query string or a record id.** Every
