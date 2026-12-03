@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 
@@ -50,7 +51,9 @@ type dataFilterList struct {
 	tenantID     uuid.UUID
 	definitionID uuid.UUID
 	ops          string
-	rowACL       bool
+	// storage is side, slot or mixed (see storageOf).
+	storage string
+	rowACL  bool
 	// count is the store's capped total; nil when it has none (a timeout,
 	// another store error, or a count out of budget).
 	count *int64
@@ -59,7 +62,7 @@ type dataFilterList struct {
 // newDataFilterList reads the parts of a list the watch may name. page is nil
 // when the store failed.
 func newDataFilterList(tenantID, definitionID uuid.UUID, pl *listPlan, rowACL bool, page *pipeline.ListPage) *dataFilterList {
-	l := &dataFilterList{tenantID: tenantID, definitionID: definitionID, ops: dataFilterOps(pl.filters), rowACL: rowACL}
+	l := &dataFilterList{tenantID: tenantID, definitionID: definitionID, ops: dataFilterOps(pl.filters), storage: storageOf(pl.filters), rowACL: rowACL}
 	if page != nil && page.TotalState != pipeline.TotalUnknown {
 		n := page.Total
 		l.count = &n
@@ -103,6 +106,31 @@ func dataFilterOps(filters []listFilter) string {
 	return strings.Join(out, ",")
 }
 
+// storageOf says where the data filters of a list read: "slot" when every one
+// is on a promoted slot, "side" when every one is on a side table, "mixed"
+// otherwise (ADR-006-A3 D-7A3-8). It never returns a field name or id.
+func storageOf(filters []listFilter) string {
+	var slots, sides int
+	for _, f := range filters {
+		if f.col != "" || f.idx == nil {
+			continue
+		}
+		if f.idx.Storage == fieldindex.StorageSlot {
+			slots++
+		} else {
+			sides++
+		}
+	}
+	switch {
+	case slots > 0 && sides > 0:
+		return "mixed"
+	case slots > 0:
+		return "slot"
+	default:
+		return "side"
+	}
+}
+
 // observeDataFilterList records l's duration d and, past the slow line, writes
 // one "records list slow" line.
 func (h *handlers) observeDataFilterList(ctx context.Context, d time.Duration, l *dataFilterList) {
@@ -119,16 +147,19 @@ func (h *handlers) observeDataFilterList(ctx context.Context, d time.Duration, l
 	}
 }
 
-// slowListAttrs are every attribute of the slow line, built in one place so
-// a new one is reviewed against the A1-4 list: tenant, type, operators,
-// row_acl, the capped count and the duration. Never a filter value, a field
-// name or id, the query string or a record id.
+// slowListAttrs are every attribute of the slow line, built in one place so a
+// new one is reviewed against the A1-4 list: tenant, type, operators, row_acl,
+// storage, the capped count and the duration. storage is "slot" when every data
+// filter is on a promoted slot, "side" when every one is on a side table and
+// "mixed" otherwise (ADR-006-A3 D-7A3-8). Never a filter value, a field name or
+// id, the query string or a record id.
 func slowListAttrs(l *dataFilterList, d time.Duration) []slog.Attr {
 	attrs := []slog.Attr{
 		slog.String("tenant_id", l.tenantID.String()),
 		slog.String("entity_definition_id", l.definitionID.String()),
 		slog.String("op", l.ops),
 		slog.Bool("row_acl", l.rowACL),
+		slog.String("storage", l.storage),
 	}
 	if l.count != nil {
 		attrs = append(attrs, slog.Int64("count", *l.count))
