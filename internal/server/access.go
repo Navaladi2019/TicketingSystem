@@ -342,7 +342,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	case errors.As(err, &masked):
 		return nil, maskConflictProblem(masked, err)
 	case errors.As(err, &token) && token.Rule == entitytypes.RuleMasked:
-		return nil, maskConflictProblem(&entitytypes.MaskConflictError{Format: "the type's number format", Field: token.Field}, err)
+		return nil, maskConflictProblem(&entitytypes.MaskConflictError{Format: token.Format, Field: token.Field}, err)
 	}
 	if pe := h.definitionProblem(ctx, err); pe != nil {
 		return nil, pe

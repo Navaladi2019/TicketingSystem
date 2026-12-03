@@ -65,6 +65,8 @@ const (
 type FieldTokenError struct {
 	Rule  string
 	Field string
+	// Format is the template of the linked format that names Field.
+	Format string
 }
 
 func (e *FieldTokenError) Error() string {
@@ -112,13 +114,13 @@ func checkFieldTokens(ctx context.Context, tx pgx.Tx, key string, def *metadata.
 	for _, f := range fields {
 		switch {
 		case !slices.Contains(def.RequiredProperties(), f):
-			return &FieldTokenError{Rule: RuleRequired, Field: f}
+			return &FieldTokenError{Rule: RuleRequired, Field: f, Format: templateText(c)}
 		case !slices.Contains(def.ImmutableProperties(), f):
-			return &FieldTokenError{Rule: RuleImmutable, Field: f}
+			return &FieldTokenError{Rule: RuleImmutable, Field: f, Format: templateText(c)}
 		case !enumMapped(def, f, c.Fields[f]):
-			return &FieldTokenError{Rule: RuleEnum, Field: f}
+			return &FieldTokenError{Rule: RuleEnum, Field: f, Format: templateText(c)}
 		case slices.Contains(masked, f):
-			return &FieldTokenError{Rule: RuleMasked, Field: f}
+			return &FieldTokenError{Rule: RuleMasked, Field: f, Format: templateText(c)}
 		}
 	}
 	return nil
