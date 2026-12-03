@@ -1006,6 +1006,9 @@ type RecordLinkLinkType string
 // RecordLinkList defines model for RecordLinkList.
 type RecordLinkList struct {
 	Items []RecordLink `json:"items"`
+
+	// Truncated True when the caller may read more links than `items` holds.
+	Truncated bool `json:"truncated"`
 }
 
 // RecordLinkOther defines model for RecordLinkOther.

@@ -572,7 +572,7 @@ export interface paths {
         };
         /**
          * List the records linked to a record, from either end
-         * @description A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Every link with the record at either end, each with `other`, the record at the far end. A link whose other end the caller cannot read is left out entirely: no count, no id. At most 1,000.
+         * @description A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Every link with the record at either end, each with `other`, the record at the far end. A link whose other end the caller cannot read is left out entirely: no count, no id. At most 1,000 visible links; when the record has more, `truncated` is true and the list holds the oldest 1,000 (only links the caller may read count toward the cap).
          */
         get: operations["listRecordLinks"];
         put?: never;
@@ -1119,6 +1119,8 @@ export interface components {
             created_at: string;
         };
         RecordLinkList: {
+            /** @description True when the caller may read more links than `items` holds. */
+            truncated: boolean;
             items: components["schemas"]["RecordLink"][];
         };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */

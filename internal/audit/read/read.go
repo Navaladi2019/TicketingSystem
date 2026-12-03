@@ -121,6 +121,10 @@ type Reader struct {
 	OnRecordRows func(n int)
 }
 
+// EntryCap is the most audit entries a record history replays: the reader's
+// MaxRecordEntries, or the default.
+func (r *Reader) EntryCap() int { return r.maxRecordEntries() }
+
 func (r *Reader) maxRecordEntries() int {
 	if r.MaxRecordEntries > 0 {
 		return r.MaxRecordEntries

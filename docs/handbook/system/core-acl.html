@@ -243,22 +243,31 @@ request.</li>
 no closure row and is outside every region. A caller with no units gets
 <code>under caller</code> false.</li>
 </ul>
-<h3 id="the-list-page-c3-or-w0-adr-010-a2-a2-5-a2-5a-a2-9">The list page: C3 or W0 (ADR-010-A2 A2-5, A2-5a, A2-9)</h3>
+<h3 id="the-list-page-c3-w0-or-r-adr-010-a2-a2-5-a2-5a-a2-9-adr-010-a3-adr-010-a4">The list page: C3, W0 or R (ADR-010-A2 A2-5, A2-5a, A2-9; ADR-010-A3; ADR-010-A4)</h3>
 <p>A list's region term (an <code>under</code> leaf, or an <code>all</code> with one as a child)
 picks its SQL shape per request. The shape changes the SQL text only, never
-the rows (A2-6): every shape computes the predicate <code>Allows</code> computes, so a
-wrong estimate or probe count costs time, never rows.</p>
+the rows (A2-6, A3-4): every shape computes the predicate <code>Allows</code> computes,
+so a wrong estimate or probe count costs time, never rows.</p>
+<p><strong>Which leaves are probed.</strong> Only an <code>under</code> leaf that drives a term of the
+list is probed and gets a shape. A leaf that drives no term, for example a
+<code>not under</code> leaf alone in its branch, keeps A2's text (TICK-1139). So "per
+surviving <code>under</code> leaf" in A3-2 means per leaf that drives a term.</p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart TD
-    L[list request: ResolveUnder, then ChooseListShapes] --&gt; T{a region term?}
-    T -- no --&gt; X[no probe, no estimate read]
+    L[list request: ResolveUnder, then ChooseListShapes] --&gt; T{an under leaf drives a term?}
+    T -- no --&gt; X[no probe, no estimate read; A2&#x27;s text]
     T -- yes --&gt; E[&quot;read N̂_e from entity_record_estimates&lt;br/&gt;K* = clamp(0.8 × √(page × N̂_e), 1000, 20000)&lt;br/&gt;no row: K* = 1000&quot;]
-    E --&gt; R{row exists and N̂_e ≤ K*?}
-    R -- &quot;yes (A2-5a)&quot; --&gt; W2[&quot;page W0, count W0&quot;]
-    R -- &quot;no, or no row&quot; --&gt; P[&quot;probe P3: records under the canonical distinct U, capped at K* + 1&quot;]
+    E --&gt; RA{&quot;row exists and N̂_e ≤ K*? (A2-5a)&quot;}
+    RA -- yes --&gt; W2[&quot;page W0, count W0, no probe&quot;]
+    RA -- no --&gt; KN{&quot;N̂_e known and N̂_e ≤ α·U_cert (about 33,400)?&quot;}
+    KN -- &quot;no (no row, or a large type)&quot; --&gt; P[&quot;P3 alone: records under the canonical distinct U, capped at K* + 1&quot;]
+    KN -- yes --&gt; FP{&quot;folded probe: closure count n,&lt;br/&gt;stopped at U_hash = 20,222&quot;}
+    FP -- &quot;⌈N̂_e/α⌉ ≤ n &lt; U_hash&quot; --&gt; R[&quot;R: page and count read the type&#x27;s records,&lt;br/&gt;hashed closure set&quot;]
+    FP -- &quot;n &lt; ⌈N̂_e/α⌉, or n = U_hash (P3 in the same statement)&quot; --&gt; M
     P --&gt; M{m ≤ K*?}
     M -- yes --&gt; C3[&quot;page C3: MATERIALIZED CTE, then sort; count CC&quot;]
     M -- no --&gt; W0[&quot;page W0: sort-index walk with a closure probe per row; count CC&quot;]
     P -. error .-&gt; F[500, never another shape]
+    FP -. &quot;error, or no P3 value off the R path&quot; .-&gt; F
 </pre></div></figure>
 <table>
 <thead>
@@ -273,6 +282,10 @@ wrong estimate or probe count costs time, never rows.</p>
 <td>Counts the type's records under U, stopping at K* + 1. It never sees a request filter</td>
 </tr>
 <tr>
+<td>Folded probe (A3-2 step 4)</td>
+<td>One statement: counts the closure rows of U, stopping at U_hash, and computes P3 only in the <code>ELSE</code> of a <code>CASE</code>, so P3 never executes on an R path (<code>FoldedProbeStatement</code>)</td>
+</tr>
+<tr>
 <td>C3 page</td>
 <td>Reads the region's records into a <code>MATERIALIZED</code> CTE, then sorts and takes the page. Chosen when m ≤ K*</td>
 </tr>
@@ -282,10 +295,101 @@ wrong estimate or probe count costs time, never rows.</p>
 </tr>
 <tr>
 <td>CC count</td>
-<td>Always used for the region term's count, whatever the probe says, except under A2-5a: the units of U not below another unit of U, then each unit's closure, then at most 1,001 records (<code>TotalCap</code> + 1)</td>
+<td>The region term's count under C3 and W0, except under A2-5a: the units of U not below another unit of U, then each unit's closure, then at most 1,001 records (<code>TotalCap</code> + 1)</td>
+</tr>
+<tr>
+<td>R page and count (A3-1)</td>
+<td><code>((r.org_unit_id IN (SELECT descendant_id FROM org_unit_closure WHERE tenant_id = $t AND ancestor_id = ANY($U))) IS TRUE)</code>. The page walks <code>records_list_updated</code> in order; the count keeps the 1,001 cap and has no closure driver and no <code>MATERIALIZED</code> CTE</td>
 </tr>
 </tbody>
 </table>
+<p><strong>The selector, in order</strong> (A3-2, <code>ChooseListShapes</code> and <code>probeLeaf</code> in
+<code>internal/authz/shape.go</code>), for each leaf that drives a term:</p>
+<ol>
+<li><strong>A2-5a first.</strong> N̂_e ≤ K*: W0 for the page and the count, no probe.</li>
+<li><strong>No estimate row:</strong> never R. P3 runs as in A2.</li>
+<li><strong>N̂_e &gt; α · U_cert</strong> (about 33,400): R is impossible, so P3 runs alone and
+the closure count is skipped. The ticket type at bench scale (N̂_e
+400,000) never pays it.</li>
+<li><strong>Otherwise the folded probe.</strong> R when ⌈N̂_e/α⌉ ≤ n &lt; U_hash. Otherwise
+P3's value, computed in the same statement, picks C3 or W0 and the count
+stays CC, exactly as in A2. A subtree of U_hash units or more never gets R,
+so R never runs without its hashed closure set.</li>
+</ol>
+<p><strong>Computed constants, not settings</strong> (A3-3). Like K*, they guard a budget
+every tenant shares, so no tenant or operator sets them:</p>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>α (<code>alpha</code>)</td>
+<td>3.3</td>
+<td>Where R and A2 cost the same on <code>bench_conc</code> (SP-1f, TICK-1092): N̂_e = α·|S|</td>
+</tr>
+<tr>
+<td>U_cert (<code>uCert</code>)</td>
+<td>10,111</td>
+<td>The certified unit count (A2-7), the threshold of <code>GroupsyncOrgUnitsAboveCertified</code>; one test keeps the two equal</td>
+</tr>
+<tr>
+<td>U_hash (<code>uHash</code>)</td>
+<td>20,222 = 2·U_cert</td>
+<td>The largest subtree, exclusive, for which R runs. The CI plan test pins <code>hashed SubPlan</code> at 10,111 and 20,222 units</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why R.</strong> Under A2 the region term starts from the units, so a
+<em>concentrated</em> type (few records under S, many elsewhere) still visits every
+unit of S, at 3.4 to 5.9 µs per unit. R starts from the type's records and
+keeps those whose unit is in S, so its cost follows the type's size, not the
+subtree's. <code>IS TRUE</code> stops PostgreSQL from pulling the sublink up into a
+semi-join, which would let the planner drive the term from the units again.
+R has no <code>org_unit_id IS NOT NULL</code> conjunct: <code>NULL IN (…)</code> is NULL and <code>IS TRUE</code> makes it false, so <code>not under</code> stays true for a record with no unit.</p>
+<p><strong>The R count's plan (ADR-010-A4).</strong> Since TICK-1158 (PR #930),
+<code>records_list_updated</code> holds <code>org_unit_id</code> as an <code>INCLUDE</code> column
+(<a href="../database/records.html">Records</a>). R's count text is unchanged, and:</p>
+<ul>
+<li><strong>An un-negated R count is an Index Only Scan</strong> of <code>records_list_updated</code>,
+filter <code>(hashed SubPlan 1) IS TRUE</code>. Its range starts at <code>tenant_id</code>, so
+it reads at most the calling tenant's index entries of the type (N̂_e,
+which the selector caps at about 33,400) plus visibility-map pages, and no
+row of another tenant (A4-8). CI-3 and CI-4 pin this
+(<code>TestUnderListRecordsPlans</code>, <code>TestUnderListRecordsCountCovered</code>).</li>
+<li><strong>The page arm is unchanged</strong> (A4-3): it reads every column, so it stays an
+<code>Index Scan</code> of <code>records_list_updated</code>.</li>
+<li><strong>What still plans as before A4.</strong> A filter the index does not hold
+(<code>state IN (…)</code>, a data filter, A4-R2), and an R arm that follows another
+policy branch, whose negation names a column the index does not hold, such
+as <code>requester_id</code> (A4-R5). Those read the heap and keep the old plan choice,
+a Seq Scan included.</li>
+<li><strong>Without the covering index the plan was not stable</strong> (A3-R2, TICK-1143).
+Whether the unordered R count was a Seq Scan of the whole table, a read of
+<code>records_org_unit</code> or of the type's slice depended on the table's rows
+against N̂_e and on the calling tenant's share of the table, with several
+cells near a cost tie. A4 removed that dependence for the unfiltered count.</li>
+<li><strong>The A4-4 fallback did not fire.</strong> Every CI pin showed an Index Only Scan,
+so no <code>ORDER BY</code> was added to the count (TICK-1158).</li>
+<li><strong>The visibility map matters.</strong> The Index Only Scan stays cheap only while
+<code>records</code> is mostly all-visible. Where autovacuum lags, the planner costs
+heap fetches and can return to the old plan class (A3-R2 trigger 4).</li>
+<li><strong>Generic plans (A2-R4 as reworded by A4-7).</strong> R's count plans with the
+statement's values (<code>QueryExecModeExec</code>; <code>plan_cache_mode = force_custom_plan</code> on <code>nava_app</code>, <code>db/grants.yaml</code>). Before A4, under
+<code>force_generic_plan</code> the count was a Seq Scan in four of five measured
+cells. With A4 the generic plan is reported by CI-8, not pinned; TICK-1158
+reported an Index Only Scan. A change to cached or prepared statements
+re-runs the plan test under <code>force_generic_plan</code>.</li>
+</ul>
+<p><strong>The rerun after A3</strong> (TICK-1105, 2026-11-29): every row passes 150 ms p95;
+the worst is 124.73 ms (250k wide world, m = 0, agents). A2-R6 is closed.
+R can still cost up to +32 ms p95 over A2 below the α ratio when the regional
+arm matches nothing (A3-R1, accepted as margin). Results:
+<a href="../benchmarks/index.html">Benchmarks</a>.</p>
 <ul>
 <li><strong>K*</strong> = clamp(0.8 × √(page × N̂_e), 1,000, 20,000), about 3,600 at bench
 scale. N̂_e is the tenant's live-record estimate for the type, refreshed
@@ -293,20 +397,26 @@ hourly (<a href="../database/record-estimates.html">Record estimates</a>). No ro
 K* = 1,000 and the probe runs.</li>
 <li><strong>Rare-type shortcut (A2-5a).</strong> A type with N̂_e ≤ K* skips the probe and
 uses W0 for both the page and the count.</li>
-<li><strong>Bounded probes.</strong> One P3 per distinct region leaf of the plan, so at most
-16 (<code>ReadBranchThreshold</code>) per list, each of at most 20,001 records, plus one
-lookup per live unit under U (about 10 µs each, no cap). Security's
+<li><strong>Bounded probes.</strong> One probe per distinct region leaf of the plan, so at
+most 16 (<code>ReadBranchThreshold</code>) per list, each of at most 20,001 records,
+plus one lookup per live unit under U (about 10 µs each, no cap). Where R is
+possible the folded probe adds a closure count of at most 20,222 rows
+(about 5.5 ms off the R path, about 11 ms at worst on it). Security's
 finding on that load is deferred with a trigger (<code>AR-S31-05</code>,
 <a href="../../../docs/delivery/decisions/2026-11-25-s31-probe-load-deferred.md">decision</a>).</li>
-<li><strong>Fail closed.</strong> A probe error returns 500. There is no fallback shape.</li>
-<li><strong>Nothing leaks.</strong> The shape, the probe count, K* and N̂_e reach no
-response, header, application log line or error text. Every statement binds the
-transaction's tenant. Within one tenant, page latency can still show which
-shape was chosen: one coarse bit (<code>AR-TICK-1040-01</code>), counting records the
-caller cannot read.</li>
+<li><strong>Fail closed.</strong> A probe error, or no P3 value when R is not chosen,
+returns 500. There is no fallback shape.</li>
+<li><strong>Nothing leaks.</strong> The shape, the probe count, the closure count n, R's
+cap, K*, N̂_e, α and U_cert reach no response, header, application log
+line or error text. Every statement binds the transaction's tenant, the
+value set in <code>app.tenant_id</code>. Within one tenant, page latency can still
+show which shape was chosen: whether more than K* records sit under U,
+whether N̂_e exceeds α·U_cert, whether S has at least ⌈N̂_e/α⌉ units, and
+whether S has at least 20,222 units (<code>AR-TICK-1040-01</code>). A count read by a
+Seq Scan can also take time over other tenants' rows (<code>AR-TICK-1143-01</code>).</li>
 <li><strong>Metrics</strong> (no tenant label): <code>authz_under_list_shape_total{shape}</code>, with
-<code>shape</code> <code>c3</code> or <code>walk</code> (A2-5a counts as <code>walk</code>), and the histogram
-<code>authz_under_probe_seconds</code>.</li>
+<code>shape</code> <code>c3</code>, <code>walk</code> (A2-5a counts as <code>walk</code>) or <code>records</code> (R), and the
+histogram <code>authz_under_probe_seconds</code>, which also covers the folded probe.</li>
 <li><strong>No size cap.</strong> The old 10,000-unit <code>MaxUnderSet</code>, its 500
 <code>access_scope_too_large</code> and <code>authz_under_set_too_large_total</code> are gone
 (TICK-1034). The tree is certified to 10,111 live units per tenant; above
@@ -314,7 +424,7 @@ that <code>GroupsyncOrgUnitsAboveCertified</code> fires, and group sync never re
 a sync (<a href="../system/nava-groupsync.html">nava-groupsync</a>).</li>
 </ul>
 <p><strong>Operations note (TICK-1036 security review).</strong> A slow P3 probe's SQL text
-includes <code>LIMIT K*+1</code>. Keep <code>log_min_duration_statement</code> and <code>auto_explain</code>
+includes <code>LIMIT K*+1</code>, and the folded probe's binds carry R's cap and U_hash. Keep <code>log_min_duration_statement</code> and <code>auto_explain</code>
 off for the app role, and never ship the PostgreSQL server log anywhere a
 tenant can read it. A cancelled or failed probe is logged whatever these
 settings are (<code>log_min_error_statement</code> defaults to <code>error</code>), so the log rule
@@ -472,7 +582,9 @@ are the SQL rendering of the same plan <code>Allows</code> evaluates.</li>
 <h3>ADR ADR-001</h3><ul><li><a href="../adr/adr-001-a1.html">ADR-001-A1: Temporal server v1.29.7 and the workload allow-list</a></li><li><a href="../adr/adr-001-a2.html">ADR-001-A2: closing system-workflow and task-queue reach (F2)</a></li><li><a href="../adr/adr-001-a5.html">ADR-001-A5: a cascade cycle suppresses the re-start</a></li><li><a href="../adr/adr-001-a6.html">ADR-001-A6: audit roles and start rows not tied to a record</a></li><li><a href="../adr/adr-001-a7.html">ADR-001-A7: the vulnerability scan runs without make</a></li><li><a href="../adr/adr-001-e1.html">ADR-001-E1: command inspection for continue-as-new</a></li><li><a href="../adr/adr-001-e3.html">ADR-001-E3: the onboarding role reads its own tenant row</a></li><li><a href="../adr/adr-001-e4.html">ADR-001-E4: when the vulnerability scan runs, and what a failure blocks</a></li><li><a href="../adr/adr-001.html">ADR-001: Platform blueprint</a></li><li><a href="../adr/adr-002.html">ADR-002: /me shows the caller&#x27;s group paths</a></li><li><a href="../adr/adr-003.html">ADR-003: retiring recorded interpreter histories</a></li><li><a href="../adr/adr-004.html">ADR-004: one audit log, sealed by a per-tenant hash chain</a></li><li><a href="../adr/adr-005.html">ADR-005: record numbering</a></li><li><a href="../adr/adr-006.html">ADR-006: filterable tenant fields</a></li><li><a href="../adr/adr-007-a1.html">ADR-007-A1: embedding clients always name the organization</a></li><li><a href="../adr/adr-007.html">ADR-007: embedding widget and SDK</a></li><li><a href="../adr/adr-008.html">ADR-008: Competitive Gate in every ADR</a></li><li><a href="../adr/adr-009.html">ADR-009: records catch up when a published version adds a default</a></li><li><a href="../adr/adr-010-a1.html">ADR-010-A1: SP-2 caps, a configurable byte limit, publish as nava_app only</a></li><li><a href="../adr/adr-010-a2.html">ADR-010-A2: the region leaf on org_unit_closure, a capped count, and C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-e1.html">ADR-010-E1: CI-6 SQL text equal up to two named rewrites</a></li><li><a href="../adr/adr-010-e2.html">ADR-010-E2: a stale If-Match on the access PUT is 412, not 409</a></li><li><a href="../adr/adr-010-e3.html">ADR-010-E3: CI-6 rewrite (c), one-group caller: my_groups renders scalar</a></li><li><a href="../adr/adr-010-e4.html">ADR-010-E4: the region tree is kept current with partial writes</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/comments-links.html">Comments, work notes and record links</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../database/index.html">Database</a></li><li><a href="../database/migrations.html">Migration history</a></li><li><a href="../database/outbox.html">Outbox</a></li><li><a href="../database/record-estimates.html">Record estimates (entity_record_estimates)</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../database/workflow-state.html">Workflow state</a></li><li><a href="../glossary/index.html">Glossary</a></li><li><a href="../security/01-token.html">1. Token validation</a></li><li><a href="../security/02-tenant-resolution.html">2. Tenant resolution</a></li><li><a href="../security/03-transaction.html">3. Tenant transaction</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../security/07-identity-boundary.html">7. Identity boundary and deprovisioning</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s1.html">S1: Local stack starts healthy and CI gates every PR</a></li><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s11a.html">S11a: The workflow interpreter runs a definition on Temporal</a></li><li><a href="../stories/s11b.html">S11b: Creating an incident starts a workflow that waits a minute and sets its state in_progress</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s2.html">S2: A query without the right tenant returns nothing</a></li><li><a href="../stories/s3.html">S3: A tenant user signs in and is scoped to their tenant only</a></li><li><a href="../stories/s4.html">S4: An operator onboards a tenant and its admin signs in</a></li><li><a href="../stories/s5.html">S5: Group changes and deprovisioning take effect within 10 minutes</a></li><li><a href="../stories/s6.html">S6: API ground rules on the first endpoints</a></li><li><a href="../stories/s7.html">S7: A committed outbox row runs exactly one tenant-scoped workflow</a></li><li><a href="../stories/s8.html">S8: A tenant admin publishes an incident type and reads every version</a></li><li><a href="../stories/s9.html">S9: An agent logs an incident, updates it, sees its history; a stale update is refused</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/api-errors.html">API errors and strict JSON bodies</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/id-generation.html">Id generation</a></li><li><a href="../system/index.html">System map</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-core.html">nava-core</a></li><li><a href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot)</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li><li><a href="../system/nava-relay.html">nava-relay</a></li><li><a href="../system/nava-worker.html">nava-worker</a></li><li><a href="../system/pgbouncer.html">pgbouncer</a></li><li><a href="../system/postgres.html">postgres</a></li><li><a href="../system/temporal-server.html">temporal-server</a></li><li><a href="../system/temporal-ui.html">temporal-ui</a></li><li><a href="../system/temporal.html">temporal (gateway)</a></li><li><a href="../tour/01-onboard-a-tenant.html">1. Onboard a tenant</a></li><li><a href="../tour/02-sign-in.html">2. Sign in</a></li><li><a href="../tour/03-create-groups.html">3. Create groups</a></li><li><a href="../tour/04-add-users-to-groups.html">4. Add users to groups</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li><li><a href="../tour/08-workflows.html">8. Workflows</a></li><li><a href="../tour/09-create-and-work-with-records.html">9. Create and work with records</a></li><li><a href="../tour/10-audit.html">10. Audit</a></li><li><a href="../tour/index.html">Product tour at a glance</a></li><li><a href="../vision/bounded-cascades.html">I9: Cascades are bounded</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li><li><a href="../vision/durable-path-outbox.html">I6: The durable path is deterministic, versioned and entered only through the outbox</a></li><li><a href="../vision/goals-and-non-goals.html">Goals and non-goals</a></li><li><a href="../vision/idempotent-side-effects.html">I7: Every side effect is idempotent</a></li><li><a href="../vision/index.html">What the product is</a></li><li><a href="../vision/invariants.html">The nine invariants</a></li><li><a href="../vision/least-privilege-roles.html">I3: Least-privilege database roles</a></li><li><a href="../vision/one-authorization-layer.html">I5: One authorization layer, inside the query</a></li><li><a href="../vision/one-write-pipeline.html">I4: One write pipeline with optimistic concurrency</a></li><li><a href="../vision/tenant-source.html">I2: The tenant comes only from a platform-verified source</a></li><li><a href="../vision/tenant-wall.html">I1: Tenant wall in the database</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 <h3>ADR ADR-010</h3><ul><li><a href="../adr/adr-010-a1.html">ADR-010-A1: SP-2 caps, a configurable byte limit, publish as nava_app only</a></li><li><a href="../adr/adr-010-a2.html">ADR-010-A2: the region leaf on org_unit_closure, a capped count, and C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-e1.html">ADR-010-E1: CI-6 SQL text equal up to two named rewrites</a></li><li><a href="../adr/adr-010-e2.html">ADR-010-E2: a stale If-Match on the access PUT is 412, not 409</a></li><li><a href="../adr/adr-010-e3.html">ADR-010-E3: CI-6 rewrite (c), one-group caller: my_groups renders scalar</a></li><li><a href="../adr/adr-010-e4.html">ADR-010-E4: the region tree is kept current with partial writes</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/entity-definitions.html">Entity definitions</a></li><li><a href="../database/migrations.html">Migration history</a></li><li><a href="../database/org-units.html">Org units, membership and the closure</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../operations/acl-document-limit.html">Access document size limit (NAVA_ACL_MAX_DOCUMENT_BYTES)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../stories/s32.html">S32: A workflow step can check a named access policy</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li><li><a href="../tour/08-workflows.html">8. Workflows</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li></ul>
 <h3>ADR ADR-010-A1</h3><ul><li><a href="../adr/adr-010-a1.html">ADR-010-A1: SP-2 caps, a configurable byte limit, publish as nava_app only</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../operations/acl-document-limit.html">Access document size limit (NAVA_ACL_MAX_DOCUMENT_BYTES)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li></ul>
-<h3>ADR ADR-010-A2</h3><ul><li><a href="../adr/adr-010-a2.html">ADR-010-A2: the region leaf on org_unit_closure, a capped count, and C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-e4.html">ADR-010-E4: the region tree is kept current with partial writes</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/org-units.html">Org units, membership and the closure</a></li><li><a href="../database/record-estimates.html">Record estimates (entity_record_estimates)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li></ul>
+<h3>ADR ADR-010-A2</h3><ul><li><a href="../adr/adr-010-a2.html">ADR-010-A2: the region leaf on org_unit_closure, a capped count, and C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-e4.html">ADR-010-E4: the region tree is kept current with partial writes</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/org-units.html">Org units, membership and the closure</a></li><li><a href="../database/record-estimates.html">Record estimates (entity_record_estimates)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li></ul>
+<h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li></ul>
+<h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li></ul>
 <h3>ADR ADR-010-E3</h3><ul><li><a href="../adr/adr-010-e3.html">ADR-010-E3: CI-6 rewrite (c), one-group caller: my_groups renders scalar</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li></ul>
 <h3>Operation explainAccess</h3><ul><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li></ul>
 <h3>Operation getEntityTypeAccess</h3><ul><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li></ul>
@@ -484,7 +596,7 @@ are the SQL rendering of the same plan <code>Allows</code> evaluates.</li>
 <h3>Invariant I5</h3><ul><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/one-authorization-layer.html">I5: One authorization layer, inside the query</a></li></ul>
 <h3>Invariant I8</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ a3f72ea97b4e (2026-11-30)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ b506e405b857 (2026-12-02)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>
