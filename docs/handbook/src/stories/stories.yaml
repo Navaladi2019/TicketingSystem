@@ -261,7 +261,10 @@ stories:
   - id: S21b
     issue: TICK-1006
     title: Slow filtered lists are watched, and the unmeasured D13 bands are measured
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-03
+    verdict_comment: "Fresh-stack kit run PASS on fb24dd88 (criteria 1-4 and cross-tenant, 30 checks); handbook PRs #1042, #1050; story PR #1051"
     evidence:
       - docs/acceptance/S21b/README.md
       - docs/acceptance/S21b/fresh-stack-run.txt

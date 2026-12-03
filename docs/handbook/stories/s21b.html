@@ -17,15 +17,15 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S21b: Slow filtered lists are watched, and the unmeasured D13 bands are measured</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S21b: Slow filtered lists are watched, and the unmeasured D13 bands are measured</h1>
 <p>Story TICK-1006, plan <a href="../../../docs/delivery/plan-adr-006-a1.md">PLAN-007-A1</a>
 (TICK-1005), design <a href="../adr/adr-006-a1.html">ADR-006-A1</a> A1-4 and A1-7. A
-follow-up to <a href="../stories/s21.html">S21</a>. **In progress: built on the story branch
-<code>TICK-1006/d13-watch</code>, not on <code>main</code>, and not yet accepted.** Every build task
-is merged into the story branch, and the acceptance kit (TICK-1010, PR #1005)
-ran green on a fresh stack on 2026-11-29. Still open: the story verdict.</p>
+follow-up to <a href="../stories/s21.html">S21</a>. **Delivered: accepted by the Technical Lead on 2026-12-03 and merged into
+<code>main</code> by story PR #1051.** The acceptance kit (TICK-1010, PR #1005; <code>storage</code>
+key TICK-1252, PR #1050; cross-tenant step PR #1052) ran green on a fresh stack
+on 2026-12-03: criteria 1-4 and the cross-tenant check, 30 checks
+(<code>docs/acceptance/S21b/fresh-stack-run.txt</code>).</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>A1 accepted that some filtered lists on a large ticket type may take up to
 350 ms instead of 150 ms (risk R-a). That is only safe if someone knows when a
