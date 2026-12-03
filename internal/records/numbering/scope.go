@@ -17,6 +17,12 @@ type Scope struct {
 	// (epoch 0), e<epoch> for a format with no date part, and e<epoch>|d:
 	// for one with date parts, which SQL completes with the date digits.
 	KeyPrefix string
+	// KeySuffix is the scope key after its date part: |f:<code> per field
+	// token of the bound format, in template order (ADR-005 §4.1); "" for a
+	// format without field tokens. Go computes it from the record (Bind);
+	// SQL appends it as a parameter. The key is KeyPrefix, the date part,
+	// then KeySuffix.
+	KeySuffix string
 	// Patterns are the to_char patterns of ScopeParts, in order. The date
 	// part is their outputs concatenated. Empty for a format with no date
 	// part. They are fixed constants (sqlPattern), never template text.
@@ -24,7 +30,8 @@ type Scope struct {
 	// PeriodUnit is the date_trunc unit of the period the scope key names
 	// ("day", "month" or "year"): period_end is the start of the next one,
 	// in the numbering time zone. "" when the key names no closed period,
-	// so period_end is NULL and the row is never purged: no date part, or
+	// so period_end is NULL and the row is never purged: no date part (a
+	// field-only scope included, §4.3), or
 	// date parts that recur ({MM} with no year, {dd} with no month), whose
 	// key a later period reuses and whose counter must therefore continue
 	// (a purged and restarted counter would hand out a number again).
@@ -38,10 +45,15 @@ type Scope struct {
 // needs the numbering time zone.
 func (s Scope) Dated() bool { return len(s.Patterns) > 0 }
 
-// Scope is c's allocation scope. It refuses a format with no epoch yet, or
-// one that is not what Compile makes of its own template.
+// Scope is c's allocation scope. It refuses a format with no epoch yet, one
+// that is not what Compile makes of its own template, and one with field
+// tokens that is not bound (ErrUnbound).
 func (c Compiled) Scope() (Scope, error) {
 	ct, err := c.check()
+	if err != nil {
+		return Scope{}, err
+	}
+	codes, err := c.boundCodes(ct)
 	if err != nil {
 		return Scope{}, err
 	}
@@ -54,6 +66,7 @@ func (c Compiled) Scope() (Scope, error) {
 		return Scope{}, errors.New("numbering: the format has no epoch yet")
 	}
 	s.KeyPrefix = "e" + strconv.Itoa(c.Epoch)
+	s.KeySuffix = keySuffix(codes)
 	var year, month, day bool
 	for _, t := range ct.tokens {
 		if t.kind != tokDate {
@@ -85,7 +98,7 @@ func (c Compiled) Scope() (Scope, error) {
 
 // DatePartOf returns the date part of key, a scope key PostgreSQL built for
 // c (Scope), after checking that key is exactly ScopeKeyAt of that date
-// part: the allocation's result is checked against the create's own format
+// part, with c's bound codes: the allocation's result is checked against the create's own format
 // before it becomes a number (ADR-005 A2).
 func (c Compiled) DatePartOf(key string) (string, error) {
 	s, err := c.Scope()
@@ -93,6 +106,9 @@ func (c Compiled) DatePartOf(key string) (string, error) {
 		return "", err
 	}
 	part, ok := strings.CutPrefix(key, s.KeyPrefix)
+	if ok {
+		part, ok = strings.CutSuffix(part, s.KeySuffix)
+	}
 	if !ok {
 		return "", fmt.Errorf("numbering: scope key %q is not one of epoch %d", key, c.Epoch)
 	}

@@ -1,0 +1,40 @@
+meta {
+  name: S19F.26 AC3: Temporal shows tenant A's workflow run failed with the validation rejection
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{temporal_ui_url}}/api/v1/namespaces/nava/workflows?query=WorkflowType%3D%27nava.interpreter%27%20AND%20WorkflowId%20STARTS_WITH%20%27t%3A00000000-0000-4000-8000-0000000000a1%3A%27%20AND%20ExecutionStatus%3D%27Failed%27
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const r = await N.send({ url: N.url('{{temporal_ui_url}}/api/v1/namespaces/nava/workflows?query=WorkflowType%3D%27nava.interpreter%27%20AND%20WorkflowId%20STARTS_WITH%20%27t%3A00000000-0000-4000-8000-0000000000a1%3A%27%20AND%20ExecutionStatus%3D%27Failed%27'), method: 'GET' });
+  const ex = (r.data && r.data.executions) || [];
+  let reason = '';
+  for (const e of ex) {
+    const h = await N.send({ url: N.url('{{temporal_ui_url}}/api/v1/namespaces/nava/workflows/' + encodeURIComponent(e.execution.workflowId) + '/history'), method: 'GET' });
+    const evs = (h.data && h.data.history && h.data.history.events) || [];
+    const f = evs.find(x => x.workflowExecutionFailedEventAttributes);
+    if (f) { reason = JSON.stringify(f.workflowExecutionFailedEventAttributes.failure); break; }
+  }
+  bru.setVar('s19_wf_failure', reason);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const ex = N.json().executions || [];
+  test("at least one of tenant A's runs failed", () => expect(ex.length).to.be.above(0));
+  const f = bru.getVar('s19_wf_failure');
+  test('its failure is the update_record validation rejection', () => expect(f).to.include('update_record rejected: validation failed'));
+  test('the failure names no branch value', () => ['bangalore', 'delhi'].forEach(v => expect(f).to.not.include(v)));
+  console.log('S19F.26 failure', f);
+}
+
+docs {
+  Reads the Temporal UI's HTTP API (through `tools/tunnels.sh up`, profile `operator`), as an operator would: tenant A's failed `nava.interpreter` runs, and the failure of the first. The `move` step's refusal is the fixed text `workflow rejected: update_record rejected: validation failed` (the guard never records a field value).
+}

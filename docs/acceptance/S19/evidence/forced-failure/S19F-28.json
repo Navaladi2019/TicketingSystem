@@ -1,0 +1,133 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/visa",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null,
+      "Cookie": "********"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "key": "visa",
+      "name": "Visa application",
+      "number_prefix": "VISA",
+      "numbering_mode": "gaps",
+      "version": 3,
+      "current": true,
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description",
+          "state",
+          "branch"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          },
+          "branch": {
+            "type": "string",
+            "enum": [
+              "bangalore",
+              "delhi",
+              "chennai"
+            ],
+            "x-nava-immutable": true,
+            "default": "chennai"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "schema_sha256": "b94036120b590e4bd00489e4f50c9ce924deef8d43cf196a44ea7ec2232865d3",
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      },
+      "compat": "needs_backfill",
+      "number_format": {
+        "id": "01a23ca0-9a1d-7da3-a417-ba1652cddbbb",
+        "version": 1
+      },
+      "published_at": "2026-12-03T15:58:25.001605Z",
+      "backfill": {
+        "failed": 0,
+        "finished_at": "2026-12-03T15:58:27.553839Z",
+        "remaining": 0,
+        "rewritten": 0,
+        "skipped": 6,
+        "started_at": "2026-12-03T15:58:25.404487Z",
+        "state": "done",
+        "target_version": 3
+      }
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the publish: 201, needs_backfill, the format still pinned",
+      "status": "pass"
+    },
+    {
+      "test": "the job is done: nothing rewritten, nothing failed",
+      "status": "pass"
+    },
+    {
+      "test": "s19_blr1: branch and number unchanged (VISA/BLR/26/02/12)",
+      "status": "pass"
+    },
+    {
+      "test": "s19_del1: branch and number unchanged (VISA/DEL/26/01/12)",
+      "status": "pass"
+    },
+    {
+      "test": "s19_blr2: branch and number unchanged (VISA/BLR/26/03/12)",
+      "status": "pass"
+    },
+    {
+      "test": "s19_del2: branch and number unchanged (VISA/DEL/26/02/12)",
+      "status": "pass"
+    },
+    {
+      "test": "s19_blr3: branch and number unchanged (VISA/BLR/26/04/12)",
+      "status": "pass"
+    }
+  ]
+}

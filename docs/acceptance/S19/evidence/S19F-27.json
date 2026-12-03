@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/workflow-definitions/s19_move_e44f5d4c/versions",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "296",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-wf-retire",
+      "Content-Type": "application/json",
+      "Cookie": "********"
+    },
+    "body": "{\n  \"format\": \"nava.workflow/v1\",\n  \"trigger\": {\n    \"on\": \"record.created\",\n    \"entity\": \"visa\"\n  },\n  \"start\": \"wait\",\n  \"steps\": [\n    {\n      \"key\": \"wait\",\n      \"type\": \"timer\",\n      \"duration\": \"P1D\",\n      \"next\": \"done\"\n    },\n    {\n      \"key\": \"done\",\n      \"type\": \"end\"\n    }\n  ]\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "key": "s19_move_e44f5d4c",
+      "entity": "visa",
+      "version": 2,
+      "current": true,
+      "version_id": "01a23c9e-69bb-7497-ad09-6b05bd296c81",
+      "body": {
+        "format": "nava.workflow/v1",
+        "trigger": {
+          "on": "record.created",
+          "entity": "visa"
+        },
+        "start": "wait",
+        "steps": [
+          {
+            "key": "wait",
+            "type": "timer",
+            "duration": "P1D",
+            "next": "done"
+          },
+          {
+            "key": "done",
+            "type": "end"
+          }
+        ]
+      },
+      "body_sha256": "06ac401c375c8ce4dcafa72d4fe7b90a4d572aff36d968e6c6ba5982024705f0",
+      "step_ids": {
+        "done": "01a23c9e-2a3d-71eb-bc31-66461809c363",
+        "wait": "01a23c9e-69bb-7479-b07f-ea1691c5e5be"
+      },
+      "published_at": "2026-12-03T15:55:44.439032Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    }
+  ]
+}

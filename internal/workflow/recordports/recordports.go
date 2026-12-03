@@ -222,6 +222,7 @@ func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUI
 func mapError(err error) error {
 	var (
 		validation  *pipeline.ErrValidation
+		immutable   *pipeline.ErrFieldImmutable
 		transition  *pipeline.ErrIllegalTransition
 		unique      *pipeline.ErrUniqueViolation
 		idempotency *pipeline.ErrIdempotencyConflict
@@ -242,7 +243,7 @@ func mapError(err error) error {
 		return fmt.Errorf("%w: refused", interp.ErrForbidden)
 	case errors.As(err, &transition):
 		return fmt.Errorf("%w: transition", interp.ErrIllegalTransition)
-	case errors.As(err, &validation), errors.As(err, &unique), errors.As(err, &idempotency),
+	case errors.As(err, &validation), errors.As(err, &immutable), errors.As(err, &unique), errors.As(err, &idempotency),
 		errors.Is(err, pipeline.ErrInvalidCommand):
 		return fmt.Errorf("%w: invalid", interp.ErrValidation)
 	}

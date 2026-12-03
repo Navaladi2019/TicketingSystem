@@ -1,0 +1,21 @@
+meta {
+  name: S19F.32 AC4: the Visa type is back on the default numbering
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/visa
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('number_format null', () => expect(N.json().number_format).to.eql(null));
+}

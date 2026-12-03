@@ -132,6 +132,10 @@ codes:
     status: 422
     title: Field not writable
     detail: The write sets or changes a field the entity type's access policy does not let you write. Nothing was written. See errors for the field.
+  - code: field_immutable
+    status: 422
+    title: Field immutable
+    detail: The write changes or removes the stored value of a property the entity type marks x-nava-immutable. Nothing was written. See errors for the field.
   - code: invalid_access_policy
     status: 422
     title: Invalid access policy
@@ -212,6 +216,10 @@ codes:
     status: 422
     title: Number format not found
     detail: The number format and version do not exist in this tenant. Nothing was published. See errors for the field.
+  - code: mask_conflicts_number_format
+    status: 422
+    title: Mask conflicts with the number format
+    detail: The change would hide a field that the entity type's number format puts in every new number from a role that can read the type. Nothing was written. Send a new definition version whose number_format drops the field in the same request, or remove the mask. See errors for the field and the format.
   - code: number_space_exhausted
     status: 409
     title: No record number left

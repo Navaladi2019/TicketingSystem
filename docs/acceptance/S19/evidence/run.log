@@ -1,0 +1,210 @@
+S19\S19F-1 (200 OK) - 73 ms
+S19 run e44f5d4c
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S19\S19F-2 (200 OK) - 50 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S19\S19F-3 (200 OK) - 36 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S19\S19F-4 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ UTC
+S19\S19F-5 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1, the template and the codes
+S19\S19F-6 (201 Created) - 17 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 2 pins the format, version 1
+S19\S19F-7 (201 Created) - 16 ms
+S19F.7 VISA/BLR/26/01/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/BLR/26/01/12
+   ✓ branch bangalore
+S19\S19F-8 (201 Created) - 11 ms
+S19F.8 VISA/DEL/26/01/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/DEL/26/01/12
+   ✓ branch delhi
+S19\S19F-9 (201 Created) - 15 ms
+S19F.9 VISA/BLR/26/02/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/BLR/26/02/12
+   ✓ branch bangalore
+S19\S19F-10 (201 Created) - 13 ms
+S19F.10 VISA/DEL/26/02/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/DEL/26/02/12
+   ✓ branch delhi
+S19\S19F-11 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/BLR/26/01/12
+S19\S19F-12 (422 Unprocessable Entity) - 13 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule required
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-13 (422 Unprocessable Entity) - 17 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule immutable
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-14 (422 Unprocessable Entity) - 13 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule enum
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-15 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule masked
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-16 (422 Unprocessable Entity) - 8 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error at /document/fields, rule cardinality
+S19\S19F-17 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S19\S19F-18 (422 Unprocessable Entity) - 14 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_immutable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error at /data/branch, rule immutable
+   ✓ the body names no branch value
+S19\S19F-19 (422 Unprocessable Entity) - 13 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_immutable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ rule immutable at /data/branch
+S19\S19F-20 (422 Unprocessable Entity) - 13 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_immutable
+   ✓ problem instance is this response's X-Request-Id
+S19\S19F-21 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 1, branch bangalore, number unchanged
+S19\S19F-22 (201 Created) - 18 ms
+Tests
+   ✓ HTTP 201
+   ✓ current
+S19\S19F-23 (201 Created) - 18 ms
+S19F.23 VISA/BLR/26/03/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/BLR/26/03/12
+   ✓ branch bangalore
+S19\S19F-24 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ note written by the workflow (the run reached the record)
+   ✓ branch still bangalore, number unchanged
+   ✓ version 2: the create and the note write only
+S19\S19F-25 (200 OK) - 25 ms
+Tests
+   ✓ HTTP 200
+   ✓ two rows: the note write (workflow), then the create
+S19\S19F-26 (200 OK) - 10 ms
+S19F.26 failure {"message":"activity error","source":"GoSDK","cause":{"message":"workflow rejected: update_record rejected: validation failed","source":"GoSDK","applicationFailureInfo":{"type":"nava.WorkflowRejected","nonRetryable":true}},"activityFailureInfo":{"scheduledEventId":"23","startedEventId":"24","identity":"1@5cbb7e86b8c7@","activityType":{"name":"nava.interpreter.ApplyStep"},"activityId":"23","retryState":"RETRY_STATE_NON_RETRYABLE_FAILURE"}}
+Tests
+   ✓ HTTP 200
+   ✓ at least one of tenant A's runs failed
+   ✓ its failure is the update_record validation rejection
+   ✓ the failure names no branch value
+S19\S19F-27 (201 Created) - 18 ms
+Tests
+   ✓ HTTP 201
+S19\S19F-28 (200 OK) - 7 ms
+S19F.28 backfill {"failed":0,"finished_at":"2026-12-03T15:55:46.894241Z","remaining":0,"rewritten":0,"skipped":5,"started_at":"2026-12-03T15:55:44.759911Z","state":"done","target_version":3}
+Tests
+   ✓ HTTP 200
+   ✓ the publish: 201, needs_backfill, the format still pinned
+   ✓ the job is done: nothing rewritten, nothing failed
+   ✓ s19_blr1: branch and number unchanged (VISA/BLR/26/01/12)
+   ✓ s19_del1: branch and number unchanged (VISA/DEL/26/01/12)
+   ✓ s19_blr2: branch and number unchanged (VISA/BLR/26/02/12)
+   ✓ s19_del2: branch and number unchanged (VISA/DEL/26/02/12)
+   ✓ s19_blr3: branch and number unchanged (VISA/BLR/26/03/12)
+S19\S19F-29 (422 Unprocessable Entity) - 14 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code mask_conflicts_number_format
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors at /masks, rule field:branch
+S19\S19F-30 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ same version, no mask
+S19\S19F-31 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ ACL version + 1 with the branch mask
+S19\S19F-32 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ number_format null
+S19\S19F-33 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ still VISA/BLR/26/01/12
+S19\S19F-34 (201 Created) - 17 ms
+S19F.34 VISA0000001
+Tests
+   ✓ HTTP 201
+   ✓ VISA and seven digits, no BLR
+S19\S19F-35 (201 Created) - 24 ms
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/DEL/26/01/12
+   ✓ admin@tenant-a reading tenant B's ticket: 404 not_found
+   ✓ the 404 names nothing of tenant B
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 35 (35 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    111/111     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │     21658      │
+└───────────────┴────────────────┘
+Wrote html results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.html
+Wrote json results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.json
+Wrote junit results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.junit.xml
+api-test: reports in /c/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.{junit.xml,html,json}
+api-test: PASS

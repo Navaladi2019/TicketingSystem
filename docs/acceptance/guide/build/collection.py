@@ -5961,7 +5961,15 @@ def s21d():
     return kits_s21d.s21d(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+# S19 (TICK-683): docs/acceptance/guide/build/kits_s19.py.
+import kits_s19  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s19():
+    return kits_s19.s19(req, token, problem_req)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -6019,6 +6027,11 @@ ENV = [
     # S18 kit: run-kit.sh passes its own values with --env-var.
     ("s18_tz", "UTC"),
     ("s18_force_fail", "0"),
+    # S19 kit (TICK-683): run-kit.sh passes tenant A's admins and service-desk
+    # group ids (kit.mjs setup) and S19_FORCE_FAIL.
+    ("s19_admins", ""),
+    ("s19_service_desk", ""),
+    ("s19_force_fail", "0"),
 ]
 
 COLLECTION_DOC = """One folder per delivered story (S1–S9), then the API suite (X1–X3) and the expired-token checks (Z). Run top to bottom. Before a full run: stack up, `tools/seed.sh`, `tools/tunnels.sh up`, and `make demo-outbox DEDUPE_KEY=accept` twice. Select the `local` environment. Only the documented dev-only seed credentials appear in the environment; tokens are fetched at run time and kept in runtime variables. Headless: `sh docs/acceptance/guide/tools/api-test.sh` from the repository root."""
@@ -6094,6 +6107,7 @@ def write(out):
     _write(os.path.join(out, "lib", "s21.js"), LIB_S21)
     _write(os.path.join(out, "lib", "kit.js"), kits_s22_s29.LIB_KIT)
     _write(os.path.join(out, "lib", "s21d.js"), kits_s21d.LIB_S21D)
+    _write(os.path.join(out, "lib", "s19.js"), kits_s19.LIB_S19)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):

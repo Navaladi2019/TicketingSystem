@@ -8,13 +8,24 @@
   "required": ["template", "overflow"],
   "properties": {
     "template": {
-      "description": "Literal runs of [A-Z0-9_/.-] and the tokens {prefix}, {yyyy}, {yy}, {MM}, {dd} and exactly one {seq:N}, 1 <= N <= 12. Starts with {prefix}.",
+      "description": "Literal runs of [A-Z0-9_/.-] and the tokens {prefix}, {yyyy}, {yy}, {MM}, {dd}, {field:<key>} and exactly one {seq:N}, 1 <= N <= 12. Starts with {prefix}.",
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
       "pattern": "^[A-Za-z0-9_/.{}:-]+$"
     },
     "overflow": { "enum": ["grow", "refuse"] },
+    "fields": {
+      "description": "One mapping per {field:<key>} token, keyed by the property key: each enum value of the property to its code. Keys are property keys (^[a-z][a-z0-9_]{1,40}$) and enum values 1 to 256 bytes, and the codes' distinct counts multiply to at most 1,000; all three are checked in Go, which reports exact pointers.",
+      "type": "object",
+      "maxProperties": 8,
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 10000,
+        "additionalProperties": { "type": "string", "pattern": "^[A-Z0-9]{1,10}$" }
+      }
+    },
     "time_zone": {
       "description": "IANA time zone name the date parts are read in. Absent or empty means the tenant's time_zone setting.",
       "type": "string",

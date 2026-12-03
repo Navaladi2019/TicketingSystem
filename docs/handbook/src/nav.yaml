@@ -326,6 +326,8 @@
             label: "Record numbers during counter moves"
           - page: stories/s18.md
             label: "Number formats on ticket types"
+          - page: stories/s19.md
+            label: "Branch codes in record numbers (in progress)"
           - page: stories/s21.md
             label: "Filter on flagged fields"
           - page: stories/s21b.md

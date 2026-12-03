@@ -1,0 +1,74 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/workflow-definitions/s19_move_e44f5d4c/versions",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "474",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-wf",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"format\": \"nava.workflow/v1\",\n  \"trigger\": {\n    \"on\": \"record.created\",\n    \"entity\": \"visa\"\n  },\n  \"start\": \"note\",\n  \"steps\": [\n    {\n      \"key\": \"note\",\n      \"type\": \"update_record\",\n      \"set\": {\n        \"note\": \"S19 workflow ran\"\n      },\n      \"next\": \"move\"\n    },\n    {\n      \"key\": \"move\",\n      \"type\": \"update_record\",\n      \"set\": {\n        \"branch\": \"delhi\"\n      },\n      \"next\": \"done\"\n    },\n    {\n      \"key\": \"done\",\n      \"type\": \"end\"\n    }\n  ]\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "key": "s19_move_e44f5d4c",
+      "entity": "visa",
+      "version": 1,
+      "current": true,
+      "version_id": "01a23c9e-2a3d-721a-a806-a132cda9c238",
+      "body": {
+        "format": "nava.workflow/v1",
+        "trigger": {
+          "on": "record.created",
+          "entity": "visa"
+        },
+        "start": "note",
+        "steps": [
+          {
+            "key": "note",
+            "type": "update_record",
+            "set": {
+              "note": "S19 workflow ran"
+            },
+            "next": "move"
+          },
+          {
+            "key": "move",
+            "type": "update_record",
+            "set": {
+              "branch": "delhi"
+            },
+            "next": "done"
+          },
+          {
+            "key": "done",
+            "type": "end"
+          }
+        ]
+      },
+      "body_sha256": "9a3a6733446b78f8c7614c76fed5036cdef5c0ed194f0eb74f245ee8e3ecbebb",
+      "step_ids": {
+        "done": "01a23c9e-2a3d-71eb-bc31-66461809c363",
+        "move": "01a23c9e-2a3d-71e9-915d-3b9576993a1b",
+        "note": "01a23c9e-2a3d-71e4-b55a-ec99e42c903f"
+      },
+      "published_at": "2026-12-03T15:55:28.18452Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "current",
+      "status": "pass"
+    }
+  ]
+}

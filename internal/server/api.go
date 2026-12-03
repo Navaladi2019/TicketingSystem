@@ -417,6 +417,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.FieldNotWritable:
 					h.reg.Write(w, r, problem.FieldNotWritable, pe.fields...)
 					return
+				case problem.FieldImmutable:
+					h.reg.Write(w, r, problem.FieldImmutable, pe.fields...)
+					return
 				case problem.MaskedField:
 					h.reg.Write(w, r, problem.MaskedField, pe.fields...)
 					return
@@ -437,6 +440,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.NumberFormatNotFound:
 					h.reg.Write(w, r, problem.NumberFormatNotFound, pe.fields...)
+					return
+				case problem.MaskConflictsNumberFormat:
+					h.reg.Write(w, r, problem.MaskConflictsNumberFormat, pe.fields...)
 					return
 				case problem.NumberSpaceExhausted:
 					h.reg.Write(w, r, problem.NumberSpaceExhausted, pe.fields...)

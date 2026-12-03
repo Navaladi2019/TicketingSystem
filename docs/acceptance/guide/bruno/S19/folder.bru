@@ -1,0 +1,8 @@
+meta {
+  name: S19 field numbers
+  seq: 26
+}
+
+docs {
+  Story S19, TICK-678 (kit TICK-683, docs/acceptance/S19/README.md): ADR-005 §12 step 4. A ticket number carries the code of an enum field (`{prefix}/{field:branch}/{yy}/{seq:2}/{MM}` gives `VISA/BLR/26/01/12`), and each code counts on its own. Needs the stack docs/acceptance/S19/tools/run-kit.sh prepares: a fresh stack (profile `operator`, tunnels up), admin@tenant-b.test seeded, and in tenants A and B the ticket type `visa` (prefix VISA) with `branch` a required, immutable enum of bangalore, delhi and chennai (kit.mjs setup). Users: admin@tenant-a, agent@tenant-a (Alice, service desk) and admin@tenant-b. AC1 S19F.4-S19F.11, AC2 S19F.12-S19F.15, AC5 S19F.16-S19F.17, AC3 S19F.18-S19F.28, AC4 S19F.29-S19F.34, isolation S19F.10-S19F.11 and S19F.35. Runs once per prepared stack: the exact numbers do not hold on a second pass.
+}

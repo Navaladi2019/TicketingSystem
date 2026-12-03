@@ -175,3 +175,31 @@ func TestAllocInstantIsInNovember2026(t *testing.T) {
 		t.Fatalf("allocInstant month = %s, want 202611", got)
 	}
 }
+
+// TICK-680: the definition reader hands the create the stored format
+// unbound; the create binds the record's codes after defaults and
+// validation, so the state default (active) is what the code comes from,
+// and the counter is the code's scope.
+func TestCreateBindsAFieldFormatAfterValidation(t *testing.T) {
+	f := newFixture()
+	c, err := numbering.CompileFormat(numbering.Format{Template: "{prefix}-{field:status}-{seq:4}", Overflow: numbering.Refuse,
+		Fields: map[string]map[string]string{"status": {"active": "ACT", "retired": "RET"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Epoch = 1
+	r := &numberRunner{next: 7}
+	p, _ := numberedPipeline(t, fakeAuthz{}, fakeDefs{cur: assetDef(t), curVersion: 1, format: &c}, r)
+	tx := f.tx(t, stmt{match: sqlPreview, scan: scanString(formatPayload)},
+		stmt{match: sqlInsert, scan: scanInserted("AST-ACT-0007", formatPayload)}, stmt{match: sqlAudit})
+	res, err := p.Write(t.Context(), tx, f.create(map[string]any{"name": "x"}))
+	if err != nil {
+		t.Fatalf("create on a field format = %v", err)
+	}
+	if res.Number != "AST-ACT-0007" {
+		t.Errorf("number = %q, want AST-ACT-0007", res.Number)
+	}
+	if len(r.calls) != 1 || r.calls[0].ScopeKey != "e1|f:ACT" {
+		t.Errorf("allocations = %+v, want one on e1|f:ACT", r.calls)
+	}
+}

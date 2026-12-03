@@ -1,0 +1,48 @@
+meta {
+  name: S19F.23 AC3: Alice creates a Bangalore ticket: VISA/BLR/<yy>/03/<MM>
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{core_url}}/api/v1/records/visa
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s19-{{s19_run}}-blr3
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S19 {{s19_run}} blr3",
+      "branch": "bangalore"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  bru.setVar('s19_t0', String(Date.now()));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const T = require('./lib/s19')(N, bru);
+  const want = T.wants('BLR', 3, Number(bru.getVar('s19_t0')));
+  test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  test('branch bangalore', () => expect(N.json().data.branch).to.eql('bangalore'));
+  bru.setVar('s19_blr3', N.json().id);
+  bru.setVar('s19_blr3_number', N.json().number);
+  console.log('S19F.23', N.json().number);
+}
+
+docs {
+  It starts the workflow of S19F.22.
+}

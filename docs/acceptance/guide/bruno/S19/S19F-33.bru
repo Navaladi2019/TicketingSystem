@@ -1,0 +1,21 @@
+meta {
+  name: S19F.33 AC4: numbers issued before stay as they are (AR-TICK-653-01)
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/records/visa/{{s19_blr1}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('still ' + bru.getVar('s19_blr1_number'), () => expect(N.json().number).to.eql(bru.getVar('s19_blr1_number')));
+}

@@ -1,0 +1,81 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18233/api/v1/namespaces/nava/workflows?query=WorkflowType%3D%27nava.interpreter%27%20AND%20WorkflowId%20STARTS_WITH%20%27t%3A00000000-0000-4000-8000-0000000000a1%3A%27%20AND%20ExecutionStatus%3D%27Failed%27",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18233",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "executions": [
+        {
+          "execution": {
+            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a23ca0-9d7f-7b7c-abec-f9ec2f7a3e49",
+            "runId": "01a23ca0-9f59-7879-baf6-862503424a34"
+          },
+          "type": {
+            "name": "nava.interpreter"
+          },
+          "startTime": "2026-12-03T15:58:09.241557Z",
+          "closeTime": "2026-12-03T15:58:09.377121Z",
+          "status": "WORKFLOW_EXECUTION_STATUS_FAILED",
+          "historyLength": "29",
+          "executionTime": "2026-12-03T15:58:09.241557Z",
+          "memo": {},
+          "searchAttributes": {
+            "indexedFields": {
+              "BuildIds": {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg==",
+                  "type": "S2V5d29yZExpc3Q="
+                },
+                "data": "WyJ1bnZlcnNpb25lZCIsInVudmVyc2lvbmVkOjBiNDRhYmVlMmY3NGUxNzRiZDdhN2I0ZjI5NjE5NGFmIl0="
+              },
+              "NavaTenantId": {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg==",
+                  "type": "S2V5d29yZA=="
+                },
+                "data": "IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDBhMSI="
+              }
+            }
+          },
+          "taskQueue": "nava-tq",
+          "stateTransitionCount": "19",
+          "historySizeBytes": "5897",
+          "executionDuration": "0.135564816s",
+          "rootExecution": {
+            "workflowId": "t:00000000-0000-4000-8000-0000000000a1:nava.interpreter:01a23ca0-9d7f-7b7c-abec-f9ec2f7a3e49",
+            "runId": "01a23ca0-9f59-7879-baf6-862503424a34"
+          }
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "at least one of tenant A's runs failed",
+      "status": "pass"
+    },
+    {
+      "test": "its failure is the update_record validation rejection",
+      "status": "pass"
+    },
+    {
+      "test": "the failure names no branch value",
+      "status": "pass"
+    }
+  ]
+}

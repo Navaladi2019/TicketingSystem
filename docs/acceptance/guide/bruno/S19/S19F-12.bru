@@ -1,0 +1,118 @@
+meta {
+  name: S19F.12 AC2: a branch that is not required is refused: 422 rule required
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{s19_type_required}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-req
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description",
+          "state"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          },
+          "branch": {
+            "type": "string",
+            "enum": [
+              "bangalore",
+              "delhi",
+              "chennai"
+            ],
+            "x-nava-immutable": true
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      }
+    },
+    "number_format": {
+      "id": "{{s19_fmt}}",
+      "version": 1
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const k = 's19_required_' + T.run();
+  bru.setVar('s19_type_required', k);
+  const c = await T.call('admin_a_token', 'POST', '/api/v1/entity-types',
+    { key: k, name: 'S19 required', number_prefix: 'R' + 'required'[0].toUpperCase() + T.run().slice(0, 4).replace(/[0-9]/g, d => 'GHIJKLMNOP'[d]).toUpperCase(), definition: {"schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["short_description", "state"], "properties": {"short_description": {"type": "string", "minLength": 1, "maxLength": 160}, "state": {"type": "string", "enum": ["new", "closed"], "default": "new"}, "branch": {"type": "string", "enum": ["bangalore", "delhi", "chennai"], "x-nava-immutable": true}, "note": {"type": "string", "maxLength": 200}}}, "fixed_columns": {"state": "state"}, "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}} });
+  if (c.status !== 201) throw new Error('create type ' + k + ': HTTP ' + c.status + ' ' + JSON.stringify(c.data));
+}
+
+script:post-response {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const t = await T.call('admin_a_token', 'GET', '/api/v1/entity-types/' + bru.getVar('s19_type_required'));
+  bru.setVar('s19_after_required', JSON.stringify({ version: t.data.version, number_format: t.data.number_format ?? null }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('number_format_invalid', 422);
+  test('one error, at the branch property, rule required', () => {
+    const e = N.json().errors || [];
+    expect(e).to.have.length(1);
+    expect(e[0].pointer).to.eql('/definition/schema/properties/branch');
+    expect(e[0].rule).to.eql('required');
+  });
+  const after = JSON.parse(bru.getVar('s19_after_' + 'required'));
+  test('nothing written: the type is still at version 1 on the default numbering', () => {
+    expect(after.version).to.eql(1);
+    expect(after.number_format).to.eql(null);
+  });
+}
+
+docs {
+  Pre-request: a new type whose `branch` is optional (otherwise valid). Linking the format is refused at the property, rule `required`, and writes nothing (post-response read).
+}

@@ -1,0 +1,18 @@
+1c9964647c73cbdee9aac60f5607aa3b44aef00a
+modified:  M docs/acceptance/guide/bruno/S12/folder.bru
+modified:  M docs/acceptance/guide/bruno/S28/folder.bru
+modified:  M docs/acceptance/guide/bruno/S30/folder.bru
+modified:  M docs/acceptance/guide/bruno/S31-after/folder.bru
+modified:  M docs/acceptance/guide/bruno/S31/folder.bru
+modified:  M docs/acceptance/guide/bruno/S32/folder.bru
+modified:  M docs/acceptance/guide/bruno/X1/folder.bru
+modified:  M docs/acceptance/guide/bruno/X2/folder.bru
+modified:  M docs/acceptance/guide/bruno/X3/folder.bru
+modified:  M docs/acceptance/guide/bruno/X4/folder.bru
+modified:  M docs/acceptance/guide/bruno/X5/folder.bru
+modified:  M docs/acceptance/guide/bruno/Z/folder.bru
+modified:  M docs/acceptance/guide/bruno/environments/local.bru
+modified:  M docs/acceptance/guide/build/collection.py
+modified:  M docs/acceptance/guide/coverage.html
+modified:  M docs/acceptance/guide/guide-standalone.html
+modified:  M docs/acceptance/guide/ticketing-acceptance-guide.zip

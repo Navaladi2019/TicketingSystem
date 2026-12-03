@@ -240,7 +240,7 @@ stories:
   - id: S19
     issue: TICK-678
     title: A record number can carry a branch or other enum code
-    status: planned
+    status: in-progress
   - id: S20
     issue: TICK-684
     title: A plugin authors number formats through the public API (parked)
