@@ -139,13 +139,17 @@ func Compile(d Definition) (*Compiled, error) {
 		return nil, bad.err()
 	}
 
-	var unique []string
+	var unique, immutable []string
 	for name, p := range props {
 		if v, _ := p[UniqueKeyword].(bool); v {
 			unique = append(unique, name)
 		}
+		if v, _ := p[ImmutableKeyword].(bool); v {
+			immutable = append(immutable, name)
+		}
 	}
 	slices.Sort(unique)
+	slices.Sort(immutable)
 
 	fixed := make(map[string]string, len(d.FixedColumns))
 	maps.Copy(fixed, d.FixedColumns)
@@ -163,6 +167,7 @@ func Compile(d Definition) (*Compiled, error) {
 		doc:        doc,
 		defaults:   defaults,
 		unique:     unique,
+		immutable:  immutable,
 		filterable: filterable,
 	}, nil
 }
@@ -439,9 +444,9 @@ func (w *walker) checkMarked(doc map[string]any) {
 	}
 }
 
-// walk checks one subschema: $ref and $dynamicRef are local, "default" and
-// x-nava-unique appear only on top-level properties, x-nava-unique is a
-// boolean, and $schema and $id appear only at the root (an embedded $id
+// walk checks one subschema: $ref and $dynamicRef are local, "default",
+// x-nava-unique and x-nava-immutable appear only on top-level properties,
+// x-nava-unique and x-nava-immutable are booleans, and $schema and $id appear only at the root (an embedded $id
 // would move the base the local refs resolve against).
 func (w *walker) walk(node any, path []string) {
 	w.schemas[pointer(path[1:]...)] = true
@@ -481,7 +486,7 @@ func (w *walker) walk(node any, path []string) {
 			if !isTopLevelProperty(path) {
 				w.bad.add(at(kw)...)
 			}
-		case kw == UniqueKeyword:
+		case kw == UniqueKeyword || kw == ImmutableKeyword:
 			if _, isBool := v.(bool); !isBool || !isTopLevelProperty(path) {
 				w.bad.add(at(kw)...)
 			}

@@ -64,7 +64,9 @@ func (c *classifier) result() (Compat, []string) {
 // removing a state or transition, changing the initial state, widening
 // maxLength, dropping a pattern, and changing any unknown keyword.
 //
-// Adding or removing x-nava-filterable is Compatible (ADR-006 D8). Changing
+// Adding or removing x-nava-filterable is Compatible (ADR-006 D8), and so is
+// adding or removing x-nava-immutable (P6-13): both are configuration, and
+// existing rows read unchanged. Changing
 // the value type of a property prev flags returns *RefusalError with
 // RefusalFilterableTypeChange, whatever the class of the rest of the change.
 func Classify(prev, next *Compiled) (Compat, []string, error) {
@@ -193,9 +195,10 @@ func classifyProperty(name string, prev, next map[string]any, c *classifier) {
 		pv, inPrev := prev[kw]
 		nv, inNext := next[kw]
 		switch {
-		case annotation(kw) || kw == UniqueKeyword || kw == FilterableKeyword:
+		case annotation(kw) || kw == UniqueKeyword || kw == FilterableKeyword || kw == ImmutableKeyword:
 			// annotations never break; x-nava-unique compared above by value;
-			// x-nava-filterable is configuration (ADR-006 D8)
+			// x-nava-filterable (ADR-006 D8) and x-nava-immutable (P6-13) are
+			// configuration
 		case kw == "default":
 			switch {
 			case !inPrev:

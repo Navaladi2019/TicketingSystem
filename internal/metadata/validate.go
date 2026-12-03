@@ -108,6 +108,12 @@ func (c *Compiled) UniqueFields() []string {
 	return slices.Clone(c.unique)
 }
 
+// ImmutableProperties returns the top-level properties marked
+// "x-nava-immutable": true, sorted (P6-13).
+func (c *Compiled) ImmutableProperties() []string {
+	return slices.Clone(c.immutable)
+}
+
 // SecretProperties returns the top-level properties marked "x-nava-secret":
 // true or "writeOnly": true, sorted. Compile allows the markers nowhere else
 // (ADR-004 R6; decision 2026-11-03, secret markers top-level only), so a

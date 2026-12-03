@@ -62,6 +62,9 @@ const (
 	InvalidAccessPolicy       Code = "invalid_access_policy"
 	ExportInProgress          Code = "export_in_progress"
 	ChainAlive                Code = "chain_alive"
+	// P6-13 (ADR-005 §3.4 rule 2): a write changes or removes the stored
+	// value of an x-nava-immutable property.
+	FieldImmutable Code = "field_immutable"
 	// ADR-006 D8: the metadata refusals for x-nava-filterable and the
 	// reserved x-nava-searchable (metadata.RefusalError).
 	FilterableFieldNotTopLevel Code = "filterable_field_not_top_level"
@@ -99,7 +102,7 @@ func Codes() []Code {
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive,
-		MaskedField, FieldNotWritable, InvalidAccessPolicy,
+		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
