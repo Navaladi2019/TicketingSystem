@@ -32,6 +32,15 @@
 //     attribute of SLOW_LINE_ATTRS with the expected value, and neither the
 //     field name, the field id nor the filter value appears anywhere in it.
 //
+//   node kit.mjs cross-tenant <all-nava-core-log-lines-file>
+//     Tenant B sees none of tenant A's series or lines. As admin@tenant-b and
+//     bob@tenant-b: B's incident type has no s21b_site_code (A's publish did
+//     not leak); a filter on it is refused and adds no metric observation; B's
+//     incident list holds none of A's seeded records; each of A's probe
+//     records answers 404 to B. Every "records list slow" line in the whole
+//     nava-core log names tenant A, none tenant B. The metric's own labels are
+//     asserted by `metric` (no tenant label, so no per-tenant series exists).
+//
 // Ports come from the same variables as compose.yaml. Only the dev-only seed
 // users of docs/acceptance/guide/bruno/environments/local.bru. Prints no token.
 import { readFileSync } from 'node:fs';
@@ -42,6 +51,7 @@ const CORE = `http://127.0.0.1:${process.env.NAVA_CORE_PORT || 18080}`;
 const KC = `http://127.0.0.1:${process.env.KEYCLOAK_PORT || 18081}`;
 const PROM = `http://127.0.0.1:${process.env.PROMETHEUS_PORT || 9091}`;
 const TENANT_A = '00000000-0000-4000-8000-0000000000a1';
+const TENANT_B = '00000000-0000-4000-8000-0000000000b1';
 
 // The flagged field and the value the slow line must never show.
 const FIELD = 's21b_site_code';
@@ -71,6 +81,8 @@ const ALLOWED_LABELS = ['__name__', 'job', 'instance', 'row_acl', 'le', 'otel_sc
 const USERS = {
   admin: ['admin@tenant-a.test', 'dev-only-admin-a'],
   alice: ['alice@tenant-a.test', 'dev-only-alice'],
+  admin_b: ['admin@tenant-b.test', 'dev-only-admin-b'],
+  bob: ['bob@tenant-b.test', 'dev-only-bob'],
 };
 
 let failed = 0;
@@ -279,13 +291,68 @@ async function slowLine(file) {
   check(!lower.includes(fieldId), `the field's registry id appears nowhere in the line`);
 }
 
+async function crossTenant(file) {
+  // A's probe records, read as A: the ids B must never see.
+  const a = await call('admin', 'GET', filterPath(PROBE));
+  must(a.status === 200 && a.json.items.length === SEED_N / 20, `admin@tenant-a probe list: HTTP ${a.status}, ${a.json && a.json.items && a.json.items.length} items`);
+  const aIds = new Set(a.json.items.map((r) => r.id));
+  console.log(`cross-tenant: tenant A has ${aIds.size} probe records`);
+
+  const bType = await call('admin_b', 'GET', '/api/v1/entity-types/incident');
+  must(bType.status === 200, `admin@tenant-b read incident: HTTP ${bType.status}`);
+  check(!(FIELD in bType.json.schema.properties), `tenant B's incident (version ${bType.json.version}) has no ${FIELD}: A's publish did not leak`);
+
+  for (const who of ['admin_b', 'bob']) {
+    const before = coreCounts().counts;
+    const r = await call(who, 'GET', filterPath(PROBE));
+    const after = coreCounts().counts;
+    const items = (r.json && r.json.items) || [];
+    const leaked = items.filter((x) => aIds.has(x.id)).length;
+    check(r.status !== 200 && items.length === 0,
+      `${USERS[who][0]} filter[${FIELD}]=<probe>: HTTP ${r.status} ${r.json && r.json.code}, ${items.length} items (want refused, none of A's)`);
+    check(leaked === 0 && !JSON.stringify(r.json || '').includes(PROBE), `${USERS[who][0]}: none of A's records or the probe value in the answer`);
+    check(after.true === before.true && after.false === before.false,
+      `${USERS[who][0]}: the refused filter adds no observation (row_acl="true" +${after.true - before.true}, row_acl="false" +${after.false - before.false})`);
+
+    const seen = [];
+    let path = '/api/v1/records/incident?limit=100';
+    for (let page = 0; path && page < 50; page++) {
+      const l = await call(who, 'GET', path);
+      must(l.status === 200, `${USERS[who][0]} incident list: HTTP ${l.status}`);
+      seen.push(...l.json.items);
+      path = l.json.next_cursor ? `/api/v1/records/incident?limit=100&cursor=${encodeURIComponent(l.json.next_cursor)}` : null;
+    }
+    const fromA = seen.filter((x) => aIds.has(x.id) || JSON.stringify(x).includes('S21b seed') || JSON.stringify(x).includes(PROBE));
+    check(fromA.length === 0, `${USERS[who][0]} incident list: ${seen.length} records, none of tenant A's ${SEED_N} S21b records`);
+
+    const codes = {};
+    for (const id of aIds) {
+      const g = await call(who, 'GET', `/api/v1/records/incident/${id}`);
+      codes[g.status] = (codes[g.status] || 0) + 1;
+    }
+    check(Object.keys(codes).length === 1 && codes[404] === aIds.size,
+      `${USERS[who][0]} GET each of A's ${aIds.size} probe records by id: ${JSON.stringify(codes)} (want all 404)`);
+  }
+
+  const lines = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('records list slow'));
+  const tenants = {};
+  for (const l of lines) {
+    const t = JSON.parse(l).tenant_id;
+    tenants[t] = (tenants[t] || 0) + 1;
+  }
+  check(lines.length >= 1 && Object.keys(tenants).every((t) => t === TENANT_A),
+    `the whole nava-core log: ${lines.length} "records list slow" line(s), by tenant_id ${JSON.stringify(tenants)}; none names tenant B`);
+  check(!lines.some((l) => l.includes(TENANT_B)), `no slow line carries tenant B's id anywhere`);
+}
+
 const [mode, arg] = process.argv.slice(2);
 try {
   if (mode === 'setup') await setup();
   else if (mode === 'metric') await metric();
   else if (mode === 'slow-request') await slowRequest();
   else if (mode === 'slow-line') await slowLine(arg);
-  else throw new Error('usage: kit.mjs setup | metric | slow-request | slow-line <file>');
+  else if (mode === 'cross-tenant') await crossTenant(arg);
+  else throw new Error('usage: kit.mjs setup | metric | slow-request | slow-line <file> | cross-tenant <file>');
 } catch (e) {
   console.log(`FAIL  ${e.message}`);
   process.exit(1);
