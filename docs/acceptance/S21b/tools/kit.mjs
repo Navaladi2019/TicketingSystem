@@ -33,10 +33,12 @@
 //     field name, the field id nor the filter value appears anywhere in it.
 //
 //   node kit.mjs cross-tenant <all-nava-core-log-lines-file>
-//     Tenant B sees none of tenant A's series or lines. As admin@tenant-b and
-//     bob@tenant-b: B's incident type has no s21b_site_code (A's publish did
-//     not leak); a filter on it is refused and adds no metric observation; B's
-//     incident list holds none of A's seeded records; each of A's probe
+//     Tenant B sees none of tenant A's series or lines. As bob@tenant-b (in B's
+//     /service-desk, the path Alice has in A): B's incident type has no
+//     s21b_site_code (A's publish did
+//     not leak); a filter on it is refused and adds no metric observation;
+//     Bob creates one B incident (the control) and B's
+//     incident list holds it and none of A's seeded records; each of A's probe
 //     records answers 404 to B. Every "records list slow" line in the whole
 //     nava-core log names tenant A, none tenant B. The metric's own labels are
 //     asserted by `metric` (no tenant label, so no per-tenant series exists).
@@ -81,7 +83,6 @@ const ALLOWED_LABELS = ['__name__', 'job', 'instance', 'row_acl', 'le', 'otel_sc
 const USERS = {
   admin: ['admin@tenant-a.test', 'dev-only-admin-a'],
   alice: ['alice@tenant-a.test', 'dev-only-alice'],
-  admin_b: ['admin@tenant-b.test', 'dev-only-admin-b'],
   bob: ['bob@tenant-b.test', 'dev-only-bob'],
 };
 
@@ -298,41 +299,51 @@ async function crossTenant(file) {
   const aIds = new Set(a.json.items.map((r) => r.id));
   console.log(`cross-tenant: tenant A has ${aIds.size} probe records`);
 
-  const bType = await call('admin_b', 'GET', '/api/v1/entity-types/incident');
-  must(bType.status === 200, `admin@tenant-b read incident: HTTP ${bType.status}`);
+  const bType = await call('bob', 'GET', '/api/v1/entity-types/incident');
+  must(bType.status === 200, `bob@tenant-b read incident: HTTP ${bType.status}`);
   check(!(FIELD in bType.json.schema.properties), `tenant B's incident (version ${bType.json.version}) has no ${FIELD}: A's publish did not leak`);
 
-  for (const who of ['admin_b', 'bob']) {
-    const before = coreCounts().counts;
-    const r = await call(who, 'GET', filterPath(PROBE));
-    const after = coreCounts().counts;
-    const items = (r.json && r.json.items) || [];
-    const leaked = items.filter((x) => aIds.has(x.id)).length;
-    check(r.status !== 200 && items.length === 0,
-      `${USERS[who][0]} filter[${FIELD}]=<probe>: HTTP ${r.status} ${r.json && r.json.code}, ${items.length} items (want refused, none of A's)`);
-    check(leaked === 0 && !JSON.stringify(r.json || '').includes(PROBE), `${USERS[who][0]}: none of A's records or the probe value in the answer`);
-    check(after.true === before.true && after.false === before.false,
-      `${USERS[who][0]}: the refused filter adds no observation (row_acl="true" +${after.true - before.true}, row_acl="false" +${after.false - before.false})`);
+  const who = 'bob';
+  const user = USERS[who][0];
+  const me = await call(who, 'GET', '/api/v1/me');
+  must(me.status === 200 && me.json.tenant_id === TENANT_B, `${user} GET /me: HTTP ${me.status}, tenant ${me.json && me.json.tenant_id}`);
+  const sd = (me.json.group_paths || []).find((g) => /(^|\/)service-desk$/.test(g.path));
+  must(sd, `${user} is not in tenant B's service-desk (run tools/seed.sh)`);
+  console.log(`cross-tenant: ${user} is in tenant B, group ${sd.path} (the path alice@tenant-a has in A)`);
 
-    const seen = [];
-    let path = '/api/v1/records/incident?limit=100';
-    for (let page = 0; path && page < 50; page++) {
-      const l = await call(who, 'GET', path);
-      must(l.status === 200, `${USERS[who][0]} incident list: HTTP ${l.status}`);
-      seen.push(...l.json.items);
-      path = l.json.next_cursor ? `/api/v1/records/incident?limit=100&cursor=${encodeURIComponent(l.json.next_cursor)}` : null;
-    }
-    const fromA = seen.filter((x) => aIds.has(x.id) || JSON.stringify(x).includes('S21b seed') || JSON.stringify(x).includes(PROBE));
-    check(fromA.length === 0, `${USERS[who][0]} incident list: ${seen.length} records, none of tenant A's ${SEED_N} S21b records`);
+  // Control: a record B owns, so an empty list cannot pass by accident.
+  const ctl = await call(who, 'POST', '/api/v1/records/incident', { data: { short_description: 'S21b tenant B control', priority: 2, assignment_group: sd.id } });
+  must(ctl.status === 201, `${user} create the control incident: HTTP ${ctl.status} ${JSON.stringify(ctl.json)}`);
 
-    const codes = {};
-    for (const id of aIds) {
-      const g = await call(who, 'GET', `/api/v1/records/incident/${id}`);
-      codes[g.status] = (codes[g.status] || 0) + 1;
-    }
-    check(Object.keys(codes).length === 1 && codes[404] === aIds.size,
-      `${USERS[who][0]} GET each of A's ${aIds.size} probe records by id: ${JSON.stringify(codes)} (want all 404)`);
+  const before = coreCounts().counts;
+  const r = await call(who, 'GET', filterPath(PROBE));
+  const after = coreCounts().counts;
+  const items = (r.json && r.json.items) || [];
+  check(r.status !== 200 && items.length === 0,
+    `${user} filter[${FIELD}]=<probe>: HTTP ${r.status} ${r.json && r.json.code}, ${items.length} items (want refused: B has no such field)`);
+  check(!items.some((x) => aIds.has(x.id)) && !JSON.stringify(r.json || '').includes(PROBE), `${user}: none of A's records and not the probe value in the answer`);
+  check(after.true === before.true && after.false === before.false,
+    `${user}: the refused filter adds no observation (row_acl="true" +${after.true - before.true}, row_acl="false" +${after.false - before.false})`);
+
+  const seen = [];
+  let path = '/api/v1/records/incident?limit=100';
+  for (let page = 0; path && page < 50; page++) {
+    const l = await call(who, 'GET', path);
+    must(l.status === 200, `${user} incident list: HTTP ${l.status}`);
+    seen.push(...l.json.items);
+    path = l.json.next_cursor ? `/api/v1/records/incident?limit=100&cursor=${encodeURIComponent(l.json.next_cursor)}` : null;
   }
+  const fromA = seen.filter((x) => aIds.has(x.id) || JSON.stringify(x).includes('S21b seed') || JSON.stringify(x).includes(PROBE));
+  check(seen.some((x) => x.id === ctl.json.id) && fromA.length === 0,
+    `${user} incident list: ${seen.length} record(s), holds B's control, none of tenant A's ${SEED_N} S21b records`);
+
+  const codes = {};
+  for (const id of aIds) {
+    const g = await call(who, 'GET', `/api/v1/records/incident/${id}`);
+    codes[g.status] = (codes[g.status] || 0) + 1;
+  }
+  check(Object.keys(codes).length === 1 && codes[404] === aIds.size,
+    `${user} GET each of A's ${aIds.size} probe records by id: ${JSON.stringify(codes)} (want all 404)`);
 
   const lines = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('records list slow'));
   const tenants = {};
