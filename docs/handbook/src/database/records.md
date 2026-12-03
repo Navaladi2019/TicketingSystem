@@ -56,8 +56,8 @@ whole table. The page still reads the table. A filter the index does not hold
 (`state IN (…)`, a data filter) or a negated R arm plans as before (A4-R2,
 A4-R5).
 
-- **Cost (A4-R4).** About 77.8 to 95.6 bytes a row (+23 %), +2.3 % across the
-  `records` indexes, about 62 to 77 MB at 800,000 rows. WAL +31 bytes per
+- **Cost (A4-R4).** From about 77.8 to 95.6 bytes a row (+23 %), +2.3 % across
+  the `records` indexes, from about 62 to 77 MB at 800,000 rows. WAL +31 bytes per
   update, +1.0 to 1.5 %. HOT updates were already lost to `updated_at`. The
   build took 1.3 s at 800,000 rows; at production size it is not measured.
   **Trigger:** the swap takes over 10 minutes in the stage rehearsal, or the
