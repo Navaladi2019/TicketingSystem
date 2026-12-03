@@ -51,5 +51,6 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
+- [S19: A record number can carry a branch or other enum code](s19.md) (in progress, story branch)
 
-S19 and S20 (planned) have no page: they are not on `main`. The table above lists them apart from the delivered stories.
+S20 (planned) has no page: it is not on `main`. The table above lists it apart from the delivered stories.

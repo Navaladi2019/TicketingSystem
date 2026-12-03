@@ -2,12 +2,12 @@
 title: "API errors and strict JSON bodies"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go]
 adrs: [ADR-001]
-stories: [S6, GO127, S12]
+stories: [S6, GO127, S12, S19]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -99,3 +99,15 @@ over-long body, an unknown visibility, a self link, an unknown link type) is
 failure. `400 validation_failed` stays the answer to a request that breaks the
 API contract itself. The full table of each route's answers is on
 [core-write-pipeline](core-write-pipeline.md#comments-and-links-s12).
+
+## Field-number codes (S19)
+
+On the S19 story branch (`TICK-678/field-number-tokens`, not yet on
+`main`), `api/errors.yaml` gains two codes, and `number_format_invalid`
+gains the field-token rules:
+
+| Code | Status | When |
+|---|---|---|
+| `field_immutable` | 422 | `patchRecord` (or a workflow write, or the schema backfill) changes or removes the stored value of an `x-nava-immutable` property. One `errors[]` entry per property, pointer `/data/<key>`, rule `immutable`; the value is never echoed. Nothing is written. |
+| `mask_conflicts_number_format` | 422 | `putEntityTypeAccess` would hide a field the type's number format puts in the number from a role that can read the type. Pointer `/masks`, rule `field:<key>`. Nothing is written; the fix is a coupled publish ([access API](access-api.md#coupled-publish-s19-story-branch)). |
+| `number_format_invalid` | 422 | Also, on a type publish, a `{field:<key>}` token whose property is not `required`, not `immutable`, not an `enum` with every value mapped, or `masked` (pointer `/definition/schema/properties/<key>`), and on a format write, `cardinality` (more than 1,000 code combinations). |
