@@ -273,6 +273,11 @@ type ListRead struct {
 	// a region term rendered C3, whose page statement reads the term's rows
 	// into a MATERIALIZED CTE before it sorts them.
 	Materialize []bool
+	// AllRows reports that a planned read policy is unconditionally true for
+	// this principal, so the ACL admits every row of the type and narrows
+	// nothing, whatever the other policies render (TICK-1231). A read where
+	// no policy can match is not AllRows.
+	AllRows bool
 }
 
 // RegionDriver drives the count of a region term from its start units U
@@ -382,6 +387,7 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 		panic("authz: the page and count terms bind different arguments")
 	}
 	out.Args = count.args
+	out.AllRows = slices.ContainsFunc(planned, func(pp plannedPolicy) bool { return pp.err == nil && pp.tree.op == pTrue })
 	out.Drivers = make([]RegionDriver, len(keys))
 	out.Materialize = make([]bool, len(keys))
 	for i, k := range keys {

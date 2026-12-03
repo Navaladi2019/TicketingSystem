@@ -53,6 +53,12 @@ func ExistsTermForTest(vt fieldindex.ValueType, fieldID uuid.UUID, op string, va
 // WithCountDelay makes every list count statement sleep d (ADR-006-A2 D-7A2-5).
 func WithCountDelay(d time.Duration) Option { return func(o *options) { o.countDelay = d } }
 
+// WithSlowListThreshold replaces the 350 ms past which a data-filter list
+// writes its "records list slow" line; 0 makes every one slow.
+func WithSlowListThreshold(d time.Duration) Option {
+	return func(o *options) { o.slowListAfter = &d }
+}
+
 // WithListStatement hands every list's page statement and arguments to f, so a
 // test can EXPLAIN what the request ran (ADR-009 D12).
 func WithListStatement(f func(sql string, args []any)) Option {

@@ -328,6 +328,8 @@
             label: "Number formats on ticket types"
           - page: stories/s21.md
             label: "Filter on flagged fields"
+          - page: stories/s21b.md
+            label: "Watch slow filtered lists (in progress)"
           - page: stories/s22.md
             label: "Unflag fields, raise the limit"
           - page: stories/s29.md

@@ -151,3 +151,49 @@ func TestListQueryCountHooksAreSetOnlyByTheListHandler(t *testing.T) {
 		t.Errorf("found %d handler copies, want 2 (CountDelay and SkipCount in records_list.go)", assigned)
 	}
 }
+
+// TICK-1213 (ADR-006-A3 P-1, SP-4): store.ListQuery.OrderKey is a spike seam.
+// No non-test Go file assigns it or sets it in a keyed literal, so only a
+// test's WithListQuery hook (integration builds) can set it.
+func TestListQueryOrderKeyIsSetOnlyByTests(t *testing.T) {
+	root := filepath.Join("..", "..")
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "vendor":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return nil // not this test's business
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for _, lhs := range x.Lhs {
+					if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "OrderKey" {
+						t.Errorf("%s: OrderKey assigned in non-test code", fset.Position(x.Pos()))
+					}
+				}
+			case *ast.KeyValueExpr:
+				if id, ok := x.Key.(*ast.Ident); ok && id.Name == "OrderKey" {
+					t.Errorf("%s: OrderKey set in a keyed literal in non-test code", fset.Position(x.Pos()))
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
