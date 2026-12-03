@@ -126,10 +126,22 @@ the caller's masks from <code>ACL.ReadMasks</code> and <code>addOrgUnitMasks</co
 <td>Two overlapping exports never share masks; a failed mask read leaves no file bytes, lease or <code>audit/export</code> entry</td>
 <td><code>TestOverlappingExportsKeepTheirOwnMasks</code>, <code>TestExportFailsClosedWhenAMaskReadFails</code></td>
 </tr>
+<tr>
+<td>6</td>
+<td>S19: an access publish (a new mask, a rule that grants <code>read</code>, a mask edit for a new role) is re-checked against the type's current number format: a field mask on a property a <code>{field:&lt;key&gt;}</code> token uses, while any policy grants <code>read</code>, is refused unless the same request publishes a definition whose format drops the field</td>
+<td><code>Store.CheckMaskCoupling</code> (<code>internal/entitytypes/numbering.go</code>), called in the publish transaction by <code>PUT .../access</code> (<code>access.go</code>)</td>
+<td>I5: a number never shows a masked value (ADR-005 §3.4, Sec C5)</td>
+<td><code>TestMaskPublishOnAFormatFieldIsRefused</code>, <code>TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth</code>, <code>TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused</code>, <code>TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused</code>, <code>TestRoleMaskEditOnAFormatFieldIsRefused</code></td>
+</tr>
+<tr>
+<td>6a</td>
+<td>The reverse order: a type publish that links a format whose token names a masked property is refused (rule <code>masked</code>); a mask publish and a link that race both lock the <code>entity_definitions</code> row first, so exactly one wins</td>
+<td><code>entitytypes.checkFieldTokens</code></td>
+<td>Same</td>
+<td><code>TestFieldTokenPublishRules</code>, <code>TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber</code></td>
+</tr>
 </tbody>
 </table>
-<p>| 6 | S19: an access publish (a new mask, a rule that grants <code>read</code>, a mask edit for a new role) is re-checked against the type's current number format: a field mask on a property a <code>{field:&lt;key&gt;}</code> token uses, while any policy grants <code>read</code>, is refused unless the same request publishes a definition whose format drops the field | <code>Store.CheckMaskCoupling</code> (<code>internal/entitytypes/numbering.go</code>), called in the publish transaction by <code>PUT .../access</code> (<code>access.go</code>) | I5: a number never shows a masked value (ADR-005 §3.4, Sec C5) | <code>TestMaskPublishOnAFormatFieldIsRefused</code>, <code>TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth</code>, <code>TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused</code>, <code>TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused</code>, <code>TestRoleMaskEditOnAFormatFieldIsRefused</code> |
-| 6a | The reverse order: a type publish that links a format whose token names a masked property is refused (rule <code>masked</code>); a mask publish and a link that race both lock the <code>entity_definitions</code> row first, so exactly one wins | <code>entitytypes.checkFieldTokens</code> | Same | <code>TestFieldTokenPublishRules</code>, <code>TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber</code> |</p>
 <p>Step 6 is conservative: any mask on the field refuses it, and a read grant
 whose condition matches no record still counts. Numbers issued before a
 coupled publish keep their code (accepted risk AR-TICK-653-01,
