@@ -1,0 +1,102 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/visa/access",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "1112",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-08a83d5a-mask-coupled",
+      "Content-Type": "application/json",
+      "If-Match": "W/\"1\"",
+      "Cookie": "********"
+    },
+    "body": "{\"rules\":{\"format\":2,\"conditions\":[],\"policies\":[{\"name\":\"s19_admins\",\"ops\":[\"read\",\"write\"],\"when\":{\"all\":[{\"any\":[{\"member_of\":{\"groups\":[\"01a23c9f-e7ac-7120-bbfc-76f0f17a22fa\"]}}]}]}},{\"name\":\"s19_service_desk\",\"ops\":[\"read\",\"write\"],\"when\":{\"all\":[{\"any\":[{\"member_of\":{\"groups\":[\"01a23c9f-e7ac-714a-aa1e-3e2f326877db\"]}}]}]}}]},\"masks\":[{\"field\":\"branch\",\"read\":{\"groups\":[\"01a23c9f-e7ac-7120-bbfc-76f0f17a22fa\"]},\"write\":{\"groups\":[\"01a23c9f-e7ac-7120-bbfc-76f0f17a22fa\"]}}],\"definition\":{\"schema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"short_description\",\"state\",\"branch\"],\"properties\":{\"short_description\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":160},\"state\":{\"type\":\"string\",\"enum\":[\"new\",\"closed\"],\"default\":\"new\"},\"branch\":{\"type\":\"string\",\"enum\":[\"bangalore\",\"delhi\",\"chennai\"],\"x-nava-immutable\":true,\"default\":\"chennai\"},\"note\":{\"type\":\"string\",\"maxLength\":200}}},\"fixed_columns\":{\"state\":\"state\"},\"states\":{\"initial\":\"new\",\"states\":[\"new\",\"closed\"],\"transitions\":[{\"from\":\"new\",\"to\":\"closed\"}]}},\"number_format\":null}"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "version": 2,
+      "rules": {
+        "format": 2,
+        "conditions": [],
+        "policies": [
+          {
+            "name": "s19_admins",
+            "ops": [
+              "read",
+              "write"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "member_of": {
+                        "groups": [
+                          "01a23c9f-e7ac-7120-bbfc-76f0f17a22fa"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "s19_service_desk",
+            "ops": [
+              "read",
+              "write"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "member_of": {
+                        "groups": [
+                          "01a23c9f-e7ac-714a-aa1e-3e2f326877db"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "masks": [
+        {
+          "field": "branch",
+          "read": {
+            "groups": [
+              "01a23c9f-e7ac-7120-bbfc-76f0f17a22fa"
+            ]
+          },
+          "write": {
+            "groups": [
+              "01a23c9f-e7ac-7120-bbfc-76f0f17a22fa"
+            ]
+          }
+        }
+      ],
+      "published_by": "01a23c9f-e7a5-7e19-a5ee-0c9896db9873",
+      "published_at": "2026-12-03T15:58:29.215993Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "ACL version + 1 with the branch mask",
+      "status": "pass"
+    }
+  ]
+}

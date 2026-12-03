@@ -1,0 +1,51 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa/01a23ca0-9d7c-7309-be17-8dac72affcfc",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "created_at": "2026-12-03T15:58:08.764812Z",
+      "data": {
+        "branch": "bangalore",
+        "note": "S19 workflow ran",
+        "short_description": "S19 08a83d5a blr3",
+        "state": "new"
+      },
+      "id": "01a23ca0-9d7c-7309-be17-8dac72affcfc",
+      "number": "VISA/BLR/26/04/12",
+      "schema_version": 2,
+      "state": "new",
+      "updated_at": "2026-12-03T15:58:09.316289Z",
+      "version": 2
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "note written by the workflow (the run reached the record)",
+      "status": "pass"
+    },
+    {
+      "test": "branch still bangalore, number unchanged",
+      "status": "pass"
+    },
+    {
+      "test": "version 2: the create and the note write only",
+      "status": "pass"
+    }
+  ]
+}

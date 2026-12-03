@@ -1,0 +1,25 @@
+meta {
+  name: S19F.21 AC3: the ticket is unchanged: version 1, Bangalore, same number
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{core_url}}/api/v1/records/visa/{{s19_blr1}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 1, branch bangalore, number unchanged', () => {
+    expect(N.json().version).to.eql(1);
+    expect(N.json().data.branch).to.eql('bangalore');
+    expect(N.json().number).to.eql(bru.getVar('s19_blr1_number'));
+  });
+}

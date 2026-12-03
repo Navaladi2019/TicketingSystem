@@ -1,0 +1,49 @@
+meta {
+  name: S19F.27 AC3: admin@tenant-a retires the workflow (a version that waits a day): 201
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s19_move_{{s19_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-wf-retire
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "visa"
+    },
+    "start": "wait",
+    "steps": [
+      {
+        "key": "wait",
+        "type": "timer",
+        "duration": "P1D",
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}
+
+docs {
+  So later creates are not written by it.
+}

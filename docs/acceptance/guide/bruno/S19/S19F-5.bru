@@ -1,0 +1,49 @@
+meta {
+  name: S19F.5 AC1: admin@tenant-a writes the branch format
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{core_url}}/api/v1/number-formats
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-fmt
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "s19_branch_{{s19_run}}",
+    "document": {
+      "template": "{prefix}/{field:branch}/{yy}/{seq:2}/{MM}",
+      "overflow": "refuse",
+      "fields": {
+        "branch": {
+          "bangalore": "BLR",
+          "delhi": "DEL",
+          "chennai": "MAA"
+        }
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('version 1, the template and the codes', () => {
+    expect(N.json().version).to.eql(1);
+    expect(N.json().document.template).to.eql('{prefix}/{field:branch}/{yy}/{seq:2}/{MM}');
+    expect(N.json().document.fields.branch).to.eql({"bangalore": "BLR", "delhi": "DEL", "chennai": "MAA"});
+  });
+  bru.setVar('s19_fmt', N.json().id);
+}
+
+docs {
+  `{prefix}/{field:branch}/{yy}/{seq:2}/{MM}`, `refuse`, with a code per branch: bangalore `BLR`, delhi `DEL`, chennai `MAA`.
+}

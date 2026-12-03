@@ -1,0 +1,47 @@
+meta {
+  name: S19F.31 AC4: the same mask with a definition back on the default numbering, in one request: 200
+  type: http
+  seq: 31
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/visa/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-mask-coupled
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": []
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const cur = JSON.parse(bru.getVar('s19_acl'));
+  const groups = { admins: N.v('s19_admins'), service_desk: N.v('s19_service_desk') };
+  req.setBody({ rules: cur.rules, masks: [{ field: 'branch', read: { groups: [groups.admins] }, write: { groups: [groups.admins] } }],
+    definition: {"schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["short_description", "state", "branch"], "properties": {"short_description": {"type": "string", "minLength": 1, "maxLength": 160}, "state": {"type": "string", "enum": ["new", "closed"], "default": "new"}, "branch": {"type": "string", "enum": ["bangalore", "delhi", "chennai"], "x-nava-immutable": true, "default": "chennai"}, "note": {"type": "string", "maxLength": 200}}}, "fixed_columns": {"state": "state"}, "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}}, number_format: null });
+  req.setHeader('If-Match', 'W/"' + cur.version + '"');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const was = JSON.parse(bru.getVar('s19_acl'));
+  test('ACL version + 1 with the branch mask', () => {
+    expect(N.json().version).to.eql(was.version + 1);
+    expect(N.json().masks.map(m => m.field)).to.eql(['branch']);
+  });
+}
+
+docs {
+  The coupled publish (TICK-681): the mask and a new Visa definition version whose `number_format` is `null` (the default numbering, which has no field), written in one transaction on a new epoch.
+}

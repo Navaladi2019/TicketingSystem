@@ -1,0 +1,33 @@
+meta {
+  name: S19F.4 AC1: admin@tenant-a sets tenant A's numbering time zone to UTC
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/time-zone
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-tz
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "time_zone": "UTC"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('UTC', () => expect(N.json().time_zone).to.eql('UTC'));
+}
+
+docs {
+  `{yy}` and `{MM}` are the year and month in the tenant's zone; UTC lets the test compute them.
+}

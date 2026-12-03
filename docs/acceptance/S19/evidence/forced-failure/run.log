@@ -1,0 +1,292 @@
+S19\S19F-1 (200 OK) - 63 ms
+S19 run 08a83d5a
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S19\S19F-2 (200 OK) - 55 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S19\S19F-3 (200 OK) - 47 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S19\S19F-4 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ UTC
+S19\S19F-5 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1, the template and the codes
+S19\S19F-6 (201 Created) - 16 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 2 pins the format, version 1
+S19 FORCED FAILURE: an extra Bangalore create took VISA/BLR/26/01/12
+S19\S19F-7 (201 Created) - 12 ms
+S19F.7 VISA/BLR/26/02/12
+Tests
+   ✕ number is VISA/BLR/26/01/12
+
+File: S19\S19F-7.bru
+
+  40 |  tests {
+  41 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  42 |    N.status(201);
+  43 |    const T = require('./lib/s19')(N, bru);
+  44 |    const want = T.wants('BLR', 1, Number(bru.getVar('s19_t0')));
+> 45 |    test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  46 |    test('branch bangalore', () => expect(N.json().data.branch).to.eql('bangalore'));
+  47 |    bru.setVar('s19_blr1', N.json().id);
+  48 |    bru.setVar('s19_blr1_number', N.json().number);
+  49 |    console.log('S19F.7', N.json().number);
+  50 |  }
+
+AssertionError: expected [ 'VISA/BLR/26/01/12', …(1) ] to include 'VISA/BLR/26/02/12'
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-7.bru:45:52
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-7.bru:45:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-7.bru:50:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-7.bru:14:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ HTTP 201
+   ✓ branch bangalore
+S19\S19F-8 (201 Created) - 18 ms
+S19F.8 VISA/DEL/26/01/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/DEL/26/01/12
+   ✓ branch delhi
+S19\S19F-9 (201 Created) - 17 ms
+S19F.9 VISA/BLR/26/03/12
+Tests
+   ✕ number is VISA/BLR/26/02/12
+
+File: S19\S19F-9.bru
+
+  34 |  tests {
+  35 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  36 |    N.status(201);
+  37 |    const T = require('./lib/s19')(N, bru);
+  38 |    const want = T.wants('BLR', 2, Number(bru.getVar('s19_t0')));
+> 39 |    test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  40 |    test('branch bangalore', () => expect(N.json().data.branch).to.eql('bangalore'));
+  41 |    bru.setVar('s19_blr2', N.json().id);
+  42 |    bru.setVar('s19_blr2_number', N.json().number);
+  43 |    console.log('S19F.9', N.json().number);
+  44 |  }
+
+AssertionError: expected [ 'VISA/BLR/26/02/12', …(1) ] to include 'VISA/BLR/26/03/12'
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-9.bru:39:52
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-9.bru:39:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-9.bru:44:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-9.bru:14:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ HTTP 201
+   ✓ branch bangalore
+S19\S19F-10 (201 Created) - 19 ms
+S19F.10 VISA/DEL/26/02/12
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/DEL/26/02/12
+   ✓ branch delhi
+S19\S19F-11 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/BLR/26/01/12
+S19\S19F-12 (422 Unprocessable Entity) - 14 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule required
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-13 (422 Unprocessable Entity) - 12 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule immutable
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-14 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule enum
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-15 (422 Unprocessable Entity) - 14 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error, at the branch property, rule masked
+   ✓ nothing written: the type is still at version 1 on the default numbering
+S19\S19F-16 (422 Unprocessable Entity) - 11 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code number_format_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error at /document/fields, rule cardinality
+S19\S19F-17 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S19\S19F-18 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_immutable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ one error at /data/branch, rule immutable
+   ✓ the body names no branch value
+S19\S19F-19 (422 Unprocessable Entity) - 14 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_immutable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ rule immutable at /data/branch
+S19\S19F-20 (422 Unprocessable Entity) - 17 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_immutable
+   ✓ problem instance is this response's X-Request-Id
+S19\S19F-21 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 1, branch bangalore, number unchanged
+S19\S19F-22 (201 Created) - 21 ms
+Tests
+   ✓ HTTP 201
+   ✓ current
+S19\S19F-23 (201 Created) - 21 ms
+S19F.23 VISA/BLR/26/04/12
+Tests
+   ✕ number is VISA/BLR/26/03/12
+
+File: S19\S19F-23.bru
+
+  34 |  tests {
+  35 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  36 |    N.status(201);
+  37 |    const T = require('./lib/s19')(N, bru);
+  38 |    const want = T.wants('BLR', 3, Number(bru.getVar('s19_t0')));
+> 39 |    test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  40 |    test('branch bangalore', () => expect(N.json().data.branch).to.eql('bangalore'));
+  41 |    bru.setVar('s19_blr3', N.json().id);
+  42 |    bru.setVar('s19_blr3_number', N.json().number);
+  43 |    console.log('S19F.23', N.json().number);
+  44 |  }
+
+AssertionError: expected [ 'VISA/BLR/26/03/12', …(1) ] to include 'VISA/BLR/26/04/12'
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-23.bru:39:52
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-23.bru:39:1
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-23.bru:44:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\docs\acceptance\guide\bruno\S19\S19F-23.bru:14:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+    at runScriptInNodeVm (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:141:17)
+    at TestRuntime.runTests (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-683-1acb343f90cb\workdir\TicketingSystem\tools\bruno\node_modules\@usebruno\js\src\runtime\test-runtime.js:117:15)
+
+   ✓ HTTP 201
+   ✓ branch bangalore
+S19\S19F-24 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ note written by the workflow (the run reached the record)
+   ✓ branch still bangalore, number unchanged
+   ✓ version 2: the create and the note write only
+S19\S19F-25 (200 OK) - 28 ms
+Tests
+   ✓ HTTP 200
+   ✓ two rows: the note write (workflow), then the create
+S19\S19F-26 (200 OK) - 8 ms
+S19F.26 failure {"message":"activity error","source":"GoSDK","cause":{"message":"workflow rejected: update_record rejected: validation failed","source":"GoSDK","applicationFailureInfo":{"type":"nava.WorkflowRejected","nonRetryable":true}},"activityFailureInfo":{"scheduledEventId":"23","startedEventId":"24","identity":"1@19fa369e406e@","activityType":{"name":"nava.interpreter.ApplyStep"},"activityId":"23","retryState":"RETRY_STATE_NON_RETRYABLE_FAILURE"}}
+Tests
+   ✓ HTTP 200
+   ✓ at least one of tenant A's runs failed
+   ✓ its failure is the update_record validation rejection
+   ✓ the failure names no branch value
+S19\S19F-27 (201 Created) - 19 ms
+Tests
+   ✓ HTTP 201
+S19\S19F-28 (200 OK) - 6 ms
+S19F.28 backfill {"failed":0,"finished_at":"2026-12-03T15:58:27.553839Z","remaining":0,"rewritten":0,"skipped":6,"started_at":"2026-12-03T15:58:25.404487Z","state":"done","target_version":3}
+Tests
+   ✓ HTTP 200
+   ✓ the publish: 201, needs_backfill, the format still pinned
+   ✓ the job is done: nothing rewritten, nothing failed
+   ✓ s19_blr1: branch and number unchanged (VISA/BLR/26/02/12)
+   ✓ s19_del1: branch and number unchanged (VISA/DEL/26/01/12)
+   ✓ s19_blr2: branch and number unchanged (VISA/BLR/26/03/12)
+   ✓ s19_del2: branch and number unchanged (VISA/DEL/26/02/12)
+   ✓ s19_blr3: branch and number unchanged (VISA/BLR/26/04/12)
+S19\S19F-29 (422 Unprocessable Entity) - 12 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code mask_conflicts_number_format
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors at /masks, rule field:branch
+S19\S19F-30 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ same version, no mask
+S19\S19F-31 (200 OK) - 26 ms
+Tests
+   ✓ HTTP 200
+   ✓ ACL version + 1 with the branch mask
+S19\S19F-32 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ number_format null
+S19\S19F-33 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ still VISA/BLR/26/02/12
+S19\S19F-34 (201 Created) - 14 ms
+S19F.34 VISA0000001
+Tests
+   ✓ HTTP 201
+   ✓ VISA and seven digits, no BLR
+S19\S19F-35 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+   ✓ number is VISA/DEL/26/01/12
+   ✓ admin@tenant-a reading tenant B's ticket: 404 not_found
+   ✓ the 404 names nothing of tenant B
+
+📊 Execution Summary
+┌───────────────┬──────────────────────────┐
+│ Metric        │          Result          │
+├───────────────┼──────────────────────────┤
+│ Status        │          ✗ FAIL          │
+├───────────────┼──────────────────────────┤
+│ Requests      │ 35 (32 Passed, 3 Failed) │
+├───────────────┼──────────────────────────┤
+│ Tests         │         108/111          │
+├───────────────┼──────────────────────────┤
+│ Assertions    │           0/0            │
+├───────────────┼──────────────────────────┤
+│ Duration (ms) │          21697           │
+└───────────────┴──────────────────────────┘
+Wrote html results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.html
+Wrote json results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.json
+Wrote junit results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.junit.xml
+api-test: reports in /c/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-683-1acb343f90cb/workdir/TicketingSystem/docs/acceptance/guide/reports/S19.{junit.xml,html,json}
+api-test: FAILED (bru exit 1)
