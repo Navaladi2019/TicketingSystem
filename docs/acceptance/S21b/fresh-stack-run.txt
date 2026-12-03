@@ -1,22 +1,22 @@
 
-== build: f753eaee2c72438f658b6bab0b39642418a568e0, images nava/*:f753eaee2c72 (2026-11-29T22:26:20Z)
-check-images: 13 nava/* container(s) on tag f753eaee2c72
+== build: 080061e35b8e2bb81b1c8f8175718d58039f9a0a, images nava/*:080061e35b8e (2026-12-03T12:41:07Z)
+check-images: 13 nava/* container(s) on tag 080061e35b8e
 
-== seed tenants A and B (2026-11-29T22:26:22Z)
+== seed tenants A and B (2026-12-03T12:41:10Z)
 NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
- Container nava-s21b-nava-groupsync-run-90564b388a3a Creating 
- Container nava-s21b-nava-groupsync-run-90564b388a3a Created 
+ Container nava-s21b-nava-groupsync-run-abea7af9a12e Creating 
+ Container nava-s21b-nava-groupsync-run-abea7af9a12e Created 
 seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
 seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
 seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
 
-== setup: flag s21b_site_code, wait for ready, 300 incidents through the API (2026-11-29T22:26:30Z)
+== setup: flag s21b_site_code, wait for ready, 300 incidents through the API (2026-12-03T12:41:24Z)
 setup: incident version 2 (compatible) adds s21b_site_code, x-nava-filterable
 setup: s21b_site_code ready after 2 s
 setup: 300 incidents created through the API, 15 with the probe value, 75 in service-desk
 s21b setup: PASS
 
-== criterion 1: nava_records_list_data_filter_seconds by row_acl, no other label (2026-11-29T22:26:36Z)
+== criterion 1: nava_records_list_data_filter_seconds by row_acl, no other label (2026-12-03T12:41:31Z)
 metric: /metrics before: row_acl="true" 0, row_acl="false" 1
 PASS  alice filter[s21b_site_code]=KESTREL-QUILL-4417: 200, 15 items; count delta row_acl="true" +1, row_acl="false" +0 (want +1, +0)
 PASS  admin filter[s21b_site_code]=KESTREL-QUILL-4417: 200, 15 items; count delta row_acl="true" +0, row_acl="false" +1 (want +0, +1)
@@ -29,31 +29,45 @@ PASS  Prometheus: le="0.35" is a bucket edge (the alert reads it)
 metric: Prometheus buckets now: row_acl="false" le="+Inf" 2; row_acl="false" le="0.35" 2; row_acl="true" le="+Inf" 1; row_acl="true" le="0.35" 1
 s21b metric: PASS
 
-== criterion 2: LOCK TABLE rfv_text IN ACCESS EXCLUSIVE MODE for 500 ms while one filtered list runs (2026-11-29T22:26:53Z)
+== criterion 2: LOCK TABLE rfv_text IN ACCESS EXCLUSIVE MODE for 500 ms while one filtered list runs (2026-12-03T12:41:41Z)
 "records list slow" lines in the nava-core log before: 0
 ACCESS EXCLUSIVE on rfv_text granted
-slow-request: admin filter[s21b_site_code]=<probe>: HTTP 200, 15 items, total 15 (exact), 521 ms at the client
+slow-request: admin filter[s21b_site_code]=<probe>: HTTP 200, 15 items, total 15 (exact), 551 ms at the client
 s21b slow-request: PASS
-NOTICE:  s21b lock: nava_app (client backend), reads rfv_text: true queued behind ACCESS EXCLUSIVE on rfv_text 170 ms after it was taken; held 501 ms more, then released
+NOTICE:  s21b lock: nava_app (client backend), reads rfv_text: true queued behind ACCESS EXCLUSIVE on rfv_text 452 ms after it was taken; held 501 ms more, then released
 "records list slow" lines in the nava-core log after: 1
-slow-line: s21b_site_code is value_type text (side table rfv_text), field id 01a2296a-bbc2-7e13-bcec-1865ab1df201, incident definition b61bd8df-9d77-4c30-9dec-ae77c4f9a015
+slow-line: s21b_site_code is value_type text (side table rfv_text), field id 01a23bec-8009-7cc3-ae98-b457f09c75f5, incident definition 99a8942d-79fa-4c56-a556-e54a9a65ac9c
 PASS  s21b_site_code is indexed in rfv_text, the table run.sh locked (value_type text)
 PASS  exactly one "records list slow" line from the slow request (got 1)
-slow-line: {"time":"2026-11-29T22:26:55.384768206Z","level":"WARN","msg":"records list slow","tenant_id":"00000000-0000-4000-8000-0000000000a1","entity_definition_id":"b61bd8df-9d77-4c30-9dec-ae77c4f9a015","op":"eq","row_acl":false,"count":15,"duration_ms":513,"trace_id":"7ad2cf5d79259bf7568550f431fcd4b4","span_id":"e1278e3aa1fc9280","request_id":"0f5ad90098aa6c89d569996d686ce252","tenant_id":"00000000-0000-4000-8000-0000000000a1","principal_id":"01a2296a-b045-7049-9b2a-173f958ce44d"}
+slow-line: {"time":"2026-12-03T12:41:47.803366079Z","level":"WARN","msg":"records list slow","tenant_id":"00000000-0000-4000-8000-0000000000a1","entity_definition_id":"99a8942d-79fa-4c56-a556-e54a9a65ac9c","op":"eq","row_acl":false,"storage":"side","count":15,"duration_ms":518,"trace_id":"c5a7222f57a274d21e52e41a22e08937","span_id":"ec1ff6665f7f2481","request_id":"a7a9f3a18dbce9d249be8adedd768204","tenant_id":"00000000-0000-4000-8000-0000000000a1","principal_id":"01a23bec-6c7c-798d-ae9d-c27dbfab4ee7"}
 PASS  slow line tenant_id = "00000000-0000-4000-8000-0000000000a1"
-PASS  slow line entity_definition_id = "b61bd8df-9d77-4c30-9dec-ae77c4f9a015"
+PASS  slow line entity_definition_id = "99a8942d-79fa-4c56-a556-e54a9a65ac9c"
 PASS  slow line op = "eq"
 PASS  slow line row_acl = false
+PASS  slow line storage = "side"
 PASS  slow line count = 15
-PASS  slow line duration_ms = 513
+PASS  slow line duration_ms = 518
 PASS  slow line level WARN, msg "records list slow"
-PASS  slow line has no key beyond the six and the logger's own (time, level, msg, trace_id, span_id, request_id, tenant_id, principal_id)
+PASS  slow line has no key beyond SLOW_LINE_ATTRS and the logger's own (time, level, msg, trace_id, span_id, request_id, tenant_id, principal_id)
 PASS  the field name s21b_site_code appears nowhere in the line
 PASS  the filter value appears nowhere in the line
 PASS  the field's registry id appears nowhere in the line
 s21b slow-line: PASS
 
-== criterion 3: promtool test rules (RecordsDataFilterListSlow, TICK-1008) (2026-11-29T22:26:57Z)
+== cross-tenant: tenant B sees none of tenant A's series or lines (2026-12-03T12:41:52Z)
+cross-tenant: tenant A has 15 probe records
+PASS  tenant B's incident (version 1) has no s21b_site_code: A's publish did not leak
+cross-tenant: bob@tenant-b.test is in tenant B, group /service-desk (the path alice@tenant-a has in A)
+PASS  bob@tenant-b.test filter[s21b_site_code]=<probe>: HTTP 400 validation_failed, 0 items (want refused: B has no such field)
+PASS  bob@tenant-b.test: none of A's records and not the probe value in the answer
+PASS  bob@tenant-b.test: the refused filter adds no observation (row_acl="true" +0, row_acl="false" +0)
+PASS  bob@tenant-b.test incident list: 1 record(s), holds B's control, none of tenant A's 300 S21b records
+PASS  bob@tenant-b.test GET each of A's 15 probe records by id: {"404":15} (want all 404)
+PASS  the whole nava-core log: 1 "records list slow" line(s), by tenant_id {"00000000-0000-4000-8000-0000000000a1":1}; none names tenant B
+PASS  no slow line carries tenant B's id anywhere
+s21b cross-tenant: PASS
+
+== criterion 3: promtool test rules (RecordsDataFilterListSlow, TICK-1008) (2026-12-03T12:41:54Z)
 the RecordsDataFilterListSlow cases in deploy/compose/prometheus/tests/records_test.yml:
 164:  # 2 % over 350 ms sustained 2 h: silent at 25 min (0.83 %), firing at
 210:  # 0.5 % over 350 ms sustained 2 h: the 1 h ratio tops out at 0.5 %,
@@ -72,7 +86,7 @@ the 0.5 % case against the rule with 0.004 instead of 0.01: FAILED as it must (s
     alertname: RecordsDataFilterListSlow, time: 2h10m, 
     alertname: RecordsDataFilterListSlow, time: 3h, 
 
-== criterion 4: the S1/S2 row of docs/budgets.md and the A1-7 outcome (2026-11-29T22:27:04Z)
+== criterion 4: the S1/S2 row of docs/budgets.md and the A1-7 outcome (2026-12-03T12:42:09Z)
 | List with one data filter: S1 band edge (5%, 10%, 20%) and S2 ACL breadth (2% at 6%, 26%, 50% visible), ADR-006-A1 A1-7 | As the row above: request p95, 8 clients, 20 s per cell, `num lt` and `text eq`; S1 with the agents' ACL (6%) and without, S2 with nested broader agents (`a25-N`, `a50-N`) | Th
 budgets row has: 5%
 budgets row has: 10%
@@ -87,4 +101,4 @@ budgets row has: 50%
 budgets row has: field-index-measured.md` § TICK-1009
 budgets row has scored values: 67.5 ms 187.4 ms 421.5 ms ...
 README states the A1-7 outcome
-s21b: PASS at f753eaee2c72438f658b6bab0b39642418a568e0
+s21b: PASS at 080061e35b8e2bb81b1c8f8175718d58039f9a0a

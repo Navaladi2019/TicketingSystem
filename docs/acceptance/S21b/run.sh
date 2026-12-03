@@ -60,6 +60,11 @@ echo "\"records list slow\" lines in the nava-core log after: $(slow_lines)"
 node "$T/kit.mjs" slow-line slow-new.log || FAILED="$FAILED c2"
 rm -f slow-new.log
 
+step "cross-tenant: tenant B sees none of tenant A's series or lines"
+docker compose logs --no-log-prefix nava-core 2>/dev/null > core-all.log
+node "$T/kit.mjs" cross-tenant core-all.log || FAILED="$FAILED cross-tenant"
+rm -f core-all.log
+
 step "criterion 3: promtool test rules (RecordsDataFilterListSlow, TICK-1008)"
 img=$(docker compose config --images prometheus 2>/dev/null | head -1)
 img=${img:-prom/prometheus:v3.7.3}
