@@ -102,7 +102,6 @@ func TestIsDataFilterList(t *testing.T) {
 		{"no filter", listPlan{}, false},
 		{"system column only", listPlan{filters: []listFilter{{prop: "state", col: "state", op: "eq"}}}, false},
 		{"indexed", listPlan{filters: []listFilter{{prop: "a", op: "eq", idx: &pipeline.IndexField{}}}}, true},
-		{"legacy scan", listPlan{filters: []listFilter{{prop: "a", op: "eq", legacy: true}}}, true},
 	} {
 		if got := tc.pl.isDataFilterList(); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)

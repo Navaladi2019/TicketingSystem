@@ -1,0 +1,7 @@
+rechecked_at: 2026-12-02T18:57:46Z (same stack, after the run, fixed marker regex)
+services: nava-core nava-groupsync nava-onboard nava-purge nava-relay nava-worker 
+log lines: 9244
+lines naming a px_* column: 0
+lines carrying a criterion-2 marker value (987654, 987655): 0
+old regex '98765[45]' matches (false positives, numeric substrings):
+"duration":98765417

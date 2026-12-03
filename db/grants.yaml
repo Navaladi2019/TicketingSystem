@@ -128,7 +128,14 @@ roles:
       # once; publishing moves current_version. numbering_mode (D-3-9, TICK-659)
       # changes later through SetNumberingMode. A version is insert-only (D-3-4).
       entity_definitions: { SELECT: [], INSERT: [], UPDATE: [current_version, updated_at, numbering_mode] }
-      entity_definition_versions: { SELECT: [], INSERT: [] }
+      # P7-12a (TICK-1172): INSERT by column, every column but
+      # published_by_system, so only onboarding (nava_onboard) can record a
+      # system publisher; a version nava_app publishes names its principal.
+      # A new column on the table is added here when nava_app writes it.
+      entity_definition_versions:
+        SELECT: []
+        INSERT: [tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat,
+                 published_by, published_at, number_format_id, number_format_version, number_compiled]
       # ACLs and shares (P3-30, TICK-615): immutable, insert-only.
       # ADR-010-A1 A1-3 (TICK-940): the one role that publishes an ACL.
       acl_versions: { SELECT: [], INSERT: [] }
@@ -149,11 +156,34 @@ roles:
       # tables are written as DELETE then INSERT, never UPDATE (P7-02's trigger
       # runs as the record writer). Publish (P7-04) creates a registry row and
       # flips its state; it never rewrites the key, the field or the type.
-      record_index_fields: { SELECT: [], INSERT: [], UPDATE: [state, progress, requested_version, updated_at] }
+      # TICK-1217 (ADR-006-A3 A3-2, A3-5, 20261202091000): the operator
+      # promotion endpoint (T2b) assigns slot with state promoting. It never
+      # writes storage: the worker's transition flips it. INSERT is the eight
+      # columns publish writes (entitytypes/fieldindex.go), so an insert
+      # cannot set storage or slot and skip the promote sweep; updated_at,
+      # storage and slot take their defaults.
+      record_index_fields:
+        SELECT: []
+        INSERT: [tenant_id, id, entity_definition_id, field_key, value_type, state, progress, requested_version]
+        UPDATE: [state, progress, requested_version, updated_at, slot]
       rfv_text: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_num: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_ts: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_bool: { SELECT: [], INSERT: [], DELETE: [] }
+      # Schema backfill (ADR-009 Grants, P10-01, TICK-916, 20261127110300):
+      # reads, for D10's status and failures and D12's filter shapes, and the
+      # publish transaction's INSERT of a pending job (D1, PLAN-010 D-10-11;
+      # the pinned policy schema_backfills_insert_app_pending).
+      schema_backfills: { SELECT: [], INSERT: [] }
+      schema_backfill_pending: { SELECT: [] }
+      schema_backfill_failures: { SELECT: [] }
+      # Tenant limits (TICK-751, ADR-006 D12, 20261127110700): publish reads
+      # the row. Only nava_onboard writes it (AR-TICK-916-01).
+      tenant_limits: { SELECT: [] }
+      # Comments, work notes and record links (S12, TICK-902, 20261201120200):
+      # insert-only (D-3-25: no edit, no delete, no unlink).
+      comments: { SELECT: [], INSERT: [] }
+      record_links: { SELECT: [], INSERT: [] }
     # TICK-629: acl_versions' rules and masks CHECKs call these, as the
     # inserting role. TICK-940: the format-2 rules CHECK calls the acl2_*
     # ones, and the tenant-id trigger (as the inserting role) acl2_id_pointers.
@@ -251,8 +281,13 @@ roles:
         # UPDATE leaves out org_unit_id (TICK-1120): it is set on create. The
         # story that ships a "move ticket to another unit" workflow step adds
         # the grant back (ADR-010 D8).
+        # TICK-1216 (ADR-006-A3 U4, E4-1 (a)): the promoted slots and
+        # px_list_at, for the promote and demote sweeps (A3-5). nava_worker
+        # alone: nava_app's writes reach them only through the T3 trigger.
+        # Derived, not audited (db/audited-tables.yaml).
         UPDATE: [version, schema_version, state, requester_id, assignee_id, assignment_group_id,
-                 updated_at, data, causation_origin_id, causation_depth]
+                 updated_at, data, causation_origin_id, causation_depth,
+                 px_num_1, px_num_2, px_text_1, px_text_2, px_ts_1, px_list_at]
       # ADR-004: the sealer. It reads every column but diff and diff_salt
       # (the envelope holds diff_sha256) and updates only the seal columns,
       # through the R11 seal transition. As a record writer its R10 INSERT
@@ -298,11 +333,18 @@ roles:
       # writer, the backfill (D10) and the removal (D11). The worker moves a
       # registry row's state and progress and deletes it once its side rows
       # are gone; it never sets requested_version, which only publish does.
-      record_index_fields: { SELECT: [], UPDATE: [state, progress, updated_at], DELETE: [] }
+      # TICK-1217 (A3-5, 20261202091000): the promote and demote workflows
+      # flip storage and clear slot once the demote sweep is done.
+      record_index_fields: { SELECT: [], UPDATE: [state, progress, updated_at, storage, slot], DELETE: [] }
       rfv_text: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_num: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_ts: { SELECT: [], INSERT: [], DELETE: [] }
       rfv_bool: { SELECT: [], INSERT: [], DELETE: [] }
+      # Schema backfill (ADR-009 D2, D7, P10-01, TICK-916, 20261127110300):
+      # the backfill job owns its job row, its queue and its failures.
+      schema_backfills: { SELECT: [], INSERT: [], UPDATE: [], DELETE: [] }
+      schema_backfill_pending: { SELECT: [], INSERT: [], UPDATE: [], DELETE: [] }
+      schema_backfill_failures: { SELECT: [], INSERT: [], UPDATE: [], DELETE: [] }
       # TICK-782 (20261113190000): records/store's recordSelect joins the
       # assignment group for its tombstone; groups_select's tenant predicate
       # reads tenant_id. Never path or keycloak_group_id.
@@ -362,6 +404,10 @@ roles:
     database: [CONNECT]
     schemas: { public: [USAGE] }
     tables:
+      # Tenant limits (TICK-751, AR-TICK-916-01, 20261127110700): the
+      # operator route's write, in the target tenant's transaction. Never
+      # DELETE, never a tenant_id change.
+      tenant_limits: { SELECT: [], INSERT: [], UPDATE: [filterable_fields_per_type, updated_at, updated_by] }
       tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash], UPDATE: [state] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a

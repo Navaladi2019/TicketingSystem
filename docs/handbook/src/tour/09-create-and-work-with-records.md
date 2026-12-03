@@ -91,6 +91,6 @@ Every list answer carries `total_state` next to `total` ([ADR-006-A2](../adr/adr
 ## Not built yet
 
 - No record screen or search box: lists filter on fixed columns and top-level scalar fields, and sort on fixed columns, `created_at` and `updated_at`. No range filter and no text search.
-- No attachments, comments or notifications.
+- No attachments or notifications. Comments, internal work notes and links between records are built on the S12 story branch, not yet on `main`: see [S12](../stories/s12.md).
 - A state change is a plain state change: no required reason, no approval and no condition (workflows, step 8).
 - No delete.

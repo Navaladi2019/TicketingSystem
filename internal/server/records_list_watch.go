@@ -68,8 +68,8 @@ func newDataFilterList(tenantID, definitionID uuid.UUID, pl *listPlan, rowACL bo
 }
 
 // isDataFilterList reports whether the plan filters on a data field, through
-// the index or the legacy scan: only such a list is watched.
-func (pl *listPlan) isDataFilterList() bool { return pl.hasIndexFilter() || pl.hasLegacyScan() }
+// the index; only such a list is watched.
+func (pl *listPlan) isDataFilterList() bool { return pl.hasIndexFilter() }
 
 // dataFilterOps names the operators of the data filters, comma-joined and
 // sorted: eq, in, lt, lte, gt, gte, or range for a field with both a lower

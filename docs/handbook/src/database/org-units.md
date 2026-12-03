@@ -64,8 +64,32 @@ row outside the touched subtrees lasts until an applied run that touched no unit
 `nava_migrator`) does the same self-row check and raises a `WARNING` per
 affected tenant (`20261121144100_org_unit_closure_unrooted_warning.sql`). It
 blocks every tenant's reads of `tenants`, `org_units` and `org_unit_closure`
-until it commits: run it only in a maintenance window, with `lock_timeout` set
-(TICK-1122).
+until it commits, so run it only in a maintenance window (TICK-1122):
+
+1. Stop the services that use the three tables: `nava-groupsync`,
+   `nava-core`, `nava-worker` and `nava-onboard`.
+2. As `nava_migrator`, take all three locks without waiting, then rebuild:
+
+   ```sql
+   BEGIN;
+   SET LOCAL lock_timeout = '500ms';
+   LOCK TABLE tenants, org_units, org_unit_closure IN ACCESS EXCLUSIVE MODE NOWAIT;
+   SELECT org_unit_closure_rebuild_all();
+   COMMIT;
+   ```
+
+3. On an error everything rolls back and no temporary policy is left. Find
+   what holds the tables (`pg_locks`) and run it again.
+
+**Keep the `LOCK TABLE … NOWAIT` line.** Without it the function waits for
+each table in turn, and a request that has read the closure and then reads
+`tenants` can deadlock with it. A user's request is then rolled back with
+`40P01` while the function commits, even with `lock_timeout` set, because the
+timeout restarts at each wait. With `NOWAIT` the procedure fails at once with
+`55P03` (4 to 11 ms) and the other side finishes. `lock_timeout` is only a
+backstop for other locks. Details and the measured cases:
+`docs/data/org-unit-closure.md`, "Run the rebuild by hand"
+(`TestTICK1122ProcedureSparesARequest`).
 
 ## Measured cost
 

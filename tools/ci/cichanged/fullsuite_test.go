@@ -26,7 +26,7 @@ func TestFullSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
 	tsrv := func(result string) string {
 		return strings.Replace(green, "temporal-server=success", "temporal-server="+result, 1)
 	}
@@ -41,6 +41,7 @@ func TestFullSuite(t *testing.T) {
 		{"a failed job", strings.Replace(green, "unit=success", "unit=failure", 1), "", false},
 		{"a cancelled job", strings.Replace(green, "coverage=success", "coverage=cancelled", 1), "", false},
 		{"a missing job", strings.Replace(green, " integration=success", "", 1), "", false},
+		{"integration-solo failed (TICK-1228)", strings.Replace(green, "integration-solo=success", "integration-solo=failure", 1), "", false},
 		{"no results", "", "", false},
 		{"temporal-server skipped, module unchanged", tsrv("skipped"), "false", true},
 		{"temporal-server skipped, module changed", tsrv("skipped"), "true", false},
@@ -75,7 +76,7 @@ func TestFullSuiteSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"=success", job+"="+result, 1)
 	}
@@ -124,7 +125,7 @@ func TestFullSuiteIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"="+"success", job+"="+result, 1)
 	}

@@ -57,8 +57,297 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/limits:
+    put:
+      operationId: setTenantLimits
+      summary: Set a tenant's limits (operator token only)
+      description: >
+        Sets the tenant's per-type filterable-field limit, from the default 5
+        up to 10 (ADR-006 D12), with no per-tenant DDL (I8). Requires an
+        operator token (realm role nava-operator, audience
+        nava-operator-api); a tenant token is refused with 403. The change is
+        one audited tenant_limits row (subject tenant_limits, the operator as
+        actor, the reason in the entry); setting the value already in force
+        writes nothing, so a retry is one audit entry. Publish enforces the
+        limit from the next publish on. An unknown tenant is 404. A body with
+        a duplicate member name or invalid UTF-8 is 422
+        invalid_tenant_limits.
+      parameters:
+        - name: tenant
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTenantLimitsRequest"
+      responses:
+        "200":
+          description: The limits now in force.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantLimits"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
+    get:
+      operationId: getFieldIndex
+      summary: Read a field's promotion state (operator token only)
+      description: >
+        Returns the field's registry row (state, storage, slot), the shape of
+        the promote and demote 202 body, so an operator can see a promotion
+        move from promoting to ready, or a demotion or an unflag end. Requires
+        an operator token; a tenant token is 403. An unknown tenant, entity
+        type or field is 404, and so is a field whose row an unflag has
+        deleted. It never returns a promoted column's values.
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+        - $ref: "#/components/parameters/OperatorEntityType"
+        - $ref: "#/components/parameters/OperatorField"
+      responses:
+        "200":
+          description: The field's registry row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldIndexAssignment"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote:
+    post:
+      operationId: promoteField
+      summary: Promote a filterable field to a slot (operator token only)
+      description: >
+        Assigns a flagged field the lowest free promoted slot of its value
+        type on its entity type and starts the promotion (ADR-006-A3 A3-3,
+        A3-5): state promoting, the slot in the registry row, and the
+        field_index.promote job, in one transaction with no DDL (I8). Filters
+        keep reading the side table until the promotion completes. Requires
+        an operator token (realm role nava-operator, audience
+        nava-operator-api); a tenant token is 403. Only a scalar num, text or
+        ts field that is ready and on its side table can be promoted. The
+        change is one audited entry under the tenant_limits subject, the
+        operator as actor and the reason in the entry. A replay with the same
+        Idempotency-Key answers the same 202 and writes nothing; the same key
+        with another request is 409 idempotency_key_reuse. An unknown tenant,
+        entity type or field is 404; a field the type does not flag is 400
+        field_not_filterable; a field that is not ready on its side table is
+        409 field_index_busy; a bool or array field is 422
+        field_not_promotable; a type with no free slot of the field's value
+        type (2 num, 2 text, 1 ts), or a tenant with 10 promoted fields, is
+        422 index_quota_exceeded. A refused request writes nothing.
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+        - $ref: "#/components/parameters/OperatorEntityType"
+        - $ref: "#/components/parameters/OperatorField"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FieldIndexChangeRequest"
+      responses:
+        "202":
+          description: The promotion started; the field's registry row (state promoting, its slot).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldIndexAssignment"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote:
+    post:
+      operationId: demoteField
+      summary: Demote a promoted field back to its side table (operator token only)
+      description: >
+        Starts the demotion of a promoted field (ADR-006-A3 A3-5): state
+        demoting and the field_index.demote job, in one transaction. The field
+        keeps its slot until the demotion has cleared it. Requires an
+        operator token; a tenant token is 403. Only a ready field that reads
+        from its slot can be demoted; any other is 409 field_index_busy. The
+        change is one audited entry under the tenant_limits subject, as for a
+        promotion, and the Idempotency-Key, 404 and 400 rules are the
+        promotion's.
+      parameters:
+        - $ref: "#/components/parameters/OperatorTenant"
+        - $ref: "#/components/parameters/OperatorEntityType"
+        - $ref: "#/components/parameters/OperatorField"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FieldIndexChangeRequest"
+      responses:
+        "202":
+          description: The demotion started; the field's registry row (state demoting).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldIndexAssignment"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
+  parameters:
+    OperatorTenant:
+      name: tenant
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OperatorEntityType:
+      name: type
+      in: path
+      required: true
+      description: The entity type's key.
+      schema:
+        type: string
+        pattern: "^[a-z][a-z0-9_]{1,40}$"
+    OperatorField:
+      name: field
+      in: path
+      required: true
+      description: The field's key, a top-level property of the entity type's schema.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
   schemas:
+    FieldIndexChangeRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why the field moves (for example, the slow-list measurement). Recorded in the audit entry.
+    FieldIndexAssignment:
+      type: object
+      required: [field, value_type, state, storage, slot]
+      properties:
+        field:
+          type: string
+        value_type:
+          type: string
+          enum: [text, num, ts, bool]
+        state:
+          type: string
+          enum: [backfilling, ready, removing, promoting, demoting]
+        storage:
+          type: string
+          enum: [side, slot]
+          description: Where filters on the field read now.
+        slot:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5
+          description: The promoted slot (1-2 num, 3-4 text, 5 ts), or null.
+    SetTenantLimitsRequest:
+      type: object
+      required: [filterable_fields_per_type, reason]
+      properties:
+        filterable_fields_per_type:
+          type: integer
+          minimum: 5
+          maximum: 10
+          description: The most filterable fields one entity type of the tenant may flag.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why the limit changes (for example, the measured cost check). Recorded in the audit entry.
+    TenantLimits:
+      type: object
+      required: [filterable_fields_per_type]
+      properties:
+        filterable_fields_per_type:
+          type: integer
+          minimum: 5
+          maximum: 10
     OnboardTenantRequest:
       type: object
       required: [admin_email, email_domains, identity_provider]

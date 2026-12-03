@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,10 +43,10 @@ var (
 	// ErrInvalidNumberingMode means a numbering mode other than gaps or
 	// gapless (entity_definitions_numbering_mode_check).
 	ErrInvalidNumberingMode = errors.New("entitytypes: numbering mode must be gaps or gapless")
-	// ErrSeedFilterable means a seeded definition flags x-nava-filterable. The
-	// registry is written only by nava_app in a publish or create (P7-01), never
-	// by onboarding.
-	ErrSeedFilterable = errors.New("entitytypes: a seeded definition may not flag x-nava-filterable")
+	// ErrNotOnboardingSeed means RegisterSeedFilterable found a type that is
+	// not an onboarding seed: its current version is not 1, or version 1 was
+	// not written by the onboarding seed (published_by_system 'onboarding').
+	ErrNotOnboardingSeed = errors.New("entitytypes: not an onboarding seed at version 1")
 )
 
 // BreakingError is returned by Publish when the new definition is a breaking
@@ -265,14 +266,14 @@ VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8)`,
 	}
 	// Flags in version 1 get their registry and backfill rows and count against
 	// the quota like those of a publish (ADR-006 D8, D12).
-	compiled, err := metadata.Compile(d)
+	compiled, err := metadata.CompileNew(d)
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: compile created definition: %w", err)
 	}
 	if err := registerFilterable(ctx, tx, tenantID, defID, 1, compiled.Filterable()); err != nil {
 		return nil, err
 	}
-	if err := auditVersion(ctx, tx, defID, 1, sum, in.PublishedBy); err != nil {
+	if _, err := auditVersion(ctx, tx, defID, 1, sum, in.PublishedBy); err != nil {
 		return nil, err
 	}
 	return s.GetVersion(ctx, tx, d.Key, 1)
@@ -291,19 +292,19 @@ type SeedInput struct {
 // Seed inserts the entity type and its version 1 with the ids in in, each as
 // INSERT ... ON CONFLICT DO NOTHING, and reports whether it inserted anything.
 // It needs INSERT only (nava_onboard has no SELECT on either table, so it reads
-// nothing back) and writes published_by NULL: the tenant is still provisioning
-// and has no principal. A retry after a crash finishes what is missing and
-// never duplicates; on a second run it inserts nothing. When it inserts, it
+// nothing back) and writes published_by NULL and published_by_system
+// 'onboarding': the tenant is still provisioning and has no principal. A
+// definition that flags x-nava-filterable is seeded like any other; its
+// registry rows are RegisterSeedFilterable's, as nava_app. A retry after a
+// crash finishes what is missing and never duplicates; on a second run it inserts nothing. When it inserts, it
 // also writes the version's config create entry (auditSeed), which the
 // commit check on both tables requires from migration B (P5-32) on. The
 // caller's transaction must run as the tenant (tenancy.InTenantTx).
 func (Store) Seed(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in SeedInput) (bool, error) {
 	defer tenancy.Forget(tx, currentKey{in.Definition.Key})
 	d := in.Definition
-	if c, err := metadata.Compile(d); err != nil {
+	if _, err := metadata.CompileNew(d); err != nil {
 		return false, fmt.Errorf("entitytypes: compile seeded definition: %w", err)
-	} else if len(c.Filterable()) > 0 {
-		return false, ErrSeedFilterable
 	}
 	fixed, err := encodeFixedColumns(d.FixedColumns)
 	if err != nil {
@@ -323,8 +324,8 @@ ON CONFLICT DO NOTHING`, tenantID, in.DefinitionID, d.Key, in.Name, d.NumberPref
 	}
 	ver, err := tx.Exec(ctx, `
 INSERT INTO entity_definition_versions
-  (tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by)
-VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', NULL)
+  (tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by, published_by_system)
+VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', NULL, 'onboarding')
 ON CONFLICT DO NOTHING`, tenantID, in.VersionID, in.DefinitionID, string(d.Schema), sum[:], string(fixed), string(states))
 	if err != nil {
 		return false, fmt.Errorf("entitytypes: seed version: %w", err)
@@ -337,6 +338,63 @@ ON CONFLICT DO NOTHING`, tenantID, in.VersionID, in.DefinitionID, string(d.Schem
 	}
 	return true, nil
 }
+
+// RegisterSeedFilterable writes the field-index registry rows, and enqueues
+// the backfill, for the fields the seeded type key flags (S22 P7-12). It runs
+// as nava_app in the tenant's transaction, after Seed (nava_onboard cannot
+// write the registry). It refuses, with ErrNotOnboardingSeed, any type whose
+// current version is not 1 or whose version 1 was published by a principal or
+// names another system, so it cannot be used to flag an API-published type outside
+// Publish. Idempotent: a field that already has a registry row adds nothing,
+// so onboarding calls it on every attempt. A version 1 with no publisher at all
+// was seeded before published_by_system existed and flags nothing: it returns
+// nil. ErrNotFound for an unknown key.
+func (s Store) RegisterSeedFilterable(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string) error {
+	defer tenancy.Forget(tx, currentKey{key})
+	var (
+		defID   uuid.UUID
+		current int
+	)
+	err := tx.QueryRow(ctx, `SELECT id, current_version FROM entity_definitions WHERE key = $1 FOR UPDATE`, key).Scan(&defID, &current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("entitytypes: lock definition: %w", err)
+	}
+	if current != 1 {
+		return ErrNotOnboardingSeed
+	}
+	var system *string
+	var by *uuid.UUID
+	if err := tx.QueryRow(ctx, `
+SELECT published_by_system, published_by FROM entity_definition_versions WHERE definition_id = $1 AND version = 1`,
+		defID).Scan(&system, &by); err != nil {
+		return fmt.Errorf("entitytypes: read seeded version: %w", err)
+	}
+	if system == nil && by == nil {
+		// Seeded by a build before published_by_system (TICK-1172): that Seed
+		// refused flagged definitions, so this version flags nothing and there
+		// is nothing to register. A retried onboarding goes on to Activate.
+		return nil
+	}
+	if system == nil || *system != OnboardingSystem || by != nil {
+		return ErrNotOnboardingSeed
+	}
+	v, err := s.GetVersion(ctx, tx, key, 1)
+	if err != nil {
+		return err
+	}
+	c, err := compile(v)
+	if err != nil {
+		return err
+	}
+	return registerFilterable(ctx, tx, tenantID, defID, 1, c.Filterable())
+}
+
+// OnboardingSystem is the published_by_system word of a version onboarding
+// seeded (audit_log.actor_system uses the same word).
+const OnboardingSystem = "onboarding"
 
 // PublishInput is the next version of an existing entity type. Definition
 // carries Schema, FixedColumns and States; its Key, NumberPrefix and
@@ -352,6 +410,10 @@ type PublishInput struct {
 	// publish on (its If-Match); the type's current version must be one of
 	// them, else *ConflictError.
 	ExpectedVersion []int
+	// AfterBackfillQueued is a test seam: when set and the publish queued a
+	// schema backfill job, it runs after the job row and its outbox row are
+	// written, and its error fails the publish (ADR-009 CI-1). Nil in production.
+	AfterBackfillQueued func() error
 }
 
 // Publish writes version N+1 of the entity type and makes it current, and
@@ -405,16 +467,13 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	if err := metadata.CheckStorable(d.Schema); err != nil {
 		return nil, err
 	}
-	next, err := metadata.Compile(d)
+	next, err := metadata.CompileNew(d)
 	if err != nil {
 		return nil, err
 	}
 	class, paths, err := metadata.Classify(prev, next)
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: classify: %w", err)
-	}
-	if err := removedFilterable(prev, next); err != nil {
-		return nil, err
 	}
 	if class == metadata.Breaking {
 		return nil, &BreakingError{Paths: paths}
@@ -435,6 +494,9 @@ SELECT coalesce(max(version), 0) + 1 FROM entity_definition_versions WHERE defin
 		return nil, fmt.Errorf("entitytypes: next version: %w", err)
 	}
 	if err := registerFilterable(ctx, tx, tenantID, defID, number, addedFilterable(prev, next)); err != nil {
+		return nil, err
+	}
+	if err := retireFilterable(ctx, tx, tenantID, defID, number, removedFilterable(prev, next)); err != nil {
 		return nil, err
 	}
 	// The epoch is taken after the row lock above, in this transaction (C10).
@@ -460,7 +522,11 @@ VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $
 UPDATE entity_definitions SET current_version = $1, updated_at = now() WHERE id = $2`, number, defID); err != nil {
 		return nil, fmt.Errorf("entitytypes: set current version: %w", err)
 	}
-	if err := auditVersion(ctx, tx, defID, number, sum, in.PublishedBy); err != nil {
+	auditID, err := auditVersion(ctx, tx, defID, number, sum, in.PublishedBy)
+	if err != nil {
+		return nil, err
+	}
+	if err := queueBackfill(ctx, tx, tenantID, defID, number, auditID, class, prev, next, in.AfterBackfillQueued); err != nil {
 		return nil, err
 	}
 	return s.GetVersion(ctx, tx, in.Key, number)
@@ -683,6 +749,12 @@ func (Store) QueueCurrent(tx pgx.Tx, b *pgx.Batch, entityKey string) {
 // compile compiles a stored version. A stored row that no longer compiles is
 // a defect of the store, not of the caller, and is not ErrNotFound.
 func compile(v *Version) (*metadata.Compiled, error) {
+	key, keyed := compileKey(v)
+	if keyed {
+		if c, ok := compiled.get(key); ok {
+			return c, nil
+		}
+	}
 	c, err := metadata.Compile(metadata.Definition{
 		Key: v.Key, Schema: v.Schema, NumberPrefix: v.NumberPrefix, NumberingMode: v.NumberingMode,
 		FixedColumns: v.FixedColumns, States: v.States,
@@ -690,5 +762,69 @@ func compile(v *Version) (*metadata.Compiled, error) {
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: stored %s v%d does not compile: %v", v.Key, v.Version, err) //nolint:errorlint // %v on purpose: must not match *metadata.ErrInvalidDefinition (a caller 422)
 	}
+	if keyed {
+		c = compiled.put(key, c)
+	}
 	return c, nil
+}
+
+// compiledCap bounds the compile cache; a full cache is emptied, never grown.
+const compiledCap = 512
+
+// compiled holds metadata.Compile's result by the hash of everything that
+// goes into it (TICK-1245): every list request compiled the stored version
+// again, a fifth of the handler's CPU at 8 clients. The key is content, not
+// (tenant, key, version), so one tenant's definition can never answer for
+// another's. A Compiled is read only, as the QueueCurrent prefetch already
+// shares it. Failures are not cached.
+//
+//nolint:gochecknoglobals // a process-wide cache of an immutable, content-keyed value
+var compiled = &compileCache{m: map[[sha256.Size]byte]*metadata.Compiled{}}
+
+type compileCache struct {
+	mu sync.Mutex
+	m  map[[sha256.Size]byte]*metadata.Compiled
+}
+
+func (c *compileCache) get(k [sha256.Size]byte) (*metadata.Compiled, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.m[k]
+	return v, ok
+}
+
+// put stores v unless an entry exists, and returns the stored one: two
+// requests that compile at once get the same value.
+func (c *compileCache) put(k [sha256.Size]byte, v *metadata.Compiled) *metadata.Compiled {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if have, ok := c.m[k]; ok {
+		return have
+	}
+	if len(c.m) >= compiledCap {
+		clear(c.m)
+	}
+	c.m[k] = v
+	return v
+}
+
+// compileKey hashes the inputs of metadata.Compile, length-prefixed. It
+// reports false when an input cannot be encoded, which skips the cache.
+func compileKey(v *Version) ([sha256.Size]byte, bool) {
+	fixed, err := json.Marshal(v.FixedColumns) // map keys are sorted
+	if err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	states, err := json.Marshal(v.States)
+	if err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	h := sha256.New()
+	for _, p := range [][]byte{[]byte(v.Key), []byte(v.NumberPrefix), []byte(v.NumberingMode), v.Schema, fixed, states} {
+		_, _ = fmt.Fprintf(h, "%d:", len(p))
+		h.Write(p)
+	}
+	var k [sha256.Size]byte
+	h.Sum(k[:0])
+	return k, true
 }

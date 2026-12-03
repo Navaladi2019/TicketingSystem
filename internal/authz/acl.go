@@ -35,11 +35,18 @@ import (
 // pnode.sql (SQL). Every case either rendering handles must be handled the
 // same way in the other, and no SQL term may be NULL (plan.go, D5a).
 
-// The ops a rule grants.
+// The ops a rule grants. OpInternal (S12, D-3-22) lets its subject read and
+// add work notes (internal comments) on the records the rule matches; no
+// rule grants it unless it names it, so nobody sees work notes by default
+// (fail closed). Masks never involve it.
 const (
-	OpRead  = "read"
-	OpWrite = "write"
+	OpRead     = "read"
+	OpWrite    = "write"
+	OpInternal = "internal"
 )
+
+// ValidOp reports whether s is an op a rule may grant.
+func ValidOp(s string) bool { return s == OpRead || s == OpWrite || s == OpInternal }
 
 // The comparison operators of a Cond.
 const (
@@ -186,10 +193,17 @@ func firstGrant(planned []plannedPolicy, r Row) (policy string, trace []TraceSte
 // request. alias must be a plain SQL identifier; anything else panics (a
 // programming error).
 func CompileRead(pol *Policy, p identity.Principal, alias string, argBase int) (sql string, args []any) {
+	return CompileOp(pol, p, OpRead, alias, argBase)
+}
+
+// CompileOp is CompileRead for any op: a predicate true exactly for the rows
+// Allows(pol, p, op, row) admits. An unknown op compiles to "false". S12
+// renders OpInternal with it (D-3-22: which records' work notes p may see).
+func CompileOp(pol *Policy, p identity.Principal, op, alias string, argBase int) (sql string, args []any) {
 	if !identRE.MatchString(alias) {
 		panic(fmt.Sprintf("authz: CompileRead alias %q is not a plain identifier", alias))
 	}
-	planned := plan(pol, p, OpRead)
+	planned := plan(pol, p, op)
 	countVoided(pol, planned)
 	c := &compiler{alias: alias, base: argBase}
 	return compileRead(planned, c), c.args

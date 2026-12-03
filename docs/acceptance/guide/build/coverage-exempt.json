@@ -9,6 +9,25 @@
     "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter (ADR-001 D6) does not wrap them (internal/server/api.go). Kept in the contract because removing a response breaks the additive-only rule (check-openapi). TICK-516.",
     "500": "Needs a Keycloak or database failure mid-onboarding; not caused from outside a healthy stack."
   },
+  "setTenantLimits": {
+    "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
+    "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestSetTenantLimitsDatabaseDownIs500 covers it."
+  },
+  "promoteField": {
+    "202": "Asserted by the S21d acceptance kit (TICK-1224) on a type it prepares: S4 runs on a shared stack, and a seed field promoted there would stay promoting (dual-write on) for every later suite until the T4 workflow runs it. TestPromoteFieldAssignsTheLowestFreeSlot and TestDemoteField (internal/server) cover it against PostgreSQL. TICK-1224 removes this entry.",
+    "409": "Needs a field already promoting, or a completed request with the same Idempotency-Key; the S21d kit (TICK-1224) asserts it after its own 202. TestPromoteFieldRefusalsWriteNothing and TestPromoteFieldReplayWritesOnce cover it. TICK-1224 removes this entry.",
+    "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
+    "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestPromoteFieldDatabaseDownIs500 covers it."
+  },
+  "getFieldIndex": {
+    "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
+    "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestPromoteFieldDatabaseDownIs500 covers it."
+  },
+  "demoteField": {
+    "202": "Asserted by the S21d acceptance kit (TICK-1224) on a type it prepares: S4 runs on a shared stack, and a seed field promoted there would stay promoting (dual-write on) for every later suite until the T4 workflow runs it. TestPromoteFieldAssignsTheLowestFreeSlot and TestDemoteField (internal/server) cover it against PostgreSQL. TICK-1224 removes this entry.",
+    "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter does not wrap them (internal/server/api.go), as for onboardTenant (TICK-516).",
+    "500": "Needs a database failure mid-request; not caused from outside a healthy stack. TestPromoteFieldDatabaseDownIs500 covers it."
+  },
   "listEntityTypes": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
@@ -91,7 +110,6 @@
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
   },
   "listRecords": {
-    "422": "filter_too_expensive needs a data-filter list that outlasts the 2 s statement timeout on a large table; asserted by the integration test TestListDataFilterTimeoutAnswers422 (a table lock and a short timeout).",
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
@@ -141,6 +159,33 @@
   },
   "putTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "listEntityTypeBackfillFailures": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "addRecordComment": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
+  },
+  "addRecordLink": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
+  },
+  "listRecordComments": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "listRecordLinks": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
   }

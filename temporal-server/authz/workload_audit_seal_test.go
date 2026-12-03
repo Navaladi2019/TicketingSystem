@@ -10,6 +10,7 @@ package authz
 // every sealer run is a relay start that D22 tracks.
 
 import (
+	"slices"
 	"testing"
 
 	commandpb "go.temporal.io/api/command/v1"
@@ -30,17 +31,18 @@ func auditSealSignalWithStart(wfID, wt string) *workflowservice.SignalWithStartW
 		SignalName: "event", WorkflowType: &commonpb.WorkflowType{Name: wt}, TaskQueue: interpreterQueue()}
 }
 
-// The sets hold exactly what R18 and TICK-745 add: audit.seal and the two
-// field-index types join nava.interpreter, no new queue, and audit.seal is the
-// one start-only type.
+// The sets hold exactly what R18, TICK-745, TICK-920, TICK-750 and
+// TICK-1220 add: audit.seal, the five field-index types and schema.backfill
+// join nava.interpreter; audit.seal and schema.backfill are the start-only
+// types; and schema-backfill is the one queue beside nava-tq.
 func TestAuditSealIsAllowListed(t *testing.T) {
-	if got := sortedKeys(platformWorkflowTypes()); len(got) != 4 || got[0] != auditSealType ||
-		got[1] != fieldIndexBackfillType || got[2] != fieldIndexCoordinatorType || got[3] != interpreterType {
-		t.Fatalf("platformWorkflowTypes = %v, want exactly [%s %s %s %s]", got,
-			auditSealType, fieldIndexBackfillType, fieldIndexCoordinatorType, interpreterType)
+	want := []string{auditSealType, fieldIndexBackfillType, fieldIndexCoordinatorType, fieldIndexDemoteType,
+		fieldIndexPromoteType, fieldIndexRemoveType, interpreterType, schemaBackfillType}
+	if got := sortedKeys(platformWorkflowTypes()); !slices.Equal(got, want) {
+		t.Fatalf("platformWorkflowTypes = %v, want exactly %v", got, want)
 	}
-	if got := sortedKeys(startOnlyWorkflowTypes()); len(got) != 1 || got[0] != auditSealType {
-		t.Fatalf("startOnlyWorkflowTypes = %v, want exactly [%s]", got, auditSealType)
+	if got := sortedKeys(startOnlyWorkflowTypes()); len(got) != 2 || got[0] != auditSealType || got[1] != schemaBackfillType {
+		t.Fatalf("startOnlyWorkflowTypes = %v, want exactly [%s %s]", got, auditSealType, schemaBackfillType)
 	}
 	// A start-only type must still be a platform type, or the relay could not
 	// start it either and the entry would silently mean nothing.
@@ -49,8 +51,8 @@ func TestAuditSealIsAllowListed(t *testing.T) {
 			t.Errorf("start-only type %q is not in platformWorkflowTypes", wt)
 		}
 	}
-	if got := sortedKeys(platformTaskQueues()); len(got) != 1 || got[0] != "nava-tq" {
-		t.Fatalf("platformTaskQueues = %v, want exactly [nava-tq]", got)
+	if got := sortedKeys(platformTaskQueues()); len(got) != 2 || got[0] != "nava-tq" || got[1] != schemaBackfillQueue {
+		t.Fatalf("platformTaskQueues = %v, want exactly [nava-tq %s]", got, schemaBackfillQueue)
 	}
 }
 

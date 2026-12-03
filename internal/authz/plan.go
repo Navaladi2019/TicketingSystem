@@ -146,7 +146,7 @@ type namedTree struct {
 // false is dropped: it grants no row. A nil policy or an unknown op plans
 // nothing.
 func plan(pol *Policy, p identity.Principal, op string) []plannedPolicy {
-	if pol == nil || (op != OpRead && op != OpWrite) {
+	if pol == nil || !ValidOp(op) {
 		return nil
 	}
 	pl := newPlanner(pol.Document, p)

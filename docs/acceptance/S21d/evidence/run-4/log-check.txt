@@ -1,0 +1,3 @@
+services: nava-core nava-groupsync nava-onboard nava-purge nava-relay nava-worker 
+lines naming a px_* column: 0
+lines carrying a criterion-2 marker value (987654, 987655): 0

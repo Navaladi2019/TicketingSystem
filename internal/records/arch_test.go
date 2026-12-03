@@ -47,6 +47,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 )
 
 const modulePath = "github.com/Navaladi2019/TicketingSystem"
@@ -114,6 +116,43 @@ func counterPurger(rel, kind, table string) bool {
 	return rel == "internal/purge/purge.go" && kind == "delete" && table == "record_counters"
 }
 
+// slotSweeper reports whether the file at rel may run a write of kind on
+// table because it is a promoted-slot sweep (ADR-006-A3 A3-5, I4; TICK-1220):
+// internal/fieldindex/backfill/slot_batch.go may UPDATE records, and only
+// with a SET list that names nothing but the derived columns, px_<slot> and
+// px_list_at (derivedColumnsOnly). Those columns are derived from data and
+// never read into a payload (D1), so the sweep writes no record state: it
+// changes no data, version, updated_at or audit entry, and fires neither
+// records trigger. Any other write there, or an UPDATE that sets another
+// column, is still reported. The database grant (UPDATE (px_*) for
+// nava_worker only, TICK-1216) remains the control at run time.
+func slotSweeper(rel, kind, table, sql string) bool {
+	return rel == "internal/fieldindex/backfill/slot_batch.go" && kind == "update" && table == "records" && derivedColumnsOnly(sql)
+}
+
+// derivedColumn reports whether col is a derived column of records: a slot
+// column (fieldindex.SlotColumn) or px_list_at (ADR-006-A3 A3-1, P-1).
+func derivedColumn(col string) bool {
+	if col == "px_list_at" {
+		return true
+	}
+	for n := int16(1); ; n++ {
+		c, ok := fieldindex.SlotColumn(n)
+		if !ok {
+			return false
+		}
+		if c == col {
+			return true
+		}
+	}
+}
+
+// derivedColumnsOnly reports whether every UPDATE of records in sql sets only
+// derived columns, failing closed as sealColumnsOnly does.
+func derivedColumnsOnly(sql string) bool {
+	return updateSetsOnly(sql, "records", recordsUpdateRE, derivedColumn)
+}
+
 // sealColumn reports whether col is one of the four columns of the R11 seal
 // transition (ADR-004 R11).
 func sealColumn(col string) bool {
@@ -128,6 +167,8 @@ var (
 	// The head of an UPDATE of audit_log, up to and including SET:
 	// UPDATE [ONLY] [schema.]audit_log [*] [[AS] alias] SET.
 	auditUpdateRE = regexp.MustCompile(`\bupdate\s+(?:only\s+)?(?:` + ident + `\.)?audit_log\b(?:\s*\*)?(?:\s+(?:as\s+)?` + ident + `)?\s+set\b`)
+	// The same for records (slotSweeper).
+	recordsUpdateRE = regexp.MustCompile(`\bupdate\s+(?:only\s+)?(?:` + ident + `\.)?records\b(?:\s*\*)?(?:\s+(?:as\s+)?` + ident + `)?\s+set\b`)
 	// The opening tag of a PostgreSQL dollar-quoted string, $$ or $tag$.
 	dollarTagRE = regexp.MustCompile(`^\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$`)
 )
@@ -159,16 +200,22 @@ func eraseColumnsOnly(sql string) bool { return setColumnsOnly(sql, eraseColumn)
 // setColumnsOnly reports whether every UPDATE of audit_log in sql sets only
 // columns allowed names, failing closed as sealColumnsOnly describes.
 func setColumnsOnly(sql string, allowed func(string) bool) bool {
+	return updateSetsOnly(sql, "audit_log", auditUpdateRE, allowed)
+}
+
+// updateSetsOnly reports whether every UPDATE of table in sql (head matching
+// its UPDATE ... SET) sets only columns allowed names, failing closed.
+func updateSetsOnly(sql, table string, head *regexp.Regexp, allowed func(string) bool) bool {
 	s := normalize(sql, true)
-	heads := auditUpdateRE.FindAllStringIndex(s, -1)
+	heads := head.FindAllStringIndex(s, -1)
 	updates := 0
 	for _, w := range sqlWrites(s) {
-		if w == [2]string{"update", "audit_log"} {
+		if w == [2]string{"update", table} {
 			updates++
 		}
 	}
 	if len(heads) == 0 || len(heads) != updates {
-		return false // an UPDATE of audit_log whose SET list this cannot find
+		return false // an UPDATE of table whose SET list this cannot find
 	}
 	for _, h := range heads {
 		for a := range strings.SplitSeq(topLevelSetList(s[h[1]:]), ",") {
@@ -515,7 +562,7 @@ func scanFile(fset *token.FileSet, rel string, f *ast.File, pkg packageStrings, 
 
 	report := func(n ast.Node, s string) {
 		for _, w := range sqlWrites(s) {
-			if !auditWriter(rel, w[0], w[1], s) && !counterPurger(rel, w[0], w[1]) {
+			if !auditWriter(rel, w[0], w[1], s) && !counterPurger(rel, w[0], w[1]) && !slotSweeper(rel, w[0], w[1], s) {
 				out = append(out, finding{rel, fset.Position(n.Pos()).Line, w[0], w[1]})
 			}
 		}
@@ -1282,6 +1329,45 @@ func TestEraseColumnsOnly(t *testing.T) {
 		}
 		if got := auditWriter(c.rel, kind, "audit_log", c.sql); got != c.want {
 			t.Errorf("auditWriter(%s, %q) = %v, want %v", c.rel, c.sql, got, c.want)
+		}
+	}
+}
+
+// The slot-sweep allowance (TICK-1220) is one file, one verb, one table, and
+// a SET list of derived columns only.
+func TestSlotSweeperAllowance(t *testing.T) {
+	const (
+		sweep = "UPDATE records r SET px_num_1 = CASE WHEN $3 = 1 THEN (SELECT c.value_num FROM f(r.data -> $4) c WHERE x) ELSE r.px_num_1 END, px_list_at = CASE WHEN r.px_text_1 IS NOT NULL THEN r.updated_at END WHERE r.tenant_id = $1"
+		file  = "internal/fieldindex/backfill/slot_batch.go"
+	)
+	for _, c := range []struct {
+		rel, kind, table, sql string
+		want                  bool
+	}{
+		{file, "update", "records", sweep, true},
+		{file, "update", "records", "WITH d AS (UPDATE records SET px_ts_1 = NULL, px_list_at = NULL WHERE id = $1 RETURNING 1) SELECT count(*) FROM d", true},
+		{"internal/fieldindex/backfill/batch.go", "update", "records", sweep, false},
+		{file, "update", "records", "UPDATE records r SET px_num_1 = 1, data = '{}' WHERE id = $1", false},
+		{file, "update", "records", "UPDATE records SET updated_at = now(), px_num_1 = 1 WHERE id = $1", false},
+		{file, "update", "records", "UPDATE records SET version = version + 1 WHERE id = $1", false},
+		{file, "update", "records", "UPDATE records SET (px_num_1, data) = (1, '{}') WHERE id = $1", false},
+		{file, "update", "records", "UPDATE records SET px_num_1 = 1; UPDATE records SET state = 'x'", false},
+		{file, "delete", "records", "DELETE FROM records WHERE id = $1", false},
+		{file, "insert", "records", "INSERT INTO records (px_num_1) VALUES (1)", false},
+		{file, "update", "audit_log", "UPDATE audit_log SET px_num_1 = 1", false},
+	} {
+		if got := slotSweeper(c.rel, c.kind, c.table, c.sql); got != c.want {
+			t.Errorf("slotSweeper(%s, %s, %s, %q) = %v, want %v", c.rel, c.kind, c.table, c.sql, got, c.want)
+		}
+	}
+	for _, col := range []string{"px_num_1", "px_num_2", "px_text_1", "px_text_2", "px_ts_1", "px_list_at"} {
+		if !derivedColumn(col) {
+			t.Errorf("%s is not derived", col)
+		}
+	}
+	for _, col := range []string{"data", "updated_at", "version", "px_bool_1", "px_num_3"} {
+		if derivedColumn(col) {
+			t.Errorf("%s is derived", col)
 		}
 	}
 }

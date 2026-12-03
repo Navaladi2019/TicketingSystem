@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:28082/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/s21d_score/promote",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "72",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:28082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s21d-eb8f641a-score-over-type",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"reason\": \"S21d kit refused: third num slot on incident (S21d.19)\"\n}"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "type": "urn:nava:problem:index_quota_exceeded",
+      "title": "Index quota exceeded",
+      "status": 422,
+      "code": "index_quota_exceeded",
+      "detail": "The new version marks more properties x-nava-filterable than the quota allows, 5 on one entity type or 50 in the tenant, or a promotion needs a slot the quota does not allow, 2 num, 2 text and 1 ts on one entity type or 10 promoted fields in the tenant. Nothing was written. See errors for the properties that were newly marked, if any.",
+      "instance": "urn:nava:request:30602e46b7ee1c31946a8c5f0a55b85d"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 422",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code index_quota_exceeded",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}

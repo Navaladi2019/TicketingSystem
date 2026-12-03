@@ -73,11 +73,7 @@ func ifMatchVersions(v *string) (versions []int64, ok bool) {
 // (TICK-413, TICK-481): map it under that one, as create and GET do. Defaults
 // stay the current ones.
 func patchBody(ctx context.Context, tx pgx.Tx, defs entitytypes.DefinitionReader, entity string, rec *pipeline.Record, curVersion int, cur *metadata.Compiled) (map[string]any, map[string]string, error) {
-	fixed, err := fixedColumnsUnder(ctx, tx, defs, entity, rec.SchemaVersion, curVersion, cur)
-	if err != nil {
-		return nil, nil, err
-	}
-	return cur.ApplyDefaults(rec.Payload(fixed)), fixed, nil
+	return pipeline.EffectiveUnder(ctx, tx, defs, entity, rec, curVersion, cur)
 }
 
 // PatchRecord serves PATCH /api/v1/records/{entity}/{id}.
@@ -304,28 +300,28 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 	// no race.
 	// The policy is read in the transaction of the read check: every
 	// before, after and changed[] below is shaped with it (P3-33).
-	var pol *authz.Policy
+	var (
+		pol     *authz.Policy
+		related []uuid.UUID
+	)
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		if _, _, err := h.store.Current(ctx, tx, req.Entity); err != nil {
-			return err
-		}
-		rec, err := pipeline.Get(ctx, tx, p.TenantID, id)
+		rec, row, err := h.recordForRead(ctx, tx, p, req.Entity, id)
 		if err != nil {
 			return err
 		}
-		if rec.EntityKey != req.Entity {
-			return pipeline.ErrNotFound
-		}
-		if err := h.canRead(ctx, tx, p, rec); err != nil {
+		if pol, err = h.policy(ctx, tx, p, req.Entity); err != nil {
 			return err
 		}
-		pol, err = h.policy(ctx, tx, p, req.Entity)
+		// The comment and link entries the caller may see (S12, D-3-23):
+		// never a work note's without the internal op, never a link to a
+		// record the caller cannot read.
+		related, err = h.historyRelated(ctx, tx, p, rec, row)
 		return err
 	})
 	var changes []read.Change
 	if err == nil {
 		var entries []read.Entry
-		if entries, err = h.audit.RecordEntries(ctx, p.TenantID, id); err == nil {
+		if entries, err = h.audit.RecordEntriesWith(ctx, p.TenantID, id, related); err == nil {
 			changes = historyPage(read.Replay(entries), afterAt, afterID, limit+1)
 		}
 	}
@@ -350,6 +346,20 @@ func (h *handlers) GetRecordHistory(ctx context.Context, req api.GetRecordHistor
 	}
 	out := api.RecordHistory{Items: make([]api.RecordChange, 0, min(len(changes), limit))}
 	for _, c := range changes[:min(len(changes), limit)] {
+		if st := c.Entry.SubjectType; st == "comment" || st == "record_link" {
+			// A comment or link entry: the object it created, as the log has
+			// it. It carries no record data, so no field mask applies.
+			sub := api.RecordChangeSubject(st)
+			after := c.After
+			if after == nil {
+				after = map[string]any{}
+			}
+			out.Items = append(out.Items, api.RecordChange{
+				At: c.Entry.OccurredAt.UTC(), Source: c.Entry.Source, Action: api.Create, Subject: &sub,
+				ActorId: c.Entry.ActorPrincipalID, Changed: []string{}, After: after,
+			})
+			continue
+		}
 		// A masked field is absent from before, after and changed[]; an entry
 		// that changed only masked fields stays, with an empty changed[].
 		before, after := authz.Shape(pol, p, c.Before), authz.Shape(pol, p, c.After)

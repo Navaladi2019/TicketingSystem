@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -40,6 +42,9 @@ func tenantCalls() []call {
 		}},
 		{"GetEntityType", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetEntityType(ctx, api.GetEntityTypeRequestObject{Key: "incident"})
+		}},
+		{"ListEntityTypeBackfillFailures", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListEntityTypeBackfillFailures(ctx, api.ListEntityTypeBackfillFailuresRequestObject{Key: "incident"})
 		}},
 		{"GetEntityTypeVersion", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetEntityTypeVersion(ctx, api.GetEntityTypeVersionRequestObject{Key: "incident", N: 1})
@@ -90,6 +95,18 @@ func tenantCalls() []call {
 		}},
 		{"GetRecordHistory", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"AddRecordComment", func(ctx context.Context, h *handlers) (any, error) {
+			return h.AddRecordComment(ctx, api.AddRecordCommentRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"ListRecordComments", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordComments(ctx, api.ListRecordCommentsRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"AddRecordLink", func(ctx context.Context, h *handlers) (any, error) {
+			return h.AddRecordLink(ctx, api.AddRecordLinkRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"ListRecordLinks", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordLinks(ctx, api.ListRecordLinksRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
 	}
 }
@@ -329,5 +346,42 @@ func TestExportAuditEntriesAnswersNotImplementedWithoutAuditOrACL(t *testing.T) 
 		if !errors.As(err, &pe) || pe.code != problem.NotImplemented || !errors.Is(err, errNotConfigured) {
 			t.Errorf("%s: err = %v, want the not_implemented problem", name, err)
 		}
+	}
+}
+
+// The comment and link errors map to their registered problems (S12, D-3-23).
+func TestCommentErrorMapsToProblems(t *testing.T) {
+	t.Parallel()
+	h := &handlers{}
+	for name, tc := range map[string]struct {
+		err  error
+		want problem.Code
+	}{
+		"work note without internal": {authz.ErrForbidden, problem.Forbidden},
+		"target missing or hidden":   {pipeline.ErrLinkTargetNotFound, problem.LinkTargetNotFound},
+		"link exists":                {&pipeline.ErrLinkExists{}, problem.LinkExists},
+		"validation":                 {&pipeline.ErrValidation{Fields: []metadata.FieldError{{Path: "/body", Code: "length"}}}, problem.RecordInvalid},
+		"deadlock":                   {pipeline.ErrRetryable, problem.RetryLater},
+	} {
+		var pe *problemError
+		if got := h.commentError(tc.err); !errors.As(got, &pe) || pe.code != tc.want {
+			t.Errorf("%s: commentError = %v, want code %s", name, got, tc.want)
+		}
+	}
+	other := errors.New("boom")
+	if got := h.commentError(other); !errors.Is(got, other) {
+		t.Errorf("an unmapped error = %v, want it unchanged (500)", got)
+	}
+}
+
+func TestIsNotFoundCoversTheOneMissingRecord404(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{pipeline.ErrNotFound, authz.ErrNotVisible, fmt.Errorf("wrapped: %w", pipeline.ErrNotFound)} {
+		if !isNotFound(err) {
+			t.Errorf("isNotFound(%v) = false", err)
+		}
+	}
+	if isNotFound(authz.ErrForbidden) || isNotFound(nil) {
+		t.Error("a forbidden or nil error is not a 404")
 	}
 }

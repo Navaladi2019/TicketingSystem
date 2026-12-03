@@ -121,6 +121,10 @@ type Reader struct {
 	OnRecordRows func(n int)
 }
 
+// EntryCap is the most audit entries a record history replays: the reader's
+// MaxRecordEntries, or the default.
+func (r *Reader) EntryCap() int { return r.maxRecordEntries() }
+
 func (r *Reader) maxRecordEntries() int {
 	if r.MaxRecordEntries > 0 {
 		return r.MaxRecordEntries
@@ -162,10 +166,22 @@ func (r *Reader) List(ctx context.Context, tenantID uuid.UUID, f Filter, after *
 // may see it (ADR-004-A1 A1-7). It runs in its own transaction on the
 // reader's pool.
 func (r *Reader) RecordEntries(ctx context.Context, tenantID, recordID uuid.UUID) ([]Entry, error) {
+	return r.RecordEntriesWith(ctx, tenantID, recordID, nil)
+}
+
+// RecordEntriesWith is RecordEntries plus the comment and record_link entries
+// whose subject is in related, oldest first among the rest (S12, D-3-24).
+// The caller names the subjects because the reader's role cannot read the
+// comments and record_links tables: it lists, in its own nava_app
+// transaction, the comments the caller may see (a work note only with the
+// internal op) and the links whose other end the caller may read, so an entry
+// of a work note or of an unreadable link is never selected. The cap counts
+// every entry.
+func (r *Reader) RecordEntriesWith(ctx context.Context, tenantID, recordID uuid.UUID, related []uuid.UUID) ([]Entry, error) {
 	var out []Entry
 	err := r.inTx(ctx, tenantID, func(tx pgx.Tx) error {
 		var err error
-		out, err = r.recordEntries(ctx, tx, tenantID, recordID)
+		out, err = r.recordEntries(ctx, tx, tenantID, recordID, related)
 		return err
 	})
 	if err != nil {
@@ -214,13 +230,22 @@ LIMIT $10`, tenantID, f.From, f.To, f.Domain, f.SubjectType, f.SubjectID, f.Afte
 	return entries, nil
 }
 
-func (r *Reader) recordEntries(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID) ([]Entry, error) {
+// recordFilter is the WHERE of a record's entries: its own changes, and the
+// listed comment and link entries ($4).
+const recordFilter = `tenant_id = $1 AND domain = 'record' AND (
+  (subject_type = 'record' AND subject_id = $2 AND action IN ('create', 'update', 'state_change'))
+  OR (subject_type IN ('comment', 'record_link') AND action = 'create' AND subject_id = ANY($4::uuid[])))`
+
+func (r *Reader) recordEntries(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID, related []uuid.UUID) ([]Entry, error) {
+	ids := make([]string, len(related))
+	for i, id := range related {
+		ids[i] = id.String()
+	}
 	limit := r.maxRecordEntries()
 	var n int64
 	if err := tx.QueryRow(ctx, `SELECT count(*)
 FROM audit_log
-WHERE tenant_id = $1 AND domain = 'record' AND subject_type = 'record' AND subject_id = $2
-  AND action IN ('create', 'update', 'state_change')`, tenantID, recordID).Scan(&n); err != nil {
+WHERE `+recordFilter+` AND $3::int IS NOT NULL`, tenantID, recordID, limit, ids).Scan(&n); err != nil {
 		return nil, fmt.Errorf("audit/read: count record entries: %w", err)
 	}
 	if n > int64(limit) {
@@ -231,10 +256,9 @@ WHERE tenant_id = $1 AND domain = 'record' AND subject_type = 'record' AND subje
 	// from a cut history.
 	rows, err := tx.Query(ctx, `SELECT `+columns+`
 FROM audit_log
-WHERE tenant_id = $1 AND domain = 'record' AND subject_type = 'record' AND subject_id = $2
-  AND action IN ('create', 'update', 'state_change')
+WHERE `+recordFilter+`
 ORDER BY occurred_at, id
-LIMIT $3`, tenantID, recordID, limit+1)
+LIMIT $3`, tenantID, recordID, limit+1, ids)
 	if err != nil {
 		return nil, fmt.Errorf("audit/read: record entries: %w", err)
 	}
@@ -293,6 +317,11 @@ func (r *Reader) mask(ctx context.Context, tx pgx.Tx, entries []Entry) error {
 		e := &entries[i]
 		if e.Diff == nil {
 			e.DiffSalt = nil
+			continue
+		}
+		if e.SubjectType == "comment" || e.SubjectType == "record_link" {
+			// Ids and a comment body, never record data: the definition's
+			// secret property names do not apply to it.
 			continue
 		}
 		k := key{domain: e.Domain, subject: e.SubjectType}

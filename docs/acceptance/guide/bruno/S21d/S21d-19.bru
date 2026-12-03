@@ -1,0 +1,32 @@
+meta {
+  name: S21d.19 AC4: a third num promotion on the type: 422 index_quota_exceeded, nothing written
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/s21d_score/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-score-over-type
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit refused: third num slot on incident (S21d.19)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('index_quota_exceeded', 422);
+}
+
+docs {
+  A3-3 / D-7A3-6: at most 2 `num` slots per entity type, and `priority` and `s21d_level` hold both. `s21d_score` (flagged, `ready`, number) is refused. Nothing is written: S21d.20 reads its row unchanged, verify.sql finds no audit entry with a `refused` reason.
+}

@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:28082/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000b1/entity-types/incident/fields/s21d_weight/promote",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "69",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:28082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s21d-eb8f641a-promote-b-weight",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"reason\": \"S21d kit ok: promote tenant B s21d_weight (S21d.14)\"\n}"
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "field": "s21d_weight",
+      "slot": 1,
+      "state": "promoting",
+      "storage": "side",
+      "value_type": "num"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 202",
+      "status": "pass"
+    },
+    {
+      "test": "the body is the registry row: state, storage, slot",
+      "status": "pass"
+    },
+    {
+      "test": "state promoting, slot 1",
+      "status": "pass"
+    },
+    {
+      "test": "no px_* key in the body",
+      "status": "pass"
+    }
+  ]
+}

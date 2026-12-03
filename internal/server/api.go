@@ -58,6 +58,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	numberFormatInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.NumberFormatInvalid, fe)
 	}
+	fieldIndexChangeInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidFieldIndexChange, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
@@ -73,11 +76,18 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/number-formats":                       numberFormatInvalid,
 		"PUT " + baseURL + "/api/v1/number-formats/{id}":                   numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
+		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidTenantLimits, fe)
+		},
+		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote": fieldIndexChangeInvalid,
+		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote":  fieldIndexChangeInvalid,
 		"PUT " + baseURL + "/api/v1/tenant/settings/time-zone": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTimeZone, fe)
 		},
 		createRecordPattern: recordInvalid,
-		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}": recordInvalid,
+		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}":         recordInvalid,
+		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments": recordInvalid,
+		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":    recordInvalid,
 	}
 }
 
@@ -119,7 +129,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, dataFilterTimeout: opts.dataFilterTimeout, countDelay: opts.countDelay, skipCount: opts.skipCount, listDataTerm: opts.listDataTerm, legacyScan: opts.legacyScan, listIndexTerm: opts.listIndexTerm, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -256,31 +266,43 @@ type handlers struct {
 	reg       *problem.Registry
 	log       *slog.Logger
 	onboarder Onboarder
+	// limitsPool (nava_onboard) serves the operator's tenant limits route
+	// (WithOperatorLimits); nil answers 501.
+	limitsPool *pgxpool.Pool
+	// fieldIndexPool (nava_app) serves the operator's promote and demote
+	// routes (WithOperatorFieldIndex); nil answers 501.
+	fieldIndexPool *pgxpool.Pool
 	// paths is read by GetMe only (ADR-002).
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
 	// 501 not_implemented.
-	pool              *pgxpool.Pool
-	cursors           *cursor.Keyring
-	aclMaxBytes       int // the access policy byte limit (A1-2a)
-	dataFilterTimeout time.Duration
+	pool        *pgxpool.Pool
+	cursors     *cursor.Keyring
+	aclMaxBytes int // the access policy byte limit (A1-2a)
+	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
+	linkCap int
+	// linkPageSize overrides the links read page size; tests only.
+	linkPageSize int
 	// countDelay and skipCount are the list's test seams, set only through
 	// WithCountDelay / WithSkipCount (export_test.go).
 	countDelay time.Duration
 	skipCount  bool
-	// listDataTerm replaces the list's data-filter term; nil in every
-	// production build (see listPlan.dataTerm).
-	listDataTerm func(arg string) string
-	// legacyScan widens fieldindex.LegacyScan; nil in every production build.
-	legacyScan func(typeKey, field string) bool
-	// listIndexTerm replaces the field-index EXISTS; nil in every production
-	// build (see listPlan.indexTerm).
-	listIndexTerm IndexTermFunc
-	// listQuery rewrites the list statement; nil in every production build.
-	listQuery func(q *pipeline.ListQuery)
-	store     entitytypes.Store
-	nfStore   numberformats.Store
-	tsStore   tenantsettings.Store
+	// listStatement, when set, receives the page statement and arguments of
+	// every list (a test seam, set only through export_test.go).
+	listStatement func(sql string, args []any)
+	// listIndexTerm rewrites the list's side-table filter term; nil in every
+	// production build (see listPlan.indexTerm).
+	listIndexTerm IndexTerm
+	// slowListAfter replaces slowDataFilterList; nil in every production
+	// build (WithSlowListThreshold, export_test.go).
+	slowListAfter *time.Duration
+	// listDataFilter times every list with a data filter
+	// (nava_records_list_data_filter_seconds, ADR-006-A1 A1-4); nil records
+	// nothing.
+	listDataFilter metric.Float64Histogram
+	store          entitytypes.Store
+	nfStore        numberformats.Store
+	tsStore        tenantsettings.Store
 	// nfGate refuses a non-default number format until M3 has run.
 	nfGate *numberformats.Gate
 	// typePublishCheck is the right to publish one entity type's definition;
@@ -305,13 +327,6 @@ type handlers struct {
 	// listIndexed times a list that filters through the field index (ADR-006
 	// D13, R-a); nil records nothing.
 	listIndexed metric.Float64Histogram
-	// listDataFilter times every list with a data filter
-	// (nava_records_list_data_filter_seconds, ADR-006-A1 A1-4); nil records
-	// nothing.
-	listDataFilter metric.Float64Histogram
-	// slowListAfter replaces slowDataFilterList; nil in every production
-	// build (WithSlowListThreshold, export_test.go).
-	slowListAfter *time.Duration
 	// numberSpaceExhausted counts the creates refused with
 	// number_space_exhausted (records_number_space_exhausted_total, no tenant
 	// or definition label); nil counts nothing.
@@ -408,6 +423,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidTimeZone:
 					h.reg.Write(w, r, problem.InvalidTimeZone, pe.fields...)
 					return
+				case problem.InvalidTenantLimits:
+					h.reg.Write(w, r, problem.InvalidTenantLimits, pe.fields...)
+					return
 				case problem.NumberFormatInvalid:
 					h.reg.Write(w, r, problem.NumberFormatInvalid, pe.fields...)
 					return
@@ -438,14 +456,17 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.FieldNotFilterable:
 					h.reg.Write(w, r, problem.FieldNotFilterable, pe.fields...)
 					return
-				case problem.FilterableFieldRemovalUnavailable:
-					h.reg.Write(w, r, problem.FilterableFieldRemovalUnavailable, pe.fields...)
-					return
 				case problem.IndexQuotaExceeded:
 					h.reg.Write(w, r, problem.IndexQuotaExceeded, pe.fields...)
 					return
 				case problem.FieldIndexBusy:
 					h.reg.Write(w, r, problem.FieldIndexBusy, pe.fields...)
+					return
+				case problem.FieldNotPromotable:
+					h.reg.Write(w, r, problem.FieldNotPromotable, pe.fields...)
+					return
+				case problem.InvalidFieldIndexChange:
+					h.reg.Write(w, r, problem.InvalidFieldIndexChange, pe.fields...)
 					return
 				}
 			}

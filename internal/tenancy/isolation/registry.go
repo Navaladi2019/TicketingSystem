@@ -75,6 +75,8 @@ const (
 	// references, so a DELETE of it can only be stopped by a grant or a
 	// policy, never by a foreign key (TICK-952 QA review item 1).
 	OrgUnitA2 = "0a000000-0000-4000-8000-0000000005a2"
+	// CommentB1 is a tenant B work note on its record RecordB1 (TICK-902).
+	CommentB1 = "0b000000-0000-4000-8000-0000000017b1"
 	// NewID is an id no seeded row uses, for inserts.
 	NewID = "0c000000-0000-4000-8000-0000000000c1"
 )
@@ -152,6 +154,11 @@ type Cluster interface {
 	// PgBouncer's one server connection for the role: a check that holds a
 	// server connection while another request needs one waits forever.
 	PooledSize(role string, conns int32) (*pgxpool.Pool, error)
+	// SlotConn is role's connection config on PgBouncer's session-mode
+	// nava_slots entry, where the schema backfill takes its job slots
+	// (TICK-1208): the path the worker's NAVA_SCHEMA_BACKFILL_SLOT_DATABASE_URL
+	// names on the stack.
+	SlotConn(role string) (*pgx.ConnConfig, error)
 	// AllocatorPool is the record-number allocator pool, as nava-core opens
 	// it (ADR-005 A3, A5, TICK-657): nava_app, checked by
 	// tenancy.AllocPoolConfig, logged in directly so it never shares the
@@ -654,12 +661,16 @@ func Paths() []Path {
 	paths = append(paths, cascadePaths()...)
 	paths = append(paths, workflowPaths()...)
 	paths = append(paths, fieldIndexPaths()...)
+	paths = append(paths, schemaBackfillPaths()...)
+	paths = append(paths, tenantLimitsPaths()...)
 	paths = append(paths, auditPaths()...)
 	paths = append(paths, auditReaderPaths()...)
 	paths = append(paths, aclPaths()...)
 	paths = append(paths, aclAttackPaths()...)
+	paths = append(paths, commentLinkPaths()...)
 	paths = append(paths, numberFormatPaths()...)
 	paths = append(paths, closurePaths()...)
 	paths = append(paths, orgUnitFKPaths()...)
+	paths = append(paths, s12AttackPaths()...)
 	return append(paths, boundaryPaths()...)
 }

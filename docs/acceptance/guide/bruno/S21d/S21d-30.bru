@@ -1,0 +1,62 @@
+meta {
+  name: S21d.30 AC4: unflagging a field that was never promoted: 201, 400 at once, the registry row is gone, no slot touched
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{s21d_q2}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-unflag-never-promoted
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": "set by the pre-request script"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  bru.setVar('s21d_t2_before', JSON.stringify(await T.index('a', bru.getVar('s21d_q2'), 't2')));
+  const d = JSON.parse(bru.getVar('s21d_q2_def'));
+  delete d.schema.properties.t2['x-nava-filterable'];
+  req.setBody({ definition: d });
+  await T.fresh('admin_a_token');
+}
+
+script:post-response {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const q2 = bru.getVar('s21d_q2');
+  const now = await T.list('admin_a_token', q2, 'filter[t2]=x&limit=1');
+  const ss = await T.watch('a', q2, 't2', s => s.status === 404, { every: 2000, limit: 600000 });
+  const others = {};
+  for (const f of ['n1', 'n2', 't1']) others[f] = await T.index('a', q2, f);
+  bru.setVar('s21d_unflag_side', JSON.stringify({ now: { status: now.status, code: now.data && now.data.code },
+    ss: ss.map(s => [s.at_s, s.status, s.state, s.storage, s.slot]), others }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const b = JSON.parse(bru.getVar('s21d_t2_before'));
+  const o = JSON.parse(bru.getVar('s21d_unflag_side'));
+  test('before: t2 ready on its side table, never promoted', () => expect([b.status, b.state, b.storage, b.slot]).to.eql([200, 'ready', 'side', null]));
+  test('at once: 400 field_not_filterable', () => expect([o.now.status, o.now.code]).to.eql([400, 'field_not_filterable']));
+  test('the registry row is deleted in the end (404)', () => expect(o.ss[o.ss.length - 1][1]).to.eql(404));
+  test('no sample ever showed a slot on t2', () => o.ss.forEach(s => expect(s[4] === null || s[4] === undefined).to.eql(true)));
+  test('n1, n2 and t1 keep slots 1, 2 and 3, ready', () => expect(['n1', 'n2', 't1'].map(f => [o.others[f].state, o.others[f].slot])).to.eql([['ready', 1], ['ready', 2], ['ready', 3]]));
+  console.log('S21d.30 samples', JSON.stringify(o.ss));
+}
+
+docs {
+  The other unflag path of T6 (TICK-1222): `t2` of `s21d_q2_<run>` is flagged, was refused promotion in S21d.22 and never held a slot, so `FieldIndexRemove` takes the S22 path (no slot sweep). Before: `ready`, `side`, no slot. The publish that drops the flag answers 201; the filter answers 400 `field_not_filterable` at once; the registry row is deleted in the end (404). The type's three promoted fields keep their slots. The Temporal replay gate for the same workflow (`internal/fieldindex/backfill/replay_test.go`, histories recorded before T6's GetVersion gate) runs in `task test`.
+}

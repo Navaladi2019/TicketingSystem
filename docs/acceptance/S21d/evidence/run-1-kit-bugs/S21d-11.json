@@ -1,0 +1,130 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987654&limit=200",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-02T03:20:42.861773Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a234a9-a771-790a-bf36-2e23884b3d81",
+            "s21d_score": 987654,
+            "short_description": "S21d 372e570e written while promoting 2",
+            "state": "new"
+          },
+          "id": "01a234c4-ce6c-7c47-b947-3b9b2e277d0f",
+          "number": "INC0400002",
+          "schema_version": 3,
+          "state": "new",
+          "updated_at": "2026-12-02T03:20:42.861773Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-02T03:20:42.839633Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a234a9-a771-790a-bf36-2e23884b3d81",
+            "s21d_score": 987654,
+            "short_description": "S21d 372e570e written while promoting 1",
+            "state": "new"
+          },
+          "id": "01a234c4-ce56-79e1-a718-e53a07a181d6",
+          "number": "INC0400001",
+          "schema_version": 3,
+          "state": "new",
+          "updated_at": "2026-12-02T03:20:42.839633Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-10-12T06:09:00Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a234a9-a771-790a-bf36-2e23884b3d81",
+            "s21d_level": 4,
+            "s21d_score": 987654,
+            "short_description": "S21d seed 26991",
+            "state": "in_progress"
+          },
+          "id": "00240db3-15db-f636-51a6-d68c0400a4d4",
+          "number": "INC0026991",
+          "schema_version": 3,
+          "state": "in_progress",
+          "updated_at": "2026-12-02T03:20:42.814475Z",
+          "version": 2
+        },
+        {
+          "created_at": "2026-07-12T07:56:00Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a234a9-a771-790a-bf36-2e23884b3d81",
+            "s21d_level": 4,
+            "s21d_score": 987654,
+            "short_description": "S21d seed 159364",
+            "state": "resolved"
+          },
+          "id": "0022b258-c9f4-9eaa-11c1-ece78bd1da96",
+          "number": "INC0159364",
+          "schema_version": 3,
+          "state": "resolved",
+          "updated_at": "2026-12-02T03:20:42.761335Z",
+          "version": 2
+        },
+        {
+          "created_at": "2026-08-29T07:55:00Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a234a9-a771-790a-bf36-2e23884b3d81",
+            "s21d_level": 1,
+            "s21d_score": 987654,
+            "short_description": "S21d seed 90245",
+            "state": "closed"
+          },
+          "id": "00096f6a-fd73-af71-a173-294342f8a2da",
+          "number": "INC0090245",
+          "schema_version": 3,
+          "state": "closed",
+          "updated_at": "2026-12-02T03:20:42.697412Z",
+          "version": 2
+        }
+      ],
+      "next_cursor": null,
+      "total": 5,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "ready on the slot 568 s after the promote (114 samples)",
+      "status": "pass"
+    },
+    {
+      "test": "every sample before: promoting, slot 1",
+      "status": "pass"
+    },
+    {
+      "test": "on the slot, the new value finds exactly the 5 writes",
+      "status": "pass"
+    },
+    {
+      "test": "on the slot, the old value finds none of them",
+      "status": "pass"
+    }
+  ]
+}

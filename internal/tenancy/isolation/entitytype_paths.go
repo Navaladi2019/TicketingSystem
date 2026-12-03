@@ -182,6 +182,26 @@ func (e *etIso) cleanup() error {
 	for _, q := range []string{
 		`DELETE FROM audit_log WHERE subject_type = 'record' AND subject_id IN (SELECT r.id FROM records r JOIN entity_definitions d
 			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso_et_%')`,
+		// S12: a record's comments and links go before the record they
+		// reference. Both tables have the commit check on DELETE too, so each
+		// delete writes its own delete entry in the same statement, and the
+		// next statement removes every entry of the two subject types.
+		`WITH l AS (DELETE FROM record_links WHERE source_record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			OR target_record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			RETURNING tenant_id, id, source_record_id)
+			INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id, actor_system, source)
+			SELECT l.tenant_id, gen_random_uuid(), 'record', 'delete', 'record_link', l.id, r.entity_definition_id, 'system', 'system'
+			FROM l JOIN records r ON r.tenant_id = l.tenant_id AND r.id = l.source_record_id`,
+		`WITH c AS (DELETE FROM comments WHERE record_id IN (SELECT r.id FROM records r JOIN entity_definitions d
+			ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id WHERE d.key LIKE 'iso\_et\_%')
+			RETURNING tenant_id, id, record_id)
+			INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id, actor_system, source)
+			SELECT c.tenant_id, gen_random_uuid(), 'record', 'delete', 'comment', c.id, r.entity_definition_id, 'system', 'system'
+			FROM c JOIN records r ON r.tenant_id = c.tenant_id AND r.id = c.record_id`,
+		`DELETE FROM audit_log WHERE subject_type IN ('comment', 'record_link')
+			AND entity_definition_id IN (SELECT id FROM entity_definitions WHERE key LIKE 'iso\_et\_%')`,
 		// The delete writes each record's entry, as the records commit-check
 		// trigger requires (P5-13c); the next statement removes those
 		// entries before their definitions go.
@@ -200,6 +220,9 @@ func (e *etIso) cleanup() error {
 			SELECT tenant_id, gen_random_uuid(), 'config', 'delete', 'acl_policy', entity_definition_id, 'system', 'system'
 			FROM (SELECT DISTINCT tenant_id, entity_definition_id FROM a) d`,
 		`DELETE FROM audit_log WHERE subject_type = 'acl_policy' AND subject_id IN (SELECT id FROM entity_definitions WHERE key LIKE 'iso\_et\_%')`,
+		// A publish that adds a default queues a schema backfill job (P10-04);
+		// its queue and failures go with it (ON DELETE CASCADE).
+		`DELETE FROM schema_backfills WHERE entity_definition_id IN (SELECT id FROM entity_definitions WHERE key LIKE 'iso\_et\_%')`,
 		// The entity-definition deletes write one config delete entry per
 		// type, as their commit-check triggers require (P5-32, migration B).
 		`WITH v AS (DELETE FROM entity_definition_versions WHERE definition_id IN (SELECT id FROM entity_definitions WHERE key LIKE 'iso\_et\_%')
@@ -384,6 +407,12 @@ func etReadOwnSeeded(ctx context.Context, e *etIso) error {
 		case got.FixedColumns == nil || got.States.Initial != "new" || !slices.Equal(got.States.States, []string{"new"}):
 			return fmt.Errorf("tenant B reading its own %s got fixed_columns %v states %+v, want {} and the seeded state model: %s",
 				path, got.FixedColumns, got.States, body)
+		}
+		// The current read carries the newest backfill job (ADR-009 D10), which
+		// the seed gives tenant B's ticket; the version read does not. The
+		// version itself is the same in both.
+		if i := strings.Index(body, `,"backfill":`); i >= 0 {
+			body = body[:i] + "}"
 		}
 		bodies = append(bodies, body)
 	}

@@ -34,6 +34,9 @@ func TestD7SideTablesAreReadOnlyInTheListEXISTS(t *testing.T) {
 		// The S21 attack rows (TICK-748): side rows forged, counted and
 		// cleaned up by the isolation tests, never by a request.
 		"internal/tenancy/isolation/fieldindex_attack_paths.go": true,
+		// The S22/S29 attack rows (TICK-753): removal statements and writes
+		// aimed at tenant B's side rows, run only by the isolation tests.
+		"internal/tenancy/isolation/s22_s29_attack_paths.go": true,
 		// The S10 attack paths' cleanup of the side rows of their own fixture.
 		"internal/tenancy/isolation/acl_attack_paths.go": true,
 	}
@@ -106,5 +109,84 @@ func TestD7SideTablesAreReadOnlyInTheListEXISTS(t *testing.T) {
 	}
 	if scanned < 100 || found == 0 {
 		t.Fatalf("scanned %d files and found %d rfv_ literals: the walk is not reaching the module", scanned, found)
+	}
+}
+
+// pxAllowed are the non-test Go files that may name a px_* column in a string
+// literal (ADR-006-A3 A3-6, CI-A3-2): the slot table itself, the compiler of
+// the list statement, the T4 promote/demote workflow and its sweep, the audit
+// manifest of the derived columns and the isolation suite's attack paths. A
+// reader of a slot anywhere else (a payload, an export, a log, a facet) fails
+// TestSlotsAreReadOnlyByTheListCompiler.
+var pxAllowed = map[string]bool{ //nolint:gochecknoglobals // fixed table
+	"internal/fieldindex/fieldindex.go":                  true,
+	"internal/records/store/list.go":                     true,
+	"internal/db/audited/manifest.go":                    true,
+	"internal/tenancy/isolation/s22_s29_attack_paths.go": true,
+}
+
+// TestSlotsAreReadOnlyByTheListCompiler is the widened D7 rule: side tables by
+// EXISTS only (TestD7SideTablesAreReadOnlyInTheListEXISTS), slots by a column
+// predicate only. No other file reads px_*, and no statement over records
+// returns its whole row (r.*, SELECT *, to_jsonb(r), row_to_json(r)) to Go or a
+// payload, which would carry the slots with it.
+func TestSlotsAreReadOnlyByTheListCompiler(t *testing.T) {
+	root := filepath.Join("..", "..")
+	skipDirs := map[string]bool{".git": true, "node_modules": true, "docs": true, "scratch": true, "sdk": true, "bench": true, "testdata": true}
+	var scanned, pxFound int
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if skipDirs[d.Name()] || rel == "db/migrations" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		scanned++
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			v := strings.ToLower(lit.Value)
+			at := fset.Position(lit.Pos()).Line
+			if strings.Contains(v, "px_") {
+				pxFound++
+				if !pxAllowed[rel] && !strings.HasPrefix(rel, "internal/fieldindex/backfill/") && !strings.HasPrefix(rel, "internal/fieldindex/promote/") {
+					t.Errorf("%s:%d names a px_* column outside the list compiler and the T4 workflow: %s", rel, at, lit.Value)
+				}
+			}
+			// Limit: this matches inside one string literal only (a concatenated "SELECT r.*" + " FROM records" slips through) and exempts list.go; the select-list unit test in store is the proof, not this.
+			// A whole-row read of records reaches Go or a payload with the slots.
+			// The one allowed form is the page's inner CTE, whose outer SELECT
+			// names its columns (internal/records/store/list.go).
+			if rel != "internal/records/store/list.go" && strings.Contains(v, "records") {
+				for _, bad := range []string{"r.*", "select *", "to_jsonb(r)", "row_to_json(r)", "to_jsonb(records)", "row_to_json(records)"} {
+					if strings.Contains(v, bad) {
+						t.Errorf("%s:%d reads a whole records row (%s), which carries px_*: %s", rel, at, bad, lit.Value)
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scanned < 100 || pxFound == 0 {
+		t.Fatalf("scanned %d files and found %d px_ literals: the walk is not reaching the module", scanned, pxFound)
 	}
 }

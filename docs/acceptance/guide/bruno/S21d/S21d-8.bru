@@ -1,0 +1,37 @@
+meta {
+  name: S21d.8 The operator promotes priority: 202 promoting, slot 1
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-promote-priority
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit ok: promote priority (S21d.8)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(202);
+  const b = N.json();
+  test('the body is the registry row: state, storage, slot', () => { expect(b).to.have.property('state'); expect(b).to.have.property('storage'); expect(b).to.have.property('slot'); });
+  test('state promoting, storage side, slot 1', () => { expect([b.state, b.storage, b.slot]).to.eql(['promoting', 'side', 1]); });
+  test('no px_* key in the body', () => expect(require('./lib/s21d')(N, bru).pxKeys(b)).to.eql([]));
+  bru.setVar('s21d_promoted_at', String(Date.now()));
+}
+
+docs {
+  T2b (TICK-1218): the operator route assigns the lowest free `num` slot of the type (1 = `px_num_1`), sets state `promoting` (dual-write on) and writes the `field_index.promote` outbox row and one audit entry, in one transaction. Filters keep reading the side table until the sweep has copied every value and the workflow flips `storage`.
+}

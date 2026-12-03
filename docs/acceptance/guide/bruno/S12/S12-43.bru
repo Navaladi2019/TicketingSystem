@@ -1,0 +1,29 @@
+meta {
+  name: S12.43 C4: Alice's history of B: its create and the link, once each
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_b}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+
+  const items = N.json().items || [];
+  const comments = items.filter(e => e.subject === 'comment');
+  const links = items.filter(e => e.subject === 'record_link');
+  const own = items.filter(e => !e.subject);
+
+  test('one link entry', () => expect(links).to.have.length(1));
+  test('no comment entry', () => expect(comments).to.have.length(0));
+  test('one create of B, nothing else', () => expect(own.map(e => e.action)).to.eql(['create']));
+}

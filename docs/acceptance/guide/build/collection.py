@@ -280,9 +280,10 @@ def _ind(text, n=2):
     return "\n".join(pad + l if l.strip() else "" for l in text.strip("\n").split("\n"))
 
 
-def req(name, method, url, *, desc="", headers=None, body=None, form=None, tests="", pre="", auth=None):
+def req(name, method, url, *, desc="", headers=None, body=None, form=None, tests="", pre="", post="", auth=None):
     """auth: None (no Authorization), or a variable name holding a bearer token.
-    tests and pre are JavaScript; tests get N (lib/nava.js) loaded."""
+    tests, pre and post are JavaScript; tests get N (lib/nava.js) loaded. post
+    is a script:post-response block: it runs after the response, before tests."""
     h = {}
     if auth:
         h["Authorization"] = "Bearer {{%s}}" % auth
@@ -290,7 +291,8 @@ def req(name, method, url, *, desc="", headers=None, body=None, form=None, tests
     if body is not None:
         h["Content-Type"] = h.get("Content-Type", "application/json")
     return {"name": name, "method": method.lower(), "url": url, "desc": desc, "headers": h,
-            "body": body, "form": form, "tests": tests.strip("\n"), "pre": pre.strip("\n")}
+            "body": body, "form": form, "tests": tests.strip("\n"), "pre": pre.strip("\n"),
+            "post": post.strip("\n")}
 
 
 def token(name, user, pwd, store, *, client="nava-web", scope="openid", desc="", extra=""):
@@ -637,6 +639,146 @@ test('a different key gives a different tenant', () => expect(N.json().tenant_id
             problem_req("S4.14 Negative: the onboarding service serves operator routes only", "GET",
                         "{{onboard_url}}/api/v1/me", "not_found", 404, auth="admin_a_token",
                         desc="nava-onboard mounts nothing but `/api/v1/operator/*`: a valid tenant token (tenant A's admin, S4.2) on `/me` there is 404."),
+            req("S4.15 The operator sets tenant A's per-type filterable limit to the default", "PUT",
+                f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", auth="operator_token",
+                desc="TICK-751 (ADR-006 D12): `setTenantLimits` sets a tenant's per-type filterable-field limit, 5 to 10, as an audited `tenant_limits` row. 5 is the default, so on a fresh stack this writes nothing and no audit entry; S22's kit raises it to 10.",
+                headers={"Idempotency-Key": "{{onb_key}}-limits"},
+                body={"filterable_fields_per_type": 5, "reason": "S4 kit: the default"},
+                tests="""N.status(200);
+test('the limit is 5', () => expect(N.json().filterable_fields_per_type).to.eql(5));"""),
+            problem_req("S4.16 Negative: a tenant admin sets its own limit", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "forbidden", 403, auth="admin_a_token",
+                        desc="Only an operator token reaches `setTenantLimits`: a tenant admin's token is 403 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-admin"},
+                        body={"filterable_fields_per_type": 10, "reason": "self-service"}),
+            problem_req("S4.17 Negative: setting a limit with no token", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "invalid_token", 401,
+                        desc="401 before anything else; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-none"},
+                        body={"filterable_fields_per_type": 10, "reason": "no token"}),
+            problem_req("S4.18 Negative: a limit of 11", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "validation_failed", 400, auth="operator_token",
+                        desc="ADR-006 D12 allows 5 to 10 per type: 11 is 400 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-11"},
+                        body={"filterable_fields_per_type": 11, "reason": "over the ceiling"}),
+            problem_req("S4.21 Negative: a duplicate member name in the limits body", "PUT",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/limits", "invalid_tenant_limits", 422, auth="operator_token",
+                        desc="Strict JSON (TICK-964): a body that names `filterable_fields_per_type` twice is 422 `invalid_tenant_limits`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-dup"},
+                        body='{"filterable_fields_per_type": 6, "filterable_fields_per_type": 10, "reason": "dup"}'),
+            problem_req("S4.19 Negative: the limits of a tenant that does not exist", "PUT",
+                        "{{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/limits",
+                        "not_found", 404, auth="operator_token",
+                        desc="An unknown tenant is 404 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-unknown"},
+                        body={"filterable_fields_per_type": 6, "reason": "unknown tenant"}),
+            problem_req("S4.20 Negative: the limits route on the tenant ingress (nava-core)", "PUT",
+                        f"{{{{core_url}}}}/api/v1/operator/tenants/{A}/limits", "not_implemented", 501, auth="operator_token",
+                        desc="nava-core is not wired for operator routes: it answers 501, as S4.5 does for onboarding.",
+                        headers={"Idempotency-Key": "{{onb_key}}-limits-core"},
+                        body={"filterable_fields_per_type": 6, "reason": "wrong ingress"}),
+            # TICK-1218 (S21d T2b, ADR-006-A3 A3-3): the promote and demote
+            # routes' refusals, none of which writes. The 202s, the promote's
+            # 409 and the quota are the S21d kit's (TICK-1224), on its own type:
+            # a seed field promoted here would stay promoting for every later suite.
+            problem_req("S4.22 Negative: a tenant admin promotes a field", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/promote",
+                        "forbidden", 403, auth="admin_a_token",
+                        desc="Only an operator token reaches `promoteField` (ADR-006-A3 A3-3): a tenant admin's token is 403 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-promote-admin"},
+                        body={"reason": "self-service"}),
+            problem_req("S4.23 Negative: promoting a field with no token", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/promote",
+                        "invalid_token", 401,
+                        desc="401 before anything else; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-promote-none"},
+                        body={"reason": "no token"}),
+            problem_req("S4.24 Negative: promoting with no reason", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/promote",
+                        "validation_failed", 400, auth="operator_token",
+                        desc="The reason is required: it goes into the audit entry (D25 governance). 400, and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-promote-noreason"},
+                        body={"reason": ""}),
+            problem_req("S4.25 Negative: a duplicate member name in the promote body", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/promote",
+                        "invalid_field_index_change", 422, auth="operator_token",
+                        desc="Strict JSON (TICK-964): a body that names `reason` twice is 422 `invalid_field_index_change`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-promote-dup"},
+                        body='{"reason": "one", "reason": "two"}'),
+            problem_req("S4.26 Negative: promoting a field of a tenant that does not exist", "POST",
+                        "{{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/entity-types/incident/fields/priority/promote",
+                        "not_found", 404, auth="operator_token",
+                        desc="An unknown tenant, entity type or field is the same 404, so another tenant's types never show; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-promote-unknown"},
+                        body={"reason": "unknown tenant"}),
+            problem_req("S4.27 Negative: the promote route on the tenant ingress (nava-core)", "POST",
+                        f"{{{{core_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/promote",
+                        "not_implemented", 501, auth="operator_token",
+                        desc="nava-core is not wired for operator routes: it answers 501, as S4.20 does for the limits.",
+                        headers={"Idempotency-Key": "{{onb_key}}-promote-core"},
+                        body={"reason": "wrong ingress"}),
+            problem_req("S4.28 Negative: demoting a field that is not promoted", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/demote",
+                        "field_index_busy", 409, auth="operator_token",
+                        desc="The seed type's `priority` is flagged and on its side table (S22.4), so there is nothing to demote: `demoteField` is 409 `field_index_busy` and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-side"},
+                        body={"reason": "not promoted"}),
+            problem_req("S4.29 Negative: a tenant admin demotes a field", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/demote",
+                        "forbidden", 403, auth="admin_a_token",
+                        desc="Only an operator token reaches `demoteField`: 403, nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-admin"},
+                        body={"reason": "self-service"}),
+            problem_req("S4.30 Negative: demoting a field with no token", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/demote",
+                        "invalid_token", 401,
+                        desc="401 before anything else; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-none"},
+                        body={"reason": "no token"}),
+            problem_req("S4.31 Negative: demoting with no reason", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/demote",
+                        "validation_failed", 400, auth="operator_token",
+                        desc="The reason is required; 400, and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-noreason"},
+                        body={"reason": ""}),
+            problem_req("S4.32 Negative: a duplicate member name in the demote body", "POST",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/demote",
+                        "invalid_field_index_change", 422, auth="operator_token",
+                        desc="Strict JSON (TICK-964): 422 `invalid_field_index_change`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-dup"},
+                        body='{"reason": "one", "reason": "two"}'),
+            problem_req("S4.33 Negative: demoting a field of a tenant that does not exist", "POST",
+                        "{{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/entity-types/incident/fields/priority/demote",
+                        "not_found", 404, auth="operator_token",
+                        desc="An unknown tenant is 404 and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-unknown"},
+                        body={"reason": "unknown tenant"}),
+            problem_req("S4.34 Negative: the demote route on the tenant ingress (nava-core)", "POST",
+                        f"{{{{core_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority/demote",
+                        "not_implemented", 501, auth="operator_token",
+                        desc="nava-core answers 501 for operator routes.",
+                        headers={"Idempotency-Key": "{{onb_key}}-demote-core"},
+                        body={"reason": "wrong ingress"}),
+            # TICK-1218 follow-up (TICK-1224 A-1): the operator's read of a field's
+            # promotion state, the 200 and its refusals; none writes.
+            req("S4.35 The operator reads a field's promotion state", "GET",
+                f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority", auth="operator_token",
+                desc="`getFieldIndex` returns the registry row (state, storage, slot), the shape of the promote 202, so an operator sees a promotion reach `ready`. The seed type's `priority` is flagged and on its side table.",
+                tests="""N.status(200);
+test('the registry row', () => { const b = N.json(); expect(b.field).to.eql('priority'); expect(b).to.have.property('state'); expect(b).to.have.property('storage'); expect(b).to.have.property('slot'); });"""),
+            problem_req("S4.36 Negative: a tenant admin reads a field's promotion state", "GET",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority", "forbidden", 403, auth="admin_a_token",
+                        desc="Only an operator token reaches `getFieldIndex`: 403."),
+            problem_req("S4.37 Negative: reading a field's promotion state with no token", "GET",
+                        f"{{{{onboard_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority", "invalid_token", 401,
+                        desc="401 before anything else."),
+            problem_req("S4.38 Negative: the promotion state of a tenant that does not exist", "GET",
+                        "{{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/entity-types/incident/fields/priority",
+                        "not_found", 404, auth="operator_token",
+                        desc="An unknown tenant, entity type or field, or a row an unflag deleted, is the same 404."),
+            problem_req("S4.39 Negative: the promotion state on the tenant ingress (nava-core)", "GET",
+                        f"{{{{core_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority", "not_implemented", 501, auth="operator_token",
+                        desc="nava-core is not wired for operator routes: it answers 501."),
         ],
     }
 
@@ -1213,6 +1355,155 @@ N.noLeak(bru.getVar('s9_id'), 'S9 ' + bru.getVar('s9_run') + ' printer');"""),
     }
 
 
+# --------------------------------------------------------------------------- S12
+S12_READONLY_PRE = LOAD_PRE + r"""
+// Kit TICK-907: incident C, the requester's, past `new`, so the requester reads it and cannot write it.
+const H = { Authorization: 'Bearer ' + bru.getVar('admin_a_token'), 'Content-Type': 'application/json' };
+const run = bru.getVar('s12_run');
+const c = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident'), method: 'POST',
+  headers: { ...H, 'Idempotency-Key': 'tick907-s12-' + run + '-c' },
+  data: { data: { short_description: 'S12 ' + run + ' C', requester: bru.getVar('s12_aud'), assignment_group: bru.getVar('s12_sd') } } });
+if (c.status !== 201) throw new Error('incident C: HTTP ' + c.status);
+const m = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident/' + c.data.id), method: 'PATCH',
+  headers: { ...H, 'Content-Type': 'application/merge-patch+json', 'If-Match': 'W/"1"', 'Idempotency-Key': 'tick907-s12-' + run + '-c-prog' },
+  data: { data: { state: 'in_progress' } } });
+if (m.status !== 200) throw new Error('incident C to in_progress: HTTP ' + m.status);
+bru.setVar('s12_c', c.data.id);
+"""
+S12_ADMIN_PRE = LOAD_PRE + r"""
+const t = await N.token(N.v('admin_a_username'), N.v('admin_a_password'), { timeout: 15000 });
+if (t.status !== 200) throw new Error('admin sign-in: HTTP ' + t.status);
+bru.setVar('admin_a_token', t.data.access_token);
+const me = await N.send({ url: N.url('{{core_url}}/api/v1/me'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('alice_token') } });
+const g = ((me.data && me.data.group_paths) || []).find(x => x.path === '/service-desk');
+if (!g) throw new Error('Alice has no /service-desk group');
+bru.setVar('s12_sd', g.id);
+"""
+# S12.34 on: the story criteria of kit TICK-907, docs/acceptance/guide/build/kits_s12.py.
+import kits_s12  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s12():
+    """Story S12 (TICK-338; endpoints TICK-905, kit P3-54): comments, work
+    notes and links on an incident. Walked as agent@tenant-a (Alice, in
+    /service-desk, so she holds read, write and `internal`), the seeded
+    auditor@tenant-a (the incident's requester: reads it, never writes it and
+    holds no `internal`) and bob@tenant-b (another tenant). Needs the default
+    incident ACL with the `internal` op for the service desk."""
+    inc = "{{core_url}}/api/v1/records/incident"
+    one = inc + "/{{s12_a}}"
+    key = lambda k: {"Idempotency-Key": "tick905-s12-{{s12_run}}-" + k}
+    no404 = """
+test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});
+N.status(404);"""
+    pub = {"visibility": "public", "body": "S12 public comment"}
+    note = {"visibility": "internal", "body": "S12 work note"}
+    link_b = {"target_entity": "incident", "target_id": "{{s12_b}}", "link_type": "relates_to"}
+    link_a = {"target_entity": "incident", "target_id": "{{s12_a}}", "link_type": "relates_to"}
+    return {
+        "dir": "S12", "name": "S12 comments",
+        "desc": "Story S12, TICK-338 (endpoints TICK-905). A requester replies in public on their own ticket and never sees a work note, in the comment list or in the record history; an agent writes both; a link shows on both ends. Story users: `agent@tenant-a` is Alice (reads, writes and holds `internal`), the seeded `auditor@tenant-a.test` is the incident's requester (reads it only), `bob@tenant-b` is another tenant. Needs `tools/seed.sh` with the default incident ACL granting `internal` to the service desk. Runs again on the same stack: every pass creates two new incidents and uses new Idempotency-Keys. S12.1 to S12.33 are the route checks (TICK-905); S12.34 to S12.51 are the story criteria exactly, on the state S12.1 to S12.33 leave (kit TICK-907, docs/acceptance/S12/README.md): C1 S12.35, C2 S12.36 to S12.39, C3 S12.40 and S12.41, C4 S12.42 to S12.45, isolation S12.46 to S12.52.",
+        "items": [
+            token("S12.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token",
+                  extra="bru.setVar('s12_run', N.v('s12_run_id') || Math.random().toString(16).slice(2, 10));"),
+            token("S12.2 Sign in as the requester (auditor@tenant-a)", "auditor_a_username", "auditor_a_password", "auditor_token"),
+            token("S12.3 Sign in as bob@tenant-b", "bob_username", "bob_password", "bob_token"),
+            req("S12.4 The requester's principal id", "GET", "{{core_url}}/api/v1/me", auth="auditor_token",
+                desc="Kept so S12.5 can name the requester on the incident.",
+                tests="N.me('" + A + "');\nbru.setVar('s12_aud', N.json().user_id);"),
+            # Kit TICK-907: the admin raises both incidents, assigned to /service-desk, so Alice holds
+            # read, write and `internal` on each. Alice may not raise one for another requester (the
+            # fresh-stack run: 403), as in S10's kit, where the admin does it.
+            req("S12.5 The admin raises incident A for the requester, assigned to /service-desk: 201", "POST", inc,
+                auth="admin_a_token", headers=key("a"), pre=S12_ADMIN_PRE,
+                body={"data": {"short_description": "S12 {{s12_run}} A", "requester": "{{s12_aud}}",
+                               "assignment_group": "{{s12_sd}}"}},
+                desc="The pre-request script signs in `admin@tenant-a` and reads Alice's `/service-desk` group id.",
+                tests="N.status(201);\nbru.setVar('s12_a', N.json().id);"),
+            req("S12.6 The admin raises incident B, assigned to /service-desk: 201", "POST", inc, auth="admin_a_token",
+                headers=key("b"), body={"data": {"short_description": "S12 {{s12_run}} B", "assignment_group": "{{s12_sd}}"}},
+                tests="N.status(201);\nbru.setVar('s12_b', N.json().id);"),
+            req("S12.7 Alice adds a public comment: 201", "POST", one + "/comments", auth="alice_token", headers=key("c1"), body=pub,
+                desc="One comment, one audit entry; the incident's version does not change.",
+                tests="""N.status(201);
+const b = N.json();
+test('a public comment of the record', () => { expect(b.visibility).to.eql('public'); expect(b.body).to.eql('S12 public comment'); expect(b.record_id).to.eql(bru.getVar('s12_a')); });"""),
+            req("S12.8 Alice adds a work note: 201", "POST", one + "/comments", auth="alice_token", headers=key("c2"), body=note,
+                desc="Alice's service-desk rule holds `internal`.",
+                tests="N.status(201);\ntest('an internal comment', () => expect(N.json().visibility).to.eql('internal'));"),
+            req("S12.9 The requester replies in public: 201", "POST", one + "/comments", auth="auditor_token", headers=key("c3"), body=pub,
+                desc="A public comment needs only `read` on the record.",
+                tests="N.status(201);"),
+            req("S12.10 The requester adds a work note: 403", "POST", one + "/comments", auth="auditor_token", headers=key("c4"), body=note,
+                desc="The requester reads the record but holds no `internal`: 403 `forbidden`, and nothing is written.",
+                tests="N.problem('forbidden', 403);"),
+            req("S12.11 An empty body: 422 record_invalid", "POST", one + "/comments", auth="alice_token", headers=key("c5"),
+                body={"visibility": "public", "body": ""},
+                tests="N.problem('record_invalid', 422);"),
+            req("S12.12 A body with no members: 400", "POST", one + "/comments", auth="alice_token", headers=key("c6"), body={},
+                tests="N.problem('validation_failed', 400);"),
+            req("S12.13 No token: 401", "POST", one + "/comments", headers=key("c7"), body=pub,
+                tests="N.problem('invalid_token', 401);"),
+            req("S12.14 Bob comments on tenant A's incident: the 404 of a missing record", "POST", one + "/comments", auth="bob_token",
+                headers=key("c8"), body=pub, tests=no404),
+            req("S12.15 A key used once: 201", "POST", one + "/comments", auth="alice_token", headers=key("dup"),
+                body={"visibility": "public", "body": "S12 once"}, tests="N.status(201);"),
+            req("S12.16 The same key with another body: 409 idempotency_key_reuse", "POST", one + "/comments", auth="alice_token",
+                headers=key("dup"), body={"visibility": "public", "body": "S12 twice"},
+                tests="N.problem('idempotency_key_reuse', 409);"),
+            req("S12.17 The requester lists the comments: no work note", "GET", one + "/comments", auth="auditor_token",
+                tests="""N.status(200);
+const b = N.json();
+test('public comments only', () => { expect(b.items.length).to.be.at.least(2); b.items.forEach(c => expect(c.visibility).to.eql('public')); });
+test('no work note is hinted at', () => expect(JSON.stringify(b)).to.not.include('S12 work note'));"""),
+            req("S12.18 Alice lists the comments: both, oldest first", "GET", one + "/comments?limit=50", auth="alice_token",
+                tests="""N.status(200);
+const b = N.json();
+test('the work note is listed', () => expect(b.items.some(c => c.visibility === 'internal' && c.body === 'S12 work note')).to.eql(true));
+test('oldest first', () => { const t = b.items.map(c => c.created_at); expect(t).to.eql([...t].sort()); });"""),
+            req("S12.19 Bob lists them: 404", "GET", one + "/comments", auth="bob_token", tests=no404),
+            req("S12.20 limit 0: 400", "GET", one + "/comments?limit=0", auth="alice_token",
+                tests="N.problem('validation_failed', 400);"),
+            req("S12.21 No token: 401", "GET", one + "/comments", tests="N.problem('invalid_token', 401);"),
+            req("S12.22 The requester reads the history: the public comment, not the work note", "GET", one + "/history", auth="auditor_token",
+                tests="""N.status(200);
+const b = N.json();
+test('a comment entry is there', () => expect(b.items.some(i => i.subject === 'comment')).to.eql(true));
+test('the work note is not', () => expect(JSON.stringify(b)).to.not.include('S12 work note'));"""),
+            req("S12.23 Alice reads the history: both", "GET", one + "/history", auth="alice_token",
+                tests="N.status(200);\ntest('the work note entry is there', () => expect(JSON.stringify(N.json())).to.include('S12 work note'));"),
+            req("S12.24 Alice links A to B: 201", "POST", one + "/links", auth="alice_token", headers=key("l1"), body=link_b,
+                desc="One link, seen from both ends; `other` is the record at the far end.",
+                tests="""N.status(201);
+const b = N.json();
+test('relates_to, other is B', () => { expect(b.link_type).to.eql('relates_to'); expect(b.other.id).to.eql(bru.getVar('s12_b')); expect(b.other.entity).to.eql('incident'); });"""),
+            req("S12.25 B to A, the reverse: 409 link_exists", "POST", inc + "/{{s12_b}}/links", auth="alice_token", headers=key("l2"), body=link_a,
+                tests="N.problem('link_exists', 409);"),
+            req("S12.26 A target that does not exist: 422 link_target_not_found", "POST", one + "/links", auth="alice_token", headers=key("l3"),
+                body={"target_entity": "incident", "target_id": "0194f2c0-0000-7000-8000-0000000000ff", "link_type": "relates_to"},
+                tests="N.problem('link_target_not_found', 422);\nbru.setVar('s12_tgt404_detail', N.json().detail);"),
+            req("S12.27 The requester links a ticket it can read but not write: 403", "POST", inc + "/{{s12_c}}/links",
+                auth="auditor_token", headers=key("l4"), body=link_a, pre=S12_READONLY_PRE,
+                desc="Linking needs `write` on the source. The pre-request script has the admin raise incident C for the requester and move it to `in_progress`: past `new` the requester only reads it (S10 A3: `default_requester_new` grants write only while `new`). The target A is readable to the requester, so the answer is the source's 403. Kit TICK-907: on A, the requester's own `new` ticket, the requester holds `write` (fresh-stack run 2026-12-01), so S12.27 moved to C.",
+                tests="N.problem('forbidden', 403);"),
+            req("S12.28 Bob links tenant A's incident: 404", "POST", one + "/links", auth="bob_token", headers=key("l5"), body=link_b, tests=no404),
+            req("S12.29 A link with no target: 400", "POST", one + "/links", auth="alice_token", headers=key("l6"),
+                body={"link_type": "relates_to"}, tests="N.problem('validation_failed', 400);"),
+            req("S12.30 No token: 401", "POST", one + "/links", headers=key("l7"), body=link_b, tests="N.problem('invalid_token', 401);"),
+            req("S12.31 B lists its links: A is there", "GET", inc + "/{{s12_b}}/links", auth="alice_token",
+                tests="""N.status(200);
+test('the link shows on the other end', () => expect(N.json().items.some(l => l.other.id === bru.getVar('s12_a'))).to.eql(true));"""),
+            req("S12.32 Bob lists A's links: 404", "GET", one + "/links", auth="bob_token", tests=no404),
+            req("S12.33 No token: 401", "GET", one + "/links", tests="N.problem('invalid_token', 401);"),
+        ] + kits_s12.criteria(req, token, problem_req),
+    }
+
+
 # --------------------------------------------------------------------------- S10
 def s10():
     lst = "{{core_url}}/api/v1/records/incident"
@@ -1597,6 +1888,24 @@ test("S10.10's rules, no masks", () => {
   expect(N.json().rules).to.eql(was.rules);
   expect(N.json().masks).to.eql([]);
 });"""),
+        req("S10.67 The admin lists the schema backfill failures of the type: 200 and no values", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures", auth="admin_a_token",
+            desc="ADR-009 D10. Entity-type admins only. An item is `{record_id, code}`, never a field value; a type with no failed record gives an empty `items`.",
+            tests="""N.status(200);
+test('items is an array of ids and codes, never values', () => {
+  expect(N.json().items).to.be.an('array');
+  N.json().items.forEach(i => expect(Object.keys(i).sort()).to.eql(['code', 'record_id']));
+});"""),
+        req("S10.68 Alice (not an admin) lists the failures: the same 404 as an unknown type", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures", auth="alice_token",
+            tests=no404),
+        req("S10.69 The failures with limit=0: 400", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures?limit=0", auth="admin_a_token",
+            desc="`limit` is 1 to 100.",
+            tests="N.problem('validation_failed', 400);"),
+        req("S10.70 The failures without a token: 401", "GET",
+            "{{core_url}}/api/v1/entity-types/incident/backfill/failures",
+            tests="N.problem('invalid_token', 401);"),
     ]
 
 
@@ -4220,7 +4529,7 @@ test('the same status and body as a value that exists nowhere', () => { expect(o
 test('the control value she may read: total 1, exact', () => { expect(o.control.status).to.eql(200); expect(o.control.total).to.eql(1); expect(o.control.total_state).to.eql('exact'); });"""),
             req("S21.18 AC5: tenant B's priority-1 records never match tenant A's filter", "GET", inc + "?filter[priority]=1&limit=200", auth="bob_token",
                 pre=S21_T + "\nawait T.fresh('bob_token');",
-                desc="Tenant B has 50 incidents, all priority 1. Bob's own list finds them (B flagged nothing, so `priority` is still the seed type's legacy scan there, PLAN-007 D-7-6), and none of them is among the admin's S21.13 rows: tenant A's count is the tenant A scan, not the all-tenant one.",
+                desc="Tenant B has 50 incidents, all priority 1. Bob's own list finds them (since S22, TICK-752, tenant B's seed type flags `priority` too, so it reads B's own index; kit.mjs setup creates the 50 through the API), and none of them is among the admin's S21.13 rows: tenant A's count is the tenant A scan, not the all-tenant one.",
                 tests="""N.status(200);
 const b = N.json();
 const mine = b.items.map(i => i.id);
@@ -4230,7 +4539,12 @@ test("none of them is in tenant A's priority-1 list", () => expect(mine.filter(i
 test("tenant A's list is the tenant A scan, short of the all-tenant scan by tenant B's records", () =>
   expect(a.size).to.eql(Number(N.v('s21_p1_all_tenants_n')) - Number(N.v('s21_b_p1_n'))));"""),
             req("S21.19 AC2: list p95 within ADR-006 D13 (as amended by ADR-006-A1)", "GET", inc + "?limit=1", auth="admin_a_token",
-                pre=S21_T + """
+                post="""// The cells run after this request, not before it. They take about 136 s
+// (8 cells x (2 s warm-up + 15 s)), longer than nava-core's 120 s idle
+// timeout (NAVA_HTTP_IDLE_TIMEOUT), so a pre-request loop left the pooled
+// keep-alive socket from S21.18 closed under this request: socket hang up,
+// no tests, no cells in the evidence (TICK-1195 rerun, 2026-11-27).
+""" + S21_T + """
 const secs = Number(N.v('s21_p95_seconds') || 15);
 const a = Number(N.v('s21_a_n'));
 const share = (n) => Math.round((Number(N.v(n)) / a) * 10000) / 100 + '%';
@@ -5627,7 +5941,27 @@ console.log('S31B.9 total', N.json().total);""")),
     }
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, late]
+# S22 and S29 (TICK-754): docs/acceptance/guide/build/kits_s22_s29.py.
+import kits_s22_s29  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s22():
+    return kits_s22_s29.s22(req, token, problem_req)
+
+
+def s29():
+    return kits_s22_s29.s29(req, token, problem_req)
+
+
+# S21d (TICK-1224): docs/acceptance/guide/build/kits_s21d.py.
+import kits_s21d  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s21d():
+    return kits_s21d.s21d(req, token, problem_req)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s18_story, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -5712,6 +6046,8 @@ def _bru_request(r, seq):
         out.append("body:form-urlencoded {\n" + "".join(f"  {k}: {v}\n" for k, v in r["form"]) + "}\n")
     if r["pre"]:
         out.append("script:pre-request {\n" + _ind(r["pre"]) + "\n}\n")
+    if r.get("post"):
+        out.append("script:post-response {\n" + _ind(r["post"]) + "\n}\n")
     if r["tests"]:
         out.append("tests {\n" + _ind(LOAD + "\n" + r["tests"]) + "\n}\n")
     if r["desc"]:
@@ -5756,6 +6092,8 @@ def write(out):
     _write(os.path.join(out, "lib", "nava.js"), LIB.lstrip("\n").replace("__REGISTERED__", codes))
     _write(os.path.join(out, "lib", "s15.js"), LIB_S15)
     _write(os.path.join(out, "lib", "s21.js"), LIB_S21)
+    _write(os.path.join(out, "lib", "kit.js"), kits_s22_s29.LIB_KIT)
+    _write(os.path.join(out, "lib", "s21d.js"), kits_s21d.LIB_S21D)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):

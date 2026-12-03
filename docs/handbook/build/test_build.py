@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -104,8 +105,13 @@ const InterpreterKind = "nava.interpreter"
 // SealKind is the sealer.
 const SealKind = "audit.seal"
 
+// SchemaBackfillKind is the schema backfill (TICK-920).
+const SchemaBackfillKind = "schema.backfill"
+
 func notOwnEntryPointStart(e Entry) error {
-	for _, k := range [...]struct{ kind, via string }{{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}} {
+	for _, k := range [...]struct{ kind, via string }{
+		{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}, {SchemaBackfillKind, "EnqueueSchemaBackfill"},
+	} {
 		_ = k
 	}
 	return nil
@@ -188,6 +194,9 @@ const (
 	// CoordinatorWorkflowType runs one tenant's backfills.
 	CoordinatorWorkflowType = "field_index.coordinator"
 	BackfillWorkflowType    = "field_index.backfill.run"
+	RemoveWorkflowType      = "field_index.remove.run"
+	PromoteWorkflowType     = "field_index.promote.run"
+	DemoteWorkflowType      = "field_index.demote.run"
 )
 """,
     "internal/fieldindex/backfill/workflow.go": """package backfill
@@ -195,6 +204,9 @@ const (
 func RegisterWorkflow(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(coordinatorRun, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 	r.RegisterWorkflowWithOptions(backfillRun, workflow.RegisterOptions{Name: fieldindex.BackfillWorkflowType})
+	r.RegisterWorkflowWithOptions(removeRun, workflow.RegisterOptions{Name: fieldindex.RemoveWorkflowType})
+	r.RegisterWorkflowWithOptions(promoteRun, workflow.RegisterOptions{Name: fieldindex.PromoteWorkflowType})
+	r.RegisterWorkflowWithOptions(demoteRun, workflow.RegisterOptions{Name: fieldindex.DemoteWorkflowType})
 }
 """,
     "internal/fieldindex/backfill/activities.go": """package backfill
@@ -214,6 +226,46 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 func registerFieldIndex(w worker.Registry, acts *backfill.Activities, workflows bool) {
 	if workflows {
 		backfill.RegisterWorkflow(w)
+	}
+	acts.Register(w)
+}
+""",
+    # TICK-920: the schema backfill registers through Workflow.Register, so the
+    # worker can pass its R6 window (GO_REGISTER_FUNCS).
+    "internal/schemabackfill/names.go": """package schemabackfill
+
+const (
+	WorkflowType = outbox.SchemaBackfillKind
+	TaskQueue    = "schema-backfill"
+)
+""",
+    "internal/schemabackfill/workflow.go": """package schemabackfill
+
+func RegisterWorkflow(r worker.WorkflowRegistry) {
+	r.RegisterWorkflowWithOptions(run, workflow.RegisterOptions{Name: WorkflowType})
+}
+
+func (w *Workflow) Register(r worker.WorkflowRegistry) {
+	r.RegisterWorkflowWithOptions(w.Run, workflow.RegisterOptions{Name: WorkflowType})
+}
+""",
+    "internal/schemabackfill/activities.go": """package schemabackfill
+
+const (
+	AdmitActivity = "schema_backfill.Admit"
+	PageActivity  = "schema_backfill.Page"
+)
+
+func (a *Activities) Register(r worker.ActivityRegistry) {
+	r.RegisterActivityWithOptions(a.Admit, activity.RegisterOptions{Name: AdmitActivity})
+	r.RegisterActivityWithOptions(a.Page, activity.RegisterOptions{Name: PageActivity})
+}
+""",
+    "cmd/nava-worker/schemabackfill.go": """package main
+
+func registerSchemaBackfill(w worker.Registry, acts *schemabackfill.Activities, wf *schemabackfill.Workflow, workflows bool) {
+	if workflows {
+		wf.Register(w)
 	}
 	acts.Register(w)
 }
@@ -500,10 +552,14 @@ class TestReferences(Base):
     def test_go_registry_reads_kinds_and_activities(self):
         r = build.GoRegistry(self.root)
         r.load()
-        self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal"})
-        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator", "nava.interpreter"])
+        self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal",
+                                   "schema.backfill": "EnqueueSchemaBackfill"})
+        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator",
+                                         "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
+                                         "nava.interpreter", "schema.backfill"])
         self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "field_index.Barrier", "field_index.Batch",
-                                          "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close"])
+                                          "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
+                                          "schema_backfill.Admit", "schema_backfill.Page"])
 
     def test_go_registry_refuses_an_unlisted_non_kind_workflow(self):
         # A registered type that is neither a kind nor in GO_NON_KIND_WORKFLOWS.
@@ -781,6 +837,18 @@ class TestGen(Base):
         a = self.html("database/audit.html")
         self.assertIn("exempt from the audit log: The log", a)
         self.assertIn("nava_app SELECT (id)", a)
+
+    def test_derived_audit_class(self):
+        # TICK-1225: db/audited-tables.yaml's derived section (TICK-1216) is shown.
+        f = types.SimpleNamespace(audited=build.parse_yaml(
+            "audited:\n  records:\n    subject_type: record\n    writer_roles: [nava_app]\n"
+            "derived:\n  records:\n    columns: [px_a, px_b]\n    reason: \"Rebuildable.\"\n"
+            "exempt:\n  other:\n    reason: \"The log.\"\n"))
+        g = build.gen_audited(f)
+        self.assertIn("| `records` | `px_a`, `px_b` | Rebuildable. |", g)
+        self.assertIn("derived, not audited: `px_a`, `px_b`", build.audit_status(f, "records"))
+        f.audited.pop("derived")
+        self.assertNotIn("Derived columns", build.gen_audited(f))
 
     def test_er_stubs_cross_area_targets(self):
         write(self.root, "docs/handbook/src/database/areas.yaml",

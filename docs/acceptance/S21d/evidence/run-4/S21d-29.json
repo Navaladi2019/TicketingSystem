@@ -1,0 +1,136 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987655&limit=200",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-03T03:07:48.038175Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_level": 3,
+            "s21d_score": 987655,
+            "short_description": "S21d de8d8d55 written while demoting 2",
+            "state": "new"
+          },
+          "id": "01a239df-57c5-728d-bd94-2c5f5fec47cc",
+          "number": "INC0400004",
+          "schema_version": 5,
+          "state": "new",
+          "updated_at": "2026-12-03T03:07:48.038175Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-03T03:07:48.013613Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_level": 3,
+            "s21d_score": 987655,
+            "short_description": "S21d de8d8d55 written while demoting 1",
+            "state": "new"
+          },
+          "id": "01a239df-57ac-7966-98ce-e7040a82f318",
+          "number": "INC0400003",
+          "schema_version": 5,
+          "state": "new",
+          "updated_at": "2026-12-03T03:07:48.013613Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-05-08T15:36:00Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_level": 4,
+            "s21d_score": 987655,
+            "short_description": "S21d seed 252504",
+            "state": "new"
+          },
+          "id": "003f19fd-2f68-5c04-602a-907831aafced",
+          "number": "INC0252504",
+          "schema_version": 5,
+          "state": "new",
+          "updated_at": "2026-12-03T03:07:47.99332Z",
+          "version": 2
+        },
+        {
+          "created_at": "2026-05-25T04:17:00Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_level": 2,
+            "s21d_score": 987655,
+            "short_description": "S21d seed 228703",
+            "state": "resolved"
+          },
+          "id": "003a3ad2-8f44-b80f-9935-4b393298fd4f",
+          "number": "INC0228703",
+          "schema_version": 5,
+          "state": "resolved",
+          "updated_at": "2026-12-03T03:07:47.957657Z",
+          "version": 2
+        },
+        {
+          "created_at": "2026-06-30T10:26:00Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_level": 1,
+            "s21d_score": 987655,
+            "short_description": "S21d seed 176494",
+            "state": "new"
+          },
+          "id": "00245f78-2bf5-8566-61af-fb2c54d691db",
+          "number": "INC0176494",
+          "schema_version": 5,
+          "state": "new",
+          "updated_at": "2026-12-03T03:07:47.9158Z",
+          "version": 2
+        }
+      ],
+      "next_cursor": null,
+      "total": 5,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "demoted in 1372 s: ready, side, slot freed",
+      "status": "pass"
+    },
+    {
+      "test": "after the demote, the new value finds exactly the 5 writes",
+      "status": "pass"
+    },
+    {
+      "test": "the old value finds none of them",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=2: still the JSON scan's rows",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=3: still the JSON scan's rows",
+      "status": "pass"
+    }
+  ]
+}

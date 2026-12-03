@@ -1,0 +1,41 @@
+meta {
+  name: S21d.11 AC1, AC2: wait until promoting ends: ready, storage slot; the writes still found, never stale
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987654&limit=200
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const ss = await T.watch('a', 'incident', 'priority', s => s.state === 'ready' && s.storage === 'slot', { every: 5000, limit: 1800000 });
+  const stale = await T.all('admin_a_token', 'incident', 'filter[priority]=1&filter[s21d_score]=987654');
+  bru.setVar('s21d_ready', JSON.stringify({ ss, stale: { status: stale.status, ids: stale.ids }, took_s: Math.round((Date.now() - Number(bru.getVar('s21d_promoted_at'))) / 1000) }));
+  await T.fresh('admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const o = JSON.parse(bru.getVar('s21d_ready'));
+  const last = o.ss[o.ss.length - 1];
+  test(`ready on the slot ${o.took_s} s after the promote (${o.ss.length} samples)`, () => expect([last.state, last.storage, last.slot]).to.eql(['ready', 'slot', 1]));
+  test('every sample before: promoting, slot 1', () => o.ss.slice(0, -1).forEach(s => { expect(s.state).to.eql('promoting'); expect(s.slot).to.eql(1); }));
+  const w = JSON.parse(bru.getVar('s21d_writes_promoting')).writes.map(x => x.id).sort();
+  test('on the slot, the new value finds exactly the 5 writes', () => expect(N.json().items.map(i => i.id).sort()).to.eql(w));
+  test('on the slot, the old value finds none of them', () => { expect(o.stale.status).to.eql(200); expect(o.stale.ids).to.eql([]); });
+  console.log('S21d.11 registry samples', JSON.stringify(o.ss.map(s => [s.at_s, s.state, s.storage, s.slot])));
+}
+
+docs {
+  Polls the registry row every 5 s (at most 30 minutes) until `state = ready` and `storage = slot`: the sweep has copied the 400,000 values and filters read `px_num_1`. Every sample before is `promoting` (storage `side`, then `slot` after the flip at A3-5 step 4). This request then reads the new value from the slot: exactly the 5 writes; the old value: none.
+}
