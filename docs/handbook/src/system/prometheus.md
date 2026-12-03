@@ -23,6 +23,8 @@ Local metrics and alert rules. Local development only, in the `operator` profile
 
 The rules and what to do when one fires are in [traces, logs and metrics](../operations/observability.md#metrics-and-alerts). On the S21 story branch, `records.yml` adds `RecordsListTotalUnknown` (ADR-006-A2 A2-7, TICK-1051): more than 5% of field-index lists in the last hour answered `total_state="unknown"`, read from the `total_state` label of `nava_records_list_indexed_duration_seconds`.
 
+On the S21b story branch (`TICK-1006/d13-watch`), `records.yml` also adds `RecordsDataFilterListSlow` (ADR-006-A1 A1-4, TICK-1008): more than 1% of record lists with a data-field filter took over 350 ms in the last hour, for 5 minutes. It reads `1 - sum(rate(nava_records_list_data_filter_seconds_bucket{le="0.35"}[1h])) / sum(rate(nava_records_list_data_filter_seconds_count[1h]))`, summed over `row_acl` and every instance, guarded against zero traffic. The series has only the `row_acl` label, so the alert never names a tenant. **From the alert to the tenant:** search the nava-core logs (OpenObserve, Logs view) for `records list slow` over the alert's hour and group by `tenant_id` and `entity_definition_id`; the line never carries the field or the value. R-a triggers only when one tenant's own p95 in those lines is also over 350 ms for 1 h. The full runbook is on [traces, logs and metrics](../operations/observability.md#field-index-s21-story-branch). The tests (fires at 2%, silent at 0.5%) are in `records_test.yml`.
+
 ## Boundary it enforces
 
 No ADR-001 section 1 invariant. It reads the admin listeners over `internal`, so they never need publishing: `TestComposePublishesNoAdminPort`.

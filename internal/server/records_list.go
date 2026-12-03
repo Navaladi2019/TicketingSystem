@@ -420,6 +420,11 @@ func nullableSort(col string) bool {
 
 // ListRecords serves GET /api/v1/records/{entity}.
 func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestObject) (api.ListRecordsResponseObject, error) {
+	// A data-filter list is timed from here to the response (ADR-006-A1
+	// A1-4); watched is set only once its query has run, so a request refused
+	// before any SQL is never observed.
+	begun := time.Now()
+	var watched *dataFilterList
 	p, ok := identity.FromContext(ctx)
 	if !ok || p.PrincipalID == uuid.Nil {
 		return nil, errNoPrincipal
@@ -544,10 +549,17 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 				h.listStatement(stmt, stmtArgs)
 			}
 		}
+		// The ACL narrows the list unless one read policy admits every row for
+		// this caller (an admin under the seeded ACL), whatever the others
+		// render (TICK-1231).
+		narrowing := !read.AllRows
 		started := time.Now()
 		page, err := pipeline.List(ctx, tx, lq)
+		if pl.isDataFilterList() {
+			// The query ran: the list is watched, a timeout included (A1-4).
+			watched = newDataFilterList(p.TenantID, defID, pl, narrowing, page)
+		}
 		if err == nil && pl.hasIndexFilter() {
-			narrowing := read.Branches != nil || len(read.Args) > 0 || strings.Contains(read.Where, "r.")
 			h.observeIndexedList(ctx, time.Since(started), page, narrowing)
 		}
 		if err != nil {
@@ -590,6 +602,9 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		}
 		return nil
 	})
+	if watched != nil {
+		h.observeDataFilterList(ctx, time.Since(begun), watched)
+	}
 	if errors.Is(err, entitytypes.ErrNotFound) || errors.Is(err, pipeline.ErrNotFound) {
 		return h.notFound(ctx), nil
 	}
