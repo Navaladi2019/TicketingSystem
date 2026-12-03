@@ -65,6 +65,12 @@ func PayloadColumns() []string {
 // the entity type (P3-11). Its value is a boolean.
 const UniqueKeyword = "x-nava-unique"
 
+// ImmutableKeyword marks a top-level property whose value, once a record has
+// a non-null one, no write may change or remove (ADR-005 §3.4 rule 2, P6-13).
+// Its value is a boolean; false is the same as absent. The write pipeline
+// enforces it on every update path (ErrFieldImmutable).
+const ImmutableKeyword = "x-nava-immutable"
+
 // Definition is an entity type as a tenant writes it.
 type Definition struct {
 	// Key names the entity type: ^[a-z][a-z0-9_]{1,40}$.
@@ -189,6 +195,8 @@ type Compiled struct {
 	// afresh on every ApplyDefaults so callers never share a value.
 	defaults map[string]json.RawMessage
 	unique   []string
+	// immutable holds the x-nava-immutable properties, sorted.
+	immutable []string
 	// filterable holds the x-nava-filterable properties, sorted by Key.
 	filterable []FilterableField
 }

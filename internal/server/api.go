@@ -407,6 +407,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.FieldNotWritable:
 					h.reg.Write(w, r, problem.FieldNotWritable, pe.fields...)
 					return
+				case problem.FieldImmutable:
+					h.reg.Write(w, r, problem.FieldImmutable, pe.fields...)
+					return
 				case problem.MaskedField:
 					h.reg.Write(w, r, problem.MaskedField, pe.fields...)
 					return

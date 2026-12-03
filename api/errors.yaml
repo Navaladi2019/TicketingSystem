@@ -132,6 +132,10 @@ codes:
     status: 422
     title: Field not writable
     detail: The write sets or changes a field the entity type's access policy does not let you write. Nothing was written. See errors for the field.
+  - code: field_immutable
+    status: 422
+    title: Field immutable
+    detail: The write changes or removes the stored value of a property the entity type marks x-nava-immutable. Nothing was written. See errors for the field.
   - code: invalid_access_policy
     status: 422
     title: Invalid access policy

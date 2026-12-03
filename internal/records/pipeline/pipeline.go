@@ -30,7 +30,8 @@
 // before the record is inserted (ADR-005 L2s, tenancy.AllocTx, alloc.go). A
 // create that then fails leaves a gap.
 // Every write checks the type's state model and its unique properties
-// (D-3-22) (P3-11). A write that changes assignment_group_id must
+// (D-3-22) (P3-11), and every update and materialize keeps the stored value
+// of an "x-nava-immutable" property (P6-13, ErrFieldImmutable). A write that changes assignment_group_id must
 // name a live group of the tenant (ADR-004-E5 D6); an unchanged value passes
 // even after its group is tombstoned (D7).
 //
@@ -482,6 +483,43 @@ func (e *ErrValidation) Error() string {
 		paths[i] = f.Path + " (" + f.Code + ")"
 	}
 	return "pipeline: validation failed at " + strings.Join(paths, ", ")
+}
+
+// ErrFieldImmutable is a write that would change or remove the stored value
+// of a property marked "x-nava-immutable": true (ADR-005 §3.4 rule 2, P6-13).
+// Fields are the JSON pointers of every such property, escaped and sorted.
+// It never carries a value. A property the stored record lacks, or holds as
+// null, may be set once by any write.
+type ErrFieldImmutable struct {
+	Fields []string
+}
+
+func (e *ErrFieldImmutable) Error() string {
+	return "pipeline: immutable field changed at " + strings.Join(e.Fields, ", ")
+}
+
+// immutableChanges is the P6-13 check of after against before under def, the
+// definition the write runs under: the pointer of each immutable property
+// that before holds a non-null value for and after does not hold equal
+// (absent, null or another value), sorted. Values compare as decoded JSON
+// with reflect.DeepEqual, as materialize does, with no normalisation. nil when
+// there is none.
+func immutableChanges(def *metadata.Compiled, before, after map[string]any) error {
+	var fields []string
+	for _, name := range def.ImmutableProperties() {
+		old, ok := before[name]
+		if !ok || old == nil {
+			continue
+		}
+		if !reflect.DeepEqual(old, after[name]) {
+			fields = append(fields, "/"+escape(name))
+		}
+	}
+	if fields == nil {
+		return nil
+	}
+	slices.Sort(fields)
+	return &ErrFieldImmutable{Fields: fields}
 }
 
 // ErrAtVersion is a refused or failed write that got as far as reading the
@@ -977,6 +1015,11 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		return Result{}, err
 	}
 	after := w.def.ApplyDefaults(merged)
+	// An immutable property keeps its stored value (P6-13). After the mask
+	// check, so a refusal never tells a masked stored value.
+	if err := immutableChanges(w.def, before, after); err != nil {
+		return Result{}, err
+	}
 	fe := w.def.Validate(after)
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
@@ -1060,12 +1103,12 @@ func (w *write) materialize(ctx context.Context) (Result, error) {
 		}
 	}
 	before := rec.Payload(stored.FixedColumns())
-	after := w.def.ApplyDefaults(deepCopy(before))
-	if reflect.DeepEqual(before, after) {
-		return Result{RecordID: rec.ID, Number: rec.Number, Version: rec.Version, SchemaVersion: rec.SchemaVersion}, nil
+	after, changed, err := materialized(w.def, before, w.def.ApplyDefaults)
+	if err != nil {
+		return Result{}, err
 	}
-	if fe := w.def.Validate(after); fe != nil {
-		return Result{}, &ErrValidation{Fields: fe}
+	if !changed {
+		return Result{RecordID: rec.ID, Number: rec.Number, Version: rec.Version, SchemaVersion: rec.SchemaVersion}, nil
 	}
 	fixed := w.def.FixedColumns()
 	if err := w.checkUnique(ctx, rec.ID, before, after, fixed); err != nil {
@@ -1099,6 +1142,27 @@ func (w *write) materialize(ctx context.Context) (Result, error) {
 	}
 	rec.Version = v
 	return w.finish(ctx, rec, prev)
+}
+
+// materialized is materialize's payload step, before any SQL write: a copy of
+// before with apply (def.ApplyDefaults in production) run on it. changed is
+// false when that equals before (D3), and nothing is checked. Otherwise the
+// result must keep every immutable stored value (P6-13) and validate under
+// def. ApplyDefaults never overwrites a present key, so the immutable refusal
+// holds today by construction; the check keeps it holding if defaults ever
+// change, and apply is a parameter so a test can reach it.
+func materialized(def *metadata.Compiled, before map[string]any, apply func(map[string]any) map[string]any) (after map[string]any, changed bool, err error) {
+	after = apply(deepCopy(before))
+	if reflect.DeepEqual(before, after) {
+		return nil, false, nil
+	}
+	if err := immutableChanges(def, before, after); err != nil {
+		return nil, false, err
+	}
+	if fe := def.Validate(after); fe != nil {
+		return nil, false, &ErrValidation{Fields: fe}
+	}
+	return after, true, nil
 }
 
 // prior is what an update read of the record before it changed it: its
