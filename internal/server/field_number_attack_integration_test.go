@@ -257,7 +257,7 @@ func TestFieldNumberAttackFieldTokenAddedAfterTheMaskIsRefusedOnEveryLinkRoute(t
 // format publish. A {field:<key>} token over a reference property compiles
 // but cannot be linked (rule enum).
 // covers: createNumberFormat 422
-// covers: putNumberFormat 422
+// covers: publishNumberFormatVersion 422
 // covers: publishEntityTypeVersion 422
 func TestFieldNumberAttackReferenceCodeTokensAreRefusedAtEveryEntryPoint(t *testing.T) {
 	e := newLinkEnv(t)
