@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +20,9 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -235,6 +238,9 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		raw = *req.Body
 	}
 	store := authz.PolicyStore{}
+	// A body may carry the definition publish that goes with the ACL change
+	// (TICK-681); the ACL checks below see the body without it.
+	raw, coupled, coupledErr := splitCoupled(raw)
 	// The limit and every check that needs no database come before the
 	// transaction opens: a refused body costs no connection (A1-2c).
 	if problems := authz.CheckSize(raw, h.aclLimit()); len(problems) > 0 {
@@ -267,6 +273,9 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		// The rest of the body checks, after the checks that come first in the
 		// documented order (403, 404, 428, 412).
 		var problems []authz.Problem
+		if coupledErr != nil {
+			return coupledErr
+		}
 		if prep, problems = authz.Prepare(raw, h.aclLimit()); len(problems) > 0 {
 			return &accessPolicyError{problems}
 		}
@@ -297,6 +306,18 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if err != nil {
 			return err
 		}
+		// The coupled definition publish and the §3.4 re-check run in this
+		// transaction: a refusal rolls the ACL write back (TICK-681).
+		if coupled != nil {
+			if _, err := h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
+				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, NumberFormat: coupled.format,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := h.store.CheckMaskCoupling(ctx, tx, req.Key, prep.Document, prep.MaskList); err != nil {
+			return err
+		}
 		resp = accessResponse{pub: pub, warnings: prep.Warnings}
 		// The key completes in this transaction, with the write (TICK-482).
 		return idempotency.CompleteInTx(ctx, tx, resp.VisitPutEntityTypeAccessResponse)
@@ -304,6 +325,8 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	var (
 		conflict *authz.ConflictError
 		bad      *accessPolicyError
+		masked   *entitytypes.MaskConflictError
+		token    *entitytypes.FieldTokenError
 	)
 	switch {
 	case errors.Is(err, authz.ErrForbidden):
@@ -316,6 +339,13 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		return h.versionConflict(ctx, int64(conflict.Current)), nil
 	case errors.As(err, &bad):
 		return nil, h.invalidPolicy(ctx, bad.problems)
+	case errors.As(err, &masked):
+		return nil, maskConflictProblem(masked, err)
+	case errors.As(err, &token) && token.Rule == entitytypes.RuleMasked:
+		return nil, maskConflictProblem(&entitytypes.MaskConflictError{Format: "the type's number format", Field: token.Field}, err)
+	}
+	if pe := h.definitionProblem(ctx, err); pe != nil {
+		return nil, pe
 	}
 	if ps, ok := pgCheckProblem(err); ok {
 		h.log.WarnContext(ctx, "access policy refused by the database backstop", slog.String("code", ps[0].Rule))
@@ -441,4 +471,91 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 	}
 	out.Invalid = &invalid
 	return api.ExplainAccess200JSONResponse(out), nil
+}
+
+// coupledPublish is the definition publish a PUT access body may carry:
+// `definition` and `number_format`, shaped as in POST .../versions.
+type coupledPublish struct {
+	def    *metadata.Definition
+	format entitytypes.NumberFormatChange
+}
+
+// splitCoupled takes `definition` and `number_format` out of the body and
+// returns the rest, which is the ACL body. A body with neither is returned
+// as it is. A malformed body is left to authz.Prepare; a malformed
+// definition or number_format returns the 422 to answer once the checks that
+// come first have passed.
+func splitCoupled(raw json.RawMessage) (json.RawMessage, *coupledPublish, error) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return raw, nil, nil
+	}
+	defRaw, hasDef := top["definition"]
+	fmtRaw, hasFmt := top["number_format"]
+	if !hasDef && !hasFmt {
+		return raw, nil, nil
+	}
+	if bad := duplicateTop(raw); bad != "" {
+		return raw, nil, &accessPolicyError{[]authz.Problem{{Pointer: "/" + bad, Rule: authz.RuleDuplicate}}}
+	}
+	if !hasDef {
+		return raw, nil, &accessPolicyError{[]authz.Problem{{Pointer: "/definition", Rule: authz.RuleRequired}}}
+	}
+	delete(top, "definition")
+	delete(top, "number_format")
+	rest, err := json.Marshal(top)
+	if err != nil {
+		return raw, nil, err
+	}
+	pr, perr := parsePublish(json.RawMessage(coupledBody(defRaw, fmtRaw, hasFmt)))
+	if perr != nil {
+		return raw, nil, perr
+	}
+	return rest, &coupledPublish{def: pr.def, format: pr.format}, nil
+}
+
+// coupledBody is the body of the equivalent POST .../versions.
+func coupledBody(def, format json.RawMessage, hasFormat bool) []byte {
+	out := []byte(`{"definition":`)
+	out = append(out, def...)
+	if hasFormat {
+		out = append(out, `,"number_format":`...)
+		out = append(out, format...)
+	}
+	return append(out, '}')
+}
+
+// duplicateTop names a top-level member that appears twice, "" if none.
+func duplicateTop(raw []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return ""
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		name, _ := k.(string)
+		if seen[name] {
+			return name
+		}
+		seen[name] = true
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return ""
+		}
+	}
+	return ""
+}
+
+// maskConflictProblem is the 422 mask_conflicts_number_format: the pointer
+// is the mask list, the rule names the field, and the detail the format and
+// the fix (ADR-005 §3.4).
+func maskConflictProblem(e *entitytypes.MaskConflictError, err error) *problemError {
+	fe := invalid("/masks", "field:"+e.Field)
+	fe.Detail = "The number format " + e.Format + " puts the field " + e.Field +
+		" in every new number. Send a new definition version whose number_format drops the field in the same request, or remove the mask."
+	return &problemError{problem.MaskConflictsNumberFormat, []problem.FieldError{fe}, err}
 }
