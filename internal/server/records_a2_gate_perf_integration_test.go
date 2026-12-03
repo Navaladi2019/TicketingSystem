@@ -79,12 +79,26 @@ func gateDataExtra() string {
 	return `, 'kp', CASE WHEN ` + h + ` = 0 THEN 1 WHEN ` + h + ` = 1 THEN 2 WHEN ` + h + ` < 50 THEN 3 ELSE 4 END`
 }
 
-// gateHost is one reading of P3-36's two gates.
+// gateHost is one reading of P3-36's two gates. limit is the control gate it
+// is judged against: 0 means P3-36's gateControlLimit, a negative value a
+// (3e) calibration reading, which only the floor judges (TICK-1098).
 type gateHost struct {
 	floorP50, controlP95 float64
+	limit                float64
 }
 
-func (g gateHost) ok() bool { return g.floorP50 <= perfFloorGateMS && g.controlP95 <= gateControlLimit }
+func (g gateHost) ok() bool {
+	if g.limit < 0 {
+		return g.floorP50 <= perfFloorGateMS
+	}
+	return g.okWith(cmp.Or(g.limit, gateControlLimit))
+}
+
+// okWith judges the reading against control gate limit; the floor gate is
+// always perfFloorGateMS.
+func (g gateHost) okWith(limit float64) bool {
+	return g.floorP50 <= perfFloorGateMS && g.controlP95 <= limit
+}
 
 func (g gateHost) String() string {
 	v := func(ok bool) string {
@@ -93,8 +107,12 @@ func (g gateHost) String() string {
 		}
 		return "FAIL"
 	}
-	return fmt.Sprintf("floor p50 %.2f ms (%s, gate %.0f), control p95 %.1f ms (%s, gate %.1f)",
-		g.floorP50, v(g.floorP50 <= perfFloorGateMS), perfFloorGateMS, g.controlP95, v(g.controlP95 <= gateControlLimit), gateControlLimit)
+	floor := fmt.Sprintf("floor p50 %.2f ms (%s, gate %.0f)", g.floorP50, v(g.floorP50 <= perfFloorGateMS), perfFloorGateMS)
+	if g.limit < 0 {
+		return fmt.Sprintf("%s, control p95 %.1f ms (calibration reading)", floor, g.controlP95)
+	}
+	limit := cmp.Or(g.limit, gateControlLimit)
+	return fmt.Sprintf("%s, control p95 %.1f ms (%s, gate %.1f)", floor, g.controlP95, v(g.controlP95 <= limit), limit)
 }
 
 // gateSpike is one S-A2-cancel request.
@@ -186,14 +204,17 @@ func TestA2Gate(t *testing.T) {
 	if v, err := strconv.Atoi(os.Getenv("NAVA_PERF_GATE_ATTEMPTS")); err == nil && v >= 0 {
 		attempts = v
 	}
-	host := func(label string) gateHost {
+	// hostLim takes one reading and judges it against control gate limit
+	// (gateHost.limit); host is P3-36's fixed gate.
+	hostLim := func(label string, limit float64) gateHost {
 		fl := e.transportFloor(t, clients)
 		e.h = normal
 		c := e.run(t, perfScenario{name: label + ": control, agent list, no filter", kind: "list", tenant: "large", reqs: listReqs(e.agents, "")}, clients, d)
-		g := gateHost{floorP50: pct(fl, .5), controlP95: pct(c.lat, .95)}
+		g := gateHost{floorP50: pct(fl, .5), controlP95: pct(c.lat, .95), limit: limit}
 		w("- %s: %s; control n = %d, p50 %.1f ms; other containers: %v", label, g, len(c.lat), pct(c.lat, .5), foreignContainers(t.Context()))
 		return g
 	}
+	host := func(label string) gateHost { return hostLim(label, 0) }
 	band := "filter%5Bkp%5D=3"
 	verdict := "not run (NAVA_PERF_GATE_ATTEMPTS=0)"
 	samples := &strings.Builder{}
@@ -248,7 +269,7 @@ func TestA2Gate(t *testing.T) {
 	// tenant record to the fixture's groups and so empties the agents' view.
 	var serial *e3Serial
 	if want["serial"] {
-		serial = &e3Serial{e: e, tenant: large, clients: clients, d: d, host: host, w: w, plans: &plans, onPlans: writePlans, smoke: smoke,
+		serial = &e3Serial{e: e, tenant: large, clients: clients, d: d, hostLim: hostLim, w: w, plans: &plans, onPlans: writePlans, smoke: smoke,
 			arms: map[string]e3Arm{
 				"A": {key: "A", desc: fmt.Sprintf("shipped: CountBudget %s, workers off in the savepoint Exec", store.CountBudget), h: normal},
 				"B": {key: "B", desc: "WithCountArm(140 ms, true): server settings", h: e.handlerWith(t, server.WithCountArm(140*time.Millisecond, true))},
@@ -258,7 +279,9 @@ func TestA2Gate(t *testing.T) {
 		w("")
 		w("- arm A: %s; arm B: %s. Both on e.pool (perfTracer only): no gateCountTracer, no forced GUC.", serial.arms["A"].desc, serial.arms["B"].desc)
 		w("- %d clients, blocks of %s, order A, B, B, A per cell; each cell is its own ABBA (band (ii) before the S-A2-cancel fixture, a50 after it). The (2a) host gate runs before and after each block; adjacent blocks share the reading between them. A block with a failed gate is rerun, up to 2 reruns.", clients, d)
+		w("- control gate, (3e) only (Technical Architect's ruling of 2026-12-03 on TICK-1098, a deviation from A2-8 (2a)'s 1.1 x 73 ms): calibrated per cell before block 1, see each cell's calibration lines; the floor gate (p50 <= %.0f ms) is unchanged and judges every reading. Band (ii) settles first (CHECKPOINT, no autovacuum worker, then a quiet wait). Every gate reading records autovacuum, checkpointer/bgwriter and pg_stat_io deltas.", perfFloorGateMS)
 		w("- band (ii) is TestA2Gate's: `filter[kp]=3` (48%% of the type) round robin over P3-36's 200 agents (about 6%% of the type each). The kit's Alice sees about 5%% through one group; this ACL is the harness's documented stand-in (docs/data/adr-006-a2-gate.md).")
+		serial.settle(t)
 		serial.cell(t, "band (ii) kp = 3, agents", listReqs(e.agents, band), true)
 		serial.planReported(t, "band (ii) kp = 3, agent-1 (reported only)", "agent-1", band)
 	}

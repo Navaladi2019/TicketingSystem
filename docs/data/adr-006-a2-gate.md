@@ -13,8 +13,52 @@ spill-then-cancel and parallel-plan cells: see
 **(3e) INCONCLUSIVE (host gates), window 5 (2026-12-03 17:35–17:48Z).** No
 block passed its gates, so nothing is pooled. Five windows have now run, and
 none gave a verdict. In window 5 the host was idle apart from this run, but
-the control gate failed anyway (see "Window 5" below). Another run is
-needed, and it waits on a decision about the control gate.
+the control gate failed anyway (see "Window 5" below). The next run uses a
+per-cell calibrated control gate (see "Control gate deviation").
+
+### Control gate deviation, (3e) only (2026-12-03)
+
+The Technical Architect ruled this on TICK-1098 on 2026-12-03 ("RULED:
+accept, with three changes"). It replaces A2-8 (2a)'s fixed control gate
+(1.1 x P3-36's 73 ms = 80.3 ms) for (3e) only. The (2) budget check is not
+rerun. The pass line, ABBA, the verdict rule and the plan checks are
+unchanged. The Solution Architect can fold this into the next ADR-006
+erratum.
+
+- **Why: the evidence is window 5's own readings.** On an idle host (floor
+  0.55–1.13 ms, all passing), the `a50` control read 78.1, 80.5, 85.6, 79.9
+  and 80.6 ms: a 1.10x spread sitting on 80.3. A gate that an idle host fails
+  half the time measures the code, not the host. Band (ii)'s readings drifted
+  94 → 143 → 128 → 182 → 182 → 117 ms, and its control n fell from 2,351 to
+  1,008.
+- **Per-cell calibration.** Before block 1 of each cell, take control-only
+  readings: the same `host()` control, 8 clients, 15 s. Stop when three in a
+  row have max/min <= 1.15 and all three floors pass, or after 6 readings.
+  The cell's control gate is 1.1 x the median of the three. The cell is void
+  (INCONCLUSIVE, host) if no stable three come up, or if the median is over
+  150 ms. That cap is a sanity check with no measurement behind it.
+  `raw.md` prints every reading, the chosen three and the gate. Each cell is
+  calibrated separately because the fixture shrinks the agents' view between
+  the two cells.
+- **The floor gate is unchanged** (`SELECT 1` p50 <= 3 ms), and it judges
+  every reading, calibration included. A failed floor breaks a run of three.
+- **Band (ii) settle:** `CHECKPOINT`, then wait until no autovacuum worker
+  runs on the database (at most 5 minutes), then 60 s. After that, the
+  stability rule decides.
+- **Recorded at every gate reading:**
+  - the autovacuum workers on the database;
+  - the checkpointer and bgwriter deltas;
+  - the `pg_stat_io` deltas for client backends.
+
+  PostgreSQL 16 has no `pg_stat_checkpointer` (it is new in 17). It keeps the
+  checkpointer's counters in `pg_stat_bgwriter`, so the harness reads them
+  from there. The counters flush up to about 10 s late, so a reading's deltas
+  can include the end of the step before it.
+- **Smoke mode** runs these paths too: 2 s readings, the settle capped at
+  30 s + 5 s, a void calibration recorded and ignored.
+- **Window 5's band (ii) readings would have voided that cell at calibration,
+  before any block ran.** The ruling counts that as a finding about the seed,
+  not the host.
 
 Harness: `TestA2Gate` with `NAVA_PERF_SPIKE_CELLS=serial`
 (`internal/server/records_e2_serial_perf_integration_test.go`). Runner:
@@ -134,7 +178,7 @@ Window 1 did run the checks that don't depend on timing:
   now holds every try).
 
 ```sh
-sh scratch/tick-1098-e2-3e/run.sh     # about 15 min on a quiet host (estimate)
+sh scratch/tick-1098-e2-3e/run.sh     # about 20-35 min on a quiet host (estimate: settle and calibration add up to about 10 min)
 NAVA_E3_SMOKE=1 sh scratch/tick-1098-e2-3e/run.sh   # every step, 2 s blocks, gates ignored, no verdict
 ```
 

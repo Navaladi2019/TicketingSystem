@@ -82,7 +82,10 @@ type e3Serial struct {
 	clients int
 	d       time.Duration
 	arms    map[string]e3Arm
-	host    func(label string) gateHost
+	// hostLim is TestA2Gate's (2a) reading (floor and control), judged
+	// against a control gate: gate, set per cell by calibration.
+	hostLim func(label string, limit float64) gateHost
+	gate    float64
 	w       func(format string, args ...any)
 	// last is the gate reading right after the previous block, the next
 	// block's "before"; nil at the start of a cell.
@@ -130,6 +133,11 @@ func (s *e3Serial) cell(t *testing.T, name string, reqs []perfReq, band bool) *e
 	s.w("")
 	s.w("### (3e) cell %s: ABBA", name)
 	s.w("")
+	if void := s.calibrate(t, name); void != "" {
+		r.hostBad = "calibration: " + void
+		s.w("- **%s: %s; the cell is inconclusive for host reasons**", name, r.hostBad)
+		return r
+	}
 	for i, arm := range []string{"A", "B", "B", "A"} {
 		var got *e3Block
 		for try := 0; try < 3; try++ {
@@ -137,13 +145,13 @@ func (s *e3Serial) cell(t *testing.T, name string, reqs []perfReq, band bool) *e
 			var before gateHost
 			if s.last != nil && (s.smoke || s.last.ok()) {
 				before = *s.last
-				s.w("- %s: before-gate = the previous block's after-gate (%s)", label, before)
+				s.w("- %s: before-gate = the last gate reading, the previous block's after-gate or the last calibration reading (%s)", label, before)
 			} else {
-				before = s.host(label + ": before")
+				before = s.read(t, label+": before", s.gate)
 			}
 			b := s.block(t, arm, label, reqs)
 			b.before = before
-			b.after = s.host(label + ": after")
+			b.after = s.read(t, label+": after", s.gate)
 			s.last = &b.after
 			r.tried = append(r.tried, b)
 			for _, x := range b.samples {
