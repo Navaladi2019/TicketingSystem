@@ -108,8 +108,8 @@ type Compiled struct {
 	// means the tenant's time_zone setting.
 	TimeZone string
 	// Fields is the format's field mappings (Format.Fields): per field
-	// token's key, each enum value's code. Nil without field tokens. Part
-	// of CompiledSHA256: another code is another epoch.
+	// token's key, each enum value's code. Nil without field tokens. Not
+	// part of CompiledSHA256: a mapping change keeps the epoch (digest).
 	Fields map[string]map[string]string `json:",omitempty"`
 
 	// codes are the record's codes, one per field token in template order,
@@ -161,22 +161,26 @@ func fromTemplate(template string, overflow Overflow, ct compiled, fields map[st
 // and no HTML-escapable characters (the grammar has none), so the bytes do
 // not depend on the Go version (golden tests pin it). Epoch is derived from
 // it, and TimeZone changes future scope keys only (§3.6), so neither is
-// part of it. The field mappings are, under "fields", only when there are
-// any, so a format without field tokens keeps the hash it had before S19;
-// encoding/json writes map keys sorted, so the bytes are stable.
+// part of it. Nor are the field mappings (Fields): the epoch is the
+// identity of the compiled template (ADR-005 §3.3), so a mapping change,
+// such as a new branch and its code, keeps the epoch and its counters. It
+// cannot repeat a number: the scope key and the number both carry the
+// code, and the separator and width rules make the code readable back out
+// of the number, so equal codes share a counter and different codes render
+// different strings (TICK-680 review). check still validates the mapping
+// (compileFields).
 func (c Compiled) digest() string {
 	parts := c.ScopeParts
 	if parts == nil {
 		parts = []string{}
 	}
 	b, err := json.Marshal(struct {
-		ScopeParts []string                     `json:"scope_parts"`
-		Head       string                       `json:"head"`
-		Width      int                          `json:"width"`
-		Tail       string                       `json:"tail"`
-		Overflow   Overflow                     `json:"overflow"`
-		Fields     map[string]map[string]string `json:"fields,omitempty"`
-	}{parts, c.Head, c.Width, c.Tail, c.Overflow, c.Fields})
+		ScopeParts []string `json:"scope_parts"`
+		Head       string   `json:"head"`
+		Width      int      `json:"width"`
+		Tail       string   `json:"tail"`
+		Overflow   Overflow `json:"overflow"`
+	}{parts, c.Head, c.Width, c.Tail, c.Overflow})
 	if err != nil {
 		panic(err) // strings and an int always encode
 	}

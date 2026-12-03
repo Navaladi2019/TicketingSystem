@@ -75,11 +75,20 @@ func TestFieldTokenADRExample(t *testing.T) {
 	if k, _ := m.ScopeKeyAt("2611"); k != "e1|d:2611|f:MAA" {
 		t.Errorf("chennai ScopeKeyAt = %q, want e1|d:2611|f:MAA", k)
 	}
-	// The mapping is part of the compiled identity: another code is another epoch.
-	other := branches()
-	other["bangalore"] = "BNG"
-	if d := mustCompileFields(t, template, numbering.Refuse, map[string]map[string]string{"branch": other}); d.CompiledSHA256 == c.CompiledSHA256 {
-		t.Error("a changed mapping kept the compiled hash")
+	// The mapping is not part of the compiled identity (ADR-005 §3.3: the
+	// epoch is the template's): a new branch, a changed or a dropped code
+	// keeps the hash, so the epoch and its counters (TICK-680 review).
+	for name, change := range map[string]func(m map[string]string){
+		"added":   func(m map[string]string) { m["hyderabad"] = "HYD" },
+		"changed": func(m map[string]string) { m["bangalore"] = "BNG" },
+		"dropped": func(m map[string]string) { delete(m, "mumbai") },
+	} {
+		other := branches()
+		change(other)
+		d := mustCompileFields(t, template, numbering.Refuse, map[string]map[string]string{"branch": other})
+		if d.CompiledSHA256 != c.CompiledSHA256 {
+			t.Errorf("a mapping with a code %s changed the compiled hash", name)
+		}
 	}
 }
 
@@ -275,13 +284,25 @@ func TestParseFormatFields(t *testing.T) {
 // A snapshot whose mapping was edited after compile fails its own check.
 func TestFieldSnapshotTamperRefused(t *testing.T) {
 	c := withEpoch(mustCompileFields(t, "{prefix}-{field:branch}-{seq:4}", numbering.Refuse, map[string]map[string]string{"branch": branches()}), 1)
-	bad := c
-	bad.Fields = map[string]map[string]string{"branch": {"bangalore": "X'Y", "chennai": "MAA", "mumbai": "BOM"}}
-	if _, err := bad.Bind(map[string]any{"branch": "bangalore"}); !errors.Is(err, numbering.ErrInvalidCompiled) {
-		t.Errorf("Bind on an edited mapping = %v, want ErrInvalidCompiled", err)
-	}
-	if _, err := bad.LiteralHead("INC"); !errors.Is(err, numbering.ErrInvalidCompiled) {
-		t.Errorf("LiteralHead on an edited mapping = %v, want ErrInvalidCompiled", err)
+	// The hash leaves the mapping out, so check refuses a tampered mapping
+	// through compileFields: a code outside the grammar, an empty mapping,
+	// or a mapping that no longer matches the field tokens.
+	for name, fields := range map[string]map[string]map[string]string{
+		"quote in a code":   {"branch": {"bangalore": "X'Y", "chennai": "MAA", "mumbai": "BOM"}},
+		"lower-case code":   {"branch": {"bangalore": "blr"}},
+		"long code":         {"branch": {"bangalore": "ABCDEFGHIJK"}},
+		"empty mapping":     {"branch": {}},
+		"no mapping":        nil,
+		"another field key": {"region": {"south": "S"}},
+	} {
+		bad := c
+		bad.Fields = fields
+		if _, err := bad.Bind(map[string]any{"branch": "bangalore"}); !errors.Is(err, numbering.ErrInvalidCompiled) {
+			t.Errorf("%s: Bind = %v, want ErrInvalidCompiled", name, err)
+		}
+		if _, err := bad.LiteralHead("INC"); !errors.Is(err, numbering.ErrInvalidCompiled) {
+			t.Errorf("%s: LiteralHead = %v, want ErrInvalidCompiled", name, err)
+		}
 	}
 }
 

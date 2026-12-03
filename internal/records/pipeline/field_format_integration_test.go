@@ -276,3 +276,74 @@ func TestFieldTokenDisjointnessReadsTheStoredNextSet(t *testing.T) {
 func inTxErr(e env, tenant uuid.UUID, fn func(pgx.Tx) error) error {
 	return tenancy.InTenantTx(context.Background(), e.app, tenant, fn)
 }
+
+// TICK-680 review: a tenant adds a branch after the first publish. The
+// mapping is not part of the compiled identity (ADR-005 §3.3), so linking a
+// format version that maps the new branch keeps epoch 1 and its counters:
+// BLR continues at 02 and HYD starts at 01, and no second epoch is taken.
+func TestFieldTokenNewBranchKeepsTheEpoch(t *testing.T) {
+	for _, mode := range modes {
+		t.Run(mode, func(t *testing.T) {
+			e := migrated(t)
+			f := seedBranchType(t, e, mode)
+			const template = "{prefix}/{field:branch}/{seq:2}"
+			id := createFormat(t, e, f, numbering.Format{Template: template, Overflow: numbering.Refuse, Fields: branchCodes()})
+			if err := publishWith(t, e, f, mode, branchSchema(true, true, twoBranches), &entitytypes.FormatRef{ID: id, Version: 1}); err != nil {
+				t.Fatalf("link v1: %v", err)
+			}
+			p := newPipeline(e, nil)
+			if a, b := mustCreate(t, e, p, f, map[string]any{"title": "t", "branch": "bangalore"}).Number,
+				mustCreate(t, e, p, f, map[string]any{"title": "t", "branch": "chennai"}).Number; a != "INC/BLR/01" || b != "INC/MAA/01" {
+				t.Fatalf("first numbers %s, %s; want INC/BLR/01, INC/MAA/01", a, b)
+			}
+
+			// The new branch in the enum, mapped by the format's version 2.
+			three := `, "enum": ["bangalore", "chennai", "hyderabad"]`
+			codes := branchCodes()
+			codes["branch"]["hyderabad"] = "HYD"
+			ff := numbering.Format{Template: template, Overflow: numbering.Refuse, Fields: codes}
+			c, err := numbering.CompileFormat(ff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc, err := json.Marshal(ff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inTx(t, e, f.id, func(tx pgx.Tx) error {
+				_, err := numberformats.Store{}.Publish(context.Background(), tx, f.id, numberformats.PublishInput{
+					ID: id, Document: doc, Compiled: c, CreatedBy: f.principal.PrincipalID, ExpectedVersion: []int{1},
+				})
+				return err
+			})
+			if err := publishWith(t, e, f, mode, branchSchema(true, true, three), &entitytypes.FormatRef{ID: id, Version: 2}); err != nil {
+				t.Fatalf("link v2 with the new branch: %v", err)
+			}
+			var epochs int
+			var snap string
+			if err := e.super.QueryRow(context.Background(), `SELECT
+  (SELECT count(*) FROM numbering_epochs WHERE tenant_id = $1),
+  (SELECT v.number_compiled::text FROM entity_definitions d
+     JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
+   WHERE d.tenant_id = $1 AND d.key = $2)`, f.id, entityKey).Scan(&epochs, &snap); err != nil {
+				t.Fatal(err)
+			}
+			var pinned numbering.Compiled
+			if err := json.Unmarshal([]byte(snap), &pinned); err != nil {
+				t.Fatal(err)
+			}
+			if epochs != 1 || pinned.Epoch != 1 || pinned.Fields["branch"]["hyderabad"] != "HYD" {
+				t.Fatalf("after v2: %d epoch rows, pinned epoch %d, mapping %v; want one epoch, epoch 1, HYD mapped", epochs, pinned.Epoch, pinned.Fields)
+			}
+
+			if a, b := mustCreate(t, e, p, f, map[string]any{"title": "t", "branch": "bangalore"}).Number,
+				mustCreate(t, e, p, f, map[string]any{"title": "t", "branch": "hyderabad"}).Number; a != "INC/BLR/02" || b != "INC/HYD/01" {
+				t.Fatalf("after the new branch: %s, %s; want INC/BLR/02, INC/HYD/01", a, b)
+			}
+			cs := counters(t, e, f)
+			if len(cs) != 3 || cs[0].key != "e1|f:BLR" || cs[0].next != 3 || cs[1].key != "e1|f:HYD" || cs[1].next != 2 || cs[2].key != "e1|f:MAA" {
+				t.Fatalf("counters = %+v, want e1|f:BLR at 3, e1|f:HYD at 2, e1|f:MAA", cs)
+			}
+		})
+	}
+}
