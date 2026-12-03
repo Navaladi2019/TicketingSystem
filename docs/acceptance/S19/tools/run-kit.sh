@@ -22,8 +22,9 @@
 # Usage, from the repository root (Git Bash or any POSIX shell), Docker up,
 # Node.js 22:
 #   sh docs/acceptance/S19/tools/run-kit.sh
-# About 10 minutes once the images are built. It deletes the stack's volumes
-# first (docker compose down -v). Ports and the project name come from .env.
+# About 5 minutes once the images are built (the first build takes about 10
+# more). It deletes the stack's volumes first (docker compose down -v).
+# Ports and the project name come from .env.
 set -eu
 cd "$(dirname "$0")/../../../.."
 MSYS_NO_PATHCONV=1
@@ -96,11 +97,12 @@ n=$(sql -Atc "SELECT count(DISTINCT c.scope_key) FROM record_counters c JOIN ent
               WHERE d.key = 'visa' AND c.tenant_id = '$A' AND c.scope_key <> ''" < /dev/null | tr -d '\r ')
 echo "tenant A visa counter rows with a scope key: $n" | tee -a "$EV/counters-after-run.txt"
 [ "${n:-0}" -ge 2 ] || { echo "s19: AC1 FAILED: tenant A has fewer than two scoped visa counters" >&2; FAILED="$FAILED AC1-db"; }
-# Criterion 3: no stored branch changed. Every tenant A record whose number
-# carries a code carries its own branch's code.
+# Criterion 3: no stored branch changed or was removed. In every tenant, each
+# visa record whose number carries a code still holds that code's branch (a
+# removed branch is NULL, which IS DISTINCT FROM counts).
 bad=$(sql -Atc "SELECT count(*) FROM records r JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
                 WHERE d.key = 'visa' AND r.number LIKE 'VISA/%'
-                  AND split_part(r.number, '/', 2) <> CASE r.data->>'branch' WHEN 'bangalore' THEN 'BLR' WHEN 'delhi' THEN 'DEL' WHEN 'chennai' THEN 'MAA' END" < /dev/null | tr -d '\r ')
+                  AND split_part(r.number, '/', 2) IS DISTINCT FROM CASE r.data->>'branch' WHEN 'bangalore' THEN 'BLR' WHEN 'delhi' THEN 'DEL' WHEN 'chennai' THEN 'MAA' END" < /dev/null | tr -d '\r ')
 echo "records whose number code differs from their branch: $bad" | tee -a "$EV/numbers-after-run.txt"
 [ "$bad" = 0 ] || { echo "s19: AC3 FAILED: a branch no longer matches its number" >&2; FAILED="$FAILED AC3-db"; }
 docker compose logs --no-log-prefix nava-worker 2>/dev/null | grep -E 'update_record rejected|WorkflowRejected' | tail -n 20 > "$EV/worker-rejections.txt" || true
