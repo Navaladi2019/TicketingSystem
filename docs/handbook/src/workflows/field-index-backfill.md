@@ -28,8 +28,7 @@ tests: [TestR1WriterAcrossTheFlip, TestOtherTenantsFieldWritesNothing, TestVersi
 ---
 
 The backfill (S21) and the removal (S22) are on `main`. **Promote, demote and
-the removal's slot steps are on the story branch `TICK-1212/promoted-slots`
-(S21d), not yet on `main`.** Normative notes:
+the removal's slot steps are S21d, on `main` since 2026-12-03.** Normative notes:
 [promoted-slots.md](../../../data/promoted-slots.md) (S21d) and
 [field-index-backfill.md](../../../data/field-index-backfill.md) (P7-05,
 TICK-745, with TICK-974, TICK-976, TICK-980 and TICK-991). Measurements:

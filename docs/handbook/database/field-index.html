@@ -21,8 +21,8 @@
 <article>
 <h1 class="page-title">Field index: registry, side tables and the records trigger</h1>
 <p>Side tables are on <code>main</code> (S21, S22, S29). **Promoted slots, the registry's
-<code>storage</code> and <code>slot</code> columns and the <code>promoting</code> / <code>demoting</code> states are on the
-story branch <code>TICK-1212/promoted-slots</code> (S21d), not yet on <code>main</code>**; see
+<code>storage</code> and <code>slot</code> columns and the <code>promoting</code> / <code>demoting</code> states are S21d,
+on <code>main</code> since 2026-12-03**; see
 <a href="#promoted-slots-s21d-story-branch">Promoted slots</a>. The normative notes are
 <a href="../../../docs/data/field-index.md">field-index.md</a> (tables, P7-01, TICK-741) and
 <a href="../../../docs/data/field-index-trigger.md">field-index-trigger.md</a> (coercion and
@@ -85,7 +85,7 @@ R12), give the planner per-tenant estimates.</p>
 <p>Both foreign keys are <code>NO ACTION</code>: a record cannot be deleted while it has side
 rows, and a registry row cannot be deleted while side rows remain.</p>
 <p>The generated columns, indexes and policies are at the end of this page, from
-the <a href="../database/schema.html">schema snapshot</a> of the story branch <code>TICK-1212/promoted-slots</code>.</p>
+the <a href="../database/schema.html">schema snapshot</a>.</p>
 <h2 id="why-the-value-types">Why the value types</h2>
 <p>Under forced RLS, PostgreSQL pushes a comparison below the tenant policy as an
 index condition only when its operator is <strong>leakproof</strong>. The <code>=</code>, <code>&lt;</code>, <code>&lt;=</code>,
@@ -1010,7 +1010,7 @@ flagged after data exists reaches <code>ready</code>.</li>
 <h3>Invariant I3</h3><ul><li><a href="../database/schema-backfill.html">Schema backfill: job, queue and failures</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/08-exports-erasure.html">8. Audit export and erasure</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot)</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li><li><a href="../system/pgbouncer.html">pgbouncer</a></li><li><a href="../vision/least-privilege-roles.html">I3: Least-privilege database roles</a></li></ul>
 <h3>Invariant I8</h3><ul><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ b506e405b857 (2026-12-02)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 66cf92b6363e (2026-12-03)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

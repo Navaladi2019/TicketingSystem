@@ -51,7 +51,7 @@ backfill's tenant from the outbox row, never from its payload (S21 attack row
 3b). See [Field-index backfill](../workflows/field-index-backfill.md).
 
 With S22 and S29 (on `main` since 2026-11-30) two more types are listed, and
-S21d (story branch `TICK-1212/promoted-slots`, not yet on `main`) adds two:
+S21d (on `main` since 2026-12-03) adds two:
 
 | Type | Lists | Who may start it | Proof |
 |---|---|---|---|

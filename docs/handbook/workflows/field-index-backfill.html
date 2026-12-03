@@ -21,8 +21,7 @@
 <article>
 <h1 class="page-title">Field-index workflows: backfill, removal, promote and demote</h1>
 <p>The backfill (S21) and the removal (S22) are on <code>main</code>. **Promote, demote and
-the removal's slot steps are on the story branch <code>TICK-1212/promoted-slots</code>
-(S21d), not yet on <code>main</code>.** Normative notes:
+the removal's slot steps are S21d, on <code>main</code> since 2026-12-03.** Normative notes:
 <a href="../../../docs/data/promoted-slots.md">promoted-slots.md</a> (S21d) and
 <a href="../../../docs/data/field-index-backfill.md">field-index-backfill.md</a> (P7-05,
 TICK-745, with TICK-974, TICK-976, TICK-980 and TICK-991). Measurements:
@@ -389,7 +388,7 @@ values again. It is an alerting rate, not a ledger.</li>
 <h3>Invariant I6</h3><ul><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/nava-relay.html">nava-relay</a></li><li><a href="../system/nava-worker.html">nava-worker</a></li><li><a href="../system/temporal-server.html">temporal-server</a></li><li><a href="../system/temporal-ui.html">temporal-ui</a></li><li><a href="../system/temporal.html">temporal (gateway)</a></li><li><a href="../vision/durable-path-outbox.html">I6: The durable path is deterministic, versioned and entered only through the outbox</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 <h3>Invariant I7</h3><ul><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/idempotent-side-effects.html">I7: Every side effect is idempotent</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ b506e405b857 (2026-12-02)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 66cf92b6363e (2026-12-03)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

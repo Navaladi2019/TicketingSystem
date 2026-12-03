@@ -21,7 +21,7 @@ Attributes are split two ways:
   The service validates it against the schema version in `schema_version`.
   The diagram shows it as one attribute. Nothing indexes `data`, and there
   are no expression indexes (PLAN-003 D25). Filterable fields ([ADR-006](../adr/adr-006.md), S21): a flagged field's values are copied into typed side tables, described in [Field index](field-index.md) and [below](#filters-on-data-fields).
-- **Promoted filter slots** (S21d, story branch `TICK-1212/promoted-slots`, not yet on `main`): five typed columns that an operator may assign a heavy flagged field to, plus their sort key `px_list_at`. They are derived from `data`, never read into a payload. See [below](#promoted-filter-slots-s21d-story-branch).
+- **Promoted filter slots** (S21d, on `main` since 2026-12-03): five typed columns that an operator may assign a heavy flagged field to, plus their sort key `px_list_at`. They are derived from `data`, never read into a payload. See [below](#promoted-filter-slots-s21d-story-branch).
 
 **`org_unit_id` (S31, ADR-010 D8).** The org unit a record belongs to, for
 the `under` access leaf ("tickets in my region"). The write pipeline sets it
