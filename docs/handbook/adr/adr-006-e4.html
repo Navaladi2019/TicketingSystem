@@ -18,10 +18,9 @@
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../adr/index.html">adr</a> / <span>ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</span></nav>
 <p class="banner">Summary. The normative text is the linked <a href="../../../docs/adr/ADR-006-E4-a3-results-t9-bands-r-e-scope.md"><code>docs/adr/ADR-006-E4-a3-results-t9-bands-r-e-scope.md</code></a>.</p>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</h1>
-<p>Status: <strong>ACCEPTED, rev 1</strong>, 2026-11-30. The Solution Architect gave the verdict on TICK-1215 after the Technical Architect's rev 0 critique, which found nothing blocking; its one wording fix to E4-6 was taken. Nothing was contested, so no CTO tie-break was needed. Erratum to <a href="../adr/adr-006-a3.html">A3</a> of <a href="../adr/adr-006.html">ADR-006</a>, the erratum checkpoint of PLAN-007-A3 (D-7A3-3). Normative text: <a href="../../../docs/adr/ADR-006-E4-a3-results-t9-bands-r-e-scope.md">the E4 record</a>. Explainer: <a href="../../../docs/adr/ADR-006-E4-explained.html">E4-explained.html</a>. Evidence: <a href="../../../docs/adr/ADR-006/spikes/a3-promoted-slots/t9">t9</a> (TICK-1214) and <a href="../../../docs/adr/ADR-006/spikes/a3-promoted-slots/sp4">sp4</a> (TICK-1213). The page is <code>in-progress</code> because the slots are not on <code>main</code> yet.</p>
+<p>Status: <strong>ACCEPTED, rev 1</strong>, 2026-11-30. The Solution Architect gave the verdict on TICK-1215 after the Technical Architect's rev 0 critique, which found nothing blocking; its one wording fix to E4-6 was taken. Nothing was contested, so no CTO tie-break was needed. Erratum to <a href="../adr/adr-006-a3.html">A3</a> of <a href="../adr/adr-006.html">ADR-006</a>, the erratum checkpoint of PLAN-007-A3 (D-7A3-3). Normative text: <a href="../../../docs/adr/ADR-006-E4-a3-results-t9-bands-r-e-scope.md">the E4 record</a>. Explainer: <a href="../../../docs/adr/ADR-006-E4-explained.html">E4-explained.html</a>. Evidence: <a href="../../../docs/adr/ADR-006/spikes/a3-promoted-slots/t9">t9</a> (TICK-1214) and <a href="../../../docs/adr/ADR-006/spikes/a3-promoted-slots/sp4">sp4</a> (TICK-1213). The slots are on <code>main</code> since 2026-12-03 (story PR #1036) (S21d).</p>
 <p><em>Paraphrases: E4-1 to E4-9.</em></p>
 <h2 id="problem">Problem</h2>
 <p>A3 §9.2 requires every SP-4 result for P-1, P-2 and P-3 to be recorded as an erratum before T1 and T5 build them. <a href="../adr/adr-006-e3.html">E3</a> did that. T9 (TICK-1214) then scored A3-7's bands and the assumptions U1, U2 and U5, and its results had no ADR record. R-e's scope, as E3-5 worded it ("broad"), did not say what is counted; the cost follows the rows a plan fetches before its sort, not the match share.</p>
@@ -81,7 +80,7 @@
 <h3>ADR ADR-006-E3</h3><ul><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li></ul>
 <h3>ADR ADR-006-E4</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ b506e405b857 (2026-12-02)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 66cf92b6363e (2026-12-03)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

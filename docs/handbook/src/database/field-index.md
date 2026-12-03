@@ -23,8 +23,8 @@ tests: [TestTICK1217SlotChecksMatchFieldindex, TestTICK1219ForgedSlotValuesAreRe
 ---
 
 Side tables are on `main` (S21, S22, S29). **Promoted slots, the registry's
-`storage` and `slot` columns and the `promoting` / `demoting` states are on the
-story branch `TICK-1212/promoted-slots` (S21d), not yet on `main`**; see
+`storage` and `slot` columns and the `promoting` / `demoting` states are S21d,
+on `main` since 2026-12-03**; see
 [Promoted slots](#promoted-slots-s21d-story-branch). The normative notes are
 [field-index.md](../../../data/field-index.md) (tables, P7-01, TICK-741) and
 [field-index-trigger.md](../../../data/field-index-trigger.md) (coercion and
@@ -58,7 +58,7 @@ Both foreign keys are `NO ACTION`: a record cannot be deleted while it has side
 rows, and a registry row cannot be deleted while side rows remain.
 
 The generated columns, indexes and policies are at the end of this page, from
-the [schema snapshot](schema.md) of the story branch `TICK-1212/promoted-slots`.
+the [schema snapshot](schema.md).
 
 ## Why the value types
 

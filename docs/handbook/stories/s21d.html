@@ -17,16 +17,16 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S21d: An operator promotes a heavy custom field to a fast filter slot</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S21d: An operator promotes a heavy custom field to a fast filter slot</h1>
 <p>Story TICK-1212, plan <a href="../../../docs/delivery/plan-adr-006-a3.md">PLAN-007-A3</a>
 (TICK-1211), design <a href="../adr/adr-006-a3.html">ADR-006-A3</a> with errata
-<a href="../adr/adr-006-e3.html">E3</a> and <a href="../adr/adr-006-e4.html">E4</a>. **In progress:
-every build task is merged on the story branch <code>TICK-1212/promoted-slots</code>. Not
-on <code>main</code>, not yet accepted.** The kit's second fresh-stack run (2026-12-02)
-passed every functional check. Its timed cell (criterion 1's p95) ran on a
-contended host and is not scored yet.</p>
+<a href="../adr/adr-006-e3.html">E3</a> and <a href="../adr/adr-006-e4.html">E4</a>. **Delivered: <code>VERDICT: ACCEPTED</code> on 2026-12-03
+(Technical Lead), merged to <code>main</code> through story PR #1036.** Kit run 4
+(2026-12-03, TICK-1248) passed every criterion on a fresh stack and an idle
+host, with criterion 1's p95 scored on a settled table. <code>main</code> was merged into
+the story branch twice after the build (TICK-1247, PR #1035; TICK-1250, merge
+commit <code>cf85cc07</code>), with CI green on the final head.</p>
 <table>
 <thead>
 <tr>
@@ -73,11 +73,19 @@ contended host and is not scored yet.</p>
 </tr>
 <tr>
 <td>TICK-1224 T10: acceptance kit (Bruno S21d)</td>
-<td>merged (PR #1019); run 2 functional pass, timed cell to rerun</td>
+<td>merged (PR #1019); run 4 PASS (TICK-1248, PRs #1039, #1041)</td>
 </tr>
 <tr>
 <td>TICK-1225 T11: this handbook update</td>
-<td>open</td>
+<td>merged (PR #1034)</td>
+</tr>
+<tr>
+<td>TICK-1247 T12, TICK-1250 T14: merge <code>main</code> into the story branch</td>
+<td>merged (PR #1035; <code>cf85cc07</code>)</td>
+</tr>
+<tr>
+<td>TICK-1248 T13: kit runs 3 and 4, criterion 1 scored on an idle host</td>
+<td>done (PRs #1039, #1041)</td>
 </tr>
 </tbody>
 </table>
@@ -92,8 +100,9 @@ with a reason. The answer is <code>202</code> with the field <code>promoting</co
 sweep copies the values, and the field ends <code>ready</code> on its slot.</li>
 <li><strong>Fast filters.</strong> On a 400,000-ticket type, an agent who sees about 6% of
 the tickets lists a 10% or 20% filter on the promoted field from the slot.
-Run 1 read 63 and 49 ms p95 (side table: 93 and 67 ms p50). The rows are
-the same before, during and after the move.</li>
+The rows are
+the same before, during and after the move. Kit run 4 scored 47 and 36 ms
+p95 on the slot (side table: 279 and 221 ms), against a limit of 150 ms.</li>
 <li><strong>Writes while moving.</strong> A ticket saved during a promotion or demotion is
 found with its new value and never with its old one.</li>
 <li><strong>Limits.</strong> Each type has five slots (2 <code>num</code>, 2 <code>text</code>, 1 <code>ts</code>), and a
@@ -230,14 +239,14 @@ incidents. Steps, users and criteria: <a href="../../../docs/acceptance/S21d/REA
 <tr>
 <th>#</th>
 <th>Criterion</th>
-<th>Run 2 (2026-12-02, <code>9045a283</code>)</th>
+<th>Run 4 (2026-12-03, <code>e1f17908</code>, fresh stack, idle host)</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1</td>
 <td>Same rows on side and slot; p95 ≤ 150 ms</td>
-<td>rows pass; p95 not scored (contended: 130 / 156 ms). Run 1 read 63 / 49 ms on a run marked <code>VOID</code></td>
+<td>pass: rows equal on side, on slot and after the demote; p95 47 / 36 ms on a settled table (<code>n_dead_tup</code> 72,002 → 0), control 38 ms within its 80.3 ms gate</td>
 </tr>
 <tr>
 <td>2</td>
@@ -261,6 +270,15 @@ incidents. Steps, users and criteria: <a href="../../../docs/acceptance/S21d/REA
 </tr>
 </tbody>
 </table>
+<p>Bruno: 30 requests, 0 failed tests; <code>verify.sql</code> 22 of 22. Runs 1 to 3 are
+in the <a href="../../../docs/acceptance/S21d/README.md">kit</a>: run 1 was void (kit bugs),
+and runs 2 and 3 passed every functional check but could not score criterion 1
+(a contended host, then a table not yet settled after the sweep).</p>
+<p>Run 4 ran on the story branch before its second <code>main</code> merge (TICK-1250:
+#1037's compile cache, #1038's link caps, handbook pages). The Technical Lead
+accepted it without a fifth run: the merge's only non-generated conflict was
+two additive fields in one struct literal, no S21d code writes to a cached
+<code>*metadata.Compiled</code>, and CI was green on the merged head.</p>
 <h2 id="not-in-this-story">Not in this story</h2>
 <ul>
 <li><strong>Residual R-e</strong> (<code>AR-TICK-1206-03</code>): ranges and <code>in</code> lists that fetch more
@@ -299,7 +317,7 @@ migration.</li>
 <h3>Invariant I7</h3><ul><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/idempotent-side-effects.html">I7: Every side effect is idempotent</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 <h3>Invariant I8</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ b506e405b857 (2026-12-02)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 66cf92b6363e (2026-12-03)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

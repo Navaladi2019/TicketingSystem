@@ -284,10 +284,14 @@ stories:
   - id: S21d
     issue: TICK-1212
     title: An operator promotes a heavy custom field to a fast filter slot
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-03
+    verdict_comment: "Fresh-stack kit run 4 PASS on e1f17908 (30 requests, verify.sql 22/22, criterion 1 p95 47/36 ms); story PR #1036"
     bruno: [S21d]
     evidence:
       - docs/acceptance/S21d/README.md
+      - docs/acceptance/S21d/evidence/run-4/run-summary.json
       - docs/data/promoted-slots.md
       - docs/adr/ADR-006/spikes/a3-promoted-slots/sp4/sp4-results.md
       - docs/adr/ADR-006/spikes/a3-promoted-slots/t9/results.md

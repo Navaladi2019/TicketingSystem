@@ -85,19 +85,19 @@ the body's.</p>
 <td><code>promoteField</code></td>
 <td><code>POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote</code></td>
 <td>moves a flagged scalar <code>num</code>, <code>text</code> or <code>ts</code> field into the lowest free slot of its type; <code>202 promoting</code></td>
-<td>S21d, story branch</td>
+<td>S21d</td>
 </tr>
 <tr>
 <td><code>demoteField</code></td>
 <td><code>POST .../fields/{field}/demote</code></td>
 <td>moves a promoted field back to its side table; <code>202 demoting</code></td>
-<td>S21d, story branch</td>
+<td>S21d</td>
 </tr>
 <tr>
 <td><code>getFieldIndex</code></td>
 <td><code>GET .../fields/{field}</code></td>
 <td>the field's registry row <code>{field, value_type, state, storage, slot}</code>; never a slot value; <code>404</code> once an unflag has deleted it</td>
-<td>S21d, story branch</td>
+<td>S21d</td>
 </tr>
 </tbody>
 </table>
@@ -128,7 +128,7 @@ workflows</a>.</p>
 <h3>ADR ADR-006-A3</h3><ul><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
 <h3>Invariant I2</h3><ul><li><a href="../security/01-token.html">1. Token validation</a></li><li><a href="../security/02-tenant-resolution.html">2. Tenant resolution</a></li><li><a href="../security/03-transaction.html">3. Tenant transaction</a></li><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../security/07-identity-boundary.html">7. Identity boundary and deprovisioning</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-core.html">nava-core</a></li><li><a href="../vision/tenant-source.html">I2: The tenant comes only from a platform-verified source</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ b506e405b857 (2026-12-02)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 66cf92b6363e (2026-12-03)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

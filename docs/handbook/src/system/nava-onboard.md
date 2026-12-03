@@ -32,9 +32,9 @@ the body's.
 |---|---|---|---|
 | `onboardTenant` | `POST /api/v1/operator/tenants` | creates a tenant, its organisation and admin group | S4 |
 | `setTenantLimits` | `PUT /api/v1/operator/tenants/{tenant}/limits` | raises the per-type limit of flagged fields, 5 to 10, with a reason; one audited `tenant_limits` row | S22 |
-| `promoteField` | `POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote` | moves a flagged scalar `num`, `text` or `ts` field into the lowest free slot of its type; `202 promoting` | S21d, story branch |
-| `demoteField` | `POST .../fields/{field}/demote` | moves a promoted field back to its side table; `202 demoting` | S21d, story branch |
-| `getFieldIndex` | `GET .../fields/{field}` | the field's registry row `{field, value_type, state, storage, slot}`; never a slot value; `404` once an unflag has deleted it | S21d, story branch |
+| `promoteField` | `POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote` | moves a flagged scalar `num`, `text` or `ts` field into the lowest free slot of its type; `202 promoting` | S21d |
+| `demoteField` | `POST .../fields/{field}/demote` | moves a promoted field back to its side table; `202 demoting` | S21d |
+| `getFieldIndex` | `GET .../fields/{field}` | the field's registry row `{field, value_type, state, storage, slot}`; never a slot value; `404` once an unflag has deleted it | S21d |
 
 **Promote and demote (S21d, ADR-006-A3 A3-3, TICK-1218).** Both run on this
 process's `nava_app` pool, in one `InTenantTx` for the path's tenant
