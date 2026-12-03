@@ -38,7 +38,9 @@ func (e *IndexQuotaError) Error() string {
 }
 
 // FieldIndexBusyError is returned by Publish when a newly flagged field's
-// registry row is being removed (code field_index_busy). Nothing is written.
+// registry row is being removed, or an unflagged field's row is promoting or
+// demoting (ADR-006-A3 A3-5, TICK-1218) (code field_index_busy). Nothing is
+// written.
 type FieldIndexBusyError struct{ Paths []string }
 
 func (e *FieldIndexBusyError) Error() string {
@@ -188,9 +190,17 @@ RETURNING id`
 // the tenant's coordinator, which runs FieldIndexRemove after any backfill
 // ahead of it. A key with no registry row writes nothing. The tenant is the
 // caller's, from InTenantTx, never the request's.
+//
+// A field that is promoting or demoting (A3-5) cannot be unflagged until its
+// transition ends: that is *FieldIndexBusyError, and nothing is written. The
+// rows are locked first (lockRetiringSQL), so a promotion committing after
+// the check cannot slip under the flip.
 func retireFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, version int, keys []string) error {
 	if len(keys) == 0 {
 		return nil
+	}
+	if err := refuseTransitioning(ctx, tx, tenantID, defID, keys); err != nil {
+		return err
 	}
 	rows, err := tx.Query(ctx, retireFilterableSQL, tenantID, defID, keys, version)
 	if err != nil {
@@ -204,6 +214,44 @@ func retireFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID,
 		if _, err := outbox.EnqueueFieldIndexRemove(ctx, tx, id, version); err != nil {
 			return fmt.Errorf("entitytypes: enqueue field index removal: %w", err)
 		}
+	}
+	return nil
+}
+
+// lockRetiringSQL locks the registry rows of the keys an unflag retires and
+// returns those in a transition (A3-5), sorted. FOR UPDATE reads the latest
+// committed state: a promotion that committed while this transaction waited
+// is seen.
+const lockRetiringSQL = `
+SELECT field_key, state FROM record_index_fields
+WHERE tenant_id = $1 AND entity_definition_id = $2 AND field_key = ANY($3::text[])
+ORDER BY field_key
+FOR UPDATE`
+
+// refuseTransitioning returns *FieldIndexBusyError naming every key whose
+// registry row is promoting or demoting (TICK-1218, TICK-1217 review).
+func refuseTransitioning(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, keys []string) error {
+	rows, err := tx.Query(ctx, lockRetiringSQL, tenantID, defID, keys)
+	if err != nil {
+		return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
+	}
+	var busy []string
+	for rows.Next() {
+		var key string
+		var st fieldindex.State
+		if err := rows.Scan(&key, &st); err != nil {
+			rows.Close()
+			return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
+		}
+		if st == fieldindex.StatePromoting || st == fieldindex.StateDemoting {
+			busy = append(busy, fieldPointer(key))
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
+	}
+	if len(busy) > 0 {
+		return &FieldIndexBusyError{Paths: busy}
 	}
 	return nil
 }

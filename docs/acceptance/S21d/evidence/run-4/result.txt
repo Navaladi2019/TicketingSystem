@@ -1,0 +1,1 @@
+s21d: PASS at e1f17908170911872a58e641b3ef9cab509b5ec9, run validity VALID; evidence in docs/acceptance/S21d/evidence (2026-12-03T03:31:05Z)

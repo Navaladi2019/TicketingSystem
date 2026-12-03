@@ -1,0 +1,115 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/s21d_q2_de8d8d55/versions",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "572",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s21d-de8d8d55-unflag-never-promoted",
+      "Content-Type": "application/json"
+    },
+    "body": "{\"definition\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"state\"],\"properties\":{\"name\":{\"type\":\"string\",\"title\":\"Name\"},\"state\":{\"type\":\"string\",\"enum\":[\"new\",\"closed\"],\"default\":\"new\"},\"n1\":{\"type\":\"number\",\"title\":\"n1\",\"x-nava-filterable\":true},\"n2\":{\"type\":\"number\",\"title\":\"n2\",\"x-nava-filterable\":true},\"t1\":{\"type\":\"string\",\"title\":\"t1\",\"x-nava-filterable\":true},\"t2\":{\"type\":\"string\",\"title\":\"t2\"}}},\"fixed_columns\":{\"state\":\"state\"},\"states\":{\"initial\":\"new\",\"states\":[\"new\",\"closed\"],\"transitions\":[{\"from\":\"new\",\"to\":\"closed\"}]}}}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "key": "s21d_q2_de8d8d55",
+      "name": "s21d_q2_de8d8d55",
+      "number_prefix": "SQDEC",
+      "numbering_mode": "gaps",
+      "version": 2,
+      "current": true,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "state"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          },
+          "n1": {
+            "type": "number",
+            "title": "n1",
+            "x-nava-filterable": true
+          },
+          "n2": {
+            "type": "number",
+            "title": "n2",
+            "x-nava-filterable": true
+          },
+          "t1": {
+            "type": "string",
+            "title": "t1",
+            "x-nava-filterable": true
+          },
+          "t2": {
+            "type": "string",
+            "title": "t2"
+          }
+        }
+      },
+      "schema_sha256": "ea293accb7d4beb0806f4a2047f940e4db09bb5eef539d432a89151792ab8174",
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      },
+      "compat": "compatible",
+      "number_format": null,
+      "published_at": "2026-12-03T03:30:40.560669Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "before: t2 ready on its side table, never promoted",
+      "status": "pass"
+    },
+    {
+      "test": "at once: 400 field_not_filterable",
+      "status": "pass"
+    },
+    {
+      "test": "the registry row is deleted in the end (404)",
+      "status": "pass"
+    },
+    {
+      "test": "no sample ever showed a slot on t2",
+      "status": "pass"
+    },
+    {
+      "test": "n1, n2 and t1 keep slots 1, 2 and 3, ready",
+      "status": "pass"
+    }
+  ]
+}

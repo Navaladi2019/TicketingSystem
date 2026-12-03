@@ -181,6 +181,75 @@ func (e EntityTypeVersionNumberingMode) Valid() bool {
 	}
 }
 
+// Defines values for FieldIndexAssignmentState.
+const (
+	Backfilling FieldIndexAssignmentState = "backfilling"
+	Demoting    FieldIndexAssignmentState = "demoting"
+	Promoting   FieldIndexAssignmentState = "promoting"
+	Ready       FieldIndexAssignmentState = "ready"
+	Removing    FieldIndexAssignmentState = "removing"
+)
+
+// Valid indicates whether the value is a known member of the FieldIndexAssignmentState enum.
+func (e FieldIndexAssignmentState) Valid() bool {
+	switch e {
+	case Backfilling:
+		return true
+	case Demoting:
+		return true
+	case Promoting:
+		return true
+	case Ready:
+		return true
+	case Removing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FieldIndexAssignmentStorage.
+const (
+	Side FieldIndexAssignmentStorage = "side"
+	Slot FieldIndexAssignmentStorage = "slot"
+)
+
+// Valid indicates whether the value is a known member of the FieldIndexAssignmentStorage enum.
+func (e FieldIndexAssignmentStorage) Valid() bool {
+	switch e {
+	case Side:
+		return true
+	case Slot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FieldIndexAssignmentValueType.
+const (
+	Bool FieldIndexAssignmentValueType = "bool"
+	Num  FieldIndexAssignmentValueType = "num"
+	Text FieldIndexAssignmentValueType = "text"
+	Ts   FieldIndexAssignmentValueType = "ts"
+)
+
+// Valid indicates whether the value is a known member of the FieldIndexAssignmentValueType enum.
+func (e FieldIndexAssignmentValueType) Valid() bool {
+	switch e {
+	case Bool:
+		return true
+	case Num:
+		return true
+	case Text:
+		return true
+	case Ts:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OnboardIdPProviderId.
 const (
 	Oidc OnboardIdPProviderId = "oidc"
@@ -703,6 +772,34 @@ type FieldError struct {
 	Rule *string `json:"rule,omitempty"`
 }
 
+// FieldIndexAssignment defines model for FieldIndexAssignment.
+type FieldIndexAssignment struct {
+	Field string `json:"field"`
+
+	// Slot The promoted slot (1-2 num, 3-4 text, 5 ts), or null.
+	Slot  *int                      `json:"slot"`
+	State FieldIndexAssignmentState `json:"state"`
+
+	// Storage Where filters on the field read now.
+	Storage   FieldIndexAssignmentStorage   `json:"storage"`
+	ValueType FieldIndexAssignmentValueType `json:"value_type"`
+}
+
+// FieldIndexAssignmentState defines model for FieldIndexAssignment.State.
+type FieldIndexAssignmentState string
+
+// FieldIndexAssignmentStorage Where filters on the field read now.
+type FieldIndexAssignmentStorage string
+
+// FieldIndexAssignmentValueType defines model for FieldIndexAssignment.ValueType.
+type FieldIndexAssignmentValueType string
+
+// FieldIndexChangeRequest defines model for FieldIndexChangeRequest.
+type FieldIndexChangeRequest struct {
+	// Reason Why the field moves (for example, the slow-list measurement). Recorded in the audit entry.
+	Reason string `json:"reason"`
+}
+
 // GroupPath defines model for GroupPath.
 type GroupPath struct {
 	Id   openapi_types.UUID `json:"id"`
@@ -1013,6 +1110,15 @@ type FormatId = string
 // Key defines model for Key.
 type Key = string
 
+// OperatorEntityType defines model for OperatorEntityType.
+type OperatorEntityType = string
+
+// OperatorField defines model for OperatorField.
+type OperatorField = string
+
+// OperatorTenant defines model for OperatorTenant.
+type OperatorTenant = openapi_types.UUID
+
 // WorkflowDefinitionKey defines model for WorkflowDefinitionKey.
 type WorkflowDefinitionKey = string
 
@@ -1147,6 +1253,16 @@ type OnboardTenantParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// DemoteFieldParams defines parameters for DemoteField.
+type DemoteFieldParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// PromoteFieldParams defines parameters for PromoteField.
+type PromoteFieldParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // SetTenantLimitsParams defines parameters for SetTenantLimits.
 type SetTenantLimitsParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -1223,6 +1339,12 @@ type RepublishLinkedTypesJSONRequestBody = RepublishLinkedRequest
 
 // OnboardTenantJSONRequestBody defines body for OnboardTenant for application/json ContentType.
 type OnboardTenantJSONRequestBody = OnboardTenantRequest
+
+// DemoteFieldJSONRequestBody defines body for DemoteField for application/json ContentType.
+type DemoteFieldJSONRequestBody = FieldIndexChangeRequest
+
+// PromoteFieldJSONRequestBody defines body for PromoteField for application/json ContentType.
+type PromoteFieldJSONRequestBody = FieldIndexChangeRequest
 
 // SetTenantLimitsJSONRequestBody defines body for SetTenantLimits for application/json ContentType.
 type SetTenantLimitsJSONRequestBody = SetTenantLimitsRequest
@@ -1304,6 +1426,15 @@ type ServerInterface interface {
 	// OnboardTenant Onboard a tenant (operator token only)
 	// (POST /api/v1/operator/tenants)
 	OnboardTenant(w http.ResponseWriter, r *http.Request, params OnboardTenantParams)
+	// GetFieldIndex Read a field's promotion state (operator token only)
+	// (GET /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field})
+	GetFieldIndex(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, pType OperatorEntityType, field OperatorField)
+	// DemoteField Demote a promoted field back to its side table (operator token only)
+	// (POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote)
+	DemoteField(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, pType OperatorEntityType, field OperatorField, params DemoteFieldParams)
+	// PromoteField Promote a filterable field to a slot (operator token only)
+	// (POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote)
+	PromoteField(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, pType OperatorEntityType, field OperatorField, params PromoteFieldParams)
 	// SetTenantLimits Set a tenant's limits (operator token only)
 	// (PUT /api/v1/operator/tenants/{tenant}/limits)
 	SetTenantLimits(w http.ResponseWriter, r *http.Request, tenant openapi_types.UUID, params SetTenantLimitsParams)
@@ -2420,6 +2551,194 @@ func (siw *ServerInterfaceWrapper) OnboardTenant(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetFieldIndex operation middleware
+func (siw *ServerInterfaceWrapper) GetFieldIndex(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenant" -------------
+	var tenant OperatorTenant
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenant", r.PathValue("tenant"), &tenant, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "type" -------------
+	var pType OperatorEntityType
+
+	err = runtime.BindStyledParameterWithOptions("simple", "type", r.PathValue("type"), &pType, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "field" -------------
+	var field OperatorField
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", r.PathValue("field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFieldIndex(w, r, tenant, pType, field)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DemoteField operation middleware
+func (siw *ServerInterfaceWrapper) DemoteField(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenant" -------------
+	var tenant OperatorTenant
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenant", r.PathValue("tenant"), &tenant, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "type" -------------
+	var pType OperatorEntityType
+
+	err = runtime.BindStyledParameterWithOptions("simple", "type", r.PathValue("type"), &pType, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "field" -------------
+	var field OperatorField
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", r.PathValue("field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DemoteFieldParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DemoteField(w, r, tenant, pType, field, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PromoteField operation middleware
+func (siw *ServerInterfaceWrapper) PromoteField(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tenant" -------------
+	var tenant OperatorTenant
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tenant", r.PathValue("tenant"), &tenant, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "type" -------------
+	var pType OperatorEntityType
+
+	err = runtime.BindStyledParameterWithOptions("simple", "type", r.PathValue("type"), &pType, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "field" -------------
+	var field OperatorField
+
+	err = runtime.BindStyledParameterWithOptions("simple", "field", r.PathValue("field"), &field, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "field", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PromoteFieldParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PromoteField(w, r, tenant, pType, field, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetTenantLimits operation middleware
 func (siw *ServerInterfaceWrapper) SetTenantLimits(w http.ResponseWriter, r *http.Request) {
 
@@ -3264,6 +3583,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants", wrapper.OnboardTenant)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/limits", wrapper.SetTenantLimits)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}", wrapper.GetFieldIndex)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote", wrapper.PromoteField)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote", wrapper.DemoteField)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/entity-types", wrapper.ListEntityTypes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/entity-types", wrapper.CreateEntityType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/entity-types/{key}", wrapper.GetEntityType)
@@ -5802,6 +6124,424 @@ func (response OnboardTenant501ApplicationProblemPlusJSONResponse) VisitOnboardT
 	return err
 }
 
+type GetFieldIndexRequestObject struct {
+	Tenant OperatorTenant     `json:"tenant"`
+	Type   OperatorEntityType `json:"type"`
+	Field  OperatorField      `json:"field"`
+}
+
+type GetFieldIndexResponseObject interface {
+	VisitGetFieldIndexResponse(w http.ResponseWriter) error
+}
+
+type GetFieldIndex200JSONResponse FieldIndexAssignment
+
+func (response GetFieldIndex200JSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldIndex401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetFieldIndex401ApplicationProblemPlusJSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldIndex403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFieldIndex403ApplicationProblemPlusJSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldIndex404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFieldIndex404ApplicationProblemPlusJSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldIndex429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFieldIndex429ApplicationProblemPlusJSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldIndex500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFieldIndex500ApplicationProblemPlusJSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFieldIndex501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFieldIndex501ApplicationProblemPlusJSONResponse) VisitGetFieldIndexResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteFieldRequestObject struct {
+	Tenant OperatorTenant     `json:"tenant"`
+	Type   OperatorEntityType `json:"type"`
+	Field  OperatorField      `json:"field"`
+	Params DemoteFieldParams
+	Body   *DemoteFieldJSONRequestBody
+}
+
+type DemoteFieldResponseObject interface {
+	VisitDemoteFieldResponse(w http.ResponseWriter) error
+}
+
+type DemoteField202JSONResponse FieldIndexAssignment
+
+func (response DemoteField202JSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DemoteField400ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField401ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField401ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField403ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField403ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField404ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField404ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField409ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField409ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField422ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField422ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField429ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField429ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField500ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField500ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DemoteField501ApplicationProblemPlusJSONResponse Problem
+
+func (response DemoteField501ApplicationProblemPlusJSONResponse) VisitDemoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteFieldRequestObject struct {
+	Tenant OperatorTenant     `json:"tenant"`
+	Type   OperatorEntityType `json:"type"`
+	Field  OperatorField      `json:"field"`
+	Params PromoteFieldParams
+	Body   *PromoteFieldJSONRequestBody
+}
+
+type PromoteFieldResponseObject interface {
+	VisitPromoteFieldResponse(w http.ResponseWriter) error
+}
+
+type PromoteField202JSONResponse FieldIndexAssignment
+
+func (response PromoteField202JSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PromoteField400ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField401ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField401ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField403ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField403ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField404ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField404ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField409ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField409ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField422ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField422ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField429ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField429ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField500ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField500ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteField501ApplicationProblemPlusJSONResponse Problem
+
+func (response PromoteField501ApplicationProblemPlusJSONResponse) VisitPromoteFieldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetTenantLimitsRequestObject struct {
 	Tenant openapi_types.UUID `json:"tenant"`
 	Params SetTenantLimitsParams
@@ -7814,6 +8554,15 @@ type StrictServerInterface interface {
 	// OnboardTenant Onboard a tenant (operator token only)
 	// (POST /api/v1/operator/tenants)
 	OnboardTenant(ctx context.Context, request OnboardTenantRequestObject) (OnboardTenantResponseObject, error)
+	// GetFieldIndex Read a field's promotion state (operator token only)
+	// (GET /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field})
+	GetFieldIndex(ctx context.Context, request GetFieldIndexRequestObject) (GetFieldIndexResponseObject, error)
+	// DemoteField Demote a promoted field back to its side table (operator token only)
+	// (POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote)
+	DemoteField(ctx context.Context, request DemoteFieldRequestObject) (DemoteFieldResponseObject, error)
+	// PromoteField Promote a filterable field to a slot (operator token only)
+	// (POST /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote)
+	PromoteField(ctx context.Context, request PromoteFieldRequestObject) (PromoteFieldResponseObject, error)
 	// SetTenantLimits Set a tenant's limits (operator token only)
 	// (PUT /api/v1/operator/tenants/{tenant}/limits)
 	SetTenantLimits(ctx context.Context, request SetTenantLimitsRequestObject) (SetTenantLimitsResponseObject, error)
@@ -8438,6 +9187,106 @@ func (sh *strictHandler) OnboardTenant(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(OnboardTenantResponseObject); ok {
 		if err := validResponse.VisitOnboardTenantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFieldIndex operation middleware
+func (sh *strictHandler) GetFieldIndex(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, pType OperatorEntityType, field OperatorField) {
+	var request GetFieldIndexRequestObject
+
+	request.Tenant = tenant
+	request.Type = pType
+	request.Field = field
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFieldIndex(ctx, request.(GetFieldIndexRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFieldIndex")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFieldIndexResponseObject); ok {
+		if err := validResponse.VisitGetFieldIndexResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DemoteField operation middleware
+func (sh *strictHandler) DemoteField(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, pType OperatorEntityType, field OperatorField, params DemoteFieldParams) {
+	var request DemoteFieldRequestObject
+
+	request.Tenant = tenant
+	request.Type = pType
+	request.Field = field
+	request.Params = params
+
+	var body DemoteFieldJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DemoteField(ctx, request.(DemoteFieldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DemoteField")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DemoteFieldResponseObject); ok {
+		if err := validResponse.VisitDemoteFieldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PromoteField operation middleware
+func (sh *strictHandler) PromoteField(w http.ResponseWriter, r *http.Request, tenant OperatorTenant, pType OperatorEntityType, field OperatorField, params PromoteFieldParams) {
+	var request PromoteFieldRequestObject
+
+	request.Tenant = tenant
+	request.Type = pType
+	request.Field = field
+	request.Params = params
+
+	var body PromoteFieldJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PromoteField(ctx, request.(PromoteFieldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PromoteField")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PromoteFieldResponseObject); ok {
+		if err := validResponse.VisitPromoteFieldResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

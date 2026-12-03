@@ -2,11 +2,11 @@
 title: "Field index: registry, side tables and the records trigger"
 section: database
 status: in-progress
-adrs: [ADR-006, ADR-006-E1, ADR-006-A2, ADR-006-E2]
-stories: [S21, S22, S29]
+adrs: [ADR-006, ADR-006-E1, ADR-006-A2, ADR-006-E2, ADR-006-A3, ADR-006-E3, ADR-006-E4]
+stories: [S21, S22, S29, S21d]
 tables: [record_index_fields, rfv_text, rfv_num, rfv_ts, rfv_bool]
 invariants: [I1, I3, I8]
-packages: [internal/fieldindex, internal/records/pipeline, internal/records/store]
+packages: [internal/fieldindex, internal/fieldindex/promote, internal/records/pipeline, internal/records/store]
 sources:
   - docs/data/field-index.md
   - docs/data/field-index-trigger.md
@@ -18,11 +18,14 @@ sources:
   - internal/records/store/list.go
   - docs/adr/ADR-006-A2-count-time-budget.md
   - docs/data/adr-006-a2-gate.md
-tests: [TestP701LeakproofCatalog, TestP701Grants, TestP701TenantIsolationAndKeys, TestP701MigrationDownUp, TestP702TriggerMatchesRecompute, TestP702CoerceRulesAcrossSessions, TestP702AuditBytesUnchanged, TestP702UncoercedValuesAreCounted, TestUncoercedValueIsCountedNotRaised, TestP705cRecordsWriteRequiresReadCommitted, TestP705cRecordsTriggerCatalog]
+  - docs/data/promoted-slots.md
+tests: [TestTICK1217SlotChecksMatchFieldindex, TestTICK1219ForgedSlotValuesAreRecomputed, TestPublishSixthFlagCountsPromotedFields, TestP701LeakproofCatalog, TestP701Grants, TestP701TenantIsolationAndKeys, TestP701MigrationDownUp, TestP702TriggerMatchesRecompute, TestP702CoerceRulesAcrossSessions, TestP702AuditBytesUnchanged, TestP702UncoercedValuesAreCounted, TestUncoercedValueIsCountedNotRaised, TestP705cRecordsWriteRequiresReadCommitted, TestP705cRecordsTriggerCatalog]
 ---
 
-**Built on the story branch `TICK-739/filterable-fields` (S21), not yet on
-`main`.** The normative notes are
+Side tables are on `main` (S21, S22, S29). **Promoted slots, the registry's
+`storage` and `slot` columns and the `promoting` / `demoting` states are S21d,
+on `main` since 2026-12-03**; see
+[Promoted slots](#promoted-slots-s21d-story-branch). The normative notes are
 [field-index.md](../../../data/field-index.md) (tables, P7-01, TICK-741) and
 [field-index-trigger.md](../../../data/field-index-trigger.md) (coercion and
 trigger, P7-02, TICK-742, with the E1-5 guard from TICK-979). This page is a
@@ -37,7 +40,7 @@ can always be rebuilt. No DDL runs per tenant or per field (I8).
 
 | Table | One row per | Key | Notes |
 |---|---|---|---|
-| `record_index_fields` (the registry) | flagged field of a type | `(tenant_id, id)`; unique `(tenant_id, entity_definition_id, field_key)` | `value_type` (`text`, `num`, `ts`, `bool`), `state` (`backfilling`, `ready`, `removing`), `progress` 0–100, `requested_version` |
+| `record_index_fields` (the registry) | flagged field of a type | `(tenant_id, id)`; unique `(tenant_id, entity_definition_id, field_key)` | `value_type` (`text`, `num`, `ts`, `bool`), `state` (`backfilling`, `ready`, `removing`; S21d adds `promoting`, `demoting`), `progress` 0–100, `requested_version`; S21d adds `storage` (`side` or `slot`) and `slot` (1–5) |
 | `rfv_text` | value of a text field | `(tenant_id, record_id, field_id, ord)` | `value text COLLATE "C"`; coercion stores at most 2,000 bytes (no column CHECK) |
 | `rfv_num` | value of a number field | same | `value double precision`, never `numeric` (R3) |
 | `rfv_ts` | value of a date or date-time field | same | `value timestamptz` |
@@ -55,7 +58,7 @@ Both foreign keys are `NO ACTION`: a record cannot be deleted while it has side
 rows, and a registry row cannot be deleted while side rows remain.
 
 The generated columns, indexes and policies are at the end of this page, from
-the [schema snapshot](schema.md) of the story branch `TICK-740/search-finish`.
+the [schema snapshot](schema.md).
 
 ## Why the value types
 
@@ -76,7 +79,12 @@ per command and role, each using exactly the canonical tenant predicate.
 | Table | `nava_app` | `nava_worker` |
 |---|---|---|
 | `rfv_text`, `rfv_num`, `rfv_ts`, `rfv_bool` | SELECT, INSERT, DELETE | SELECT, INSERT, DELETE |
-| `record_index_fields` | SELECT, INSERT, UPDATE (`state`, `progress`, `requested_version`, `updated_at`) | SELECT, UPDATE (`state`, `progress`, `updated_at`), DELETE |
+| `record_index_fields` | SELECT, INSERT (the eight publish columns: never `storage` or `slot`), UPDATE (`state`, `progress`, `requested_version`, `updated_at`, `slot`) | SELECT, UPDATE (`state`, `progress`, `updated_at`, `storage`, `slot`), DELETE |
+
+The S21d grants (TICK-1217) are in the second row: `nava_app` sets `slot` for
+the operator promotion, and the slot guard below limits how; `nava_worker`
+flips `storage` and frees `slot` in the transitions. `nava_app`'s INSERT was
+table-level before S21d.
 
 No role may UPDATE a side table: the trigger and the backfill rewrite a value
 as DELETE then INSERT. No role may change a registry row's tenant, id, type,
@@ -86,7 +94,9 @@ rows (see [the S21 story page](../stories/s21.md#attack-paths)).
 
 All five tables are `exempt` in `db/audited-tables.yaml`: the side tables are
 derived from audited `records.data` writes, and every registry change a user
-makes is the audited entity-type publish in the same transaction.
+makes is the audited entity-type publish in the same transaction. On S21d the
+operator promotion that assigns a slot writes its own audit entry; the
+transitions' `storage` and `slot` writes are workflow bookkeeping.
 
 ## Coercion: `record_field_coerce`
 
@@ -218,6 +228,62 @@ ALL` shape (ADR-009 D12). The rules are on [Records](records.md#filters-while-a-
 The trigger (D4) is unchanged: it indexes what is stored, and the backfill
 stores the default through the normal write path.
 
+## Promoted slots (S21d, story branch)
+
+ADR-006-A3 A3-2 to A3-5 (TICK-1217, TICK-1219, TICK-1222). Normative note:
+[promoted-slots.md](../../../data/promoted-slots.md). The slot columns
+themselves are on [Records](records.md#promoted-filter-slots-s21d-story-branch).
+
+An operator may move a heavy flagged field from its side table into one of
+its type's five slot columns on `records`. `storage` says where filters read;
+`state` says where writes go.
+
+| Registry rule | Constraint | SQLSTATE |
+|---|---|---|
+| `storage IN ('side','slot')`, `NOT NULL DEFAULT 'side'` | `record_index_fields_storage_check` | 23514 / 23502 |
+| `slot BETWEEN 1 AND 5` | `record_index_fields_slot_range_check` | 23514 |
+| The slot matches the value type: `num` 1–2, `text` 3–4, `ts` 5, `bool` none | `record_index_fields_slot_type_check` | 23514 |
+| `storage = 'slot'` needs a slot | `record_index_fields_storage_slot_check` | 23514 |
+| One field per slot per (tenant, type) | unique `record_index_fields_slot_key (tenant_id, entity_definition_id, slot) WHERE slot IS NOT NULL` | 23505 |
+| `nava_app` may change `slot` only from `ready` / `side` / NULL to a slot with `state = 'promoting'` in the same statement | trigger `record_index_fields_slot_guard` | 42501 |
+| Only scalar fields are promoted | not in the database (no `ord` here): the operator route refuses an array | — |
+
+`storage = 'side'` with a slot is legal: the slot stays held until the demote
+or unflag sweep has emptied `px_<s>` for the whole type.
+`TestTICK1217SlotChecksMatchFieldindex` pins the Go mirror
+(`fieldindex.SlotColumn`, `ValueType.Slots`) against the catalogue.
+
+**Which trigger writes what.** A second trigger, `records_px_slots_sync`
+(`BEFORE INSERT OR UPDATE OF data, updated_at`), fills the slot of every field
+whose row is `storage = 'slot'` or in a transition, and sets `px_list_at`. The
+AFTER trigger above keeps writing side rows for `side` fields and for fields
+in a transition. Both open with the READ COMMITTED guard (E1-5).
+
+| `storage` / `state` | `px_<slot>` (BEFORE) | side rows (AFTER) |
+|---|---|---|
+| `side` / `backfilling`, `ready` | NULL | yes |
+| `side` or `slot` / `promoting`, `demoting` | yes | yes |
+| `slot` / `ready` | yes | no |
+| `side` / `removing` | NULL | no |
+| `slot` / `removing` | yes, until the removal flips `storage` to `side` | no |
+
+Both triggers coerce through `record_field_coerce`, so a slot holds exactly
+what the side table would. An array value gives NULL in the slot. A value that
+does not coerce is NULL and is counted once on `nava.field_index_uncoerced`.
+
+**Quotas.** Per type, the slots themselves (2 `num`, 2 `text`, 1 `ts`); per
+tenant, at most 10 promoted fields (rows with a slot). A promoted field still
+counts against the D12 flag quota of 5 per type and 50 per tenant
+(`TestPublishSixthFlagCountsPromotedFields`). The operator route checks the
+tenant cap first, then a free slot of the value type, under the tenant's
+`field_index.promote` advisory lock.
+
+**Unflag.** Publishing a version without the flag is refused with `409
+field_index_busy` while the field is `promoting` or `demoting`
+(`entitytypes.refuseTransitioning`). Otherwise it flips to `removing` as in
+S22, and the removal empties the slot before freeing it; see [Field-index
+workflows: removal](../workflows/field-index-backfill.md#removal).
+
 ## Generated: diagram and tables
 
 <!-- gen:er area=field-index -->
@@ -229,4 +295,5 @@ stores the default through the normal write path.
 - [Records](records.md), whose `data` column is the source.
 - [Field-index backfill](../workflows/field-index-backfill.md): how a field
   flagged after data exists reaches `ready`.
-- [ADR-006](../adr/adr-006.md) and the [S21 story](../stories/s21.md).
+- [ADR-006](../adr/adr-006.md), [ADR-006-A3](../adr/adr-006-a3.md), the
+  [S21 story](../stories/s21.md) and the [S21d story](../stories/s21d.md).

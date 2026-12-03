@@ -248,7 +248,11 @@ stories:
   - id: S21
     issue: TICK-739
     title: Filter a large ticket type on a flagged field in milliseconds
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-11-28
+    verdict_comment: "TICK-739 VERDICT: ACCEPTED; story PR #979 merged into main"
+    bruno: [S21]
     evidence:
       - docs/data/field-index-measured.md
       - docs/reviews/tick-748-s21-isolation-attacks.md
@@ -257,17 +261,40 @@ stories:
   - id: S22
     issue: TICK-740
     title: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-11-30
+    verdict_comment: "TICK-740 VERDICT: ACCEPTED; story PR #1011 merged into main at a3f72ea9 (with S29)"
+    bruno: [S22]
     evidence:
       - docs/reviews/tick-753-s22-s29-isolation-attacks.md
       - docs/acceptance/S22/README.md
   - id: S29
     issue: TICK-915
     title: Old tickets pick up a new default value, and filters find them before the job ends
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-11-30
+    verdict_comment: "TICK-915 VERDICT: ACCEPTED; story PR #1011 merged into main at a3f72ea9 (with S22)"
+    bruno: [S29]
     evidence:
       - docs/data/schema-backfill.md
       - docs/reviews/tick-753-s22-s29-isolation-attacks.md
+      - docs/acceptance/S29/README.md
+  - id: S21d
+    issue: TICK-1212
+    title: An operator promotes a heavy custom field to a fast filter slot
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-03
+    verdict_comment: "Fresh-stack kit run 4 PASS on e1f17908 (30 requests, verify.sql 22/22, criterion 1 p95 47/36 ms); story PR #1036"
+    bruno: [S21d]
+    evidence:
+      - docs/acceptance/S21d/README.md
+      - docs/acceptance/S21d/evidence/run-4/run-summary.json
+      - docs/data/promoted-slots.md
+      - docs/adr/ADR-006/spikes/a3-promoted-slots/sp4/sp4-results.md
+      - docs/adr/ADR-006/spikes/a3-promoted-slots/t9/results.md
   - id: S25
     issue: TICK-801
     title: A developer installs the TypeScript SDK and lists, reads and creates records

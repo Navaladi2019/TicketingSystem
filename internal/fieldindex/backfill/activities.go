@@ -66,6 +66,8 @@ type Cursor struct {
 type Classified struct {
 	Backfill *uuid.UUID `json:"backfill,omitempty"`
 	Remove   *uuid.UUID `json:"remove,omitempty"`
+	Promote  *uuid.UUID `json:"promote,omitempty"`
+	Demote   *uuid.UUID `json:"demote,omitempty"`
 }
 
 // Activities are the coordinator's, FieldIndexBackfill's and
@@ -92,6 +94,10 @@ type Activities struct {
 	// afterSnapshot, when set, runs between the barrier's snapshot and its
 	// fence (test-only: it widens [lo, hi)).
 	afterSnapshot func(context.Context)
+
+	// slotFreed, when set, runs in FreeSlot's transaction right after the
+	// slot is cleared (test-only: TICK-1222 reads every px_<s> there).
+	slotFreed func(context.Context, pgx.Tx)
 }
 
 // UncoercedCounter is where a batch reports the values it skipped because
@@ -113,6 +119,16 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 	r.RegisterActivityWithOptions(a.Ready, activity.RegisterOptions{Name: ReadyActivity})
 	r.RegisterActivityWithOptions(a.RemoveBatch, activity.RegisterOptions{Name: RemoveBatchActivity})
 	r.RegisterActivityWithOptions(a.Retire, activity.RegisterOptions{Name: RetireActivity})
+	r.RegisterActivityWithOptions(a.PromoteSweep, activity.RegisterOptions{Name: PromoteSweepActivity})
+	r.RegisterActivityWithOptions(a.PromoteStorage, activity.RegisterOptions{Name: PromoteStorageActivity})
+	r.RegisterActivityWithOptions(a.PromoteReady, activity.RegisterOptions{Name: PromoteReadyActivity})
+	r.RegisterActivityWithOptions(a.PurgeSide, activity.RegisterOptions{Name: PurgeSideActivity})
+	r.RegisterActivityWithOptions(a.DemoteRebuild, activity.RegisterOptions{Name: DemoteRebuildActivity})
+	r.RegisterActivityWithOptions(a.DemoteStorage, activity.RegisterOptions{Name: DemoteStorageActivity})
+	r.RegisterActivityWithOptions(a.DemoteReady, activity.RegisterOptions{Name: DemoteReadyActivity})
+	r.RegisterActivityWithOptions(a.ClearSlot, activity.RegisterOptions{Name: ClearSlotActivity})
+	r.RegisterActivityWithOptions(a.FreeSlot, activity.RegisterOptions{Name: FreeSlotActivity})
+	r.RegisterActivityWithOptions(a.RemoveStorage, activity.RegisterOptions{Name: RemoveStorageActivity})
 }
 
 // Barrier is the snapshot barrier (D9, R11), fieldindex/barrier.Wait. A backfill
@@ -170,8 +186,8 @@ func superseded(ctx context.Context, pool *pgxpool.Pool, c child) (bool, error) 
 const classifySQL = `SELECT state FROM record_index_fields WHERE tenant_id = $1 AND id = $2`
 
 // Classify tells the coordinator what a queued field needs, from its
-// registry row: backfilling → a backfill, removing → a removal, ready or no
-// row → nothing. The queued item's op and version are never trusted for this
+// registry row: backfilling → a backfill, removing → a removal, promoting →
+// a promotion, demoting → a demotion, ready or no row → nothing. The queued item's op and version are never trusted for this
 // (TICK-745 guard adaptation): a replay of a finished item, or one carried
 // across continue-as-new, finds the row as it is now.
 func (a *Activities) Classify(ctx context.Context, in FieldRef) (Classified, error) {
@@ -195,6 +211,10 @@ func (a *Activities) Classify(ctx context.Context, in FieldRef) (Classified, err
 		return Classified{Backfill: &f}, nil
 	case fieldindex.StateRemoving:
 		return Classified{Remove: &f}, nil
+	case fieldindex.StatePromoting:
+		return Classified{Promote: &f}, nil
+	case fieldindex.StateDemoting:
+		return Classified{Demote: &f}, nil
 	}
 	return Classified{}, nil
 }

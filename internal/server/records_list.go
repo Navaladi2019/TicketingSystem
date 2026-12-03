@@ -20,6 +20,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
@@ -258,8 +259,13 @@ func (pl *listPlan) render(base int, second bool) (string, []any) {
 						group = append(group, g)
 					}
 				}
-				stored := existsTerm(group, next)
-				if pl.indexTerm != nil {
+				var stored string
+				if f.idx.Storage == fieldindex.StorageSlot {
+					stored = slotTerm(group, next)
+				} else {
+					stored = existsTerm(group, next)
+				}
+				if pl.indexTerm != nil && f.idx.Storage != fieldindex.StorageSlot {
 					table, _ := f.idx.ValueType.SideTable()
 					stored = pl.indexTerm(stored, table, f.idx.ID.String())
 				}
@@ -269,7 +275,7 @@ func (pl *listPlan) render(base int, second bool) (string, []any) {
 					terms = append(terms, stored)
 				case second:
 					dt, _ := defaultTrue(group, def, next)
-					terms = append(terms, "("+queued(pl.win.target, next)+" AND "+dt+" AND "+fieldAbsent(f, next)+" AND NOT "+stored+")")
+					terms = append(terms, "("+queued(pl.win.target, next)+" AND "+dt+" AND "+fieldAbsent(f, next)+" AND ("+stored+") IS NOT TRUE)")
 				default:
 					dt, _ := defaultTrue(group, def, next)
 					terms = append(terms, "("+stored+" OR ("+dt+" AND "+fieldAbsent(f, next)+"))")
@@ -356,6 +362,9 @@ func (pl *listPlan) validPos(pos listPos) bool {
 // NULL segment of a nullable column is handled apart.
 func (pl *listPlan) keyset(pos listPos, base int) (string, []any) {
 	col := "r." + pl.sortCol
+	if oc := pl.orderColumn(); oc != "" {
+		col = "r." + oc
+	}
 	n := base
 	arg := func(cast string) string { n++; return "$" + strconv.Itoa(n) + "::" + cast }
 	op := ">"
@@ -509,7 +518,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			TenantID: p.TenantID, DefinitionID: defID,
 			Where: filt, Args: append(slices.Clone(read.Args), filtArgs...), Branches: read.Branches,
 			CountBranches: read.CountBranches, Materialize: read.Materialize,
-			SortColumn: pl.sortCol, Desc: pl.desc, Limit: pl.limit + 1,
+			SortColumn: pl.sortCol, OrderColumn: pl.orderColumn(), Desc: pl.desc, Limit: pl.limit + 1,
 		}
 		if read.Branches == nil {
 			lq.Where = read.Where + " AND " + filt
@@ -593,3 +602,30 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 func (r *notFoundResponse) VisitListRecordsResponse(w http.ResponseWriter) error { return r.write(w) }
 
 var _ api.ListRecordsResponseObject = (*notFoundResponse)(nil)
+
+// orderColumn is the column a walked page of pl orders by and its keyset
+// compares, when that is not the sort column: px_list_at for the updated_at sort
+// of a list with a promoted-field filter, so the slot indexes' (px_list_at, id)
+// serve the page (ADR-006-A3 P-1). Empty otherwise.
+func (pl *listPlan) orderColumn() string {
+	if pl.sortCol != "updated_at" {
+		return ""
+	}
+	slot := false
+	for _, f := range pl.filters {
+		if f.idx == nil || f.idx.Storage != fieldindex.StorageSlot {
+			continue
+		}
+		// Inside a backfill window the filter also matches records that lack the
+		// field (px_<s> and px_list_at NULL): order by updated_at then, which every
+		// row has, at the price of not using the slot index meanwhile.
+		if _, inWindow := pl.windowFor(f.prop); inWindow {
+			return ""
+		}
+		slot = true
+	}
+	if slot {
+		return pipeline.OrderPxListAt
+	}
+	return ""
+}

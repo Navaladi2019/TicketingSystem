@@ -1,0 +1,5 @@
+207b6be48fc5ad7ec14653fdddde6eff85a0c9ce
+modified:  M docs/acceptance/S21d/tools/run-kit.sh
+modified:  M docs/acceptance/guide/build/kits_s21d.py
+docker: 16 CPUs, 26260877312 bytes, 29.9.3
+run validity: VOID (host at start: busy; at end: busy)

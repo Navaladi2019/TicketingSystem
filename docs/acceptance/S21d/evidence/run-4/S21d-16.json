@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18082/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/s21d_weight/promote",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "77",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s21d-de8d8d55-cross-tenant",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"reason\": \"S21d kit refused: tenant B's field under tenant A (S21d.16)\"\n}"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:not_found",
+      "title": "Not found",
+      "status": 404,
+      "code": "not_found",
+      "detail": "The resource does not exist.",
+      "instance": "urn:nava:request:dfe0e5073ce3532c9373406f5b8cdb81"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 404",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code not_found",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}

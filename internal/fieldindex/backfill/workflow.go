@@ -48,13 +48,16 @@ const (
 	barrierHeartbeat    = 30 * time.Second
 )
 
-// RegisterWorkflow adds the coordinator, FieldIndexBackfill and
-// FieldIndexRemove to r under their workflow types, with the defaults. It is the form the handbook build
+// RegisterWorkflow adds the coordinator, FieldIndexBackfill,
+// FieldIndexRemove, FieldIndexPromote and FieldIndexDemote to r under their
+// workflow types, with the defaults. It is the form the handbook build
 // parses (docs/handbook/build/build.py GO_REGISTER_FUNCS).
 func RegisterWorkflow(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(coordinatorRun, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 	r.RegisterWorkflowWithOptions(backfillRun, workflow.RegisterOptions{Name: fieldindex.BackfillWorkflowType})
 	r.RegisterWorkflowWithOptions(removeRun, workflow.RegisterOptions{Name: fieldindex.RemoveWorkflowType})
+	r.RegisterWorkflowWithOptions(promoteRun, workflow.RegisterOptions{Name: fieldindex.PromoteWorkflowType})
+	r.RegisterWorkflowWithOptions(demoteRun, workflow.RegisterOptions{Name: fieldindex.DemoteWorkflowType})
 }
 
 // coordinatorRun and backfillRun are the workflows with the defaults.
@@ -174,9 +177,12 @@ func (c *Coordinator) Register(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(c.Run, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 }
 
-// queued is one coordinator item: a field and the requested_version to pin
-// its child to, 0 for an item carried across continue-as-new.
+// queued is one coordinator item: its op, a field and the requested_version
+// to pin its child to; op "" and version 0 for an item carried across
+// continue-as-new. The op only keeps a promote and the demote that follows
+// it at one version apart in the dedupe: the child is chosen by Classify.
 type queued struct {
+	op      string
 	field   uuid.UUID
 	version int
 }
@@ -195,11 +201,12 @@ type pendingRefs struct {
 // (Seen) and the pending field ids (Refs).
 //
 // Each SignalEnqueue item is deduplicated twice: on its outbox id through
-// Seen (I7, kept across continue-as-new), and on (field, requested_version)
-// within the run. Then, one item at a time, Classify reads the field's
-// registry row and the matching child runs: FieldIndexBackfill for
-// backfilling, FieldIndexRemove for removing, nothing for ready
-// or gone. A child that fails is logged and the queue moves on.
+// Seen (I7, kept across continue-as-new), and on (op, field,
+// requested_version) within the run. Then, one item at a time, Classify
+// reads the field's registry row and the matching child runs:
+// FieldIndexBackfill for backfilling, FieldIndexRemove for removing,
+// FieldIndexPromote for promoting, FieldIndexDemote for demoting, nothing
+// for ready or gone. A child that fails is logged and the queue moves on.
 //
 // After MaxItems items with more still queued the run continues as new
 // carrying them; with nothing queued for IdleTimeout it completes.
@@ -321,7 +328,9 @@ func continueWith(ctx workflow.Context, seen workerguard.AppliedSignals, queue [
 // parseItem validates a signal body: a known op, canonical ids, a version in
 // range. The op is checked but not used: Classify decides from the registry.
 func parseItem(it fieldindex.EnqueueItem) (queued, uuid.UUID, bool) {
-	if it.Op != fieldindex.OpBackfill && it.Op != fieldindex.OpRemove {
+	switch it.Op {
+	case fieldindex.OpBackfill, fieldindex.OpRemove, fieldindex.OpPromote, fieldindex.OpDemote:
+	default:
 		return queued{}, uuid.Nil, false
 	}
 	field, err := uuid.Parse(it.FieldID)
@@ -335,7 +344,7 @@ func parseItem(it fieldindex.EnqueueItem) (queued, uuid.UUID, bool) {
 	if it.RequestedVersion < 1 || it.RequestedVersion > maxVersion {
 		return queued{}, uuid.Nil, false
 	}
-	return queued{field: field, version: it.RequestedVersion}, outboxID, true
+	return queued{op: it.Op, field: field, version: it.RequestedVersion}, outboxID, true
 }
 
 // runItem classifies q and runs its child, if any, to completion.
@@ -354,6 +363,14 @@ func runItem(ctx workflow.Context, tenant uuid.UUID, q queued) error {
 		cctx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
 			WorkflowID: ChildID(tenant, fieldindex.RemoveWorkflowType, q.field, q.version)})
 		return workflow.ExecuteChildWorkflow(cctx, fieldindex.RemoveWorkflowType, FieldRef{FieldID: q.field}).Get(cctx, nil)
+	case cls.Promote != nil:
+		cctx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+			WorkflowID: ChildID(tenant, fieldindex.PromoteWorkflowType, q.field, q.version)})
+		return workflow.ExecuteChildWorkflow(cctx, fieldindex.PromoteWorkflowType, SlotInput{FieldID: q.field}).Get(cctx, nil)
+	case cls.Demote != nil:
+		cctx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+			WorkflowID: ChildID(tenant, fieldindex.DemoteWorkflowType, q.field, q.version)})
+		return workflow.ExecuteChildWorkflow(cctx, fieldindex.DemoteWorkflowType, SlotInput{FieldID: q.field}).Get(cctx, nil)
 	}
 	return nil
 }

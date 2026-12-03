@@ -1,0 +1,47 @@
+meta {
+  name: S21d.18 AC3: s21d_level promoted to slot 2; masked from Alice: 400 masked_field; no px_* in any payload
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[s21d_level]=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const run = bru.getVar('s21d_run');
+  const p = await T.promote('a', 'incident', 's21d_level', `s21d-${run}-promote-level`, 'S21d kit ok: promote s21d_level (S21d.18)');
+  const ss = await T.watch('a', 'incident', 's21d_level', s => s.state === 'ready' && s.storage === 'slot', { every: 5000, limit: 1800000 });
+  const adm = await T.list('admin_a_token', 'incident', 'filter[s21d_level]=1&filter[priority]=2&limit=50');
+  const mine = await T.list('alice_token', 'incident', 'filter[priority]=2&limit=5');
+  const one = mine.data && mine.data.items && mine.data.items[0] ? await T.read('alice_token', 'incident', mine.data.items[0].id) : { status: 0, data: null };
+  bru.setVar('s21d_mask', JSON.stringify({ promote: { status: p.status, body: p.data }, ss,
+    adm: { status: adm.status, n: adm.data && adm.data.items && adm.data.items.length, levels: [...new Set(((adm.data && adm.data.items) || []).map(i => i.data.s21d_level))], px: T.pxKeys(adm.data) },
+    mine: { status: mine.status, px: T.pxKeys(mine.data), level: ((mine.data && mine.data.items) || []).some(i => 's21d_level' in (i.data || {})) },
+    one: { status: one.status, px: T.pxKeys(one.data), level: !!(one.data && one.data.data && 's21d_level' in one.data.data) } }));
+  await T.fresh('alice_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('masked_field', 400);
+  const o = JSON.parse(bru.getVar('s21d_mask'));
+  test('promote s21d_level: 202, slot 2', () => { expect(o.promote.status).to.eql(202); expect(o.promote.body.slot).to.eql(2); });
+  test('s21d_level ready on slot 2', () => { const l = o.ss[o.ss.length - 1]; expect([l.state, l.storage, l.slot]).to.eql(['ready', 'slot', 2]); });
+  test('the admin filters s21d_level=1 and priority=2 on the slots: 200, every item level 1', () => { expect(o.adm.status).to.eql(200); expect(o.adm.n).to.be.above(0); expect(o.adm.levels).to.eql([1]); });
+  test('no px_* key in the admin list, Alice\'s list or Alice\'s record read', () => { expect(o.adm.px).to.eql([]); expect(o.mine.px).to.eql([]); expect(o.one.px).to.eql([]); });
+  test('Alice never sees s21d_level (masked) in a list or a read', () => { expect(o.mine.level).to.eql(false); expect(o.one.status).to.eql(200); expect(o.one.level).to.eql(false); });
+  test('the problem body carries no value and no px_* key', () => expect(require('./lib/s21d')(N, bru).pxKeys(N.json())).to.eql([]));
+}
+
+docs {
+  The operator promotes `s21d_level` (the second `num` slot of the type, `px_num_2`) and the request waits for `ready`. `s21d_level` is masked to tenant A's admins (kit.mjs setup). Alice's filter on it is 400 `masked_field`, before compilation, as for a masked side field (D6; T5's security condition: no existence oracle). The admin's filter on it answers from the slot. No list item and no record read carries a `px_*` key, and Alice's items never show `s21d_level`.
+}

@@ -327,11 +327,13 @@
           - page: stories/s18.md
             label: "Number formats on ticket types"
           - page: stories/s21.md
-            label: "Filter on flagged fields (in progress)"
+            label: "Filter on flagged fields"
           - page: stories/s22.md
-            label: "Unflag fields, raise the limit (in progress)"
+            label: "Unflag fields, raise the limit"
           - page: stories/s29.md
-            label: "Old records get a new default (in progress)"
+            label: "Old records get a new default"
+          - page: stories/s21d.md
+            label: "Promote a field to a filter slot (in progress)"
           - page: stories/s12.md
             label: "Comments, work notes and links (in progress)"
           - page: stories/hb2.md

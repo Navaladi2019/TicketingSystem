@@ -1,0 +1,36 @@
+meta {
+  name: S21d.14 AC3: the operator promotes tenant B's s21d_weight: 202, slot 1 of B's incident type
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000b1/entity-types/incident/fields/s21d_weight/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-promote-b-weight
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit ok: promote tenant B s21d_weight (S21d.14)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(202);
+  const b = N.json();
+  test('the body is the registry row: state, storage, slot', () => { expect(b).to.have.property('state'); expect(b).to.have.property('storage'); expect(b).to.have.property('slot'); });
+  test('state promoting, slot 1', () => { expect([b.state, b.slot]).to.eql(['promoting', 1]); });
+  test('no px_* key in the body', () => expect(require('./lib/s21d')(N, bru).pxKeys(b)).to.eql([]));
+}
+
+docs {
+  Tenant B's incident type has its own number field, `s21d_weight` (kit.mjs setup; values 1-4, the same values as tenant A's `priority`). Its first `num` promotion also takes slot 1: `px_num_1` now holds tenant A's priority and tenant B's weight on different rows. The pre-request waits for nothing; S21d.15 waits for `ready`.
+}

@@ -1,0 +1,46 @@
+meta {
+  name: S21d.15 AC3: tenant B filters s21d_weight=1 on its slot 1: only its own rows, none of tenant A's
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[s21d_weight]=1&limit=200
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const ss = await T.watch('b', 'incident', 's21d_weight', s => s.state === 'ready' && s.storage === 'slot', { every: 2000, limit: 600000 });
+  const w1 = await T.all('admin_b_token', 'incident', 'filter[s21d_weight]=1');
+  const p1 = await T.all('admin_b_token', 'incident', 'filter[priority]=1');
+  const a1 = await T.list('admin_a_token', 'incident', 'filter[s21d_weight]=1&limit=1');
+  bru.setVar('s21d_b', JSON.stringify({ ss, w1: { status: w1.status, ids: w1.ids, md5: T.md5(w1.ids), px: w1.items.flatMap(i => T.pxKeys(i)) },
+                                        p1: { status: p1.status, ids: p1.ids }, a1: { status: a1.status, code: a1.data && a1.data.code } }));
+  await T.fresh('admin_b_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const o = JSON.parse(bru.getVar('s21d_b'));
+  test('tenant B s21d_weight ready on slot 1', () => { const l = o.ss[o.ss.length - 1]; expect([l.state, l.storage, l.slot]).to.eql(['ready', 'slot', 1]); });
+  test(`filter[s21d_weight]=1: exactly tenant B's ${N.v('s21d_b_w1_n')} rows`, () => {
+    expect(o.w1.status).to.eql(200);
+    expect(o.w1.ids.length).to.eql(Number(N.v('s21d_b_w1_n')));
+    expect(o.w1.md5).to.eql(N.v('s21d_b_w1_md5'));
+    expect(o.w1.px).to.eql([]);
+  });
+  test('tenant B priority=1 lists at most B\'s own incidents', () => { expect(o.p1.status).to.eql(200); expect(o.p1.ids.length).to.be.at.most(Number(N.v('s21d_b_n'))); });
+  test('tenant A filters on s21d_weight (a property its type does not have): 400 validation_failed', () => expect([o.a1.status, o.a1.code]).to.eql([400, 'validation_failed']));
+}
+
+docs {
+  Waits for tenant B's sweep (50 records). Then, as tenant B's admin: `filter[s21d_weight]=1` lists exactly tools/expect.sql's tenant B scan (count and md5), so no tenant A record whose `px_num_1` (priority) is 1 leaks in; there are 3,9xx of them. `filter[priority]=1` in tenant B (its side table) lists only B's incidents. Tenant A's incident type has no `s21d_weight` property: its filter is 400 `validation_failed` (rule `unknown` at `/filter/s21d_weight`), with no rows. CI-A3-1 is the SQL-level version of this check.
+}

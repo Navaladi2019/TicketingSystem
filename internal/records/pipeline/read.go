@@ -126,3 +126,6 @@ func IndexFields(ctx context.Context, tx pgx.Tx, tenantID, definitionID uuid.UUI
 	}
 	return m, nil
 }
+
+// OrderPxListAt is store.OrderPxListAt (ADR-006-A3 P-1).
+const OrderPxListAt = store.OrderPxListAt
