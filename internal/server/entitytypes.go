@@ -374,6 +374,7 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 	var (
 		breaking *entitytypes.BreakingError
 		overlap  *entitytypes.OverlapError
+		token    *entitytypes.FieldTokenError
 		conflict *entitytypes.ConflictError
 		invalidD *metadata.ErrInvalidDefinition
 		refused  *metadata.RefusalError
@@ -401,6 +402,8 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 		return h.versionConflict(ctx, int64(conflict.Current)), nil
 	case errors.Is(err, entitytypes.ErrFormatNotFound), errors.As(err, &overlap):
 		return nil, formatLinkProblem(err)
+	case errors.As(err, &token):
+		return nil, fieldTokenProblem(token, err)
 	case errors.As(err, &breaking):
 		fields := make([]problem.FieldError, len(breaking.Paths))
 		for i, path := range breaking.Paths {
@@ -519,6 +522,16 @@ func formatLinkProblem(err error) *problemError {
 		return &problemError{problem.NumberFormatOverlap, []problem.FieldError{invalid("/number_format", "overlap:"+overlap.Template)}, err}
 	}
 	return &problemError{problem.NumberFormatNotFound, []problem.FieldError{invalid("/number_format", "not_found")}, err}
+}
+
+// fieldTokenProblem is the 422 number_format_invalid of a publish whose
+// linked format has a {field:<key>} token on a property that breaks an
+// ADR-005 §3.4 rule. The pointer is the property in the published schema;
+// the rule is required, immutable, enum or masked. Property keys match
+// ^[a-z][a-z0-9_]{1,40}$, so the pointer needs no escaping.
+func fieldTokenProblem(e *entitytypes.FieldTokenError, err error) *problemError {
+	return &problemError{problem.NumberFormatInvalid,
+		[]problem.FieldError{invalid("/definition/schema/properties/"+e.Field, e.Rule)}, err}
 }
 
 // secretProblem is the 422 config_secret_in_content. The response and the log

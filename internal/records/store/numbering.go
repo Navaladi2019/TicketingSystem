@@ -46,7 +46,8 @@ RETURNING next - 1`
 // numbering time zone, the format's own ($4) or else the tenant's
 // time_zone, read under the transaction's tenant (RLS). $3 is the key's
 // prefix (e<epoch>|d:), $5 the date parts' to_char patterns in order, $6 the
-// period's date_trunc unit or ” for none. The INSERT arm sets period_end;
+// period's date_trunc unit or ” for none, $7 the key's field part
+// (|f:<code>…, ” for none), which Go computed from the record. The INSERT arm sets period_end;
 // the UPDATE arm sets next only, as nextNumberSQL's. A tenant row the
 // statement cannot read yields no zone and so no row, never a key without
 // its date: the upsert then writes nothing and returns nothing.
@@ -59,7 +60,7 @@ WITH z AS (
     WHERE s.tz IS NOT NULL)
 INSERT INTO record_counters (tenant_id, entity_definition_id, scope_key, next, period_end)
 SELECT $1, $2,
-       $3::text || (SELECT string_agg(to_char(z.local, p.f), '' ORDER BY p.i) FROM unnest($5::text[]) WITH ORDINALITY AS p(f, i)),
+       $3::text || (SELECT string_agg(to_char(z.local, p.f), '' ORDER BY p.i) FROM unnest($5::text[]) WITH ORDINALITY AS p(f, i)) || $7::text,
        2,
        CASE WHEN $6::text = '' THEN NULL
             ELSE (date_trunc($6::text, z.local) + ('1 ' || $6::text)::interval) AT TIME ZONE z.tz END
@@ -70,12 +71,13 @@ RETURNING next - 1, scope_key`
 
 // upsertSQL is the counter upsert of scope and its arguments: nextNumberSQL
 // with the key itself for a scope with no date part (the default, epoch 0,
-// is exactly R1's statement), else scopeDatedSQL.
+// is exactly R1's statement; a field-only scope's key is e<epoch>|f:<code>,
+// with period_end NULL), else scopeDatedSQL.
 func upsertSQL(tenantID, entityDefinitionID uuid.UUID, scope numbering.Scope) (string, []any) {
 	if !scope.Dated() {
-		return nextNumberSQL + ", scope_key", []any{tenantID, entityDefinitionID, scope.KeyPrefix}
+		return nextNumberSQL + ", scope_key", []any{tenantID, entityDefinitionID, scope.KeyPrefix + scope.KeySuffix}
 	}
-	return scopeDatedSQL, []any{tenantID, entityDefinitionID, scope.KeyPrefix, scope.TimeZone, scope.Patterns, scope.PeriodUnit}
+	return scopeDatedSQL, []any{tenantID, entityDefinitionID, scope.KeyPrefix, scope.TimeZone, scope.Patterns, scope.PeriodUnit, scope.KeySuffix}
 }
 
 // Allocated is what QueueAllocate reads back when the batch runs.

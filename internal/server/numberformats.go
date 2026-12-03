@@ -261,8 +261,9 @@ func formatProblem(code problem.Code, pointer, rule string) *problemError {
 }
 
 // formatError maps a compiler refusal to its problem. The pointer is into the
-// request; the rule is position:<offset> when the compiler names a position
-// in the template, else invalid. Reason text is never sent.
+// request; the rule is the compiler's named rule (cardinality) when it has
+// one, else position:<offset> when the compiler names a position in the
+// template, else invalid. Reason text is never sent.
 func formatError(fe *numbering.FormatError) *problemError {
 	pointer := "/document"
 	switch {
@@ -272,7 +273,10 @@ func formatError(fe *numbering.FormatError) *problemError {
 		pointer += "/" + fe.Field
 	}
 	rule := "invalid"
-	if fe.Position >= 0 {
+	switch {
+	case fe.Rule != "":
+		rule = fe.Rule // a named rule: cardinality (ADR-005 §4.3)
+	case fe.Position >= 0:
 		rule = fmt.Sprintf("position:%d", fe.Position)
 	}
 	code := problem.NumberFormatInvalid

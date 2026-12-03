@@ -160,3 +160,45 @@ func TestLinkedBelow(t *testing.T) {
 		t.Errorf("none linked: %v %v", keys, err)
 	}
 }
+
+// TICK-680, CI run 47099100902: the read of a stored format with a field
+// token succeeds unbound, and binds later, as a create does after
+// validation. Before the fix the read called Scope, which needs the codes,
+// so every create on such a type failed.
+func TestNumberFormatReadsAFieldSnapshotUnboundThenBinds(t *testing.T) {
+	t.Parallel()
+	c, err := numbering.CompileFormat(numbering.Format{Template: "{prefix}-{field:branch}-{seq:3}", Overflow: numbering.Refuse,
+		Fields: map[string]map[string]string{"branch": {"bangalore": "BLR", "chennai": "MAA"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Epoch = 1
+	snap, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(snap)
+	row := step{scan: func(d []any) error { *d[0].(**string) = &text; return nil }}
+	got, err := Store{}.NumberFormat(t.Context(), &fakeTx{t: t, steps: []step{row}}, "visa", 2)
+	if err != nil {
+		t.Fatalf("NumberFormat of a field format = %v, want it read unbound", err)
+	}
+	if _, err := got.Scope(); !errors.Is(err, numbering.ErrUnbound) {
+		t.Errorf("Scope before Bind = %v, want ErrUnbound", err)
+	}
+	bound, err := got.Bind(map[string]any{"branch": "chennai"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := bound.Scope(); err != nil || s.KeyPrefix != "e1" || s.KeySuffix != "|f:MAA" {
+		t.Errorf("Scope after Bind = %+v, %v; want e1 … |f:MAA", s, err)
+	}
+	// A snapshot with no epoch is still a defect of the store.
+	c.Epoch = numbering.EpochUnassigned
+	if snap, err = json.Marshal(c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := numberFormat(&Version{Key: "visa", Version: 2, NumberCompiled: snap}); err == nil || !strings.Contains(err.Error(), "no epoch") {
+		t.Errorf("unassigned epoch = %v, want an error", err)
+	}
+}
