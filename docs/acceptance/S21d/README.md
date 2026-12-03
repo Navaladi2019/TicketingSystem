@@ -2,6 +2,18 @@
 
 Kit task TICK-1224 (PLAN-007-A3 T10). Story branch `TICK-1212/promoted-slots`. Design: [[ADR-006-A3-promoted-filter-slots]] A3-1 to A3-8, with errata E3 and E4; ADR-006 D6, D9 to D12; ADR-009 D12 (S29's default window).
 
+**Run 4 (2026-12-03, `evidence/run-4/`, TICK-1248): PASS, run validity VALID. Criterion 1 is scored on a settled table.** Fresh stack `nava-s21d` from `e1f17908`, which is the story branch at `8c0a0fb2` (PR #1039 merged) plus the kit gaps A and B (PR #1041). The run went from 01:48Z to 03:31Z on an idle host: `host-check.txt` and `host-check-end.txt` are both `quiet`, and only the Multica stack ran beside it. Bruno: 30 requests, 0 failed tests. `verify.sql`: 22 of 22 `ok`. Log check: 0 `px_*` lines, 0 marker values.
+
+At the time of the run, `main` was 9 commits ahead of the story branch: #1037 (TICK-1245, list request path) and #1038 (TICK-1243). The branch did not contain them.
+
+| # | Criterion | Run 4 |
+|---|---|---|
+| 1 | Same rows on side and slot; p95 ≤ 150 ms | ✅ Rows: Alice 2,401 and 4,877 ids = scan md5, on side, on slot and after the demote. **Scored on the slot: Alice `priority=2` p95 47 ms, `priority=3` 36 ms** (limit 150). Settle (`settle.txt`): `n_dead_tup` 72,002 → 0 of 400,052 after `VACUUM (ANALYZE)` (1 s), settled in 63 s. Control gate: admin no-filter p95 38 ms ≤ 80.3 ms (`slot-cells.json`, `build.txt`). Unscored at-`ready` readings: Alice 47 / 49 ms, admin 40 / 40 ms, controls 36 / 50 ms. Side tables (S21d.7, reported): Alice 279 / 221 ms. Promote `ready` in 538 s |
+| 2 | Writes during `promoting` / `demoting`: new value, never old | ✅ both directions; demote 1,372 s |
+| 3 | Tenant B slot 1 isolated; masked 400; no `px_*` in payloads, audit, logs | ✅ B's slot 1 lists its 12 rows only; A's filter on B's field answers 400 `validation_failed`; masked promoted field 400 `masked_field`; logs clean |
+| 4 | Over quota 422, nothing written; unflag NULLs before freeing | ✅ type and tenant quota 422 `index_quota_exceeded`; 8 small promotions on slots 1-5 and 1-3; the freed slot 2 holds no stale value |
+| 5 | Default on a promoted field matches old tickets at once | ✅ 313 ms after the publish: exactly the 2,000; the same ids in six samples while the S29 job rewrites |
+
 **Run 3 (2026-12-02, `evidence/run-3/`, TICK-1248): every functional check passes; criterion 1's p95 is not scored, because the no-filter control missed the host gate.** Fresh stack `nava-s21d` from `88ee348c`, the story branch with `main` merged (`ahead_by: 0`, TICK-1247). The run went from 16:55Z to 18:56Z on an idle host: `host-check.txt` and `host-check-end.txt` are both `quiet`, and only the Multica platform stack ran beside it (`host-before-run3.txt`, `host-during-run3.txt`). Bruno: 30 requests, 0 failed tests. `verify.sql`: 22 of 22 `ok`. The script ended `FAILED: log-check` for a kit bug, not a leak. Its marker regex `98765[45]` matched one nava-core access-log line, `"duration":98765417` (nanoseconds). The regex now needs a whole number. A recheck of the same stack's logs found 0 `px_*` lines and 0 marker values (`log-check-recheck.txt`).
 
 | # | Criterion | Run 3 |
@@ -69,7 +81,9 @@ You should see `s21d: PASS ... run validity VALID`. The folder runs once per pre
 
 **Host rule (as in the S21 kit).** Criterion 1's p95 counts only on a fresh stack on an idle host. `host-check.txt` (at the start) and `host-check-end.txt` (right after the folder) list other `nava-it-*`, `nava-a2gate-*` and `nava-aclperf-*` containers, other compose projects and `go test`/`vet`/`list` jobs. If either shows `host: busy`, the script ends `run validity VOID` with exit code 3: re-run on an idle host, do not score. A run with a busy host still counts for the functional checks. This kit's cells are short (6 cells of 17 s, twice); they are not a CPU-slot benchmark, but a busy host makes them meaningless.
 
-**Settled table (decision on TICK-1248).** Criterion 1 is scored on a settled table, as the side-table cells are. S21d.13 runs each slot cell once right at `ready` as an unscored reading. It then calls `tools/settle.sh`: `VACUUM (ANALYZE) records`, then no autovacuum worker in `pg_stat_activity` for 60 s in a row, with a 15 min cap. `evidence/settle.txt` records `n_dead_tup` before and after and the settle time. Only then does it run the scored cells. If the cap is hit, the cells count as contended, the p95 is not asserted, and the run is VOID.
+**Settled table (decision on TICK-1248).** Criterion 1 is scored on a settled table, as the side-table cells are. S21d.13 runs each slot cell once right at `ready` as an unscored reading. It then calls `tools/settle.sh`: `VACUUM (ANALYZE) records`, then no autovacuum worker in `pg_stat_activity` for 60 s in a row, with a 15 min cap. `evidence/settle.txt` records `n_dead_tup` before and after and the settle time. Only then does it run the scored cells. The table counts as settled only if `n_dead_tup` is at most 1% of `n_live_tup` after the quiet window. Otherwise a snapshot is holding the xmin horizon, and `settle.txt` lists the holders. If the cap is hit or dead tuples are left, the cells count as contended, the p95 is not asserted, and the run is VOID.
+
+**Control gate (applied by the script, TICK-1248).** S21d.13 writes its cells to `evidence/slot-cells.json`. `run-kit.sh` reads the admin no-filter control's p95 from that file. If it is over the TICK-1205 host gate of 80.3 ms (`S21D_CONTROL_GATE_MS`), or missing, the run is VOID. `build.txt` records the control and the reason, so a `PASS` / `VALID` result scores criterion 1 with no reading by hand.
 
 | Story user | Seeded user | What they do here |
 |---|---|---|

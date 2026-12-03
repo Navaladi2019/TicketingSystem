@@ -21,8 +21,10 @@
 #      S21d.13 times the slot cells on a settled table (decision on TICK-1248):
 #      each cell once at `ready` (unscored), then tools/settle.sh (VACUUM
 #      (ANALYZE) records, no autovacuum worker for 60 s, cap 15 min;
-#      evidence/settle.txt), then the scored cells. A capped settle makes the
-#      run VOID, as a busy host does.
+#      evidence/settle.txt), then the scored cells (evidence/slot-cells.json).
+#      An unsettled table (cap hit, or n_dead_tup above 1% of n_live_tup) or
+#      an admin no-filter control p95 over 80.3 ms (TICK-1205 host gate) makes
+#      the run VOID, as a busy host does.
 #   7. tools/verify.sql: the database end state behind criteria 1-5.
 #   8. The logs of every nava-* service: no px_* column name and no
 #      criterion-2 marker value (criterion 3: never in a log).
@@ -199,10 +201,25 @@ if grep -q '^host: busy' "$EV/host-check.txt" "$EV/host-check-end.txt"; then val
 # (or none at all) leaves the slot cells contended.
 settled=$(sed -n 's/^settle: //p' "$EV/settle.txt" 2>/dev/null | cut -d' ' -f1)
 if [ "$settled" != settled ]; then validity=VOID; fi
-echo "run validity: $validity (host at start: $host; at end: $(sed -n 's/^host: //p' "$EV/host-check-end.txt"); settle: ${settled:-missing})" | tee -a "$EV/build.txt"
+# The host gate on the scored cells' admin no-filter control (TICK-1205:
+# p95 <= 80.3 ms), applied here rather than by the reader (TICK-1248 review,
+# gap B). S21d.13 writes the cells to slot-cells.json.
+GATE_MS=${S21D_CONTROL_GATE_MS:-80.3}
+ctl=$(node -e "const o=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const c=(o.cells||[]).find(c=>c.who==='admin'&&c.filter==='(none)');process.stdout.write(c&&c.p95!=null?String(c.p95):'')" "$EV/slot-cells.json" 2>/dev/null || true)
+if [ -z "$ctl" ]; then
+  control="missing"
+  validity=VOID
+elif awk -v p="$ctl" -v g="$GATE_MS" 'BEGIN { exit !(p > g) }'; then
+  control="p95 $ctl ms over the host gate $GATE_MS ms"
+  validity=VOID
+else
+  control="p95 $ctl ms within the host gate $GATE_MS ms"
+fi
+echo "control: $control" | tee -a "$EV/build.txt"
+echo "run validity: $validity (host at start: $host; at end: $(sed -n 's/^host: //p' "$EV/host-check-end.txt"); settle: ${settled:-missing}; control: $control)" | tee -a "$EV/build.txt"
 if [ -n "$FAILED" ]; then echo "s21d: FAILED:$FAILED at $(git rev-parse HEAD), run validity $validity; evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
 if [ "$validity" = VOID ]; then
-  echo "s21d: every check passed at $(git rev-parse HEAD), but run validity VOID (busy host or unsettled table): re-run on an idle host before scoring criterion 1's p95 ($(stamp))" | tee "$EV/result.txt" >&2
+  echo "s21d: every check passed at $(git rev-parse HEAD), but run validity VOID (busy host, unsettled table or control over the host gate): re-run on an idle host before scoring criterion 1's p95 ($(stamp))" | tee "$EV/result.txt" >&2
   exit 3
 fi
 echo "s21d: PASS at $(git rev-parse HEAD), run validity VALID; evidence in $EV ($(stamp))" | tee "$EV/result.txt"

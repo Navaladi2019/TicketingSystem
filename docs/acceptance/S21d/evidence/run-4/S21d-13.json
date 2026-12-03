@@ -1,0 +1,136 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?limit=1",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-03T02:17:31.69905Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_score": 987654,
+            "short_description": "S21d de8d8d55 written while promoting 2",
+            "state": "new"
+          },
+          "id": "01a239b1-5132-7550-9f4c-2fa77a41c85b",
+          "number": "INC0400002",
+          "schema_version": 3,
+          "state": "new",
+          "updated_at": "2026-12-03T02:17:31.69905Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": "dev1.eyJzIjoidXBkYXRlZF9hdCIsImQiOnRydWUsInYiOiIyMDI2LTEyLTAzIDAyOjE3OjMxLjY5OTA1KzAwIiwiaSI6IjAxYTIzOWIxLTUxMzItNzU1MC05ZjRjLTJmYTc3YTQxYzg1YiJ9.VOmfb8sG3GXd00fbmp6Pzqf9A321yAlJWUaW8RlHd-8",
+      "total": 1000,
+      "total_capped": true,
+      "total_state": "capped"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the cells ran with priority on slot storage",
+      "status": "pass"
+    },
+    {
+      "test": "at ready (unscored reading) Alice filter[priority]=2: only 200s, 588 requests, p50 28 p95 47 max 90 ms, from 2026-12-03T02:26:33.583Z",
+      "status": "pass"
+    },
+    {
+      "test": "at ready (unscored reading) Alice filter[priority]=3: only 200s, 589 requests, p50 28 p95 49 max 74 ms, from 2026-12-03T02:26:50.784Z",
+      "status": "pass"
+    },
+    {
+      "test": "at ready (unscored reading) admin filter[priority]=2: only 200s, 588 requests, p50 26 p95 40 max 57 ms, from 2026-12-03T02:27:07.962Z",
+      "status": "pass"
+    },
+    {
+      "test": "at ready (unscored reading) admin filter[priority]=3: only 200s, 587 requests, p50 25 p95 40 max 62 ms, from 2026-12-03T02:27:25.154Z",
+      "status": "pass"
+    },
+    {
+      "test": "at ready (unscored reading) admin (none): only 200s, 589 requests, p50 21 p95 36 max 76 ms, from 2026-12-03T02:27:42.357Z",
+      "status": "pass"
+    },
+    {
+      "test": "at ready (unscored reading) Alice (none): only 200s, 589 requests, p50 25 p95 50 max 83 ms, from 2026-12-03T02:27:59.562Z",
+      "status": "pass"
+    },
+    {
+      "test": "settle step ran: settle: settled in 63 s (no autovacuum worker for 60 s; n_dead_tup 0 of 400052)",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=2 (9.97% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 589 requests, p50 26 p95 47 max 167 ms, from 2026-12-03T02:29:20.540Z",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=2: every 200 meets the total contract; total_state {\"capped\":589}",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=2: p95 47 ms <= 150 ms on a settled table (A3-7: a promoted field, 150 ms in every band)",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=3 (20.03% of the type, band (iii) 5-40%, narrowing ACL (about 6% visible)): only 200s, 592 requests, p50 24 p95 36 max 53 ms, from 2026-12-03T02:29:37.746Z",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":592}",
+      "status": "pass"
+    },
+    {
+      "test": "Alice filter[priority]=3: p95 36 ms <= 150 ms on a settled table (A3-7: a promoted field, 150 ms in every band)",
+      "status": "pass"
+    },
+    {
+      "test": "admin filter[priority]=2 (9.97% of the type, no narrowing ACL (reported)): only 200s, 592 requests, p50 22 p95 34 max 45 ms, from 2026-12-03T02:29:54.917Z",
+      "status": "pass"
+    },
+    {
+      "test": "admin filter[priority]=2: every 200 meets the total contract; total_state {\"capped\":592}",
+      "status": "pass"
+    },
+    {
+      "test": "admin filter[priority]=3 (20.03% of the type, no narrowing ACL (reported)): only 200s, 591 requests, p50 28 p95 59 max 87 ms, from 2026-12-03T02:30:12.117Z",
+      "status": "pass"
+    },
+    {
+      "test": "admin filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":591}",
+      "status": "pass"
+    },
+    {
+      "test": "admin (none) (no filter (control, reported)): only 200s, 589 requests, p50 24 p95 38 max 193 ms, from 2026-12-03T02:30:29.322Z",
+      "status": "pass"
+    },
+    {
+      "test": "admin (none): every 200 meets the total contract; total_state {\"capped\":589}",
+      "status": "pass"
+    },
+    {
+      "test": "Alice (none) (no filter (control, reported)): only 200s, 592 requests, p50 27 p95 40 max 51 ms, from 2026-12-03T02:30:46.569Z",
+      "status": "pass"
+    },
+    {
+      "test": "Alice (none): every 200 meets the total contract; total_state {\"capped\":592}",
+      "status": "pass"
+    }
+  ]
+}
