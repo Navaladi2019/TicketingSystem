@@ -1,0 +1,44 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "95",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-08a83d5a-b-blr1",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"short_description\": \"S19 08a83d5a tenant B\",\n    \"branch\": \"bangalore\"\n  }\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "created_at": "2026-12-03T15:58:08.204192Z",
+      "data": {
+        "branch": "bangalore",
+        "short_description": "S19 08a83d5a tenant B",
+        "state": "new"
+      },
+      "id": "01a23ca0-9b4b-7856-a312-522f3bb8e177",
+      "number": "VISA/BLR/26/01/12",
+      "schema_version": 2,
+      "state": "new",
+      "updated_at": "2026-12-03T15:58:08.204192Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "number is VISA/BLR/26/01/12",
+      "status": "pass"
+    }
+  ]
+}

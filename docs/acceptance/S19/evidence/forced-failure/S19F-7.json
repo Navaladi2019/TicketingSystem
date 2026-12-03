@@ -1,0 +1,49 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "91",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-08a83d5a-blr1",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"short_description\": \"S19 08a83d5a blr1\",\n    \"branch\": \"bangalore\"\n  }\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "created_at": "2026-12-03T15:58:07.976099Z",
+      "data": {
+        "branch": "bangalore",
+        "short_description": "S19 08a83d5a blr1",
+        "state": "new"
+      },
+      "id": "01a23ca0-9a67-7957-b5f5-f33912974072",
+      "number": "VISA/BLR/26/02/12",
+      "schema_version": 2,
+      "state": "new",
+      "updated_at": "2026-12-03T15:58:07.976099Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "number is VISA/BLR/26/01/12",
+      "status": "fail",
+      "error": "expected [ 'VISA/BLR/26/01/12', …(1) ] to include 'VISA/BLR/26/02/12'"
+    },
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "branch bangalore",
+      "status": "pass"
+    }
+  ]
+}

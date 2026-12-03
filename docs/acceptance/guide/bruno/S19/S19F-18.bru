@@ -1,0 +1,42 @@
+meta {
+  name: S19F.18 AC3: Alice changes the branch of VISA/BLR/../01: 422 field_immutable
+  type: http
+  seq: 18
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/visa/{{s19_blr1}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s19-{{s19_run}}-patch-change
+  Content-Type: application/merge-patch+json
+  If-Match: W/"1"
+}
+
+body:json {
+  {
+    "data": {
+      "branch": "delhi"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('field_immutable', 422);
+  test('one error at /data/branch, rule immutable', () => {
+    const e = N.json().errors || [];
+    expect(e).to.have.length(1);
+    expect(e[0].pointer).to.eql('/data/branch');
+    expect(e[0].rule).to.eql('immutable');
+  });
+  test('the body names no branch value', () => ['bangalore', 'delhi', 'BLR', 'DEL'].forEach(v => expect(N.text()).to.not.include(v)));
+}
+
+docs {
+  An edit (PATCH) that changes `branch` from bangalore to delhi.
+}

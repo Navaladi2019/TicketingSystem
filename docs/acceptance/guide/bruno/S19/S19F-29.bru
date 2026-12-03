@@ -1,0 +1,48 @@
+meta {
+  name: S19F.29 AC4: masking branch while the format uses it: 422 mask_conflicts_number_format
+  type: http
+  seq: 29
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/visa/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-acl-mask
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": []
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const cur = await T.call('admin_a_token', 'GET', '/api/v1/entity-types/visa/access');
+  bru.setVar('s19_acl', JSON.stringify(cur.data));
+  const groups = { admins: N.v('s19_admins'), service_desk: N.v('s19_service_desk') };
+  req.setBody({ rules: cur.data.rules, masks: [{ field: 'branch', read: { groups: [groups.admins] }, write: { groups: [groups.admins] } }] });
+  req.setHeader('If-Match', 'W/"' + cur.data.version + '"');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('mask_conflicts_number_format', 422);
+  test('errors at /masks, rule field:branch', () => {
+    const e = N.json().errors || [];
+    expect(e.length).to.be.above(0);
+    expect(e[0].pointer).to.eql('/masks');
+    expect(e[0].rule).to.eql('field:branch');
+  });
+}
+
+docs {
+  admin@tenant-a publishes the Visa ACL unchanged plus a mask on `branch` for the admins: the service desk still reads Visa tickets, and the format puts the branch code in every number. Refused; nothing written.
+}

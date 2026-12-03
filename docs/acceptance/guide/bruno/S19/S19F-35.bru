@@ -1,0 +1,52 @@
+meta {
+  name: S19F.35 Isolation: tenant B is still on its branch format; its next Delhi ticket is VISA/DEL/<yy>/01/<MM>
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{core_url}}/api/v1/records/visa
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: s19-{{s19_run}}-b-del1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S19 {{s19_run}} tenant B Delhi",
+      "branch": "delhi"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  bru.setVar('s19_t0', String(Date.now()));
+  const r = await T.read('admin_a_token', 'visa', bru.getVar('s19_b_blr1'));
+  bru.setVar('s19_cross', JSON.stringify({ status: r.status, data: r.data }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const T = require('./lib/s19')(N, bru);
+  const want = T.wants('DEL', 1, Number(bru.getVar('s19_t0')));
+  test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  const x = JSON.parse(bru.getVar('s19_cross'));
+  test("admin@tenant-a reading tenant B's ticket: 404 not_found", () => {
+    expect(x.status).to.eql(404);
+    expect(x.data.code).to.eql('not_found');
+  });
+  test('the 404 names nothing of tenant B', () => expect(JSON.stringify(x.data)).to.not.include('BLR'));
+}
+
+docs {
+  Tenant A's mask, workflow, backfill and return to the default numbering changed nothing in tenant B. Pre-request: admin@tenant-a reads tenant B's Bangalore ticket by id: 404, naming nothing of tenant B.
+}

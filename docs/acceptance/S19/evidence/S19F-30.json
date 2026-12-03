@@ -1,0 +1,85 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/visa/access",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null,
+      "Cookie": "********"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "version": 1,
+      "rules": {
+        "format": 2,
+        "conditions": [],
+        "policies": [
+          {
+            "name": "s19_admins",
+            "ops": [
+              "read",
+              "write"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "member_of": {
+                        "groups": [
+                          "01a23c9d-7c80-764b-8100-443ada74d180"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "s19_service_desk",
+            "ops": [
+              "read",
+              "write"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "member_of": {
+                        "groups": [
+                          "01a23c9d-7c80-77a1-9fac-eaa627030a64"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "masks": [],
+      "published_by": "01a23c9d-7c7b-7e90-be32-5cda0ed24824",
+      "published_at": "2026-12-03T15:55:16.375317Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "same version, no mask",
+      "status": "pass"
+    }
+  ]
+}

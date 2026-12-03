@@ -1,0 +1,56 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/s19_required_e44f5d4c/versions",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "1189",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-req",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"definition\": {\n    \"schema\": {\n      \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"short_description\",\n        \"state\"\n      ],\n      \"properties\": {\n        \"short_description\": {\n          \"type\": \"string\",\n          \"minLength\": 1,\n          \"maxLength\": 160\n        },\n        \"state\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"new\",\n            \"closed\"\n          ],\n          \"default\": \"new\"\n        },\n        \"branch\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"bangalore\",\n            \"delhi\",\n            \"chennai\"\n          ],\n          \"x-nava-immutable\": true\n        },\n        \"note\": {\n          \"type\": \"string\",\n          \"maxLength\": 200\n        }\n      }\n    },\n    \"fixed_columns\": {\n      \"state\": \"state\"\n    },\n    \"states\": {\n      \"initial\": \"new\",\n      \"states\": [\n        \"new\",\n        \"closed\"\n      ],\n      \"transitions\": [\n        {\n          \"from\": \"new\",\n          \"to\": \"closed\"\n        }\n      ]\n    }\n  },\n  \"number_format\": {\n    \"id\": \"01a23c9e-27a2-778b-9674-f6fd544b5749\",\n    \"version\": 1\n  }\n}"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "type": "urn:nava:problem:number_format_invalid",
+      "title": "Invalid number format",
+      "status": 422,
+      "code": "number_format_invalid",
+      "detail": "The number format is not accepted. Nothing was published. See errors for the field and position.",
+      "instance": "urn:nava:request:61fc39079794165b945098caa098b861",
+      "errors": [
+        {
+          "pointer": "/definition/schema/properties/branch",
+          "rule": "required"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 422",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code number_format_invalid",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    },
+    {
+      "test": "one error, at the branch property, rule required",
+      "status": "pass"
+    },
+    {
+      "test": "nothing written: the type is still at version 1 on the default numbering",
+      "status": "pass"
+    }
+  ]
+}

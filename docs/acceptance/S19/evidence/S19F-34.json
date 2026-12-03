@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "101",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-after-mask",
+      "Content-Type": "application/json",
+      "Cookie": "********"
+    },
+    "body": "{\n  \"data\": {\n    \"short_description\": \"S19 e44f5d4c after the mask\",\n    \"branch\": \"bangalore\"\n  }\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "created_at": "2026-12-03T15:55:48.815254Z",
+      "data": {
+        "branch": "bangalore",
+        "short_description": "S19 e44f5d4c after the mask",
+        "state": "new"
+      },
+      "id": "01a23c9e-7ace-7b6b-b80f-3dadbb91d735",
+      "number": "VISA0000001",
+      "schema_version": 4,
+      "state": "new",
+      "updated_at": "2026-12-03T15:55:48.815254Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "VISA and seven digits, no BLR",
+      "status": "pass"
+    }
+  ]
+}
