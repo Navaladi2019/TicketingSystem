@@ -385,7 +385,10 @@ paths:
         definition version whose format drops the field: both are written
         and the type takes a new epoch. A refusal of that definition is its
         own 422 (`number_format_invalid`, `schema_breaking_change`, ...) and
-        writes nothing. Numbers already issued are not changed.
+        writes nothing. The coupled publish takes no `ExpectedVersion`
+        (`If-Match` here is the ACL version): it is based on the type's
+        current definition version, as `POST .../versions` is without
+        `If-Match`. Numbers already issued are not changed.
 
         Publishes immutable ACL version N+1 from the body `{rules, masks}`
         (`masks` optional). Tenant admins only, own tenant only. `If-Match`

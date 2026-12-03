@@ -248,6 +248,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	}
 	var prep *authz.Prepared
 	var resp accessResponse
+	var coupledV *entitytypes.Version
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		if err := authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
 			return err
@@ -309,7 +310,8 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		// The coupled definition publish and the §3.4 re-check run in this
 		// transaction: a refusal rolls the ACL write back (TICK-681).
 		if coupled != nil {
-			if _, err := h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
+			var err error
+			if coupledV, err = h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
 				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, NumberFormat: coupled.format,
 			}); err != nil {
 				return err
@@ -357,6 +359,11 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 	for _, wn := range resp.warnings {
 		h.log.WarnContext(ctx, "access policy lint", slog.String("code", wn.Code), slog.String("pointer", wn.Pointer),
 			slog.String("tenant_id", p.TenantID.String()), slog.String("entity_key", req.Key))
+	}
+	if coupledV != nil {
+		h.log.InfoContext(ctx, "entity type version published",
+			slog.String("tenant_id", p.TenantID.String()), slog.String("entity_key", coupledV.Key),
+			slog.Int("version", coupledV.Version), slog.String("compat", coupledV.Compat))
 	}
 	h.log.InfoContext(ctx, "access policy published",
 		slog.String("tenant_id", p.TenantID.String()), slog.String("entity_key", req.Key),

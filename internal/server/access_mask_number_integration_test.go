@@ -11,6 +11,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -180,21 +181,86 @@ func TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused(t *testing.T) {
 	}
 }
 
-// Trigger 4: a role's mask edit (the mask's read subject) on a format field.
-// covers: putEntityTypeAccess 422
+// Trigger 4: a role's mask edit. Rules are byte-identical between the setup
+// and the request; only the masks change: the mask on short_description gets
+// another subject and a mask on branch is added.
+// covers: putEntityTypeAccess 200 422
 func TestRoleMaskEditOnAFormatFieldIsRefused(t *testing.T) {
 	e := newMaskFmtEnv(t)
-	writeOnly := `{"id": "r1", "ops": ["write"], "who": {"groups": [` + uuidList(e.a.adminGroup) + `]}}`
-	if rec := e.put(t, "admin-a", `{"rules": [`+writeOnly+`], "masks": [`+e.mask("branch")+`]}`); rec.Code != http.StatusOK {
+	rules := e.readRule()
+	if rec := e.put(t, "admin-a", `{"rules": [`+rules+`], "masks": [`+e.mask("short_description")+`]}`); rec.Code != http.StatusOK {
 		t.Fatalf("setup = %d: %s", rec.Code, rec.Body)
 	}
 	before := e.state(t)
-	edited := `{"field": "branch", "read": {"users": [` + uuidList(e.a.user.PrincipalID) + `]}, "write": {"users": [` + uuidList(e.a.user.PrincipalID) + `]}}`
-	// The edit widens read on the type as well, so a role can read the record.
-	both := writeOnly + `,{"id": "r3", "ops": ["read"], "who": {"users": [` + uuidList(e.a.user.PrincipalID) + `]}}`
-	e.wantConflict(t, e.put(t, "admin-a", `{"rules": [`+both+`], "masks": [`+edited+`]}`), before)
-	if rec := e.put(t, "admin-a", e.coupled(both, edited)); rec.Code != http.StatusOK {
+	u := uuidList(e.a.user.PrincipalID)
+	edited := `{"field": "short_description", "read": {"users": [` + u + `]}, "write": {"users": [` + u + `]}}`
+	masks := edited + `,` + e.mask("branch")
+	e.wantConflict(t, e.put(t, "admin-a", `{"rules": [`+rules+`], "masks": [`+masks+`]}`), before)
+	if rec := e.put(t, "admin-a", e.coupled(rules, masks)); rec.Code != http.StatusOK {
 		t.Fatalf("coupled = %d: %s", rec.Code, rec.Body)
+	}
+	if got := decodeAccess(t, e.access(t, http.MethodGet, e.path, "admin-a", "", "", "")); len(got.Masks) != 2 {
+		t.Errorf("masks = %v, want both", got.Masks)
+	}
+}
+
+// rwRule lets the admin group read and write, so the test can create records.
+func (e *maskFmtEnv) rwRule() string {
+	return `{"id": "rw", "ops": ["read", "write"], "who": {"groups": [` + uuidList(e.a.adminGroup) + `]}}`
+}
+
+// Numbers already issued are not changed (AR-TICK-653-01): a record created
+// before the coupled publish keeps its number byte for byte, and a record
+// created after it no longer has the branch in its number.
+// covers: putEntityTypeAccess 200
+func TestCoupledPublishLeavesIssuedNumbersUnchanged(t *testing.T) {
+	e := newMaskFmtEnv(t)
+	if rec := e.put(t, "admin-a", `{"rules": [`+e.rwRule()+`]}`); rec.Code != http.StatusOK {
+		t.Fatalf("setup acl = %d: %s", rec.Code, rec.Body)
+	}
+	old := e.mustCreateRec(t, "admin-a", "visa", linkKey("rec"), `{"short_description": "a", "branch": "bangalore"}`)
+	if !strings.Contains(old.Number, "BLR") {
+		t.Fatalf("number %q does not carry the branch code", old.Number)
+	}
+	if rec := e.put(t, "admin-a", e.coupled(e.rwRule(), e.mask("branch"))); rec.Code != http.StatusOK {
+		t.Fatalf("coupled = %d: %s", rec.Code, rec.Body)
+	}
+	rec := e.do(t, http.MethodGet, "/api/v1/records/visa/"+old.ID, "admin-a", "", "")
+	var again recBody
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &again) != nil || again.Number != old.Number {
+		t.Fatalf("issued number after the publish = %q (%d), want %q", again.Number, rec.Code, old.Number)
+	}
+	fresh := e.mustCreateRec(t, "admin-a", "visa", linkKey("rec"), `{"short_description": "b", "branch": "bangalore"}`)
+	if strings.Contains(fresh.Number, "BLR") || fresh.Number == old.Number {
+		t.Errorf("new number %q still carries the branch or repeats %q", fresh.Number, old.Number)
+	}
+}
+
+// A coupled publish that links a different format, without the field, takes
+// a new epoch; the earlier epoch row is unchanged.
+// covers: putEntityTypeAccess 200
+func TestCoupledPublishLinkingAnotherFormatTakesANewEpoch(t *testing.T) {
+	e := newMaskFmtEnv(t)
+	plain := e.createFormat(t, "admin-a", "plain", `{"template":"{prefix}-{yyyy}-{seq:3}","overflow":"refuse"}`)
+	heads0 := e.epochRows(t, "visa")
+	p0 := e.pinOf(t, "visa")
+	before := e.state(t)
+	body := fmt.Sprintf(`{"rules": [%s], "masks": [%s], "definition": {"schema": %s, %s}, "number_format": %s}`,
+		e.readRule(), e.mask("branch"), branchETSchema(true, true, branchEnum), etDefTail, ref(plain, 1))
+	if rec := e.put(t, "admin-a", body); rec.Code != http.StatusOK {
+		t.Fatalf("coupled = %d: %s", rec.Code, rec.Body)
+	}
+	after := e.state(t)
+	if after.acl != before.acl+1 || after.versions != before.versions+1 {
+		t.Errorf("state %+v -> %+v, want one ACL version and one definition version", before, after)
+	}
+	heads := e.epochRows(t, "visa")
+	if len(heads) != len(heads0)+1 || heads[0] != heads0[0] {
+		t.Fatalf("epoch heads %v -> %v, want a new one after the unchanged old one", heads0, heads)
+	}
+	p1 := e.pinOf(t, "visa")
+	if p1.epoch(t) != p0.epoch(t)+1 || p1.formatID == nil || p1.version != p0.version+1 {
+		t.Errorf("pin %+v -> %+v, want the next version on the next epoch", p0, p1)
 	}
 }
 
