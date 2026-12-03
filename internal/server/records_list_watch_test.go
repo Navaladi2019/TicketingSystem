@@ -14,6 +14,7 @@ import (
 	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 
@@ -145,7 +146,7 @@ func TestSlowListLine(t *testing.T) {
 	n := int64(1001)
 	l := &dataFilterList{tenantID: tenant, definitionID: def, ops: "eq,range", rowACL: true, count: &n}
 
-	t.Run("over 350 ms: one line with the six attributes", func(t *testing.T) {
+	t.Run("over 350 ms: one line with the seven attributes", func(t *testing.T) {
 		lines := slowLines(t, nil, 351*time.Millisecond, l)
 		if len(lines) != 1 {
 			t.Fatalf("%d lines, want 1", len(lines))
@@ -154,7 +155,7 @@ func TestSlowListLine(t *testing.T) {
 		if got["level"] != "WARN" || got["msg"] != "records list slow" {
 			t.Errorf("level %v msg %v, want WARN records list slow", got["level"], got["msg"])
 		}
-		if want := []string{"count", "duration_ms", "entity_definition_id", "op", "row_acl", "tenant_id"}; !slices.Equal(keysOf(got), want) {
+		if want := []string{"count", "duration_ms", "entity_definition_id", "op", "row_acl", "storage", "tenant_id"}; !slices.Equal(keysOf(got), want) {
 			t.Errorf("attributes %v, want exactly %v", keysOf(got), want)
 		}
 		if got["tenant_id"] != tenant.String() || got["entity_definition_id"] != def.String() || got["op"] != "eq,range" ||
@@ -172,7 +173,7 @@ func TestSlowListLine(t *testing.T) {
 		if len(lines) != 1 {
 			t.Fatalf("%d lines, want 1", len(lines))
 		}
-		if want := []string{"duration_ms", "entity_definition_id", "op", "row_acl", "tenant_id"}; !slices.Equal(keysOf(lines[0]), want) {
+		if want := []string{"duration_ms", "entity_definition_id", "op", "row_acl", "storage", "tenant_id"}; !slices.Equal(keysOf(lines[0]), want) {
 			t.Errorf("attributes %v, want %v", keysOf(lines[0]), want)
 		}
 		if lines[0]["row_acl"] != false {
@@ -185,6 +186,59 @@ func TestSlowListLine(t *testing.T) {
 			t.Errorf("%d lines with the threshold at 0, want 1", len(lines))
 		}
 	})
+}
+
+func storageFilter(prop string, s fieldindex.Storage) listFilter {
+	return listFilter{prop: prop, op: "eq", idx: &pipeline.IndexField{Storage: s}}
+}
+
+// TICK-1226: the slow line says whether the data filters were on a side table
+// or a slot, and never which field.
+func TestStorageOf(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		filters []listFilter
+		want    string
+	}{
+		{"one side field", []listFilter{storageFilter("a", fieldindex.StorageSide)}, "side"},
+		{"unset storage is side", []listFilter{storageFilter("a", "")}, "side"},
+		{"one slot field", []listFilter{storageFilter("a", fieldindex.StorageSlot)}, "slot"},
+		{"every filter on a slot", []listFilter{storageFilter("a", fieldindex.StorageSlot), storageFilter("b", fieldindex.StorageSlot)}, "slot"},
+		{"two side fields", []listFilter{storageFilter("a", fieldindex.StorageSide), storageFilter("b", fieldindex.StorageSide)}, "side"},
+		{"slot and side", []listFilter{storageFilter("a", fieldindex.StorageSlot), storageFilter("b", fieldindex.StorageSide)}, "mixed"},
+		{"fixed column ignored", []listFilter{{prop: "state", col: "state", op: "eq"}, storageFilter("a", fieldindex.StorageSlot)}, "slot"},
+		{"none", nil, "side"},
+	} {
+		if got := storageOf(tc.filters); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSlowListLineStorage(t *testing.T) {
+	canary := "canary_field_name"
+	for _, s := range []string{"slot", "side", "mixed"} {
+		pl := &listPlan{filters: []listFilter{storageFilter(canary, fieldindex.StorageSide)}}
+		l := newDataFilterList(uuid.New(), uuid.New(), pl, false, nil)
+		l.storage = s
+		var raw bytes.Buffer
+		h := &handlers{log: slog.New(slog.NewJSONHandler(&raw, nil))}
+		h.observeDataFilterList(t.Context(), time.Second, l)
+		lines := slowLines(t, nil, time.Second, l)
+		if len(lines) != 1 || lines[0]["storage"] != s {
+			t.Errorf("storage %q: line %v", s, lines)
+		}
+		if bytes.Contains(raw.Bytes(), []byte(canary)) {
+			t.Errorf("slow line names the field: %s", raw.Bytes())
+		}
+	}
+}
+
+func TestNewDataFilterListStorage(t *testing.T) {
+	pl := &listPlan{filters: []listFilter{storageFilter("a", fieldindex.StorageSlot)}}
+	if got := newDataFilterList(uuid.New(), uuid.New(), pl, false, nil).storage; got != "slot" {
+		t.Errorf("storage %q, want slot", got)
+	}
 }
 
 func TestNewDataFilterListCount(t *testing.T) {

@@ -221,7 +221,7 @@ func TestDataFilterWatchObservations(t *testing.T) {
 	}
 }
 
-// AC 3: with the threshold at 0, one line with exactly the six attributes;
+// AC 3: with the threshold at 0, one line with exactly the seven attributes;
 // below the threshold, no line.
 func TestDataFilterWatchSlowLine(t *testing.T) {
 	e := newWatchEnv(t)
@@ -241,11 +241,11 @@ func TestDataFilterWatchSlowLine(t *testing.T) {
 				t.Fatalf("%d slow lines, want 1", len(lines))
 			}
 			got := lines[0]
-			if want := []string{"count", "duration_ms", "entity_definition_id", "op", "row_acl", "tenant_id"}; !slices.Equal(attrKeys(got), want) {
+			if want := []string{"count", "duration_ms", "entity_definition_id", "op", "row_acl", "storage", "tenant_id"}; !slices.Equal(attrKeys(got), want) {
 				t.Errorf("attributes %v, want exactly %v", attrKeys(got), want)
 			}
 			if got["tenant_id"] != e.a.id.String() || got["entity_definition_id"] != defs[e.a.id].String() ||
-				got["op"] != "eq" || got["row_acl"] != tc.rowACL || got["count"] != "1" {
+				got["op"] != "eq" || got["storage"] != "side" || got["row_acl"] != tc.rowACL || got["count"] != "1" {
 				t.Errorf("line %v; want tenant %s, definition %s, op eq, row_acl %s, count 1", got, e.a.id, defs[e.a.id], tc.rowACL)
 			}
 		})
