@@ -209,6 +209,21 @@ func (c Compiled) check() (compiled, error) {
 	return ct, nil
 }
 
+// Verify reports whether c is a snapshot a create can use: exactly what
+// Compile makes of its own template, with its epoch taken. It needs no
+// record: a format with field tokens verifies unbound, and each create binds
+// its own record's codes after validation (Bind). The read of a stored
+// snapshot calls it; Scope would refuse a field format there (ErrUnbound).
+func (c Compiled) Verify() error {
+	if _, err := c.check(); err != nil {
+		return err
+	}
+	if c.Epoch == EpochUnassigned {
+		return errors.New("numbering: the format has no epoch yet")
+	}
+	return nil
+}
+
 // Bind returns c with the codes of data, a record's payload after defaults
 // and validation, for c's field tokens: each token's property must hold a
 // string the mapping has a code for, else ErrFieldUnmapped (naming the

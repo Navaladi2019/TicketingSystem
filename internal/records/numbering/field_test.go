@@ -299,3 +299,28 @@ func TestHeadOfNextCharacterSet(t *testing.T) {
 	}
 	_ = time.UTC
 }
+
+// TICK-680, CI run 47099100902: the pointer a refused document reports does
+// not depend on map order. A bad field key is /fields on every run, and a
+// document with several schema errors reports its most specific one: the
+// deepest pointer, then the smallest. Each case runs many times, because the
+// validator collects sibling errors in map order.
+func TestParseFormatPointerIsDeterministic(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{"template":"{prefix}-{field:br}-{seq:2}","overflow":"refuse","fields":{"Br":{"a":"X"}}}`:                      "/fields",
+		`{"template":"{prefix}-{field:br}-{seq:2}","overflow":"refuse","fields":{"br":{"a":"X"},"Zz":{"b":"Y"}}}`:       "/fields",
+		`{"template":"{prefix}-{field:br}-{seq:2}","overflow":"refuse","fields":{"br":{"":"X"}}}`:                       "/fields/br",
+		`{"template":"{prefix}-{field:br}-{seq:2}","overflow":"wrap","fields":{"br":{"b":"y","a":"x"}}}`:                "/fields/br/a",
+		`{"template":"{prefix}-{field:br}-{seq:2}","overflow":"wrap","fields":{"br":{"a":"X"}},"time_zone":"1/x"}`:      "/overflow",
+		`{"template":"{prefix} {seq:2}","overflow":"wrap","time_zone":"1/x","zz":1,"aa":2}`:                             "/aa",
+		`{"template":"{prefix}-{field:br}-{seq:2}","overflow":"refuse","fields":{"br":{"a":"x"},"cc":{"a":1,"b":"q"}}}`: "/fields/br/a",
+	} {
+		for range 200 {
+			_, err := numbering.ParseFormat([]byte(doc))
+			var fe *numbering.FormatError
+			if !errors.As(err, &fe) || fe.Field != want {
+				t.Fatalf("ParseFormat(%s) = %v, want a FormatError on %s", doc, err, want)
+			}
+		}
+	}
+}

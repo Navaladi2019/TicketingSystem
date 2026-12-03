@@ -63,6 +63,9 @@ func ParseFormat(b []byte) (Compiled, error) {
 	return CompileFormat(f)
 }
 
+// maxEnumValue is the longest enum value a field mapping may map.
+const maxEnumValue = 256
+
 // CompileFormat compiles f (ADR-005 §3.1, §3.5, §3.6). It refuses, with a
 // *FormatError:
 //
@@ -103,11 +106,27 @@ func CompileFormat(f Format) (Compiled, error) {
 }
 
 // compileFields checks fields against ct's field tokens (ADR-005 §3.4,
-// §4.3): one non-empty mapping per token and no other, every code
+// §4.3): every key a property key (Field /fields) and every mapped value 1
+// to 256 bytes, one non-empty mapping per token and no other, every code
 // ^[A-Z0-9]{1,10}$, and the product of each token's distinct codes at most
 // MaxFieldCardinality. Values that share a code share a counter, so codes,
 // not values, are what the cap counts.
 func compileFields(ct compiled, fields map[string]map[string]string) *FormatError {
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		if !isFieldKey(k) {
+			return invalid("/fields", -1, "a fields key is a property key: a-z, then 1 to 40 of a-z, 0-9 and _")
+		}
+		for v := range fields[k] {
+			if v == "" || len(v) > maxEnumValue {
+				return invalid("/fields/"+k, -1, "a mapped enum value is 1 to 256 bytes")
+			}
+		}
+	}
 	product := 1
 	for _, t := range ct.tokens {
 		if t.kind != tokField {
@@ -133,11 +152,6 @@ func compileFields(ct compiled, fields map[string]map[string]string) *FormatErro
 				Reason: "the field tokens can name more than 1,000 scopes"}
 		}
 	}
-	keys := make([]string, 0, len(fields))
-	for k := range fields {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
 	for _, k := range keys {
 		if !slices.ContainsFunc(ct.tokens, func(t token) bool { return t.kind == tokField && t.key == k }) {
 			return invalid("/fields/"+k, -1, "the mapping has no {field:<key>} token in the template")
@@ -188,22 +202,50 @@ func (denyAll) Load(url string) (any, error) {
 	return nil, fmt.Errorf("numbering: schema loading is disabled (%s)", url)
 }
 
-// firstLeaf is the JSON pointer of the first leaf validation error. A
-// refused property name (propertyNames) is reported at its object: the
-// name's own errors are located at the name, not in the document.
+// firstLeaf is the JSON pointer of the most specific leaf validation error:
+// the deepest pointer, the smallest in byte order among equally deep ones.
+// The validator collects sibling errors in map order, so taking the first
+// cause would report a different pointer from run to run when a document
+// has more than one error (TICK-680, CI run 47099100902). The schema uses
+// no propertyNames: that keyword's errors carry the location of whichever
+// property the validator visited last, so property-name rules are checked
+// in Go (compileFields), with exact pointers.
 func firstLeaf(ve *jsonschema.ValidationError) string {
-	for len(ve.Causes) > 0 {
-		if _, ok := ve.ErrorKind.(*kind.PropertyNames); ok {
-			break
+	best, bestDepth := "", -1
+	var walk func(*jsonschema.ValidationError)
+	walk = func(ve *jsonschema.ValidationError) {
+		if len(ve.Causes) > 0 {
+			for _, c := range ve.Causes {
+				walk(c)
+			}
+			return
 		}
-		ve = ve.Causes[0]
+		p := leafPointer(ve)
+		depth := strings.Count(p, "/")
+		if p == "/" {
+			depth = 0
+		}
+		if depth > bestDepth || (depth == bestDepth && p < best) {
+			best, bestDepth = p, depth
+		}
 	}
-	base := "/" + strings.Join(ve.InstanceLocation, "/")
+	walk(ve)
+	return best
+}
+
+// leafPointer is the JSON pointer of one leaf error: its instance location,
+// plus the smallest missing or extra property name for required and
+// additionalProperties.
+func leafPointer(ve *jsonschema.ValidationError) string {
+	base := strings.TrimSuffix("/"+strings.Join(ve.InstanceLocation, "/"), "/")
 	switch k := ve.ErrorKind.(type) {
 	case *kind.Required:
-		return strings.TrimSuffix(base, "/") + "/" + k.Missing[0]
+		return base + "/" + slices.Min(k.Missing)
 	case *kind.AdditionalProperties:
-		return strings.TrimSuffix(base, "/") + "/" + k.Properties[0]
+		return base + "/" + slices.Min(k.Properties)
+	}
+	if base == "" {
+		return "/"
 	}
 	return base
 }

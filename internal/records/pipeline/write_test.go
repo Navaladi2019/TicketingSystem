@@ -386,6 +386,7 @@ func (r *numberRunner) Allocate(ctx context.Context, createTx pgx.Tx, def uuid.U
 		}
 		key += part
 	}
+	key += scope.KeySuffix // a field format's |f:<code> parts, as SQL appends them
 	a := pipeline.Allocation{Tenant: tenant, Definition: def, ScopeKey: key, Epoch: format.Epoch, Number: r.next, Instant: allocInstant()}
 	r.calls = append(r.calls, a)
 	if r.err != nil {

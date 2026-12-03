@@ -16,15 +16,13 @@
     },
     "overflow": { "enum": ["grow", "refuse"] },
     "fields": {
-      "description": "One mapping per {field:<key>} token, keyed by the property key: each enum value of the property to its code. The codes' distinct counts multiply to at most 1,000 (checked in Go).",
+      "description": "One mapping per {field:<key>} token, keyed by the property key: each enum value of the property to its code. Keys are property keys (^[a-z][a-z0-9_]{1,40}$) and enum values 1 to 256 bytes, and the codes' distinct counts multiply to at most 1,000; all three are checked in Go, which reports exact pointers.",
       "type": "object",
       "maxProperties": 8,
-      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,40}$" },
       "additionalProperties": {
         "type": "object",
         "minProperties": 1,
         "maxProperties": 10000,
-        "propertyNames": { "minLength": 1, "maxLength": 256 },
         "additionalProperties": { "type": "string", "pattern": "^[A-Z0-9]{1,10}$" }
       }
     },

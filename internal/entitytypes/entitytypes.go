@@ -696,7 +696,7 @@ WHERE d.key = $1 AND v.version = $2`, entityKey, version).Scan(&text)
 // numberFormat decodes v's number format snapshot: numbering.Default() when
 // v links none. A snapshot that does not decode, has no epoch, or is not
 // what the compiler makes of its own template is a defect of the store
-// (numbering.ErrInvalidCompiled), never a default.
+// (numbering.ErrInvalidCompiled), never a default. The result is unbound.
 func numberFormat(v *Version) (numbering.Compiled, error) {
 	if v.NumberCompiled == nil {
 		return numbering.Default(), nil
@@ -705,7 +705,9 @@ func numberFormat(v *Version) (numbering.Compiled, error) {
 	if err := json.Unmarshal(v.NumberCompiled, &c); err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: stored %s v%d number format: %w", v.Key, v.Version, err)
 	}
-	if _, err := c.Scope(); err != nil {
+	// Verified unbound: a format with field tokens takes each record's codes
+	// only after the create validated it (pipeline, numbering.Bind).
+	if err := c.Verify(); err != nil {
 		return numbering.Compiled{}, fmt.Errorf("entitytypes: stored %s v%d number format: %w", v.Key, v.Version, err)
 	}
 	return c, nil
