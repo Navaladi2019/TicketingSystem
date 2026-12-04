@@ -1,0 +1,40 @@
+# TICK-1256, local developer tooling only. A second Collector config file, merged
+# over deploy/compose/otel-collector/config.yaml with a second --config flag
+# (maps merge, so the deny-lists and pipelines of the first file stay as they
+# are). It
+#   - sends traces and logs to the shared OpenObserve through the port forward,
+#   - scrapes the six nava admin ports and remote-writes to the shared
+#     Prometheus through the other forward (a box cannot scrape the laptop).
+# Both exporters keep a small bounded queue and give up after 5s: a paused or
+# unreachable box drops telemetry; it never blocks a service or the Collector's
+# health check. Telemetry resumes by itself when the forward answers again.
+receivers:
+  prometheus/nava:
+    config:
+      scrape_configs:
+        - job_name: nava
+          scrape_interval: 15s
+          static_configs:
+            - targets:
+                - nava-core:9090
+                - nava-worker:9090
+                - nava-relay:9090
+                - nava-groupsync:9090
+                - nava-purge:9090
+                - nava-onboard:9090
+exporters:
+  otlphttp/openobserve:
+    endpoint: http://host.docker.internal:${env:OBS_OO_PORT}/api/default
+  prometheusremotewrite:
+    endpoint: http://host.docker.internal:${env:OBS_PROM_PORT}/api/v1/write
+    timeout: 5s
+    external_labels:
+      task: ${env:NAVA_TASK_ID}
+    retry_on_failure: {enabled: true, initial_interval: 1s, max_interval: 2s, max_elapsed_time: 5s}
+    remote_write_queue: {enabled: true, queue_size: 200, num_consumers: 1}
+service:
+  pipelines:
+    metrics:
+      receivers: [prometheus/nava]
+      processors: [memory_limiter, batch]
+      exporters: [prometheusremotewrite]

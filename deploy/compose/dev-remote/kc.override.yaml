@@ -1,0 +1,40 @@
+# TICK-1256, local developer tooling only. Layered over the repo's compose.yaml
+# to run ONE task's Keycloak and its own PostgreSQL, either on an InstaBox box
+# or in local Docker (the fallback). It reuses compose.yaml's `keycloak` service
+# (same build, same realm import, same pinned issuer) and changes only where it
+# keeps its data and how it is published. `scripts/dev/up` runs:
+#   docker compose -p kc-<task> -f compose.yaml -f deploy/compose/dev-remote/kc.override.yaml \
+#     up -d --build --no-deps keycloak kc-postgres
+# with KEYCLOAK_PUBLIC_URL=http://localhost:<port> (the forwarded or local
+# port), KC_BOX_HTTP_PORT and KC_BOX_MGMT_PORT (host ports on the machine that
+# runs Docker; loopback only).
+services:
+  kc-postgres:
+    image: postgres:16.10
+    # Disposable dev data, as in compose.yaml: no durability, so the first-boot
+    # schema and realm import are not fsync-bound.
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_DB: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-dev-only-keycloak}
+    volumes:
+      - kc-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  keycloak:
+    depends_on: !override
+      kc-postgres: {condition: service_healthy}
+    environment:
+      KC_DB_URL: jdbc:postgresql://kc-postgres:5432/keycloak
+    ports: !override
+      - "127.0.0.1:${KC_BOX_HTTP_PORT:?set by scripts/dev/up}:8080"
+      - "127.0.0.1:${KC_BOX_MGMT_PORT:?set by scripts/dev/up}:9000"
+    networks: !override [default]
+
+volumes:
+  kc-pgdata: {}
