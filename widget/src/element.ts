@@ -23,6 +23,9 @@ export class NavaRecords extends HTMLElement {
   #client: NavaClient | undefined;
   #root: HTMLElement;
   #run = 0;
+  // Set once connectedCallback has adopted an early getToken. During an upgrade the browser runs attributeChangedCallback for every
+  // present attribute first, while isConnected is already true; refreshing then would report a false "getToken is required".
+  #connected = false;
 
   constructor() {
     super();
@@ -39,7 +42,7 @@ export class NavaRecords extends HTMLElement {
   set getToken(fn: (() => Promise<string>) | undefined) {
     this.#getToken = fn;
     this.#client = undefined;
-    if (this.isConnected) void this.#refresh();
+    if (this.#connected) void this.#refresh();
   }
 
   /** The SDK client for this element; undefined until getToken and base-url are set. */
@@ -52,7 +55,12 @@ export class NavaRecords extends HTMLElement {
 
   connectedCallback(): void {
     this.#upgradeProperty("getToken");
+    this.#connected = true;
     void this.#refresh();
+  }
+
+  disconnectedCallback(): void {
+    this.#connected = false;
   }
 
   /** A property set on the element before it was upgraded is an own property that hides the accessor: restore the accessor and keep the value. The caller refreshes, so the setter's refresh is skipped. */
@@ -67,7 +75,7 @@ export class NavaRecords extends HTMLElement {
 
   attributeChangedCallback(name: string): void {
     if (name === "base-url") this.#client = undefined;
-    if (this.isConnected) void this.#refresh();
+    if (this.#connected) void this.#refresh();
   }
 
   /** Shows a message in the error part and fires `nava-error`. Later views call this for every failure. */

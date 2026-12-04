@@ -109,3 +109,34 @@ test("a getToken set before the element upgrades (own property) is used", async 
   assert.equal(errs.length, 0);
   assert.equal(Object.prototype.hasOwnProperty.call(el, "getToken"), false, "own property removed; accessor restored");
 });
+
+test("upgrade order: attributeChangedCallback before connectedCallback fires no false error and sends one request", async () => {
+  const auth: string[] = [];
+  (globalThis as any).fetch = async (req: Request) => {
+    auth.push(req.headers.get("Authorization") ?? "");
+    return new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const attrs = { "base-url": "https://api.test", entity: "loan", view: "list" };
+  const el = make(attrs);
+  const errs = events(el, "nava-error");
+  Object.defineProperty(el, "getToken", { value: async () => "early", writable: true, configurable: true, enumerable: true });
+  // What the browser does when it upgrades an element already in the document.
+  (el as any).isConnected = true;
+  for (const [k, v] of Object.entries(attrs)) (el as any).attributeChangedCallback(k, null, v);
+  (el as any).connectedCallback();
+  await tick(); await tick();
+  assert.equal(errs.length, 0);
+  assert.deepEqual(auth, ["Bearer early"]);
+});
+
+test("after disconnectedCallback an attribute change does not refresh", async () => {
+  let calls = 0;
+  (globalThis as any).fetch = async () => { calls++; return new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { "Content-Type": "application/json" } }); };
+  const el = make({ "base-url": "https://api.test", entity: "loan", view: "list" }, async () => "t");
+  el.connect();
+  await tick(); await tick();
+  (el as any).disconnectedCallback();
+  el.setAttribute("entity", "other");
+  await tick(); await tick();
+  assert.equal(calls, 1);
+});
