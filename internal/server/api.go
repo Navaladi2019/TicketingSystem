@@ -23,6 +23,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/numberformats"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/apihttp"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/auth"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/cors"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
@@ -237,7 +238,11 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		return authn.Middleware(limit.Handler(gated))
 	}
 	authed := routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// CORS is the outermost middleware (ADR-007 D3, contract C2): cors ->
+	// routeAuth -> (tenant: authn -> clientgate -> ratelimit -> idempotency) |
+	// (operator: operatorAuth). Every response, 401/403/429 included, then
+	// carries the headers, and a preflight is answered before any lookup.
+	return cors.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if pattern == specPattern || pattern == docsPattern || (pattern == "" && !underAPI(r.URL.Path)) {
 			served.ServeHTTP(w, r)
@@ -245,7 +250,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		}
 		r.Pattern = pattern // the authentication logs name the route
 		authed.ServeHTTP(w, r)
-	}), nil
+	})), nil
 }
 
 // underAPI reports whether path is the contract's /api/v1 prefix or below it.
