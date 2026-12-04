@@ -10,6 +10,8 @@ package identitystack
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -26,6 +28,8 @@ const (
 	preS23Realm    = "testdata/realm-nava-pre-s23.json"
 	registryPolicy = "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy"
 	onboardingSA   = "service-account-nava-onboarding"
+	// fixedIDPrefix starts every fixed id in the realm files.
+	fixedIDPrefix = "00000000-0000-4000-8000-"
 )
 
 // importRealmAs creates a throwaway realm from an import file, under another
@@ -36,16 +40,21 @@ func importRealmAs(t *testing.T, name, file string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Keycloak's ids are global: realm nava already holds the file's fixed ids
+	// (users, organizations, the operator direct-grant flow), and a client's
+	// authenticationFlowBindingOverrides points at the flow by id. So rewrite
+	// the shared fixed-id prefix everywhere in the copy, which keeps every
+	// reference intact and makes the ids unique to this realm.
+	sum := sha256.Sum256([]byte(name))
+	raw = bytes.ReplaceAll(raw, []byte(fixedIDPrefix), []byte(hex.EncodeToString(sum[:4])+fixedIDPrefix[8:]))
 	var r map[string]any
 	if err := json.Unmarshal(raw, &r); err != nil {
 		t.Fatal(err)
 	}
 	r["realm"], r["id"] = name, name
-	// Keycloak's ids are global: the file's fixed user ids are already taken by
-	// realm nava, so let Keycloak assign new ones. The organizations (fixed ids,
-	// domains) have nothing to do with the step, so the copy has none.
+	// The organizations (domains) have nothing to do with the step, so the
+	// copy has none.
 	delete(r, "organizations")
-	dropIDs(r["users"])
 	adminRealm(t, name, http.MethodDelete, "", nil)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL()+"/admin/realms", jsonBody(r))
 	req.Header.Set("Authorization", "Bearer "+masterToken(t))
@@ -54,15 +63,6 @@ func importRealmAs(t *testing.T, name, file string) {
 		t.Fatalf("import %s from %s: %d %s", name, file, code, b)
 	}
 	t.Cleanup(func() { adminRealm(t, name, http.MethodDelete, "", nil) })
-}
-
-func dropIDs(v any) {
-	items, _ := v.([]any)
-	for _, it := range items {
-		if m, ok := it.(map[string]any); ok {
-			delete(m, "id")
-		}
-	}
 }
 
 func jsonBody(v any) *bytes.Reader {
