@@ -1,0 +1,105 @@
+package platform
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
+)
+
+// Detail is the typed state of one platform subject (ADR-004-A3 A3-12). It is
+// sealed: RegistryDetail and TenantDetail are the only implementations, one
+// per subject type, and none has a field for an email address, a secret or a
+// token (PA-8, asserted by reflection in the tests). A new field is a review
+// of that rule, not a free addition.
+type Detail interface {
+	subjectType() subjects.PlatformType
+}
+
+// RegistryDetail is one embedding_client_registry row as an entry records it.
+type RegistryDetail struct {
+	ClientID    string `json:"client_id,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	State       string `json:"state,omitempty"`
+}
+
+func (RegistryDetail) subjectType() subjects.PlatformType {
+	return subjects.PlatformEmbeddingClientRegistry
+}
+
+// TenantDetail is a tenant's lifecycle state and identity binding as an entry
+// records it. EmailDomains are domain names (example.com), never addresses.
+type TenantDetail struct {
+	State          string     `json:"state,omitempty"`
+	Issuer         string     `json:"issuer,omitempty"`
+	OrgID          string     `json:"org_id,omitempty"`
+	IdPAliases     []string   `json:"idp_aliases,omitempty"`
+	EmailDomains   []string   `json:"email_domains,omitempty"`
+	AdminGroupID   *uuid.UUID `json:"admin_group_id,omitempty"`
+	AuditorGroupID *uuid.UUID `json:"auditor_group_id,omitempty"`
+}
+
+func (TenantDetail) subjectType() subjects.PlatformType { return subjects.PlatformTenant }
+
+// Change is an entry's detail: the subject before and after the change. A nil
+// side is the subject's absence ({}): Before is nil for a create, After for a
+// delete. The zero Change stores no detail (NULL).
+type Change struct {
+	Before, After Detail
+}
+
+// IsZero reports whether c carries no detail.
+func (c Change) IsZero() bool { return c.Before == nil && c.After == nil }
+
+// emptyDoc is the document of an absent side.
+const emptyDoc = `{}`
+
+// patch returns c as the RFC 6902 patch from Before to After (jsondiff), or
+// nil for the zero Change. Each non-nil side must be the detail type of t.
+func (c Change) patch(t subjects.PlatformType) ([]byte, error) {
+	if c.IsZero() {
+		return nil, nil
+	}
+	before, err := encodeSide("detail.before", c.Before, t)
+	if err != nil {
+		return nil, err
+	}
+	after, err := encodeSide("detail.after", c.After, t)
+	if err != nil {
+		return nil, err
+	}
+	p, err := jsondiff.Diff(before, after)
+	if err != nil {
+		return nil, fmt.Errorf("platform: diff detail: %w", err)
+	}
+	return p, nil
+}
+
+func encodeSide(field string, d Detail, t subjects.PlatformType) (json.RawMessage, error) {
+	switch v := d.(type) {
+	case nil:
+		return json.RawMessage(emptyDoc), nil
+	case *RegistryDetail:
+		if v == nil {
+			return nil, invalid(field, "a nil detail pointer; leave the side nil for an absent subject")
+		}
+		d = *v
+	case *TenantDetail:
+		if v == nil {
+			return nil, invalid(field, "a nil detail pointer; leave the side nil for an absent subject")
+		}
+		d = *v
+	}
+	if d.subjectType() != t {
+		return nil, invalid(field, "its detail type is not the one of the entry's subject type")
+	}
+	b, err := json.Marshal(d)
+	if err != nil {
+		return nil, fmt.Errorf("platform: encode %s: %w", field, err)
+	}
+	return b, nil
+}
