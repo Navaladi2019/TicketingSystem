@@ -1,0 +1,39 @@
+//go:build windows
+
+package main
+
+import (
+	"os/exec"
+	"strconv"
+	"syscall"
+)
+
+const (
+	detachedProcess     = 0x00000008
+	createNewProcGroup  = 0x00000200
+	stillActive         = 259
+	processQueryLimited = 0x1000
+)
+
+func detach(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess | createNewProcGroup, HideWindow: true}
+}
+
+func processAlive(pid int) bool {
+	h, err := syscall.OpenProcess(processQueryLimited, false, uint32(pid)) // #nosec G115 -- a pid
+	if err != nil {
+		return false
+	}
+	defer func() { _ = syscall.CloseHandle(h) }()
+	var code uint32
+	if err := syscall.GetExitCodeProcess(h, &code); err != nil {
+		return false
+	}
+	return code == stillActive
+}
+
+// killTree ends the process and its children (npx starts the CLI, which
+// starts ssh).
+func killTree(pid int) {
+	_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid)).Run() // #nosec G204 -- a pid
+}

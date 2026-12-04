@@ -1,0 +1,21 @@
+# TICK-1256, local developer tooling only. Layered over compose.yaml to run the
+# ONE shared OpenObserve and Prometheus of a developer, on the InstaBox main box
+# or in local Docker (the fallback):
+#   docker compose -p nava-obs -f compose.yaml -f deploy/compose/dev-remote/obs.override.yaml \
+#     --profile operator up -d --no-deps openobserve prometheus
+# Images, digest, credentials and the named data volume come from compose.yaml,
+# so the pins in docs/pins.md stay the only place they are written.
+services:
+  prometheus:
+    # Prometheus cannot reach the laptop's services from a box, so the local
+    # Collector pushes the scraped metrics by remote write (see
+    # otel-collector.remote.yaml). Same flags as compose.yaml, plus the receiver.
+    command: !override
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.listen-address=0.0.0.0:9091
+      - --enable-feature=exemplar-storage
+      - --storage.tsdb.retention.time=2d
+      - --web.enable-remote-write-receiver
+    volumes: !override
+      - ./deploy/compose/dev-remote/prometheus.remote.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/compose/prometheus/rules:/etc/prometheus/rules:ro
