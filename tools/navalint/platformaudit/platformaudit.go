@@ -11,9 +11,10 @@
 // keeps the code honest before a grant is ever tested.
 //
 // Allowed, with their tests:
-//   - internal/audit/platform and its subpackages: the writer, and
-//     platformtest, the fixture helper that seeds entries as nava_onboard
-//     (TICK-1266);
+//   - internal/audit/platform, the writer, and exactly one subpackage,
+//     internal/audit/platform/platformtest, the fixture helper that seeds
+//     entries as nava_onboard (TICK-1266). Any other subpackage, a future
+//     reader above all, is reported;
 //   - cmd/nava-onboard;
 //   - internal/db/catalog.
 //
@@ -47,9 +48,10 @@ const Table = "platform_audit_log"
 
 // The allowed packages (A3-8).
 const (
-	PlatformPkg = module + "internal/audit/platform"
-	OnboardPkg  = module + "cmd/nava-onboard"
-	CatalogPkg  = module + "internal/db/catalog"
+	PlatformPkg     = module + "internal/audit/platform"
+	PlatformTestPkg = PlatformPkg + "/platformtest"
+	OnboardPkg      = module + "cmd/nava-onboard"
+	CatalogPkg      = module + "internal/db/catalog"
 )
 
 // SchemaTestPkg is the package whose _test.go files may name the table.
@@ -69,7 +71,11 @@ var Analyzer = &analysis.Analyzer{
 // Allowed reports whether the package at path (an external test package's
 // _test suffix removed) may name the table in every file.
 func Allowed(path string) bool {
-	return path == PlatformPkg || strings.HasPrefix(path, PlatformPkg+"/") || path == OnboardPkg || path == CatalogPkg
+	switch path {
+	case PlatformPkg, PlatformTestPkg, OnboardPkg, CatalogPkg:
+		return true
+	}
+	return false
 }
 
 func run(pass *analysis.Pass) (any, error) {

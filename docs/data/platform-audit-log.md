@@ -97,7 +97,7 @@ flowchart LR
 ```
 
 - **Actor (A3-13).** `Actor` is sealed (unexported field). The only constructors are `OperatorActor(identity.Operator)`, which stores `operator:<PrincipalID>` and refuses an empty sub, one over 255 bytes, or one with control, space or invalid UTF-8 characters, and `Onboarding()`, which stores `onboarding`. The zero `Actor` is refused. No request field can set the actor.
-- **Detail (A3-12).** `Change{Before, After Detail}`. `Detail` is sealed to `RegistryDetail{client_id, display_name, kind, state}` and `TenantDetail{state, issuer, org_id, idp_aliases, email_domains, admin_group_id, auditor_group_id}`; a nil side is `{}` (create, delete), and the zero `Change` stores NULL. The detail type must match the subject type. It is stored as the `jsondiff` patch and passes `secrets.Check` on the config domain, so secret shapes (AWS keys, JWTs, PEM, tokens) and URL userinfo are refused. No field holds an email address, a secret or a token; a reflection test enforces it.
+- **Detail (A3-12).** `Change{Before, After Detail}`. `Detail` is sealed to `RegistryDetail{client_id, display_name, kind, state}` and `TenantDetail{state, issuer, org_id, idp_aliases, email_domains, admin_group_id, auditor_group_id}`; a nil side is `{}` (create, delete), and the zero `Change` stores NULL. Only those two types (value or non-nil pointer) are encoded: a type declared elsewhere that embeds one, and so satisfies `Detail`, is refused before SQL. The detail type must match the subject type. It is stored as the `jsondiff` patch and passes `secrets.Check` on the config domain, so secret shapes (AWS keys, JWTs, PEM, tokens) and URL userinfo are refused. No field holds an email address, a secret or a token; a reflection test enforces it.
 - **Errors.** `ErrInvalidEntry` (caller bug), `*secrets.ErrSecretInDiff`, `ErrDuplicateEntry` (joined to the 23505). Every refusal happens before any statement reaches the transaction.
 
 ## Who may name the table (A3-8)
@@ -106,7 +106,7 @@ The navalint analyzer `platformaudit` (`tools/navalint/platformaudit`) reports t
 
 | Package | Why |
 |---|---|
-| `internal/audit/platform` and its subpackages (with tests) | the writer, and `platformtest`, T-A3-1's fixture helper |
+| `internal/audit/platform` and `internal/audit/platform/platformtest` (with tests) | the writer, and T-A3-1's fixture helper; no other subpackage |
 | `cmd/nava-onboard` (with tests) | the only `nava_onboard` pool |
 | `internal/db/catalog` (with tests) | the C1–C3 pins |
 | `_test.go` files of `internal/db/dbtest` | the migration's own schema tests (PA-1 to PA-3, PA-10), as for `setconfig` |

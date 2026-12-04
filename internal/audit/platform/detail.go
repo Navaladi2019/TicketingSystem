@@ -79,25 +79,37 @@ func (c Change) patch(t subjects.PlatformType) ([]byte, error) {
 	return p, nil
 }
 
+// encodeSide encodes one side of a Change. Only RegistryDetail and
+// TenantDetail, as values or non-nil pointers, are accepted: a type declared
+// elsewhere that embeds one satisfies Detail through the promoted method but
+// could carry extra fields (an email, a token), so any other dynamic type is
+// refused before SQL (PA-8).
 func encodeSide(field string, d Detail, t subjects.PlatformType) (json.RawMessage, error) {
+	var typed Detail
 	switch v := d.(type) {
 	case nil:
 		return json.RawMessage(emptyDoc), nil
+	case RegistryDetail:
+		typed = v
+	case TenantDetail:
+		typed = v
 	case *RegistryDetail:
 		if v == nil {
 			return nil, invalid(field, "a nil detail pointer; leave the side nil for an absent subject")
 		}
-		d = *v
+		typed = *v
 	case *TenantDetail:
 		if v == nil {
 			return nil, invalid(field, "a nil detail pointer; leave the side nil for an absent subject")
 		}
-		d = *v
+		typed = *v
+	default:
+		return nil, invalid(field, "not a RegistryDetail or TenantDetail")
 	}
-	if d.subjectType() != t {
+	if typed.subjectType() != t {
 		return nil, invalid(field, "its detail type is not the one of the entry's subject type")
 	}
-	b, err := json.Marshal(d)
+	b, err := json.Marshal(typed)
 	if err != nil {
 		return nil, fmt.Errorf("platform: encode %s: %w", field, err)
 	}

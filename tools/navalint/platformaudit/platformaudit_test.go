@@ -23,16 +23,17 @@ func TestFixturePackageIsReported(t *testing.T) {
 // the table.
 func TestAllowedPackagesPass(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), platformaudit.Analyzer,
-		platformaudit.PlatformPkg, platformaudit.PlatformPkg+"/platformtest",
+		platformaudit.PlatformPkg, platformaudit.PlatformTestPkg,
 		platformaudit.OnboardPkg, platformaudit.CatalogPkg)
 }
 
 // TestTenantReaderIsReported: internal/audit/read (and so export) stays
 // audit_log-only, in its tests too; a package that only shares the
-// allowed package's prefix is not allowed.
+// allowed package's prefix, and a sibling subpackage of
+// internal/audit/platform other than platformtest, are not allowed.
 func TestTenantReaderIsReported(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), platformaudit.Analyzer,
-		module+"internal/audit/read", module+"internal/audit/platformx")
+		module+"internal/audit/read", module+"internal/audit/platformx", platformaudit.PlatformPkg+"/other")
 }
 
 // TestSchemaTestsAreAllowed: the _test.go files of internal/db/dbtest may
@@ -45,16 +46,18 @@ func TestSchemaTestsAreAllowed(t *testing.T) {
 
 func TestAllowed(t *testing.T) {
 	for path, want := range map[string]bool{
-		platformaudit.PlatformPkg:                   true,
-		platformaudit.PlatformPkg + "/platformtest": true,
-		platformaudit.OnboardPkg:                    true,
-		platformaudit.CatalogPkg:                    true,
-		platformaudit.PlatformPkg + "x":             false,
-		platformaudit.SchemaTestPkg:                 false,
-		module + "internal/audit/read":              false,
-		module + "internal/audit/export":            false,
-		module + "internal/server":                  false,
-		module + "cmd/nava-core":                    false,
+		platformaudit.PlatformPkg:              true,
+		platformaudit.PlatformTestPkg:          true,
+		platformaudit.OnboardPkg:               true,
+		platformaudit.CatalogPkg:               true,
+		platformaudit.PlatformPkg + "x":        false,
+		platformaudit.PlatformPkg + "/other":   false,
+		platformaudit.PlatformTestPkg + "/sub": false,
+		platformaudit.SchemaTestPkg:            false,
+		module + "internal/audit/read":         false,
+		module + "internal/audit/export":       false,
+		module + "internal/server":             false,
+		module + "cmd/nava-core":               false,
 	} {
 		if got := platformaudit.Allowed(path); got != want {
 			t.Errorf("Allowed(%s) = %v, want %v", path, got, want)
