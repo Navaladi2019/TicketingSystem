@@ -1,0 +1,35 @@
+Fri Dec  4 16:31:00 UTC 2026
+--- docker ps
+nava-e2-3e-pg-1060 Up 9 minutes
+multica-backend-1 Up 13 hours
+multica-frontend-1 Up 13 hours
+multica-postgres-1 Up 13 hours (healthy)
+--- docker stats
+nava-e2-3e-pg-1060 200.18% 2.232GiB / 24.46GiB
+multica-backend-1 0.92% 47.24MiB / 24.46GiB
+multica-frontend-1 0.00% 148.9MiB / 24.46GiB
+multica-postgres-1 17.05% 265.6MiB / 24.46GiB
+--- host CPU %
+73
+--- go/lint/test procs
+     30 go.exe
+      1 golangci-lint.exe
+      1 server.test.exe
+      1 task.exe
+--- top host processes by CPU over 5 s
+
+Name                  Id CpuSec
+----                  -- ------
+vmmemWSL           50180   15.3
+server.test        50224   11.2
+com.docker.backend 42188    5.9
+svchost             8908    4.3
+MsMpEng             5160      3
+chrome             32808    2.3
+svchost             4844    2.2
+wsl                30896    1.5
+chrome             23816    0.9
+System                 4    0.7
+
+
+
