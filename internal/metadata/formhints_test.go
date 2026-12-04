@@ -60,7 +60,9 @@ func TestClassifyFormHints(t *testing.T) {
 			metadata.Compatible, nil},
 		{"change x-nava-rule",
 			func(s map[string]any) { prop(s, "priority")[metadata.RuleKeyword] = rule("state", "const", "closed") },
-			func(s map[string]any) { prop(s, "priority")[metadata.RuleKeyword] = rule("state", "enum", []any{"open"}) },
+			func(s map[string]any) {
+				prop(s, "priority")[metadata.RuleKeyword] = rule("state", "enum", []any{"open"})
+			},
 			metadata.Compatible, nil},
 		{"remove x-nava-rule", func(s map[string]any) { prop(s, "priority")[metadata.RuleKeyword] = rule("state", "const", "closed") }, none,
 			metadata.Compatible, nil},
@@ -194,8 +196,8 @@ func TestHandbookSeedsCompile(t *testing.T) {
 				t.Fatal(err)
 			}
 			var seed struct {
-				Key          string             `json:"key"`
-				NumberPrefix string             `json:"number_prefix"`
+				Key          string              `json:"key"`
+				NumberPrefix string              `json:"number_prefix"`
 				Definition   metadata.Definition `json:"definition"`
 			}
 			if err := json.Unmarshal(raw, &seed); err != nil {
