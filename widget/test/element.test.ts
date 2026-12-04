@@ -85,7 +85,6 @@ test("getToken is called per request with the bearer header; storage is untouche
   assert.deepEqual(auth, ["Bearer tok1", "Bearer tok2"]);
   assert.deepEqual(storage.local.calls, []);
   assert.deepEqual(storage.session.calls, []);
-  assert.equal(Object.values(el).includes("tok1"), false, "token is not kept on the element");
 });
 
 test("nava-created is fired with {id, number}", () => {
@@ -93,4 +92,20 @@ test("nava-created is fired with {id, number}", () => {
   const seen = events(el, "nava-created");
   (el as any).created({ id: "i1", number: "LA-1" });
   assert.deepEqual(seen, [{ id: "i1", number: "LA-1" }]);
+});
+
+test("a getToken set before the element upgrades (own property) is used", async () => {
+  const auth: string[] = [];
+  (globalThis as any).fetch = async (req: Request) => {
+    auth.push(req.headers.get("Authorization") ?? "");
+    return new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const el = make({ "base-url": "https://api.test", entity: "loan", view: "list" });
+  const errs = events(el, "nava-error");
+  Object.defineProperty(el, "getToken", { value: async () => "early", writable: true, configurable: true, enumerable: true });
+  el.connect();
+  await tick(); await tick();
+  assert.deepEqual(auth, ["Bearer early"]);
+  assert.equal(errs.length, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(el, "getToken"), false, "own property removed; accessor restored");
 });

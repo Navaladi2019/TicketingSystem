@@ -6,9 +6,13 @@
 
 WIDGET_DIR := widget
 
-.PHONY: widget-deps widget-lint widget-test widget-build ci-widget-changed
+.PHONY: widget-sdk widget-deps widget-lint widget-test widget-build ci-widget-changed
 
-widget-deps:
+## The widget imports @nava/sdk from sdk/ts/dist, so build it before any widget step (lint needs it too).
+widget-sdk:
+	cd sdk/ts && npm ci && npm run build
+
+widget-deps: widget-sdk
 	cd $(WIDGET_DIR) && npm ci
 
 widget-lint: widget-deps
