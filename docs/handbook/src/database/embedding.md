@@ -5,7 +5,7 @@ status: in-progress
 tables: [embedding_client_registry, embedding_client, platform_audit_log]
 adrs: [ADR-007, ADR-007-A1]
 stories: [S23]
-sources: [docs/data/embedding-clients.md, db/migrations/20261203233700_embedding_client_tables.sql, db/migrations/20261204130000_embedding_client_registry_registration_hash.sql, db/grants.yaml, db/global-tables.yaml, internal/platform/clientgate/clientgate.go]
+sources: [docs/data/embedding-clients.md, db/migrations/20261203233700_embedding_client_tables.sql, db/migrations/20261204130000_embedding_client_registry_registration_hash.sql, db/migrations/20261204100500_embedding_client_audit_commit_check.sql, db/grants.yaml, db/global-tables.yaml, internal/platform/clientgate/clientgate.go]
 tests: [TestTick810ClientGateLookupUsesTheKey, TestTick1263NavaAppCannotReadRegistrationHash]
 ---
 
@@ -15,7 +15,7 @@ Two tables hold the host apps of [S23](../stories/s23.md) (ADR-007 D2, D13): one
 - **`registration_hash`** (TICK-1263) is the sha-256 of the operator's request. A second POST with the same `client_id` is a replay (201) when the hash matches and 409 `embedding_client_exists` otherwise. NULL (seed rows, rows before the column) never matches.
 - **`embedding_client`** is a tenant table under ENABLE + FORCE RLS, one policy per command, `TO nava_app`, each testing `app.tenant_id`. The key `(tenant_id, client_id)` is the one index. `nava_app` selects, inserts and updates its own rows and never deletes: a tenant disables a host app with `state = 'disabled'`. `rate_limit_share` is in `(0, 1]`, default 0.50. `version` drives the PUT's `If-Match`.
 - **Audit.** `embedding_client` is audited under subject type `embedding_client`, subject id = the row's `id` (one tenant has many clients). The commit check is attached: the PUT writes a `create` or `update` entry and the GET a `read` entry in the same transaction. The registry is audited in [`platform_audit_log`](audit.md#platform-audit-log), not in a tenant's chain.
-- **Hot path.** The client gate reads one row per embedded request (`clientgate.LookupQuery`): a join of the two tables on `client_id`, with `tenant_id = $2` written out as well as enforced by RLS. It is one probe of `embedding_client_key`, pinned by `TestTick810ClientGateLookupUsesTheKey` on the shipped query (TICK-1276).
+- **Hot path.** The client gate reads one row per embedded request (`clientgate.LookupQuery`): a join of the two tables on `client_id`, with `tenant_id = $2` written out as well as enforced by RLS. It is one probe of `embedding_client_key` plus one of the registry's primary key (`embedding_client_registry_pkey`), both pinned by `TestTick810ClientGateLookupUsesTheKey` on the shipped query (TICK-1276).
 - **No deletes anywhere.** Registry rows are never removed or renamed, so the foreign key on `client_id` needs no referencing index.
 
 ## Diagram
