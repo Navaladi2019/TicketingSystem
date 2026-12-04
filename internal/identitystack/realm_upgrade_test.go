@@ -116,6 +116,27 @@ func saRoles(t *testing.T, realm string) []string {
 	return names
 }
 
+// configSet sorts each multi-valued config entry. Keycloak stores a
+// component's config as a multivalued map and returns the values of a key in
+// no fixed order, so the order is not part of the value.
+func configSet(cfg map[string]any) map[string]any {
+	out := make(map[string]any, len(cfg))
+	for k, v := range cfg {
+		if vs, ok := v.([]any); ok {
+			ss := make([]string, 0, len(vs))
+			for _, x := range vs {
+				s, _ := x.(string)
+				ss = append(ss, s)
+			}
+			sort.Strings(ss)
+			out[k] = ss
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
 // policies returns "name|subType" -> config, as canonical JSON (encoding/json
 // sorts map keys, so key order cannot matter).
 func policies(t *testing.T, realm string) map[string]string {
@@ -130,7 +151,7 @@ func policies(t *testing.T, realm string) map[string]string {
 	}
 	out := map[string]string{}
 	for _, c := range cs {
-		cfg, _ := json.Marshal(c.Config)
+		cfg, _ := json.Marshal(configSet(c.Config))
 		out[c.Name+"|"+c.SubType] = string(cfg)
 	}
 	return out
@@ -164,7 +185,7 @@ func shipped(t *testing.T) (roles []string, pol map[string]string) {
 	sort.Strings(roles)
 	pol = map[string]string{}
 	for _, c := range f.Components[registryPolicy] {
-		cfg, _ := json.Marshal(c.Config)
+		cfg, _ := json.Marshal(configSet(c.Config))
 		pol[c.Name+"|"+c.SubType] = string(cfg)
 	}
 	return roles, pol
