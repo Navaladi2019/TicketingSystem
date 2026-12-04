@@ -53,7 +53,9 @@
 #                    pull requests included
 #   widget           the <nava-records> widget (TICK-832, RFC-017 CI-E13): lint,
 #                    tests, both builds, and the check that the CDN bundle is one
-#                    file with no dynamic import(); only when widget/, sdk/ts/ or
+#                    file with no dynamic import(), then Playwright in Chromium,
+#                    Firefox and WebKit under a strict host CSP (TICK-836,
+#                    CI-E9); only when widget/, sdk/ts/ or
 #                    how the job runs changed (make ci-widget-changed)
 # Triggers (TICK-563, for Actions cost; TICK-652, for pull request speed):
 #   event                          jobs                          suites
@@ -1217,11 +1219,17 @@ jobs:
     # widget in widget/. Node from widget/.nvmrc, the toolchain from its
     # package-lock.json (npm ci). CI-E13 fails the job when the CDN build is
     # more than one file or contains a dynamic import(): the SRI hash covers
-    # only the top-level script.
+    # only the top-level script. TICK-836 (PLAN-008 P8-31, RFC-017 CI-E9,
+    # D-8-14): then Playwright in Chromium, Firefox and WebKit against a host
+    # page served with "script-src 'self'; style-src 'self'", same-origin with
+    # a stub API through the dev proxy (widget/e2e/server.mjs); any
+    # securitypolicyviolation fails it. The widget's CI-E8 replay against
+    # nava-core is the widget_e2e stack case. TICK-838 adds the cross-origin
+    # page as another Playwright project in this same step.
     needs: [runner, changes]
     if: needs.changes.outputs.widget == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 20 || 10 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -1237,6 +1245,18 @@ jobs:
         run: make widget-test
       - name: Widget build and one-chunk check (CI-E13)
         run: make widget-build
+      - name: Widget in three browsers under strict CSP (CI-E9)
+        run: make widget-e2e
+      - name: Widget Playwright report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: widget-playwright-report
+          path: |
+            widget/playwright-report
+            widget/test-results
+          if-no-files-found: warn
+          retention-days: 14
 
   full-suite:
     # TICK-638: on a pull request into a TICK-* story branch every suite job
