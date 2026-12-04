@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:not_found",
+      "title": "Not found",
+      "status": 404,
+      "code": "not_found",
+      "detail": "The resource does not exist."
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "fail",
+      "error": "expected 404 to deeply equal 200"
+    },
+    {
+      "test": "version, state and origins as before B's PUT",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'enabled'"
+    },
+    {
+      "test": "A's kit-host call still answers 200",
+      "status": "fail",
+      "error": "expected undefined to deeply equal '200'"
+    }
+  ]
+}

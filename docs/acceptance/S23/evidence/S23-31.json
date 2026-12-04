@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "80",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-04e42dd3-b-412",
+      "If-Match": "W/\"7\"",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"disabled\",\n  \"allowed_origins\": [\n    \"https://evil.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:embedding_client_not_registered",
+      "title": "Host app not registered",
+      "status": 404,
+      "code": "embedding_client_not_registered",
+      "detail": "The host app is not registered, or is retired.",
+      "instance": "urn:nava:request:1e2330a83af78eee4ce100fe5c1b59b3"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 412",
+      "status": "fail",
+      "error": "expected 404 to deeply equal 412"
+    },
+    {
+      "test": "problem+json, code version_conflict",
+      "status": "fail",
+      "error": "expected 'embedding_client_not_registered' to deeply equal 'version_conflict'"
+    },
+    {
+      "test": "the current ETag comes with the 412",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'W/\"1\"'"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}

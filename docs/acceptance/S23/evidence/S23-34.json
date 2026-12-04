@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?limit=1",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-04T19:36:16.251974Z",
+          "data": {
+            "priority": 3,
+            "requester": "01a2427f-9304-72a9-9c03-42a2499a49db",
+            "short_description": "S23 04e42dd3 created through nava-web",
+            "state": "new"
+          },
+          "id": "01a2428e-ac7a-7437-aa68-2557404e9b20",
+          "number": "INC0000001",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-04T19:36:16.251974Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": null,
+      "total": 1,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "every request of the burst answered 200",
+      "status": "pass"
+    }
+  ]
+}

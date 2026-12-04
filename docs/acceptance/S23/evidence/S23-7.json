@@ -1,0 +1,41 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:not_found",
+      "title": "Not found",
+      "status": 404,
+      "code": "not_found",
+      "detail": "The resource does not exist."
+    }
+  },
+  "tests": [
+    {
+      "test": "problem+json, code not_found",
+      "status": "fail",
+      "error": "expected { …(5) } to contain keys 'type', 'title', 'status', 'code', 'detail', and 'instance'"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'urn:nava:request:82be2ee3a2f8594df6fe…'"
+    },
+    {
+      "test": "HTTP 404",
+      "status": "pass"
+    }
+  ]
+}

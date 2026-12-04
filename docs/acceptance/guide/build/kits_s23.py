@@ -19,6 +19,7 @@ EVIL = "https://evil.example"
 HOST = "kit-host"
 
 LOAD_PRE = "const N = require('./lib/nava')({ bru });\nconst S = require('./lib/s23')(N, bru);"
+LOAD_S = "const S = require('./lib/s23')(N, bru);\n"
 
 # lib/s23.js: the PKCE helper and token refresh for folder S23.
 LIB_S23 = r"""// S23 acceptance (TICK-819): the kit's PKCE helper and token refresh for
@@ -187,7 +188,19 @@ module.exports = (N, bru) => {
 """
 
 
-def s23(req, token, problem_req):
+def s23(req_, token, problem_req_):
+    # Loads lib/s23.js into a test block that uses S and does not load it.
+    def with_s(tests):
+        if "S." in tests and "const S = " not in tests:
+            return LOAD_S + tests
+        return tests
+
+    def req(*a, tests="", **k):
+        return req_(*a, tests=with_s(tests), **k)
+
+    def problem_req(*a, extra="", **k):
+        return problem_req_(*a, extra=with_s(extra), **k)
+
     core = "{{core_url}}/api/v1"
     ec = core + "/embedding-clients/" + HOST
     recs = core + "/records/incident"
@@ -370,9 +383,16 @@ bru.setVar('s23_a_agent_id', N.json().user_id);"""),
         pkce("S23.6 Kit B's admin signs in (first-party client, PKCE)", "s23_b_admin_web",
              "const t = S.tenant('b');\nawait S.signIn(t, t.admin_user, t.password, { client: 'nava-web', redirect: 'http://localhost:9/cb' });",
              client="nava-web", checks=org_is("b"), desc="Kit B's admin, brokered to realm `kit-idp-b`."),
-        problem_req("S23.7 Kit A has not enabled kit-host: GET 404", "GET", ec, "not_found", 404,
-                    auth="s23_a_admin_web", pre=pre("s23_a_admin_web"),
-                    desc="Registered but not enabled by the caller's tenant: the one 404 body (D-8-16)."),
+        req("S23.7 Kit A has not enabled kit-host: GET 404", "GET", ec,
+            auth="s23_a_admin_web", pre=pre("s23_a_admin_web"),
+            desc="Registered but not enabled by the caller's tenant: the one 404 body (D-8-16), with no `instance`.",
+            tests="""test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});
+N.status(404);"""),
         # ------------------------------------------------------------ AC1
         pkce("S23.8 AC1: Kit A's agent signs in through kit-host before A enables it", "s23_a_host_pre",
              "const t = S.tenant('a');\nawait S.signIn(t, t.agent_user, t.password);",
@@ -495,11 +515,11 @@ test('B\\'s row: disabled, evil origin, version 1', () => {{
 N.noLeak(S.tenant('a').tenant_id);
 bru.setVar('s23_b_etag', N.header('ETag'));"""),
         req("S23.29 AC3: tenant A's row is unchanged, and A's host app still works", "GET", ec,
-            auth="s23_a_admin_web", pre=pre("s23_a_admin_web", "s23_a_host"),
-            desc="A's row after B's PUT: the same version, state and origins as S23.11. The post-response script also calls the API once more with A's kit-host token from A's origin.",
-            post="""const S = require('./lib/s23')(N, bru);
+            auth="s23_a_admin_web",
+            pre=pre("s23_a_admin_web", "s23_a_host", extra="""// A's host app after B's PUT: one call with A's kit-host token from A's origin.
 const r = await S.call('GET', '/api/v1/records/incident?limit=1', 's23_a_host', { origin: S.ORIGIN_A });
-bru.setVar('s23_a_after_b', String(r.status));""",
+bru.setVar('s23_a_after_b', String(r.status));"""),
+            desc="A's row after B's PUT: the same version, state and origins as S23.11. The pre-request script also calls the API once with A's kit-host token from A's origin.",
             tests=f"""N.status(200);
 const b = N.json(), before = JSON.parse(bru.getVar('s23_a_get'));
 test('version, state and origins as before B\\'s PUT', () => {{

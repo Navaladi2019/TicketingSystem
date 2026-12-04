@@ -1,0 +1,8 @@
+s23: 1. fresh stack on the pre-S23 build (28edf3f5) at 2026-12-04T19:18:40Z (+3 s)
+s23: 2. kit fixture tenants on the pre-S23 build at 2026-12-04T19:18:51Z (+15 s)
+s23: 3. upgrade the same stack to 644fc5cc at 2026-12-04T19:20:30Z (+113 s)
+s23: 4. the operator registers kit-host (PA-5) at 2026-12-04T19:32:59Z (+862 s)
+s23: 5. Bruno folder S23 at 2026-12-04T19:33:09Z (+872 s)
+s23: 6. offline verifier on Kit A's export at 2026-12-04T19:40:09Z (+1292 s)
+s23: 7. the database after the run at 2026-12-04T19:40:18Z (+1301 s)
+s23: done at 2026-12-04T19:40:44Z (+1327 s)

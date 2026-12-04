@@ -1,0 +1,41 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "109",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-04e42dd3-a-share",
+      "If-Match": "{{s23_a_etag}}",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"enabled\",\n  \"allowed_origins\": [\n    \"https://host-a.example\"\n  ],\n  \"rate_limit_share\": 0.01\n}"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:embedding_client_not_registered",
+      "title": "Host app not registered",
+      "status": 404,
+      "code": "embedding_client_not_registered",
+      "detail": "The host app is not registered, or is retired.",
+      "instance": "urn:nava:request:7b110514ecf3f2846a68786129f4bd70"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "fail",
+      "error": "expected 404 to deeply equal 200"
+    },
+    {
+      "test": "share 0.01, version 2",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 0.01"
+    }
+  ]
+}

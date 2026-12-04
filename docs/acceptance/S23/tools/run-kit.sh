@@ -11,7 +11,9 @@
 #      onboards Kit A and Kit B: their onboarding writes the tenants' first
 #      audit entries, which stay v1 after the upgrade (AC4's mixed chain).
 #   3. The same stack (same volumes and project) is upgraded to this checkout:
-#      the migrate service applies S23's migrations. The fixture runs again
+#      the migrate service applies S23's migrations, and tools/realm-delta.mjs
+#      applies S23's realm-nava.json delta to the existing realm (Keycloak
+#      imports the file only into a new realm). The fixture runs again
 #      with --check: it creates nothing, prints the same two lines, and signs
 #      each agent in with the pair.
 #   4. The operator registers kit-host (tools/kit.mjs register). Exactly one
@@ -31,6 +33,8 @@
 # About 25 minutes, most of it two image builds. It deletes the stack's
 # volumes first (docker compose down -v). Ports and the project name come
 # from .env, as compose reads them. S23_EVIDENCE picks the evidence folder.
+# S23_KEEP_PRE=1 skips step 1's rebuild on a pre-S23 stack that is up and
+# untouched since its fresh start (a rerun after a failed step 2).
 set -eu
 cd "$(dirname "$0")/../../../.."
 ROOT=$(pwd)
@@ -78,10 +82,14 @@ mkdir -p "$PRE/deploy/compose/certs" && cp -R deploy/compose/certs/. "$PRE/deplo
 rm -f "$PRE/.env"
 [ -f .env ] && cp .env "$PRE/.env"
 PRE_TAG=s23pre-$(cd "$PRE" && git rev-parse --short=12 HEAD)
-( cd "$PRE" && NAVA_IMAGE_TAG=$PRE_TAG sh scripts/acceptance/fresh-stack.sh )
+if [ "${S23_KEEP_PRE:-}" = 1 ]; then
+  echo "s23: S23_KEEP_PRE=1: using the pre-S23 stack that is up (no fixture or S23 step has run on it)"
+else
+  ( cd "$PRE" && NAVA_IMAGE_TAG=$PRE_TAG sh scripts/acceptance/fresh-stack.sh )
+fi
 
 step "2. kit fixture tenants on the pre-S23 build"
-NAVA_IMAGE_TAG=$PRE_TAG sh scripts/acceptance/embedding-tenants.sh > "$EV/kit-tenants-pre.jsonl" 2> "$EV/fixture-pre.log"
+NAVA_IMAGE_TAG=$PRE_TAG env -u MSYS_NO_PATHCONV sh scripts/acceptance/embedding-tenants.sh > "$EV/kit-tenants-pre.jsonl" 2> "$EV/fixture-pre.log"
 A=$(sed -n 1p "$EV/kit-tenants-pre.jsonl" | sed 's/.*"tenant_id":"\([^"]*\)".*/\1/')
 B=$(sed -n 2p "$EV/kit-tenants-pre.jsonl" | sed 's/.*"tenant_id":"\([^"]*\)".*/\1/')
 {
@@ -99,7 +107,10 @@ sh scripts/acceptance/check-images.sh
 docker compose logs --no-log-prefix migrate | grep -E '"migrate done"|2026(11|12)[0-9]{8}' > "$EV/migrate-log.txt" || true
 grep -q '"migrate done"' "$EV/migrate-log.txt" || fail migrate "the migrate service did not finish"
 env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/tunnels.sh up
-sh scripts/acceptance/embedding-tenants.sh --check > "$EV/kit-tenants.jsonl" 2> "$EV/fixture-check.log" || fail fixture "embedding-tenants.sh --check"
+# Keycloak keeps the pre-S23 realm (it imports realm-nava.json only into a new
+# realm): apply S23's realm delta from this checkout's file.
+node "$T/realm-delta.mjs" | tee "$EV/realm-delta.txt" || fail realm-delta "applying S23's realm delta"
+env -u MSYS_NO_PATHCONV sh scripts/acceptance/embedding-tenants.sh --check > "$EV/kit-tenants.jsonl" 2> "$EV/fixture-check.log" || fail fixture "embedding-tenants.sh --check"
 cmp -s "$EV/kit-tenants-pre.jsonl" "$EV/kit-tenants.jsonl" || fail fixture-same "the fixture lines changed across the upgrade"
 grep -q 'PASS' "$EV/fixture-check.log" || fail fixture-check "the fixture's sign-in check did not pass"
 
@@ -131,10 +142,16 @@ cp docs/acceptance/guide/reports/S23.json "$EV/.bruno-S23.json" 2>/dev/null || t
 
 step "6. offline verifier on Kit A's export"
 if [ -s "$EV/kit-a-audit-export.jsonl" ]; then
+  # A built binary, not go run: go run turns every non-zero exit into 1, and
+  # the verifier's exit codes (0 ok, 1 tampered, 3 pending, 4 unverifiable,
+  # 5 empty) are the result.
+  bindir=$(mktemp -d)
+  go build -o "$bindir/nava" ./cmd/nava
   set +e
-  go run ./cmd/nava audit verify "$EV/kit-a-audit-export.jsonl" > "$EV/verify.txt" 2>&1
+  "$bindir/nava" audit verify "$EV/kit-a-audit-export.jsonl" > "$EV/verify.txt" 2>&1
   rc=$?
   set -e
+  rm -rf "$bindir"
   echo "exit $rc" >> "$EV/verify.txt"
   cat "$EV/verify.txt"
   [ "$rc" = 0 ] || fail verify "nava audit verify exit $rc"

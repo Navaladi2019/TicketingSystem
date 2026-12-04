@@ -1,0 +1,4 @@
+commit: 644fc5cc95871b8013e4c59797b6588f31ac523d
+pre: 28edf3f55a1a1f2027b4fa5f9ded694ce65ebb95 (s23pre-28edf3f55a1a)
+images: 644fc5cc9587-dirty-c7212de5
+modified:  M docs/acceptance/S23/tools/run-kit.sh

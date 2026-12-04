@@ -19,10 +19,7 @@ script:pre-request {
   const S = require('./lib/s23')(N, bru);
   await S.fresh('s23_a_admin_web');
   await S.fresh('s23_a_host');
-}
-
-script:post-response {
-  const S = require('./lib/s23')(N, bru);
+  // A's host app after B's PUT: one call with A's kit-host token from A's origin.
   const r = await S.call('GET', '/api/v1/records/incident?limit=1', 's23_a_host', { origin: S.ORIGIN_A });
   bru.setVar('s23_a_after_b', String(r.status));
 }
@@ -41,5 +38,5 @@ tests {
 }
 
 docs {
-  A's row after B's PUT: the same version, state and origins as S23.11. The post-response script also calls the API once more with A's kit-host token from A's origin.
+  A's row after B's PUT: the same version, state and origins as S23.11. The pre-request script also calls the API once with A's kit-host token from A's origin.
 }

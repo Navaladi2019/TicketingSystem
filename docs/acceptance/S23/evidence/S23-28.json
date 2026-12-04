@@ -1,0 +1,49 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "80",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-04e42dd3-b-put",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"disabled\",\n  \"allowed_origins\": [\n    \"https://evil.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:embedding_client_not_registered",
+      "title": "Host app not registered",
+      "status": 404,
+      "code": "embedding_client_not_registered",
+      "detail": "The host app is not registered, or is retired.",
+      "instance": "urn:nava:request:16944314d5fecada08b9e60d1fcd9695"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "fail",
+      "error": "expected 404 to deeply equal 200"
+    },
+    {
+      "test": "B's row: disabled, evil origin, version 1",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'disabled'"
+    },
+    {
+      "test": "the pair is the fixture's line for this tenant (D1-A1.3)",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 't-5f174b93-b001-5fbb-8c14-3bbbbb555e8b'"
+    },
+    {
+      "test": "response names nothing of the other tenant",
+      "status": "pass"
+    }
+  ]
+}

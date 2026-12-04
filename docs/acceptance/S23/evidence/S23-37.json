@@ -1,0 +1,76 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/audit/entries?domain=record&limit=100",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "action": "create",
+          "actor_principal_id": "01a2427f-9304-72a9-9c03-42a2499a49db",
+          "backfilled": false,
+          "causation_depth": 0,
+          "causation_id": "01a2428e-ac7a-730f-ac21-080fc1c2f4c2",
+          "diff": [
+            {
+              "op": "add",
+              "path": "",
+              "value": {
+                "priority": 3,
+                "requester": "01a2427f-9304-72a9-9c03-42a2499a49db",
+                "short_description": "S23 04e42dd3 created through nava-web",
+                "state": "new"
+              }
+            }
+          ],
+          "diff_nul_escaped": false,
+          "diff_redacted": false,
+          "diff_salt": "4f91b483197dbe0a991264ff0489fc44",
+          "diff_sha256": "6a2cc505f7713e807bc72fc69ca1e1db69596640aaf080b7996f8c512d46b1d4",
+          "diff_truncated": false,
+          "domain": "record",
+          "entity_definition_id": "7ca8f184-f23f-5e4d-a969-501318cbbb3d",
+          "id": "01a2428e-ac7f-74d4-bf38-4c62c647a792",
+          "occurred_at": "2026-12-04T19:36:16.244902Z",
+          "request_id": "535e79106a164da6caeaa0df102d9f99",
+          "sealed_at": "2026-12-04T19:40:04.172401Z",
+          "seq": 5,
+          "source": "user",
+          "subject_id": "01a2428e-ac7a-7437-aa68-2557404e9b20",
+          "subject_type": "record",
+          "version_after": 1
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "s23_rec_host sealed",
+      "status": "fail",
+      "error": "expected false to deeply equal true"
+    },
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "s23_rec_web sealed",
+      "status": "pass"
+    },
+    {
+      "test": "actor is the agent for both",
+      "status": "pass"
+    }
+  ]
+}

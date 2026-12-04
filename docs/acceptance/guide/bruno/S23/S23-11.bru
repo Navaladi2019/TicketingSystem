@@ -22,6 +22,7 @@ script:pre-request {
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
   N.status(200);
   const b = N.json();
   const put = JSON.parse(bru.getVar('s23_a_put'));

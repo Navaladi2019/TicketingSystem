@@ -1,0 +1,38 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Origin": "https://host-a.example",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "urn:nava:problem:invalid_token",
+      "title": "Invalid token",
+      "status": 401,
+      "code": "invalid_token",
+      "detail": "The access token is missing, expired or invalid.",
+      "instance": "urn:nava:request:432730d846ad582f1acff96e3cfec88d"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "fail",
+      "error": "expected 401 to deeply equal 200"
+    },
+    {
+      "test": "CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed",
+      "status": "pass"
+    }
+  ]
+}

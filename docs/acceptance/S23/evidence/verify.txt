@@ -1,0 +1,5 @@
+ok: seq 1..5 from genesis to head_hash 6b4827f61f3bf1d42410762e854cff1be5cd0e993ed64c493b5a5cc47365edda; 5 entries, 0 stubs, 1 unsealed
+exit 0
+entries without envelope_version (v1): 4
+entries with envelope_version 2 (v2): 2
+entries via kit-host: 0

@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "81",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-04e42dd3-a-enable",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"enabled\",\n  \"allowed_origins\": [\n    \"https://host-a.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "urn:nava:problem:embedding_client_not_registered",
+      "title": "Host app not registered",
+      "status": 404,
+      "code": "embedding_client_not_registered",
+      "detail": "The host app is not registered, or is retired.",
+      "instance": "urn:nava:request:ee3318e1c7b42f9b27250f6249186420"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "fail",
+      "error": "expected 404 to deeply equal 200"
+    },
+    {
+      "test": "enabled, the one origin, share 0.5, version 1",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'kit-host'"
+    },
+    {
+      "test": "ETag is W/\"1\"",
+      "status": "fail",
+      "error": "expected undefined to deeply equal 'W/\"1\"'"
+    },
+    {
+      "test": "the pair is the fixture's line for this tenant (D1-A1.3)",
+      "status": "fail",
+      "error": "S is not defined"
+    }
+  ]
+}
