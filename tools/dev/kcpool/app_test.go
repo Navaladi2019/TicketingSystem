@@ -81,7 +81,7 @@ type fakeMachine struct {
 }
 
 func (m fakeMachine) Dir() string                                  { return "/x" }
-func (m fakeMachine) Sync(context.Context, string, []string) error { return nil }
+func (m fakeMachine) Sync(context.Context, string, []string) error { return m.h.syncErr }
 func (m fakeMachine) Run(_ context.Context, c Cmd) (string, error) {
 	m.h.mu.Lock()
 	defer m.h.mu.Unlock()
@@ -100,10 +100,11 @@ func (m fakeMachine) Run(_ context.Context, c Cmd) (string, error) {
 }
 
 type fakeHost struct {
-	mu     sync.Mutex
-	runs   []string
-	psOut  string
-	failOn string
+	mu      sync.Mutex
+	runs    []string
+	psOut   string
+	failOn  string
+	syncErr error
 }
 
 func (h *fakeHost) Machine(account int, _ string) Machine { return fakeMachine{h: h, account: account} }
