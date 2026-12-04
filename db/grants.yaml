@@ -189,7 +189,8 @@ roles:
       # tenant admin PUT (TICK-815) writes it. No DELETE (disable is a state);
       # UPDATE leaves the key, id and the set-once columns alone. The registry
       # is platform data: its public columns only, for the PUT's "registered
-      # and active" check; nava_onboard alone writes it (RFC-017 Q2).
+      # and active" check; nava_onboard alone writes it (RFC-017 Q2). Never
+      # registration_hash (TICK-1263): the operator's replay record.
       embedding_client:
         SELECT: []
         INSERT: [tenant_id, client_id, allowed_origins, state, rate_limit_share, created_by]
@@ -424,7 +425,10 @@ roles:
       # registers a client. A platform table (db/global-tables.yaml), no RLS:
       # this grant is the whole guard. Insert and read back only; no UPDATE,
       # no DELETE, so a registered client_id is never rewritten or removed.
-      embedding_client_registry: { SELECT: [], INSERT: [client_id, display_name, kind, state, created_by] }
+      # TICK-1263 (20261204130000): the INSERT writes registration_hash, and
+      # the table-level SELECT reads it back after a 23505 to tell a replay
+      # (equal hash) from a conflict. nava_app never reads it (above).
+      embedding_client_registry: { SELECT: [], INSERT: [client_id, display_name, kind, state, created_by, registration_hash] }
       # Platform audit sink (TICK-1266, ADR-004-A3 A3-5, A3-6,
       # 20261204120000): the only role with any privilege on it. INSERT on the
       # writer columns (never occurred_at or txid, which the database sets and

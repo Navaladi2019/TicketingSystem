@@ -110,7 +110,7 @@ func TestTick810Grants(t *testing.T) {
 		"embedding_client_registry": {
 			"nava_onboard": {
 				"SELECT": nil,
-				"INSERT": {"client_id", "created_by", "display_name", "kind", "state"},
+				"INSERT": {"client_id", "created_by", "display_name", "kind", "registration_hash", "state"},
 			},
 			"nava_app": {"SELECT": {"client_id", "display_name", "kind", "state"}},
 		},

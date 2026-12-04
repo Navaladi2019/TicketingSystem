@@ -1590,6 +1590,10 @@
     {
       "file": "20261204120000_platform_audit_log.sql",
       "on_main": false
+    },
+    {
+      "file": "20261204130000_embedding_client_registry_registration_hash.sql",
+      "on_main": false
     }
   ]
 }

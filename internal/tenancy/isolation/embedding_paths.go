@@ -44,5 +44,9 @@ func embeddingPaths() []Path {
 			"SELECT tenant_id FROM embedding_client WHERE client_id = $1", SharedClientID),
 		sql("embedding_client: the operator role reads tenant B's rows", "nava_onboard", Denied,
 			"SELECT tenant_id FROM embedding_client WHERE client_id = $1", SharedClientID),
+		// TICK-1263: the registry is platform data, but the operator's replay
+		// record is not a tenant's to read.
+		sql("embedding_client_registry: a tenant reads the operator's registration_hash", "nava_app", Denied,
+			"SELECT registration_hash FROM embedding_client_registry WHERE client_id = $1", SharedClientID),
 	}
 }
