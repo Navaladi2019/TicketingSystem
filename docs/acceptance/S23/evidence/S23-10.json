@@ -1,0 +1,51 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "81",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-c572ca12-a-enable",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"enabled\",\n  \"allowed_origins\": [\n    \"https://host-a.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "client_id": "kit-host",
+      "state": "enabled",
+      "allowed_origins": [
+        "https://host-a.example"
+      ],
+      "rate_limit_share": 0.5,
+      "version": 1,
+      "organization_alias": "t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "idp_hint": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "created_at": "2026-12-04T20:39:48.103054Z",
+      "updated_at": "2026-12-04T20:39:48.103054Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "enabled, the one origin, share 0.5, version 1",
+      "status": "pass"
+    },
+    {
+      "test": "ETag is W/\"1\"",
+      "status": "pass"
+    },
+    {
+      "test": "the pair is the fixture's line for this tenant (D1-A1.3)",
+      "status": "pass"
+    }
+  ]
+}

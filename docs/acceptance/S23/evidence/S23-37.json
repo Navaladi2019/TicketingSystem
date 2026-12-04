@@ -1,0 +1,110 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/audit/entries?domain=record&limit=100",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "action": "create",
+          "actor_principal_id": "01a242bd-0919-7a73-a469-48d7906b2a39",
+          "backfilled": false,
+          "causation_depth": 0,
+          "causation_id": "01a242c8-dad2-76ea-99d0-f571844152ff",
+          "diff": [
+            {
+              "op": "add",
+              "path": "",
+              "value": {
+                "priority": 3,
+                "requester": "01a242bd-0919-7a73-a469-48d7906b2a39",
+                "short_description": "S23 c572ca12 created through nava-web",
+                "state": "new"
+              }
+            }
+          ],
+          "diff_nul_escaped": false,
+          "diff_redacted": false,
+          "diff_salt": "a3bbfd7118cbb0a4d8e77995b2e997d0",
+          "diff_sha256": "1ba040b54de22547c6bf0d702a90d31b407efe970b07290094d42b988a31d1e5",
+          "diff_truncated": false,
+          "domain": "record",
+          "entity_definition_id": "7ca8f184-f23f-5e4d-a969-501318cbbb3d",
+          "id": "01a242c8-dad6-7d1b-b86e-63f97a9e278f",
+          "occurred_at": "2026-12-04T20:39:49.199188Z",
+          "request_id": "1f26b716dddb4c6095463564451c8a91",
+          "sealed_at": "2026-12-04T20:42:04.593728Z",
+          "seq": 8,
+          "source": "user",
+          "subject_id": "01a242c8-dad2-790e-82cd-d51f16ab4cad",
+          "subject_type": "record",
+          "version_after": 1
+        },
+        {
+          "action": "create",
+          "actor_principal_id": "01a242bd-0919-7a73-a469-48d7906b2a39",
+          "backfilled": false,
+          "causation_depth": 0,
+          "causation_id": "01a242c8-da87-7642-bd68-1520087f1ece",
+          "diff": [
+            {
+              "op": "add",
+              "path": "",
+              "value": {
+                "priority": 3,
+                "requester": "01a242bd-0919-7a73-a469-48d7906b2a39",
+                "short_description": "S23 c572ca12 created through kit-host",
+                "state": "new"
+              }
+            }
+          ],
+          "diff_nul_escaped": false,
+          "diff_redacted": false,
+          "diff_salt": "3639b436a0f165c2598b58d7eff0f7fb",
+          "diff_sha256": "64f8cb759b17d9e7b162bebc748718a42bc003e64893421e18a9c7101d22907d",
+          "diff_truncated": false,
+          "domain": "record",
+          "entity_definition_id": "7ca8f184-f23f-5e4d-a969-501318cbbb3d",
+          "id": "01a242c8-da8b-7e63-970a-c86d783c24be",
+          "occurred_at": "2026-12-04T20:39:49.122419Z",
+          "request_id": "ce7860744e6f9fa3ef23f694ba24352c",
+          "sealed_at": "2026-12-04T20:42:04.593728Z",
+          "seq": 7,
+          "source": "user",
+          "subject_id": "01a242c8-da87-77dd-9e11-0d4721d9be32",
+          "subject_type": "record",
+          "version_after": 1
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "s23_rec_host sealed",
+      "status": "pass"
+    },
+    {
+      "test": "s23_rec_web sealed",
+      "status": "pass"
+    },
+    {
+      "test": "actor is the agent for both",
+      "status": "pass"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Origin": "https://host-a.example",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "urn:nava:problem:tenant_unresolved",
+      "title": "Tenant unresolved",
+      "status": 401,
+      "code": "tenant_unresolved",
+      "detail": "The request could not be tied to a tenant.",
+      "instance": "urn:nava:request:c915b9a13416042add86f69eaa396fac"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 401",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code tenant_unresolved",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    },
+    {
+      "test": "CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed",
+      "status": "pass"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "80",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-c572ca12-b-428",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"disabled\",\n  \"allowed_origins\": [\n    \"https://evil.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 428,
+    "body": {
+      "type": "urn:nava:problem:if_match_required",
+      "title": "If-Match required",
+      "status": 428,
+      "code": "if_match_required",
+      "detail": "Updating a record needs an If-Match header with its current ETag. The value * does not count.",
+      "instance": "urn:nava:request:454bb59f6f6d0f46774d3e91a4a9ecad"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 428",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code if_match_required",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    }
+  ]
+}
