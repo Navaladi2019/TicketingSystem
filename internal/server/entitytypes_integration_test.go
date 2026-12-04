@@ -280,7 +280,7 @@ func newETEnvWith(t *testing.T, extra ...server.Option) *etEnv {
 	level := new(slog.LevelVar)
 	level.Set(slog.LevelWarn)
 	reader := etAuditReader(t, pool)
-	h, err := server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: level})), tel, tokens, stubPaths{},
+	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: level})), tel, tokens, stubPaths{},
 		append([]server.Option{server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithAuditReader(reader), server.WithCursors(kr)}, extra...)...)
 	if err != nil {
 		t.Fatal(err)

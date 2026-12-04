@@ -23,6 +23,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/numberformats"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/apihttp"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/auth"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/clientgate"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cors"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
@@ -120,6 +121,18 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		return nil, err
 	}
 	authn, err := auth.New(resolver, reg, log, tel.MeterProvider)
+	if err != nil {
+		return nil, err
+	}
+
+	var clients clientgate.Store = noClients{}
+	switch {
+	case opts.clientStore != nil:
+		clients = opts.clientStore
+	case opts.pool != nil:
+		clients = clientgate.PGStore{Pool: opts.pool}
+	}
+	gate, err := clientgate.New(clients, opts.firstParty, reg, log, tel.MeterProvider)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +248,11 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			}
 			keyed.ServeHTTP(w, r)
 		})
-		return authn.Middleware(limit.Handler(gated))
+		if opts.operatorOnly {
+			// Every tenant route answers 404 here: no tenant data, no client.
+			return authn.Middleware(limit.Handler(gated))
+		}
+		return authn.Middleware(gate.Handler(limit.Handler(gated)))
 	}
 	authed := routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served)
 	// CORS is the outermost middleware (ADR-007 D3, contract C2): cors ->
@@ -251,6 +268,14 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		r.Pattern = pattern // the authentication logs name the route
 		authed.ServeHTTP(w, r)
 	})), nil
+}
+
+// noClients is the client gate's store when the process has no database: no
+// embedding client is enabled, so only a first-party client gets through.
+type noClients struct{}
+
+func (noClients) Lookup(context.Context, uuid.UUID, string) (clientgate.Row, bool, error) {
+	return clientgate.Row{}, false, nil
 }
 
 // underAPI reports whether path is the contract's /api/v1 prefix or below it.
