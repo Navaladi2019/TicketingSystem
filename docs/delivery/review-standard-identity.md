@@ -1,6 +1,6 @@
 ---
 type: review-standard
-subsystem: identity (internal/identity, internal/identity/keycloak, internal/identitystack, the Keycloak realm)
+subsystem: identity (internal/identity, internal/identitystack, deploy/compose/keycloak, scripts/ci/identity-attacks.sh)
 owner: Technical Lead
 source: TICK-852 QA review (PR #1062), TICK-820
 date: 2026-12-05
@@ -14,10 +14,14 @@ These rules bind every review of a change to the identity port, its Keycloak ada
 
 `TestCI5` and `TestE14` (ADR-007-A1 CI-E14a to d, CI-E15: Keycloak's `organization:<alias>` answers and the E14 invariant that no issued token names an organization the user is not in) run only in the CI-5 stream of `scripts/ci/identity-attacks.sh`. That stream needs the stack's Keycloak and runs only on a **full** CI run: a pull request labelled `ci:full`, the daily run on `main`, or a manual run (`.github/workflows/ci.yml`, `CI_FULL`). A task PR into a story branch is a fast run and skips it.
 
-So any pull request that touches either of these must carry the **`ci:full`** label before review is complete:
+The same full run is the only place the Keycloak adapter's security properties are checked against a real Keycloak (`TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient`, `TestOnboardingAccountRegistersOnlyTheHostShape`, the `TestCI5` catalogue). So any pull request that touches one of these must carry the **`ci:full`** label before review is complete:
 
-- `internal/identitystack/` (any file)
-- `deploy/compose/keycloak/import/realm-nava.json`
+- `internal/identity/` (the port, the Keycloak adapter, `contracttest/`)
+- `internal/identitystack/` (the stack tests)
+- `deploy/compose/keycloak/` (the realm and every other import file, the image build)
+- `scripts/ci/identity-attacks.sh` (its `-run` filter decides whether `TestCI5` and `TestE14` run at all)
+
+These paths are also in the `security` list of `docs/delivery/review-paths.yaml`, which already says identity and Keycloak changes should carry `ci:full`; if the two lists ever differ, the longer one applies.
 
 The reviewer checks the label is there and that the `stack` job's CI-5 stream passed on the PR, and names the run in the verdict. Without it the verdict is `VERDICT: CHANGES` ("add `ci:full`"), whatever the code looks like. The Quality, Testing & CI Advisor's CI confirmation for such a PR must include that job.
 

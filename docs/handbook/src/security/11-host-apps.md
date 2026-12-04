@@ -26,7 +26,7 @@ The request chain of a tenant route is `cors -> authn -> clientgate -> ratelimit
 - **`identity.Principal.ClientID`** is the verified token's `azp`, set only by the resolver (`TestClientIDComesFromVerifiedAzp`).
 - **`internal/platform/clientgate`**:
   1. A `ClientID` in `NAVA_FIRST_PARTY_CLIENTS` passes with no lookup. nava-core refuses to start with that list empty.
-  2. Any other client, and an empty one, needs an `enabled` `embedding_client` row **of the principal's tenant** whose registry entry is `active`; otherwise 403 `client_not_enabled`. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.
+  2. An empty `ClientID` is refused outright. Any other client needs an `enabled` `embedding_client` row **of the principal's tenant** whose registry entry is `active`; otherwise 403 `client_not_enabled`. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.
   3. With an `Origin` header, the origin must be exactly on `allowed_origins`; otherwise 403 `origin_not_allowed`. With no `Origin` (a server caller) there is no origin check (AR-TICK-792-03).
   4. The row is read on every request, no cache, so a disable takes effect on the next request. Only the gate writes the request's `embedding.Client` (contract C1, `TestOnlyTheGateSetsTheClient`).
 - **The rate limiter** then draws one token from the tenant's bucket and one from the `(tenant, client)` sub-bucket sized by `rate_limit_share`, both or neither, so a throttled host app never spends the tenant's tokens.
@@ -60,7 +60,7 @@ flowchart TD
 | The sign-in pair names another tenant or reads a binding table | `TestCIE16SignInPairIsTheCallersOwn`, `TestCIE16IdPHintReadsNoBindingTable` (CI-E16) |
 | Unknown, disabled, retired or empty client; unlisted origin | `TestUnknownClientFailsClosed`, `TestRefusedStates`, `TestEmptyClientIDIsRefusedNotFirstParty`, `TestOriginNotListedIsRefused` |
 | A browser cannot read a refusal | `TestCORSHeadersOnEveryStatus`, `TestCORSPreflightSkipsAuthn` |
-| Keycloak issues a token naming an organization the user is not in | `TestE14` (CI-E14a to d, CI-E15, `internal/identitystack`), **full CI only**: label a PR `ci:full` when it touches `internal/identitystack` or the realm |
+| Keycloak issues a token naming an organization the user is not in | `TestE14` (CI-E14a to d, CI-E15, `internal/identitystack`), **full CI only**: label a PR `ci:full` when it touches `internal/identity/`, `internal/identitystack/`, `deploy/compose/keycloak/` or `scripts/ci/identity-attacks.sh` |
 
 The isolation tests live in `internal/tenancy/isolation` and run in the `isolation` CI job. The review of the suite is [`docs/reviews/tick-818-embedding-isolation-tests.md`](../../../reviews/tick-818-embedding-isolation-tests.md).
 

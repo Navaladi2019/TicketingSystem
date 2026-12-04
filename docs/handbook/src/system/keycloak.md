@@ -75,9 +75,11 @@ tenants `tenant-a` and `tenant-b` do not follow the derived pair
 `identitystack,ci5`), which needs the stack's Keycloak and runs only on a
 full run: a pull request labelled **`ci:full`**, the daily run on `main`, or
 a manual run. A task PR into a story branch is a fast run and does not run
-it. **Any pull request that touches `internal/identitystack` or
-`deploy/compose/keycloak/import/realm-nava.json` must carry the `ci:full`
-label** (review standard: `docs/delivery/review-standard-identity.md`).
+it. **Any pull request that touches `internal/identity/`, `internal/identitystack/`, `deploy/compose/keycloak/` or `scripts/ci/identity-attacks.sh` must carry the
+`ci:full` label**: the adapter, the realm, the Keycloak image and the script
+that selects the tests are checked against a real Keycloak only there (review
+standard: `docs/delivery/review-standard-identity.md`; the same paths are in
+the `security` list of `docs/delivery/review-paths.yaml`).
 
 ## Upgrading the realm
 

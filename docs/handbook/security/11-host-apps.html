@@ -31,7 +31,7 @@
 <li><strong><code>internal/platform/clientgate</code></strong>:
 <ol>
 <li>A <code>ClientID</code> in <code>NAVA_FIRST_PARTY_CLIENTS</code> passes with no lookup. nava-core refuses to start with that list empty.</li>
-<li>Any other client, and an empty one, needs an <code>enabled</code> <code>embedding_client</code> row <strong>of the principal's tenant</strong> whose registry entry is <code>active</code>; otherwise 403 <code>client_not_enabled</code>. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.</li>
+<li>An empty <code>ClientID</code> is refused outright. Any other client needs an <code>enabled</code> <code>embedding_client</code> row <strong>of the principal's tenant</strong> whose registry entry is <code>active</code>; otherwise 403 <code>client_not_enabled</code>. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.</li>
 <li>With an <code>Origin</code> header, the origin must be exactly on <code>allowed_origins</code>; otherwise 403 <code>origin_not_allowed</code>. With no <code>Origin</code> (a server caller) there is no origin check (AR-TICK-792-03).</li>
 <li>The row is read on every request, no cache, so a disable takes effect on the next request. Only the gate writes the request's <code>embedding.Client</code> (contract C1, <code>TestOnlyTheGateSetsTheClient</code>).</li>
 </ol></li>
@@ -95,7 +95,7 @@
 </tr>
 <tr>
 <td>Keycloak issues a token naming an organization the user is not in</td>
-<td><code>TestE14</code> (CI-E14a to d, CI-E15, <code>internal/identitystack</code>), <strong>full CI only</strong>: label a PR <code>ci:full</code> when it touches <code>internal/identitystack</code> or the realm</td>
+<td><code>TestE14</code> (CI-E14a to d, CI-E15, <code>internal/identitystack</code>), <strong>full CI only</strong>: label a PR <code>ci:full</code> when it touches <code>internal/identity/</code>, <code>internal/identitystack/</code>, <code>deploy/compose/keycloak/</code> or <code>scripts/ci/identity-attacks.sh</code></td>
 </tr>
 </tbody>
 </table>

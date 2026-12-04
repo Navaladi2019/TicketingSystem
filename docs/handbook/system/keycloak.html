@@ -100,9 +100,11 @@ tenants <code>tenant-a</code> and <code>tenant-b</code> do not follow the derive
 <code>identitystack,ci5</code>), which needs the stack's Keycloak and runs only on a
 full run: a pull request labelled <strong><code>ci:full</code></strong>, the daily run on <code>main</code>, or
 a manual run. A task PR into a story branch is a fast run and does not run
-it. **Any pull request that touches <code>internal/identitystack</code> or
-<code>deploy/compose/keycloak/import/realm-nava.json</code> must carry the <code>ci:full</code>
-label** (review standard: <code>docs/delivery/review-standard-identity.md</code>).</p>
+it. **Any pull request that touches <code>internal/identity/</code>, <code>internal/identitystack/</code>, <code>deploy/compose/keycloak/</code> or <code>scripts/ci/identity-attacks.sh</code> must carry the
+<code>ci:full</code> label**: the adapter, the realm, the Keycloak image and the script
+that selects the tests are checked against a real Keycloak only there (review
+standard: <code>docs/delivery/review-standard-identity.md</code>; the same paths are in
+the <code>security</code> list of <code>docs/delivery/review-paths.yaml</code>).</p>
 <h2 id="upgrading-the-realm">Upgrading the realm</h2>
 <p>Keycloak imports <code>realm-nava.json</code> only into a realm that does not exist yet
 (<code>deploy/compose/README.md</code>). A fresh stack gets every realm change; a stack
