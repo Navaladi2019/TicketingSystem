@@ -1,1 +1,0 @@
-s23: FAILED: register platform-row bruno platform-replay a-via at 644fc5cc95871b8013e4c59797b6588f31ac523d; evidence in docs/acceptance/S23/evidence
