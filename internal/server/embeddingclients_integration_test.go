@@ -371,3 +371,42 @@ func TestEmbeddingClientGet404IsOneBody(t *testing.T) {
 		t.Errorf("read entries after four 404 GETs = %d, want %d", n, reads)
 	}
 }
+
+// covers: putEmbeddingClient 428
+func TestEmbeddingClientConcurrentFirstPutGivesOne200AndOne428(t *testing.T) {
+	e := newETEnv(t)
+	ecRegister(t, e)
+	start := make(chan struct{})
+	codes := make(chan int, 2)
+	bodies := make(chan string, 2)
+	for _, key := range []string{"race-1", "race-2"} {
+		go func() {
+			<-start
+			rec := e.ecPut(t, "admin-a", ecClient, key, "", ecPutCreate)
+			codes <- rec.Code
+			bodies <- rec.Body.String()
+		}()
+	}
+	close(start)
+	got := map[int]int{}
+	var lost string
+	for range 2 {
+		c, b := <-codes, <-bodies
+		got[c]++
+		if c != http.StatusOK {
+			lost = b
+		}
+	}
+	if got[http.StatusOK] != 1 || got[http.StatusPreconditionRequired] != 1 {
+		t.Fatalf("status codes = %v, want one 200 and one 428", got)
+	}
+	if !bytes.Contains([]byte(lost), []byte("if_match_required")) {
+		t.Errorf("the loser's body = %s, want if_match_required", lost)
+	}
+	if n := ecRows(t, e); n != 1 {
+		t.Errorf("rows = %d, want 1", n)
+	}
+	if n := ecAudits(t, e, "create"); n != 1 {
+		t.Errorf("create entries = %d, want 1", n)
+	}
+}

@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
@@ -38,6 +39,9 @@ var (
 	// from the request.
 	ErrNoActor = errors.New("embeddingclients: write needs a principal")
 )
+
+// keyConstraint is the primary key of embedding_client (db/migrations).
+const keyConstraint = "embedding_client_key"
 
 // DefaultShare is the rate_limit_share of a new row (ADR-007 D6).
 const DefaultShare = 0.50
@@ -213,6 +217,13 @@ func (s Store) create(ctx context.Context, tx pgx.Tx, in PutInput) (*Row, error)
 INSERT INTO embedding_client (tenant_id, client_id, allowed_origins, state, rate_limit_share, created_by)
 VALUES ($1, $2, $3, $4, $5, $6)`,
 		in.TenantID, in.ClientID, in.AllowedOrigins, in.State, share, in.By); err != nil {
+		// A concurrent first PUT committed the row between our read and this
+		// insert: this caller holds no If-Match for it, so it is a 428, as for
+		// a PUT that finds the row (numberformats does the same).
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == keyConstraint {
+			return nil, ErrIfMatchRequired
+		}
 		return nil, fmt.Errorf("embeddingclients: insert row: %w", err)
 	}
 	r, err := s.Get(ctx, tx, in.ClientID)
@@ -309,7 +320,12 @@ func ValidOrigin(o string, dev bool) bool {
 	if o != u.Scheme+"://"+u.Host || strings.HasSuffix(u.Host, ":") {
 		return false
 	}
-	if p := u.Port(); p != "" && !validPort(p) {
+	// A browser never sends a trailing dot or the scheme's default port in
+	// Origin, so a stored origin with either would never match.
+	if strings.HasSuffix(u.Hostname(), ".") {
+		return false
+	}
+	if p := u.Port(); p != "" && (!validPort(p) || (u.Scheme == "https" && p == "443") || (u.Scheme == "http" && p == "80")) {
 		return false
 	}
 	switch u.Scheme {
