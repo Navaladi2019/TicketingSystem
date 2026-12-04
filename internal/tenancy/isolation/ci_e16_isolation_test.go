@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
@@ -72,8 +73,7 @@ type e16Env struct {
 func newE16Env(t *testing.T) *e16Env {
 	t.Helper()
 	super := suite.superConn(t)
-	if _, err := super.Exec(t.Context(), `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)
-		VALUES ($1, 'CI-E16 kit host', 'browser', 'ci-e16')`, e16Client); err != nil {
+	if err := platformtest.RegisterClient(t.Context(), super, e16Client, "CI-E16 kit host", "browser", "ci-e16"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

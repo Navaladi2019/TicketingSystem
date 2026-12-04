@@ -35,3 +35,21 @@ func TestAll(t *testing.T) {
 		}
 	}
 }
+
+func TestPlatform(t *testing.T) {
+	t.Parallel()
+	got := Platform()
+	want := []PlatformType{"embedding_client_registry", "tenant"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Platform() = %v, want %v (ADR-004-A3 A3-4)", got, want)
+	}
+	got[0] = "mutated"
+	if Platform()[0] == "mutated" {
+		t.Error("Platform() returns the registry itself")
+	}
+	for _, s := range []PlatformType{"", "record", "tenants", "embedding_client", "Tenant"} {
+		if s.Valid() {
+			t.Errorf("%q is a Valid platform subject type", s)
+		}
+	}
+}

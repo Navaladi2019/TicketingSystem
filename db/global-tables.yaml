@@ -18,3 +18,8 @@ tables:
   # tenant's opt-in is its own row in the tenant table embedding_client.
   # Written only by nava_onboard on the operator route (db/grants.yaml).
   embedding_client_registry: { reason: "Platform registry of host apps (Keycloak clients); holds no tenant data. Written only by nava_onboard on the operator route (RFC-017 Q2)." }
+  # TICK-1266 (ADR-004-A3 A3-2, A3-6): the platform audit sink. No tenant_id
+  # by design, so an entry outlives an offboarded tenant. Not exempt from RLS:
+  # ENABLE + FORCE with two allow-listed TO nava_onboard policies, pinned by
+  # the catalogue gate (C1-C3).
+  platform_audit_log: { reason: "Platform audit sink for tenantless subjects and tenant lifecycle (ADR-004-A3). No tenant_id; only nava_onboard reads or writes it, under FORCE RLS." }

@@ -84,7 +84,7 @@ func TestTick815CommitCheck(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	seedPipeline(t, super, tenantA)
-	exec(t, super, registerClient, "shared", embedding.KindBrowser)
+	registerClientAudited(t, super, "shared", embedding.KindBrowser)
 	app := asRole(t, "nava_app")
 	const entry = `INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after,
 		actor_principal_id, source, content_sha256)

@@ -425,6 +425,13 @@ roles:
       # this grant is the whole guard. Insert and read back only; no UPDATE,
       # no DELETE, so a registered client_id is never rewritten or removed.
       embedding_client_registry: { SELECT: [], INSERT: [client_id, display_name, kind, state, created_by] }
+      # Platform audit sink (TICK-1266, ADR-004-A3 A3-5, A3-6,
+      # 20261204120000): the only role with any privilege on it. INSERT on the
+      # writer columns (never occurred_at or txid, which the database sets and
+      # the insert assert pins) and SELECT for the commit-check probe. No
+      # UPDATE, DELETE or TRUNCATE for any role; FORCE RLS with the two
+      # allow-listed TO nava_onboard policies.
+      platform_audit_log: { SELECT: [], INSERT: [id, action, subject_type, subject_key, actor_system, source, request_id, detail] }
       tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash], UPDATE: [state] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a

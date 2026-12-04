@@ -18,6 +18,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
@@ -76,10 +78,17 @@ func newGateEnv(t *testing.T) *gateEnv {
 	t.Cleanup(func() {
 		_, _ = super.Exec(context.Background(), `ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check`)
 	})
+	// Each registry write carries its platform_audit_log entry (ADR-004-A3
+	// A3-9, TICK-1266); without one it fails at COMMIT.
 	for _, c := range []string{"host-app", "host-never", "host-b-only", "host-retired", gateFirstCli} {
-		e.exec(t, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ($1, $1, 'browser', 'test')`, c)
+		if err := platformtest.RegisterClient(t.Context(), super, c, c, "browser", "test"); err != nil {
+			t.Fatalf("register %s: %v", c, err)
+		}
 	}
-	e.exec(t, `UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'host-retired'`)
+	if _, err := platformtest.Exec(t.Context(), super, subjects.PlatformEmbeddingClientRegistry, "host-retired", platformtest.StateChange,
+		`UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'host-retired'`); err != nil {
+		t.Fatalf("retire host-retired: %v", err)
+	}
 	e.enable(t, a, "host-app")
 	e.enable(t, b, "host-app")
 	e.enable(t, b, "host-b-only")
