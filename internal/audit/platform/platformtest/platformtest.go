@@ -100,3 +100,49 @@ func RegisterClient(ctx context.Context, db Beginner, clientID, displayName, kin
 		clientID, displayName, kind, createdBy)
 	return err
 }
+
+// Entry is one platform_audit_log row as a test reads it back.
+type Entry struct {
+	Action, ActorSystem, Source, Detail string
+}
+
+// Querier is *pgx.Conn or *pgxpool.Pool.
+type Querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// Entries returns the entries for (subjectType, subjectKey), oldest first.
+// Read as a role that may SELECT the log (the bootstrap superuser).
+func Entries(ctx context.Context, q Querier, subjectType subjects.PlatformType, subjectKey string) ([]Entry, error) {
+	rows, err := q.Query(ctx, `SELECT action, actor_system, source, coalesce(detail::text, '') FROM platform_audit_log
+		WHERE subject_type = $1 AND subject_key = $2 ORDER BY occurred_at, id`, string(subjectType), subjectKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Entry
+	for rows.Next() {
+		var e Entry
+		if err := rows.Scan(&e.Action, &e.ActorSystem, &e.Source, &e.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// Count is the number of entries in the whole log.
+func Count(ctx context.Context, q Querier) (int, error) {
+	rows, err := q.Query(ctx, `SELECT count(*) FROM platform_audit_log`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var n int
+	if rows.Next() {
+		if err := rows.Scan(&n); err != nil {
+			return 0, err
+		}
+	}
+	return n, rows.Err()
+}

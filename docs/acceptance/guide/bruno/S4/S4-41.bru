@@ -1,0 +1,40 @@
+meta {
+  name: S4.41 The same registration again (same key) is a replay
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-host
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "s4-host-{{onb_key}}",
+    "display_name": "S4 sample host app",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": [
+      "https://host.example"
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}
+
+docs {
+  The same Idempotency-Key and body answer 201 again; one Keycloak client and one row.
+}

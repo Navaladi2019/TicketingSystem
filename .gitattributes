@@ -49,3 +49,7 @@ internal/audit/verify/testdata/** -text
 # converted.
 docs/handbook/** text eol=lf
 docs/handbook/assets/mermaid.min.js -text
+
+# Archives are binary: no text or eol conversion on any checkout, so the
+# acceptance guide zip is the byte-for-byte output of its build.
+*.zip binary

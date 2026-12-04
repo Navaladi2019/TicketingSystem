@@ -470,7 +470,7 @@ INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_sys
 RESET ROLE;
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
-    ('host-b-only', 'Tenant B host app', 'integration', 'seed-operator');
+    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
 COMMIT;
 -- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
 -- in their own transaction, and back on before it commits.

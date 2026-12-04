@@ -48,6 +48,10 @@ type options struct {
 	// limitsPool is the nava_onboard pool of the operator's tenant limits route
 	// (WithOperatorLimits).
 	limitsPool *pgxpool.Pool
+	// embeddingPool (nava_onboard) and hostClients serve the operator's
+	// host-app registration (WithOperatorEmbeddingClients).
+	embeddingPool *pgxpool.Pool
+	hostClients   identity.HostClientAdmin
 	// fieldIndexPool is the nava_app pool of the operator's promote and
 	// demote routes (WithOperatorFieldIndex).
 	fieldIndexPool *pgxpool.Pool
@@ -277,7 +281,7 @@ func (h *handlers) OnboardTenant(ctx context.Context, req api.OnboardTenantReque
 	if err != nil {
 		return nil, onboardError(err)
 	}
-	out := api.OnboardedTenant{TenantId: res.TenantID, State: api.Active}
+	out := api.OnboardedTenant{TenantId: res.TenantID, State: api.OnboardedTenantStateActive}
 	if res.Replayed {
 		return api.OnboardTenant200JSONResponse(out), nil
 	}

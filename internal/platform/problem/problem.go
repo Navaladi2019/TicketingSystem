@@ -95,6 +95,14 @@ const (
 	MaskConflictsNumberFormat Code = "mask_conflicts_number_format"
 	LinkTargetNotFound        Code = "link_target_not_found"
 	LinkExists                Code = "link_exists"
+	// ADR-007 D13, contract C3 (TICK-814): the host app's client_id is
+	// already registered, or the IdP already holds a client of that id that
+	// the platform did not register.
+	EmbeddingClientExists Code = "embedding_client_exists"
+	// The operator route refuses a well-formed body: not strict JSON (duplicate
+	// member name, invalid UTF-8), a display_name that names a tenant, or a kind
+	// not served yet.
+	InvalidEmbeddingClient Code = "invalid_embedding_client"
 	// ADR-007 D13, ADR-007-A1 D1-A1.7 (TICK-815): the tenant PUT of a host app
 	// the registry does not hold or has retired; a body member the route does
 	// not accept.
@@ -121,7 +129,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
-		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid,
+		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 	}
 }
 

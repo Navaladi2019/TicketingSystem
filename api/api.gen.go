@@ -142,6 +142,42 @@ func (e EmbeddingClientState) Valid() bool {
 	}
 }
 
+// Defines values for EmbeddingClientRegistrationKind.
+const (
+	EmbeddingClientRegistrationKindBrowser     EmbeddingClientRegistrationKind = "browser"
+	EmbeddingClientRegistrationKindIntegration EmbeddingClientRegistrationKind = "integration"
+)
+
+// Valid indicates whether the value is a known member of the EmbeddingClientRegistrationKind enum.
+func (e EmbeddingClientRegistrationKind) Valid() bool {
+	switch e {
+	case EmbeddingClientRegistrationKindBrowser:
+		return true
+	case EmbeddingClientRegistrationKindIntegration:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmbeddingClientRegistrationState.
+const (
+	EmbeddingClientRegistrationStateActive  EmbeddingClientRegistrationState = "active"
+	EmbeddingClientRegistrationStateRetired EmbeddingClientRegistrationState = "retired"
+)
+
+// Valid indicates whether the value is a known member of the EmbeddingClientRegistrationState enum.
+func (e EmbeddingClientRegistrationState) Valid() bool {
+	switch e {
+	case EmbeddingClientRegistrationStateActive:
+		return true
+	case EmbeddingClientRegistrationStateRetired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntityTypeSummaryNumberingMode.
 const (
 	EntityTypeSummaryNumberingModeGapless EntityTypeSummaryNumberingMode = "gapless"
@@ -288,13 +324,13 @@ func (e OnboardIdPProviderId) Valid() bool {
 
 // Defines values for OnboardedTenantState.
 const (
-	Active OnboardedTenantState = "active"
+	OnboardedTenantStateActive OnboardedTenantState = "active"
 )
 
 // Valid indicates whether the value is a known member of the OnboardedTenantState enum.
 func (e OnboardedTenantState) Valid() bool {
 	switch e {
-	case Active:
+	case OnboardedTenantStateActive:
 		return true
 	default:
 		return false
@@ -367,6 +403,24 @@ func (e RecordListTotalState) Valid() bool {
 	case Exact:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RegisterEmbeddingClientRequestKind.
+const (
+	RegisterEmbeddingClientRequestKindBrowser     RegisterEmbeddingClientRequestKind = "browser"
+	RegisterEmbeddingClientRequestKindIntegration RegisterEmbeddingClientRequestKind = "integration"
+)
+
+// Valid indicates whether the value is a known member of the RegisterEmbeddingClientRequestKind enum.
+func (e RegisterEmbeddingClientRequestKind) Valid() bool {
+	switch e {
+	case RegisterEmbeddingClientRequestKindBrowser:
+		return true
+	case RegisterEmbeddingClientRequestKindIntegration:
 		return true
 	default:
 		return false
@@ -741,6 +795,20 @@ type EmbeddingClient struct {
 // EmbeddingClientState defines model for EmbeddingClient.State.
 type EmbeddingClientState string
 
+// EmbeddingClientRegistration defines model for EmbeddingClientRegistration.
+type EmbeddingClientRegistration struct {
+	ClientId    string                           `json:"client_id"`
+	DisplayName string                           `json:"display_name"`
+	Kind        EmbeddingClientRegistrationKind  `json:"kind"`
+	State       EmbeddingClientRegistrationState `json:"state"`
+}
+
+// EmbeddingClientRegistrationKind defines model for EmbeddingClientRegistration.Kind.
+type EmbeddingClientRegistrationKind string
+
+// EmbeddingClientRegistrationState defines model for EmbeddingClientRegistration.State.
+type EmbeddingClientRegistrationState string
+
 // EntityTypeList defines model for EntityTypeList.
 type EntityTypeList struct {
 	Items []EntityTypeSummary `json:"items"`
@@ -1082,6 +1150,23 @@ type RecordList struct {
 // RecordListTotalState `exact`: `total` is the full count. `capped`: more than 1,000 match and `total` is 1,000. `unknown`: the count ran out of its time budget; the page is still complete; a client must never render `unknown` as 0.
 type RecordListTotalState string
 
+// RegisterEmbeddingClientRequest defines model for RegisterEmbeddingClientRequest.
+type RegisterEmbeddingClientRequest struct {
+	// ClientId The Keycloak clientId of the host app.
+	ClientId string `json:"client_id"`
+
+	// DisplayName A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule.
+	DisplayName string `json:"display_name"`
+
+	// Kind `integration` is 422 invalid_embedding_client until the server-side integration kind ships.
+	Kind         RegisterEmbeddingClientRequestKind `json:"kind"`
+	RedirectUris []string                           `json:"redirect_uris"`
+	WebOrigins   []string                           `json:"web_origins"`
+}
+
+// RegisterEmbeddingClientRequestKind `integration` is 422 invalid_embedding_client until the server-side integration kind ships.
+type RegisterEmbeddingClientRequestKind string
+
 // RepublishLinkedReport defines model for RepublishLinkedReport.
 type RepublishLinkedReport struct {
 	FormatId openapi_types.UUID `json:"format_id"`
@@ -1301,6 +1386,11 @@ type RepublishLinkedTypesParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// RegisterEmbeddingClientParams defines parameters for RegisterEmbeddingClient.
+type RegisterEmbeddingClientParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // OnboardTenantParams defines parameters for OnboardTenant.
 type OnboardTenantParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -1392,6 +1482,9 @@ type PublishNumberFormatVersionJSONRequestBody = PublishNumberFormatRequest
 
 // RepublishLinkedTypesJSONRequestBody defines body for RepublishLinkedTypes for application/json ContentType.
 type RepublishLinkedTypesJSONRequestBody = RepublishLinkedRequest
+
+// RegisterEmbeddingClientJSONRequestBody defines body for RegisterEmbeddingClient for application/json ContentType.
+type RegisterEmbeddingClientJSONRequestBody = RegisterEmbeddingClientRequest
 
 // OnboardTenantJSONRequestBody defines body for OnboardTenant for application/json ContentType.
 type OnboardTenantJSONRequestBody = OnboardTenantRequest
@@ -1485,6 +1578,9 @@ type ServerInterface interface {
 	// RepublishLinkedTypes Re-publish the entity types linked to an older version of a format (tenant admin)
 	// (POST /api/v1/number-formats/{id}/republish-linked)
 	RepublishLinkedTypes(w http.ResponseWriter, r *http.Request, id FormatId, params RepublishLinkedTypesParams)
+	// RegisterEmbeddingClient Register a host app (operator token only)
+	// (POST /api/v1/operator/embedding-clients)
+	RegisterEmbeddingClient(w http.ResponseWriter, r *http.Request, params RegisterEmbeddingClientParams)
 	// OnboardTenant Onboard a tenant (operator token only)
 	// (POST /api/v1/operator/tenants)
 	OnboardTenant(w http.ResponseWriter, r *http.Request, params OnboardTenantParams)
@@ -2667,6 +2763,51 @@ func (siw *ServerInterfaceWrapper) RepublishLinkedTypes(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// RegisterEmbeddingClient operation middleware
+func (siw *ServerInterfaceWrapper) RegisterEmbeddingClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegisterEmbeddingClientParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterEmbeddingClient(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OnboardTenant operation middleware
 func (siw *ServerInterfaceWrapper) OnboardTenant(w http.ResponseWriter, r *http.Request) {
 
@@ -3743,6 +3884,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants", wrapper.OnboardTenant)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/embedding-clients", wrapper.RegisterEmbeddingClient)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/limits", wrapper.SetTenantLimits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}", wrapper.GetFieldIndex)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote", wrapper.PromoteField)
@@ -6534,6 +6676,143 @@ func (response RepublishLinkedTypes501ApplicationProblemPlusJSONResponse) VisitR
 	return err
 }
 
+type RegisterEmbeddingClientRequestObject struct {
+	Params RegisterEmbeddingClientParams
+	Body   *RegisterEmbeddingClientJSONRequestBody
+}
+
+type RegisterEmbeddingClientResponseObject interface {
+	VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error
+}
+
+type RegisterEmbeddingClient201JSONResponse EmbeddingClientRegistration
+
+func (response RegisterEmbeddingClient201JSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RegisterEmbeddingClient400ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient401ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient401ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient403ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient403ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient409ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient409ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient422ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient422ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient429ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient429ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient500ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient500ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterEmbeddingClient501ApplicationProblemPlusJSONResponse Problem
+
+func (response RegisterEmbeddingClient501ApplicationProblemPlusJSONResponse) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OnboardTenantRequestObject struct {
 	Params OnboardTenantParams
 	Body   *OnboardTenantJSONRequestBody
@@ -9188,6 +9467,9 @@ type StrictServerInterface interface {
 	// RepublishLinkedTypes Re-publish the entity types linked to an older version of a format (tenant admin)
 	// (POST /api/v1/number-formats/{id}/republish-linked)
 	RepublishLinkedTypes(ctx context.Context, request RepublishLinkedTypesRequestObject) (RepublishLinkedTypesResponseObject, error)
+	// RegisterEmbeddingClient Register a host app (operator token only)
+	// (POST /api/v1/operator/embedding-clients)
+	RegisterEmbeddingClient(ctx context.Context, request RegisterEmbeddingClientRequestObject) (RegisterEmbeddingClientResponseObject, error)
 	// OnboardTenant Onboard a tenant (operator token only)
 	// (POST /api/v1/operator/tenants)
 	OnboardTenant(ctx context.Context, request OnboardTenantRequestObject) (OnboardTenantResponseObject, error)
@@ -9851,6 +10133,39 @@ func (sh *strictHandler) RepublishLinkedTypes(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RepublishLinkedTypesResponseObject); ok {
 		if err := validResponse.VisitRepublishLinkedTypesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterEmbeddingClient operation middleware
+func (sh *strictHandler) RegisterEmbeddingClient(w http.ResponseWriter, r *http.Request, params RegisterEmbeddingClientParams) {
+	var request RegisterEmbeddingClientRequestObject
+
+	request.Params = params
+
+	var body RegisterEmbeddingClientJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RegisterEmbeddingClient(ctx, request.(RegisterEmbeddingClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterEmbeddingClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterEmbeddingClientResponseObject); ok {
+		if err := validResponse.VisitRegisterEmbeddingClientResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
