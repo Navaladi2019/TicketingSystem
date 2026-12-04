@@ -63,6 +63,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	fieldIndexChangeInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidFieldIndexChange, fe)
 	}
+	embeddingClientInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.EmbeddingClientInvalid, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
@@ -83,6 +86,7 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		},
 		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote": fieldIndexChangeInvalid,
 		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote":  fieldIndexChangeInvalid,
+		"PUT " + baseURL + "/api/v1/embedding-clients/{client_id}":                                         embeddingClientInvalid,
 		"PUT " + baseURL + "/api/v1/tenant/settings/time-zone": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTimeZone, fe)
 		},
@@ -432,6 +436,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.MaskedField:
 					h.reg.Write(w, r, problem.MaskedField, pe.fields...)
+					return
+				case problem.EmbeddingClientInvalid:
+					h.reg.Write(w, r, problem.EmbeddingClientInvalid, pe.fields...)
 					return
 				case problem.InvalidTimeZone:
 					h.reg.Write(w, r, problem.InvalidTimeZone, pe.fields...)

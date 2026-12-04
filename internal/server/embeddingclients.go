@@ -8,7 +8,9 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -132,11 +134,13 @@ func (h *handlers) GetEmbeddingClient(ctx context.Context, req api.GetEmbeddingC
 // (embedding_client_registry_client_id_check); it must not reach the
 // database.
 func impossibleClientID(id string) bool {
-	return id == "" || len(id) > 255 || impossibleKey(id)
+	return id == "" || len(id) > 255 || !utf8.ValidString(id) || strings.IndexByte(id, 0) >= 0
 }
 
-// putFields are the members a PUT body may carry.
-var putFields = map[string]bool{"state": true, "allowed_origins": true, "rate_limit_share": true}
+// putField reports whether name is a member a PUT body may carry.
+func putField(name string) bool {
+	return name == "state" || name == "allowed_origins" || name == "rate_limit_share"
+}
 
 // embeddingClientInput is a parsed PUT body.
 type embeddingClientInput struct {
@@ -157,7 +161,7 @@ func parseEmbeddingClient(raw json.RawMessage, dev bool) (embeddingClientInput, 
 		return in, &problemError{problem.ValidationFailed, []problem.FieldError{*fe}, errors.New("invalid embedding client body")}
 	}
 	for name := range fields {
-		if !putFields[name] {
+		if !putField(name) {
 			return in, &problemError{problem.UnknownField, nil, errors.New("unknown field in embedding client body")}
 		}
 	}

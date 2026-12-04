@@ -100,6 +100,8 @@ const (
 	// not accept.
 	EmbeddingClientNotRegistered Code = "embedding_client_not_registered"
 	UnknownField                 Code = "unknown_field"
+	// The PUT body is not strict JSON (a duplicate member or invalid UTF-8).
+	EmbeddingClientInvalid Code = "embedding_client_invalid"
 )
 
 // Codes lists every Code constant.
@@ -115,7 +117,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
-		LinkTargetNotFound, LinkExists, EmbeddingClientNotRegistered, UnknownField,
+		LinkTargetNotFound, LinkExists, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid,
 	}
 }
 

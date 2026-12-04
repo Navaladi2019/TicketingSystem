@@ -173,10 +173,10 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	// Exactly nine tables have the trigger: records (P5-13c, TICK-530), the
 	// entity-definition tables (P5-32, migration B, TICK-442), acl_versions
 	// (P3-35, TICK-620), the workflow definition tables (P3-41b, TICK-737),
-	// tenant_limits (TICK-751), comments and record_links (TICK-902).
+	// tenant_limits (TICK-751), comments and record_links (TICK-902), embedding_client (TICK-815).
 	const wantTriggers = "acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
-		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
 		"embedding_client:embedding_client_audit_commit_check:O," +
+		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
 		"entity_definitions:entity_definitions_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
 		"records:records_audit_commit_check:O," +
 		"tenant_limits:tenant_limits_audit_commit_check:O," +

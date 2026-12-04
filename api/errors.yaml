@@ -240,3 +240,7 @@ codes:
     status: 400
     title: Unknown field
     detail: The request body carries a member this operation does not accept. Nothing was written.
+  - code: embedding_client_invalid
+    status: 422
+    title: Embedding client body invalid
+    detail: The request body is not strict JSON. See errors for the failing member. Nothing was written.

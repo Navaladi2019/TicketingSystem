@@ -278,8 +278,8 @@ func TestEmbeddingClientPutIfMatch(t *testing.T) {
 	ecRegister(t, e)
 	// First create needs none.
 	ecDecode(t, e.ecPut(t, "admin-a", ecClient, "m1", "", ecPutCreate))
-	for _, im := range []string{"", "*", "  "} {
-		nfProblem(t, e.ecPut(t, "admin-a", ecClient, "m2-"+strconv.Quote(im), im, ecPutChanged), http.StatusPreconditionRequired, "if_match_required")
+	for i, im := range []string{"", "*", "  "} {
+		nfProblem(t, e.ecPut(t, "admin-a", ecClient, "m2-"+strconv.Itoa(i), im, ecPutChanged), http.StatusPreconditionRequired, "if_match_required")
 	}
 	stale := e.ecPut(t, "admin-a", ecClient, "m3", `W/"9"`, ecPutChanged)
 	nfProblem(t, stale, http.StatusPreconditionFailed, "version_conflict")

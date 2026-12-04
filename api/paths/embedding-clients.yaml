@@ -67,7 +67,8 @@ paths:
         `ETag`) and not to create one. Each write writes one audit entry in
         its transaction; `created_by` is the token's principal. The 200 body
         carries the read-only `organization_alias` and `idp_hint`.
-        `Idempotency-Key` is required.
+        A body that is not strict JSON (a duplicate member name, invalid UTF-8)
+        answers 422 `embedding_client_invalid`. `Idempotency-Key` is required.
       parameters:
         - $ref: "#/components/parameters/ClientId"
         - name: If-Match
@@ -123,6 +124,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "428":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "429":

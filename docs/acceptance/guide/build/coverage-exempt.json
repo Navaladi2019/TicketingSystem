@@ -198,6 +198,7 @@
   "putEmbeddingClient": {
     "200": "Needs a registered host app, which only the operator route (TICK-814) creates; the S23 acceptance kit asserts it.",
     "412": "Needs a registered host app with a row; the S23 acceptance kit asserts it.",
+    "422": "Needs a body with a duplicate member name or invalid UTF-8, which Bruno's JSON body cannot send; TestStrictBodyRefusalsCoverTheContract and the integration tests cover it.",
     "428": "Needs a registered host app with a row; the S23 acceptance kit asserts it.",
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",

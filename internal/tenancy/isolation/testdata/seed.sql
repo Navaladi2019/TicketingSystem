@@ -23,7 +23,7 @@ INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VAL
 -- row. The same holds for its entity types and versions. The commit-check
 -- triggers on records (P5-13c, ADR-004 decision 2) and on the two
 -- entity-definition tables (P5-32, migration B), acl_versions (P3-35) and the two
--- workflow definition tables (P3-41b), comments and record_links (TICK-902) and embedding_client (TICK-815) are off
+-- workflow definition tables (P3-41b), comments and record_links (TICK-902) are off
 -- for this one explicit transaction, from here to the COMMIT at the end of
 -- the file, and back on before it commits, so every row the suite writes
 -- later is checked. The transaction does not depend on how the loader sends
@@ -37,7 +37,6 @@ ALTER TABLE workflow_definitions DISABLE TRIGGER workflow_definitions_audit_comm
 ALTER TABLE workflow_definition_versions DISABLE TRIGGER workflow_definition_versions_audit_commit_check;
 ALTER TABLE comments DISABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links DISABLE TRIGGER record_links_audit_commit_check;
-ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check;
 
 INSERT INTO records (tenant_id, id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000000a1'),
@@ -428,7 +427,6 @@ ALTER TABLE workflow_definitions ENABLE TRIGGER workflow_definitions_audit_commi
 ALTER TABLE workflow_definition_versions ENABLE TRIGGER workflow_definition_versions_audit_commit_check;
 ALTER TABLE comments ENABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links ENABLE TRIGGER record_links_audit_commit_check;
-ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
 COMMIT;
 
 -- Schema backfill (P10-01, ADR-009 D7): tenant A has a finished job on its
@@ -463,6 +461,10 @@ INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, 
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
     ('host-b-only', 'Tenant B host app', 'integration', 'seed-operator');
+-- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
+-- in their own transaction, and back on before it commits.
+BEGIN;
+ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check;
 INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, rate_limit_share, created_by) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'host-shared', '0a000000-0000-4000-8000-0000000019a1', '{https://a.example.test}',
         'enabled', 0.50, '0a000000-0000-4000-8000-0000000003a1'),
@@ -470,3 +472,5 @@ INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, 
         'enabled', 0.75, '0b000000-0000-4000-8000-0000000003b1'),
     ('0b000000-0000-4000-8000-00000000000b', 'host-b-only', '0b000000-0000-4000-8000-0000000019b2', '{https://b2.example.test}',
         'disabled', 0.25, '0b000000-0000-4000-8000-0000000003b1');
+ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
+COMMIT;

@@ -95,7 +95,7 @@ func TestEmbeddingClientErrorMapping(t *testing.T) {
 		}
 	}
 	other := errors.New("db down")
-	if got := h.embeddingClientError(other); got != other {
+	if got := h.embeddingClientError(other); !errors.Is(got, other) {
 		t.Errorf("an unknown error maps to %v, want it unchanged", got)
 	}
 }

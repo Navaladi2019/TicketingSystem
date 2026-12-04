@@ -1,6 +1,7 @@
 package embeddingclients
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -59,10 +60,10 @@ func TestValidState(t *testing.T) {
 }
 
 func TestPutAndReadRefuseAnUnnamedActor(t *testing.T) {
-	if _, err := (Store{}).Put(t.Context(), nil, PutInput{}); err != ErrNoActor {
+	if _, err := (Store{}).Put(t.Context(), nil, PutInput{}); !errors.Is(err, ErrNoActor) {
 		t.Errorf("Put without a principal: %v, want ErrNoActor", err)
 	}
-	if _, err := (Store{}).Read(t.Context(), nil, "c", [16]byte{}); err != ErrNoActor {
+	if _, err := (Store{}).Read(t.Context(), nil, "c", [16]byte{}); !errors.Is(err, ErrNoActor) {
 		t.Errorf("Read without a principal: %v, want ErrNoActor", err)
 	}
 }
