@@ -145,13 +145,15 @@ if [ -s "$EV/kit-a-audit-export.jsonl" ]; then
   # A built binary, not go run: go run turns every non-zero exit into 1, and
   # the verifier's exit codes (0 ok, 1 tampered, 3 pending, 4 unverifiable,
   # 5 empty) are the result.
-  bindir=$(mktemp -d)
-  go build -o "$bindir/nava" ./cmd/nava
+  # A relative path: with MSYS_NO_PATHCONV set, Go on Windows cannot read a
+  # /tmp/... path.
+  bin=./.s23-nava$(go env GOEXE)
+  go build -o "$bin" ./cmd/nava
   set +e
-  "$bindir/nava" audit verify "$EV/kit-a-audit-export.jsonl" > "$EV/verify.txt" 2>&1
+  "$bin" audit verify "$EV/kit-a-audit-export.jsonl" > "$EV/verify.txt" 2>&1
   rc=$?
   set -e
-  rm -rf "$bindir"
+  rm -f "$bin"
   echo "exit $rc" >> "$EV/verify.txt"
   cat "$EV/verify.txt"
   [ "$rc" = 0 ] || fail verify "nava audit verify exit $rc"
