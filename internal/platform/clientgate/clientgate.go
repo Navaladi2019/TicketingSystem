@@ -54,6 +54,14 @@ type Store interface {
 	Lookup(ctx context.Context, tenant uuid.UUID, clientID string) (row Row, found bool, err error)
 }
 
+// LookupQuery is the SQL PGStore.Lookup runs: client $1, tenant $2. It is
+// exported so the plan test (TestTick810ClientGateLookupUsesTheKey) runs
+// EXPLAIN on the shipped query, not on a copy (TICK-1276).
+const LookupQuery = `SELECT c.state, r.state, c.allowed_origins, c.rate_limit_share
+FROM embedding_client c
+JOIN embedding_client_registry r ON r.client_id = c.client_id
+WHERE c.client_id = $1 AND c.tenant_id = $2`
+
 // PGStore is the PostgreSQL Store: one read in InTenantTx, so RLS scopes the
 // row to the tenant. The explicit tenant_id predicate is defence in depth on
 // top of RLS; the key is (tenant_id, client_id), so it is still one index probe.
@@ -64,10 +72,7 @@ func (s PGStore) Lookup(ctx context.Context, tenant uuid.UUID, clientID string) 
 	var row Row
 	found := false
 	err := tenancy.InTenantTx(ctx, s.Pool, tenant, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT c.state, r.state, c.allowed_origins, c.rate_limit_share
-			FROM embedding_client c
-			JOIN embedding_client_registry r ON r.client_id = c.client_id
-			WHERE c.client_id = $1 AND c.tenant_id = $2`, clientID, tenant).Scan(&row.State, &row.RegistryState, &row.AllowedOrigins, &row.Share)
+		err := tx.QueryRow(ctx, LookupQuery, clientID, tenant).Scan(&row.State, &row.RegistryState, &row.AllowedOrigins, &row.Share)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
