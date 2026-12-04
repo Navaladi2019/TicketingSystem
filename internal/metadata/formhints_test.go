@@ -150,6 +150,19 @@ func TestCompileRefusesBadRules(t *testing.T) {
 				"x": map[string]any{metadata.RuleKeyword: rule("pw", "const", hintCanary)},
 			}}}
 		}, []string{"/schema/allOf/0/properties/x/x-nava-rule", "/schema/allOf/0/properties/x/x-nava-rule/when/const"}},
+		// Adversarial (security review, C8): a rule carried by the marked
+		// property itself, and a rule hidden in $defs behind a root $ref.
+		{"rule carried by a secret field", func(s map[string]any) {
+			secretProps(s)
+			props(s)["pw"].(map[string]any)[metadata.RuleKeyword] = rule("priority", "const", hintCanary)
+		}, []string{"/schema/properties/pw/x-nava-rule", "/schema/properties/pw/x-nava-rule/when/const"}},
+		{"rule in $defs behind a root $ref naming a secret", func(s map[string]any) {
+			secretProps(s)
+			s["$defs"] = map[string]any{"d": map[string]any{"properties": map[string]any{
+				"x": map[string]any{metadata.RuleKeyword: rule("pw", "const", hintCanary)},
+			}}}
+			s["allOf"] = []any{map[string]any{"$ref": "#/$defs/d"}}
+		}, []string{"/schema/$defs/d/properties/x/x-nava-rule", "/schema/$defs/d/properties/x/x-nava-rule/when/const", "/schema/allOf/0/$ref"}},
 		{"nested rule naming a nested field that shares a secret's name", func(s map[string]any) {
 			secretProps(s)
 			prop(s, "addr")["properties"].(map[string]any)["pw"] = map[string]any{"type": "string"}
