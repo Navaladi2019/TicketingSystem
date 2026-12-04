@@ -35,6 +35,11 @@ type Principal struct {
 	// IdPAlias is the brokering IdP bound to the tenant, or empty for a
 	// local login.
 	IdPAlias string
+	// ClientID is the verified access token's azp: the Keycloak client the
+	// request came through (ADR-007 D2). Only the resolver sets it, from the
+	// signed token, never from a header. It never selects the tenant; the
+	// client gate uses it only to refuse (I2).
+	ClientID string
 }
 
 // IdentityResolver turns a raw access token into a tenant principal. Only the
