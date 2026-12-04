@@ -454,3 +454,17 @@ INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, 
         '0a000000-0000-4000-8000-00000000000a', 'operator:seed-operator', 'system', sha256('{}'::bytea)),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000016b1', 'config', 'update', 'tenant_limits',
         '0b000000-0000-4000-8000-00000000000b', 'operator:seed-operator', 'system', sha256('{}'::bytea));
+
+-- Embedding clients (S23 P8-05, TICK-810). The registry is platform data: two
+-- host apps. Both tenants enable host-shared, so a lookup by client_id alone
+-- would reach tenant B's row; only tenant B enables host-b-only.
+INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
+    ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
+    ('host-b-only', 'Tenant B host app', 'integration', 'seed-operator');
+INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, rate_limit_share, created_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'host-shared', '0a000000-0000-4000-8000-0000000019a1', '{https://a.example.test}',
+        'enabled', 0.50, '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'host-shared', '0b000000-0000-4000-8000-0000000019b1', '{https://b.example.test}',
+        'enabled', 0.75, '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'host-b-only', '0b000000-0000-4000-8000-0000000019b2', '{https://b2.example.test}',
+        'disabled', 0.25, '0b000000-0000-4000-8000-0000000003b1');

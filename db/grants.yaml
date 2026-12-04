@@ -184,6 +184,17 @@ roles:
       # insert-only (D-3-25: no edit, no delete, no unlink).
       comments: { SELECT: [], INSERT: [] }
       record_links: { SELECT: [], INSERT: [] }
+      # Embedding clients (S23 P8-05, TICK-810, 20261203233700; ADR-007 D2):
+      # the client gate reads the tenant's row on every embedded request, the
+      # tenant admin PUT (TICK-815) writes it. No DELETE (disable is a state);
+      # UPDATE leaves the key, id and the set-once columns alone. The registry
+      # is platform data: its public columns only, for the PUT's "registered
+      # and active" check; nava_onboard alone writes it (RFC-017 Q2).
+      embedding_client:
+        SELECT: []
+        INSERT: [tenant_id, client_id, allowed_origins, state, rate_limit_share, created_by]
+        UPDATE: [allowed_origins, state, rate_limit_share, version, updated_at]
+      embedding_client_registry: { SELECT: [client_id, display_name, kind, state] }
     # TICK-629: acl_versions' rules and masks CHECKs call these, as the
     # inserting role. TICK-940: the format-2 rules CHECK calls the acl2_*
     # ones, and the tenant-id trigger (as the inserting role) acl2_id_pointers.
@@ -408,6 +419,12 @@ roles:
       # operator route's write, in the target tenant's transaction. Never
       # DELETE, never a tenant_id change.
       tenant_limits: { SELECT: [], INSERT: [], UPDATE: [filterable_fields_per_type, updated_at, updated_by] }
+      # Host-app registry (S23 P8-05, TICK-810, 20261203233700; RFC-017 Q2):
+      # the operator route POST /api/v1/operator/embedding-clients (TICK-814)
+      # registers a client. A platform table (db/global-tables.yaml), no RLS:
+      # this grant is the whole guard. Insert and read back only; no UPDATE,
+      # no DELETE, so a registered client_id is never rewritten or removed.
+      embedding_client_registry: { SELECT: [], INSERT: [client_id, display_name, kind, state, created_by] }
       tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash], UPDATE: [state] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a
