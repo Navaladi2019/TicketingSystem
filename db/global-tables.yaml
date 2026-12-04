@@ -12,4 +12,9 @@
 # Format:  schema.table (or a bare name, schema public): { reason: "..." }
 # Adding an entry is a security-review change (D-P10). Empty in M1.
 
-tables: {}
+tables:
+  # S23 P8-05 (TICK-810, ADR-007 D2, RFC-017 Q2): one row per host app the
+  # operator registered (a Keycloak client), shared by every tenant; a
+  # tenant's opt-in is its own row in the tenant table embedding_client.
+  # Written only by nava_onboard on the operator route (db/grants.yaml).
+  embedding_client_registry: { reason: "Platform registry of host apps (Keycloak clients); holds no tenant data. Written only by nava_onboard on the operator route (RFC-017 Q2)." }

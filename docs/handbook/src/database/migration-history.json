@@ -1556,6 +1556,18 @@
       ]
     },
     {
+      "file": "20261203233500_audit_log_subject_embedding_client.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261203233600_audit_log_subject_embedding_client_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261203233700_embedding_client_tables.sql",
+      "on_main": false
+    },
+    {
       "file": "20261204100000_audit_log_envelope_v2.sql",
       "on_main": false
     },

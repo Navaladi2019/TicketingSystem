@@ -50,7 +50,7 @@ func migrateBeforeB(t *testing.T, m *grants.Manifest) (migrate.Result, error) {
 	gm, am := beforeACLTables(fsys, m, &a)
 	log, _ := newLog()
 	return migrate.Run(context.Background(), roleConfig(t, gm.Owner(), gm.PlatformDatabase),
-		fsys, gm, am, globalTables(t), log, migrate.Options{LockRetrySeconds: 1})
+		fsys, gm, am, embeddingGlobalTables(fsys, globalTables(t)), log, migrate.Options{LockRetrySeconds: 1})
 }
 
 // entriesPerVersion lists every S8 version that does not have exactly one
