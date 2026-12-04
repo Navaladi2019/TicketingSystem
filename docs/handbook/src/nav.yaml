@@ -212,6 +212,8 @@
         children:
           - page: adr/adr-004-a1.md
             label: "A1: only nava_audit_reader reads the raw diff"
+          - page: adr/adr-004-a3.md
+            label: "A3: a platform audit log tenants can never read"
           - page: adr/adr-004-e1.md
             label: "E1: cascade audit entries and diff_truncated"
           - page: adr/adr-004-e2.md
