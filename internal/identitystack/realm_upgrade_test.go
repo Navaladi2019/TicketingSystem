@@ -41,6 +41,11 @@ func importRealmAs(t *testing.T, name, file string) {
 		t.Fatal(err)
 	}
 	r["realm"], r["id"] = name, name
+	// Keycloak's ids are global: the file's fixed user ids are already taken by
+	// realm nava, so let Keycloak assign new ones. The organizations (fixed ids,
+	// domains) have nothing to do with the step, so the copy has none.
+	delete(r, "organizations")
+	dropIDs(r["users"])
 	adminRealm(t, name, http.MethodDelete, "", nil)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL()+"/admin/realms", jsonBody(r))
 	req.Header.Set("Authorization", "Bearer "+masterToken(t))
@@ -49,6 +54,15 @@ func importRealmAs(t *testing.T, name, file string) {
 		t.Fatalf("import %s from %s: %d %s", name, file, code, b)
 	}
 	t.Cleanup(func() { adminRealm(t, name, http.MethodDelete, "", nil) })
+}
+
+func dropIDs(v any) {
+	items, _ := v.([]any)
+	for _, it := range items {
+		if m, ok := it.(map[string]any); ok {
+			delete(m, "id")
+		}
+	}
 }
 
 func jsonBody(v any) *bytes.Reader {
