@@ -6,6 +6,8 @@ own admin listener. `nava-core`, which parses every tenant's input, never reads 
 onboarding service account's secret or the `nava_onboard` database URL, and answers
 the operator routes `501 not_implemented`.
 
+**Upgrading from before S23:** Keycloak imports `realm-nava.json` only into a new realm, so run `KEYCLOAK_URL=<keycloak admin URL> KEYCLOAK_ADMIN_PASSWORD=<master admin password> node tools/realm-upgrade/realm-upgrade.mjs` once after upgrading; without it `POST /api/v1/operator/embedding-clients` answers 500. It is safe to run again, and on a fresh stack it prints `no changes`.
+
 The route takes an operator token only (realm role `nava-operator`, audience
 `nava-operator-api`, and the `(iss, sub)` on `NAVA_OPERATORS`). A tenant token gets
 403, a missing or invalid token 401.
