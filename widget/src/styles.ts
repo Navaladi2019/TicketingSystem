@@ -4,6 +4,10 @@ export const CSS = `
 [part~="root"] { background: var(--nava-color-bg, transparent); border-radius: var(--nava-radius, 4px); padding: var(--nava-spacing, 8px); }
 [part~="error"] { color: var(--nava-color-error, #b00020); border: 1px solid var(--nava-color-error, #b00020); border-radius: var(--nava-radius, 4px); padding: var(--nava-spacing, 8px); }
 [part~="status"] { color: var(--nava-color-muted, #555); }
+[hidden] { display: none !important; }
+[part~="field"] { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--nava-spacing, 8px); }
+[part~="field-error"] { color: var(--nava-color-error, #b00020); }
+[part~="json"] { white-space: pre-wrap; font-family: monospace; }
 `;
 
 /** One constructable sheet per document; styles reach the shadow root only through adoptedStyleSheets (CSP: no inline style). */

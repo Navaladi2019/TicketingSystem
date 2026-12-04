@@ -18,7 +18,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "npm --prefix ../sdk/ts ci --silent && npm --prefix ../sdk/ts run build --silent",
     "test": "tsc -p tsconfig.json --noEmit && node --test --experimental-strip-types test/*.test.ts && npm run build --silent && npm run check:chunks --silent",
-    "lint": "tsc -p tsconfig.json --noEmit"
+    "lint": "tsc -p tsconfig.json --noEmit && node --experimental-strip-types scripts/lint-no-eval.ts src"
   },
   "dependencies": {
     "@nava/sdk": "file:../sdk/ts"

@@ -10,3 +10,6 @@ export function defineNavaRecords(): void {
 }
 
 defineNavaRecords();
+
+export { renderCreateForm, readOnlyJson, fieldKind, optionsOf, ruleVisible } from "./render.ts";
+export type { RenderResult, RenderedForm, JsonSchema, Kind, Rule, Option } from "./render.ts";
