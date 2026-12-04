@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- The CI-E9 host page (TICK-836): served with "script-src 'self'; style-src 'self'" and only same-origin script files. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>nava-records e2e host</title>
+  <!-- First: records every securitypolicyviolation and nava-error from the start. -->
+  <script src="/csp-watch.js"></script>
+  <!-- Deferred module: defines <nava-records> after the classic script below has run (the upgrade order). -->
+  <script type="module" src="/nava-records.js"></script>
+</head>
+<body>
+  <nava-records <!--ATTRS-->></nava-records>
+  <!-- Classic, same-origin, runs before the module: sets getToken on the not yet upgraded element. -->
+  <script src="/host.js"></script>
+</body>
+</html>

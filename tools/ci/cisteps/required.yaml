@@ -135,6 +135,17 @@ steps:
     artifact: sdk
     why: the npm pack tarball, the one SDK deliverable (nothing is published, D-8-7)
 
+  # The <nava-records> widget (TICK-832, TICK-836; ADR-007 D7, RFC-017 CI-E13, CI-E9).
+  - job: widget
+    run: make widget-test
+    why: the widget's unit tests stop running
+  - job: widget
+    run: make widget-build
+    why: the CDN build can grow a second chunk or a dynamic import() that the SRI hash does not cover (CI-E13)
+  - job: widget
+    run: make widget-e2e
+    why: the widget stops being run in Chromium, Firefox and WebKit under the strict host CSP, so an inline style or script, or a false nava-error during element upgrade, ships unnoticed (CI-E9)
+
   # The stages step that decides every job condition, the full output among
   # them (TICK-1031).
   - job: changes
