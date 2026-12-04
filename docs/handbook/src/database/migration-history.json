@@ -1409,54 +1409,158 @@
     },
     {
       "file": "20261201120000_audit_log_subject_comment_record_link.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "993d2afa",
+      "date": "2026-12-02",
+      "pr": "1033",
+      "story": "",
+      "tickets": [
+        "TICK-338",
+        "TICK-902"
+      ]
     },
     {
       "file": "20261201120100_audit_log_subject_comment_record_link_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "993d2afa",
+      "date": "2026-12-02",
+      "pr": "1033",
+      "story": "",
+      "tickets": [
+        "TICK-338",
+        "TICK-902"
+      ]
     },
     {
       "file": "20261201120200_comments_record_links.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "993d2afa",
+      "date": "2026-12-02",
+      "pr": "1033",
+      "story": "",
+      "tickets": [
+        "TICK-338",
+        "TICK-902"
+      ]
     },
     {
       "file": "20261201120300_acl_op_internal.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "993d2afa",
+      "date": "2026-12-02",
+      "pr": "1033",
+      "story": "",
+      "tickets": [
+        "TICK-338",
+        "TICK-902",
+        "TICK-903"
+      ]
     },
     {
       "file": "20261202090000_records_px_slots.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202090100_records_px_num_1_indexes.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202090200_records_px_num_2_indexes.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202090300_records_px_text_1_indexes.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202090400_records_px_text_2_indexes.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202090500_records_px_ts_1_indexes.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202091000_field_index_slots.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202092000_field_index_slot_guard.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
     },
     {
       "file": "20261202093000_records_px_slots_trigger.sql",
+      "on_main": true,
+      "commit": "a86c29e2",
+      "date": "2026-12-03",
+      "pr": "1036",
+      "story": "",
+      "tickets": [
+        "TICK-1212"
+      ]
+    },
+    {
+      "file": "20261204100000_audit_log_envelope_v2.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204100100_audit_log_envelope_v2_validate.sql",
       "on_main": false
     }
   ]

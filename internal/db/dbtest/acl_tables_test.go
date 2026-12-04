@@ -257,6 +257,7 @@ func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*gran
 	m, a = beforeRegistrySlots(fsys, m, a)
 	m, a = beforePxSlots(fsys, m, a)
 	m, a = beforeDiffNULEscaped(fsys, m, a)
+	m, a = beforeEnvelopeV2(fsys, m, a)
 	m = beforeFormat2Checks(fsys, m)
 	m = beforeUnderSetsCap(fsys, m)
 	m, a = beforeOrgUnits(fsys, m, a)

@@ -1077,6 +1077,8 @@ func auditServicePoolMatrix(ctx context.Context, cl Cluster) error {
 		"diff only":   "UPDATE audit_log SET diff = NULL WHERE tenant_id = $1 AND id = $2",
 		"truncated":   "UPDATE audit_log SET diff_truncated = true WHERE tenant_id = $1 AND id = $2",
 		"nul escaped": "UPDATE audit_log SET diff_nul_escaped = true WHERE tenant_id = $1 AND id = $2",
+		"envelope v2": "UPDATE audit_log SET envelope_version = 2 WHERE tenant_id = $1 AND id = $2",
+		"via client":  "UPDATE audit_log SET via_client_id = 'host-app-x' WHERE tenant_id = $1 AND id = $2",
 		"occurred":    "UPDATE audit_log SET occurred_at = now() WHERE tenant_id = $1 AND id = $2",
 		"backfilled":  "UPDATE audit_log SET backfilled = true WHERE tenant_id = $1 AND id = $2",
 	}
