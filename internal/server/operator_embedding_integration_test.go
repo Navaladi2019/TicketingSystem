@@ -334,14 +334,23 @@ func TestRegisterEmbeddingClientTwoKeysAfterAClientWithoutARow(t *testing.T) {
 
 func (v *idEnv) platformEntries(t *testing.T, clientID string) (n int, actor, source, action string) {
 	t.Helper()
-	n = v.count(t, `SELECT count(*) FROM platform_audit_log WHERE subject_type = 'embedding_client_registry' AND subject_key = $1`, clientID)
-	if n > 0 {
-		if err := v.e.super.QueryRow(t.Context(), `SELECT actor_system, source, action FROM platform_audit_log
-			WHERE subject_type = 'embedding_client_registry' AND subject_key = $1`, clientID).Scan(&actor, &source, &action); err != nil {
-			t.Fatal(err)
-		}
+	es, err := platformtest.Entries(t.Context(), v.e.super, subjects.PlatformEmbeddingClientRegistry, clientID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return n, actor, source, action
+	if len(es) > 0 {
+		actor, source, action = es[0].ActorSystem, es[0].Source, es[0].Action
+	}
+	return len(es), actor, source, action
+}
+
+func (v *idEnv) platformLogSize(t *testing.T) int {
+	t.Helper()
+	n, err := platformtest.Count(t.Context(), v.e.super)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // covers: registerEmbeddingClient 201
@@ -364,10 +373,9 @@ func TestRegisterEmbeddingClientWritesOnePlatformEntryAndNoTenantEntry(t *testin
 	if after := v.count(t, `SELECT count(*) FROM audit_log`); after != before {
 		t.Errorf("audit_log has %d rows, want %d (a tenant never sees a platform entry)", after, before)
 	}
-	var detail string
-	if err := v.e.super.QueryRow(t.Context(), `SELECT detail::text FROM platform_audit_log WHERE subject_key = 'host-pa5'`).Scan(&detail); err != nil ||
-		!strings.Contains(detail, "host-pa5") || !strings.Contains(detail, "Sample host app") {
-		t.Errorf("detail = %s, %v, want the client_id and display_name", detail, err)
+	es, err := platformtest.Entries(t.Context(), v.e.super, subjects.PlatformEmbeddingClientRegistry, "host-pa5")
+	if err != nil || len(es) != 1 || !strings.Contains(es[0].Detail, "host-pa5") || !strings.Contains(es[0].Detail, "Sample host app") {
+		t.Errorf("entries = %+v, %v, want the client_id and display_name in the detail", es, err)
 	}
 }
 
@@ -415,13 +423,13 @@ func TestRegisterEmbeddingClientNullHashRowIs409(t *testing.T) {
 		`INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ('host-null', 'Old', 'browser', 'seed')`); err != nil {
 		t.Fatal(err)
 	}
-	entries := v.count(t, `SELECT count(*) FROM platform_audit_log`)
+	entries := v.platformLogSize(t)
 	rec := v.call(t, http.MethodPost, embeddingClientsPath, v.operatorToken(t), "null", registerBody("host-null", "Sample host app"))
 	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
 	if name, _ := v.registryRowName(t, "host-null"); name != "Old" {
 		t.Errorf("display_name = %q, want Old", name)
 	}
-	if after := v.count(t, `SELECT count(*) FROM platform_audit_log`); after != entries {
+	if after := v.platformLogSize(t); after != entries {
 		t.Errorf("platform entries %d, want %d", after, entries)
 	}
 }

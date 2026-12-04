@@ -233,3 +233,73 @@ func TestEnsureHostClientOther400IsReportedWithKeycloaksWords(t *testing.T) {
 		t.Errorf("err = %v, want the 400 with Keycloak's words", err)
 	}
 }
+
+// regServer answers the token endpoint, the registration service with reg
+// (called with the 0-based attempt) and GET /clients with list.
+func regServer(t *testing.T, reg func(w http.ResponseWriter, attempt int), list func(w http.ResponseWriter)) *httptest.Server {
+	t.Helper()
+	attempt := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/token"):
+			_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":300}`)
+		case strings.Contains(r.URL.Path, "/clients-registrations/"):
+			reg(w, attempt)
+			attempt++
+		default:
+			list(w)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func inUse(w http.ResponseWriter, _ int) {
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = io.WriteString(w, `{"error":"invalid_client_metadata","error_description":"Client Identifier in use"}`)
+}
+
+// A clientId that Keycloak reports in use but the lookup does not return, or
+// returns under another id, is a conflict, never an adoption.
+func TestEnsureHostClientInUseWithoutAMatchingClientIsAConflict(t *testing.T) {
+	for name, body := range map[string]string{"none": `[]`, "other id": `[{"clientId":"someone-else"}]`} {
+		srv := regServer(t, inUse, func(w http.ResponseWriter) { _, _ = io.WriteString(w, body) })
+		if err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h")); !errors.Is(err, identity.ErrClientConflict) {
+			t.Errorf("%s: %v, want ErrClientConflict", name, err)
+		}
+	}
+}
+
+func TestEnsureHostClientLookupFailureIsAnError(t *testing.T) {
+	srv := regServer(t, inUse, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
+	err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	if err == nil || errors.Is(err, identity.ErrClientConflict) {
+		t.Errorf("err = %v, want a plain error", err)
+	}
+}
+
+// A 401 on the registration drops the cached token and retries once.
+func TestEnsureHostClientRetriesOnceOnA401(t *testing.T) {
+	srv := regServer(t, func(w http.ResponseWriter, attempt int) {
+		if attempt == 0 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	}, func(http.ResponseWriter) {})
+	spec := hostSpec("h")
+	spec.WebOrigins = nil
+	if err := hostDirectory(t, srv).EnsureHostClient(t.Context(), spec); err != nil {
+		t.Errorf("err = %v, want nil after the retry", err)
+	}
+}
+
+func TestEnsureHostClientTokenFailureIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	if err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h")); err == nil {
+		t.Error("err = nil, want the token failure")
+	}
+}
