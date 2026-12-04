@@ -419,6 +419,45 @@ func TestA2Gate(t *testing.T) {
 		// qualifies says whether a candidate's EXPLAIN plan has the shape the
 		// cell needs (a spill, a launched Gather); "" means it does.
 		qualifies func(plan string) string
+		// force scores the pick even when its unbudgeted count is under the
+		// budget (TICK-1095 pick B), so its unknown share is reported.
+		force bool
+	}
+	// TICK-1095: the spike cells' count arm. NAVA_PERF_SPIKE_BUDGET_MS
+	// replaces CountBudget for them, and NAVA_PERF_SPIKE_PARALLEL=1 leaves
+	// out the count's max_parallel_workers_per_gather = 0 (WithCountArm), so
+	// the count runs on the server's parallel settings, as in run 6. Unset,
+	// the cells use the shipped count.
+	spikeBudget := store.CountBudget
+	if v := perfEnvInt("NAVA_PERF_SPIKE_BUDGET_MS", 0); v > 0 {
+		spikeBudget = time.Duration(v) * time.Millisecond
+	}
+	spikeParallel := os.Getenv("NAVA_PERF_SPIKE_PARALLEL") == "1"
+	var spikeArm []server.Option
+	spikeNormal := normal
+	if spikeBudget != store.CountBudget || spikeParallel {
+		spikeArm = []server.Option{server.WithCountArm(spikeBudget, spikeParallel)}
+		spikeNormal = e.handlerWith(t, spikeArm...)
+	}
+	w("- (3a) spike cells' count: budget %s, parallel workers in the count %v (shipped: %s, workers off)", spikeBudget, spikeParallel, store.CountBudget)
+	// parallelQualifies: a launched Gather in the first UNION ALL branch that
+	// is still running at the budget (EXPLAIN total >= 1.25 x budget), so the
+	// cancel lands while its workers run.
+	parallelQualifies := func(plan string) string {
+		b := gateBranch1(plan)
+		m := gateGather.FindStringSubmatch(b)
+		if m == nil {
+			return "no Gather in branch 1"
+		}
+		if !gateWorkersLaunched.MatchString(b) {
+			return "no worker launched in branch 1"
+		}
+		var total float64
+		_, _ = fmt.Sscanf(m[1], "%g", &total)
+		if total < 1.25*float64(spikeBudget.Milliseconds()) {
+			return fmt.Sprintf("branch-1 Gather ends at %.0f ms (EXPLAIN)", total)
+		}
+		return ""
 	}
 	spillParams := func(extra map[string]string) map[string]string {
 		p := map[string]string{"work_mem": "64kB", "max_parallel_workers_per_gather": "0"}
@@ -464,22 +503,25 @@ func TestA2Gate(t *testing.T) {
 			{"a50, pw = 1", "a50", "filter%5Bpw%5D=1", map[string]string{"enable_nestloop": "off"}},
 			{"a50, pk < 5", "a50", "filter%5Bpk%5D%5Blt%5D=5", map[string]string{"enable_nestloop": "off"}},
 			{"a50, pw = 1 and pk < 5", "a50", "filter%5Bpw%5D=1&filter%5Bpk%5D%5Blt%5D=5", map[string]string{"enable_nestloop": "off"}},
-		}, qualifies: func(plan string) string {
-			// A launched Gather in the first UNION ALL branch that is still
-			// running at the budget (EXPLAIN total >= 1.25 x budget): the
-			// cancel lands while its workers run.
+		}, qualifies: parallelQualifies},
+		// TICK-1095 (S21 T-A2-4c): run 6's parallel pick and a no-spill
+		// Gather, each fixed. Run them with NAVA_PERF_SPIKE_PARALLEL=1 and
+		// NAVA_PERF_SPIKE_BUDGET_MS=200.
+		{name: "parallel-A", why: "TICK-1095 pick A: run 6's parallel pick, fixed (a branch-1 Gather over a shared Parallel Hash that spills)", cands: []cand{
+			{"a50, pw = 1", "a50", "filter%5Bpw%5D=1", map[string]string{"enable_nestloop": "off"}},
+		}, qualifies: parallelQualifies},
+		{name: "parallel-B", why: "TICK-1095 pick B: a6, three broad fields on server settings, no forced settings, no spill: worker shutdown without shared-fileset cleanup", cands: []cand{
+			{"a6, three broad fields", "a6", "filter%5Bpk%5D=3&filter%5Bpt%5D=x&filter%5Bpb%5D=true", nil},
+		}, force: true, qualifies: func(plan string) string {
 			b := gateBranch1(plan)
-			m := gateGather.FindStringSubmatch(b)
-			if m == nil {
+			if gateGather.FindStringSubmatch(b) == nil {
 				return "no Gather in branch 1"
 			}
 			if !gateWorkersLaunched.MatchString(b) {
 				return "no worker launched in branch 1"
 			}
-			var total float64
-			_, _ = fmt.Sscanf(m[1], "%g", &total)
-			if total < 1.25*float64(store.CountBudget.Milliseconds()) {
-				return fmt.Sprintf("branch-1 Gather ends at %.0f ms (EXPLAIN)", total)
+			if strings.Contains(plan, "temp written=") {
+				return "the plan spills"
 			}
 			return ""
 		}},
@@ -510,7 +552,7 @@ func TestA2Gate(t *testing.T) {
 	// the settings hold for the count statement alone and end at ROLLBACK TO.
 	poolFor := func(params map[string]string) (*pgxpool.Pool, http.Handler) {
 		if len(params) == 0 {
-			return e.pool, normal
+			return e.pool, spikeNormal
 		}
 		key := paramsOf(params)
 		if p, ok := pools[key]; ok {
@@ -523,7 +565,7 @@ func TestA2Gate(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(p.Close)
-		pools[key], handlers[key] = p, e.handlerWith(t, server.WithPool(p))
+		pools[key], handlers[key] = p, e.handlerWith(t, append([]server.Option{server.WithPool(p)}, spikeArm...)...)
 		return p, handlers[key]
 	}
 
@@ -607,7 +649,24 @@ func TestA2Gate(t *testing.T) {
 		w("")
 		w("### Cell %s: %s", c.name, c.why)
 		w("")
-		cellBefore := host("cell " + c.name + " host gate, before")
+		// The control gate is calibrated per cell, as for (3e) (Technical
+		// Architect's ruling on TICK-1098, 2026-12-03; TICK-1095).
+		setErrors.Store(0)
+		cal := &e3Serial{e: e, hostLim: hostLim, w: w, smoke: smoke}
+		if void := cal.calibrate(t, "cell "+c.name); void != "" {
+			w("")
+			w("**(3a) cell %s: INCONCLUSIVE (host: calibration: %s), not scored**", c.name, void)
+			verdicts = append(verdicts, c.name+": INCONCLUSIVE (host, calibration)")
+			allPass = false
+			continue
+		}
+		// cal.last is nil after a void calibration that a smoke run ignored.
+		var cellBefore gateHost
+		if cal.last != nil && cal.last.ok() {
+			cellBefore = *cal.last
+		} else {
+			cellBefore = cal.read(t, "cell "+c.name+" host gate, before", cal.gate)
+		}
 		w("")
 		w("Unbudgeted count time of the handler's count statement, as nava_app: 3 plain runs (the cell picks on these) and 3 EXPLAIN (ANALYZE, BUFFERS) runs:")
 		w("")
@@ -647,7 +706,7 @@ func TestA2Gate(t *testing.T) {
 				pick, pickMS = &c.cands[i], pl[1]
 			}
 		}
-		if pick == nil || pickMS <= float64(store.CountBudget.Milliseconds()) {
+		if pick == nil || (pickMS <= float64(spikeBudget.Milliseconds()) && !c.force) {
 			w("")
 			w("**Cell %s: no qualifying candidate count exceeds CountBudget unbudgeted: not scored.**", c.name)
 			verdicts = append(verdicts, c.name+": NOT SCORED")
@@ -655,7 +714,7 @@ func TestA2Gate(t *testing.T) {
 			continue
 		}
 		w("")
-		w("Spike cell %s: **%s** (%s), unbudgeted plain median %.1f ms against a %s budget.", c.name, pick.label, paramsOf(pick.params), pickMS, store.CountBudget)
+		w("Spike cell %s: **%s** (%s), unbudgeted plain median %.1f ms against a %s budget.", c.name, pick.label, paramsOf(pick.params), pickMS, spikeBudget)
 
 		_, h := poolFor(pick.params)
 		set := setOf(pick.params)
@@ -738,7 +797,7 @@ func TestA2Gate(t *testing.T) {
 		}
 		_ = os.WriteFile(filepath.Join(dir, name), []byte(csv.String()), 0o600)
 		w("")
-		w("| Run | n | status 200 + unknown + total null + full page | further statement after ROLLBACK TO | count phase p50 / p95 / p99 / max ms | p99 overshoot over %s | client latency p50 / p95 ms |", store.CountBudget)
+		w("| Run | n | status 200 + unknown + total null + full page | further statement after ROLLBACK TO | count phase p50 / p95 / p99 / max ms | p99 overshoot over %s | client latency p50 / p95 ms |", spikeBudget)
 		w("| --- | --- | --- | --- | --- | --- | --- |")
 		pass := true
 		for _, run := range []string{"1-client", fmt.Sprintf("%d-client", clients)} {
@@ -761,7 +820,7 @@ func TestA2Gate(t *testing.T) {
 				lat = append(lat, time.Duration(s.latency*float64(time.Millisecond)))
 			}
 			p99 := pct(ph, .99)
-			over := p99 - float64(store.CountBudget.Milliseconds())
+			over := p99 - float64(spikeBudget.Milliseconds())
 			pass = pass && ok == n && further == n && len(ph) == n && over <= gateOvershootMS
 			w("| %s | %d | %d | %d | %.1f / %.1f / %.1f / %.1f | **%+.1f ms** (limit +%.0f) | %.1f / %.1f |", run, n, ok, further,
 				pct(ph, .5), pct(ph, .95), p99, pct(ph, 1), over, gateOvershootMS, pct(lat, .5), pct(lat, .95))
@@ -780,7 +839,7 @@ func TestA2Gate(t *testing.T) {
 				}
 			}
 			w("| %s | %d | %.1f / %.1f / %.1f | %+.1f ms | %.1f / %.1f |", run, len(cs), pct(cs, .5), pct(cs, .99), pct(cs, 1),
-				pct(cs, .99)-float64(store.CountBudget.Milliseconds()), pct(rt, .5), pct(rt, .99))
+				pct(cs, .99)-float64(spikeBudget.Milliseconds()), pct(rt, .5), pct(rt, .99))
 		}
 		if set != "" {
 			var sd []time.Duration
@@ -799,7 +858,7 @@ func TestA2Gate(t *testing.T) {
 		}
 		var notes []string
 		w("")
-		if cellAfter := host("cell " + c.name + " host gate, after"); !cellBefore.ok() || !cellAfter.ok() {
+		if cellAfter := cal.read(t, "cell "+c.name+" host gate, after", cal.gate); !cellBefore.ok() || !cellAfter.ok() {
 			pass = false
 			notes = append(notes, "INCONCLUSIVE: a host gate failed")
 		}
