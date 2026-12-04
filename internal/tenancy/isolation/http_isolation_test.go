@@ -135,7 +135,8 @@ func (r *apiRunner) Do(ctx context.Context, method, path, token, body string, he
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	for k, vs := range header {
+	// CI-E4: every request carries the registry's forged headers.
+	for k, vs := range withForgedHeaders(header) {
 		for _, v := range vs {
 			req.Header.Add(k, v)
 		}
@@ -155,7 +156,8 @@ func (r *apiRunner) ResolveOperator(ctx context.Context, token string) error {
 func (r *apiRunner) do(t *testing.T, c *HTTPCall) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), c.Method, c.Path, strings.NewReader(c.Body))
-	for k, vs := range c.Header {
+	// CI-E4: every request carries the registry's forged headers.
+	for k, vs := range withForgedHeaders(c.Header) {
 		for _, v := range vs {
 			req.Header.Add(k, v)
 		}
