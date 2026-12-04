@@ -86,6 +86,8 @@ type Token struct {
 	Audiences []string
 	// RealmRoles are realm_access.roles; empty leaves the claim out.
 	RealmRoles []string
+	// AuthorizedParty is azp, the Keycloak client; empty means nava-web.
+	AuthorizedParty string
 }
 
 // Mint signs an access token valid for five minutes from now, the realm's
@@ -97,11 +99,15 @@ func (r *Realm) Mint(t testing.TB, tok Token) string {
 	if len(aud) == 0 {
 		aud = []string{keycloak.DefaultAudience}
 	}
+	azp := tok.AuthorizedParty
+	if azp == "" {
+		azp = "nava-web"
+	}
 	c := map[string]any{
 		"iss": r.Issuer(),
 		"sub": tok.Subject,
 		"aud": aud,
-		"azp": "nava-web",
+		"azp": azp,
 		"typ": "Bearer",
 		"iat": now.Unix(),
 		"exp": now.Add(5 * time.Minute).Unix(),
