@@ -28,7 +28,7 @@ const SA = 'service-account-nava-onboarding';
 // canon serialises with sorted keys, so two values compare by content, not by
 // the key order a Keycloak response happens to use.
 function canon(v) {
-  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (Array.isArray(v)) return '[' + v.map(canon).sort().join(',') + ']';
   if (v && typeof v === 'object') {
     return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
   }
