@@ -55,12 +55,13 @@ export class NavaRecords extends HTMLElement {
     void this.#refresh();
   }
 
-  /** A property set on the element before it was upgraded is an own property that hides the accessor: move it through the setter. */
+  /** A property set on the element before it was upgraded is an own property that hides the accessor: restore the accessor and keep the value. The caller refreshes, so the setter's refresh is skipped. */
   #upgradeProperty(name: "getToken"): void {
     if (Object.prototype.hasOwnProperty.call(this, name)) {
       const value = (this as unknown as Record<string, unknown>)[name];
       delete (this as unknown as Record<string, unknown>)[name];
-      this[name] = value as (() => Promise<string>) | undefined;
+      this.#getToken = value as (() => Promise<string>) | undefined;
+      this.#client = undefined;
     }
   }
 
