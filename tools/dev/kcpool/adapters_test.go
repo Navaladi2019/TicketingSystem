@@ -49,7 +49,7 @@ func TestHelperProcess(t *testing.T) {
 	case "port-forward":
 		for _, a := range args[2:] {
 			l, _, _ := strings.Cut(a, ":")
-			ln, err := net.Listen("tcp", "127.0.0.1:"+l)
+			ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:"+l)
 			if err != nil {
 				os.Exit(3)
 			}
@@ -180,7 +180,7 @@ func TestForwarderStartAliveStop(t *testing.T) {
 	f := forwarder{ib: ib, logDir: t.TempDir(), net: netOps{}}
 	var port int
 	{
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
