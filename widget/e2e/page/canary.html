@@ -1,0 +1,12 @@
+<!doctype html>
+<!-- The detector's control (TICK-836): an inline style attribute, which "style-src 'self'" blocks. The test expects a violation here, so a detector that never fires cannot pass CI-E9 silently. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CSP canary</title>
+  <script src="/csp-watch.js"></script>
+</head>
+<body>
+  <p style="color: red">inline style</p>
+</body>
+</html>
