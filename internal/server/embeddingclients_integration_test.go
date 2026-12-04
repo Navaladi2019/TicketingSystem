@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
@@ -28,11 +30,13 @@ const (
 	ecPutChanged = `{"state":"disabled","allowed_origins":["https://host.example.test","https://other.example.test:8443"],"rate_limit_share":0.25}`
 )
 
-// ecRegister registers the host apps the scenarios use.
+// ecRegister registers the host apps the scenarios use, each with its
+// platform_audit_log entry (ADR-004-A3 A3-9, TICK-1266).
 func ecRegister(t *testing.T, e *etEnv) {
 	t.Helper()
 	for _, c := range []struct{ id, state string }{{ecClient, "active"}, {ecRetired, "retired"}, {ecOnlyThere, "active"}} {
-		if _, err := e.super.Exec(t.Context(), `INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by)
+		if _, err := platformtest.Exec(t.Context(), e.super, subjects.PlatformEmbeddingClientRegistry, c.id, platformtest.Create,
+			`INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by)
 			VALUES ($1, $1, 'browser', $2, 'operator-sub')`, c.id, c.state); err != nil {
 			t.Fatal(err)
 		}
@@ -342,12 +346,12 @@ func TestEmbeddingClientGet404IsOneBody(t *testing.T) {
 	ecRegister(t, e)
 	// Only tenant A opted in to ecClient; ecRetired has a row, then retires.
 	ecDecode(t, e.ecPut(t, "admin-a", ecClient, "g1", "", ecPutCreate))
-	if _, err := e.super.Exec(t.Context(), `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)
-		VALUES ('kit-late', 'kit-late', 'browser', 'op')`); err != nil {
+	if err := platformtest.RegisterClient(t.Context(), e.super, "kit-late", "kit-late", "browser", "op"); err != nil {
 		t.Fatal(err)
 	}
 	ecDecode(t, e.ecPut(t, "admin-a", "kit-late", "g2", "", ecPutCreate))
-	if _, err := e.super.Exec(t.Context(), `UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'kit-late'`); err != nil {
+	if _, err := platformtest.Exec(t.Context(), e.super, subjects.PlatformEmbeddingClientRegistry, "kit-late", platformtest.StateChange,
+		`UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'kit-late'`); err != nil {
 		t.Fatal(err)
 	}
 	reads := ecAudits(t, e, "read")
