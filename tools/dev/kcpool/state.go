@@ -37,6 +37,7 @@ type Lease struct {
 	// CorePort is the host port of the task's own nava-core (kc leases only).
 	CorePort   int       `json:"core_port,omitempty"`
 	ForwardPID int       `json:"forward_pid,omitempty"`
+	restart    bool      // this run resumed the box: its port-forward must be started again
 	Created    time.Time `json:"created"`
 }
 

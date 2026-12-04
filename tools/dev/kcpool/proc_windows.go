@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"os/exec"
 	"strconv"
 	"syscall"
@@ -35,5 +36,5 @@ func processAlive(pid int) bool {
 // killTree ends the process and its children (npx starts the CLI, which
 // starts ssh).
 func killTree(pid int) {
-	_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid)).Run() // #nosec G204 -- a pid
+	_ = exec.CommandContext(context.Background(), "taskkill", "/T", "/F", "/PID", strconv.Itoa(pid)).Run() // #nosec G204 -- a pid
 }

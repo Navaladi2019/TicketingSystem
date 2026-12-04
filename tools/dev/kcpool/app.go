@@ -106,16 +106,16 @@ func (a *App) boxName(account int) string {
 
 // ensureBox makes the account's box exist and run, creating it only when the
 // account has none (one machine per free account).
-func (a *App) ensureBox(ctx context.Context, st *State, account int) (string, error) {
+func (a *App) ensureBox(ctx context.Context, st *State, account int) (string, bool, error) {
 	info, err := a.Cloud.Inspect(ctx, account)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if !info.Usable(a.Now()) {
 		if info.Box != nil && info.Box.CooldownUntil.After(a.Now()) {
-			return "", fmt.Errorf("account %d: box %s is in cooldown until %s", account, info.Box.Name, info.Box.CooldownUntil.Format(time.RFC3339))
+			return "", false, fmt.Errorf("account %d: box %s is in cooldown until %s", account, info.Box.Name, info.Box.CooldownUntil.Format(time.RFC3339))
 		}
-		return "", fmt.Errorf("account %d is not usable", account)
+		return "", false, fmt.Errorf("account %d is not usable", account)
 	}
 	if st.Boxes == nil {
 		st.Boxes = map[string]BoxRec{}
@@ -125,10 +125,10 @@ func (a *App) ensureBox(ctx context.Context, st *State, account int) (string, er
 		name := a.boxName(account)
 		a.logf("account %d: creating box %s", account, name)
 		if err := a.Cloud.Create(ctx, account, name); err != nil {
-			return "", err
+			return "", false, err
 		}
 		st.Boxes[key] = BoxRec{Name: name, Created: true}
-		return name, nil
+		return name, false, nil
 	}
 	if _, ok := st.Boxes[key]; !ok || st.Boxes[key].Name != info.Box.Name {
 		st.Boxes[key] = BoxRec{Name: info.Box.Name} // found, not created by us
@@ -136,10 +136,11 @@ func (a *App) ensureBox(ctx context.Context, st *State, account int) (string, er
 	if info.Box.State != stateRunning {
 		a.logf("account %d: resuming box %s", account, info.Box.Name)
 		if err := a.Cloud.Resume(ctx, account, info.Box.Name); err != nil {
-			return "", err
+			return "", false, err
 		}
+		return info.Box.Name, true, nil
 	}
-	return info.Box.Name, nil
+	return info.Box.Name, false, nil
 }
 
 // containersGone reports whether a lease's compose project has no containers.
@@ -196,7 +197,7 @@ func (a *App) leaseObs(ctx context.Context, st *State) (Lease, error) {
 	}
 	l.BoxHTTPPort, l.BoxMgmtPort = l.HTTPPort, l.MgmtPort
 	if account > 0 {
-		if l.Box, err = a.ensureBox(ctx, st, account); err != nil {
+		if l.Box, _, err = a.ensureBox(ctx, st, account); err != nil {
 			return Lease{}, err
 		}
 		l.BoxHTTPPort, l.BoxMgmtPort = obsHTTPBase, obsMgmtBase
@@ -230,7 +231,7 @@ func (a *App) leaseKC(ctx context.Context, st *State, task string) (Lease, error
 	}
 	l.BoxHTTPPort, l.BoxMgmtPort = l.HTTPPort, l.MgmtPort
 	if account > 0 {
-		if l.Box, err = a.ensureBox(ctx, st, account); err != nil {
+		if l.Box, _, err = a.ensureBox(ctx, st, account); err != nil {
 			return Lease{}, err
 		}
 		_, onBox := st.usedPorts(l.Box)
@@ -297,6 +298,12 @@ func (a *App) bring(ctx context.Context, l *Lease) error {
 		if err := m.Sync(ctx, a.Root, syncPaths()); err != nil {
 			return err
 		}
+		// A box has no NTP and drifts (2m45s ahead was seen): Keycloak would sign
+		// tokens whose iat nava-core refuses (30 s of skew). Set the clock from
+		// this computer's on every up.
+		if out, err := m.Run(ctx, Cmd{Args: []string{"sudo", "-n", "date", "-u", "-s", "@" + strconv.FormatInt(a.Now().Unix(), 10)}, Timeout: time.Minute}); err != nil {
+			return fmt.Errorf("setting the clock of box %s: %w: %s", l.Box, err, tail(out))
+		}
 	}
 	var containers []string
 	run := func(env []string, args ...string) error {
@@ -325,7 +332,8 @@ func (a *App) bring(ctx context.Context, l *Lease) error {
 			return err
 		}
 	}
-	if l.Remote() && !a.Fwd.Alive(l.ForwardPID) {
+	if l.Remote() && (l.restart || !a.Fwd.Alive(l.ForwardPID)) {
+		a.Fwd.Stop(l.ForwardPID)
 		pid, err := a.Fwd.Start(ctx, l.Account, l.Box, [][2]int{{l.HTTPPort, l.BoxHTTPPort}, {l.MgmtPort, l.BoxMgmtPort}}, l.Project)
 		if err != nil {
 			return err
@@ -392,6 +400,20 @@ func (a *App) Up(ctx context.Context, task string) (Result, error) {
 			return err
 		}
 		fresh[1] = !hadKC
+		// An existing lease's box may have paused since: wake it.
+		woken := map[int]bool{}
+		for _, l := range []*Lease{&res.Obs, &res.KC} {
+			if l.Remote() {
+				_, woke, err := a.ensureBox(ctx, st, l.Account)
+				if err != nil {
+					return err
+				}
+				woken[l.Account] = woken[l.Account] || woke
+			}
+		}
+		for _, l := range []*Lease{&res.Obs, &res.KC} {
+			l.restart = woken[l.Account] // the tunnel of a resumed box is dead
+		}
 		return nil
 	})
 	if err != nil {
@@ -400,6 +422,11 @@ func (a *App) Up(ctx context.Context, task string) (Result, error) {
 	for i, l := range []*Lease{&res.Obs, &res.KC} {
 		a.logf("%s: placed on %s", l.Project, placeName(*l))
 		if err := a.bring(ctx, l); err != nil {
+			for j, f := range []*Lease{&res.Obs, &res.KC} {
+				if fresh[j] && j >= i { // not yet started: nothing runs under it
+					a.release(ctx, f.Holder, f.Kind)
+				}
+			}
 			if fresh[i] {
 				a.release(ctx, l.Holder, l.Kind)
 			}

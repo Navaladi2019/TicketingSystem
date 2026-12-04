@@ -206,6 +206,9 @@ func TestOneTaskLandsOnAccountOneAndLeavesTheOthersAlone(t *testing.T) {
 	if !r.host.ran("0: docker compose -p nava-tick-1 -f compose.yaml -f compose.remote-infra.yaml up -d --build --wait") {
 		t.Fatalf("local stack not started: %v", r.host.runs)
 	}
+	if !r.host.ran("1: sudo -n date -u -s @") {
+		t.Fatalf("box clock not set: %v", r.host.runs)
+	}
 	if len(r.fwd.started) != 2 {
 		t.Fatalf("forwards started: %v, want obs and kc", r.fwd.started)
 	}
@@ -398,6 +401,17 @@ func TestFailedUpReleasesItsFreshLease(t *testing.T) {
 	}
 }
 
+func TestFailedObsReleasesTheKeycloakLeaseItPlacedToo(t *testing.T) {
+	r := newRig(t, []int{1}, 3, 2)
+	r.host.failOn = "--profile operator up"
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err == nil {
+		t.Fatal("want an error")
+	}
+	if st := r.state(t); len(st.Leases) != 0 {
+		t.Fatalf("leases left behind: %+v", st.Leases)
+	}
+}
+
 func TestReclaimsStaleLeases(t *testing.T) {
 	r := newRig(t, []int{1}, 3, 2)
 	r.app.Store.Update(t.Context(), func(st *State) error { //nolint:errcheck // test setup
@@ -481,5 +495,27 @@ func TestStatus(t *testing.T) {
 	r.out.Reset()
 	if err := r.app.Status(t.Context()); err != nil || !strings.Contains(r.out.String(), "TICK-1") {
 		t.Fatalf("%v %q", err, r.out.String())
+	}
+}
+
+func TestUpResumesTheBoxOfAnExistingLease(t *testing.T) {
+	r := newRig(t, []int{1}, 3, 2)
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err != nil {
+		t.Fatal(err)
+	}
+	r.cloud.boxes[1].State = stateSuspended
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err != nil {
+		t.Fatal(err)
+	}
+	if r.cloud.boxes[1].State != stateRunning || !slices.Contains(r.cloud.calls, "resume 1") {
+		t.Fatalf("paused box not resumed: %v", r.cloud.calls)
+	}
+	if len(r.fwd.started) != 4 {
+		t.Fatalf("forwards of a resumed box must be started again: %d starts", len(r.fwd.started))
+	}
+	r.cloud.boxes[1].State = stateSuspended
+	r.cloud.boxes[1].CooldownUntil = r.now.Add(time.Minute)
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err == nil || !strings.Contains(err.Error(), "cooldown") {
+		t.Fatalf("a box in cooldown must say so: %v", err)
 	}
 }

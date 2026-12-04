@@ -32,8 +32,8 @@ func (f forwarder) Start(ctx context.Context, account int, boxName string, pairs
 	for _, p := range pairs {
 		args = append(args, strconv.Itoa(p[0])+":"+strconv.Itoa(p[1]))
 	}
-	// exec.Command, not CommandContext: the forward must outlive this run.
-	cmd := exec.Command(f.ib.cli[0], append(append([]string{}, f.ib.cli[1:]...), args...)...) // #nosec G204 -- fixed subcommand
+	// WithoutCancel: the forward must outlive this run, not die with its context.
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), f.ib.cli[0], append(append([]string{}, f.ib.cli[1:]...), args...)...) // #nosec G204 -- fixed subcommand
 	cmd.Env = f.ib.childEnv(account)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	detach(cmd)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -99,7 +100,7 @@ func (a *App) Down(ctx context.Context, task string, purge bool) error {
 			return err
 		}
 	}
-	return a.stopIdleBoxes(ctx)
+	return a.stopIdleBoxes(ctx, kc.Account, obs.Account)
 }
 
 func (st State) hasKind(kind string) bool {
@@ -111,13 +112,14 @@ func (st State) hasKind(kind string) bool {
 	return false
 }
 
-// stopIdleBoxes stops each box that has no lease left, if this tool created it.
-// A box found already present is never stopped by this tool.
-func (a *App) stopIdleBoxes(ctx context.Context) error {
+// stopIdleBoxes stops the boxes of the accounts a down just freed (the task's
+// and the telemetry's) when they have no lease left and this tool created
+// them. A box found already present is never stopped by this tool.
+func (a *App) stopIdleBoxes(ctx context.Context, accounts ...int) error {
 	return a.Store.Update(ctx, func(st *State) error {
 		for key, rec := range st.Boxes {
 			account, err := strconv.Atoi(key)
-			if err != nil || !rec.Created || st.onAccount(account, kindKC)+st.onAccount(account, kindObs) > 0 {
+			if err != nil || !rec.Created || !slices.Contains(accounts, account) || st.onAccount(account, kindKC)+st.onAccount(account, kindObs) > 0 {
 				continue
 			}
 			a.logf("account %d: no lease left, stopping box %s", account, rec.Name)
