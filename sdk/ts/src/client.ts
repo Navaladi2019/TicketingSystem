@@ -48,6 +48,7 @@ function serializeQuery(q: { limit?: number; cursor?: string; filter?: ListOptio
   if (q.cursor !== undefined) p.append("cursor", q.cursor);
   for (const [prop, val] of Object.entries(q.filter ?? {})) {
     if (Array.isArray(val)) p.append(`filter[${prop}][in]`, val.join(","));
+    else if (val === null || val === undefined) continue;
     else if (typeof val === "object") {
       for (const [op, v] of Object.entries(val)) if (v !== undefined) p.append(`filter[${prop}][${op}]`, String(v));
     } else p.append(`filter[${prop}]`, String(val));
@@ -81,21 +82,23 @@ export function createClient(opts: ClientOptions): NavaClient {
     return { data: r.data };
   }
 
+  async function listPage(type: string, o: ListOptions = {}): Promise<RecordPage> {
+    const q = { limit: o.pageSize, cursor: o.cursor, filter: o.filter };
+    const r = await api.GET("/api/v1/records/{entity}", {
+      params: { path: { entity: type } },
+      querySerializer: () => serializeQuery(q),
+    });
+    return check(r).data;
+  }
+
   return {
     records: {
-      async listPage(type, o = {}) {
-        const q = { limit: o.pageSize, cursor: o.cursor, filter: o.filter };
-        const r = await api.GET("/api/v1/records/{entity}", {
-          params: { path: { entity: type } },
-          querySerializer: () => serializeQuery(q),
-        });
-        return check(r).data;
-      },
+      listPage,
 
       async *list(type, o = {}) {
         let cursor: string | undefined = o.cursor;
         do {
-          const data = await this.listPage(type, { ...o, cursor });
+          const data = await listPage(type, { ...o, cursor });
           yield* data.items;
           cursor = data.next_cursor ?? undefined;
         } while (cursor);

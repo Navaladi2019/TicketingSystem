@@ -184,3 +184,14 @@ test("entityTypes.get reads the current version with its schema", async () => {
   assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/entity-types/loan");
   assert.deepEqual(t.schema, { type: "object" });
 });
+
+test("list works detached from records, and a null filter value is skipped", async () => {
+  const h = harness([() => json(200, { items: [rec("a")], next_cursor: null, total: 1 })]);
+  const { list } = h.client.records;
+  const seen: string[] = [];
+  for await (const r of list("loan", { filter: { a: null as never, b: "x" } })) seen.push(r.id);
+  assert.deepEqual(seen, ["a"]);
+  const url = new URL(h.calls[0]!.url);
+  assert.equal(url.searchParams.has("filter[a]"), false);
+  assert.equal(url.searchParams.get("filter[b]"), "x");
+});

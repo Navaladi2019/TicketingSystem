@@ -58,39 +58,37 @@ function input(type: string, label: string, id: string): { wrapper: HTMLElement;
 
 let seq = 0;
 
-/** One filter control group for a flagged field: equality, list (`in`), and bounds for number and date kinds. */
+/** The controls of one flagged field: bounds for number and date kinds, a choice for selects and booleans, equality and "any of" for the rest. */
 function buildFilter(name: string, schema: JsonSchema): { nodes: HTMLElement[]; read: () => FilterValue } {
   const kind = fieldKind(schema);
   const id = `nava-f${++seq}-${name}`;
-  const label = labelOf(name, schema);
   const num = (s: string) => (kind === "number" || kind === "integer" ? Number(s) : s);
   if (kind === "number" || kind === "integer" || kind === "date" || kind === "date-time") {
     const type = kind === "date" ? "date" : kind === "date-time" ? "datetime-local" : "number";
-    const from = input(type, `${label} from`, `${id}-gte`);
-    const to = input(type, `${label} to`, `${id}-lte`);
-    const eq = input(type, `${label} equals`, `${id}-eq`);
+    const from = input(type, "From", `${id}-gte`);
+    const to = input(type, "To", `${id}-lte`);
     // A date-time input has no offset; ADR-006 wants RFC 3339 with one, so it is sent as UTC.
     const val = (s: string) => (kind === "date-time" ? (s.length === 16 ? `${s}:00Z` : `${s}Z`) : num(s));
     return {
-      nodes: [from.wrapper, to.wrapper, eq.wrapper],
+      nodes: [from.wrapper, to.wrapper],
       read() {
-        if (eq.control.value) return val(eq.control.value);
         const r: Record<string, string | number> = {};
         if (from.control.value) r.gte = val(from.control.value);
         if (to.control.value) r.lte = val(to.control.value);
-        return (Object.keys(r).length ? r : undefined);
+        return Object.keys(r).length ? r : undefined;
       },
     };
   }
   const options = optionsOf(schema);
   if (options || kind === "boolean") {
     const wrapper = el("div", "field");
-    const l = el("label", "label", label);
+    const l = el("label", "label", "Value");
     l.setAttribute("for", id);
     const select = el("select", "control");
     select.setAttribute("id", id);
-    const choices = options ?? [{ value: true, label: "true" }, { value: false, label: "false" }];
-    const blank = el("option", undefined, "");
+    // Yes/No are only the labels; the values sent stay true and false.
+    const choices = options ?? [{ value: true, label: "Yes" }, { value: false, label: "No" }];
+    const blank = el("option", undefined, "Any");
     blank.value = "";
     select.append(blank);
     choices.forEach((o, i) => {
@@ -101,14 +99,14 @@ function buildFilter(name: string, schema: JsonSchema): { nodes: HTMLElement[]; 
     wrapper.append(l, select);
     return { nodes: [wrapper], read: () => (select.value === "" ? undefined : choices[Number(select.value)]!.value) };
   }
-  const eq = input("text", label, id);
-  const any = input("text", `${label} is any of (comma separated)`, `${id}-in`);
+  const eq = input("text", "Equals", id);
+  const any = input("text", "Any of (comma separated)", `${id}-in`);
   return {
     nodes: [eq.wrapper, any.wrapper],
     read() {
       const list = any.control.value.split(",").map((s) => s.trim()).filter(Boolean);
       if (list.length) return list;
-      return (eq.control.value === "" ? undefined : eq.control.value);
+      return eq.control.value === "" ? undefined : eq.control.value;
     },
   };
 }
@@ -123,7 +121,9 @@ export async function renderList(ctx: ViewContext): Promise<void> {
   const form = el("form", "form");
   const inputs = flagged.map(([name, s]) => {
     const f = buildFilter(name, s);
-    form.append(...f.nodes);
+    const set = el("fieldset", "fieldset");
+    set.append(el("legend", "legend", labelOf(name, s)), ...f.nodes);
+    form.append(set);
     return { name, read: f.read };
   });
   const apply = el("button", "button", "Apply filters");
@@ -131,36 +131,60 @@ export async function renderList(ctx: ViewContext): Promise<void> {
   form.append(apply);
 
   const summary = el("div", "total");
-  const table = el("div", "rows");
+  summary.setAttribute("role", "status");
+  summary.setAttribute("tabindex", "-1");
+  const results = el("div", "results");
   const next = el("button", "next", "Next page");
   next.setAttribute("type", "button");
   next.hidden = true;
-  ctx.root.replaceChildren(form, summary, table, next);
+  ctx.root.replaceChildren(form, summary, results, next);
+
+  const head = el("tr", "row");
+  for (const t of ["Number", "State", ...columns.map(([n, s]) => labelOf(n, s))]) {
+    const th = el("th", "header", t);
+    th.setAttribute("scope", "col");
+    head.append(th);
+  }
+  const thead = el("thead", "head");
+  thead.append(head);
+  const tbody = el("tbody", "rows");
+  const table = el("table", "table");
+  table.append(thead, tbody);
 
   let filter: Filter;
   let cursor: string | undefined;
   let listed = 0;
   let best: TotalView | undefined;
-  let busy = false;
+  // Each load takes a number; only the newest may draw or touch the cursor, so Apply replaces a load in flight.
+  let latest = 0;
 
   async function load(after: string | undefined): Promise<void> {
-    if (busy) return;
-    busy = true;
+    const mine = ++latest;
+    if (!after) {
+      cursor = undefined;
+      next.hidden = true;
+    }
     try {
       const page = await ctx.client.records.listPage(ctx.entity, { ...(filter ? { filter } : {}), ...(after ? { cursor: after } : {}) });
-      if (!ctx.current()) return;
-      listed = after ? listed + page.items.length : page.items.length;
-      best = describeTotal(page, listed, after ? best : undefined);
+      if (mine !== latest || !ctx.current()) return;
+      const active = after !== undefined;
+      listed = active ? listed + page.items.length : page.items.length;
+      best = describeTotal(page, listed, active ? best : undefined);
       summary.textContent = `${best.text} records`;
-      const rows = after ? Array.from(table.children) as HTMLElement[] : [];
-      for (const r of page.items) rows.push(row(r, columns));
-      table.replaceChildren(...rows);
+      const fresh = page.items.map((r) => row(r, columns));
+      tbody.replaceChildren(...(active ? (Array.from(tbody.children) as HTMLElement[]) : []), ...fresh);
+      if (tbody.children.length === 0) {
+        results.replaceChildren(el("div", "empty", filter ? "No records match these filters." : "No records yet."));
+      } else {
+        results.replaceChildren(table);
+      }
       cursor = page.next_cursor ?? undefined;
+      const hadFocus = (document as unknown as { activeElement?: unknown }).activeElement === next;
       next.hidden = cursor === undefined;
+      // A hidden button drops focus to <body>: move it to the first row this click added (or the total).
+      if (next.hidden && (hadFocus || active)) (fresh[0] ?? summary).focus();
     } catch (err) {
-      if (ctx.current()) ctx.fail(err);
-    } finally {
-      busy = false;
+      if (mine === latest && ctx.current()) ctx.fail(err);
     }
   }
 
@@ -172,7 +196,6 @@ export async function renderList(ctx: ViewContext): Promise<void> {
       if (v !== undefined) f[i.name] = v;
     }
     filter = Object.keys(f).length ? f : undefined;
-    cursor = undefined;
     void load(undefined);
   });
   next.addEventListener("click", () => {
@@ -181,15 +204,15 @@ export async function renderList(ctx: ViewContext): Promise<void> {
   await load(undefined);
 }
 
+/** One table row. A key the API omitted gets an empty cell: the columns stay aligned and nothing is shown or filled in. */
 function row(r: NavaRecord, columns: Array<[string, JsonSchema]>): HTMLElement {
-  const e = el("div", "row");
-  e.append(el("span", "cell", r.number), el("span", "cell", r.state));
-  // Only keys the API sent: a masked field is absent or shown as returned, never filled in from the schema.
+  const e = el("tr", "row");
+  e.setAttribute("tabindex", "-1");
+  e.append(el("td", "cell", r.number), el("td", "cell", r.state));
   for (const [name] of columns) {
-    if (!Object.prototype.hasOwnProperty.call(r.data, name)) continue;
-    const cell = el("span", "cell");
+    const cell = el("td", "cell");
     cell.setAttribute("data-field", name);
-    cell.append(valueNode(r.data[name], "value"));
+    if (Object.prototype.hasOwnProperty.call(r.data, name)) cell.append(valueNode(r.data[name], "value"));
     e.append(cell);
   }
   return e;
@@ -200,18 +223,17 @@ export async function renderRecord(ctx: ViewContext, id: string): Promise<void> 
   const [{ record }, type] = await Promise.all([ctx.client.records.get(ctx.entity, id), ctx.client.entityTypes.get(ctx.entity)]);
   if (!ctx.current()) return;
   const schemas = new Map(properties(type.schema));
-  const list = el("div", "record");
-  const head = (label: string, value: string) => {
+  const list = el("dl", "record");
+  const item = (label: string, value: HTMLElement, field?: string) => {
     const f = el("div", "field");
-    f.append(el("span", "label", label), el("span", "value", value));
-    return f;
-  };
-  list.append(head("Number", record.number), head("State", record.state));
-  for (const [name, value] of Object.entries(record.data)) {
-    const f = el("div", "field");
-    f.setAttribute("data-field", name);
-    f.append(el("span", "label", labelOf(name, schemas.get(name))), valueNode(value, "value"));
+    if (field) f.setAttribute("data-field", field);
+    const dd = el("dd", "definition");
+    dd.append(value);
+    f.append(el("dt", "label", label), dd);
     list.append(f);
-  }
+  };
+  item("Number", el("span", "value", record.number));
+  item("State", el("span", "value", record.state));
+  for (const [name, value] of Object.entries(record.data)) item(labelOf(name, schemas.get(name)), valueNode(value, "value"), name);
   ctx.root.replaceChildren(list);
 }

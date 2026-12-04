@@ -7,7 +7,13 @@ export const CSS = `
 [hidden] { display: none !important; }
 [part~="field"] { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--nava-spacing, 8px); }
 [part~="field-error"] { color: var(--nava-color-error, #b00020); }
-[part~="json"] { white-space: pre-wrap; font-family: monospace; }
+[part~="json"] { white-space: pre-wrap; font-family: monospace; overflow: auto; }
+[part~="button"], [part~="next"], [part~="control"] { min-height: 44px; min-width: 44px; box-sizing: border-box; }
+[part~="button"]:focus-visible, [part~="next"]:focus-visible, [part~="control"]:focus-visible, [part~="row"]:focus-visible, [part~="total"]:focus-visible { outline: 2px solid var(--nava-color-text, #1a1a1a); outline-offset: 2px; }
+[part~="table"] { border-collapse: collapse; width: 100%; }
+[part~="header"], [part~="cell"] { text-align: start; padding: var(--nava-spacing, 8px); vertical-align: top; }
+[part~="fieldset"] { margin-bottom: var(--nava-spacing, 8px); }
+[part~="empty"] { color: var(--nava-color-muted, #555); }
 `;
 
 /** One constructable sheet per document; styles reach the shadow root only through adoptedStyleSheets (CSP: no inline style). */

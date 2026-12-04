@@ -99,6 +99,7 @@ export class NavaRecords extends HTMLElement {
     const el = document.createElement("div");
     el.setAttribute("part", part);
     if (part === "error") el.setAttribute("role", "alert");
+    if (part === "status") el.setAttribute("role", "status");
     el.textContent = text;
     this.#root.replaceChildren(el);
   }

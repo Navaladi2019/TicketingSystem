@@ -18,6 +18,7 @@ class FakeNode {
   /** Test helper: fires the listeners a user interaction would. */
   fire(t: string) { for (const f of this.#nodeListeners.get(t) ?? []) f({ type: t, target: this }); }
   replaceChildren(...n: FakeElement[]) { this.children = n; }
+  focus() { (globalThis as any).document.activeElement = this; }
 }
 type FakeElement = FakeNode;
 
