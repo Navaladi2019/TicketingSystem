@@ -12,9 +12,12 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 )
@@ -47,7 +50,7 @@ func TestTick1263NavaAppCannotReadRegistrationHash(t *testing.T) {
 	app := asRole(t, "nava_app")
 	onboard := asRole(t, "nava_onboard")
 
-	if _, err := execIn(onboard, "", registerWithHash, "hashed", hashA); err != nil {
+	if _, err := registerAudited(onboard, "hashed", registerWithHash, "hashed", hashA); err != nil {
 		t.Fatalf("nava_onboard registers a client with its hash: %v", err)
 	}
 	for _, q := range []string{
@@ -78,10 +81,10 @@ func TestTick1263ReplayRead(t *testing.T) {
 	onboard := asRole(t, "nava_onboard")
 	ctx := context.Background()
 
-	if _, err := execIn(onboard, "", registerWithHash, "hashed", hashA); err != nil {
+	if _, err := registerAudited(onboard, "hashed", registerWithHash, "hashed", hashA); err != nil {
 		t.Fatal(err)
 	}
-	_, err := execIn(onboard, "", registerWithHash, "hashed", hashB)
+	_, err := registerAudited(onboard, "hashed", registerWithHash, "hashed", hashB)
 	if code, con := pgErrDetail(err); code != "23505" || con != "embedding_client_registry_pkey" {
 		t.Fatalf("second registration of hashed: %v (constraint %q), want 23505 on embedding_client_registry_pkey", err, con)
 	}
@@ -111,12 +114,12 @@ func TestTick1263HashCheckAndIndexSet(t *testing.T) {
 		"not hex":        strings.Repeat("g", 64),
 		"empty":          "",
 	} {
-		_, err := execIn(onboard, "", registerWithHash, "bad-"+strings.ReplaceAll(name, " ", "-"), hash)
+		_, err := registerAudited(onboard, "bad-"+strings.ReplaceAll(name, " ", "-"), registerWithHash, "bad-"+strings.ReplaceAll(name, " ", "-"), hash)
 		if code, con := pgErrDetail(err); code != "23514" || con != "embedding_client_registry_registration_hash_check" {
 			t.Errorf("hash %s: %v (constraint %q), want 23514 on embedding_client_registry_registration_hash_check", name, err, con)
 		}
 	}
-	if _, err := execIn(onboard, "", registerClient, "no-hash", embedding.KindBrowser); err != nil {
+	if _, err := registerAudited(onboard, "no-hash", registerClient, "no-hash", embedding.KindBrowser); err != nil {
 		t.Errorf("a registration with no hash: %v", err)
 	}
 	if got := queryString(t, super, `SELECT string_agg(indexrelid::regclass::text, ',') FROM pg_index
@@ -135,8 +138,8 @@ func TestTick1263UpDown(t *testing.T) {
 	super := superNava(t)
 	// Registry rows only: seedEmbedding disables embedding_client's commit
 	// check (TICK-815), which the catalogue gate in migrateAll refuses.
-	exec(t, super, registerClient, "shared", embedding.KindBrowser)
-	exec(t, super, registerClient, "only-b", embedding.KindIntegration)
+	registerClientAudited(t, super, "shared", embedding.KindBrowser)
+	registerClientAudited(t, super, "only-b", embedding.KindIntegration)
 	migrateAll(t, m)
 	if got := queryString(t, super, "SELECT count(*)::text FROM embedding_client_registry WHERE registration_hash IS NULL"); got != "2" {
 		t.Errorf("rows with a NULL hash after Up = %s, want 2", got)
@@ -203,6 +206,13 @@ func beforeRegistrationHash(fsys fs.FS, m *grants.Manifest) *grants.Manifest {
 	r.Tables[table] = p
 	gm.Roles[role] = r
 	return &gm
+}
+
+// registerAudited runs a registry INSERT for client on conn in one
+// transaction with its platform_audit_log entry (TICK-1266, ADR-004-A3 A3-9):
+// a registry write with no entry fails at COMMIT with 23514.
+func registerAudited(conn *pgx.Conn, client, sql string, args ...any) (pgconn.CommandTag, error) {
+	return platformtest.Exec(context.Background(), conn, subjects.PlatformEmbeddingClientRegistry, client, platformtest.Create, sql, args...)
 }
 
 func ptr(s string) *string { return &s }
