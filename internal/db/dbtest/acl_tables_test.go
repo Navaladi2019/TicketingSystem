@@ -254,6 +254,7 @@ const (
 // migrate to an earlier version use it.
 func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	m, a = beforeEmbeddingClients(fsys, m, a)
+	m = beforeRegistrationHash(fsys, m)
 	m = beforePublishedBySystem(fsys, m)
 	m, a = beforeRegistrySlots(fsys, m, a)
 	m, a = beforePxSlots(fsys, m, a)
