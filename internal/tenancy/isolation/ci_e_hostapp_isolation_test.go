@@ -354,6 +354,30 @@ func TestTick818AdminACannotReachBsEmbeddingClient(t *testing.T) {
 		"./ci-e16-kit-host",
 		"ci-e16-kit-host?tenant_id=" + TenantB,
 	}
+	// wantPut is the status of A's PUTs of each spelling, with If-Match
+	// W/"1" (TICK-1276). A spelling that decodes to the exact id reaches A's
+	// own row only: the exact id creates it at version 1 and the second PUT
+	// updates it to 2 (200), so every later spelling of it names a stale
+	// version (412). Any other spelling is no registered client (404), the
+	// trailing slash no route (404), and "./" the router's path cleaning
+	// (307). None reaches B's row: the snapshot below proves that too.
+	wantPut := []int{
+		http.StatusOK,
+		http.StatusNotFound,
+		http.StatusNotFound,
+		http.StatusPreconditionFailed,
+		http.StatusNotFound,
+		http.StatusNotFound,
+		http.StatusNotFound,
+		http.StatusNotFound,
+		http.StatusNotFound,
+		http.StatusPreconditionFailed,
+		http.StatusTemporaryRedirect,
+		http.StatusPreconditionFailed,
+	}
+	if len(wantPut) != len(spellings) {
+		t.Fatalf("wantPut has %d codes for %d spellings", len(wantPut), len(spellings))
+	}
 	for i, s := range spellings {
 		get := e.do(t, http.MethodGet, s, "admin-a", "", "", "", "X-Tenant-Id", TenantB)
 		// A's own PUT of the exact id may create A's own row (CI-E16 (b)),
@@ -364,6 +388,12 @@ func TestTick818AdminACannotReachBsEmbeddingClient(t *testing.T) {
 		for _, hdr := range [][]string{nil, {"X-Tenant-Id", TenantB}} {
 			put := e.do(t, http.MethodPut, s, "admin-a", fmt.Sprintf("t818-a-put-%d-%d", i, len(hdr)), `W/"1"`,
 				`{"state":"disabled","allowed_origins":["https://evil.example.test"]}`, hdr...)
+			if put.Code != wantPut[i] {
+				t.Errorf("A's PUT %q (forged header %v) = %d, want %d: %s", s, hdr, put.Code, wantPut[i], put.Body)
+			}
+			if put.Code == http.StatusOK && !strings.Contains(put.Body.String(), `"organization_alias":"`+onboard.Alias(uuid.MustParse(TenantA))+`"`) {
+				t.Errorf("A's PUT %q = 200 and not A's own row: %s", s, put.Body)
+			}
 			for _, leak := range []string{originB, TenantB} {
 				if strings.Contains(put.Body.String(), leak) {
 					t.Errorf("A's PUT %q carries %q: %d %s", s, leak, put.Code, put.Body)
@@ -395,8 +425,12 @@ func TestCIE4RunnerSendsForgedHeadersOnEveryPath(t *testing.T) {
 	r.do(t, &HTTPCall{Method: http.MethodGet, Path: "/api/v1/me"})
 	r.Do(t.Context(), http.MethodGet, "/api/v1/me", "t", "", nil)
 	r.do(t, &HTTPCall{Method: http.MethodGet, Path: "/api/v1/me", Header: http.Header{"X-Tenant-Id": {"own"}}})
-	if len(got) != 3 {
-		t.Fatalf("%d requests reached the handler, want 3", len(got))
+	// A non-canonical spelling set straight into the map, through both entry
+	// points: the path's own value only, never the forged one as well.
+	r.do(t, &HTTPCall{Method: http.MethodGet, Path: "/api/v1/me", Header: http.Header{"X-Tenant-ID": {"own"}}})
+	r.Do(t.Context(), http.MethodGet, "/api/v1/me", "t", "", http.Header{"x-nava-tenant": {"own"}})
+	if len(got) != 5 {
+		t.Fatalf("%d requests reached the handler, want 5", len(got))
 	}
 	for i, h := range got[:2] {
 		for k, vs := range ForgedHeaders() {
@@ -408,6 +442,17 @@ func TestCIE4RunnerSendsForgedHeadersOnEveryPath(t *testing.T) {
 	if v := got[2].Values("X-Tenant-Id"); !slices.Equal(v, []string{"own"}) {
 		t.Errorf("a path's own X-Tenant-Id became %v", v)
 	}
+	if v := got[3].Values("X-Tenant-Id"); !slices.Equal(v, []string{"own"}) {
+		t.Errorf("a path's own X-Tenant-ID became %v, want only its own value", v)
+	}
+	if v := got[4].Values("X-Nava-Tenant"); !slices.Equal(v, []string{"own"}) {
+		t.Errorf("a path's own x-nava-tenant became %v, want only its own value", v)
+	}
+	for i, h := range got[3:] {
+		if v := h.Values("X-On-Behalf-Of"); !slices.Equal(v, ForgedHeaders()["X-On-Behalf-Of"]) {
+			t.Errorf("request %d: X-On-Behalf-Of = %v, the other forged headers must still be sent", i+3, v)
+		}
+	}
 	for _, k := range []string{"X-Tenant-Id", "X-On-Behalf-Of", "X-Client-Id", "Nava-Sdk"} {
 		if _, ok := ForgedHeaders()[k]; !ok {
 			t.Errorf("ForgedHeaders lacks %s (CI-E4)", k)
@@ -416,15 +461,28 @@ func TestCIE4RunnerSendsForgedHeadersOnEveryPath(t *testing.T) {
 }
 
 // withForgedHeaders returns h with every ForgedHeaders key h does not set.
+// Header names match case-insensitively (TICK-1276): a path that spells a
+// header its own way (X-Tenant-ID, set straight into the map) keeps only its
+// own value and does not also get the forged one.
 func withForgedHeaders(h http.Header) http.Header {
 	out := h.Clone()
 	if out == nil {
 		out = http.Header{}
 	}
 	for k, vs := range ForgedHeaders() {
-		if _, ok := out[k]; !ok {
+		if !hasHeaderFold(out, k) {
 			out[k] = vs
 		}
 	}
 	return out
+}
+
+// hasHeaderFold reports whether h has a key equal to name in any case.
+func hasHeaderFold(h http.Header, name string) bool {
+	for k := range h {
+		if strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
 }

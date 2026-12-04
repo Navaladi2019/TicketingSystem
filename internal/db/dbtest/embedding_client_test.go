@@ -20,6 +20,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/clientgate"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 )
 
@@ -44,9 +45,6 @@ const (
 	// enableClient: tenant $1, client $2, share $3, creator $4.
 	enableClient = `INSERT INTO embedding_client (tenant_id, client_id, allowed_origins, state, rate_limit_share, created_by)
 		VALUES ($1, $2, '{https://host.example.test}', 'enabled', $3, $4)`
-	// gateLookup is the client gate's per-request read (ADR-007 D2): by
-	// client_id alone, the tenant from RLS.
-	gateLookup = `SELECT state, allowed_origins, rate_limit_share FROM embedding_client WHERE client_id = $1`
 )
 
 var embeddingTables = []string{"embedding_client", "embedding_client_registry"} //nolint:gochecknoglobals // read-only test fixture, set once
@@ -182,17 +180,17 @@ func TestTick810TenantIsolation(t *testing.T) {
 		}
 	}
 
-	// The gate's lookup of a client both tenants enabled returns A's row;
-	// of a client only B enabled, nothing.
+	// The gate's shipped lookup (clientgate.LookupQuery) of a client both
+	// tenants enabled returns A's row; of a client only B enabled, nothing.
 	var share string
 	if err := inTenantTx(app, tenantA, func(tx pgx.Tx) error {
-		var state string
+		var state, regState string
 		var origins []string
-		return tx.QueryRow(ctx, gateLookup, "shared").Scan(&state, &origins, &share)
+		return tx.QueryRow(ctx, clientgate.LookupQuery, "shared", tenantA).Scan(&state, &regState, &origins, &share)
 	}); err != nil || share != "0.50" {
 		t.Errorf("tenant A's gate lookup of shared: share %q, %v; want 0.50", share, err)
 	}
-	if n, err := execIn(app, tenantA, gateLookup, "only-b"); err != nil || n != 0 {
+	if n, err := execIn(app, tenantA, clientgate.LookupQuery, "only-b", tenantA); err != nil || n != 0 {
 		t.Errorf("tenant A's gate lookup of only-b = %d rows, %v; want 0", n, err)
 	}
 
@@ -384,10 +382,11 @@ func TestTick810ConstantsMatchChecks(t *testing.T) {
 	}
 }
 
-// Acceptance: the client gate's hot lookup uses embedding_client_key, the
-// tenant predicate coming from RLS. Planned as nava_app in tenant A with
-// sequential scans priced out: a "Seq Scan" left means no index serves
-// (tenant_id = app.tenant_id AND client_id = $1).
+// Acceptance: the client gate's hot lookup uses embedding_client_key. The
+// query planned is clientgate.LookupQuery, the one PGStore.Lookup runs, with
+// its registry join and its own tenant predicate (TICK-1261, TICK-1276), not
+// a copy. Planned as nava_app in tenant A with sequential scans priced out: a
+// "Seq Scan" left means no index serves (tenant_id, client_id).
 func TestTick810ClientGateLookupUsesTheKey(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -401,7 +400,7 @@ func TestTick810ClientGateLookupUsesTheKey(t *testing.T) {
 		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "EXPLAIN (COSTS OFF) "+gateLookup, "shared")
+		rows, err := tx.Query(ctx, "EXPLAIN (COSTS OFF) "+clientgate.LookupQuery, "shared", tenantA)
 		if err != nil {
 			return err
 		}
@@ -420,10 +419,13 @@ func TestTick810ClientGateLookupUsesTheKey(t *testing.T) {
 	}
 	t.Logf("client gate lookup:\n%s", plan.String())
 	p := plan.String()
-	if strings.Contains(p, "Seq Scan") || !strings.Contains(p, "Index Scan using embedding_client_key on embedding_client") ||
-		!strings.Contains(p, "tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid") ||
-		!strings.Contains(p, "client_id = 'shared'::text") {
-		t.Errorf("the gate lookup is not one probe of embedding_client_key on (tenant_id, client_id):\n%s", p)
+	// One probe of the key on both columns, the tenant from the query's own
+	// predicate, and one probe of the registry's primary key for the join.
+	keyCond := "Index Cond: ((tenant_id = '" + tenantA + "'::uuid) AND (client_id = 'shared'::text))"
+	if strings.Contains(p, "Seq Scan") || !strings.Contains(p, "Index Scan using embedding_client_key on embedding_client c") ||
+		!strings.Contains(p, keyCond) ||
+		!strings.Contains(p, "Index Scan using embedding_client_registry_pkey on embedding_client_registry r") {
+		t.Errorf("the gate lookup is not one probe of embedding_client_key on (tenant_id, client_id) plus the registry key:\n%s", p)
 	}
 }
 
