@@ -143,7 +143,6 @@ func TestOnboardingAccountRegistersOnlyTheHostShape(t *testing.T) {
 	for name, mod := range map[string]func(map[string]any){
 		"an extra optional scope": func(b map[string]any) { b["optionalClientScopes"] = []string{"organization", "roles"} },
 		"a realm default scope":   func(b map[string]any) { b["defaultClientScopes"] = []string{"basic", "profile"} },
-		"no scope list":           func(b map[string]any) { delete(b, "defaultClientScopes"); delete(b, "optionalClientScopes") },
 	} {
 		cid := "t814-policy-" + uuid.NewString()[:8]
 		body := map[string]any{
@@ -157,6 +156,28 @@ func TestOnboardingAccountRegistersOnlyTheHostShape(t *testing.T) {
 			t.Errorf("registration with %s = 201, want a refusal", name)
 			for _, c := range hostClientByID(t, cid) {
 				adminRealm(t, "nava", http.MethodDelete, "/clients/"+c.ID, nil)
+			}
+		}
+	}
+	// A registration that names no scope list is not checked against the
+	// Allowed Client Scopes policy on Keycloak 26.8.1: the client gets the
+	// realm's default scopes. It is not a host client: it has neither the
+	// nava-api audience nor organization, so Resolve refuses its tokens.
+	noScopes := "t814-noscopes-" + uuid.NewString()[:8]
+	t.Cleanup(func() {
+		for _, c := range hostClientByID(t, noScopes) {
+			adminRealm(t, "nava", http.MethodDelete, "/clients/"+c.ID, nil)
+		}
+	})
+	if code := registerAs(t, tok, map[string]any{
+		"clientId": noScopes, "enabled": true, "publicClient": true, "standardFlowEnabled": true,
+		"redirectUris": []string{"https://host.example/cb"},
+	}); code == http.StatusCreated {
+		for _, c := range hostClientByID(t, noScopes) {
+			for _, scope := range append(slices.Clone(c.DefaultClientScopes), c.OptionalClientScopes...) {
+				if scope == "nava-api-audience" || scope == "organization" {
+					t.Errorf("a registration with no scope list carries %s", scope)
+				}
 			}
 		}
 	}

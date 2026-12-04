@@ -213,3 +213,25 @@ func TestEnsureHostClientOtherRegistrationRefusalIsNotAdopted(t *testing.T) {
 		t.Errorf("err = %v, want a plain error", err)
 	}
 }
+
+// Any 400 is looked up: a 400 for another reason, with no client of that id,
+// is reported as the 400, with Keycloak's own words in the error.
+func TestEnsureHostClientOther400IsReportedWithKeycloaksWords(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/token"):
+			_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":300}`)
+		case strings.Contains(r.URL.Path, "/clients-registrations/"):
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_client_metadata","error_description":"Invalid redirect uri"}`)
+		default:
+			_, _ = io.WriteString(w, `[]`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	if err == nil || errors.Is(err, identity.ErrClientConflict) || errors.Is(err, identity.ErrAlreadyExists) ||
+		!strings.Contains(err.Error(), "invalid_client_metadata: Invalid redirect uri") {
+		t.Errorf("err = %v, want the 400 with Keycloak's words", err)
+	}
+}

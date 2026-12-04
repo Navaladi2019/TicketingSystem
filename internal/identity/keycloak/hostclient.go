@@ -82,9 +82,11 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 	if err == nil {
 		return spec.RegistrationHash, nil
 	}
-	if !errors.Is(err, identity.ErrAlreadyExists) {
+	se, isStatus := errors.AsType[*statusError](err)
+	if !errors.Is(err, identity.ErrAlreadyExists) && (!isStatus || se.status != http.StatusBadRequest) {
 		return "", err
 	}
+	regErr := err
 	// Keycloak has the clientId: adopt it only if the platform made it and it
 	// is the client asked for.
 	var found []kcClient
@@ -100,7 +102,11 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 		}
 		return c.Attributes[HostClientHashAttr], nil
 	}
-	return "", identity.ErrClientConflict
+	if errors.Is(regErr, identity.ErrAlreadyExists) {
+		return "", identity.ErrClientConflict
+	}
+	// A 400 for another reason, and no client of that id: report the 400.
+	return "", regErr
 }
 
 // registrationRoute is the client registration service, below the realm and
@@ -149,21 +155,28 @@ func (d *Directory) registerClient(ctx context.Context, c kcClient) error {
 		if r.status == http.StatusCreated {
 			return nil
 		}
-		se := &statusError{method: http.MethodPost, route: registrationRoute, status: r.status, message: registrationMessage(r.body)}
-		if r.status == http.StatusBadRequest && alreadyExistsRE.MatchString(se.message) {
+		msg := registrationMessage(r.body)
+		se := &statusError{method: http.MethodPost, route: registrationRoute, status: r.status, message: msg}
+		if r.status == http.StatusBadRequest && inUseRE.MatchString(msg) {
 			return fmt.Errorf("%w: %w", identity.ErrAlreadyExists, se)
 		}
-		return se
+		// Keycloak's own words, bounded, so the next surprise reads straight
+		// from the log: the registration service names no client secret.
+		return fmt.Errorf("%w: %s", se, msg)
 	}
 }
 
-//nolint:gochecknoglobals // read-only
-var alreadyExistsRE = regexp.MustCompile(`(?i)already exists`)
+// inUseRE is what the registration service says for a clientId that exists:
+// 400 {"error":"invalid_client_metadata","error_description":"Client
+// Identifier in use"} on Keycloak 26.8.1 (the identitystack tests pin it).
+// "already exists" is the admin API's wording, kept as a fallback.
+var inUseRE = regexp.MustCompile(`(?i)identifier in use|already exists`)
 
 // registrationMessage is the bounded error text of a registration reply:
-// error_description, or errorMessage.
+// "<error>: <error_description>", or errorMessage.
 func registrationMessage(body []byte) string {
 	var e struct {
+		Error       string `json:"error"`
 		Description string `json:"error_description"`
 		Message     string `json:"errorMessage"`
 	}
@@ -174,7 +187,10 @@ func registrationMessage(body []byte) string {
 	if m == "" {
 		m = e.Message
 	}
-	if len(m) > 512 {
+	if e.Error != "" {
+		m = e.Error + ": " + m
+	}
+	if len(m) > 256 {
 		return ""
 	}
 	return m
