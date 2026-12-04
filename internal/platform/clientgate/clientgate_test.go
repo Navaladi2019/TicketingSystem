@@ -1,19 +1,26 @@
 package clientgate_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -178,8 +185,73 @@ func TestNewRequiresItsArguments(t *testing.T) {
 	}
 }
 
+// withClientUses returns the positions at which src refers to
+// embedding.WithClient: a call, a method value, or either through an import
+// alias or dot import. It resolves the import path, not the identifier text.
+func withClientUses(t *testing.T, src string) int {
+	t.Helper()
+	const embeddingPath = "github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, dot := "", false
+	for _, imp := range f.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path != embeddingPath {
+			continue
+		}
+		switch {
+		case imp.Name == nil:
+			local = "embedding"
+		case imp.Name.Name == ".":
+			dot = true
+		default:
+			local = imp.Name.Name
+		}
+	}
+	n := 0
+	ast.Inspect(f, func(node ast.Node) bool {
+		switch x := node.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && local != "" && id.Name == local && x.Sel.Name == "WithClient" {
+				n++
+			}
+		case *ast.Ident:
+			if dot && x.Name == "WithClient" {
+				n++
+			}
+		}
+		return true
+	})
+	return n
+}
+
+func TestWithClientDetectorFixtures(t *testing.T) {
+	t.Parallel()
+	const imp = `"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"`
+	for name, tc := range map[string]struct {
+		src  string
+		want int
+	}{
+		"plain call":                    {"package p\nimport " + imp + "\nvar _ = embedding.WithClient\nfunc f() { embedding.WithClient(nil, embedding.Client{}) }", 2},
+		"aliased":                       {"package p\nimport e " + imp + "\nfunc f() { e.WithClient(nil, e.Client{}) }", 1},
+		"method value":                  {"package p\nimport emb " + imp + "\nvar set = emb.WithClient", 1},
+		"dot import":                    {"package p\nimport . " + imp + "\nfunc f() { WithClient(nil, Client{}) }", 1},
+		"other package named embedding": {"package p\nimport \"example.com/embedding\"\nfunc f() { embedding.WithClient() }", 0},
+		"unrelated alias e":             {"package p\nimport e \"example.com/e\"\nfunc f() { e.WithClient() }", 0},
+		"mention in a comment":          {"package p\nimport " + imp + "\n// embedding.WithClient(\nvar _ = embedding.Client{}", 0},
+	} {
+		if got := withClientUses(t, tc.src); got != tc.want {
+			t.Errorf("%s: %d uses, want %d", name, got, tc.want)
+		}
+	}
+}
+
 // The gate is the only caller of embedding.WithClient (ADR-007 I2): any
-// other writer could mark a request as an enabled embedding client.
+// other writer could mark a request as an enabled embedding client. The check
+// is on the resolved import path, so an aliased import or a method value is
+// caught too.
 func TestOnlyTheGateSetsTheClient(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -194,7 +266,7 @@ func TestOnlyTheGateSetsTheClient(t *testing.T) {
 				return nil
 			}
 			b, err := os.ReadFile(path)
-			if err == nil && strings.Contains(string(b), "embedding.WithClient(") {
+			if err == nil && withClientUses(t, string(b)) > 0 {
 				offenders = append(offenders, slash)
 			}
 			return err
@@ -204,6 +276,47 @@ func TestOnlyTheGateSetsTheClient(t *testing.T) {
 		}
 	}
 	if len(offenders) > 0 {
-		t.Errorf("embedding.WithClient called outside internal/platform/clientgate: %v", offenders)
+		t.Errorf("embedding.WithClient used outside internal/platform/clientgate: %v", offenders)
+	}
+}
+
+func TestRefusalLogsTruncatedClientIDAndMetricHasOutcome(t *testing.T) {
+	t.Parallel()
+	data, _ := api.Files.ReadFile("errors.yaml")
+	reg, err := problem.LoadRegistry(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	rd := sdkmetric.NewManualReader()
+	g, err := clientgate.New(&fakeStore{}, nil, reg, slog.New(slog.NewJSONHandler(&buf, nil)), sdkmetric.NewMeterProvider(sdkmetric.WithReader(rd)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := g.Handler(http.NotFoundHandler())
+	long := strings.Repeat("a", 300)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
+	req = req.WithContext(identity.NewContext(req.Context(), *principal(long)))
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if !strings.Contains(buf.String(), `"client_id":"`+strings.Repeat("a", 255)+`"`) || strings.Contains(buf.String(), strings.Repeat("a", 256)) {
+		t.Errorf("client id not logged at 255 chars: %s", buf.String())
+	}
+	var rm metricdata.ResourceMetrics
+	if err := rd.Collect(t.Context(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if hist, ok := m.Data.(metricdata.Histogram[float64]); ok && m.Name == "embedding_client_gate_seconds" {
+				for _, dp := range hist.DataPoints {
+					v, ok := dp.Attributes.Value("outcome")
+					found = ok && v.AsString() == clientgate.OutcomeRefused && dp.Attributes.Len() == 1
+				}
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no refused-outcome datapoint: %+v", rm)
 	}
 }
