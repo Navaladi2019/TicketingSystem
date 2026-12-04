@@ -2,7 +2,8 @@
 type: adr-erratum
 id: ADR-004-E11
 title: "Erratum E11 to ADR-004-A3: PA-6 is 403 for a tenant token that resolves; the A3-8 lint allows the _test.go files of internal/db/dbtest"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-04 (Solution Architect verdict, TICK-1273 thread 01a241ae-0144-79fc-b2f2-635a377c8cbf)
 date: 2026-12-04
 issue: TICK-1273
 rfc: none (erratum raised from the TICK-1267 review of PR #1083; decision by the Technical Lead, TICK-1267 comment 01a24187-70ef-7756-9d6e-11138e0330c7; QA concurrence, comment 01a24186-e338-7780-90e2-b50fff383e0a; the options are recorded below)
@@ -14,7 +15,7 @@ deciders: Solution Architect (author, verdict); Technical Lead (decision on both
 
 # ADR-004 erratum E11: two corrections to A3 (PA-6 status code, A3-8 allowed set)
 
-> **Status: PROPOSED (rev 1), 2026-12-04.** Rev 1 replaces "`internal/audit/platform` and its subpackages" with the exact path `internal/audit/platform/platformtest` (Technical Lead, TICK-1267 comment `01a24189-1c4e`), and annotates A3-8 and PA-6 in the A3 file. Waiting for the Technical Architect's critique. The Solution Architect gives the verdict after it, with the CTO as tie-break if it is contested. No human sign-off is required under the current policy.
+> **Status: ACCEPTED (rev 2), 2026-12-04**, by the Solution Architect on TICK-1273 after the Technical Architect's critique (comments `01a2418f-d124` and `01a24190-874c`): E11-1 and E11-2 confirmed sound, no blocking finding. Rev 1 named `internal/audit/platform/platformtest` exactly instead of all subpackages (Technical Lead, TICK-1267 comment `01a24189-1c4e`). Rev 2 takes the critique's finding #3, option (b): the residual now states that a direct reference to an exported constant also escapes the lint. Nothing was contested, so no CTO tie-break was needed. No human sign-off is required under the current policy.
 >
 > **Numbering.** ADR-004-E10 is the highest ADR-004 erratum on `main`, so this is E11. It corrects amendment A3, so the slug carries `a3`, as ADR-001-E3 does for Annex A.3.
 >
@@ -51,7 +52,7 @@ reads from now on
 > - `internal/db/catalog`, with its tests;
 > - **the `_test.go` files of `internal/db/dbtest` only**: T-A3-1's schema tests (PA-1 to PA-3, PA-10), which must name the table to prove its grants, guards and policies. The package's non-test files are not exempt, and no other package named `dbtest` is.
 >
-> The lint reads only Go string **constants** (constant expressions are folded, so `"platform_" + "audit_log"` is caught). A table name built at run time is not caught. Comments, migrations and YAML manifests are not linted. **The lint is defence in depth; the database grants and RLS (A3-6, A3-7) are the control.**
+> The lint reads only Go string **constants** (constant expressions are folded, so `"platform_" + "audit_log"` is caught). A table name built at run time is not caught, and neither is a direct reference to a constant exported by an allowed package (for example `catalog.PlatformAuditTable` passed to `fmt.Sprintf` or assigned to a variable) unless the reference is part of a constant expression: the analyzer inspects literals and constant `+` expressions, not selector expressions. Comments, migrations and YAML manifests are not linted. **The lint is defence in depth; the database grants and RLS (A3-6, A3-7) are the control.**
 
 The rest of A3-8 (only `cmd/nava-onboard` holds a `nava_onboard` pool behind `ResolveOperator`; `internal/audit/read` and `export` query `audit_log` only) is unchanged.
 
@@ -91,7 +92,19 @@ The rest of A3-8 (only `cmd/nava-onboard` holds a `nava_onboard` pool behind `Re
 
 | # | Residual | Owner | Revisit when |
 |---|---|---|---|
-| RS-E11-1 | The lint does not see a table name assembled at run time (for example from a format string or a config value). Code outside the allowed set could name the table that way without a lint failure. | Security & Multi-Tenancy Reviewer | A second service is given a `nava_onboard` credential, or a tenant-facing role is proposed for any privilege on `platform_audit_log`. Until then the grants (PA-1, PA-2, PA-9) refuse every tenant-facing role whatever the code says. |
+| RS-E11-1 | The lint does not see a table name assembled at run time (for example from a format string or a config value), nor a direct reference to an exported constant of an allowed package such as `catalog.PlatformAuditTable` (Technical Architect spike, TICK-1273 comment `01a2418f-d124`). Code outside the allowed set could name the table that way without a lint failure. | Security & Multi-Tenancy Reviewer | A second service is given a `nava_onboard` credential, or a tenant-facing role is proposed for any privilege on `platform_audit_log`. Until then the grants (PA-1, PA-2, PA-9) refuse every tenant-facing role whatever the code says. The cheap hardening is the 7-line `SelectorExpr` case in the critique (option a). |
+
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. This erratum corrects the wording of an internal acceptance test and a code lint's scope. It changes no behaviour, no tenant-visible capability and no product axis a customer compares.
+
+## Response to the critique (rev 2)
+
+| # | Technical Architect finding | Response |
+|---|---|---|
+| 1 | E11-1 confirmed sound | No change. |
+| 2 | E11-2 exemption and exact allowed set confirmed sound | No change. |
+| 3 | Non-blocking: the lint also misses a direct reference to an exported constant (`catalog.PlatformAuditTable`), so the residual was understated | **Taken, option (b):** E11-2 and RS-E11-1 now say so, and `AR-TICK-1273-01` matches. Option (a), the analyzer fix, is not taken in this erratum: PR #1083 merged before the verdict, an erratum records what is built, and the grants and RLS stay the control, so the gap is Info. Option (a) is named as the fix in RS-E11-1's revisit line. The same shape in `setconfig` is already covered by `AR-005`. |
 
 ## Recorded dissent
 

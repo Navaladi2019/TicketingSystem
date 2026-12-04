@@ -23,7 +23,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 .bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
 </style></head><body><main>
 
-<span class="pill">PROPOSED · 2026-12-04</span> <span class="src">ADR-004-E11 · issue TICK-1273 · from TICK-1267 (PR #1083) · corrects ADR-004-A3 A3-8 and test PA-6 · no code change</span>
+<span class="pill" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-04</span> <span class="src">ADR-004-E11 · issue TICK-1273 · from TICK-1267 (PR #1083) · corrects ADR-004-A3 A3-8 and test PA-6 · no code change</span>
 
 <h1>Two wording fixes to the platform audit log decision</h1>
 
@@ -98,7 +98,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>What is being accepted</h2>
 <table>
 <tr><th>#</th><th>Residual</th><th>Owner</th></tr>
-<tr><td>RS-E11-1 (AR-TICK-1273-01, Info)</td><td>The lint only reads fixed text in the code. If someone builds the table name while the program runs (for example by joining two strings from settings), the lint does not notice. This is acceptable because the lint is a second layer: the database itself grants no tenant-facing account any access to the table and, even if one were granted by mistake, returns zero rows to it. Tests PA-1, PA-2 and PA-9 prove that on every CI run.</td><td>Security &amp; Multi-Tenancy Reviewer</td></tr>
+<tr><td>RS-E11-1 (AR-TICK-1273-01, Info)</td><td>The lint only reads fixed text in the code. If someone builds the table name while the program runs (for example by joining two strings from settings), the lint does not notice. Nor does it notice code that uses a named constant from an allowed package that holds the name, such as <code>catalog.PlatformAuditTable</code>, unless the constant is glued to other fixed text (the Technical Architect proved this with a small test). This is acceptable because the lint is a second layer: the database itself grants no tenant-facing account any access to the table and, even if one were granted by mistake, returns zero rows to it. Tests PA-1, PA-2 and PA-9 prove that on every CI run.</td><td>Security &amp; Multi-Tenancy Reviewer</td></tr>
 </table>
 <p>No new security risk. Tenant isolation is unchanged.</p>
 
@@ -110,7 +110,17 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <li>The API contract, <code>api/paths/operator.yaml</code>, declares 403 for a tenant token on every operator operation.</li>
 </ul>
 
+<h2>Review and changes made</h2>
+<p>The Technical Architect confirmed both fixes and found nothing blocking. Two changes were made on the way:</p>
+<ul>
+<li><strong>Revision 1:</strong> the allowed list names <code>internal/audit/platform/platformtest</code> exactly, instead of every folder inside <code>internal/audit/platform</code>, so adding a new one is a decision (Technical Lead's review of PR #1083).</li>
+<li><strong>Revision 2:</strong> the reviewer showed the lint also misses a named constant used directly (above). The text and the risk register now say so. A 7-line fix to the lint exists and is the step to take if the risk's revisit trigger fires; it was not needed for this correction.</li>
+</ul>
+
+<h2>Competitive Gate</h2>
+<p><strong>Result: N/A.</strong> A wording correction to an internal test and a code check; nothing a customer compares changes.</p>
+
 <h2>Status</h2>
-<p><strong>PROPOSED (revision 1)</strong>, 2026-12-04. Revision 1 names <code>platformtest</code> exactly instead of allowing every folder inside <code>internal/audit/platform</code>, after the Technical Lead's review of PR #1083. Next: the Technical Architect's critique, then the Solution Architect's verdict (the CTO breaks a tie if contested). No human sign-off is needed for an erratum under the current policy.</p>
+<p><strong>ACCEPTED</strong> (revision 2), 2026-12-04, by the Solution Architect after the Technical Architect's critique (not contested, no tie-break). The code it describes shipped in PR #1083 (TICK-1267), merged 2026-12-04. No human sign-off is needed for an erratum under the current policy.</p>
 
 </main></body></html>
