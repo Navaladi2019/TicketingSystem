@@ -130,7 +130,7 @@ tenant) plus the kit's `kp`.
 At the start (17:06Z) host CPU was 17%, with no `go`, `golangci-lint` or
 `task` process and only the `multica-*` containers (`snapshot-1706.txt`).
 `contention.txt` shows only this run's own `go` and `server.test` throughout.
-The Docker VM's load stayed at or below 3.4. The seed took 3 min 1 s. Band
+The Docker VM's load stayed at or below 3.47. The seed took 3 min 1 s. Band
 (ii) settled with CHECKPOINT 56 ms, no autovacuum to wait for, then 60 s.
 
 Calibration readings. The PostgreSQL counters are deltas over each reading;
