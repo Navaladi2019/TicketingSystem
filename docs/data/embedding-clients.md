@@ -52,7 +52,7 @@ The registry holds no tenant data, so it is listed in `db/global-tables.yaml`. I
 
 `embedding_client` is audited under the new subject type `embedding_client`. The `subject_id` is the row's `id`, and the versions are the row's `version`. A tenant has many clients, so using the tenant id as the subject (as `tenant_limits` does) would merge their version chains.
 
-The commit check is not attached yet (`attached: false`). TICK-815 attaches it together with the PUT route that writes the entry. The registry is a platform table, so it is outside `db/audited-tables.yaml`. The operator POST (TICK-814) owns its audit record.
+The commit check is attached (`attached: true`, `embedding_client_audit_commit_check`, migration `20261204100200`): TICK-815's PUT route writes its config entry (`create` or `update`) in the write transaction, and its GET writes a `read` entry. The registry is a platform table, so it is outside `db/audited-tables.yaml`. The operator POST (TICK-814) owns its audit record.
 
 ## Indexes and the hot path
 

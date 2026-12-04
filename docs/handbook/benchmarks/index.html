@@ -552,6 +552,33 @@
 </tr>
 </tbody>
 </table>
+<h3 id="embedding-client-gate-adr-007-d2">Embedding client gate (ADR-007 D2)</h3>
+<table>
+<thead>
+<tr>
+<th>Budget</th>
+<th>Threshold</th>
+<th>Latest result</th>
+<th>Verdict</th>
+<th>Date</th>
+<th>Commit</th>
+<th>Host class</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D2 lookup, p95</td>
+<td>3.2 ms p95</td>
+<td>S4 spike: p95 1.52 ms at concurrency 1, 3.12 ms at concurrency 8 (20,000 lookups). The gate's own histogram embedding_client_gate_seconds has no result of record yet</td>
+<td><strong>met</strong></td>
+<td>2026-11-14</td>
+<td>not recorded</td>
+<td>S4 spike host (scratch/adr-007-s4)</td>
+<td><a href="../../../docs/budgets.md#embedding-client-gate">source</a></td>
+</tr>
+</tbody>
+</table>
 <h3 id="other-budgets">Other budgets</h3>
 <table>
 <thead>
@@ -811,6 +838,11 @@
 <td>Schema backfill cost per record</td>
 <td>Postgres &amp; Data Modeling Specialist</td>
 </tr>
+<tr>
+<td>Embedding client gate</td>
+<td>D2 lookup (<code>SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1</code> in <code>InTenantTx</code>), p95</td>
+<td>Backend</td>
+</tr>
 </tbody>
 </table>
 </article>
@@ -824,7 +856,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ a86c29e25d79 (2026-12-03)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 28edf3f55a1a (2026-12-04)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

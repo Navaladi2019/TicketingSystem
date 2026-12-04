@@ -1566,6 +1566,30 @@
     {
       "file": "20261203233700_embedding_client_tables.sql",
       "on_main": false
+    },
+    {
+      "file": "20261204100000_audit_log_envelope_v2.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204100100_audit_log_envelope_v2_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204100300_audit_log_action_read.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204100400_audit_log_action_read_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204100500_embedding_client_audit_commit_check.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204120000_platform_audit_log.sql",
+      "on_main": false
     }
   ]
 }

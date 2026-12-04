@@ -109,6 +109,8 @@ func TestP510bAuditLogShape(t *testing.T) {
 		"erased_at timestamp with time zone", "erasure_ref uuid",
 		// TICK-1170: added by its own migration, so it is last.
 		"diff_nul_escaped boolean not null default false",
+		// TICK-817 (ADR-007 D5): envelope v2, its own migration.
+		"envelope_version smallint not null default 1", "via_client_id text",
 	}, ", ")
 	if cols != want {
 		t.Errorf("audit_log columns:\n%s\nwant:\n%s", cols, want)
@@ -496,6 +498,8 @@ func TestP510bUpdateTransitions(t *testing.T) {
 		"diff only":   "UPDATE audit_log SET diff = NULL WHERE tenant_id = $1 AND id = $2",
 		"truncated":   "UPDATE audit_log SET diff_truncated = true WHERE tenant_id = $1 AND id = $2",
 		"nul escaped": "UPDATE audit_log SET diff_nul_escaped = true WHERE tenant_id = $1 AND id = $2",
+		"envelope v2": "UPDATE audit_log SET envelope_version = 1 WHERE tenant_id = $1 AND id = $2",
+		"via client":  "UPDATE audit_log SET via_client_id = 'host-app-x' WHERE tenant_id = $1 AND id = $2",
 		"occurred":    "UPDATE audit_log SET occurred_at = now() WHERE tenant_id = $1 AND id = $2",
 		"backfilled":  "UPDATE audit_log SET backfilled = true WHERE tenant_id = $1 AND id = $2",
 	}
@@ -520,7 +524,7 @@ func TestP510bUpdateTransitions(t *testing.T) {
 		wantSQLState(t, role+" delete", err, "42501")
 	}
 	// The trigger, not only the grants: the superuser is refused too.
-	for _, name := range []string{"content", "nul escaped", "seal", "erase"} {
+	for _, name := range []string{"content", "nul escaped", "envelope v2", "via client", "seal", "erase"} {
 		_, err := super.Exec(context.Background(), strings.Replace(updates[name], "$3", "'"+ref+"'", 1), tenantA, id)
 		wantSQLState(t, "superuser update "+name, err, "42501")
 	}

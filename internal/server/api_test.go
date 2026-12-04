@@ -16,7 +16,6 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
-	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 func newAPIHandler(t *testing.T) (http.Handler, *tracetest.InMemoryExporter, *problem.Registry) {
@@ -37,7 +36,7 @@ func newAPIHandlerFull(t *testing.T, r identity.IdentityResolver, paths identity
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
-	h, err := server.NewHandler(log, tel, r, paths)
+	h, err := newTestHandler(log, tel, r, paths)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,14 @@ codes:
     status: 409
     title: Idempotency key reused
     detail: The Idempotency-Key was already used with a different request.
+  - code: client_not_enabled
+    status: 403
+    title: Client not enabled
+    detail: The application this token was issued to is not enabled for this tenant.
+  - code: origin_not_allowed
+    status: 403
+    title: Origin not allowed
+    detail: The Origin of the request is not on the allowed origins of this client.
   - code: forbidden
     status: 403
     title: Forbidden
@@ -240,3 +248,15 @@ codes:
     status: 422
     title: Invalid embedding client request
     detail: The request body is not strict JSON, or names a tenant in display_name, or asks for a kind not served yet. See errors for the failing pointer. Nothing was created.
+  - code: embedding_client_not_registered
+    status: 404
+    title: Host app not registered
+    detail: The host app is not registered, or is retired.
+  - code: unknown_field
+    status: 400
+    title: Unknown field
+    detail: The request body carries a member this operation does not accept. Nothing was written.
+  - code: embedding_client_invalid
+    status: 422
+    title: Embedding client body invalid
+    detail: The request body is not strict JSON. See errors for the failing member. Nothing was written.

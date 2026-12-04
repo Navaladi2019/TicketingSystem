@@ -15,6 +15,8 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
@@ -32,6 +34,9 @@ const (
 	embeddingSubjectMigration         = "20261203233500_audit_log_subject_embedding_client.sql"
 	embeddingSubjectValidateMigration = "20261203233600_audit_log_subject_embedding_client_validate.sql"
 	embeddingTablesMigration          = "20261203233700_embedding_client_tables.sql"
+	// platformAuditMigration creates platform_audit_log and attaches its
+	// commit check to the registry (TICK-1266).
+	platformAuditMigration = "20261204120000_platform_audit_log.sql"
 
 	// registerClient: client $1, kind $2.
 	registerClient = `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)
@@ -53,10 +58,26 @@ var embeddingTables = []string{"embedding_client", "embedding_client_registry"} 
 func seedEmbedding(t *testing.T, super *pgx.Conn, tenants ...string) {
 	t.Helper()
 	seedPipeline(t, super, tenants...)
-	exec(t, super, registerClient, "shared", embedding.KindBrowser)
-	exec(t, super, registerClient, "only-b", embedding.KindIntegration)
+	// These tests check the table's grants, RLS and constraints with bare
+	// rows, not the PUT route's writes: the commit check (TICK-815) is off
+	// for the database, which each test migrates afresh. The check itself is
+	// TestTick815CommitCheck.
+	exec(t, super, "ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check")
+	registerClientAudited(t, super, "shared", embedding.KindBrowser)
+	registerClientAudited(t, super, "only-b", embedding.KindIntegration)
 	for _, id := range tenants {
 		exec(t, super, enableClient, id, "shared", "0.50", id)
+	}
+}
+
+// registerClientAudited runs registerClient for client and kind on conn in
+// one transaction with its platform_audit_log entry (ADR-004-A3 A3-9,
+// TICK-1266): a registry write with no entry fails at COMMIT.
+func registerClientAudited(t *testing.T, conn *pgx.Conn, client, kind string) {
+	t.Helper()
+	if _, err := platformtest.Exec(context.Background(), conn, subjects.PlatformEmbeddingClientRegistry, client, platformtest.Create,
+		registerClient, client, kind); err != nil {
+		t.Fatalf("register %s: %v", client, err)
 	}
 }
 
@@ -244,6 +265,9 @@ func TestTick810RegistryOperatorPath(t *testing.T) {
 
 	var got string
 	if err := inTenantTx(onboard, "", func(tx pgx.Tx) error {
+		if err := platformtest.Append(context.Background(), tx, subjects.PlatformEmbeddingClientRegistry, "new-host", platformtest.Create); err != nil {
+			return err
+		}
 		return tx.QueryRow(context.Background(), registerClient+" RETURNING state || ',' || kind", "new-host", embedding.KindIntegration).Scan(&got)
 	}); err != nil || got != embedding.RegistryStateActive+","+embedding.KindIntegration {
 		t.Errorf("nava_onboard registers a client = %q, %v; want active,integration", got, err)
@@ -290,8 +314,8 @@ func TestTick810Checks(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	seedEmbedding(t, super, tenantA)
-	exec(t, super, registerClient, "c1", embedding.KindBrowser)
-	exec(t, super, registerClient, "c2", embedding.KindBrowser)
+	registerClientAudited(t, super, "c1", embedding.KindBrowser)
+	registerClientAudited(t, super, "c2", embedding.KindBrowser)
 	app := asRole(t, "nava_app")
 
 	wantCheck := func(what string, err error, constraint string) {
@@ -496,37 +520,49 @@ func TestTick810UpDown(t *testing.T) {
 }
 
 // embeddingGlobalTables is g without the registry when fsys stops before
-// embeddingTablesMigration: the catalogue gate refuses a listed table that
-// does not exist. migrateFS calls it.
+// embeddingTablesMigration, and without the platform audit sink when it stops
+// before platformAuditMigration (TICK-1266): the catalogue gate refuses a
+// listed table that does not exist. migrateFS calls it.
 func embeddingGlobalTables(fsys fs.FS, g *catalog.GlobalTables) *catalog.GlobalTables {
-	if _, err := fs.Stat(fsys, embeddingTablesMigration); err == nil {
+	if _, err := fs.Stat(fsys, platformAuditMigration); err == nil {
 		return g
 	}
 	out := &catalog.GlobalTables{Tables: maps.Clone(g.Tables)}
-	delete(out.Tables, "embedding_client_registry")
+	delete(out.Tables, "platform_audit_log")
+	if _, err := fs.Stat(fsys, embeddingTablesMigration); err != nil {
+		delete(out.Tables, "embedding_client_registry")
+	}
 	return out
 }
 
-// beforeEmbeddingClients is m and a without both tables when fsys stops
-// before embeddingTablesMigration, so a run over fsys applies only grants on
-// tables it created. beforeACLTables calls it.
+// beforeEmbeddingClients is m and a without the platform audit sink's grants
+// and the platform: section when fsys stops before platformAuditMigration,
+// and without both embedding tables when it stops before
+// embeddingTablesMigration, so a run over fsys applies only grants on tables
+// it created. beforeACLTables calls it.
 func beforeEmbeddingClients(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
-	if _, err := fs.Stat(fsys, embeddingTablesMigration); err == nil {
+	if _, err := fs.Stat(fsys, platformAuditMigration); err == nil {
 		return m, a
+	}
+	drop := []string{"platform_audit_log"}
+	_, err := fs.Stat(fsys, embeddingTablesMigration)
+	if err != nil {
+		drop = append(drop, embeddingTables...)
 	}
 	gm := *m
 	gm.Roles = make(map[string]grants.Role, len(m.Roles))
 	for name, r := range m.Roles {
 		tables := maps.Clone(r.Tables)
-		for _, tbl := range embeddingTables {
+		for _, tbl := range drop {
 			delete(tables, tbl)
 		}
 		r.Tables = tables
 		gm.Roles[name] = r
 	}
 	am := *a
+	am.Platform = nil
 	am.Audited = maps.Clone(a.Audited)
-	for _, tbl := range embeddingTables {
+	for _, tbl := range drop {
 		delete(am.Audited, tbl)
 	}
 	return &gm, &am

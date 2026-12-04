@@ -98,3 +98,31 @@ func All() []Type {
 
 // Valid reports whether s is a registered subject type.
 func (s Type) Valid() bool { return slices.Contains(All(), s) }
+
+// PlatformType is what a platform audit entry is about:
+// platform_audit_log.subject_type (ADR-004-A3 A3-4). It is a separate list
+// from Type: platform_audit_log_subject_type_check mirrors it exactly, a new
+// platform subject type is a platform migration (I8) that changes both, and
+// the integration test TestTick1266PlatformSubjectsMirrorCheck fails on any
+// drift.
+type PlatformType string
+
+// The registered platform subject types.
+const (
+	// PlatformEmbeddingClientRegistry is one host app in
+	// embedding_client_registry (ADR-007 D13): subject_key is its client_id.
+	PlatformEmbeddingClientRegistry PlatformType = "embedding_client_registry"
+	// PlatformTenant is a tenant's existence, lifecycle state or identity
+	// binding (ADR-004-A3 A3-1): subject_key is tenants.id as lower-case text.
+	PlatformTenant PlatformType = "tenant"
+)
+
+// Platform returns every registered platform subject type, sorted.
+func Platform() []PlatformType {
+	out := []PlatformType{PlatformEmbeddingClientRegistry, PlatformTenant}
+	slices.Sort(out)
+	return out
+}
+
+// Valid reports whether s is a registered platform subject type.
+func (s PlatformType) Valid() bool { return slices.Contains(Platform(), s) }

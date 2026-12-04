@@ -17,6 +17,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/numberformats"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/clientgate"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
@@ -57,6 +58,11 @@ type options struct {
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
+	// firstParty is NAVA_FIRST_PARTY_CLIENTS (WithFirstPartyClients).
+	firstParty []string
+	// clientStore replaces the PostgreSQL embedding_client lookup of the client
+	// gate; set by tests only (export_test.go).
+	clientStore clientgate.Store
 	// rate and shared configure the per-tenant limiter (T24).
 	rate   config.RateLimit
 	shared ratelimit.Limiter
@@ -94,6 +100,9 @@ type options struct {
 	auditPool *read.Pool
 	// allocPool is the record pipeline's TxRunner pool (WithAllocatorPool).
 	allocPool *pgxpool.Pool
+	// devOrigins admits http://localhost origins in an embedding client's
+	// allowed origins (WithDevOrigins, NAVA_ENV=dev).
+	devOrigins bool
 	// nfGate overrides the number-format publish gate; set by tests only.
 	nfGate *numberformats.Gate
 	// typePublishCheck overrides the per-type publish authorisation; set by
@@ -101,9 +110,20 @@ type options struct {
 	typePublishCheck TypePublishCheck
 }
 
+// WithFirstPartyClients sets the Keycloak client ids the client gate lets
+// through with no lookup (NAVA_FIRST_PARTY_CLIENTS, ADR-007 D2). Without it
+// every tenant request is looked up, and refused unless its client is an
+// enabled embedding client.
+func WithFirstPartyClients(ids []string) Option { return func(o *options) { o.firstParty = ids } }
+
 // WithPool gives the tenant routes their database (the nava_app pool). Tenant
 // writes also need it for the Idempotency-Key store.
 func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
+
+// WithDevOrigins lets a tenant admin list http://localhost[:port] among an
+// embedding client's allowed origins. It is set when NAVA_ENV=dev and never
+// otherwise: production origins are https only (ADR-007 D13).
+func WithDevOrigins(dev bool) Option { return func(o *options) { o.devOrigins = dev } }
 
 // WithNumberFormatGate replaces the number-format publish gate (default: the
 // catalog probe, cached 60 s). Tests inject a probe and a clock.

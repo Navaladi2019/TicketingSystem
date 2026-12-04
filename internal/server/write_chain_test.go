@@ -71,7 +71,7 @@ func newTripwireHandler(t *testing.T, tel *telemetry.Telemetry, lim ratelimit.Li
 		t.Fatal(err)
 	}
 	t.Cleanup(alloc.Close)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{}, server.WithLimiter(lim),
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{}, server.WithLimiter(lim),
 		server.WithPool(pool), server.WithAllocatorPool(alloc))
 	if err != nil {
 		t.Fatal(err)

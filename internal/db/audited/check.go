@@ -39,6 +39,12 @@ import (
 //   - a writer role that cannot run the check or append: SELECT on a probe
 //     column, INSERT on an R10 column, or an audit_log SELECT or INSERT
 //     policy for it, missing;
+//   - ADR-004-A3 A3-10: a platform: table that does not exist or lacks its
+//     key column; a platform_audit_commit_check trigger on a table that is
+//     not attached: true under platform:; and, on an attached table,
+//     triggers whose shapes (events, UPDATE OF, WHEN, arguments) are not
+//     exactly the manifest's triggers, read from the manifest (N4), or that
+//     are not enabled DEFERRABLE INITIALLY DEFERRED constraint triggers;
 //   - any policy left over for the owner (nava_migrator), R26.3;
 //   - ADR-004-A1 A1-9: a runtime role but ReaderRole holding SELECT on
 //     DiffColumns of audit_log or of any pg_inherits descendant of it; a
@@ -122,6 +128,14 @@ func (a *Manifest) Check(ctx context.Context, q catalog.Querier, m *grants.Manif
 		bad("%s", s)
 	}
 	p, err = a.checkWriters(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range p {
+		bad("%s", s)
+	}
+
+	p, err = a.checkPlatform(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -551,4 +565,141 @@ func strs(ctx context.Context, q catalog.Querier, sql string, args ...any) ([]st
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// platformTrigger is one platform_audit_commit_check trigger as the
+// catalogue holds it.
+type platformTrigger struct {
+	trigger
+	when string
+}
+
+// checkPlatform is CI-A3 for the platform: section (ADR-004-A3 A3-10). Rules
+// (i) and (ii) on write privileges arrive with T-A3-4.
+func (a *Manifest) checkPlatform(ctx context.Context, q catalog.Querier) ([]string, error) {
+	var out []string
+	for _, name := range a.PlatformTableNames() {
+		t := a.Platform[name]
+		var exists, keyed bool
+		rows, err := q.Query(ctx, `SELECT pg_catalog.to_regclass($1) IS NOT NULL,
+			EXISTS (SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid = pg_catalog.to_regclass($1)
+			        AND attname = $2 AND attnum > 0 AND NOT attisdropped)`, qualify(name), t.KeyColumn)
+		if err != nil {
+			return nil, err
+		}
+		if err := pgxScanOne(rows, &exists, &keyed); err != nil {
+			return nil, err
+		}
+		switch {
+		case !exists:
+			out = append(out, fmt.Sprintf("platform table %s does not exist", name))
+		case !keyed:
+			out = append(out, fmt.Sprintf("platform table %s: key_column %s does not exist", name, t.KeyColumn))
+		}
+	}
+	rows, err := q.Query(ctx, `
+		SELECT n.nspname || '.' || c.relname, t.tgname::text, t.tgtype, t.tgdeferrable, t.tginitdeferred,
+		       t.tgconstraint <> 0, t.tgenabled::text,
+		       ARRAY(SELECT a.attname::text FROM unnest(t.tgattr::int2[]) u(attnum)
+		             JOIN pg_catalog.pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = u.attnum ORDER BY 1),
+		       pg_catalog.string_to_array(pg_catalog.encode(t.tgargs, 'escape'), '\000'),
+		       CASE WHEN t.tgqual IS NULL THEN ''
+		            ELSE coalesce(substring(pg_catalog.pg_get_triggerdef(t.oid) FROM ' WHEN \((.*)\) EXECUTE '), '?') END
+		FROM pg_catalog.pg_trigger t
+		JOIN pg_catalog.pg_proc p ON p.oid = t.tgfoid
+		JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+		WHERE p.proname = $1 AND NOT t.tgisinternal
+		ORDER BY 1, 2`, PlatformTriggerFunction)
+	if err != nil {
+		return nil, err
+	}
+	trigs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (platformTrigger, error) {
+		var tr platformTrigger
+		err := r.Scan(&tr.table, &tr.name, &tr.tgtype, &tr.deferrable, &tr.initDeferred, &tr.constraint, &tr.enabled,
+			&tr.columns, &tr.args, &tr.when)
+		if n := len(tr.args); n > 0 && tr.args[n-1] == "" {
+			tr.args = tr.args[:n-1]
+		}
+		return tr, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	byTable := map[string][]platformTrigger{}
+	for _, tr := range trigs {
+		byTable[tr.table] = append(byTable[tr.table], tr)
+	}
+	attached := map[string]bool{}
+	for _, name := range a.PlatformTableNames() {
+		t := a.Platform[name]
+		if !t.Attached {
+			continue
+		}
+		full := qualify(name)
+		attached[full] = true
+		var want, got []string
+		for _, tr := range t.Triggers {
+			want = append(want, tr.signature(t))
+		}
+		for _, tr := range byTable[full] {
+			got = append(got, tr.signature())
+			if !tr.constraint || !tr.deferrable || !tr.initDeferred {
+				out = append(out, fmt.Sprintf("trigger %s on %s: must be a CONSTRAINT TRIGGER, DEFERRABLE INITIALLY DEFERRED", tr.name, name))
+			}
+			if tr.enabled != "O" && tr.enabled != "A" {
+				out = append(out, fmt.Sprintf("trigger %s on %s: is not enabled (tgenabled %q)", tr.name, name, tr.enabled))
+			}
+		}
+		slices.Sort(want)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			out = append(out, fmt.Sprintf("platform table %s: %s triggers %q, want exactly %q (db/audited-tables.yaml platform:)",
+				name, PlatformTriggerFunction, got, want))
+		}
+	}
+	for table, ts := range byTable {
+		if attached[table] {
+			continue
+		}
+		for _, tr := range ts {
+			out = append(out, fmt.Sprintf("trigger %s on %s calls %s, but the table is not attached: true under platform: in db/audited-tables.yaml",
+				tr.name, table, PlatformTriggerFunction))
+		}
+	}
+	return out, nil
+}
+
+// signature is the catalogue trigger's shape in PlatformTrigger.signature's
+// form; a BEFORE, INSTEAD OF, statement-level or TRUNCATE trigger never
+// matches one.
+func (tr platformTrigger) signature() string {
+	if tr.tgtype&(tgBefore|tgInstead|tgTruncate) != 0 || tr.tgtype&tgRow == 0 {
+		return events(tr.tgtype)
+	}
+	var ev []string
+	for _, b := range []struct {
+		bit  int16
+		name string
+	}{{tgInsert, "INSERT"}, {tgDelete, "DELETE"}, {tgUpdate, "UPDATE"}} {
+		if tr.tgtype&b.bit != 0 {
+			ev = append(ev, b.name)
+		}
+	}
+	return triggerSignature(ev, tr.columns, tr.when, tr.args)
+}
+
+func pgxScanOne(rows pgx.Rows, dst ...any) error {
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return pgx.ErrNoRows
+	}
+	if err := rows.Scan(dst...); err != nil {
+		return err
+	}
+	rows.Close()
+	return rows.Err()
 }

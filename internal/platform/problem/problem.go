@@ -103,6 +103,17 @@ const (
 	// member name, invalid UTF-8), a display_name that names a tenant, or a kind
 	// not served yet.
 	InvalidEmbeddingClient Code = "invalid_embedding_client"
+	// ADR-007 D13, ADR-007-A1 D1-A1.7 (TICK-815): the tenant PUT of a host app
+	// the registry does not hold or has retired; a body member the route does
+	// not accept.
+	EmbeddingClientNotRegistered Code = "embedding_client_not_registered"
+	UnknownField                 Code = "unknown_field"
+	// The PUT body is not strict JSON (a duplicate member or invalid UTF-8).
+	EmbeddingClientInvalid Code = "embedding_client_invalid"
+	// ADR-007 D2, D3 (TICK-813): the client gate refuses a host app the tenant
+	// has not enabled, and an Origin not on its allow-list.
+	ClientNotEnabled Code = "client_not_enabled"
+	OriginNotAllowed Code = "origin_not_allowed"
 )
 
 // Codes lists every Code constant.
@@ -118,7 +129,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
-		LinkTargetNotFound, LinkExists, EmbeddingClientExists, InvalidEmbeddingClient,
+		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 	}
 }
 

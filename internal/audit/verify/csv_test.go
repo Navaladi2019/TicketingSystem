@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -268,51 +269,97 @@ func TestCSVFixturesAreCurrent(t *testing.T) {
 	}
 }
 
-// csvPreE10Dir holds the CSV fixtures as committed before ADR-004-E10, with
-// the 37-column header and no diff_nul_escaped column. They are frozen: the
-// generator no longer writes this header.
-const csvPreE10Dir = "testdata/csv-pre-e10"
+// crlf ends a CSV row (§5).
+const crlf = "\r\n"
 
-// ADR-004-E10 E10-4, CI-A19(g): a CSV export written before E10 still
-// verifies, with the outcome of its golden vector.
-func TestCSVPreE10FixturesVerify(t *testing.T) {
-	n := 0
-	for _, x := range vt.Vectors().Exports {
-		got, err := os.ReadFile(filepath.Join(csvPreE10Dir, x.Name+".csv"))
-		if errors.Is(err, os.ErrNotExist) {
-			continue // a vector added after E10
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.HasPrefix(got, []byte(strings.Join(verify.CSVColumnsPreE10, ",")+"\r\n")) {
-			t.Fatalf("%s: not the pre-E10 column row", x.Name)
-		}
-		n++
-		if r := run(t, got); string(r.Outcome) != x.Expect {
-			t.Errorf("%s: outcome %s (%s), want %s", x.Name, r.Outcome, describe(r), x.Expect)
-		}
-	}
-	if n == 0 {
-		t.Fatal("no pre-E10 fixtures found")
+// The frozen CSV layouts: fixtures committed under an earlier column row.
+// The generator no longer writes these headers; the verifier still reads them.
+//
+//nolint:gochecknoglobals // read-only test table
+var csvFrozenLayouts = []struct {
+	name, dir string
+	header    []string
+}{
+	// Before ADR-004-E10: 37 columns, no diff_nul_escaped (E10-4, CI-A19(g)).
+	{"pre-E10", "testdata/csv-pre-e10", verify.CSVColumnsPreE10},
+	// Before envelope v2: 38 columns, no envelope_version or via_client_id
+	// (ADR-007 D5: v1 exports keep verifying).
+	{"pre-v2", "testdata/csv-pre-v2", verify.CSVColumnsPreV2},
+}
+
+// A CSV export written under an earlier column row still verifies, with the
+// outcome of its golden vector.
+func TestCSVFrozenFixturesVerify(t *testing.T) {
+	for _, l := range csvFrozenLayouts {
+		t.Run(l.name, func(t *testing.T) {
+			n := 0
+			for _, x := range vt.Vectors().Exports {
+				got, err := os.ReadFile(filepath.Join(l.dir, x.Name+".csv"))
+				if errors.Is(err, os.ErrNotExist) {
+					continue // a vector added after this layout
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.HasPrefix(got, []byte(strings.Join(l.header, ",")+crlf)) {
+					t.Fatalf("%s: not the %s column row", x.Name, l.name)
+				}
+				n++
+				if r := run(t, got); string(r.Outcome) != x.Expect {
+					t.Errorf("%s: outcome %s (%s), want %s", x.Name, r.Outcome, describe(r), x.Expect)
+				}
+			}
+			if n == 0 {
+				t.Fatalf("no %s fixtures found", l.name)
+			}
+		})
 	}
 }
 
-// One file, one layout: a 38-column row under the pre-E10 column row is
-// malformed_line, even when the envelope hash would hold.
-func TestCSVPreE10HeaderRefusesE10Row(t *testing.T) {
+// One file, one layout: a current 40-column row under an earlier column row
+// is malformed_line, even when the envelope hash would hold.
+func TestCSVFrozenHeaderRefusesCurrentRow(t *testing.T) {
 	cur, err := os.ReadFile(filepath.Join(csvDir, "unfiltered.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	newHeader := strings.Join(verify.CSVColumns, ",") + "\r\n"
-	oldHeader := strings.Join(verify.CSVColumnsPreE10, ",") + "\r\n"
+	newHeader := strings.Join(verify.CSVColumns, ",") + crlf
 	if !bytes.HasPrefix(cur, []byte(newHeader)) {
-		t.Fatal("unfiltered.csv does not start with the E10 column row")
+		t.Fatal("unfiltered.csv does not start with the current column row")
 	}
-	mixed := append([]byte(oldHeader), cur[len(newHeader):]...)
-	r := run(t, mixed)
-	if r.Failure == nil || r.Failure.Reason != verify.ReasonMalformedLine || r.Failure.Line != 2 {
-		t.Errorf("38-column row under the pre-E10 header: %s (%s), want malformed_line at line 2", r.Outcome, describe(r))
+	for _, l := range csvFrozenLayouts {
+		mixed := append([]byte(strings.Join(l.header, ",")+crlf), cur[len(newHeader):]...)
+		r := run(t, mixed)
+		if r.Failure == nil || r.Failure.Reason != verify.ReasonMalformedLine || r.Failure.Line != 2 {
+			t.Errorf("current row under the %s header: %s (%s), want malformed_line at line 2", l.name, r.Outcome, describe(r))
+		}
+	}
+}
+
+// PLAN-008 C5 in CSV: an empty envelope_version cell is a v1 envelope, and a
+// client id in its via_client_id cell is refused (no downgrade forgery),
+// while a v2 row with an empty via_client_id cell is a null client id.
+func TestCSVViaClientIDOnV1RowRefused(t *testing.T) {
+	cur, err := os.ReadFile(filepath.Join(csvDir, "envelope-v2-mixed-honest.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOutcome(t, run(t, cur), verify.OutcomePass)
+	// Row 4 (after the column, header and anchor rows) is seq 1, a v1 entry:
+	// its envelope_version and via_client_id cells are empty.
+	rows := bytes.SplitN(cur, []byte(crlf), 5)
+	if !bytes.HasPrefix(rows[3], []byte("entry,")) {
+		t.Fatalf("row 4 is not an entry: %.40s", rows[3])
+	}
+	cells := strings.Split(string(rows[3]), ",")
+	ev := slices.Index(verify.CSVColumns, "envelope_version")
+	if cells[ev] != "" || cells[ev+1] != "" {
+		t.Fatalf("seq 1 is not a v1 row: envelope_version %q, via_client_id %q", cells[ev], cells[ev+1])
+	}
+	cells[ev+1] = "host-app-x"
+	forged := bytes.Join([][]byte{rows[0], rows[1], rows[2], []byte(strings.Join(cells, ",")), rows[4]}, []byte(crlf))
+	r := run(t, forged)
+	if r.Failure == nil || r.Failure.Reason != verify.ReasonMalformedLine || r.Failure.Line != 4 {
+		t.Errorf("v1 row with a client id: %s (%s), want malformed_line at line 4", r.Outcome, describe(r))
 	}
 }

@@ -124,6 +124,24 @@ func (e BackfillStatusState) Valid() bool {
 	}
 }
 
+// Defines values for EmbeddingClientState.
+const (
+	Disabled EmbeddingClientState = "disabled"
+	Enabled  EmbeddingClientState = "enabled"
+)
+
+// Valid indicates whether the value is a known member of the EmbeddingClientState enum.
+func (e EmbeddingClientState) Valid() bool {
+	switch e {
+	case Disabled:
+		return true
+	case Enabled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmbeddingClientRegistrationKind.
 const (
 	EmbeddingClientRegistrationKindBrowser     EmbeddingClientRegistrationKind = "browser"
@@ -755,6 +773,28 @@ type CreateNumberFormatRequest = json.RawMessage
 // CreateRecordRequest Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`.
 type CreateRecordRequest = json.RawMessage
 
+// EmbeddingClient defines model for EmbeddingClient.
+type EmbeddingClient struct {
+	AllowedOrigins []string  `json:"allowed_origins"`
+	ClientId       string    `json:"client_id"`
+	CreatedAt      time.Time `json:"created_at"`
+
+	// IdpHint The identity provider alias of the caller's tenant (`idp-<tenant id>`), the `kc_idp_hint` a host app sends. Read-only: a PUT body that carries it is refused.
+	IdpHint *string `json:"idp_hint,omitempty"`
+
+	// OrganizationAlias The Keycloak organization alias of the caller's tenant (`t-<tenant id>`) a host app requests as `organization:<alias>`. Read-only: a PUT body that carries it is refused.
+	OrganizationAlias *string `json:"organization_alias,omitempty"`
+
+	// RateLimitShare The client's fraction of the tenant's rate, above 0 and at most 1.
+	RateLimitShare float32              `json:"rate_limit_share"`
+	State          EmbeddingClientState `json:"state"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	Version        int64                `json:"version"`
+}
+
+// EmbeddingClientState defines model for EmbeddingClient.State.
+type EmbeddingClientState string
+
 // EmbeddingClientRegistration defines model for EmbeddingClientRegistration.
 type EmbeddingClientRegistration struct {
 	ClientId    string                           `json:"client_id"`
@@ -1002,6 +1042,9 @@ type PublishWorkflowDefinitionRequest = json.RawMessage
 // PutAccessPolicyRequest Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutAccessPolicyRequest = json.RawMessage
 
+// PutEmbeddingClientRequest `{state, allowed_origins, rate_limit_share?}`. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
+type PutEmbeddingClientRequest = json.RawMessage
+
 // PutTenantTimeZoneRequest Deliberately unconstrained here: the server checks the body after the admin check and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutTenantTimeZoneRequest = json.RawMessage
 
@@ -1186,6 +1229,9 @@ type WorkflowDefinitionVersion struct {
 	VersionId openapi_types.UUID `json:"version_id"`
 }
 
+// ClientId defines model for ClientId.
+type ClientId = string
+
 // Entity defines model for Entity.
 type Entity = string
 
@@ -1272,6 +1318,13 @@ type ExportAuditEntriesParamsSubjectType string
 
 // ExportAuditEntriesParamsFormat defines parameters for ExportAuditEntries.
 type ExportAuditEntriesParamsFormat string
+
+// PutEmbeddingClientParams defines parameters for PutEmbeddingClient.
+type PutEmbeddingClientParams struct {
+	// IfMatch The `ETag` of the row version the update is based on. Optional in the contract only so that its absence is the registered 428.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
 
 // ListEntityTypesParams defines parameters for ListEntityTypes.
 type ListEntityTypesParams struct {
@@ -1409,6 +1462,9 @@ type PublishWorkflowDefinitionVersionParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// PutEmbeddingClientJSONRequestBody defines body for PutEmbeddingClient for application/json ContentType.
+type PutEmbeddingClientJSONRequestBody = PutEmbeddingClientRequest
+
 // CreateEntityTypeJSONRequestBody defines body for CreateEntityType for application/json ContentType.
 type CreateEntityTypeJSONRequestBody = CreateEntityTypeRequest
 
@@ -1474,6 +1530,12 @@ type ServerInterface interface {
 	// ExportAuditEntries Download a verifiable JSONL export of the audit log
 	// (GET /api/v1/audit/entries:export)
 	ExportAuditEntries(w http.ResponseWriter, r *http.Request, params ExportAuditEntriesParams)
+	// GetEmbeddingClient The tenant's opt-in to one host app (tenant admin)
+	// (GET /api/v1/embedding-clients/{client_id})
+	GetEmbeddingClient(w http.ResponseWriter, r *http.Request, clientId ClientId)
+	// PutEmbeddingClient Enable, change or disable a host app for the tenant (tenant admin)
+	// (PUT /api/v1/embedding-clients/{client_id})
+	PutEmbeddingClient(w http.ResponseWriter, r *http.Request, clientId ClientId, params PutEmbeddingClientParams)
 	// ListEntityTypes List the tenant's entity types
 	// (GET /api/v1/entity-types)
 	ListEntityTypes(w http.ResponseWriter, r *http.Request, params ListEntityTypesParams)
@@ -1940,6 +2002,105 @@ func (siw *ServerInterfaceWrapper) ExportAuditEntries(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportAuditEntries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEmbeddingClient operation middleware
+func (siw *ServerInterfaceWrapper) GetEmbeddingClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "client_id" -------------
+	var clientId ClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "client_id", r.PathValue("client_id"), &clientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEmbeddingClient(w, r, clientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutEmbeddingClient operation middleware
+func (siw *ServerInterfaceWrapper) PutEmbeddingClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "client_id" -------------
+	var clientId ClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "client_id", r.PathValue("client_id"), &clientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutEmbeddingClientParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutEmbeddingClient(w, r, clientId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3741,6 +3902,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/number-formats/{id}", wrapper.GetNumberFormat)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/number-formats/{id}", wrapper.PublishNumberFormatVersion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/number-formats/{id}/republish-linked", wrapper.RepublishLinkedTypes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.GetEmbeddingClient)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.PutEmbeddingClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/tenant/settings/time-zone", wrapper.GetTenantTimeZone)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/tenant/settings/time-zone", wrapper.PutTenantTimeZone)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}", wrapper.GetWorkflowDefinition)
@@ -4305,6 +4468,306 @@ func (response ExportAuditEntries501ApplicationProblemPlusJSONResponse) VisitExp
 	return err
 }
 
+type GetEmbeddingClientRequestObject struct {
+	ClientId ClientId `json:"client_id"`
+}
+
+type GetEmbeddingClientResponseObject interface {
+	VisitGetEmbeddingClientResponse(w http.ResponseWriter) error
+}
+
+type GetEmbeddingClient200ResponseHeaders struct {
+	ETag string
+}
+
+type GetEmbeddingClient200JSONResponse struct {
+	Body    EmbeddingClient
+	Headers GetEmbeddingClient200ResponseHeaders
+}
+
+func (response GetEmbeddingClient200JSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmbeddingClient401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetEmbeddingClient401ApplicationProblemPlusJSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmbeddingClient403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEmbeddingClient403ApplicationProblemPlusJSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmbeddingClient404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response GetEmbeddingClient404ApplicationProblemPlusJSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmbeddingClient429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEmbeddingClient429ApplicationProblemPlusJSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmbeddingClient500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEmbeddingClient500ApplicationProblemPlusJSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmbeddingClient501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEmbeddingClient501ApplicationProblemPlusJSONResponse) VisitGetEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClientRequestObject struct {
+	ClientId ClientId `json:"client_id"`
+	Params   PutEmbeddingClientParams
+	Body     *PutEmbeddingClientJSONRequestBody
+}
+
+type PutEmbeddingClientResponseObject interface {
+	VisitPutEmbeddingClientResponse(w http.ResponseWriter) error
+}
+
+type PutEmbeddingClient200ResponseHeaders struct {
+	ETag string
+}
+
+type PutEmbeddingClient200JSONResponse struct {
+	Body    EmbeddingClient
+	Headers PutEmbeddingClient200ResponseHeaders
+}
+
+func (response PutEmbeddingClient200JSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutEmbeddingClient400ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient401ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient403ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient404ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient404ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient412ResponseHeaders struct {
+	ETag string
+}
+
+type PutEmbeddingClient412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutEmbeddingClient412ResponseHeaders
+}
+
+func (response PutEmbeddingClient412ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient422ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient428ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient429ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient500ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutEmbeddingClient501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutEmbeddingClient501ApplicationProblemPlusJSONResponse) VisitPutEmbeddingClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListEntityTypesRequestObject struct {
 	Params ListEntityTypesParams
 }
@@ -4353,6 +4816,20 @@ func (response ListEntityTypes401ApplicationProblemPlusJSONResponse) VisitListEn
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEntityTypes403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEntityTypes403ApplicationProblemPlusJSONResponse) VisitListEntityTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4570,6 +5047,20 @@ func (response GetEntityType401ApplicationProblemPlusJSONResponse) VisitGetEntit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntityType403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEntityType403ApplicationProblemPlusJSONResponse) VisitGetEntityTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5001,6 +5492,20 @@ func (response ListEntityTypeBackfillFailures401ApplicationProblemPlusJSONRespon
 	return err
 }
 
+type ListEntityTypeBackfillFailures403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEntityTypeBackfillFailures403ApplicationProblemPlusJSONResponse) VisitListEntityTypeBackfillFailuresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListEntityTypeBackfillFailures404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -5296,6 +5801,20 @@ func (response GetEntityTypeVersion401ApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type GetEntityTypeVersion403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEntityTypeVersion403ApplicationProblemPlusJSONResponse) VisitGetEntityTypeVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntityTypeVersion404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -5391,6 +5910,20 @@ func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type GetMe403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMe403ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMe429ApplicationProblemPlusJSONResponse Problem
 
 func (response GetMe429ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
@@ -5481,6 +6014,20 @@ func (response ListNumberFormats401ApplicationProblemPlusJSONResponse) VisitList
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNumberFormats403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListNumberFormats403ApplicationProblemPlusJSONResponse) VisitListNumberFormatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5729,6 +6276,20 @@ func (response GetNumberFormat401ApplicationProblemPlusJSONResponse) VisitGetNum
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberFormat403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetNumberFormat403ApplicationProblemPlusJSONResponse) VisitGetNumberFormatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7012,6 +7573,20 @@ func (response ListRecords401ApplicationProblemPlusJSONResponse) VisitListRecord
 	return err
 }
 
+type ListRecords403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecords403ApplicationProblemPlusJSONResponse) VisitListRecordsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecords404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -7332,6 +7907,20 @@ func (response GetRecord401ApplicationProblemPlusJSONResponse) VisitGetRecordRes
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecord403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecord403ApplicationProblemPlusJSONResponse) VisitGetRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7671,6 +8260,20 @@ func (response ListRecordComments401ApplicationProblemPlusJSONResponse) VisitLis
 	return err
 }
 
+type ListRecordComments403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordComments403ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecordComments404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -7962,6 +8565,20 @@ func (response GetRecordHistory401ApplicationProblemPlusJSONResponse) VisitGetRe
 	return err
 }
 
+type GetRecordHistory403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecordHistory403ApplicationProblemPlusJSONResponse) VisitGetRecordHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecordHistory404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -8069,6 +8686,20 @@ func (response ListRecordLinks401ApplicationProblemPlusJSONResponse) VisitListRe
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordLinks403ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8788,6 +9419,12 @@ type StrictServerInterface interface {
 	// ExportAuditEntries Download a verifiable JSONL export of the audit log
 	// (GET /api/v1/audit/entries:export)
 	ExportAuditEntries(ctx context.Context, request ExportAuditEntriesRequestObject) (ExportAuditEntriesResponseObject, error)
+	// GetEmbeddingClient The tenant's opt-in to one host app (tenant admin)
+	// (GET /api/v1/embedding-clients/{client_id})
+	GetEmbeddingClient(ctx context.Context, request GetEmbeddingClientRequestObject) (GetEmbeddingClientResponseObject, error)
+	// PutEmbeddingClient Enable, change or disable a host app for the tenant (tenant admin)
+	// (PUT /api/v1/embedding-clients/{client_id})
+	PutEmbeddingClient(ctx context.Context, request PutEmbeddingClientRequestObject) (PutEmbeddingClientResponseObject, error)
 	// ListEntityTypes List the tenant's entity types
 	// (GET /api/v1/entity-types)
 	ListEntityTypes(ctx context.Context, request ListEntityTypesRequestObject) (ListEntityTypesResponseObject, error)
@@ -9025,6 +9662,66 @@ func (sh *strictHandler) ExportAuditEntries(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportAuditEntriesResponseObject); ok {
 		if err := validResponse.VisitExportAuditEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEmbeddingClient operation middleware
+func (sh *strictHandler) GetEmbeddingClient(w http.ResponseWriter, r *http.Request, clientId ClientId) {
+	var request GetEmbeddingClientRequestObject
+
+	request.ClientId = clientId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEmbeddingClient(ctx, request.(GetEmbeddingClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEmbeddingClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEmbeddingClientResponseObject); ok {
+		if err := validResponse.VisitGetEmbeddingClientResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutEmbeddingClient operation middleware
+func (sh *strictHandler) PutEmbeddingClient(w http.ResponseWriter, r *http.Request, clientId ClientId, params PutEmbeddingClientParams) {
+	var request PutEmbeddingClientRequestObject
+
+	request.ClientId = clientId
+	request.Params = params
+
+	var body PutEmbeddingClientJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutEmbeddingClient(ctx, request.(PutEmbeddingClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutEmbeddingClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutEmbeddingClientResponseObject); ok {
+		if err := validResponse.VisitPutEmbeddingClientResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
