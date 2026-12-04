@@ -5,11 +5,11 @@ status: delivered
 normative: docs/architecture/audit-verify.md
 sources: [docs/architecture/audit-verify.md, docs/architecture/audit-sealer.md, internal/audit, cmd/nava, docs/acceptance/S13/README.md, docs/adr/ADR-004-audit-log.md, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/S13/README.md]
-adrs: [ADR-004, ADR-004-E1, ADR-004-E10]
-stories: [S13, S15, S16]
+adrs: [ADR-004, ADR-004-E1, ADR-004-E10, ADR-007]
+stories: [S13, S15, S16, S23]
 tables: [audit_log, audit_chain_head]
 packages: [internal/audit, cmd/nava]
-tests: [TestDiffNULEscapedMember, TestDiffNULEscapedEncodings, TestAdversarialTenantRelabelBreaksChain, TestSealTenantIsolation, TestConcurrentSealersNeverDuplicateSeq, TestChainBreaks, TestEveryFieldIsHashed, TestGoldenVectorsTampered, TestTamperedExportsFail, TestFilteredExportsVerify, TestUnfilteredExportVerifies, TestSeqDuplicateAndMissing, TestAfterSeqAnchorsOnThatSeq, TestStubsOmitted, TestExitCodes, TestHelpDocumentsExitCodes, TestImportBoundary, TestOfflineImports, TestAppendTenantFromTransaction, TestAppendNoTenant, TestUnsealedTenantMismatch]
+tests: [TestEnvelopeV1BytesFrozen, TestEnvelopeV1CarryingAV2MemberIsRejected, TestEnvelopeV2MembersAreHashed, TestEnvelopeV2MixedChain, TestDiffNULEscapedMember, TestDiffNULEscapedEncodings, TestAdversarialTenantRelabelBreaksChain, TestSealTenantIsolation, TestConcurrentSealersNeverDuplicateSeq, TestChainBreaks, TestEveryFieldIsHashed, TestGoldenVectorsTampered, TestTamperedExportsFail, TestFilteredExportsVerify, TestUnfilteredExportVerifies, TestSeqDuplicateAndMissing, TestAfterSeqAnchorsOnThatSeq, TestStubsOmitted, TestExitCodes, TestHelpDocumentsExitCodes, TestImportBoundary, TestOfflineImports, TestAppendTenantFromTransaction, TestAppendNoTenant, TestUnsealedTenantMismatch]
 ---
 
 ## Boundary
@@ -43,6 +43,22 @@ encoding: absent is false, `true` is true, and `false` or `null` is
 gives `envelope_sha256_mismatch`. Proof: `TestDiffNULEscapedMember`,
 `TestDiffNULEscapedEncodings`, and the `diff_nul_escaped` set-and-cleared
 lines in the tampered vectors.
+
+## Envelope v2 (S23 story branch)
+
+ADR-007 D5 (TICK-817) adds the first envelope version. A v2 envelope carries
+two more members, `envelope_version: 2` and `via_client_id` (the host app the
+change came through, or `null` for a first-party request), and both are
+hashed into `envelope_sha256`. A v1 envelope is exactly the bytes it was
+sealed as: it carries neither member, and a v1 line that carries one is
+refused (`TestEnvelopeV1CarryingAV2MemberIsRejected`,
+`TestEnvelopeV1BytesFrozen`). One tenant's chain mixes v1 entries (before the
+upgrade) and v2 entries (after it); the export and `nava audit verify` accept
+the mix (`TestEnvelopeV2MixedChain`). Flipping `via_client_id` or relabelling
+a v2 entry as v1 gives `envelope_sha256_mismatch`
+(`TestEnvelopeV2MembersAreHashed`, the `envelope-v2-*` vectors under
+`internal/audit/verify/testdata/csv`). The S23 kit verified a real mixed
+chain: 4 v1 and 8 v2 entries, exit 0.
 
 | Outcome | Exit | When |
 |---|---|---|

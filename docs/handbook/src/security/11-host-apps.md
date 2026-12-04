@@ -1,0 +1,78 @@
+---
+title: "11. Host apps: client gate and origin check"
+section: security
+status: in-progress
+sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md]
+evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
+adrs: [ADR-007, ADR-007-A1, ADR-001]
+invariants: [I1, I2]
+stories: [S23]
+tables: [embedding_client, embedding_client_registry]
+packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
+tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14]
+---
+
+Story branch only until [S23](../stories/s23.md) merges.
+
+## Boundary
+
+A token issued to a **host app** (a Keycloak client that is not one of the platform's own) reaches tenant data only if **that tenant** enabled that host app, and, when the request comes from a browser, only from a web origin the tenant listed. The host app never chooses the tenant: the tenant still comes only from the token's signed `organization` claim through the binding ([tenant resolution](02-tenant-resolution.md), I2). The gate can only refuse; it never sets or changes the tenant.
+
+## Enforcement point
+
+The request chain of a tenant route is `cors -> authn -> clientgate -> ratelimit -> idempotency` (`internal/server/api.go`).
+
+- **`internal/platform/cors`** is outermost, so every answer, 401, 403 and 429 included, is readable by the browser. Echoing the `Origin` is not an access decision: a preflight carries no token and touches no database. `Access-Control-Allow-Credentials` is never set: the API uses bearer tokens, not cookies.
+- **`identity.Principal.ClientID`** is the verified token's `azp`, set only by the resolver (`TestClientIDComesFromVerifiedAzp`).
+- **`internal/platform/clientgate`**:
+  1. A `ClientID` in `NAVA_FIRST_PARTY_CLIENTS` passes with no lookup. nava-core refuses to start with that list empty.
+  2. An empty `ClientID` is refused outright. Any other client needs an `enabled` `embedding_client` row **of the principal's tenant** whose registry entry is `active`; otherwise 403 `client_not_enabled`. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.
+  3. With an `Origin` header, the origin must be exactly on `allowed_origins`; otherwise 403 `origin_not_allowed`. With no `Origin` (a server caller) there is no origin check (AR-TICK-792-03).
+  4. The row is read on every request, no cache, so a disable takes effect on the next request. Only the gate writes the request's `embedding.Client` (contract C1, `TestOnlyTheGateSetsTheClient`).
+- **The rate limiter** then draws one token from the tenant's bucket and one from the `(tenant, client)` sub-bucket sized by `rate_limit_share`, both or neither, so a throttled host app never spends the tenant's tokens.
+- **The tenant admin routes** `GET`/`PUT /api/v1/embedding-clients/{client_id}` check the tenant-admin right first, inside the transaction, before any lookup. Another tenant's `client_id` is the same 404 as an unknown one, and a non-admin gets the same 403 whether the row exists or not. `organization_alias` and `idp_hint` are derived from the caller's tenant id and read from no table; `PUT` refuses them as input with 400 `unknown_field`.
+
+```mermaid
+flowchart TD
+  r["request: Bearer token, maybe Origin"] --> c["cors: echo Origin, Vary: Origin"]
+  c --> a{"authn: token -> Principal<br/>(tenant from organization, ClientID = azp)"}
+  a -- no tenant --> x1["401 tenant_unresolved"]
+  a --> fp{"ClientID first-party?"}
+  fp -- yes --> rl
+  fp -- no --> row{"embedding_client of this tenant:<br/>enabled, registry active?"}
+  row -- no --> x2["403 client_not_enabled"]
+  row --> o{"Origin present and not listed?"}
+  o -- yes --> x3["403 origin_not_allowed"]
+  o -- no --> rl{"tenant bucket + client sub-bucket"}
+  rl -- empty --> x4["429 rate_limited"]
+  rl --> h["handler, InTenantTx(principal tenant)"]
+```
+
+## Proving tests
+
+| Attack | Test |
+|---|---|
+| A host app enabled only in tenant A, used with a tenant B token | `TestCIE2aHostEnabledOnlyInARefusesBEverywhere` (CI-E2a): 403 on every registered path, no body names A |
+| A's organization alias with B's IdP | `TestCIE2bForeignAliasResolvesNoTenant` (CI-E2b): no `organization` claim, 401 |
+| Origin tricks: case, trailing slash, port, scheme, suffix, `null` | `TestCIE3OriginTricksAreRefusedUnlessExactlyListed` (CI-E3); first-party is not origin-checked, `TestCIE3FirstPartyIsNotOriginChecked` |
+| Forged tenant and client headers on every path | `TestCIE4RunnerSendsForgedHeadersOnEveryPath` (CI-E4) |
+| Admin A reading or changing B's row | `TestTick818AdminACannotReachBsEmbeddingClient`, `TestCIE16PutBodyCarryingAnotherTenantsPair` |
+| The sign-in pair names another tenant or reads a binding table | `TestCIE16SignInPairIsTheCallersOwn`, `TestCIE16IdPHintReadsNoBindingTable` (CI-E16) |
+| Unknown, disabled, retired or empty client; unlisted origin | `TestUnknownClientFailsClosed`, `TestRefusedStates`, `TestEmptyClientIDIsRefusedNotFirstParty`, `TestOriginNotListedIsRefused` |
+| A browser cannot read a refusal | `TestCORSHeadersOnEveryStatus`, `TestCORSPreflightSkipsAuthn` |
+| Keycloak issues a token naming an organization the user is not in | `TestE14` (CI-E14a to d, CI-E15, `internal/identitystack`), **full CI only**: label a PR `ci:full` when it touches `internal/identity/`, `internal/identitystack/`, `deploy/compose/keycloak/` or `scripts/ci/identity-attacks.sh` |
+
+The isolation tests live in `internal/tenancy/isolation` and run in the `isolation` CI job. The review of the suite is [`docs/reviews/tick-818-embedding-isolation-tests.md`](../../../reviews/tick-818-embedding-isolation-tests.md).
+
+## Accepted risks
+
+<!-- gen:accepted-risks ids=AR-TICK-792-01,AR-TICK-792-02,AR-TICK-792-03,AR-S23-01,AR-TICK-843-01,AR-TICK-843-02,AR-TICK-843-03,AR-TICK-843-04,AR-TICK-843-05 -->
+
+In short: the host page can read the embedded user's token (RR1); a request with no `Origin` skips the origin check; sub-buckets are per replica (RR4); and the ADR-007-A1 sign-in residuals RR-A1-1 to RR-A1-4 and RR-A1-6 are UX costs (a prompt, a 401 on a first brokered sign-in), never a token for a tenant the user is not in.
+
+## Related
+
+- [Tenant resolution](02-tenant-resolution.md), the step that sets `Principal.ClientID`.
+- [API errors and the request chain](../system/api-errors.md#request-chain-cors-and-the-client-gate).
+- [Host apps in the database](../database/embedding.md) and [registering a host app](../operations/host-apps.md).
+- [ADR-007](../adr/adr-007.md), [ADR-007-A1](../adr/adr-007-a1.md).
