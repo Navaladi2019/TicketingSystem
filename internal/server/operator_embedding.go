@@ -64,8 +64,13 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 		return nil, &problemError{problem.ValidationFailed, []problem.FieldError{{Pointer: "/body", Rule: "required"}}, errors.New("no body")}
 	}
 	b := *req.Body
-	if fields := validateRegistration(b); len(fields) > 0 {
-		return nil, &problemError{problem.ValidationFailed, fields, errors.New("invalid embedding client")}
+	b.DisplayName = strings.TrimSpace(b.DisplayName)
+	bad, refused := validateRegistration(b)
+	if len(bad) > 0 {
+		return nil, &problemError{problem.ValidationFailed, bad, errors.New("invalid embedding client")}
+	}
+	if len(refused) > 0 {
+		return nil, &problemError{problem.InvalidEmbeddingClient, refused, errors.New("embedding client refused")}
 	}
 	spec := identity.HostClientSpec{
 		ClientID: b.ClientId, DisplayName: b.DisplayName, RedirectURIs: b.RedirectUris, WebOrigins: b.WebOrigins,
@@ -143,36 +148,38 @@ func registrationHash(operator, key string, requestHash []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// validateRegistration checks what the OpenAPI schema cannot.
-func validateRegistration(b api.RegisterEmbeddingClientRequest) []problem.FieldError {
-	var out []problem.FieldError
-	name := strings.TrimSpace(b.DisplayName)
-	if name == "" {
-		out = append(out, invalid("/display_name", "required"))
+// validateRegistration checks what the OpenAPI schema cannot. bad are the
+// malformed members (400 validation_failed); refused are well-formed values the
+// route does not accept (422 invalid_embedding_client): a display_name that
+// names a tenant, and a kind not served yet. Malformed input wins, so a body
+// with both reports the 400.
+func validateRegistration(b api.RegisterEmbeddingClientRequest) (bad, refused []problem.FieldError) {
+	if b.DisplayName == "" {
+		bad = append(bad, invalid("/display_name", "required"))
 	} else if tenantNameLike.MatchString(b.DisplayName) {
-		out = append(out, invalid("/display_name", "tenant_name"))
+		refused = append(refused, invalid("/display_name", "tenant_name"))
 	}
 	if string(b.Kind) != embedding.KindBrowser {
 		// KindIntegration is S24 (P8-17).
-		out = append(out, invalid("/kind", "unsupported"))
+		refused = append(refused, invalid("/kind", "unsupported"))
 	}
 	if len(b.RedirectUris) == 0 || len(b.RedirectUris) > maxHostURIs {
-		out = append(out, invalid("/redirect_uris", "count"))
+		bad = append(bad, invalid("/redirect_uris", "count"))
 	}
 	for i, u := range b.RedirectUris {
 		if !validHostURL(u, false) {
-			out = append(out, invalid("/redirect_uris/"+strconv.Itoa(i), "invalid_uri"))
+			bad = append(bad, invalid("/redirect_uris/"+strconv.Itoa(i), "invalid_uri"))
 		}
 	}
 	if len(b.WebOrigins) > maxHostURIs {
-		out = append(out, invalid("/web_origins", "count"))
+		bad = append(bad, invalid("/web_origins", "count"))
 	}
 	for i, u := range b.WebOrigins {
 		if !validHostURL(u, true) {
-			out = append(out, invalid("/web_origins/"+strconv.Itoa(i), "invalid_origin"))
+			bad = append(bad, invalid("/web_origins/"+strconv.Itoa(i), "invalid_origin"))
 		}
 	}
-	return out
+	return bad, refused
 }
 
 // validHostURL accepts an absolute https URL, or http for a loopback host

@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/embedding-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a host app (operator token only)
+         * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` is 422 invalid_embedding_client until the server-side integration kind ships. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
+         */
+        post: operations["registerEmbeddingClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants/{tenant}/limits": {
         parameters: {
             query?: never;
@@ -953,6 +973,27 @@ export interface components {
             /** @description The promoted slot (1-2 num, 3-4 text, 5 ts), or null. */
             slot: number | null;
         };
+        RegisterEmbeddingClientRequest: {
+            /** @description The Keycloak clientId of the host app. */
+            client_id: string;
+            /** @description A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule. */
+            display_name: string;
+            /**
+             * @description `integration` is 422 invalid_embedding_client until the server-side integration kind ships.
+             * @enum {string}
+             */
+            kind: "browser" | "integration";
+            redirect_uris: string[];
+            web_origins: string[];
+        };
+        EmbeddingClientRegistration: {
+            client_id: string;
+            display_name: string;
+            /** @enum {string} */
+            kind: "browser" | "integration";
+            /** @enum {string} */
+            state: "active" | "retired";
+        };
         SetTenantLimitsRequest: {
             /** @description The most filterable fields one entity type of the tenant may flag. */
             filterable_fields_per_type: number;
@@ -1256,6 +1297,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnboardedTenant"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    registerEmbeddingClient: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterEmbeddingClientRequest"];
+            };
+        };
+        responses: {
+            /** @description The host app is registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingClientRegistration"];
                 };
             };
             400: components["responses"]["Problem"];

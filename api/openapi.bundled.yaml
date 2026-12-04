@@ -88,7 +88,7 @@ paths:
       operationId: registerEmbeddingClient
       summary: Register a host app (operator token only)
       description: >
-        Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` is 400 validation_failed until the server-side integration kind ships. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
+        Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` is 422 invalid_embedding_client until the server-side integration kind ships. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
 
       parameters:
         - name: Idempotency-Key
@@ -2511,12 +2511,12 @@ components:
           minLength: 1
           maxLength: 200
           description: >
-            A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 400 validation_failed. Free-text tenant names are not checked; the ban on them is this rule.
+            A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule.
 
         kind:
           type: string
           enum: [browser, integration]
-          description: "`integration` is 400 validation_failed until the server-side integration kind ships."
+          description: "`integration` is 422 invalid_embedding_client until the server-side integration kind ships."
         redirect_uris:
           type: array
           minItems: 1

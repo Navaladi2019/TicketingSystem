@@ -239,4 +239,4 @@ codes:
   - code: invalid_embedding_client
     status: 422
     title: Invalid embedding client request
-    detail: The request body is not strict JSON. See errors for the failing pointer. Nothing was created.
+    detail: The request body is not strict JSON, or names a tenant in display_name, or asks for a kind not served yet. See errors for the failing pointer. Nothing was created.

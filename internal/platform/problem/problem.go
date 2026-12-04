@@ -99,8 +99,9 @@ const (
 	// already registered, or the IdP already holds a client of that id that
 	// the platform did not register.
 	EmbeddingClientExists Code = "embedding_client_exists"
-	// The operator route's body is not strict JSON (duplicate member name,
-	// invalid UTF-8), the 422 every route with a body declares.
+	// The operator route refuses a well-formed body: not strict JSON (duplicate
+	// member name, invalid UTF-8), a display_name that names a tenant, or a kind
+	// not served yet.
 	InvalidEmbeddingClient Code = "invalid_embedding_client"
 )
 

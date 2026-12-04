@@ -30,24 +30,31 @@ func newFakeClients(t *testing.T) (*fakeClients, *httptest.Server) {
 	mux.HandleFunc("/realms/nava/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":300}`)
 	})
+	// The client registration service: 201, or 400 for a known clientId, as
+	// Keycloak answers it.
+	mux.HandleFunc("/realms/nava/clients-registrations/default", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.posts++
+		var c kcClient
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&c) != nil {
+			http.Error(w, "bad", http.StatusBadRequest)
+			return
+		}
+		if _, ok := f.clients[c.ClientID]; ok {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_client_metadata","error_description":"Client `+c.ClientID+` already exists"}`)
+			return
+		}
+		f.clients[c.ClientID] = c
+		w.WriteHeader(http.StatusCreated)
+	})
+	// view-clients: the admin read the adoption uses. POST here would be
+	// manage-clients, which the onboarding account does not hold.
 	mux.HandleFunc("/admin/realms/nava/clients", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		switch r.Method {
-		case http.MethodPost:
-			f.posts++
-			var c kcClient
-			if json.NewDecoder(r.Body).Decode(&c) != nil {
-				http.Error(w, "bad", http.StatusBadRequest)
-				return
-			}
-			if _, ok := f.clients[c.ClientID]; ok {
-				w.WriteHeader(http.StatusConflict)
-				_, _ = io.WriteString(w, `{"errorMessage":"Client x already exists"}`)
-				return
-			}
-			f.clients[c.ClientID] = c
-			w.WriteHeader(http.StatusCreated)
 		case http.MethodGet:
 			out := []kcClient{}
 			if c, ok := f.clients[r.URL.Query().Get("clientId")]; ok {
@@ -56,6 +63,8 @@ func newFakeClients(t *testing.T) (*fakeClients, *httptest.Server) {
 			_ = json.NewEncoder(w).Encode(out)
 		case http.MethodDelete:
 			f.deletes++
+		default:
+			w.WriteHeader(http.StatusForbidden)
 		}
 	})
 	srv := httptest.NewServer(mux)
@@ -180,5 +189,27 @@ func TestEnsureHostClientErrorNamesNoBody(t *testing.T) {
 	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
 	if err == nil || strings.Contains(err.Error(), "secret-body") || errors.Is(err, identity.ErrClientConflict) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Keycloak answers a registration it refuses for another reason with 400 too:
+// only the "already exists" text is adoption, anything else is an error and
+// nothing is read.
+func TestEnsureHostClientOtherRegistrationRefusalIsNotAdopted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/token"):
+			_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":300}`)
+		case strings.Contains(r.URL.Path, "/clients-registrations/"):
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":"insufficient_scope"}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	if err == nil || errors.Is(err, identity.ErrClientConflict) || errors.Is(err, identity.ErrAlreadyExists) {
+		t.Errorf("err = %v, want a plain error", err)
 	}
 }

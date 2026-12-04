@@ -71,7 +71,7 @@ paths:
         ever deleted. A retry with the same Idempotency-Key and body after a
         failure part way completes the registration and answers 201; an
         already registered `client_id` is 409 `embedding_client_exists`.
-        `kind: integration` is 400 validation_failed until the server-side integration kind
+        `kind: integration` is 422 invalid_embedding_client until the server-side integration kind
         ships. Requires an operator token (realm role nava-operator, audience
         nava-operator-api); a tenant token is refused.
       parameters:
@@ -398,13 +398,13 @@ components:
           description: >
             A neutral product label for the host app. Every tenant can read it,
             so it must not name a customer or a tenant: a value that is a UUID
-            or contains `t-<uuid>` or `idp-<uuid>` is 400 validation_failed.
+            or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client.
             Free-text tenant names are not checked; the ban on them is this
             rule.
         kind:
           type: string
           enum: [browser, integration]
-          description: "`integration` is 400 validation_failed until the server-side integration kind ships."
+          description: "`integration` is 422 invalid_embedding_client until the server-side integration kind ships."
         redirect_uris:
           type: array
           minItems: 1

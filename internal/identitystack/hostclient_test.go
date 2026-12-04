@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -124,4 +125,58 @@ func TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient(t *testing.T) {
 	if cs := hostClientByID(t, id); len(cs) != 1 || cs[0].Attributes["nava.registered"] != "" {
 		t.Errorf("the foreign client changed: %+v", cs)
 	}
+}
+
+// The onboarding account holds create-client and view-clients, not
+// manage-clients: the admin create is refused, so the registration service is
+// the only way it makes a client; and the registration policy refuses a client
+// that asks for a scope outside the host shape, or a realm default scope.
+func TestOnboardingAccountRegistersOnlyTheHostShape(t *testing.T) {
+	tok := accountToken(t, onboardingCreds)
+	id := "t814-admin-" + uuid.NewString()[:8]
+	if code := asAccount(t, tok, http.MethodPost, "/clients", map[string]any{"clientId": id, "publicClient": true}); code != http.StatusForbidden {
+		t.Errorf("admin POST /clients = %d, want 403 (create-client opens the registration service only)", code)
+		for _, c := range hostClientByID(t, id) {
+			adminRealm(t, "nava", http.MethodDelete, "/clients/"+c.ID, nil)
+		}
+	}
+	for name, mod := range map[string]func(map[string]any){
+		"an extra optional scope": func(b map[string]any) { b["optionalClientScopes"] = []string{"organization", "roles"} },
+		"a realm default scope":   func(b map[string]any) { b["defaultClientScopes"] = []string{"basic", "profile"} },
+		"no scope list":           func(b map[string]any) { delete(b, "defaultClientScopes"); delete(b, "optionalClientScopes") },
+	} {
+		cid := "t814-policy-" + uuid.NewString()[:8]
+		body := map[string]any{
+			"clientId": cid, "enabled": true, "publicClient": true, "standardFlowEnabled": true,
+			"redirectUris":         []string{"https://host.example/cb"},
+			"defaultClientScopes":  []string{"basic", "nava-idp", "nava-api-audience"},
+			"optionalClientScopes": []string{"organization"},
+		}
+		mod(body)
+		if code := registerAs(t, tok, body); code == http.StatusCreated {
+			t.Errorf("registration with %s = 201, want a refusal", name)
+			for _, c := range hostClientByID(t, cid) {
+				adminRealm(t, "nava", http.MethodDelete, "/clients/"+c.ID, nil)
+			}
+		}
+	}
+	// No token at all is no registration either.
+	if code := registerAs(t, "", map[string]any{"clientId": "t814-anon", "publicClient": true}); code == http.StatusCreated {
+		t.Error("anonymous registration = 201")
+		for _, c := range hostClientByID(t, "t814-anon") {
+			adminRealm(t, "nava", http.MethodDelete, "/clients/"+c.ID, nil)
+		}
+	}
+}
+
+func registerAs(t *testing.T, tok string, body any) int {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL()+"/realms/nava/clients-registrations/default", strings.NewReader(string(b)))
+	req.Header.Set("Content-Type", "application/json")
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	code, _ := do(t, http.DefaultClient, req)
+	return code
 }

@@ -30,9 +30,9 @@ body:json {
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('validation_failed', 400);
+  N.problem('invalid_embedding_client', 422);
 }
 
 docs {
-  `display_name` is readable by every tenant: a value holding `t-<uuid>` is 400 and nothing is written.
+  `display_name` is readable by every tenant: a value holding `t-<uuid>` is 422 `invalid_embedding_client` and nothing is written.
 }

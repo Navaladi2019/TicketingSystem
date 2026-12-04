@@ -1,0 +1,37 @@
+meta {
+  name: S4.47 Negative: a registration with no client_id
+  type: http
+  seq: 47
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-host-bad
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": "x",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": []
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}
+
+docs {
+  A malformed body (here, `client_id` missing) is 400 `validation_failed`; nothing is written.
+}

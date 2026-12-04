@@ -816,8 +816,8 @@ test('the registration is echoed', () => expect(N.json().client_id).to.eql('s4-h
                         body={"client_id": "s4-host-none", "display_name": "x", "kind": "browser",
                               "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
             problem_req("S4.45 Negative: a display_name that names a tenant", "POST",
-                        "{{onboard_url}}/api/v1/operator/embedding-clients", "validation_failed", 400, auth="operator_token",
-                        desc="`display_name` is readable by every tenant: a value holding `t-<uuid>` is 400 and nothing is written.",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "invalid_embedding_client", 422, auth="operator_token",
+                        desc="`display_name` is readable by every tenant: a value holding `t-<uuid>` is 422 `invalid_embedding_client` and nothing is written.",
                         headers={"Idempotency-Key": "{{onb_key}}-host-name"},
                         body={"client_id": "s4-host-named", "display_name": "Portal t-" + A, "kind": "browser",
                               "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
@@ -826,6 +826,11 @@ test('the registration is echoed', () => expect(N.json().client_id).to.eql('s4-h
                         desc="Strict JSON: a body that names `client_id` twice is 422 `invalid_embedding_client`; nothing is written.",
                         headers={"Idempotency-Key": "{{onb_key}}-host-dup"},
                         body='{"client_id": "s4-a", "client_id": "s4-b", "display_name": "x", "kind": "browser", "redirect_uris": ["https://host.example/cb"], "web_origins": []}'),
+            problem_req("S4.47 Negative: a registration with no client_id", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "validation_failed", 400, auth="operator_token",
+                        desc="A malformed body (here, `client_id` missing) is 400 `validation_failed`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-bad"},
+                        body={"display_name": "x", "kind": "browser", "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
         ],
     }
 

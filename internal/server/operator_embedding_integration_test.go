@@ -105,7 +105,6 @@ func TestRegisterEmbeddingClientRefusesInvalidBodyAndWritesNothing(t *testing.T)
 	for name, body := range map[string]string{
 		"missing client_id": `{"display_name":"x","kind":"browser","redirect_uris":["https://h.example/cb"],"web_origins":[]}`,
 		"bad redirect uri":  strings.Replace(registerBody("host-bad", "x"), "https://host.example/cb", "not a uri", 1),
-		"integration kind":  strings.Replace(registerBody("host-int", "x"), `"browser"`, `"integration"`, 1),
 	} {
 		rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "bad-"+name, body)
 		wantStatus(t, rec, http.StatusBadRequest, problem.ValidationFailed)
@@ -118,16 +117,20 @@ func TestRegisterEmbeddingClientRefusesInvalidBodyAndWritesNothing(t *testing.T)
 	}
 }
 
-// covers: registerEmbeddingClient 400
+// covers: registerEmbeddingClient 422
 // display_name is readable by every tenant: a tenant's derived alias or id in
-// it is refused and nothing is written.
+// it is 422 invalid_embedding_client and nothing is written. So is kind
+// integration, which is not served yet.
 func TestRegisterEmbeddingClientRefusesTenantNamesInDisplayName(t *testing.T) {
 	v := newIDEnv(t, nil)
 	op := v.operatorToken(t)
 	for _, name := range []string{"t-" + v.e.a.id.String(), "Portal idp-" + v.e.b.id.String(), strings.ToUpper(v.e.a.id.String())} {
 		rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "name-"+name, registerBody("host-named", name))
-		wantStatus(t, rec, http.StatusBadRequest, problem.ValidationFailed)
+		wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidEmbeddingClient)
 	}
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "kind-integration",
+		strings.Replace(registerBody("host-named", "x"), `"browser"`, `"integration"`, 1))
+	wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidEmbeddingClient)
 	if clients, _ := v.hosts.snapshot(); clients != 0 || v.registryRows(t, "host-named") != 0 {
 		t.Errorf("a refused display_name wrote an IdP client (%d) or a row", clients)
 	}
@@ -141,7 +144,7 @@ func TestRegisterEmbeddingClientRefusesNonOperators(t *testing.T) {
 	v := newIDEnv(t, nil)
 	rec := v.call(t, http.MethodPost, embeddingClientsPath, "", "k", registerBody("host-x", "x"))
 	wantStatus(t, rec, http.StatusUnauthorized, problem.InvalidToken)
-	tenant := v.tenantToken(t, "sub-a", "idp-a", "org-a")
+	tenant := v.tenantToken(t, "a-admin", "tenant-a", "org-a")
 	rec = v.call(t, http.MethodPost, embeddingClientsPath, tenant, "k", registerBody("host-x", "x"))
 	wantStatus(t, rec, http.StatusForbidden, problem.Forbidden)
 	if clients, _ := v.hosts.snapshot(); clients != 0 || v.registryRows(t, "host-x") != 0 {
@@ -240,7 +243,7 @@ func TestRegisterEmbeddingClientNoTenantRouteListsTheRegistry(t *testing.T) {
 	if rec := v.call(t, http.MethodPost, embeddingClientsPath, v.operatorToken(t), "k", registerBody("host-visible", "Visible label")); rec.Code != http.StatusCreated {
 		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
 	}
-	tenant := v.tenantToken(t, "sub-a", "idp-a", "org-a")
+	tenant := v.tenantToken(t, "a-admin", "tenant-a", "org-a")
 	for _, path := range []string{embeddingClientsPath, "/api/v1/embedding-clients", "/api/v1/embedding-client-registry"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			rec := v.call(t, method, path, tenant, "k-"+method, "")

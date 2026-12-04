@@ -53,6 +53,14 @@ func lazyPool(t *testing.T) *pgxpool.Pool {
 	return p
 }
 
+// refusedNotMalformed are the well-formed values the route refuses with 422
+// invalid_embedding_client (a display_name that names a tenant, a kind not
+// served yet); every other case below is a malformed body, 400.
+var refusedNotMalformed = map[string]bool{ //nolint:gochecknoglobals // read-only test table
+	"integration kind": true, "tenant id as name": true, "org alias in name": true,
+	"idp alias in name": true, "upper alias in name": true,
+}
+
 func TestRegisterEmbeddingClientRefusesBeforeAnyWrite(t *testing.T) {
 	ha := &countingHostAdmin{}
 	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha))
@@ -86,8 +94,12 @@ func TestRegisterEmbeddingClientRefusesBeforeAnyWrite(t *testing.T) {
 		"unknown extra member": embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, `"tenant_id":"`+uuid1+`","kind"`, 1) }),
 	} {
 		rec := postEmbeddingClient(t, h, "op-token", "k-"+name, body)
-		if rec.Code != http.StatusBadRequest || code(t, rec) != "validation_failed" {
-			t.Errorf("%s = %d %s, want 400 validation_failed", name, rec.Code, rec.Body)
+		wantCode, wantStatus := "validation_failed", http.StatusBadRequest
+		if refusedNotMalformed[name] {
+			wantCode, wantStatus = "invalid_embedding_client", http.StatusUnprocessableEntity
+		}
+		if rec.Code != wantStatus || code(t, rec) != wantCode {
+			t.Errorf("%s = %d %s, want %d %s", name, rec.Code, rec.Body, wantStatus, wantCode)
 		}
 	}
 	if n := ha.calls.Load(); n != 0 {

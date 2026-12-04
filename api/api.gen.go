@@ -1112,16 +1112,16 @@ type RegisterEmbeddingClientRequest struct {
 	// ClientId The Keycloak clientId of the host app.
 	ClientId string `json:"client_id"`
 
-	// DisplayName A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 400 validation_failed. Free-text tenant names are not checked; the ban on them is this rule.
+	// DisplayName A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule.
 	DisplayName string `json:"display_name"`
 
-	// Kind `integration` is 400 validation_failed until the server-side integration kind ships.
+	// Kind `integration` is 422 invalid_embedding_client until the server-side integration kind ships.
 	Kind         RegisterEmbeddingClientRequestKind `json:"kind"`
 	RedirectUris []string                           `json:"redirect_uris"`
 	WebOrigins   []string                           `json:"web_origins"`
 }
 
-// RegisterEmbeddingClientRequestKind `integration` is 400 validation_failed until the server-side integration kind ships.
+// RegisterEmbeddingClientRequestKind `integration` is 422 invalid_embedding_client until the server-side integration kind ships.
 type RegisterEmbeddingClientRequestKind string
 
 // RepublishLinkedReport defines model for RepublishLinkedReport.
