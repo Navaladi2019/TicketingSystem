@@ -1,6 +1,7 @@
 import { createClient, NavaProblem } from "@nava/sdk";
 import type { NavaClient } from "@nava/sdk";
 import { styleSheet } from "./styles.ts";
+import { renderList, renderRecord } from "./views.ts";
 
 export type View = "list" | "record" | "create";
 export const VIEWS: readonly View[] = ["list", "record", "create"];
@@ -98,6 +99,7 @@ export class NavaRecords extends HTMLElement {
     const el = document.createElement("div");
     el.setAttribute("part", part);
     if (part === "error") el.setAttribute("role", "alert");
+    if (part === "status") el.setAttribute("role", "status");
     el.textContent = text;
     this.#root.replaceChildren(el);
   }
@@ -132,10 +134,9 @@ export class NavaRecords extends HTMLElement {
     if (cfg.view === "create") return this.#show("status", "");
     this.#show("status", "Loading…");
     try {
-      // Shell only: proves the wiring end to end. The renderer and the list/view/create screens replace this (TICK-833..835).
-      if (cfg.view === "record") await this.client!.records.get(cfg.entity, cfg.recordId!);
-      else for await (const _ of this.client!.records.list(cfg.entity, { pageSize: 1 })) break;
-      if (run === this.#run) this.#show("status", "");
+      const ctx = { client: this.client!, entity: cfg.entity, root: this.#root, current: () => run === this.#run, fail: (e: unknown) => this.fail(e) };
+      if (cfg.view === "record") await renderRecord(ctx, cfg.recordId!);
+      else await renderList(ctx);
     } catch (err) {
       if (run === this.#run) this.fail(err);
     }

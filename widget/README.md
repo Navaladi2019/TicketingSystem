@@ -22,7 +22,7 @@ Styles reach the shadow root only through `adoptedStyleSheets` (no inline style,
 
 Custom properties: `--nava-font-family`, `--nava-color-text`, `--nava-color-bg`, `--nava-color-muted`, `--nava-color-error`, `--nava-radius`, `--nava-spacing`.
 
-Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `control`, `object`, `field-error`, `json`.
+Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `control`, `object`, `field-error`, `json`, `button`, `total`, `results`, `table`, `head`, `header`, `rows`, `row`, `cell`, `empty`, `next`, `fieldset`, `legend`, `record`, `definition`, `value`.
 
 ## Form renderer (ADR-007 D8)
 
@@ -33,6 +33,12 @@ Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `contro
 - Rules: a property may carry `x-nava-rule: { "effect": "SHOW" | "HIDE", "when": { "field": "<sibling>", "const": v | "enum": [v, ...] } }`. A rule the interpreter cannot read leaves the field shown. Hidden fields are not sent.
 - No client-side validation beyond the HTML input type. `form.setErrors(error.fields)` shows RFC 9457 field errors (JSON pointers such as `/amount`, `/address/city`) against their fields and returns the unmatched ones.
 - `npm run lint` also runs `scripts/lint-no-eval.ts`, which fails on `eval`, `Function`, string timers, and `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write` with a non-literal.
+
+## List and record views (ADR-007 D9)
+
+- `view="list"` reads the entity type's published schema (`GET /api/v1/entity-types/{key}`) and shows a filter input only for a top-level property flagged `x-nava-filterable: true`: one fieldset per field: equality and "any of" (`filter[f][in]=a,b`) for text, a select ("Any" first; Yes/No for booleans) for choices, and from/to bounds (`[gte]`, `[lte]`) for number and date fields (equal bounds give equality). Results are a table with column headers from the published schema; a key the API omitted is an empty cell. `total` and `status` are `role="status"` live regions. Controls are at least 44px with a `:focus-visible` outline. "Next page" sends the `next_cursor` of the page shown. The total uses `describeTotal`, so an `unknown` count is never "0".
+- `view="record"` shows every field of `data` exactly as returned: a masked value as sent, a field the API omitted stays absent (nothing is filled from the schema). Objects and arrays are read-only JSON. A 404 or any other problem shows the server's `detail`.
+- The widget never decides visibility; masking is the server's.
 
 ## Builds
 
