@@ -9,7 +9,6 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
-	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 // Without a pool there is no Idempotency-Key store. A tenant write must fail
@@ -22,7 +21,7 @@ func TestTenantWriteWithoutPoolFailsClosedAfterAuthn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{})
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{})
 	if err != nil {
 		t.Fatal(err)
 	}

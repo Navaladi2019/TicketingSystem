@@ -4678,6 +4678,20 @@ func (response ListEntityTypes401ApplicationProblemPlusJSONResponse) VisitListEn
 	return err
 }
 
+type ListEntityTypes403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEntityTypes403ApplicationProblemPlusJSONResponse) VisitListEntityTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListEntityTypes429ApplicationProblemPlusJSONResponse Problem
 
 func (response ListEntityTypes429ApplicationProblemPlusJSONResponse) VisitListEntityTypesResponse(w http.ResponseWriter) error {
@@ -4891,6 +4905,20 @@ func (response GetEntityType401ApplicationProblemPlusJSONResponse) VisitGetEntit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntityType403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEntityType403ApplicationProblemPlusJSONResponse) VisitGetEntityTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5322,6 +5350,20 @@ func (response ListEntityTypeBackfillFailures401ApplicationProblemPlusJSONRespon
 	return err
 }
 
+type ListEntityTypeBackfillFailures403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEntityTypeBackfillFailures403ApplicationProblemPlusJSONResponse) VisitListEntityTypeBackfillFailuresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListEntityTypeBackfillFailures404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -5617,6 +5659,20 @@ func (response GetEntityTypeVersion401ApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type GetEntityTypeVersion403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEntityTypeVersion403ApplicationProblemPlusJSONResponse) VisitGetEntityTypeVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntityTypeVersion404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -5712,6 +5768,20 @@ func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type GetMe403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMe403ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMe429ApplicationProblemPlusJSONResponse Problem
 
 func (response GetMe429ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
@@ -5802,6 +5872,20 @@ func (response ListNumberFormats401ApplicationProblemPlusJSONResponse) VisitList
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNumberFormats403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListNumberFormats403ApplicationProblemPlusJSONResponse) VisitListNumberFormatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6050,6 +6134,20 @@ func (response GetNumberFormat401ApplicationProblemPlusJSONResponse) VisitGetNum
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNumberFormat403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetNumberFormat403ApplicationProblemPlusJSONResponse) VisitGetNumberFormatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7196,6 +7294,20 @@ func (response ListRecords401ApplicationProblemPlusJSONResponse) VisitListRecord
 	return err
 }
 
+type ListRecords403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecords403ApplicationProblemPlusJSONResponse) VisitListRecordsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecords404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -7516,6 +7628,20 @@ func (response GetRecord401ApplicationProblemPlusJSONResponse) VisitGetRecordRes
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecord403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecord403ApplicationProblemPlusJSONResponse) VisitGetRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7855,6 +7981,20 @@ func (response ListRecordComments401ApplicationProblemPlusJSONResponse) VisitLis
 	return err
 }
 
+type ListRecordComments403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordComments403ApplicationProblemPlusJSONResponse) VisitListRecordCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecordComments404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -8146,6 +8286,20 @@ func (response GetRecordHistory401ApplicationProblemPlusJSONResponse) VisitGetRe
 	return err
 }
 
+type GetRecordHistory403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecordHistory403ApplicationProblemPlusJSONResponse) VisitGetRecordHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecordHistory404ApplicationProblemPlusJSONResponse struct {
 	ProblemNoInstanceApplicationProblemPlusJSONResponse
 }
@@ -8253,6 +8407,20 @@ func (response ListRecordLinks401ApplicationProblemPlusJSONResponse) VisitListRe
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordLinks403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordLinks403ApplicationProblemPlusJSONResponse) VisitListRecordLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

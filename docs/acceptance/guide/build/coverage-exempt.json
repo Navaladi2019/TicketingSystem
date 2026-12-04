@@ -3,7 +3,8 @@
   "getMe": {
     "429": "Asserted in S6.12 on the burst's own 429 sample (pre-request calls), not on S6.12's own response, which is tenant B's 200.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. Unit tests cover the mapping (internal/platform/apihttp).",
-    "501": "getMe is implemented; 501 is the generated default for an unimplemented operation."
+    "501": "getMe is implemented; 501 is the generated default for an unimplemented operation.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "onboardTenant": {
     "429": "Reserved, not emitted: operator routes carry no tenant, so the per-tenant limiter (ADR-001 D6) does not wrap them (internal/server/api.go). Kept in the contract because removing a response breaks the additive-only rule (check-openapi). TICK-516.",
@@ -31,7 +32,8 @@
   "listEntityTypes": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "createEntityType": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -41,12 +43,14 @@
   "getEntityType": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "getEntityTypeVersion": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "publishWorkflowDefinitionVersion": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -73,7 +77,8 @@
   "getRecord": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "patchRecord": {
     "403": "Not reachable in S9: the interim authorizer allows every tenant member. Unit tests cover the mapping (internal/server).",
@@ -91,7 +96,8 @@
     "422": "history_too_long needs a record with more than 500 audit entries (read.DefaultMaxRecordEntries); not worth 500 writes in the guide. TestPatchHistoryIsCapped (internal/server) drives it with a small cap.",
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "getEntityTypeAccess": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -112,7 +118,8 @@
   "listRecords": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "exportAuditEntries": {
     "409": "export_in_progress needs two exports running at once; the guide runs one request at a time. TestExportEntryFirstLeaseAndPageTransactions (internal/server) starts the second inside the first's first page.",
@@ -130,7 +137,8 @@
   "listNumberFormats": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "createNumberFormat": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -140,7 +148,8 @@
   "getNumberFormat": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "publishNumberFormatVersion": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -165,7 +174,8 @@
   "listEntityTypeBackfillFailures": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "addRecordComment": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -182,18 +192,21 @@
   "listRecordComments": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "listRecordLinks": {
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "getEmbeddingClient": {
     "200": "Needs a registered host app, which only the operator route (TICK-814) creates; the S23 acceptance kit asserts it.",
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   },
   "putEmbeddingClient": {
     "200": "Needs a registered host app, which only the operator route (TICK-814) creates; the S23 acceptance kit asserts it.",
@@ -202,6 +215,7 @@
     "428": "Needs a registered host app with a row; the S23 acceptance kit asserts it.",
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
   }
 }

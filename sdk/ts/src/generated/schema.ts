@@ -1271,6 +1271,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -1492,6 +1493,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -1553,6 +1555,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -1585,6 +1588,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -1667,6 +1671,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -1780,6 +1785,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -1848,6 +1854,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -2319,6 +2326,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             /** @description `field_not_ready` (the filtered field is still being indexed, with `index_progress`), or the Problem of another 422 code. */
             422: {
@@ -2426,6 +2434,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -2527,6 +2536,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
@@ -2562,6 +2572,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -2643,6 +2654,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];

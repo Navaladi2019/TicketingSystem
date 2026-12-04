@@ -102,6 +102,10 @@ const (
 	UnknownField                 Code = "unknown_field"
 	// The PUT body is not strict JSON (a duplicate member or invalid UTF-8).
 	EmbeddingClientInvalid Code = "embedding_client_invalid"
+	// ADR-007 D2, D3 (TICK-813): the client gate refuses a host app the tenant
+	// has not enabled, and an Origin not on its allow-list.
+	ClientNotEnabled Code = "client_not_enabled"
+	OriginNotAllowed Code = "origin_not_allowed"
 )
 
 // Codes lists every Code constant.
@@ -117,7 +121,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
-		LinkTargetNotFound, LinkExists, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid,
+		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid,
 	}
 }
 

@@ -426,6 +426,16 @@ rows:
     source: "docs/budgets.md#worker-pipeline-pool"
 
   # ---- Budgets outside the budget tables
+  - group: "Embedding client gate (ADR-007 D2)"
+    budget: "D2 lookup, p95"
+    budgets_md: "D2 lookup (`SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1` in `InTenantTx`), p95"
+    threshold: "3.2 ms p95"
+    result: "S4 spike: p95 1.52 ms at concurrency 1, 3.12 ms at concurrency 8 (20,000 lookups). The gate's own histogram embedding_client_gate_seconds has no result of record yet"
+    date: "2026-11-14"
+    commit: "not recorded"
+    host: "S4 spike host (scratch/adr-007-s4)"
+    verdict: "met"
+    source: "docs/budgets.md#embedding-client-gate"
   - group: "Other budgets"
     budget: "PostgreSQL server connections, compose stack at 1 nava-core replica"
     threshold: "≤ 247 (max_connections 250 minus 3 reserved)"

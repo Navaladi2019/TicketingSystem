@@ -29,6 +29,11 @@ type Config struct {
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
 	Dev bool
+	// FirstPartyClients is NAVA_FIRST_PARTY_CLIENTS: the Keycloak client ids
+	// (the token's azp) of the platform's own apps. The client gate lets them
+	// pass with no embedding_client lookup (ADR-007 D2). nava-core refuses to
+	// start with none: an empty list would refuse every request.
+	FirstPartyClients []string
 }
 
 // HTTP configures the two listeners. Both use the same timeouts.
@@ -172,6 +177,8 @@ func Load(lookup LookupFunc) (Config, error) {
 		},
 		Cursor: r.cursor(),
 		ACL:    r.acl(),
+
+		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
 	cfg.Dev = r.str("NAVA_ENV") == "dev"
 	cfg.Deps = Dependencies{
@@ -321,6 +328,25 @@ func (r *reader) urlList(key string) []string {
 		s = strings.TrimSpace(s)
 		if !isBaseURL(s) {
 			r.errs = append(r.errs, fmt.Errorf("%s: want comma-separated http or https URLs without credentials or query", key))
+			return nil
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// clientIDList reads a comma-separated list of Keycloak client ids. Empty
+// entries and duplicates are errors, so a stray comma cannot add a blank id.
+func (r *reader) clientIDList(key string) []string {
+	v, ok := r.lookup(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return nil
+	}
+	var out []string
+	for s := range strings.SplitSeq(v, ",") {
+		s = strings.TrimSpace(s)
+		if s == "" || len(s) > 255 || slices.Contains(out, s) {
+			r.errs = append(r.errs, fmt.Errorf("%s: want comma-separated, unique, non-empty client ids", key))
 			return nil
 		}
 		out = append(out, s)

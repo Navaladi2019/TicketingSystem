@@ -25,7 +25,7 @@ func corsHandler(t *testing.T, res *countingResolver, opts ...server.Option) htt
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
 	opts = append([]server.Option{server.WithOperator(stubOperators{}, &stubOnboarder{})}, opts...)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, res, stubPaths{}, opts...)
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, res, stubPaths{}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
