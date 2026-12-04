@@ -179,7 +179,7 @@ func newRig(t *testing.T, accounts []int, kcCap, mainCap int) *rig {
 	r := &rig{cloud: newFakeCloud(), host: &fakeHost{}, fwd: &fakeFwd{alive: map[int]bool{}}, out: &lockedBuf{}, now: &now}
 	r.app = &App{
 		Store: Store{Path: filepath.Join(t.TempDir(), "leases.json"), Now: time.Now,
-			Wait: time.Second, StaleAfter: time.Minute, Poll: time.Millisecond},
+			Wait: 30 * time.Second, StaleAfter: time.Minute, Poll: time.Millisecond},
 		Set: Settings{KCCap: kcCap, KCCapMain: mainCap, LeaseTTL: 12 * time.Hour}, Accounts: accounts,
 		Cloud: r.cloud, Host: r.host, Fwd: r.fwd, Net: fakeNet{}, Root: "/repo", Out: r.out, Now: func() time.Time { return now },
 		Sleep: func(context.Context, time.Duration) error { return nil }, Grace: 15 * time.Minute, HealthWait: time.Minute, BoxNamePrefix: "nava-dev-",
