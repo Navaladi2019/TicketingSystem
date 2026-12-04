@@ -1566,6 +1566,14 @@
     {
       "file": "20261203233700_embedding_client_tables.sql",
       "on_main": false
+    },
+    {
+      "file": "20261204100000_audit_log_envelope_v2.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261204100100_audit_log_envelope_v2_validate.sql",
+      "on_main": false
     }
   ]
 }
