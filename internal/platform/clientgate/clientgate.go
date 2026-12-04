@@ -24,10 +24,12 @@ import (
 	"net/http"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -53,7 +55,8 @@ type Store interface {
 }
 
 // PGStore is the PostgreSQL Store: one read in InTenantTx, so RLS scopes the
-// row to the tenant (the key is (tenant_id, client_id): one index probe).
+// row to the tenant. The explicit tenant_id predicate is defence in depth on
+// top of RLS; the key is (tenant_id, client_id), so it is still one index probe.
 type PGStore struct{ Pool *pgxpool.Pool }
 
 // Lookup implements Store.
@@ -64,7 +67,7 @@ func (s PGStore) Lookup(ctx context.Context, tenant uuid.UUID, clientID string) 
 		err := tx.QueryRow(ctx, `SELECT c.state, r.state, c.allowed_origins, c.rate_limit_share
 			FROM embedding_client c
 			JOIN embedding_client_registry r ON r.client_id = c.client_id
-			WHERE c.client_id = $1`, clientID).Scan(&row.State, &row.RegistryState, &row.AllowedOrigins, &row.Share)
+			WHERE c.client_id = $1 AND c.tenant_id = $2`, clientID, tenant).Scan(&row.State, &row.RegistryState, &row.AllowedOrigins, &row.Share)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -92,7 +95,7 @@ func New(store Store, firstParty []string, reg *problem.Registry, log *slog.Logg
 	}
 	h, err := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/platform/clientgate").Float64Histogram(
 		"embedding_client_gate_seconds",
-		metric.WithDescription("Duration of the embedding client gate's lookup (ADR-007 D2). No tenant label."),
+		metric.WithDescription("Duration of the embedding client gate's lookup (ADR-007 D2), by outcome: pass, refused or error. No tenant label."),
 		metric.WithUnit("s"))
 	if err != nil {
 		return nil, err
@@ -119,33 +122,63 @@ func (g *Gate) Handler(next http.Handler) http.Handler {
 			return
 		}
 		if p.ClientID == "" {
-			g.refuse(ctx, r, problem.ClientNotEnabled, "no client id")
+			g.refuse(ctx, r, problem.ClientNotEnabled, "no client id", "")
 			g.reg.Write(w, r, problem.ClientNotEnabled)
 			return
 		}
 		start := time.Now()
 		row, found, err := g.store.Lookup(ctx, p.TenantID, p.ClientID)
-		g.seconds.Record(ctx, time.Since(start).Seconds())
+		elapsed := time.Since(start).Seconds()
+		record := func(outcome string) {
+			g.seconds.Record(ctx, elapsed, metric.WithAttributes(attribute.String("outcome", outcome)))
+		}
 		if err != nil {
+			record(OutcomeError)
 			g.reg.WriteError(w, r, g.log, problem.InternalError, err, slog.String("route", r.Pattern))
 			return
 		}
 		if !found || row.State != embedding.StateEnabled || row.RegistryState != embedding.RegistryStateActive {
-			g.refuse(ctx, r, problem.ClientNotEnabled, "client not enabled")
+			record(OutcomeRefused)
+			g.refuse(ctx, r, problem.ClientNotEnabled, "client not enabled", p.ClientID)
 			g.reg.Write(w, r, problem.ClientNotEnabled)
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" && !slices.Contains(row.AllowedOrigins, origin) {
-			g.refuse(ctx, r, problem.OriginNotAllowed, "origin not allowed")
+			record(OutcomeRefused)
+			g.refuse(ctx, r, problem.OriginNotAllowed, "origin not allowed", p.ClientID)
 			g.reg.Write(w, r, problem.OriginNotAllowed)
 			return
 		}
+		record(OutcomePass)
 		next.ServeHTTP(w, r.WithContext(embedding.WithClient(ctx, embedding.Client{ClientID: p.ClientID, Share: row.Share})))
 	})
 }
 
-// refuse logs a refusal; the caller writes the 403. The client id and origin
-// are request input: they stay out of the response and the log.
-func (g *Gate) refuse(ctx context.Context, r *http.Request, code problem.Code, reason string) {
-	g.log.InfoContext(ctx, "client gate refused", slog.String("code", string(code)), slog.String("reason", reason), slog.String("route", r.Pattern))
+// Outcome values of the outcome label on embedding_client_gate_seconds.
+const (
+	OutcomePass    = "pass"
+	OutcomeRefused = "refused"
+	OutcomeError   = "error"
+)
+
+// maxClientIDLog bounds the logged client id: it is the token's azp claim,
+// which is request input.
+const maxClientIDLog = 255
+
+// refuse logs a refusal; the caller writes the 403. The token's client id
+// (azp, truncated to 255 characters) is logged so an operator can tell which
+// client is refused; the Origin header stays out of the response and the log.
+func (g *Gate) refuse(ctx context.Context, r *http.Request, code problem.Code, reason, clientID string) {
+	attrs := []any{slog.String("code", string(code)), slog.String("reason", reason), slog.String("route", r.Pattern)}
+	if clientID != "" {
+		attrs = append(attrs, slog.String("client_id", truncateRunes(clientID, maxClientIDLog)))
+	}
+	g.log.InfoContext(ctx, "client gate refused", attrs...)
+}
+
+func truncateRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
