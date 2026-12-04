@@ -49,7 +49,6 @@ func TestEnsureHostClientAgainstKeycloak(t *testing.T) {
 	spec := identity.HostClientSpec{
 		ClientID: "t814-host-" + uuid.NewString()[:8], DisplayName: "Sample host app",
 		RedirectURIs: []string{"https://host.example/cb"}, WebOrigins: []string{"https://host.example"},
-		RegistrationHash: "hash-1",
 	}
 	t.Cleanup(func() {
 		for _, c := range hostClientByID(t, spec.ClientID) {
@@ -57,9 +56,8 @@ func TestEnsureHostClientAgainstKeycloak(t *testing.T) {
 		}
 	})
 
-	got, err := d.EnsureHostClient(t.Context(), spec)
-	if err != nil || got != "hash-1" {
-		t.Fatalf("create = %q, %v", got, err)
+	if err := d.EnsureHostClient(t.Context(), spec); err != nil {
+		t.Fatalf("create = %v", err)
 	}
 	cs := hostClientByID(t, spec.ClientID)
 	if len(cs) != 1 {
@@ -78,8 +76,8 @@ func TestEnsureHostClientAgainstKeycloak(t *testing.T) {
 	}
 
 	// A replay adopts it: still one client.
-	if got, err := d.EnsureHostClient(t.Context(), spec); err != nil || got != "hash-1" {
-		t.Errorf("replay = %q, %v", got, err)
+	if err := d.EnsureHostClient(t.Context(), spec); err != nil {
+		t.Errorf("replay = %v", err)
 	}
 	if n := len(hostClientByID(t, spec.ClientID)); n != 1 {
 		t.Errorf("clients after replay = %d, want 1", n)
@@ -87,7 +85,7 @@ func TestEnsureHostClientAgainstKeycloak(t *testing.T) {
 	// Another configuration for the same clientId is a conflict, untouched.
 	other := spec
 	other.RedirectURIs = []string{"https://other.example/cb"}
-	if _, err := d.EnsureHostClient(t.Context(), other); !errors.Is(err, identity.ErrClientConflict) {
+	if err := d.EnsureHostClient(t.Context(), other); !errors.Is(err, identity.ErrClientConflict) {
 		t.Errorf("other config = %v, want ErrClientConflict", err)
 	}
 	if after := hostClientByID(t, spec.ClientID); len(after) != 1 || !slices.Equal(after[0].RedirectURIs, spec.RedirectURIs) {
@@ -115,9 +113,9 @@ func TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient(t *testing.T) {
 			adminRealm(t, "nava", http.MethodDelete, "/clients/"+c.ID, nil)
 		}
 	})
-	_, err := d.EnsureHostClient(t.Context(), identity.HostClientSpec{
+	err := d.EnsureHostClient(t.Context(), identity.HostClientSpec{
 		ClientID: id, DisplayName: "x", RedirectURIs: []string{"https://host.example/cb"},
-		WebOrigins: []string{"https://host.example"}, RegistrationHash: "h",
+		WebOrigins: []string{"https://host.example"},
 	})
 	if !errors.Is(err, identity.ErrClientConflict) {
 		t.Fatalf("err = %v, want ErrClientConflict", err)

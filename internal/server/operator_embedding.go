@@ -72,26 +72,23 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 	if len(refused) > 0 {
 		return nil, &problemError{problem.InvalidEmbeddingClient, refused, errors.New("embedding client refused")}
 	}
-	spec := identity.HostClientSpec{
-		ClientID: b.ClientId, DisplayName: b.DisplayName, RedirectURIs: b.RedirectUris, WebOrigins: b.WebOrigins,
-		RegistrationHash: registrationHash(call.operator.PrincipalID, req.Params.IdempotencyKey, call.hash),
-	}
-	have, err := h.hostClients.EnsureHostClient(ctx, spec)
-	if errors.Is(err, identity.ErrClientConflict) {
-		return nil, &problemError{problem.EmbeddingClientExists, nil, err}
-	}
-	if err != nil {
+	spec := identity.HostClientSpec{ClientID: b.ClientId, DisplayName: b.DisplayName, RedirectURIs: b.RedirectUris, WebOrigins: b.WebOrigins}
+	if err := h.hostClients.EnsureHostClient(ctx, spec); err != nil {
+		if errors.Is(err, identity.ErrClientConflict) {
+			return nil, &problemError{problem.EmbeddingClientExists, nil, err}
+		}
 		return nil, err
 	}
-	entry := operatorRegistration{Operator: call.operator.PrincipalID, ClientID: b.ClientId, DisplayName: b.DisplayName, Kind: string(b.Kind)}
-	registered, err := h.insertRegistration(ctx, entry)
-	if err != nil {
-		return nil, err
+	entry := operatorRegistration{
+		Operator: call.operator.PrincipalID, ClientID: b.ClientId, DisplayName: b.DisplayName, Kind: string(b.Kind),
+		Hash: registrationHash(call.operator.PrincipalID, req.Params.IdempotencyKey, call.hash),
 	}
-	// The row exists. It is this request's replay only when the client it
-	// belongs to carries this request's hash: the same operator, key and body.
-	if !registered && have != spec.RegistrationHash {
-		return nil, &problemError{problem.EmbeddingClientExists, nil, errors.New("client_id already registered")}
+	// The registry row decides whether this is a replay: its hash is the
+	// request that wrote it. A client that exists without a row (a crash
+	// between the two writes) is adopted by whichever request inserts the row
+	// first; the other, whatever its key, finds the row and is 409.
+	if err := h.insertRegistration(ctx, entry); err != nil {
+		return nil, err
 	}
 	return api.RegisterEmbeddingClient201JSONResponse(api.EmbeddingClientRegistration{
 		ClientId: b.ClientId, DisplayName: b.DisplayName, Kind: api.EmbeddingClientRegistrationKind(b.Kind),
@@ -99,32 +96,41 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 	}), nil
 }
 
-// insertRegistration writes the registry row and the operator's audit record
-// in one transaction. It reports false, with nothing written, when the row
-// already exists.
-func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistration) (bool, error) {
+// insertRegistration writes the registry row, with the request's hash, and the
+// operator's audit record in one transaction. When the row already exists
+// (23505) it reads the row's hash: the same hash is this request's replay and
+// nothing more is written; any other (or none) is 409 embedding_client_exists.
+func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistration) error {
 	tx, err := h.embeddingPool.Begin(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	_, err = tx.Exec(ctx, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ($1, $2, $3, $4)`,
-		e.ClientID, e.DisplayName, e.Kind, e.Operator)
+	_, err = tx.Exec(ctx, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by, registration_hash) VALUES ($1, $2, $3, $4, $5)`,
+		e.ClientID, e.DisplayName, e.Kind, e.Operator, e.Hash)
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == uniqueViolation {
-		return false, nil
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		var have *string
+		if err := h.embeddingPool.QueryRow(ctx, `SELECT registration_hash FROM embedding_client_registry WHERE client_id = $1`, e.ClientID).Scan(&have); err != nil {
+			return err
+		}
+		if have != nil && *have == e.Hash {
+			return nil
+		}
+		return &problemError{problem.EmbeddingClientExists, nil, errors.New("client_id already registered")}
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := h.recordOperatorRegistration(ctx, tx, e); err != nil {
-		return false, err
+		return err
 	}
-	return true, tx.Commit(ctx)
+	return tx.Commit(ctx)
 }
 
 // operatorRegistration is what the audit record of a registration carries.
 type operatorRegistration struct {
-	Operator, ClientID, DisplayName, Kind string
+	Operator, ClientID, DisplayName, Kind, Hash string
 }
 
 // recordOperatorRegistration records the operator's registration, in the

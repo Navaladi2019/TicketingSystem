@@ -72,10 +72,10 @@ func newFakeClients(t *testing.T) (*fakeClients, *httptest.Server) {
 	return f, srv
 }
 
-func hostSpec(hash string) identity.HostClientSpec {
+func hostSpec(_ string) identity.HostClientSpec {
 	return identity.HostClientSpec{
 		ClientID: "host-1", DisplayName: "Host", RedirectURIs: []string{"https://host.example/cb"},
-		WebOrigins: []string{"https://host.example"}, RegistrationHash: hash,
+		WebOrigins: []string{"https://host.example"},
 	}
 }
 
@@ -87,15 +87,14 @@ func hostDirectory(t *testing.T, srv *httptest.Server) *Directory {
 
 func TestEnsureHostClientCreatesTheS1Shape(t *testing.T) {
 	f, srv := newFakeClients(t)
-	got, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h1"))
-	if err != nil || got != "h1" {
-		t.Fatalf("EnsureHostClient = %q, %v", got, err)
+	if err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+		t.Fatalf("EnsureHostClient = %v", err)
 	}
 	c := f.clients["host-1"]
 	if !c.PublicClient || !c.StandardFlowEnabled || c.DirectAccessGrantsEnabled || c.ImplicitFlowEnabled || c.ServiceAccountsEnabled {
 		t.Errorf("flows = %+v, want public standard-flow only", c)
 	}
-	if c.Attributes[pkceMethodAttr] != "S256" || c.Attributes[HostClientMarkerAttr] != "true" || c.Attributes[HostClientHashAttr] != "h1" {
+	if c.Attributes[pkceMethodAttr] != "S256" || c.Attributes[HostClientMarkerAttr] != "true" {
 		t.Errorf("attributes = %v", c.Attributes)
 	}
 	if !slices.Equal(c.DefaultClientScopes, []string{"basic", "nava-idp", "nava-api-audience"}) ||
@@ -110,16 +109,15 @@ func TestEnsureHostClientCreatesTheS1Shape(t *testing.T) {
 func TestEnsureHostClientAdoptsItsOwnEarlierCreate(t *testing.T) {
 	f, srv := newFakeClients(t)
 	d := hostDirectory(t, srv)
-	if _, err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+	if err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := d.EnsureHostClient(t.Context(), hostSpec("h1"))
-	if err != nil || got != "h1" {
-		t.Fatalf("replay = %q, %v, want h1", got, err)
-	}
-	other, err := d.EnsureHostClient(t.Context(), hostSpec("h2"))
-	if err != nil || other != "h1" {
-		t.Fatalf("another request = %q, %v, want the existing client's h1", other, err)
+	// The same configuration is adopted, whoever asks: who the replay belongs
+	// to is the registry row's to say.
+	for i := range 2 {
+		if err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+			t.Fatalf("adopt %d = %v", i, err)
+		}
 	}
 	if len(f.clients) != 1 || f.deletes != 0 {
 		t.Errorf("clients %d deletes %d, want 1 and 0", len(f.clients), f.deletes)
@@ -142,14 +140,14 @@ func TestEnsureHostClientNeverAdoptsAnUnmarkedOrDifferentClient(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f, srv := newFakeClients(t)
 			d := hostDirectory(t, srv)
-			if _, err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+			if err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
 				t.Fatal(err)
 			}
 			c := f.clients["host-1"]
 			mutate(&c)
 			f.clients["host-1"] = c
 			before, _ := json.Marshal(c)
-			if _, err := d.EnsureHostClient(t.Context(), hostSpec("h1")); !errors.Is(err, identity.ErrClientConflict) {
+			if err := d.EnsureHostClient(t.Context(), hostSpec("h1")); !errors.Is(err, identity.ErrClientConflict) {
 				t.Fatalf("err = %v, want ErrClientConflict", err)
 			}
 			after, _ := json.Marshal(f.clients["host-1"])
@@ -163,14 +161,14 @@ func TestEnsureHostClientNeverAdoptsAnUnmarkedOrDifferentClient(t *testing.T) {
 func TestEnsureHostClientNeedsTheOnboardingAccountAndAValidSpec(t *testing.T) {
 	_, srv := newFakeClients(t)
 	d, _ := directoryFor(t, srv.URL)
-	if _, err := d.EnsureHostClient(t.Context(), hostSpec("h")); !errors.Is(err, ErrOnboardingDisabled) {
+	if err := d.EnsureHostClient(t.Context(), hostSpec("h")); !errors.Is(err, ErrOnboardingDisabled) {
 		t.Errorf("no onboarding account: %v", err)
 	}
 	d = hostDirectory(t, srv)
 	for _, s := range []identity.HostClientSpec{
-		{}, {ClientID: "x", RegistrationHash: "h"}, {ClientID: "x", RedirectURIs: []string{"https://a/cb"}},
+		{},
 	} {
-		if _, err := d.EnsureHostClient(t.Context(), s); !errors.Is(err, identity.ErrInvalidInput) {
+		if err := d.EnsureHostClient(t.Context(), s); !errors.Is(err, identity.ErrInvalidInput) {
 			t.Errorf("spec %+v: %v, want ErrInvalidInput", s, err)
 		}
 	}
@@ -186,7 +184,7 @@ func TestEnsureHostClientErrorNamesNoBody(t *testing.T) {
 		_, _ = io.WriteString(w, "secret-body")
 	}))
 	t.Cleanup(srv.Close)
-	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
 	if err == nil || strings.Contains(err.Error(), "secret-body") || errors.Is(err, identity.ErrClientConflict) {
 		t.Errorf("err = %v", err)
 	}
@@ -208,7 +206,7 @@ func TestEnsureHostClientOtherRegistrationRefusalIsNotAdopted(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
 	if err == nil || errors.Is(err, identity.ErrClientConflict) || errors.Is(err, identity.ErrAlreadyExists) {
 		t.Errorf("err = %v, want a plain error", err)
 	}
@@ -229,7 +227,7 @@ func TestEnsureHostClientOther400IsReportedWithKeycloaksWords(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
 	if err == nil || errors.Is(err, identity.ErrClientConflict) || errors.Is(err, identity.ErrAlreadyExists) ||
 		!strings.Contains(err.Error(), "invalid_client_metadata: Invalid redirect uri") {
 		t.Errorf("err = %v, want the 400 with Keycloak's words", err)

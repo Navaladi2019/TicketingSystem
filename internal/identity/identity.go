@@ -271,11 +271,6 @@ type HostClientSpec struct {
 	// RedirectURIs and WebOrigins are exactly the lists the operator sent.
 	RedirectURIs []string
 	WebOrigins   []string
-	// RegistrationHash identifies the registering request (operator,
-	// Idempotency-Key, body). The adapter stores it on the client so a replay
-	// can tell its own earlier create from a different request for the same
-	// clientId.
-	RegistrationHash string
 }
 
 // HostClientAdmin creates host-app clients in the IdP. It is a port of its own
@@ -283,9 +278,9 @@ type HostClientSpec struct {
 type HostClientAdmin interface {
 	// EnsureHostClient creates the client, or adopts one an earlier attempt
 	// created: a client with the platform marker and the requested
-	// configuration. It returns the RegistrationHash the client carries (the
-	// spec's when it created the client). A client without the marker, or
-	// with another configuration, is ErrClientConflict. It never deletes or
-	// changes a client.
-	EnsureHostClient(ctx context.Context, spec HostClientSpec) (registrationHash string, err error)
+	// configuration. A client without the marker, or with another
+	// configuration, is ErrClientConflict. It never deletes or changes a
+	// client. Whether a request is a replay is the registry row's to say
+	// (embedding_client_registry.registration_hash), not the client's.
+	EnsureHostClient(ctx context.Context, spec HostClientSpec) error
 }

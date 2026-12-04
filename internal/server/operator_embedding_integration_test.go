@@ -38,22 +38,22 @@ type fakeHostAdmin struct {
 
 func newFakeHostAdmin() *fakeHostAdmin { return &fakeHostAdmin{clients: map[string]fakeClient{}} }
 
-func (f *fakeHostAdmin) EnsureHostClient(_ context.Context, spec identity.HostClientSpec) (string, error) {
+func (f *fakeHostAdmin) EnsureHostClient(_ context.Context, spec identity.HostClientSpec) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if have, ok := f.clients[spec.ClientID]; ok {
 		if !have.marked || !slices.Equal(have.spec.RedirectURIs, spec.RedirectURIs) || !slices.Equal(have.spec.WebOrigins, spec.WebOrigins) {
-			return "", identity.ErrClientConflict
+			return identity.ErrClientConflict
 		}
-		return have.spec.RegistrationHash, nil
+		return nil
 	}
 	f.clients[spec.ClientID] = fakeClient{spec: spec, marked: true}
 	f.creates++
 	if f.loseReplyOnce {
 		f.loseReplyOnce = false
-		return "", errors.New("connection lost after create")
+		return errors.New("connection lost after create")
 	}
-	return spec.RegistrationHash, nil
+	return nil
 }
 
 func (f *fakeHostAdmin) snapshot() (clients, creates int) {
@@ -227,7 +227,7 @@ func TestRegisterEmbeddingClientNeverAdoptsAnUnmarkedClient(t *testing.T) {
 	v.hosts.clients["not-ours"] = fakeClient{spec: identity.HostClientSpec{ClientID: "not-ours", RedirectURIs: []string{"https://host.example/cb"}, WebOrigins: []string{"https://host.example"}}}
 	rec := v.call(t, http.MethodPost, embeddingClientsPath, v.operatorToken(t), "k", registerBody("not-ours", "x"))
 	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
-	if have := v.hosts.clients["not-ours"]; have.marked || have.spec.RegistrationHash != "" {
+	if have := v.hosts.clients["not-ours"]; have.marked {
 		t.Errorf("the existing client was changed: %+v", have)
 	}
 	if v.registryRows(t, "not-ours") != 0 {
@@ -265,5 +265,66 @@ func TestRegisterEmbeddingClientRefusesNonStrictJSON(t *testing.T) {
 	wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidEmbeddingClient)
 	if clients, _ := v.hosts.snapshot(); clients != 0 || v.registryRows(t, "host-a")+v.registryRows(t, "host-b") != 0 {
 		t.Error("a refused body wrote something")
+	}
+}
+
+func (v *idEnv) registryRow(t *testing.T, clientID string) (displayName, hash string) {
+	t.Helper()
+	if err := v.e.super.QueryRow(t.Context(), `SELECT display_name, registration_hash FROM embedding_client_registry WHERE client_id = $1`, clientID).
+		Scan(&displayName, &hash); err != nil {
+		t.Fatal(err)
+	}
+	return displayName, hash
+}
+
+// covers: registerEmbeddingClient 201
+// covers: registerEmbeddingClient 409
+// R2 trace 1: A creates the client and dies before the row; B adopts it with
+// another key and another display_name and writes the row. B's replay is 201.
+// A's replay is 409: the row is B's, and A's 201 would name a display_name the
+// row does not have.
+func TestRegisterEmbeddingClientAdoptionByAnotherKeyOwnsTheRow(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	v.hosts.loseReplyOnce = true
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "kA", registerBody("host-trace1", "Portal"))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("A = %d %s, want 500 (died after the IdP create)", rec.Code, rec.Body)
+	}
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "kB", registerBody("host-trace1", "Helpdesk")); rec.Code != http.StatusCreated {
+		t.Fatalf("B = %d %s, want 201", rec.Code, rec.Body)
+	}
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "kB", registerBody("host-trace1", "Helpdesk")); rec.Code != http.StatusCreated {
+		t.Errorf("B's replay = %d %s, want 201", rec.Code, rec.Body)
+	}
+	rec = v.call(t, http.MethodPost, embeddingClientsPath, op, "kA", registerBody("host-trace1", "Portal"))
+	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
+	if name, _ := v.registryRow(t, "host-trace1"); name != "Helpdesk" || v.registryRows(t, "host-trace1") != 1 {
+		t.Errorf("row = %q (%d rows), want Helpdesk, 1", name, v.registryRows(t, "host-trace1"))
+	}
+	if clients, creates := v.hosts.snapshot(); clients != 1 || creates != 1 {
+		t.Errorf("IdP clients %d creates %d, want 1 and 1", clients, creates)
+	}
+}
+
+// covers: registerEmbeddingClient 201
+// covers: registerEmbeddingClient 409
+// R2 trace 2: a client exists in the IdP with no row. Two requests with
+// different keys follow: the first writes the row and gets 201; the second
+// finds the row and gets 409, though it adopted the same client.
+func TestRegisterEmbeddingClientTwoKeysAfterAClientWithoutARow(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	v.hosts.loseReplyOnce = true
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k0", registerBody("host-trace2", "First")); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
+	}
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", registerBody("host-trace2", "Second")); rec.Code != http.StatusCreated {
+		t.Fatalf("first adopter = %d %s, want 201", rec.Code, rec.Body)
+	}
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k2", registerBody("host-trace2", "Third"))
+	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
+	if name, hash := v.registryRow(t, "host-trace2"); name != "Second" || len(hash) != 64 || v.registryRows(t, "host-trace2") != 1 {
+		t.Errorf("row = %q hash %q, want Second with a 64-character hash", name, hash)
 	}
 }

@@ -16,9 +16,9 @@ import (
 
 type countingHostAdmin struct{ calls atomic.Int32 }
 
-func (c *countingHostAdmin) EnsureHostClient(context.Context, identity.HostClientSpec) (string, error) {
+func (c *countingHostAdmin) EnsureHostClient(context.Context, identity.HostClientSpec) error {
 	c.calls.Add(1)
-	return "", nil
+	return nil
 }
 
 func postEmbeddingClient(t *testing.T, h http.Handler, token, key, body string) *httptest.ResponseRecorder {

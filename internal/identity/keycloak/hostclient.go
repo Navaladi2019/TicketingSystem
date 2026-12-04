@@ -26,9 +26,7 @@ const (
 	// HostClientMarkerAttr marks a client the platform registered; only a
 	// marked client is ever adopted.
 	HostClientMarkerAttr = "nava.registered"
-	// HostClientHashAttr carries identity.HostClientSpec.RegistrationHash.
-	HostClientHashAttr = "nava.registration_hash"
-	pkceMethodAttr     = "pkce.code.challenge.method"
+	pkceMethodAttr       = "pkce.code.challenge.method"
 )
 
 // The client scopes of a host client (the S1 and S1b shape). organization is
@@ -63,50 +61,50 @@ type kcClient struct {
 // account: create through the client registration service, adopt through a
 // read. Adoption compares the platform's configuration, not the Keycloak name:
 // the registry row, not the client, is what a replay is judged by.
-func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClientSpec) (string, error) {
+func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClientSpec) error {
 	if d.onboarding == nil {
-		return "", ErrOnboardingDisabled
+		return ErrOnboardingDisabled
 	}
-	if spec.ClientID == "" || len(spec.RedirectURIs) == 0 || spec.RegistrationHash == "" {
-		return "", fmt.Errorf("%w: host client", identity.ErrInvalidInput)
+	if spec.ClientID == "" || len(spec.RedirectURIs) == 0 {
+		return fmt.Errorf("%w: host client", identity.ErrInvalidInput)
 	}
 	want := kcClient{
 		ClientID: spec.ClientID, Name: spec.DisplayName, Enabled: true, PublicClient: true, StandardFlowEnabled: true,
 		RedirectURIs: spec.RedirectURIs, WebOrigins: nonNil(spec.WebOrigins),
 		Attributes: map[string]string{
-			pkceMethodAttr: "S256", HostClientMarkerAttr: "true", HostClientHashAttr: spec.RegistrationHash,
+			pkceMethodAttr: "S256", HostClientMarkerAttr: "true",
 		},
 		DefaultClientScopes: hostDefaultScopes, OptionalClientScopes: hostOptionalScopes,
 	}
 	err := d.registerClient(ctx, want)
 	if err == nil {
-		return spec.RegistrationHash, nil
+		return nil
 	}
 	se, isStatus := errors.AsType[*statusError](err)
 	if !errors.Is(err, identity.ErrAlreadyExists) && (!isStatus || se.status != http.StatusBadRequest) {
-		return "", err
+		return err
 	}
 	regErr := err
 	// Keycloak has the clientId: adopt it only if the platform made it and it
 	// is the client asked for.
 	var found []kcClient
 	if err := d.api.getJSON(ctx, d.onboarding, "/clients", "/clients", url.Values{"clientId": {spec.ClientID}}, &found); err != nil {
-		return "", err
+		return err
 	}
 	for _, c := range found {
 		if c.ClientID != spec.ClientID {
 			continue
 		}
 		if c.Attributes[HostClientMarkerAttr] != "true" || !sameHostClient(c, want) {
-			return "", identity.ErrClientConflict
+			return identity.ErrClientConflict
 		}
-		return c.Attributes[HostClientHashAttr], nil
+		return nil
 	}
 	if errors.Is(regErr, identity.ErrAlreadyExists) {
-		return "", identity.ErrClientConflict
+		return identity.ErrClientConflict
 	}
 	// A 400 for another reason, and no client of that id: report the 400.
-	return "", regErr
+	return regErr
 }
 
 // registrationRoute is the client registration service, below the realm and
