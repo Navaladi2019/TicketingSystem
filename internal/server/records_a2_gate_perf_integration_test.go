@@ -377,7 +377,7 @@ func TestA2Gate(t *testing.T) {
 		// NAVA_E3_CELLS=band2 scores band (ii) alone and carries window 7's
 		// a50 cell over (ruling (c)); unset, both cells run.
 		if os.Getenv("NAVA_E3_CELLS") == "band2" {
-			serial.carried = append(serial.carried, e3A50Window7)
+			serial.carried = append(serial.carried, e3A50Window7())
 			w("")
 			w("### (3e) cell a50, pk = 3: carried over from window 7 (NAVA_E3_CELLS=band2), not run")
 		} else {

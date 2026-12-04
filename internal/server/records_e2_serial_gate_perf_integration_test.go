@@ -22,15 +22,17 @@ import (
 // window 8 on (Technical Architect's ruling (c) on TICK-1098, 2026-12-04).
 const e3NotGated = -1.0
 
-// e3A50Window7 is (3e) window 7's a50 cell (2026-12-04 17:06Z; harness
+// e3A50Window7 returns (3e) window 7's a50 cell (2026-12-04 17:06Z; harness
 // b7bd6ad8, T-E2-1 on bdbf14e7), carried over by ruling (c) when a run
 // scores band (ii) alone (NAVA_E3_CELLS=band2): arm A 823 unknown of 989,
 // arm B 944 of 1,009, no non-200 answers; no Gather under A, a Gather under
 // B that launched workers, peak 7.
-var e3A50Window7 = e3Inputs{
-	name: "a50, pk = 3 (carried over from window 7, 2026-12-04, harness b7bd6ad8)",
-	pA:   823.0 / 989, nA: 989, pB: 944.0 / 1009, nB: 1009, p95A: 285.2,
-	planned: true, gatherB: true, launchedB: true, peakB: 7,
+func e3A50Window7() e3Inputs {
+	return e3Inputs{
+		name: "a50, pk = 3 (carried over from window 7, 2026-12-04, harness b7bd6ad8)",
+		pA:   823.0 / 989, nA: 989, pB: 944.0 / 1009, nB: 1009, p95A: 285.2,
+		planned: true, gatherB: true, launchedB: true, peakB: 7,
+	}
 }
 
 const (
