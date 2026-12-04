@@ -314,14 +314,21 @@ export function renderCreateForm(schema: JsonSchema): RenderResult {
     walk(top);
     return out;
   };
+  // Fields a rule hides (or whose parent is hidden) cannot show an error; theirs are reported as unmatched.
+  const visible = (): Field[] => {
+    const out: Field[] = [];
+    const walk = (g: Group) => g.fields.forEach((f) => { if (f.wrapper.hidden) return; out.push(f); if (f.children) walk(f.children); });
+    walk(top);
+    return out;
+  };
   return {
     ok: true,
     form: {
       element: root,
       value: () => readGroup(top),
       setErrors(fields) {
-        const byPointer = new Map(all().map((f) => [f.pointer, f]));
-        for (const f of byPointer.values()) {
+        const byPointer = new Map(visible().map((f) => [f.pointer, f]));
+        for (const f of all()) {
           f.errorEl.textContent = "";
           f.errorEl.hidden = true;
           f.control.removeAttribute("aria-invalid");

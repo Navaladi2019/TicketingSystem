@@ -19,11 +19,11 @@ const entityType = {
 type Handler = (req: Request, n: number) => Response | Promise<Response>;
 
 /** Mock SDK transport: the entity-type fetch is answered here, POSTs go to `post` (call number n starts at 1). */
-function mount(post: Handler) {
+function mount(post: Handler, type: unknown = entityType) {
   const posts: Request[] = [];
   let schemaFetches = 0;
   (globalThis as any).fetch = async (req: Request) => {
-    if (req.method === "GET") { schemaFetches++; return json(200, entityType); }
+    if (req.method === "GET") { schemaFetches++; return json(200, type); }
     posts.push(req.clone());
     return post(req, posts.length);
   };
@@ -104,20 +104,15 @@ test("create: a retry of the same submission reuses the key; changed data or a l
   assert.notEqual(key(posts[2]!), key(posts[0]!));
 });
 
-test("create: after success the next submission uses a new key", async () => {
+test("create: after the 201 the form is gone and nothing more is sent", async () => {
   const { el, posts } = mount(() => json(201, created));
   await settle();
   control(el, "Applicant").value = "Ada";
   submit(el);
   await settle();
-  const first = key(posts[0]!);
-  // the same widget mounted again for another record
-  const again = mount(() => json(201, created));
-  await settle();
-  control(again.el, "Applicant").value = "Ada";
-  submit(again.el);
-  await settle();
-  assert.notEqual(key(again.posts[0]!), first);
+  assert.equal(posts.length, 1);
+  assert.equal(findPart(el.shadowRoot, "form"), undefined);
+  assert.match(parts(el.shadowRoot, "status")[0]!.textContent, /Created LA-1/);
 });
 
 test("create: 422 record_invalid puts each error on its field and keeps the data", async () => {
@@ -169,4 +164,45 @@ test("create: a schema the widget cannot show is reported, not rendered", async 
   el.connect();
   await settle();
   assert.match(parts(el.shadowRoot, "error")[0]!.textContent, /cannot be shown/);
+});
+
+const ruled = {
+  key: "loan",
+  version: 1,
+  schema: {
+    type: "object",
+    properties: {
+      kind: { type: "string", title: "Kind", enum: ["a", "b"] },
+      extra: { type: "string", title: "Extra", "x-nava-rule": { effect: "SHOW", when: { field: "kind", const: "b" } } },
+    },
+  },
+};
+const mountRuled = (post: Handler) => mount(post, ruled);
+
+test("create: a field hidden by a rule is absent from the POST data", async () => {
+  const { el, posts } = mountRuled(() => json(201, created));
+  await settle();
+  control(el, "Kind").value = "1";
+  control(el, "Extra").value = "typed while shown";
+  control(el, "Kind").fire("change");
+  control(el, "Kind").value = "0"; // hides Extra
+  control(el, "Kind").fire("change");
+  submit(el);
+  await settle();
+  assert.equal(posts.length, 1);
+  assert.deepEqual((await posts[0]!.json()).data, { kind: "a" });
+});
+
+test("create: a 422 error on a hidden field is unmatched and shown in the banner", async () => {
+  const { el } = mountRuled(() =>
+    json(422, { status: 422, code: "record_invalid", title: "invalid", detail: "extra is wrong", errors: [{ pointer: "/extra", rule: "bad" }] }),
+  );
+  await settle();
+  control(el, "Kind").value = "0";
+  control(el, "Kind").fire("change");
+  submit(el);
+  await settle();
+  const alert = parts(el.shadowRoot, "error")[0]!;
+  assert.ok(!alert.hidden);
+  assert.equal(alert.textContent, "extra is wrong");
 });
