@@ -4,9 +4,19 @@ class FakeNode {
   textContent = "";
   attrs = new Map<string, string>();
   tag = "";
+  value = "";
+  checked = false;
+  hidden = false;
+  selected = false;
+  #nodeListeners = new Map<string, Array<(e: unknown) => void>>();
   setAttribute(k: string, v: string) { this.attrs.set(k, v); }
   getAttribute(k: string) { return this.attrs.get(k) ?? null; }
+  removeAttribute(k: string) { this.attrs.delete(k); }
+  hasAttribute(k: string) { return this.attrs.has(k); }
   append(...n: FakeElement[]) { this.children.push(...n); }
+  addEventListener(t: string, f: (e: unknown) => void) { this.#nodeListeners.set(t, [...(this.#nodeListeners.get(t) ?? []), f]); }
+  /** Test helper: fires the listeners a user interaction would. */
+  fire(t: string) { for (const f of this.#nodeListeners.get(t) ?? []) f({ type: t, target: this }); }
   replaceChildren(...n: FakeElement[]) { this.children = n; }
 }
 type FakeElement = FakeNode;
@@ -25,7 +35,7 @@ class FakeHTMLElement extends FakeNode {
   shadowRoot: FakeShadow | null = null;
   #listeners = new Map<string, Array<(e: FakeEvent) => void>>();
   attachShadow() { this.shadowRoot = new FakeShadow(); return this.shadowRoot; }
-  addEventListener(t: string, f: (e: FakeEvent) => void) { this.#listeners.set(t, [...(this.#listeners.get(t) ?? []), f]); }
+  override addEventListener(t: string, f: (e: any) => void) { this.#listeners.set(t, [...(this.#listeners.get(t) ?? []), f]); }
   dispatchEvent(e: FakeEvent) { for (const f of this.#listeners.get(e.type) ?? []) f(e); return true; }
   setAttribute(k: string, v: string) {
     const old = this.getAttribute(k);
@@ -67,4 +77,9 @@ export function findPart(n: FakeNode, part: string): FakeNode | undefined {
   if (n.getAttribute("part") === part) return n;
   for (const c of n.children) { const f = findPart(c, part); if (f) return f; }
   return undefined;
+}
+
+/** Every node in the tree that satisfies `pred`, in document order. */
+export function findAll(n: FakeNode, pred: (n: FakeNode) => boolean): FakeNode[] {
+  return [...(pred(n) ? [n] : []), ...n.children.flatMap((c) => findAll(c, pred))];
 }

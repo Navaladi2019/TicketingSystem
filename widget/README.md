@@ -22,7 +22,17 @@ Styles reach the shadow root only through `adoptedStyleSheets` (no inline style,
 
 Custom properties: `--nava-font-family`, `--nava-color-text`, `--nava-color-bg`, `--nava-color-muted`, `--nava-color-error`, `--nava-radius`, `--nava-spacing`.
 
-Parts (`::part()`): `root`, `status`, `error`.
+Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `control`, `object`, `field-error`, `json`.
+
+## Form renderer (ADR-007 D8)
+
+`renderCreateForm(schema)` turns the entity type's published JSON Schema into native controls inside the shadow root. Hand-written (the D8 fallback, so no JSONForms/React dependency): no `eval`, no `new Function`, no schema compiler.
+
+- Kinds: `string` (plain; `x-nava-widget: "textarea"`; formats `date`, `date-time`, `email`), `number`, `integer`, `boolean`, single-select (`enum`, or `oneOf` of `const` + `title`), one nested `object` level. Nothing else.
+- Anything else is not shown on create. If it is **required**, `renderCreateForm` returns `{ ok: false, message, fields }` and nothing renders. `readOnlyJson(value)` formats such a value for the view screen.
+- Rules: a property may carry `x-nava-rule: { "effect": "SHOW" | "HIDE", "when": { "field": "<sibling>", "const": v | "enum": [v, ...] } }`. A rule the interpreter cannot read leaves the field shown. Hidden fields are not sent.
+- No client-side validation beyond the HTML input type. `form.setErrors(error.fields)` shows RFC 9457 field errors (JSON pointers such as `/amount`, `/address/city`) against their fields and returns the unmatched ones.
+- `npm run lint` also runs `scripts/lint-no-eval.ts`, which fails on `eval`, `Function`, string timers, and `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write` with a non-literal.
 
 ## Builds
 
