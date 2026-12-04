@@ -1,6 +1,6 @@
 import type { NavaClient, NavaRecord, TotalView } from "@nava/sdk";
-import { describeTotal } from "@nava/sdk";
-import { fieldKind, optionsOf, readOnlyJson } from "./render.ts";
+import { describeTotal, NavaProblem } from "@nava/sdk";
+import { fieldKind, optionsOf, readOnlyJson, renderCreateForm } from "./render.ts";
 import type { JsonSchema } from "./render.ts";
 
 /** What a view needs from the element. `current()` is false once a newer refresh replaced this one; `fail` shows the server's problem. */
@@ -10,6 +10,10 @@ export interface ViewContext {
   root: HTMLElement;
   current(): boolean;
   fail(err: unknown): void;
+  /** Reports a problem to the host (`nava-error`) and returns it, without replacing the view: the create form keeps what the user typed. */
+  report(err: unknown): NavaProblem;
+  /** Fires `nava-created`. */
+  created(detail: { id: string; number: string }): void;
 }
 
 type Filter = NonNullable<Parameters<NavaClient["records"]["listPage"]>[1]>["filter"];
@@ -236,4 +240,75 @@ export async function renderRecord(ctx: ViewContext, id: string): Promise<void> 
   item("State", el("span", "value", record.state));
   for (const [name, value] of Object.entries(record.data)) item(labelOf(name, schemas.get(name)), valueNode(value, "value"), name);
   ctx.root.replaceChildren(list);
+}
+
+/**
+ * `view="create"` (ADR-007 D8, D9, I7). The schema comes from the SDK (`entityTypes.get`); the form posts through `records.create`.
+ * One Idempotency-Key per submission: kept while the same data is retried after a failure, new once the record is created or the data changed.
+ * Submit is disabled while a request is in flight, so a double-click sends one request.
+ */
+export async function renderCreate(ctx: ViewContext): Promise<void> {
+  const type = await ctx.client.entityTypes.get(ctx.entity);
+  if (!ctx.current()) return;
+  const rendered = renderCreateForm(type.schema as JsonSchema);
+  if (!rendered.ok) {
+    ctx.fail(new NavaProblem({ status: 0, code: "client_unsupported", title: "form cannot be shown", detail: rendered.message }));
+    return;
+  }
+  const { form } = rendered;
+  const page = el("div", "error");
+  page.setAttribute("role", "alert");
+  page.hidden = true;
+  const submit = el("button", "button", "Create");
+  submit.setAttribute("type", "submit");
+  const wrap = el("form", "form");
+  wrap.append(form.element, submit);
+  ctx.root.replaceChildren(page, wrap);
+
+  let inFlight = false;
+  let attempt: { key: string; body: string } | undefined;
+
+  wrap.addEventListener("submit", (e) => {
+    (e as Event).preventDefault?.();
+    if (inFlight) return;
+    void send();
+  });
+
+  async function send(): Promise<void> {
+    const data = form.value();
+    const body = JSON.stringify(data);
+    // Same data as a failed attempt: it is a retry of that submission, so the key stays. Anything else is a new submission.
+    if (!attempt || attempt.body !== body) attempt = { key: globalThis.crypto.randomUUID(), body };
+    inFlight = true;
+    submit.setAttribute("disabled", "");
+    page.hidden = true;
+    page.textContent = "";
+    form.setErrors(undefined);
+    try {
+      const record = await ctx.client.records.create(ctx.entity, data, { idempotencyKey: attempt.key });
+      attempt = undefined;
+      if (!ctx.current()) return;
+      ctx.root.replaceChildren(statusNode(`Created ${record.number}`));
+      ctx.created({ id: record.id, number: record.number });
+    } catch (err) {
+      if (!ctx.current()) return;
+      const problem = ctx.report(err);
+      const unmatched = form.setErrors(problem.fields);
+      // A 422 whose every error sits on a field needs no banner; anything else is page-level. The form and its data stay.
+      const fieldOnly = problem.status === 422 && problem.fields !== undefined && problem.fields.length > 0 && unmatched.length === 0;
+      if (!fieldOnly) {
+        page.textContent = problem.detail || problem.title || problem.code;
+        page.hidden = false;
+      }
+    } finally {
+      inFlight = false;
+      submit.removeAttribute("disabled");
+    }
+  }
+}
+
+function statusNode(text: string): HTMLElement {
+  const s = el("div", "status", text);
+  s.setAttribute("role", "status");
+  return s;
 }
