@@ -1,0 +1,48 @@
+meta {
+  name: S23.11 AC1: Kit A's admin reads kit-host: 200 with the same pair
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  const put = JSON.parse(bru.getVar('s23_a_put'));
+  test('the same row as the PUT answered', () => {
+    expect(b.version).to.eql(put.version);
+    expect(b.allowed_origins).to.eql(put.allowed_origins);
+    expect(b.organization_alias).to.eql(put.organization_alias);
+    expect(b.idp_hint).to.eql(put.idp_hint);
+  });
+  test('ETag W/"1"', () => expect(N.header('ETag')).to.eql('W/"1"'));
+
+  test('the pair is the fixture\'s line for this tenant (D1-A1.3)', () => {
+    const b = N.json(), t = S.tenant('a');
+    expect(b.organization_alias).to.eql(t.organization_alias);
+    expect(b.idp_hint).to.eql(t.idp_hint);
+    expect(b.organization_alias).to.eql('t-' + t.tenant_id);
+    expect(b.idp_hint).to.eql('idp-' + t.tenant_id);
+  });
+  bru.setVar('s23_a_get', JSON.stringify(b));
+}
+
+docs {
+  Scope item 3: the GET's pair equals the fixture script's line for tenant A, and the PUT's. The GET writes one `read` audit entry.
+}

@@ -1,0 +1,31 @@
+meta {
+  name: S23.17 AC2: no token from https://host-a.example: 401 with the CORS headers
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: https://host-a.example
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+
+  test('CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed', () => {
+    expect(N.header('Access-Control-Allow-Origin')).to.eql('https://host-a.example');
+    expect((N.header('Vary') || '').split(/,\s*/)).to.include('Origin');
+    expect(N.header('Access-Control-Expose-Headers') || '').to.include('ETag');
+    expect(N.header('Access-Control-Allow-Credentials')).to.be.undefined;
+  });
+}
+
+docs {
+  The 401 is readable by the host page too. (S23.9 and S23.14 show 403, S23.30 shows 429.)
+}

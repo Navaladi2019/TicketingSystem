@@ -1,0 +1,60 @@
+meta {
+  name: S23.10 AC1: Kit A's admin enables kit-host for https://host-a.example: 200
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+  Idempotency-Key: s23-{{s23_run}}-a-enable
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "enabled",
+    "allowed_origins": [
+      "https://host-a.example"
+    ]
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('enabled, the one origin, share 0.5, version 1', () => {
+    expect(b.client_id).to.eql('kit-host');
+    expect(b.state).to.eql('enabled');
+    expect(b.allowed_origins).to.eql(['https://host-a.example']);
+    expect(b.rate_limit_share).to.eql(0.5);
+    expect(b.version).to.eql(1);
+  });
+  test('ETag is W/"1"', () => expect(N.header('ETag')).to.eql('W/"1"'));
+
+  test('the pair is the fixture\'s line for this tenant (D1-A1.3)', () => {
+    const b = N.json(), t = S.tenant('a');
+    expect(b.organization_alias).to.eql(t.organization_alias);
+    expect(b.idp_hint).to.eql(t.idp_hint);
+    expect(b.organization_alias).to.eql('t-' + t.tenant_id);
+    expect(b.idp_hint).to.eql('idp-' + t.tenant_id);
+  });
+  bru.setVar('s23_a_put', JSON.stringify(b));
+  bru.setVar('s23_a_etag', N.header('ETag'));
+}
+
+docs {
+  Creates tenant A's row: no `If-Match` on a create, no share (the default 0.50). The body carries the read-only pair the host signs in with.
+}

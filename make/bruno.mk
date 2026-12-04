@@ -14,3 +14,11 @@ bruno-cli:
 ## docs/acceptance/S21/evidence/. The GitHub workflow acceptance-s21 runs this target.
 acceptance-s21: bruno-cli
 	sh docs/acceptance/S21/tools/run-kit.sh
+
+.PHONY: acceptance-s23
+
+## Story S23 acceptance kit (TICK-819) on a fresh stack: docs/acceptance/S23/tools/run-kit.sh
+## (deletes the stack's volumes first, starts on the pre-S23 build PRE_REF and upgrades it,
+## about 25 min). S23_EVIDENCE picks the evidence folder (default docs/acceptance/S23/evidence).
+acceptance-s23: bruno-cli
+	sh docs/acceptance/S23/tools/run-kit.sh

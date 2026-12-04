@@ -1,0 +1,45 @@
+meta {
+  name: S23.29 AC3: tenant A's row is unchanged, and A's host app still works
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+  await S.fresh('s23_a_host');
+}
+
+script:post-response {
+  const S = require('./lib/s23')(N, bru);
+  const r = await S.call('GET', '/api/v1/records/incident?limit=1', 's23_a_host', { origin: S.ORIGIN_A });
+  bru.setVar('s23_a_after_b', String(r.status));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json(), before = JSON.parse(bru.getVar('s23_a_get'));
+  test('version, state and origins as before B\'s PUT', () => {
+    expect(b.version).to.eql(before.version);
+    expect(b.state).to.eql('enabled');
+    expect(b.allowed_origins).to.eql(['https://host-a.example']);
+    expect(N.header('ETag')).to.eql('W/"1"');
+  });
+  test('A\'s kit-host call still answers 200', () => expect(bru.getVar('s23_a_after_b')).to.eql('200'));
+}
+
+docs {
+  A's row after B's PUT: the same version, state and origins as S23.11. The post-response script also calls the API once more with A's kit-host token from A's origin.
+}

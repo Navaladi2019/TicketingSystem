@@ -1,0 +1,55 @@
+meta {
+  name: S23.37 AC4: both records' audit entries are sealed
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{core_url}}/api/v1/audit/entries?domain=record&limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+
+  // Until both AC4 records' create entries are sealed (a seq), at most
+  // s23_seal_limit_s (default 360 s: the seal run after idle is booked at most
+  // 300 s ahead, ADR-004-E7).
+  const want = [bru.getVar('s23_rec_host'), bru.getVar('s23_rec_web')].filter(Boolean);
+  const limit = Number(N.v('s23_seal_limit_s') || 360) * 1000;
+  const t0 = Date.now();
+  for (;;) {
+    await S.fresh('s23_a_admin_web');
+    const r = await S.call('GET', '/api/v1/audit/entries?domain=record&limit=100', 's23_a_admin_web');
+    const items = (r.data && r.data.items) || [];
+    const sealed = want.filter((id) => items.some((e) => e.subject_id === id && e.seq));
+    if (want.length === 0 || sealed.length === want.length || Date.now() - t0 > limit) break;
+    await bru.sleep(5000);
+  }
+  bru.setVar('s23_seal_wait_s', String(Math.round((Date.now() - t0) / 1000)));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items || [];
+  ['s23_rec_host', 's23_rec_web'].forEach((v) => {
+    test(v + ' sealed', () => expect(items.some((e) => e.subject_id === bru.getVar(v) && e.seq)).to.eql(true));
+  });
+  test('actor is the agent for both', () => {
+    ['s23_rec_host', 's23_rec_web'].forEach((v) => items.filter((e) => e.subject_id === bru.getVar(v))
+      .forEach((e) => expect(e.actor_principal_id).to.eql(bru.getVar('s23_a_agent_id'))));
+  });
+  console.log('S23.37 sealed after', bru.getVar('s23_seal_wait_s'), 's');
+}
+
+docs {
+  Waits (up to `s23_seal_limit_s`, 360 s) until the seal run gives both create entries a `seq`, so the export verifies them. The read API does not return `via_client_id` (decision 2026-12-04, TICK-817): S23.38 checks it in the export.
+}

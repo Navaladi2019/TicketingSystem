@@ -1,0 +1,58 @@
+meta {
+  name: S23.28 AC3: Kit B's admin PUTs kit-host (disabled, evil origin): 200, B's own row
+  type: http
+  seq: 28
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_admin_web}}
+  Idempotency-Key: s23-{{s23_run}}-b-put
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "disabled",
+    "allowed_origins": [
+      "https://evil.example"
+    ]
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const S = require('./lib/s23')(N, bru);
+  const b = N.json();
+  test('B\'s row: disabled, evil origin, version 1', () => {
+    expect(b.state).to.eql('disabled');
+    expect(b.allowed_origins).to.eql(['https://evil.example']);
+    expect(b.version).to.eql(1);
+  });
+
+  test('the pair is the fixture\'s line for this tenant (D1-A1.3)', () => {
+    const b = N.json(), t = S.tenant('b');
+    expect(b.organization_alias).to.eql(t.organization_alias);
+    expect(b.idp_hint).to.eql(t.idp_hint);
+    expect(b.organization_alias).to.eql('t-' + t.tenant_id);
+    expect(b.idp_hint).to.eql('idp-' + t.tenant_id);
+  });
+  N.noLeak(S.tenant('a').tenant_id);
+  bru.setVar('s23_b_etag', N.header('ETag'));
+}
+
+docs {
+  The path names only the client; the tenant is the token's. B's PUT creates B's row; if it reached A's, A would be disabled with the evil origin. S23.29 shows it did not.
+}

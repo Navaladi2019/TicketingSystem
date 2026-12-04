@@ -1,0 +1,8 @@
+meta {
+  name: S23 embedding gate
+  seq: 26
+}
+
+docs {
+  Story S23, TICK-802; kit TICK-819 (PLAN-008 P8-14), `docs/acceptance/S23/README.md`. A tenant admin enables the registered host app `kit-host` for their tenant and its web origin; the API then answers the host app's calls, and refuses another tenant, another origin, a disabled host app and a host app over its share. Needs the fixture tenants Kit A and Kit B (`scripts/acceptance/embedding-tenants.sh`, passed as `s23_a_*` / `s23_b_*`), never the seeded tenant-a/tenant-b (RR-A1-6), and `tools/tunnels.sh up` for the operator route. Every sign-in is the PKCE flow through the tenant's upstream login (`lib/s23.js`); kit-host's take the pair from the GET/PUT response object. AC1: S23.7-S23.13, S23.35-S23.36. AC2: S23.14-S23.17 and the CORS checks on every 401/403/429. AC3: S23.20-S23.31. AC4: S23.18-S23.19, S23.37-S23.38 (and the verifier in run-kit.sh). AC5: S23.32-S23.34. Runs once per fresh stack: `docs/acceptance/S23/tools/run-kit.sh`.
+}

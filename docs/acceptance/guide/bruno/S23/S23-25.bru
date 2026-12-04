@@ -1,0 +1,45 @@
+meta {
+  name: S23.25 AC3: B's agent signs in with A's alias and B's IdP hint (the one mismatched request)
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: authorization_code
+  client_id: {{s23_client}}
+  code: {{s23_code}}
+  redirect_uri: {{s23_redirect}}
+  code_verifier: {{s23_verifier}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  // Deliberately NOT S.signIn(response): tenant A's organization_alias with
+  // tenant B's idp_hint, built by hand.
+  const a = S.tenant('a'), b = S.tenant('b');
+  await S.signInRaw(a.organization_alias, b.idp_hint, b.agent_user, b.password, { redirect: 'https://host-b.example/cb' });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
+  const tok = N.json();
+  test('access token issued', () => expect(tok.access_token).to.be.a('string'));
+  S.keep('s23_b_mismatch', tok);
+  const c = N.jwt(tok.access_token);
+  test('issuer is the pinned realm URL', () => expect(c.iss).to.eql(N.url('{{keycloak_issuer_url}}/realms/{{realm}}')));
+  test('azp is kit-host', () => expect(c.azp).to.eql('kit-host'));
+  test('a token with no organization claim (CI-E14)', () => expect(c).to.not.have.property('organization'));
+}
+
+docs {
+  The only request that does not take the pair from a response object: it pairs tenant A's `organization_alias` with tenant B's `idp_hint`. B's agent is not a member of A's organization, so Keycloak issues a token without an `organization` claim (ADR-007-A1, pinned by TICK-852).
+}

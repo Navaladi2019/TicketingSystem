@@ -1,0 +1,30 @@
+meta {
+  name: S23.7 Kit A has not enabled kit-host: GET 404
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}
+
+docs {
+  Registered but not enabled by the caller's tenant: the one 404 body (D-8-16).
+}
