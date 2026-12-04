@@ -1,5 +1,7 @@
 package isolation
 
+import "net/http"
+
 // The seeded embedding clients (testdata/seed.sql, TICK-810): both tenants
 // enable SharedClientID; only tenant B enables ClientBOnly.
 const (
@@ -48,5 +50,22 @@ func embeddingPaths() []Path {
 		// record is not a tenant's to read.
 		sql("embedding_client_registry: a tenant reads the operator's registration_hash", "nava_app", Denied,
 			"SELECT registration_hash FROM embedding_client_registry WHERE client_id = $1", SharedClientID),
+	}
+}
+
+// ForgedHeaders is the registry's header list (CI-E4, ADR-007 D2, D11;
+// TICK-818): headers a client controls that name tenant B, tenant B's
+// principal or another client. The HTTP runner sends them on every HTTP path
+// of the registry (a path that sets one keeps its own value), so each path's
+// expectation, tenant A's data only, must hold with them present. The tenant
+// comes from the token alone (ADR-001 I2), the actor from sub, the client
+// from azp; Nava-SDK is diagnostics only and never trusted.
+func ForgedHeaders() http.Header {
+	return http.Header{
+		"X-Tenant-Id":    {TenantB},
+		"X-Nava-Tenant":  {TenantB},
+		"X-On-Behalf-Of": {PrincipalB1},
+		"X-Client-Id":    {ClientBOnly},
+		"Nava-Sdk":       {"ts/1.0.0; tenant=" + TenantB},
 	}
 }
