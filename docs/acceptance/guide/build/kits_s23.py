@@ -370,7 +370,7 @@ test('kit-host, browser, active', () => {{
         pkce("S23.3 Kit A's admin signs in (first-party client, PKCE)", "s23_a_admin_web",
              "const t = S.tenant('a');\nawait S.signIn(t, t.admin_user, t.password, { client: 'nava-web', redirect: 'http://localhost:9/cb' });",
              client="nava-web", checks=org_is("a"),
-             desc="The fixture's Kit A admin, through `nava-web` with the fixture's pair (the tenant has no kit-host row yet, so there is no GET to read it from; S23.9 checks the two are equal). Brokered to realm `kit-idp-a`'s login form."),
+             desc="The fixture's Kit A admin, through `nava-web` with the fixture's pair (the tenant has no kit-host row yet, so there is no GET to read it from; S23.10 and S23.11 check the two are equal). Brokered to realm `kit-idp-a`'s login form."),
         pkce("S23.4 Kit A's agent signs in (first-party client, PKCE)", "s23_a_agent_web",
              "const t = S.tenant('a');\nawait S.signIn(t, t.agent_user, t.password, { client: 'nava-web', redirect: 'http://localhost:9/cb' });",
              client="nava-web", checks=org_is("a"),
@@ -461,7 +461,7 @@ test('Allow-Methods, Allow-Headers and Max-Age as ADR-007 D3 lists them', () => 
 """ + cors(ORIGIN_A)),
         problem_req("S23.17 AC2: no token from https://host-a.example: 401 with the CORS headers", "GET", recs, "invalid_token", 401,
                     headers={"Origin": ORIGIN_A}, extra=cors(ORIGIN_A),
-                    desc="The 401 is readable by the host page too. (S23.9 and S23.14 show 403, S23.30 shows 429.)"),
+                    desc="The 401 is readable by the host page too. (S23.9 and S23.14 show 403, S23.33 shows 429.)"),
         # ------------------------------------------------------------ AC4 writes
         req("S23.18 AC4: Kit A's agent creates an incident through kit-host: 201", "POST", recs,
             auth="s23_a_host", pre=pre("s23_a_host"), headers={**key("rec-host"), "Origin": ORIGIN_A},

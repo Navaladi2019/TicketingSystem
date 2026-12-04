@@ -109,7 +109,9 @@ grep -q '"migrate done"' "$EV/migrate-log.txt" || fail migrate "the migrate serv
 env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/tunnels.sh up
 # Keycloak keeps the pre-S23 realm (it imports realm-nava.json only into a new
 # realm): apply S23's realm delta from this checkout's file.
-node "$T/realm-delta.mjs" | tee "$EV/realm-delta.txt" || fail realm-delta "applying S23's realm delta"
+# No pipe: tee would hide node's exit code.
+node "$T/realm-delta.mjs" > "$EV/realm-delta.txt" || fail realm-delta "applying S23's realm delta"
+cat "$EV/realm-delta.txt"
 env -u MSYS_NO_PATHCONV sh scripts/acceptance/embedding-tenants.sh --check > "$EV/kit-tenants.jsonl" 2> "$EV/fixture-check.log" || fail fixture "embedding-tenants.sh --check"
 cmp -s "$EV/kit-tenants-pre.jsonl" "$EV/kit-tenants.jsonl" || fail fixture-same "the fixture lines changed across the upgrade"
 grep -q 'PASS' "$EV/fixture-check.log" || fail fixture-check "the fixture's sign-in check did not pass"
