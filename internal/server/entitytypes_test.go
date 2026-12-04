@@ -237,6 +237,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.HistoryTooLong: true, problem.FieldNotReady: true, problem.ExportInProgress: true, problem.ChainAlive: true,
 		problem.NumberFormatExists: true, problem.NumberingTemplatesUnavailable: true,
 		problem.LinkTargetNotFound: true, problem.LinkExists: true,
+		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
 		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true,
 	}
 	reg := loadTestRegistry(t)

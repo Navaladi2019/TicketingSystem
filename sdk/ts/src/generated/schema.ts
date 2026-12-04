@@ -328,6 +328,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/embedding-clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tenant's opt-in to one host app (tenant admin)
+         * @description Tenant admins only. The role check runs before any lookup, so a caller who is not an admin gets the same 403 for a known and an unknown `client_id`. A `client_id` that is unknown, retired, or registered but not enabled by the caller's tenant answers one 404 `not_found`, byte for byte, with no `instance` and no tenant fields. A 200 writes one audit entry (config, action `read`, the row's version before and after, the hash of that version's content); a 403 or 404 writes none. The 200 body carries `organization_alias` and `idp_hint`, the pair a host app signs in with, computed from the caller's tenant id (no table is read).
+         */
+        get: operations["getEmbeddingClient"];
+        /**
+         * Enable, change or disable a host app for the tenant (tenant admin)
+         * @description Creates or updates the caller's tenant's row for a registered host app: `{state, allowed_origins[], rate_limit_share?}`. Tenant admins only (the right that publishes an entity definition); the tenant is the token's and nothing in the body or path changes it. Check order: authentication, admin (403), the body (400), the registry (404 `embedding_client_not_registered` for an unknown or retired client), then `If-Match`. A body member that is not one of the three, a `created_by`, `organization_alias` and `idp_hint` among them, answers 400 `unknown_field` and writes nothing. An origin is exactly `scheme://host[:port]`, lowercase, with no path, query, fragment or wildcard; the scheme is `https`, except `http://localhost[:port]` when the service runs with `NAVA_ENV=dev`; a bad entry answers 400 `validation_failed` with `errors[].pointer` `/allowed_origins/<index>`. `rate_limit_share` is above 0 and at most 1, with at most two decimals; without it a new row takes 0.50 and an existing row keeps its share. `If-Match` (`W/"<version>"`) is required to update an existing row (428 `if_match_required`, 412 `version_conflict` with the current `ETag`) and not to create one. Each write writes one audit entry in its transaction; `created_by` is the token's principal. The 200 body carries the read-only `organization_alias` and `idp_hint`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `embedding_client_invalid`. `Idempotency-Key` is required.
+         */
+        put: operations["putEmbeddingClient"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenant/settings/time-zone": {
         parameters: {
             query?: never;
@@ -711,6 +735,31 @@ export interface components {
             sealed_at?: string;
             /** Format: date-time */
             erased_at?: string;
+        };
+        /** @description `{state, allowed_origins, rate_limit_share?}`. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        PutEmbeddingClientRequest: {
+            /** @enum {string} */
+            state?: "enabled" | "disabled";
+            allowed_origins?: string[];
+            rate_limit_share?: number;
+        };
+        EmbeddingClient: {
+            client_id: string;
+            /** @enum {string} */
+            state: "enabled" | "disabled";
+            allowed_origins: string[];
+            /** @description The client's fraction of the tenant's rate, above 0 and at most 1. */
+            rate_limit_share: number;
+            /** Format: int64 */
+            version: number;
+            /** @description The Keycloak organization alias of the caller's tenant (`t-<tenant id>`) a host app requests as `organization:<alias>`. Read-only: a PUT body that carries it is refused. */
+            readonly organization_alias: string;
+            /** @description The identity provider alias of the caller's tenant (`idp-<tenant id>`), the `kc_idp_hint` a host app sends. Read-only: a PUT body that carries it is refused. */
+            readonly idp_hint: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
         PutAccessPolicyRequest: {
@@ -1181,6 +1230,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The host app's Keycloak client id, as the operator registered it. */
+        ClientId: string;
         /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
         Key: string;
         /** @description The number format id. A value that is not a UUID is a 404. */
@@ -1894,6 +1945,89 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getEmbeddingClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The host app's Keycloak client id, as the operator registered it. */
+                client_id: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's row for the host app. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the row's version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingClient"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putEmbeddingClient: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the row version the update is based on. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The host app's Keycloak client id, as the operator registered it. */
+                client_id: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutEmbeddingClientRequest"];
+            };
+        };
+        responses: {
+            /** @description The tenant's row after the write. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingClient"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            /** @description The `If-Match` version is not the row's current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

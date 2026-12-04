@@ -158,16 +158,15 @@ audited:
   # S23 P8-05 (TICK-810, ADR-007 D13): a tenant admin's enable, origins,
   # share or state change of one host app, one config entry per write under
   # embedding_client (subject_id the row's id, versions the row's version).
-  # Not attached yet: nothing writes the table until the PUT route, and
-  # TICK-815 writes its entry and attaches the trigger with it. The registry
-  # is a platform table, not in this manifest; the operator POST (TICK-814)
+  # Attached by TICK-815 with the PUT route that writes the entry. The
+  # registry is a platform table, not in this manifest; the operator POST (TICK-814)
   # owns its audit record.
   embedding_client:
     writer_roles: [nava_app]
     audited_columns: [allowed_origins, state, rate_limit_share, version, updated_at]
     subject_type: embedding_client
     subject_id_column: id
-    attached: false
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and

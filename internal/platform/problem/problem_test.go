@@ -46,8 +46,8 @@ func TestRegistryMatchesGoCodes(t *testing.T) {
 			t.Errorf("PLAN-001 first code %q has no Go constant", c)
 		}
 	}
-	if n := len(problem.Codes()); n != 59 {
-		t.Errorf("%d Go codes, want 59; update this test with the registry", n)
+	if n := len(problem.Codes()); n != 62 {
+		t.Errorf("%d Go codes, want 62; update this test with the registry", n)
 	}
 }
 

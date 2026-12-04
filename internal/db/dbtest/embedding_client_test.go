@@ -53,6 +53,11 @@ var embeddingTables = []string{"embedding_client", "embedding_client_registry"} 
 func seedEmbedding(t *testing.T, super *pgx.Conn, tenants ...string) {
 	t.Helper()
 	seedPipeline(t, super, tenants...)
+	// These tests check the table's grants, RLS and constraints with bare
+	// rows, not the PUT route's writes: the commit check (TICK-815) is off
+	// for the database, which each test migrates afresh. The check itself is
+	// TestTick815CommitCheck.
+	exec(t, super, "ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check")
 	exec(t, super, registerClient, "shared", embedding.KindBrowser)
 	exec(t, super, registerClient, "only-b", embedding.KindIntegration)
 	for _, id := range tenants {

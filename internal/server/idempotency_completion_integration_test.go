@@ -112,6 +112,13 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		"PUT /api/v1/tenant/settings/time-zone": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPut, tzPath, "admin-a", key, `{"time_zone":"Asia/Tokyo"}`)
 		},
+		"PUT /api/v1/embedding-clients/{client_id}": func(key string) *httptest.ResponseRecorder {
+			if _, err := e.super.Exec(t.Context(), `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)
+				VALUES ('k487-host', 'k487-host', 'browser', 'operator-sub') ON CONFLICT DO NOTHING`); err != nil {
+				t.Fatal(err)
+			}
+			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
+		},
 		"POST /api/v1/audit/chain:reseed": func(key string) *httptest.ResponseRecorder {
 			// A tenant with a dead chain head (R17: next_seal_at over 10 minutes late).
 			ctx := t.Context()

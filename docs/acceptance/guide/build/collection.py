@@ -4759,6 +4759,48 @@ N.status(200);"""),
     }
 
 
+# --------------------------------------------------------------------------- S23 embedding clients
+# The tenant routes of a host app's opt-in (TICK-815, P8-10; ADR-007 D13,
+# ADR-007-A1 D1-A1.7). This folder asserts the statuses that need no
+# registered host app; the 200, 412 and 428 answers need one, and the S23
+# acceptance kit asserts them once the operator route registers it.
+def s23_embedding():
+    ec = "{{core_url}}/api/v1/embedding-clients/"
+    one = ec + "s23-never-registered"
+    key = lambda k: {"Idempotency-Key": "tick815-ec-{{s23ec_run}}-" + k}
+    ok = {"state": "enabled", "allowed_origins": ["https://host.example.test"]}
+    no404 = """
+test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});
+N.status(404);"""
+    return {
+        "dir": "S23-EC", "name": "S23 embedding clients (tenant opt-in)",
+        "desc": "TICK-815 (P8-10): the tenant-admin routes that enable a registered host app for the tenant and read the tenant's row. Each request asserts one documented status that needs no registered host app. Nothing is written.",
+        "items": [
+            token("S23E.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s23ec_run', Math.random().toString(16).slice(2, 10));"),
+            token("S23E.2 Sign in as Alice (not an admin)", "alice_username", "alice_password", "alice_token"),
+            problem_req("S23E.3 Put without a token: 401", "PUT", one, "invalid_token", 401, headers=key("anon"), body=ok),
+            problem_req("S23E.4 Alice puts: 403", "PUT", one, "forbidden", 403, auth="alice_token", headers=key("alice"), body=ok,
+                        desc="The admin check runs first."),
+            problem_req("S23E.5 Put a host app that is not registered: 404", "PUT", one, "embedding_client_not_registered", 404,
+                        auth="admin_a_token", headers=key("nr"), body=ok, desc="Unknown and retired clients answer alike."),
+            problem_req("S23E.6 Put the read-only pair: 400 unknown_field", "PUT", one, "unknown_field", 400, auth="admin_a_token",
+                        headers=key("pair"), body={**ok, "organization_alias": "t-x", "idp_hint": "idp-x"},
+                        desc="`organization_alias` and `idp_hint` are read-only; nothing is written."),
+            problem_req("S23E.7 Get without a token: 401", "GET", one, "invalid_token", 401),
+            problem_req("S23E.8 Alice gets: 403", "GET", one, "forbidden", 403, auth="alice_token",
+                        desc="The admin check runs before any lookup, so a known and an unknown client answer alike."),
+            req("S23E.9 Get a host app the tenant did not enable: 404", "GET", one, auth="admin_a_token", tests=no404,
+                desc="Unknown, retired and registered-but-not-enabled clients answer one body, with no tenant fields."),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S18 story
 # Story S18 (TICK-669, release R2 of ADR-005), kit TICK-677:
 # docs/acceptance/S18/README.md. docs/acceptance/S18/tools/run-kit.sh brings
@@ -5969,7 +6011,7 @@ def s19():
     return kits_s19.s19(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

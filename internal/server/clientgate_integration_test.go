@@ -70,6 +70,12 @@ func newGateEnv(t *testing.T) *gateEnv {
 		t.Fatal(err)
 	}
 	e := &gateEnv{h: h, super: super, lim: lim, a: a, b: b, tokens: tokens}
+	// The fixtures insert and update embedding_client rows with plain SQL, which the
+	// audit commit check (TICK-815) refuses; the gate reads rows, it does not audit them.
+	e.exec(t, `ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check`)
+	t.Cleanup(func() {
+		_, _ = super.Exec(context.Background(), `ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check`)
+	})
 	for _, c := range []string{"host-app", "host-never", "host-b-only", "host-retired", gateFirstCli} {
 		e.exec(t, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ($1, $1, 'browser', 'test')`, c)
 	}

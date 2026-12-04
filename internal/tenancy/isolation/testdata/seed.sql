@@ -461,6 +461,10 @@ INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, 
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
     ('host-b-only', 'Tenant B host app', 'integration', 'seed-operator');
+-- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
+-- in their own transaction, and back on before it commits.
+BEGIN;
+ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check;
 INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, rate_limit_share, created_by) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'host-shared', '0a000000-0000-4000-8000-0000000019a1', '{https://a.example.test}',
         'enabled', 0.50, '0a000000-0000-4000-8000-0000000003a1'),
@@ -468,3 +472,5 @@ INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, 
         'enabled', 0.75, '0b000000-0000-4000-8000-0000000003b1'),
     ('0b000000-0000-4000-8000-00000000000b', 'host-b-only', '0b000000-0000-4000-8000-0000000019b2', '{https://b2.example.test}',
         'disabled', 0.25, '0b000000-0000-4000-8000-0000000003b1');
+ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
+COMMIT;

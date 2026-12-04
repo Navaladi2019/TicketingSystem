@@ -51,6 +51,10 @@ const (
 	// named-policy reference was refused: the policy is missing, voided or
 	// of the wrong type (TICK-1025, ADR-010 D9). It is not a policy update.
 	ActionPolicyRefRefused Action = "policy_ref_refused"
+	// ActionRead records one read of a configuration row that is audited like
+	// a write: a 200 GET /api/v1/embedding-clients/{client_id} (TICK-815,
+	// ADR-007-A1 D1-A1.7). Version before and after are the version read.
+	ActionRead Action = "read"
 )
 
 // Source is audit_log.source, the closed R2 channel list.
@@ -76,6 +80,7 @@ func Actions() []Action {
 		ActionCreate, ActionUpdate, ActionPublish, ActionEnable, ActionDisable, ActionDelete,
 		ActionPromote, ActionRollback, ActionStateChange, ActionExport, ActionErase, ActionReseed,
 		ActionCascadeCycle, ActionCascadeTooDeep, ActionNumberSpaceExhausted, ActionPolicyRefRefused,
+		ActionRead,
 	}
 }
 
