@@ -10,7 +10,7 @@ date: 2026-12-05
 
 These rules bind every review of a change to the identity port, its Keycloak adapter, the Keycloak integration suite or the realm file. They add to `review-standard-core.md` and the `change-review` skill; they do not replace either.
 
-## Rule 1: a change to the Keycloak suite or the realm needs `ci:full`
+## Rule 1: a change to identity, the Keycloak stack or its test script needs `ci:full`
 
 `TestCI5` and `TestE14` (ADR-007-A1 CI-E14a to d, CI-E15: Keycloak's `organization:<alias>` answers and the E14 invariant that no issued token names an organization the user is not in) run only in the CI-5 stream of `scripts/ci/identity-attacks.sh`. That stream needs the stack's Keycloak and runs only on a **full** CI run: a pull request labelled `ci:full`, the daily run on `main`, or a manual run (`.github/workflows/ci.yml`, `CI_FULL`). A task PR into a story branch is a fast run and skips it.
 
