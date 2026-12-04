@@ -2,14 +2,14 @@
 title: "2. Tenant resolution"
 section: security
 status: delivered
-sources: [docs/architecture/tenant-resolution.md, internal/platform/auth, internal/identity/pgstore, internal/identity/keycloak/keycloak.go, docs/security/identity-ci5.md]
+sources: [docs/architecture/tenant-resolution.md, internal/platform/auth, internal/identity/pgstore, internal/identity/keycloak/keycloak.go, docs/security/identity-ci5.md, internal/identity/identity.go, internal/platform/embedding/embedding.go]
 evidence: [docs/security/identity-ci5.md]
-adrs: [ADR-001]
+adrs: [ADR-001, ADR-007]
 invariants: [I2]
-stories: [S2, S3]
+stories: [S2, S3, S23]
 tables: [tenant_identity_binding, principals, tenants]
 packages: [internal/platform/auth, internal/identity, internal/identity/pgstore]
-tests: [TestResolveRefusals, TestResolveTenantNotActive, TestT17RefusalsAgainstPostgres, TestT17aRefusesNonActiveTenant, TestMeIgnoresForgedTenant, TestGetMeIgnoresSuppliedTenant, TestGetMeSameSubjectInTwoTenants, TestForgedBaggageIsNotInTheContext, TestRefusalLogsNoToken, TestMetricHasNoTenantAttribute, TestServerSpanCarriesTenantOnlyAfterAuth, TestT09DuplicateBindingRejected, TestOrganizationScopeCannotNameAnotherTenant, TestBrokerCannotTakeOverUserOfAnotherTenant, TestCI5, TestRegisteredPaths]
+tests: [TestResolveRefusals, TestResolveTenantNotActive, TestT17RefusalsAgainstPostgres, TestT17aRefusesNonActiveTenant, TestMeIgnoresForgedTenant, TestGetMeIgnoresSuppliedTenant, TestGetMeSameSubjectInTwoTenants, TestForgedBaggageIsNotInTheContext, TestRefusalLogsNoToken, TestMetricHasNoTenantAttribute, TestServerSpanCarriesTenantOnlyAfterAuth, TestT09DuplicateBindingRejected, TestOrganizationScopeCannotNameAnotherTenant, TestBrokerCannotTakeOverUserOfAnotherTenant, TestCI5, TestRegisteredPaths, TestClientIDComesFromVerifiedAzp]
 ---
 
 ## Boundary
@@ -38,6 +38,20 @@ token, calls `identity.IdentityResolver.Resolve`, and puts the returned
    tenant.
 5. The principal (`tenant`, `sub`) must exist, be enabled, and have its
    federated links known and all bound to the tenant.
+
+**`identity.Principal`'s fields.** `TenantID` (from the binding),
+`PrincipalID` (the `principals` row), `Groups`, `IdPAlias` (the token's `idp`,
+when present) and, on the S23 story branch, **`ClientID`**: the verified
+access token's `azp`, the Keycloak client the request came through (ADR-007
+D2). Only the resolver sets it, from the signed token, never from a header;
+it plays no part in choosing the tenant (`TestClientIDComesFromVerifiedAzp`).
+The client gate reads it to refuse a host app the tenant has not enabled
+([host apps](11-host-apps.md)). When the gate lets an enabled host app through, it puts an
+`embedding.Client{ClientID, Share}` in the request context
+(`internal/platform/embedding`, PLAN-008 contract C1). The gate is its only
+writer; the rate limiter and `audit.Append` read it. A first-party request
+carries none, so `embedding.FromContext` returning false means "not a host
+app", never "refused".
 
 Any refusal is 401 `tenant_unresolved` with a fixed reason; a store failure is
 500, so a database outage never makes clients drop good tokens. The log

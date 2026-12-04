@@ -2,10 +2,11 @@
 title: "Audit log and seal chain"
 section: database
 status: delivered
-tables: [audit_log, audit_log_default, audit_chain_head]
+tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
 adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3]
-stories: [S18, S21d, S12]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go]
+stories: [S18, S21d, S12, S23]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go]
+tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -100,6 +101,29 @@ entry as `diff_nul_escaped`, always present, boolean.
 `TestTICK1170DiffNULEscapedColumn` proves the column, its grants and the
 guard.
 
+**Envelope v2 (S23 story branch, ADR-007 D5, TICK-817).** Two columns record
+which host app a change came through. `envelope_version` is 1 for every row
+written before S23 (the v1 envelope, its bytes unchanged) and 2 for every row
+`audit.Append` writes after it. `via_client_id` is the host app's Keycloak
+client id (the verified token's `azp`), read from the client gate's context
+(`embedding.FromContext`), never from the request; it is NULL for a
+first-party request and always NULL on a v1 row. Both columns have a
+constant default, so adding them rewrote no partition
+(`20261204100000`). `audit_log_envelope_v2_check` refuses a version other
+than 1 or 2, a client id on a v1 row and an empty client id; it was added
+`NOT VALID` and validated in the next migration. The sealer hashes both
+members into a v2 row's envelope, so the chain covers them (see
+[audit chain](../security/10-audit-chain.md#envelope-v2-s23-story-branch)).
+The read API does not return `via_client_id` yet; the export does (decision
+2026-12-04, TICK-817). `TestTICK817EnvelopeV2Columns` proves the columns.
+
+**The `read` action (S23 story branch, TICK-815).** `GET
+/api/v1/embedding-clients/{client_id}` is audited: a 200 writes one `config`
+/ `read` entry under subject type `embedding_client`, with `version_before`
+and `version_after` the row version read. `audit_log_action_check` gained
+`read` (`20261204100300`); Down refuses while any `read` row exists.
+`TestTick815ReadAction` proves it.
+
 Only `nava_audit_reader` reads `diff` and `diff_salt` (ADR-004-A1). The
 migrator generates the `audit_log` policies from `db/audited-tables.yaml`.
 
@@ -116,6 +140,37 @@ column that is in `audited_columns` (so in the audit diff) or in
 `data`, and the promote and demote sweeps that rewrite only these columns are
 bookkeeping. See [Records](records.md#promoted-filter-slots-s21d-story-branch)
 and the [generated list](roles-and-grants.md#audited-and-exempt-tables).
+
+## Platform audit log
+
+**S23 story branch; ADR-004-A3 (accepted on `main`, TICK-1260), TICK-1266,
+TICK-1267.** A write that belongs to no tenant, such as the operator
+registering a host app in `embedding_client_registry`, cannot go in a
+tenant's chain. It goes in `platform_audit_log`, a global table with no
+`tenant_id` and no foreign key to `tenants`, so an entry outlives an
+offboarded tenant. Design note:
+[`docs/data/platform-audit-log.md`](../../../data/platform-audit-log.md).
+
+- **Only `nava_onboard`** reads and writes it, under ENABLE + FORCE RLS with
+  exactly two policies, both on the A.3 allow-list. A role granted access by
+  mistake still reads 0 rows (`TestTick1266PA2GrantedByMistakeReadsNothing`).
+- **Append-only for every role, the owner and superusers included.** A row
+  trigger pins `occurred_at = now()` and `txid = pg_current_xact_id()`; a
+  statement trigger refuses UPDATE, DELETE and TRUNCATE with `42501`
+  (`TestTick1266PA3AppendOnly`). The catalogue gate pins both triggers enabled.
+- **Commit check.** `platform_audit_commit_check` is attached to
+  `embedding_client_registry` (listed under `platform:` in
+  `db/audited-tables.yaml`): a registry write commits only with an entry of
+  the same transaction, else `23514 platform_audit_missing`
+  (`TestTick1266PA4RegistryCommitCheck`).
+- **One writer.** `platform.AppendPlatform` (`internal/audit/platform`) with a
+  sealed actor (`operator:<sub>` or `onboarding`) and a sealed detail type;
+  the navalint analyzer `platformaudit` keeps the table name out of tenant
+  code. A platform entry never reaches a tenant's export or read API
+  (`TestTick1267PA6PlatformEntriesNeverReachTenants`).
+- **Indexes.** The primary key and `platform_audit_log_commit_key (txid,
+  subject_type, subject_key, action)`, which serves the commit check. About
+  10^4 rows a year: no partitioning.
 
 ## Diagram
 

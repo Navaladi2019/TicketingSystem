@@ -52,6 +52,7 @@ flowchart TD
 | 8 | Audit export and erasure | [Exports and erasure](08-exports-erasure.md) |
 | 9 | Record ACL and field masks on the read side | [ACL and masks on reads](09-acl-masks-read.md) |
 | 10 | Audit hash chain | [Audit chain](10-audit-chain.md) |
+| 11 | Host apps: client gate and origin check | [Host apps](11-host-apps.md) |
 | | Every accepted risk | [Accepted-risk register](accepted-risks.md) |
 
 ## How isolation is proven
