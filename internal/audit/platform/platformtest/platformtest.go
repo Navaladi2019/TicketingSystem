@@ -10,7 +10,7 @@
 // nava_onboard or as a superuser (tests seed as the bootstrap superuser).
 //
 // This is test support only: production writes go through
-// audit.AppendPlatform (internal/audit/platform, T-A3-2), which takes the
+// platform.AppendPlatform (internal/audit/platform, TICK-1267), which takes the
 // operator identity and a typed detail.
 package platformtest
 

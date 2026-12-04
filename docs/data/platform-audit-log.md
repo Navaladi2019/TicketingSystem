@@ -75,3 +75,40 @@ The probe reads the log as the committing role, so a checked write commits only 
 ## Locks and migration
 
 Creating the table locks nothing existing. Attaching the registry trigger takes SHARE ROW EXCLUSIVE on `embedding_client_registry` under `lock_timeout = '5s'`; the registry is empty until TICK-814. The migration has a Down section. Test helpers must never `TRUNCATE` the sink: the guard refuses it (no current helper does).
+
+## Writer: `platform.AppendPlatform` (A3-12, A3-13; TICK-1267)
+
+`internal/audit/platform` is the one production writer. `AppendPlatform(ctx, tx pgx.Tx, PlatformEntry) (uuid.UUID, error)` writes one entry inside the caller's transaction, which runs as `nava_onboard` (only `cmd/nava-onboard` holds that pool). It never reads `app.tenant_id`.
+
+```mermaid
+flowchart LR
+    tok[operator token] -->|ResolveOperator| op[identity.Operator<br/>validated sub]
+    op -->|OperatorActor| actor[Actor<br/>sealed]
+    onb[onboarding flow] -->|Onboarding| actor
+    actor --> e[PlatformEntry]
+    det[RegistryDetail / TenantDetail<br/>Change before, after] --> e
+    e --> v{validate<br/>enums, key, actor}
+    v -->|ErrInvalidEntry| x1[refused, no SQL]
+    v --> p[jsondiff RFC 6902] --> s{secrets.Check<br/>config domain}
+    s -->|ErrSecretInDiff| x2[refused, no SQL]
+    s --> sz{detail <= 64 KB} -->|ErrInvalidEntry| x3[refused, no SQL]
+    sz --> ins[INSERT in caller tx]
+    ins -->|23505 on _commit_key| dup[ErrDuplicateEntry]
+```
+
+- **Actor (A3-13).** `Actor` is sealed (unexported field). The only constructors are `OperatorActor(identity.Operator)`, which stores `operator:<PrincipalID>` and refuses an empty sub, one over 255 bytes, or one with control, space or invalid UTF-8 characters, and `Onboarding()`, which stores `onboarding`. The zero `Actor` is refused. No request field can set the actor.
+- **Detail (A3-12).** `Change{Before, After Detail}`. `Detail` is sealed to `RegistryDetail{client_id, display_name, kind, state}` and `TenantDetail{state, issuer, org_id, idp_aliases, email_domains, admin_group_id, auditor_group_id}`; a nil side is `{}` (create, delete), and the zero `Change` stores NULL. Only those two types (value or non-nil pointer) are encoded: a type declared elsewhere that embeds one, and so satisfies `Detail`, is refused before SQL. The detail type must match the subject type. It is stored as the `jsondiff` patch and passes `secrets.Check` on the config domain, so secret shapes (AWS keys, JWTs, PEM, tokens) and URL userinfo are refused. No field holds an email address, a secret or a token; a reflection test enforces it.
+- **Errors.** `ErrInvalidEntry` (caller bug), `*secrets.ErrSecretInDiff`, `ErrDuplicateEntry` (joined to the 23505). Every refusal happens before any statement reaches the transaction.
+
+## Who may name the table (A3-8)
+
+The navalint analyzer `platformaudit` (`tools/navalint/platformaudit`) reports the identifier `platform_audit_log` in any Go string constant outside:
+
+| Package | Why |
+|---|---|
+| `internal/audit/platform` and `internal/audit/platform/platformtest` (with tests) | the writer, and T-A3-1's fixture helper; no other subpackage |
+| `cmd/nava-onboard` (with tests) | the only `nava_onboard` pool |
+| `internal/db/catalog` (with tests) | the C1–C3 pins |
+| `_test.go` files of `internal/db/dbtest` | the migration's own schema tests (PA-1 to PA-3, PA-10), as for `setconfig` |
+
+Comments, SQL migrations and YAML manifests are not checked. `internal/audit/read` and `internal/audit/export` stay `audit_log`-only. `scripts/ci/lint-fixture.sh` proves the analyzer fires in the real `go vet` run.
