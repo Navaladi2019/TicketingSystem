@@ -40,6 +40,12 @@ Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `contro
 - `view="record"` shows every field of `data` exactly as returned: a masked value as sent, a field the API omitted stays absent (nothing is filled from the schema). Objects and arrays are read-only JSON. A 404 or any other problem shows the server's `detail`.
 - The widget never decides visibility; masking is the server's.
 
+## Create view (ADR-007 D8, D9, I7)
+
+- `view="create"` fetches the published schema through the SDK (`entityTypes.get`), renders it with `renderCreateForm`, and posts through `client.records.create`.
+- One `Idempotency-Key` per submission: kept when the same data is sent again after a failure (network error, 5xx, 4xx), new when the data changed or after a record was created. Submit is disabled while a request is in flight, so a double-click sends one request.
+- A 422 puts each error on its field; any other problem (for example 403 `client_not_enabled`) is a page-level alert above the form. The form keeps what the user typed. Every failure also fires `nava-error`; success fires `nava-created` and shows the new number.
+
 ## Builds
 
 - npm package: `dist/index.js` (ESM, `@nava/sdk` external) plus types.

@@ -1,7 +1,7 @@
 import { createClient, NavaProblem } from "@nava/sdk";
 import type { NavaClient } from "@nava/sdk";
 import { styleSheet } from "./styles.ts";
-import { renderList, renderRecord } from "./views.ts";
+import { renderCreate, renderList, renderRecord } from "./views.ts";
 
 export type View = "list" | "record" | "create";
 export const VIEWS: readonly View[] = ["list", "record", "create"];
@@ -81,12 +81,18 @@ export class NavaRecords extends HTMLElement {
 
   /** Shows a message in the error part and fires `nava-error`. Later views call this for every failure. */
   fail(err: unknown): void {
+    const problem = this.report(err);
+    this.#show("error", problem.detail || problem.title || problem.code);
+  }
+
+  /** Fires `nava-error` and returns the problem, leaving the current view in place. */
+  report(err: unknown): NavaProblem {
     const problem =
       err instanceof NavaProblem
         ? err
         : new NavaProblem({ status: 0, code: "client_error", title: "request failed", detail: err instanceof Error ? err.message : String(err) });
-    this.#show("error", problem.detail || problem.title || problem.code);
     this.dispatchEvent(new CustomEvent("nava-error", { detail: problem, bubbles: true, composed: true }));
+    return problem;
   }
 
   /** Fires `nava-created` once a record is created (called by the create view). */
@@ -131,11 +137,11 @@ export class NavaRecords extends HTMLElement {
       );
       return;
     }
-    if (cfg.view === "create") return this.#show("status", "");
     this.#show("status", "Loading…");
     try {
-      const ctx = { client: this.client!, entity: cfg.entity, root: this.#root, current: () => run === this.#run, fail: (e: unknown) => this.fail(e) };
+      const ctx = { client: this.client!, entity: cfg.entity, root: this.#root, current: () => run === this.#run, fail: (e: unknown) => this.fail(e), report: (e: unknown) => this.report(e), created: (d: CreatedDetail) => this.created(d) };
       if (cfg.view === "record") await renderRecord(ctx, cfg.recordId!);
+      else if (cfg.view === "create") await renderCreate(ctx);
       else await renderList(ctx);
     } catch (err) {
       if (run === this.#run) this.fail(err);
