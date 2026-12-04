@@ -142,3 +142,22 @@ func TestRegisterEmbeddingClientAcceptsNeutralNamesPastValidation(t *testing.T) 
 		t.Error("valid bodies never reached the IdP step")
 	}
 }
+
+// PA-8, the part that needs no audit sink (TICK-1267 adds the rest): the
+// operator the registration is recorded under is the ResolveOperator subject,
+// never a body member. A body that names an operator is refused, so no spoofed
+// name can reach the audit actor, and the IdP is never called.
+func TestRegisterEmbeddingClientRefusesAnOperatorInTheBody(t *testing.T) {
+	ha := &countingHostAdmin{}
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha))
+	for _, member := range []string{`"operator":"operator:someone-else"`, `"created_by":"someone-else"`, `"actor":"operator:someone-else"`} {
+		body := embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, member+`,"kind"`, 1) })
+		rec := postEmbeddingClient(t, h, "op-token", "k-"+member, body)
+		if rec.Code != http.StatusBadRequest || code(t, rec) != "validation_failed" {
+			t.Errorf("%s = %d %s, want 400 validation_failed", member, rec.Code, rec.Body)
+		}
+	}
+	if ha.calls.Load() != 0 {
+		t.Error("a body naming an operator reached the IdP")
+	}
+}
