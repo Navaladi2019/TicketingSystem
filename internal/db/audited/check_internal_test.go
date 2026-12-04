@@ -88,3 +88,35 @@ func TestQualify(t *testing.T) {
 		t.Fatalf("qualify = %q, want %q", got, want)
 	}
 }
+
+// A3-10: a catalogue trigger and its manifest entry give the same signature,
+// whatever order the manifest lists events in; a BEFORE, statement-level or
+// TRUNCATE trigger never does.
+func TestPlatformTriggerSignature(t *testing.T) {
+	t.Parallel()
+	pt := PlatformTable{SubjectType: "tenant", KeyColumn: "id"}
+	cases := []struct {
+		man PlatformTrigger
+		cat platformTrigger
+	}{
+		{PlatformTrigger{Events: []string{"UPDATE", "DELETE", "INSERT"}},
+			platformTrigger{trigger: trigger{tgtype: tgRow | tgInsert | tgDelete | tgUpdate, args: []string{"tenant", "id"}}}},
+		{PlatformTrigger{Events: []string{"UPDATE"}, UpdateOf: []string{"state"}, When: "(old.state IS DISTINCT FROM new.state)"},
+			platformTrigger{trigger: trigger{tgtype: tgRow | tgUpdate, columns: []string{"state"}, args: []string{"tenant", "id"}},
+				when: "(old.state IS DISTINCT FROM new.state)"}},
+	}
+	for _, c := range cases {
+		if m, g := c.man.signature(pt), c.cat.signature(); m != g {
+			t.Errorf("manifest %q != catalogue %q", m, g)
+		}
+	}
+	want := PlatformTrigger{Events: []string{"INSERT"}}.signature(pt)
+	for _, tg := range []int16{tgRow | tgBefore | tgInsert, tgInsert, tgRow | tgInsert | tgTruncate} {
+		if got := (platformTrigger{trigger: trigger{tgtype: tg, args: []string{"tenant", "id"}}}).signature(); got == want {
+			t.Errorf("tgtype %d matches %q", tg, want)
+		}
+	}
+	if got := (platformTrigger{trigger: trigger{tgtype: tgRow | tgInsert, args: []string{"tenant", "tenant_id"}}}).signature(); got == want {
+		t.Errorf("other key column matches %q", want)
+	}
+}
