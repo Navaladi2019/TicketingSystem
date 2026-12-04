@@ -358,6 +358,57 @@ A2-2 term is needed.** The cell's client latency is 615 ms p50 single-client
 and 1,301 ms at 8 clients: that is the anti-correlated page walk (A2-9, the
 R-a track), not the count, which is capped at the budget.
 
+## TICK-1095 (T-A2-4c): parallel-only rerun, run 7 (2026-12-04, S21c base)
+
+**No valid result: neither attempt has a cell that is both gate-clean and
+uncontended.** Run in the owner's CPU slot right after (3e) window 7.
+
+Harness: `TestA2Gate` on the S21c base (PR #863's harness, branch
+`TICK-1095/parallel-rerun-s21c`). Settings: `NAVA_PERF_SPIKE_CELLS=parallel-A,parallel-B`,
+`NAVA_PERF_SPIKE_PARALLEL=1` and `NAVA_PERF_SPIKE_BUDGET_MS=200`, so the
+spike's handler counts with `WithCountArm(200 ms, true)`: 200 ms and the
+server's parallel settings, as in run 6. Without that, the S21c base counts
+serially at 170 ms. Each pick has its own calibrated control gate (the (3e)
+ruling of 2026-12-03), and `setErrors` is counted per cell. Raw output is in
+`docs/data/adr-006-a2-gate/run-7/` (`smoke/`, `attempt-1/`, `attempt-2/`).
+
+- **Pick A:** run 6's parallel pick, fixed: `a50`, `pw = 1`, nested loops off.
+  It is a branch-1 `Gather` over a shared Parallel Hash that spills.
+- **Pick B:** `a6`, three broad fields, on server settings. Its EXPLAIN plan
+  has a `Gather` and no temp writes. It is scored even under the budget.
+- **Smoke run:** the first try exposed a crash in the new code (a nil
+  pointer after a void calibration in smoke mode). After the fix, the smoke
+  ran every path and exited 0.
+
+| Attempt (UTC) | Cell | Calibrated gate | Before / after gate | Count phase p50 / p99, 1 client (ms) | Count phase p99, 8 clients (ms) | 200 + `unknown` (1 client / 8 clients) | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 (17:41–17:53) | A | 94.5 ms (85.9 median) | pass / **FAIL** (control 100.7) | 231.2 / 244.0 (+44.0) | 284.5 (+84.5) | 100 / 200 | gate-flagged |
+| 1 | B | void: floors 24.13 and 9.63 ms at 17:50–17:51 | — | — | — | — | not scored |
+| 2 (17:54–18:10) | A | 103.8 ms (94.4 median) | pass / pass (102.2) | 234.8 / 292.4 (+92.4) | 498.7 (+298.7) | 100 / 200 | **contended** (see below) |
+| 2 | B | 103.5 ms (94.1 median) | pass / **FAIL** (floor 3.98, control 113.4) | 167.0 / 241.6 (+41.6) | 302.7 (+102.7) | 9 / 199 | gate-flagged |
+
+- **Attempt 2 ran beside another session's database integration tests.**
+  `nava-it-pg-*` and `nava-it-pgb-*` containers, and `dbtest.test.exe` on
+  the host, ran in repeated waves from 17:55 to past 18:10, with a gap at
+  18:03–18:05 (`attempt-2/contention.txt`).
+  Pick A's gates passed, but its 8-client p99 went from 284.5 to 498.7 ms.
+  It is not used for the term.
+- **What holds in every attempt:** pick A's 1-client count-phase p50 is
+  231–235 ms, still over 215 ms, so **run 6's parallel FAIL is not
+  withdrawn**. Every pick A request answered 200 + `unknown` with a further
+  statement. `pg_ls_tmpdir()` was empty after each cell and 60 s later.
+- **Term (acceptance criterion 3: 8-client p99 − 206 ms):** not set. The
+  only uncontended reading, attempt 1, gives 284.5 − 206 = 78.5 ms, but its
+  after-gate failed by 6.2 ms. Run 6's (also gate-flagged) figure was
+  271.2 − 206 = 65.2 ms.
+- **Pick B, reported:** 9 of 100 single-client requests answered
+  `unknown` (its plain median is 164.3 ms against the 200 ms budget). Under 8
+  clients, 199 of 200 did. Pick B's EXPLAIN plan writes no temp files, yet
+  the spike wrote 551 temp files (4.6 GB). Something in the 8-client run
+  spilled; which statement did is not known.
+- **Context:** (3e) window 7's `a50` cell passed, so E2-2 (the serial count)
+  is ahead on its own pass line. This term matters only if E2-2 falls away.
+
 ## TICK-1083 (T-A2-4b): spill-then-cancel and parallel-plan cells
 
 Scope: the Technical Architect's two non-blocking findings on TICK-1082.
