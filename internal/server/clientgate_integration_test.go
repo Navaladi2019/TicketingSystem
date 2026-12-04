@@ -111,21 +111,23 @@ func (e *gateEnv) do(t *testing.T, method, path, token, origin string) *httptest
 // gateOps is every tenant operation the gate had no 403 declared for before
 // TICK-813, one request each; the gate refuses before routing, so the path
 // only has to look like the operation.
-var gateOps = []struct{ method, path string }{
-	{http.MethodGet, "/api/v1/me"},
-	{http.MethodGet, "/api/v1/entity-types"},
-	{http.MethodGet, "/api/v1/entity-types/ticket"},
-	{http.MethodGet, "/api/v1/entity-types/ticket/backfill/failures"},
-	{http.MethodGet, "/api/v1/entity-types/ticket/versions/1"},
-	{http.MethodGet, "/api/v1/number-formats"},
-	{http.MethodGet, "/api/v1/number-formats/00000000-0000-4000-8000-000000000001"},
-	{http.MethodGet, "/api/v1/records/ticket"},
-	{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001"},
-	{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001/history"},
-	{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001/comments"},
-	{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001/links"},
-	{http.MethodPost, "/api/v1/entity-types"},
-	{http.MethodPatch, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001"},
+func gateOps() []struct{ method, path string } {
+	return []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/me"},
+		{http.MethodGet, "/api/v1/entity-types"},
+		{http.MethodGet, "/api/v1/entity-types/ticket"},
+		{http.MethodGet, "/api/v1/entity-types/ticket/backfill/failures"},
+		{http.MethodGet, "/api/v1/entity-types/ticket/versions/1"},
+		{http.MethodGet, "/api/v1/number-formats"},
+		{http.MethodGet, "/api/v1/number-formats/00000000-0000-4000-8000-000000000001"},
+		{http.MethodGet, "/api/v1/records/ticket"},
+		{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001"},
+		{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001/history"},
+		{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001/comments"},
+		{http.MethodGet, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001/links"},
+		{http.MethodPost, "/api/v1/entity-types"},
+		{http.MethodPatch, "/api/v1/records/ticket/00000000-0000-4000-8000-000000000001"},
+	}
 }
 
 // covers: getMe 403
@@ -147,7 +149,7 @@ var gateOps = []struct{ method, path string }{
 func TestClientGateRefusesAClientTheTenantHasNotEnabled(t *testing.T) {
 	e := newGateEnv(t)
 	for _, token := range []string{"never-a", "bonly-a", "retired-a", "noclient-a"} {
-		for _, op := range gateOps {
+		for _, op := range gateOps() {
 			e.lim.reset(true)
 			rec := e.do(t, op.method, op.path, token, gateOrigin)
 			nfProblem(t, rec, 403, "client_not_enabled")
