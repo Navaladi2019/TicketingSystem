@@ -3,7 +3,7 @@
 - PR: #1074, head `6da9a7fe`, base `main`
 - Reviewer: Quality, Testing & CI Advisor
 - CI: run 47317621132 (`ci:run` label). `unit` **failed** in `tools/dev/kcpool`; `coverage` failed only because `unit` left no `coverage.out`. lint, integration, integration-solo, isolation and stack passed.
-- Verdict: **CHANGES REQUESTED** (finding 1 blocks the merge; 2 to 4 should be fixed in this PR; 5 and 6 can wait).
+- Verdict (first pass, head `6da9a7fe`): **CHANGES REQUESTED**. Final verdict: **APPROVE** (see Re-review).
 
 Scope: dev tooling only. `compose.yaml`, `ci.yml` and the `make stack-*` targets are not touched, as the issue requires.
 
@@ -52,3 +52,18 @@ The allocator's placement, caps, account-1-only telemetry, local fallback, port 
 ## How to verify
 - Local: `task test` (on Linux or WSL as well; finding 1 does not reproduce on Windows).
 - CI: push to the PR branch. The PR has the `ci:run` label, so `unit` runs; check it with `gh pr checks 1074`.
+
+## Re-review (heads `96839071`, `f06b666a`, `6836ed6a`)
+
+- CI: run 47332707064 on `6836ed6a` is green on every job, including `unit`, `lint` and `coverage` (the repo-wide 95% gate).
+- **1 Fixed.** `Start` reaps the forward (`go cmd.Wait()`). `processStart` reads `/proc/<pid>/stat` and treats state `Z` or `X` as dead. `TestForwarderStartAliveStop` passes on Linux.
+- **2 Fixed.** The lease stores `forward_start`. `Alive` and `Stop` act only when both pid and start time match, and `bring` restarts the forward when its port does not answer. Test: `TestForwardWithAReusedPidIsNotTouchedAndIsRestarted`.
+- **3 Fixed.** A TTL-expired lease that still has containers is torn down before it is dropped, and kept if the teardown fails. Test: `TestReclaimTearsDownALiveLeaseBeforeDroppingIt`.
+- **4 Fixed.** A failed fresh lease is torn down before it is released. Test: `TestFailedUpTearsDownWhatItStarted`.
+- **7 Fixed.** `BoxNamePrefix`.
+- **5 Open, accepted as low impact** (telemetry only, needs a concurrent `down` and `up`).
+- **6 Routed** to the Security & Multi-Tenancy Reviewer.
+- New, non-blocking. **Breaks under several stale leases with slow teardowns:** `reclaim` now tears down while holding the lease lock (up to 10 min each), and `StaleAfter` is 20 min. **Preference:** a lease file written before `forward_start` existed leaves its old forward running; run `down` and then `up` once after upgrading.
+- Lint fix: `#nosec G304` on the `/proc` read. Coverage: the new tests in `more_test.go` assert real error paths (failures on down and up, corrupt state, adapter errors, cooldown and wake, stale remote leases).
+
+Final verdict: **APPROVE**.
