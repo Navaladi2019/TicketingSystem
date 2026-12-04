@@ -1586,6 +1586,10 @@
     {
       "file": "20261204100500_embedding_client_audit_commit_check.sql",
       "on_main": false
+    },
+    {
+      "file": "20261204120000_platform_audit_log.sql",
+      "on_main": false
     }
   ]
 }
