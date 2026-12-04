@@ -328,10 +328,10 @@ type spyLimiter struct {
 	tenants []uuid.UUID
 }
 
-func (s *spyLimiter) Allow(_ context.Context, tenant uuid.UUID) (ratelimit.Decision, error) {
+func (s *spyLimiter) Allow(_ context.Context, key ratelimit.Key) (ratelimit.Decision, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tenants = append(s.tenants, tenant)
+	s.tenants = append(s.tenants, key.Tenant)
 	if s.allow {
 		return ratelimit.Decision{Allowed: true}, nil
 	}

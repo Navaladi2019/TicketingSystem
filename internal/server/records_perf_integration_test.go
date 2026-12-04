@@ -234,7 +234,7 @@ const perfBatchPrefix = "BATCH: "
 
 type perfAllow struct{}
 
-func (perfAllow) Allow(context.Context, uuid.UUID) (ratelimit.Decision, error) {
+func (perfAllow) Allow(context.Context, ratelimit.Key) (ratelimit.Decision, error) {
 	return ratelimit.Decision{Allowed: true}, nil
 }
 

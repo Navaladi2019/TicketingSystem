@@ -66,19 +66,19 @@ func TestMemoryIsolatesTenantsAndReportsRetryAfter(t *testing.T) {
 	c := newClock()
 	m := ratelimit.NewMemory(ratelimit.Config{Rate: 1, Burst: 2, IdleTTL: time.Minute}, c.now)
 	for i := range 2 {
-		if d, _ := m.Allow(t.Context(), tenantA); !d.Allowed {
+		if d, _ := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA}); !d.Allowed {
 			t.Fatalf("burst request %d refused", i)
 		}
 	}
-	d, err := m.Allow(t.Context(), tenantA)
+	d, err := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA})
 	if err != nil || d.Allowed || d.RetryAfter <= 0 || d.RetryAfter > time.Second {
 		t.Fatalf("over-limit decision = %+v, %v; want refused with 0 < RetryAfter <= 1s", d, err)
 	}
-	if d, _ := m.Allow(t.Context(), tenantB); !d.Allowed {
+	if d, _ := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantB}); !d.Allowed {
 		t.Error("tenant B refused because tenant A is flooded")
 	}
 	c.advance(time.Second)
-	if d, _ := m.Allow(t.Context(), tenantA); !d.Allowed {
+	if d, _ := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA}); !d.Allowed {
 		t.Error("tenant A still refused after the bucket refilled")
 	}
 }
@@ -91,7 +91,7 @@ func TestMemoryEvictsIdleBuckets(t *testing.T) {
 	m := ratelimit.NewMemory(ratelimit.Config{Rate: 1, Burst: 1, IdleTTL: ttl}, c.now)
 	const tenants = 1000
 	for range tenants {
-		if _, err := m.Allow(t.Context(), uuid.New()); err != nil {
+		if _, err := m.Allow(t.Context(), ratelimit.Key{Tenant: uuid.New()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,7 +99,7 @@ func TestMemoryEvictsIdleBuckets(t *testing.T) {
 		t.Fatalf("Len = %d, want %d", got, tenants)
 	}
 	c.advance(ttl + time.Second)
-	if _, err := m.Allow(t.Context(), tenantA); err != nil {
+	if _, err := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA}); err != nil {
 		t.Fatal(err)
 	}
 	if got := m.Len(); got != 1 {
@@ -116,7 +116,7 @@ func TestMemoryMapStaysBoundedUnderManyTenants(t *testing.T) {
 	peak := 0
 	// One new tenant per second for an hour: live buckets never exceed ~1.5 TTL.
 	for range 3600 {
-		_, _ = m.Allow(t.Context(), uuid.New())
+		_, _ = m.Allow(t.Context(), ratelimit.Key{Tenant: uuid.New()})
 		peak = max(peak, m.Len())
 		c.advance(time.Second)
 	}
@@ -129,10 +129,10 @@ func TestActiveBucketIsNotEvicted(t *testing.T) {
 	t.Parallel()
 	c := newClock()
 	m := ratelimit.NewMemory(ratelimit.Config{Rate: 0.001, Burst: 1, IdleTTL: time.Minute}, c.now)
-	_, _ = m.Allow(t.Context(), tenantA)
+	_, _ = m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA})
 	for range 5 {
 		c.advance(40 * time.Second)
-		if d, _ := m.Allow(t.Context(), tenantA); d.Allowed {
+		if d, _ := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA}); d.Allowed {
 			t.Fatal("an active, over-limit tenant got a fresh bucket: eviction reset its limit")
 		}
 	}
@@ -251,7 +251,7 @@ func TestFloodOfOneTenantDoesNotThrottleAnother(t *testing.T) {
 
 type failing struct{}
 
-func (failing) Allow(context.Context, uuid.UUID) (ratelimit.Decision, error) {
+func (failing) Allow(context.Context, ratelimit.Key) (ratelimit.Decision, error) {
 	return ratelimit.Decision{}, errors.New("store down: secret-host-detail")
 }
 
@@ -286,11 +286,11 @@ func TestConfigDefaults(t *testing.T) {
 	// refilled one before the 101st request and the test failed.
 	m := ratelimit.NewMemory(ratelimit.Config{}, newClock().now)
 	for i := range ratelimit.DefaultBurst {
-		if d, _ := m.Allow(t.Context(), tenantA); !d.Allowed {
+		if d, _ := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA}); !d.Allowed {
 			t.Fatalf("request %d refused under default burst", i)
 		}
 	}
-	if d, _ := m.Allow(t.Context(), tenantA); d.Allowed {
+	if d, _ := m.Allow(t.Context(), ratelimit.Key{Tenant: tenantA}); d.Allowed {
 		t.Error("request beyond default burst allowed")
 	}
 }
