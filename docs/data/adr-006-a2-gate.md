@@ -10,10 +10,17 @@ spill-then-cancel and parallel-plan cells: see
 
 ## (3e) serial-count check (TICK-1098, ADR-006-E2 E2-4)
 
-**(3e) INCONCLUSIVE (host), window 6 (2026-12-04 16:21–16:38Z, the first
-run with the calibrated gate).** Both cells were void at calibration, so no
-block ran. Six windows have now run, and none gave a verdict. In window 6
-the floor gate failed on 11 of 12 calibration readings. Other agents' `go`
+**(3e) INCONCLUSIVE, window 7 (2026-12-04 17:06–17:21Z, quiet host).**
+- **`a50, pk = 3` passes:** arm A answered `unknown` 83.2% of the time (n 989)
+  against arm B's 93.6% (n 1,009). Arm A has no `Gather`; arm B has a
+  `Gather` and peaked at 7 workers.
+- **Band (ii) was void at calibration.** Its control did not settle. With
+  PostgreSQL quiet and the floor passing on 5 of 6 readings, its p50 rose
+  from 30.0 ms to 47–56 ms after the first reading, and no three readings
+  in a row came within 1.15x. The verdict rule makes a void cell
+  INCONCLUSIVE, so (3e) has no verdict yet (see "Window 7" below).
+
+In window 6 the floor gate failed on 11 of 12 calibration readings. Other agents' `go`
 and `golangci-lint` work was running on the Windows host during the slot,
 and PostgreSQL itself was quiet (see "Window 6" below). In window 5 the
 host was idle, but the fixed 80.3 ms control gate failed anyway. That led
@@ -116,6 +123,62 @@ tenant) plus the kit's `kp`.
 | 4 (11-23 02:52) | Lost. The Docker daemon was restarted at about 02:54, before the test connected |
 | 5 (12-03 17:35, owner's CPU slot) | Ran to the end in 13.5 min. **INCONCLUSIVE (host gates):** block 1 (arm A) of both cells failed on all 3 tries. Band (ii) control p95 94.2–182.3 ms; `a50` control p95 78.1–85.6 ms (2 of 5 readings pass). No arm-A check failed |
 | 6 (12-04 16:21, owner's CPU slot; calibrated gate, `b7bd6ad8`) | Ran to the end in 17 min, after a clean smoke run. **INCONCLUSIVE (host): both cells void at calibration**, with no stable three in 6 readings. The floor failed on 11 of 12 readings (p50 up to 17.19 ms). Other agents' `go` (up to 24 processes) and `golangci-lint` ran on the host. No block ran |
+| 7 (12-04 17:06, owner's CPU slot, other sessions idle; `b7bd6ad8`) | Ran to the end in 15 min. **INCONCLUSIVE: band (ii) void at calibration** (control 82.7–99.8 ms, not stationary). **`a50` PASS:** calibrated at 98.9 ms; all 4 blocks pooled (block 4 after one rerun); pA 0.8322 against pB 0.9356 |
+
+### Window 7 (2026-12-04, quiet host)
+
+At the start (17:06Z) host CPU was 17%, with no `go`, `golangci-lint` or
+`task` process and only the `multica-*` containers (`snapshot-1706.txt`).
+`contention.txt` shows only this run's own `go` and `server.test` throughout.
+The Docker VM's load stayed at or below 3.4. The seed took 3 min 1 s. Band
+(ii) settled with CHECKPOINT 56 ms, no autovacuum to wait for, then 60 s.
+
+Calibration readings. The PostgreSQL counters are deltas over each reading;
+the checkpointer's come from `pg_stat_bgwriter`:
+
+| Cell | Reading | Floor p50, ms | Control p95 / p50, ms | Control n | Autovacuum | Checkpoints timed / req | buffers_alloc | Client-backend reads (read_time) | Client-backend hits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| band (ii) | 1 | 0.68 | 86.2 / 30.0 | 2,937 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 5,128,251 |
+| band (ii) | 2 | 1.74 | 99.8 / 50.3 | 2,175 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 4,003,086 |
+| band (ii) | 3 | **3.26** | 96.3 / 53.4 | 2,025 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 3,689,012 |
+| band (ii) | 4 | 1.19 | 82.7 / 46.9 | 2,361 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 4,247,396 |
+| band (ii) | 5 | 2.38 | 95.4 / 55.7 | 1,973 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 3,570,739 |
+| band (ii) | 6 | 1.66 | 98.8 / 55.0 | 1,956 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 3,566,163 |
+| `a50` | 1 | 2.26 | 89.2 / 53.3 | 2,108 | none / none | 0 / 0 | 5,940 | 21,000 (231.4 ms) | 1,497,942 |
+| `a50` | 2 | 2.36 | 91.6 / 52.6 | 2,097 | none / none | 0 / 0 | 33 | 0 (0.0 ms) | 1,329,283 |
+| `a50` | 3 | 1.73 | 89.9 / 50.1 | 2,189 | none / none | 0 / 0 | 0 | 0 (0.0 ms) | 1,387,817 |
+
+- **Band (ii): void, control not stationary.** Its runs of three came out at
+  1.158 (readings 1–3, just over 1.15), then readings 3's floor (3.26 ms)
+  broke two runs, then 1.195 (readings 4–6).
+  - PostgreSQL was quiet in every reading: no autovacuum, no checkpoint, no
+    disk read.
+  - The floor passed on 5 of 6 readings.
+  - The control's p50 was 30.0 ms in reading 1 and 47–56 ms after it, with
+    the hits per reading falling from 5.1 M to 3.6 M.
+
+  Inferred, not shown: the agents' no-filter list slows down in the first
+  minutes after the seed, the settle and the field flag, for a reason the
+  recorded counters don't see. That is a finding about the seed, as the
+  ruling put it, not about the host.
+- **`a50`:** stable at once (readings 1–3, max/min 1.027), median 89.9 ms,
+  cell gate 98.9 ms.
+  - Block gates (after-readings): 93.1, 91.8, 89.8 ms. Block 4 try 1 read
+    107.8 ms (FAIL); try 2 read 91.6 before and 86.3 after.
+  - Pooled:
+
+| Arm | n (200) | non-200 | `unknown` | Count phase p95 / p99, ms | Whole request p50 / p95, ms | Peak parallel workers |
+| --- | --- | --- | --- | --- | --- | --- |
+| A (170 ms, workers off) | 989 | 0 | 823 (83.22%) | 194.5 / 211.7 | 242.6 / 285.2 | 0 |
+| B (140 ms, server settings) | 1,009 | 0 | 944 (93.56%) | 197.0 / 218.6 | 230.5 / 310.4 | 7 |
+
+  - Pass line: pA 0.8322 <= pB 0.9356 + max(1 point, 2 x SE 0.0142) =
+    0.9639. **PASS.**
+  - Plan check: no `Gather` under arm A; a `Gather` with workers launched
+    under arm B.
+- **(3a) leak reading:** `pg_ls_tmpdir()` listed 0 files after the run and
+  60 s later. `temp_files` rose by 1,530 (3.96 GB) over the blocks, so the
+  reading covered blocks that spilled.
 
 ### Window 6 (2026-12-04, calibrated gate)
 
