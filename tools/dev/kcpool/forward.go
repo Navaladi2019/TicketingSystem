@@ -19,13 +19,13 @@ type forwarder struct {
 }
 
 // Start implements Forwarder.
-func (f forwarder) Start(ctx context.Context, account int, boxName string, pairs [][2]int, logName string) (int, error) {
+func (f forwarder) Start(ctx context.Context, account int, boxName string, pairs [][2]int, logName string) (int, string, error) {
 	if err := os.MkdirAll(f.logDir, 0o700); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	logf, err := os.OpenFile(filepath.Join(f.logDir, logName+"-forward.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- the developer's own log dir
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer func() { _ = logf.Close() }()
 	args := []string{"port-forward", boxName}
@@ -38,17 +38,18 @@ func (f forwarder) Start(ctx context.Context, account int, boxName string, pairs
 	cmd.Stdout, cmd.Stderr = logf, logf
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	pid := cmd.Process.Pid
-	_ = cmd.Process.Release()
+	go func() { _ = cmd.Wait() }() // reap it: a zombie would still look alive
+	start := processStart(pid)
 	for _, p := range pairs {
 		if err := f.waitListening(ctx, p[0]); err != nil {
-			f.Stop(pid)
-			return 0, fmt.Errorf("port-forward %s: %w (see %s)", boxName, err, filepath.Join(f.logDir, logName+"-forward.log"))
+			f.Stop(pid, start)
+			return 0, "", fmt.Errorf("port-forward %s: %w (see %s)", boxName, err, filepath.Join(f.logDir, logName+"-forward.log"))
 		}
 	}
-	return pid, nil
+	return pid, start, nil
 }
 
 func (f forwarder) waitListening(ctx context.Context, port int) error {
@@ -67,11 +68,13 @@ func (f forwarder) waitListening(ctx context.Context, port int) error {
 }
 
 // Alive implements Forwarder.
-func (forwarder) Alive(pid int) bool { return pid > 0 && processAlive(pid) }
+func (forwarder) Alive(pid int, start string) bool {
+	return pid > 0 && start != "" && processStart(pid) == start
+}
 
 // Stop implements Forwarder.
-func (forwarder) Stop(pid int) {
-	if pid > 0 {
+func (f forwarder) Stop(pid int, start string) {
+	if f.Alive(pid, start) { // never a process that merely reuses the pid
 		killTree(pid)
 	}
 }

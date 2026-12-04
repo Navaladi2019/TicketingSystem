@@ -85,7 +85,7 @@ func cli(ctx context.Context, args []string, environ []string, stdout, stderr io
 			Wait: 15 * time.Minute, StaleAfter: 20 * time.Minute, Poll: time.Second},
 		Set: settings(environ), Accounts: accountKeys(environ),
 		Cloud: ib, Host: hostMachines{ib: ib, root: root, env: environ}, Fwd: forwarder{ib: ib, logDir: stateDir, net: nops}, Net: nops,
-		Root: root, Out: stdout, Now: time.Now, Grace: 15 * time.Minute, HealthWait: 10 * time.Minute, BoxNamePrefx: "nava-dev-",
+		Root: root, Out: stdout, Now: time.Now, Grace: 15 * time.Minute, HealthWait: 10 * time.Minute, BoxNamePrefix: "nava-dev-",
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			select {
 			case <-ctx.Done():

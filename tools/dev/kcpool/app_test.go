@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -86,14 +87,14 @@ func (m fakeMachine) Run(_ context.Context, c Cmd) (string, error) {
 	defer m.h.mu.Unlock()
 	line := fmt.Sprintf("%d: %s", m.account, strings.Join(c.Args, " "))
 	m.h.runs = append(m.h.runs, line)
+	if m.h.failOn != "" && strings.Contains(line, m.h.failOn) {
+		return "boom", errors.New("exit status 1")
+	}
 	if strings.Contains(line, " ps -aq") {
 		return m.h.psOut, nil
 	}
 	if strings.Contains(line, "docker inspect") {
 		return "healthy\n", nil
-	}
-	if m.h.failOn != "" && strings.Contains(line, m.h.failOn) {
-		return "boom", errors.New("exit status 1")
 	}
 	return "", nil
 }
@@ -123,17 +124,27 @@ type fakeFwd struct {
 	started [][][2]int
 }
 
-func (f *fakeFwd) Start(_ context.Context, _ int, _ string, p [][2]int, _ string) (int, error) {
+func (f *fakeFwd) Start(_ context.Context, _ int, _ string, p [][2]int, _ string) (int, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.next++
 	pid := 1000 + f.next
 	f.alive[pid] = true
 	f.started = append(f.started, p)
-	return pid, nil
+	return pid, "t" + strconv.Itoa(pid), nil
 }
-func (f *fakeFwd) Alive(pid int) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.alive[pid] }
-func (f *fakeFwd) Stop(pid int)       { f.mu.Lock(); defer f.mu.Unlock(); delete(f.alive, pid) }
+func (f *fakeFwd) Alive(pid int, start string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.alive[pid] && start == "t"+strconv.Itoa(pid)
+}
+func (f *fakeFwd) Stop(pid int, start string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if start == "t"+strconv.Itoa(pid) {
+		delete(f.alive, pid)
+	}
+}
 
 type fakeNet struct{}
 
@@ -171,7 +182,7 @@ func newRig(t *testing.T, accounts []int, kcCap, mainCap int) *rig {
 			Wait: time.Second, StaleAfter: time.Minute, Poll: time.Millisecond},
 		Set: Settings{KCCap: kcCap, KCCapMain: mainCap, LeaseTTL: 12 * time.Hour}, Accounts: accounts,
 		Cloud: r.cloud, Host: r.host, Fwd: r.fwd, Net: fakeNet{}, Root: "/repo", Out: r.out, Now: func() time.Time { return now },
-		Sleep: func(context.Context, time.Duration) error { return nil }, Grace: 15 * time.Minute, HealthWait: time.Minute, BoxNamePrefx: "nava-dev-",
+		Sleep: func(context.Context, time.Duration) error { return nil }, Grace: 15 * time.Minute, HealthWait: time.Minute, BoxNamePrefix: "nava-dev-",
 	}
 	return r
 }
@@ -370,7 +381,7 @@ func TestUpIsIdempotentAndRestartsADeadForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.fwd.Stop(first.KC.ForwardPID)
+	r.fwd.Stop(first.KC.ForwardPID, first.KC.ForwardStart)
 	second, err := r.app.Up(t.Context(), "TICK-1")
 	if err != nil {
 		t.Fatal(err)
@@ -378,7 +389,7 @@ func TestUpIsIdempotentAndRestartsADeadForward(t *testing.T) {
 	if second.KC.HTTPPort != first.KC.HTTPPort || len(r.state(t).Leases) != 2 {
 		t.Fatalf("second up changed the placement: %+v / %+v", first.KC, second.KC)
 	}
-	if second.KC.ForwardPID == first.KC.ForwardPID || !r.fwd.Alive(second.KC.ForwardPID) {
+	if second.KC.ForwardPID == first.KC.ForwardPID || !r.fwd.Alive(second.KC.ForwardPID, second.KC.ForwardStart) {
 		t.Fatal("dead forward not restarted")
 	}
 	if r.cloud.created[1] != 1 {
@@ -517,5 +528,70 @@ func TestUpResumesTheBoxOfAnExistingLease(t *testing.T) {
 	r.cloud.boxes[1].CooldownUntil = r.now.Add(time.Minute)
 	if _, err := r.app.Up(t.Context(), "TICK-1"); err == nil || !strings.Contains(err.Error(), "cooldown") {
 		t.Fatalf("a box in cooldown must say so: %v", err)
+	}
+}
+
+func TestForwardWithAReusedPidIsNotTouchedAndIsRestarted(t *testing.T) {
+	r := newRig(t, []int{1}, 3, 2)
+	first, err := r.app.Up(t.Context(), "TICK-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The lease's pid now belongs to another process (other start time).
+	if err := r.app.Store.Update(t.Context(), func(st *State) error {
+		for i := range st.Leases {
+			st.Leases[i].ForwardStart = "someone else"
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !r.fwd.Alive(first.KC.ForwardPID, first.KC.ForwardStart) {
+		t.Fatal("stopped a process that only shares the pid")
+	}
+	if len(r.fwd.started) != 4 {
+		t.Fatalf("forwards not restarted: %d starts", len(r.fwd.started))
+	}
+}
+
+func TestReclaimTearsDownALiveLeaseBeforeDroppingIt(t *testing.T) {
+	r := newRig(t, []int{1}, 3, 2)
+	old := r.now.Add(-13 * time.Hour)
+	seed := func() {
+		_ = r.app.Store.Update(t.Context(), func(st *State) error {
+			st.Leases = []Lease{{Holder: "OLD", Kind: kindKC, Project: "kc-old", HTTPPort: 18081, MgmtPort: 19000, Created: old}}
+			return nil
+		})
+	}
+	seed()
+	r.host.psOut = "abc" // containers still there
+	r.host.failOn = "kc-old"
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.state(t).find("OLD", kindKC); !ok {
+		t.Fatal("lease dropped although its teardown failed")
+	}
+	r.host.failOn = ""
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.state(t).find("OLD", kindKC); ok || !r.host.ran("-p kc-old -f compose.yaml -f deploy/compose/dev-remote/kc.override.yaml down -v") {
+		t.Fatalf("stale lease not torn down and dropped: %v", r.host.runs)
+	}
+}
+
+func TestFailedUpTearsDownWhatItStarted(t *testing.T) {
+	r := newRig(t, []int{1}, 3, 2)
+	r.host.failOn = "docker inspect" // never healthy
+	r.app.HealthWait = 0
+	if _, err := r.app.Up(t.Context(), "TICK-1"); err == nil {
+		t.Fatal("want an error")
+	}
+	if !r.host.ran("-p nava-obs -f compose.yaml -f deploy/compose/dev-remote/obs.override.yaml --profile operator down") {
+		t.Fatalf("containers left running: %v", r.host.runs)
 	}
 }

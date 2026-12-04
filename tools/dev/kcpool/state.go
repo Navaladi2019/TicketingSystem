@@ -35,10 +35,13 @@ type Lease struct {
 	BoxHTTPPort int `json:"box_http_port"`
 	BoxMgmtPort int `json:"box_mgmt_port"`
 	// CorePort is the host port of the task's own nava-core (kc leases only).
-	CorePort   int       `json:"core_port,omitempty"`
-	ForwardPID int       `json:"forward_pid,omitempty"`
-	restart    bool      // this run resumed the box: its port-forward must be started again
-	Created    time.Time `json:"created"`
+	CorePort   int `json:"core_port,omitempty"`
+	ForwardPID int `json:"forward_pid,omitempty"`
+	// ForwardStart identifies the forward process (its start time): a pid alone
+	// can name some other process after a reboot.
+	ForwardStart string    `json:"forward_start,omitempty"`
+	restart      bool      // this run resumed the box: its port-forward must be started again
+	Created      time.Time `json:"created"`
 }
 
 // Remote reports whether the lease runs on an InstaBox box.

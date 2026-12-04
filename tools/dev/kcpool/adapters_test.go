@@ -187,24 +187,28 @@ func TestForwarderStartAliveStop(t *testing.T) {
 		port = l.Addr().(*net.TCPAddr).Port
 		_ = l.Close()
 	}
-	pid, err := f.Start(t.Context(), 1, "b1", [][2]int{{port, 18081}}, "kc-t")
+	pid, start, err := f.Start(t.Context(), 1, "b1", [][2]int{{port, 18081}}, "kc-t")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !f.Alive(pid) || !(netOps{}).Listening(port) || (netOps{}).Free(port) {
+	if !f.Alive(pid, start) || !(netOps{}).Listening(port) || (netOps{}).Free(port) {
 		t.Fatal("forward not up")
 	}
-	f.Stop(pid)
-	for i := 0; i < 100 && f.Alive(pid); i++ {
+	f.Stop(pid, "not its start time") // a reused pid is left alone
+	if !f.Alive(pid, start) {
+		t.Fatal("Stop with the wrong start time killed the process")
+	}
+	f.Stop(pid, start)
+	for i := 0; i < 100 && f.Alive(pid, start); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if f.Alive(pid) {
+	if f.Alive(pid, start) {
 		t.Fatal("forward still alive after Stop")
 	}
-	if f.Alive(0) {
+	if f.Alive(0, "") {
 		t.Fatal("pid 0 is not a forward")
 	}
-	f.Stop(0)
+	f.Stop(0, "")
 }
 
 func TestForwarderReportsAForwardThatNeverListens(t *testing.T) {
@@ -212,7 +216,7 @@ func TestForwarderReportsAForwardThatNeverListens(t *testing.T) {
 	f := forwarder{ib: ib, logDir: t.TempDir(), net: neverListening{}}
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	if _, err := f.Start(ctx, 1, "b1", [][2]int{{1, 2}}, "kc-t"); err == nil {
+	if _, _, err := f.Start(ctx, 1, "b1", [][2]int{{1, 2}}, "kc-t"); err == nil {
 		t.Fatal("want error")
 	}
 }

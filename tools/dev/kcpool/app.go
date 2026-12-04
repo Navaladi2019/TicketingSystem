@@ -42,9 +42,10 @@ type Host interface {
 
 // Forwarder runs port-forwards as detached processes.
 type Forwarder interface {
-	Start(ctx context.Context, account int, box string, pairs [][2]int, logName string) (int, error)
-	Alive(pid int) bool
-	Stop(pid int)
+	Start(ctx context.Context, account int, box string, pairs [][2]int, logName string) (pid int, start string, err error)
+	// Alive and Stop act only on the process that has this pid and start time.
+	Alive(pid int, start string) bool
+	Stop(pid int, start string)
 }
 
 // NetOps looks at local ports.
@@ -67,9 +68,9 @@ type App struct {
 	Now      func() time.Time
 	Sleep    func(context.Context, time.Duration) error
 	// Grace is how long a new lease may have no containers before it counts as stale.
-	Grace        time.Duration
-	HealthWait   time.Duration
-	BoxNamePrefx string
+	Grace         time.Duration
+	HealthWait    time.Duration
+	BoxNamePrefix string
 }
 
 // Result is what up reports.
@@ -101,7 +102,7 @@ func syncPaths() []string {
 func (a *App) logf(format string, args ...any) { _, _ = fmt.Fprintf(a.Out, format+"\n", args...) }
 
 func (a *App) boxName(account int) string {
-	return a.BoxNamePrefx + strconv.Itoa(account)
+	return a.BoxNamePrefix + strconv.Itoa(account)
 }
 
 // ensureBox makes the account's box exist and run, creating it only when the
@@ -156,18 +157,28 @@ func (a *App) containersGone(ctx context.Context, l Lease) bool {
 	return err == nil && strings.TrimSpace(out) == ""
 }
 
-// reclaim drops stale leases: older than the TTL, or past the grace period
-// with no containers left.
+// reclaim drops stale leases: past the grace period with no containers left,
+// or older than the TTL. A lease that is old but still has containers is torn
+// down first, so nothing is left running on the box under no lease; when that
+// fails the lease stays.
 func (a *App) reclaim(ctx context.Context, st *State) {
 	kept := st.Leases[:0]
 	for _, l := range st.Leases {
 		age := a.Now().Sub(l.Created)
-		if age > a.Set.LeaseTTL || (age > a.Grace && a.containersGone(ctx, l)) {
-			a.logf("reclaiming stale lease %s (%s)", l.Holder, l.Project)
-			a.Fwd.Stop(l.ForwardPID)
+		gone := age > a.Grace && a.containersGone(ctx, l)
+		if !gone && age <= a.Set.LeaseTTL {
+			kept = append(kept, l)
 			continue
 		}
-		kept = append(kept, l)
+		if !gone {
+			if err := a.teardown(ctx, l, l.Kind == kindKC); err != nil {
+				a.logf("cannot reclaim stale lease %s (%s), kept: %v", l.Holder, l.Project, err)
+				kept = append(kept, l)
+				continue
+			}
+		}
+		a.logf("reclaimed stale lease %s (%s)", l.Holder, l.Project)
+		a.Fwd.Stop(l.ForwardPID, l.ForwardStart)
 	}
 	st.Leases = kept
 }
@@ -181,7 +192,7 @@ func (a *App) leaseObs(ctx context.Context, st *State) (Lease, error) {
 			return l, nil
 		}
 		a.logf("account %d is unavailable: OpenObserve and Prometheus move to local Docker", l.Account)
-		a.Fwd.Stop(l.ForwardPID)
+		a.Fwd.Stop(l.ForwardPID, l.ForwardStart)
 		st.remove(holderObs, kindObs)
 	}
 	account := placeObs(a.Accounts, a.Now(), inspect)
@@ -332,13 +343,13 @@ func (a *App) bring(ctx context.Context, l *Lease) error {
 			return err
 		}
 	}
-	if l.Remote() && (l.restart || !a.Fwd.Alive(l.ForwardPID)) {
-		a.Fwd.Stop(l.ForwardPID)
-		pid, err := a.Fwd.Start(ctx, l.Account, l.Box, [][2]int{{l.HTTPPort, l.BoxHTTPPort}, {l.MgmtPort, l.BoxMgmtPort}}, l.Project)
+	if l.Remote() && (l.restart || !a.Fwd.Alive(l.ForwardPID, l.ForwardStart) || !a.Net.Listening(l.HTTPPort)) {
+		a.Fwd.Stop(l.ForwardPID, l.ForwardStart)
+		pid, start, err := a.Fwd.Start(ctx, l.Account, l.Box, [][2]int{{l.HTTPPort, l.BoxHTTPPort}, {l.MgmtPort, l.BoxMgmtPort}}, l.Project)
 		if err != nil {
 			return err
 		}
-		l.ForwardPID = pid
+		l.ForwardPID, l.ForwardStart = pid, start
 	}
 	return a.waitHealthy(ctx, m, containers)
 }
@@ -428,13 +439,15 @@ func (a *App) Up(ctx context.Context, task string) (Result, error) {
 				}
 			}
 			if fresh[i] {
+				// compose up may have started containers before it failed (a health timeout)
+				_ = a.teardown(ctx, *l, l.Kind == kindKC)
 				a.release(ctx, l.Holder, l.Kind)
 			}
 			return res, err
 		}
 		if err := a.Store.Update(ctx, func(st *State) error {
 			if i, ok := st.find(l.Holder, l.Kind); ok {
-				st.Leases[i].ForwardPID = l.ForwardPID
+				st.Leases[i].ForwardPID, st.Leases[i].ForwardStart = l.ForwardPID, l.ForwardStart
 			}
 			return nil
 		}); err != nil {
@@ -462,7 +475,7 @@ func placeName(l Lease) string {
 func (a *App) release(ctx context.Context, holder, kind string) {
 	_ = a.Store.Update(ctx, func(st *State) error {
 		if i, ok := st.find(holder, kind); ok {
-			a.Fwd.Stop(st.Leases[i].ForwardPID)
+			a.Fwd.Stop(st.Leases[i].ForwardPID, st.Leases[i].ForwardStart)
 			st.remove(holder, kind)
 		}
 		return nil

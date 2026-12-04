@@ -47,7 +47,7 @@ func (a *App) teardown(ctx context.Context, l Lease, volumes bool) error {
 	if out, err := a.Host.Machine(l.Account, l.Box).Run(ctx, Cmd{Args: args, Env: env, Timeout: 10 * time.Minute}); err != nil {
 		return fmt.Errorf("%s: docker compose down: %w\n%s", l.Project, err, tail(out))
 	}
-	a.Fwd.Stop(l.ForwardPID)
+	a.Fwd.Stop(l.ForwardPID, l.ForwardStart)
 	return nil
 }
 
