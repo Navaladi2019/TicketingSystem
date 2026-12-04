@@ -55,6 +55,11 @@ const (
 	// domain record): subject_id is the link id, entity_definition_id that
 	// of the source record.
 	RecordLink Type = "record_link"
+	// EmbeddingClient is one tenant's opt-in to one host app,
+	// embedding_client (S23, TICK-810, ADR-007 D13; domain config):
+	// subject_id is the row's id, version_before and version_after are its
+	// version.
+	EmbeddingClient Type = "embedding_client"
 	// WorkflowDefinition is a workflow definition and its published
 	// versions (S11b, P3-40; domain config): subject_id is the workflow
 	// definition id, version_before and version_after are its versions.
@@ -81,6 +86,7 @@ func All() []Type {
 		TenantLimits,
 		Comment,
 		RecordLink,
+		EmbeddingClient,
 		WorkflowDefinition,
 		AuditExport,
 		AuditChain,

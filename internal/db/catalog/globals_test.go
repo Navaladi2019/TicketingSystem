@@ -7,14 +7,17 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/db"
 )
 
-// The shipped db/global-tables.yaml parses and is empty in M1 (D-P16).
-func TestShippedGlobalTablesEmpty(t *testing.T) {
+// The shipped db/global-tables.yaml parses and lists exactly the platform
+// tables that are not tenant tables: empty in M1 (D-P16), then the host-app
+// registry (S23 P8-05, TICK-810, ADR-007 D2). A new entry fails here until a
+// security-reviewed change names it (D-P10).
+func TestShippedGlobalTables(t *testing.T) {
 	g, err := ParseGlobalTables(db.GlobalTables())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := g.Names(); len(n) != 0 {
-		t.Fatalf("db/global-tables.yaml lists %v; it is empty in M1", n)
+	if got, want := g.Names(), []string{"public.embedding_client_registry"}; !slices.Equal(got, want) {
+		t.Fatalf("db/global-tables.yaml lists %v, want %v", got, want)
 	}
 }
 

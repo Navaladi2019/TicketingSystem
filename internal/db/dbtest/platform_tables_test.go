@@ -110,8 +110,9 @@ func wantSQLState(t *testing.T, what string, err error, code string) {
 	}
 }
 
-// Every T09, T16, T18a, T252a, P3-02, P3-09, P3-12, P3-30, P3-40, P6-06, P7-01 and P3-50 table is under ENABLE and FORCE ROW LEVEL SECURITY, and
-// so is every other table in schema public but goose's version table.
+// Every T09, T16, T18a, T252a, P3-02, P3-09, P3-12, P3-30, P3-40, P6-06, P7-01, P3-50 and P8-05 table is under ENABLE and FORCE ROW LEVEL SECURITY, and
+// so is every other table in schema public but goose's version table and the
+// global host-app registry (TICK-810, db/global-tables.yaml).
 func TestT09EveryTableForcesRLS(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -122,14 +123,16 @@ func TestT09EveryTableForcesRLS(t *testing.T) {
 	want := strings.Join(sorted(append(append(append(platformTables(), identityTables()...), "tenant_email_domain", "pending_invite", "tenant_admin_group", "entity_definitions", "entity_definition_versions", "record_counters", "cascade_start", "tenant_auditor_group",
 		"audit_log", "audit_log_default", "audit_chain_head", "record_write_keys", "acl_versions", "record_shares",
 		"number_formats", "number_format_versions", "numbering_epochs",
-		"workflow_definitions", "workflow_definition_versions", "workflow_cause", "entity_record_estimates"), append(append(append(slices.Clone(fieldIndexTables), schemaBackfillTables...), "tenant_limits"), commentLinkTables...)...)), ",")
+		"workflow_definitions", "workflow_definition_versions", "workflow_cause", "entity_record_estimates"), append(append(append(slices.Clone(fieldIndexTables), schemaBackfillTables...), "tenant_limits", "embedding_client"), commentLinkTables...)...)), ",")
 	if got != want {
 		t.Fatalf("tables with ENABLE + FORCE RLS = %s, want %s", got, want)
 	}
 	if bad := queryString(t, super, `
 		SELECT coalesce(string_agg(relname, ','), '') FROM pg_class
 		WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
-		  AND NOT (relrowsecurity AND relforcerowsecurity) AND relname <> 'goose_db_version'`); bad != "" {
+		  AND NOT (relrowsecurity AND relforcerowsecurity) AND relname <> 'goose_db_version'
+		  -- the one db/global-tables.yaml entry (TICK-810): platform data, no tenant rows
+		  AND relname <> 'embedding_client_registry'`); bad != "" {
 		t.Fatalf("tables without ENABLE + FORCE RLS: %s", bad)
 	}
 }

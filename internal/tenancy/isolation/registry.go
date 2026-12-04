@@ -668,6 +668,7 @@ func Paths() []Path {
 	paths = append(paths, aclPaths()...)
 	paths = append(paths, aclAttackPaths()...)
 	paths = append(paths, commentLinkPaths()...)
+	paths = append(paths, embeddingPaths()...)
 	paths = append(paths, numberFormatPaths()...)
 	paths = append(paths, closurePaths()...)
 	paths = append(paths, orgUnitFKPaths()...)
