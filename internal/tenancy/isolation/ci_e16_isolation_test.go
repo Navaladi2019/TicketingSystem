@@ -36,6 +36,9 @@ import (
 const (
 	e16Client = "ci-e16-kit-host" // registered; only tenant A opts in
 	e16Path   = "/api/v1/embedding-clients/"
+	// e16FirstParty is the first-party client every test token is issued to,
+	// so the TICK-813 client gate passes them and the handler is what answers.
+	e16FirstParty = "ci-e16-first-party"
 )
 
 // e16Resolver maps the test tokens to seeded principals: A1 is a member of
@@ -43,7 +46,7 @@ const (
 // B's admins group (04b2).
 func e16Resolver() e16Tokens {
 	p := func(tenant, principal, group string) identity.Principal {
-		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), Groups: []uuid.UUID{uuid.MustParse(group)}}
+		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), ClientID: e16FirstParty, Groups: []uuid.UUID{uuid.MustParse(group)}}
 	}
 	return e16Tokens{
 		"admin-a": p(TenantA, PrincipalA1, "0a000000-0000-4000-8000-0000000004a1"),
@@ -116,7 +119,7 @@ func newE16Env(t *testing.T) *e16Env {
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
 	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, e16Resolver(), pgstore.New(pool),
-		server.WithPool(pool), server.WithAllocatorPool(suite.allocPool(t)))
+		server.WithPool(pool), server.WithAllocatorPool(suite.allocPool(t)), server.WithFirstPartyClients([]string{e16FirstParty}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,6 +272,10 @@ func TestCIE16NonAdminGetIsTheSame403(t *testing.T) {
 	for name, rec := range map[string]*httptest.ResponseRecorder{"known": known, "unknown": unknown} {
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s client: %d %s, want 403", name, rec.Code, rec.Body)
+		}
+		// The role 403, not the client gate's: a first-party token passes the gate.
+		if strings.Contains(rec.Body.String(), "client_not_enabled") || !strings.Contains(rec.Body.String(), "forbidden") {
+			t.Errorf("%s client: the 403 is not the role 403: %s", name, rec.Body)
 		}
 		for _, leak := range []string{"organization_alias", "idp_hint", onboard.Alias(uuid.MustParse(TenantA)), keycloak.TenantIdPAlias(uuid.MustParse(TenantA))} {
 			if strings.Contains(rec.Body.String(), leak) {
