@@ -80,8 +80,9 @@ func gateDataExtra() string {
 }
 
 // gateHost is one reading of P3-36's two gates. limit is the control gate it
-// is judged against: 0 means P3-36's gateControlLimit, a negative value a
-// (3e) calibration reading, which only the floor judges (TICK-1098).
+// is judged against: 0 means P3-36's gateControlLimit; a negative value
+// (e3NotGated) means only the floor judges it and the control is printed
+// (TICK-1098: calibration readings, and band (ii) under ruling (c)).
 type gateHost struct {
 	floorP50, controlP95 float64
 	limit                float64
@@ -109,7 +110,7 @@ func (g gateHost) String() string {
 	}
 	floor := fmt.Sprintf("floor p50 %.2f ms (%s, gate %.0f)", g.floorP50, v(g.floorP50 <= perfFloorGateMS), perfFloorGateMS)
 	if g.limit < 0 {
-		return fmt.Sprintf("%s, control p95 %.1f ms (calibration reading)", floor, g.controlP95)
+		return fmt.Sprintf("%s, control p95 %.1f ms (not gated)", floor, g.controlP95)
 	}
 	limit := cmp.Or(g.limit, gateControlLimit)
 	return fmt.Sprintf("%s, control p95 %.1f ms (%s, gate %.1f)", floor, g.controlP95, v(g.controlP95 <= limit), limit)
@@ -282,7 +283,11 @@ func TestA2Gate(t *testing.T) {
 		w("- control gate, (3e) only (Technical Architect's ruling of 2026-12-03 on TICK-1098, a deviation from A2-8 (2a)'s 1.1 x 73 ms): calibrated per cell before block 1, see each cell's calibration lines; the floor gate (p50 <= %.0f ms) is unchanged and judges every reading. Band (ii) settles first (CHECKPOINT, no autovacuum worker, then a quiet wait). Every gate reading records autovacuum, checkpointer/bgwriter and pg_stat_io deltas.", perfFloorGateMS)
 		w("- band (ii) is TestA2Gate's: `filter[kp]=3` (48%% of the type) round robin over P3-36's 200 agents (about 6%% of the type each). The kit's Alice sees about 5%% through one group; this ACL is the harness's documented stand-in (docs/data/adr-006-a2-gate.md).")
 		serial.settle(t)
+		// Ruling (c) (Technical Architect on TICK-1098, 2026-12-04): band
+		// (ii) is gated on the floor only; its control is printed, not gated.
+		serial.floorOnly = true
 		serial.cell(t, "band (ii) kp = 3, agents", listReqs(e.agents, band), true)
+		serial.floorOnly = false
 		serial.planReported(t, "band (ii) kp = 3, agent-1 (reported only)", "agent-1", band)
 	}
 
@@ -369,8 +374,16 @@ func TestA2Gate(t *testing.T) {
 			FROM pg_class WHERE relname IN ('rfv_num', 'rfv_text', 'rfv_bool')`))
 
 	if serial != nil {
-		c := serial.cell(t, "a50, pk = 3", listReqs([]string{"a50"}, "filter%5Bpk%5D=3"), false)
-		serial.planCheck(t, c, "a50", "filter%5Bpk%5D=3")
+		// NAVA_E3_CELLS=band2 scores band (ii) alone and carries window 7's
+		// a50 cell over (ruling (c)); unset, both cells run.
+		if os.Getenv("NAVA_E3_CELLS") == "band2" {
+			serial.carried = append(serial.carried, e3A50Window7)
+			w("")
+			w("### (3e) cell a50, pk = 3: carried over from window 7 (NAVA_E3_CELLS=band2), not run")
+		} else {
+			c := serial.cell(t, "a50, pk = 3", listReqs([]string{"a50"}, "filter%5Bpk%5D=3"), false)
+			serial.planCheck(t, c, "a50", "filter%5Bpk%5D=3")
+		}
 		_ = os.WriteFile(filepath.Join(dir, "serial-samples.csv"), []byte(e3CSVHeader+serial.csv.String()), 0o600)
 		overall, kind := serial.report()
 		ta := gateTemp(t, e.super)

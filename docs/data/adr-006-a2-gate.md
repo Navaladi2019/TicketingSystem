@@ -20,6 +20,36 @@ spill-then-cancel and parallel-plan cells: see
   in a row came within 1.15x. The verdict rule makes a void cell
   INCONCLUSIVE, so (3e) has no verdict yet (see "Window 7" below).
 
+### Band (ii) gate deviation, window 8 on (2026-12-04)
+
+The Technical Architect's ruling (c) on TICK-1098, quoted verbatim:
+
+> (3e) band (ii), window 8 on: the (2a) control gate is not applied. The control readings are printed, not gated. Basis: window 7, on a quiet host with PostgreSQL idle in all 6 readings (no autovacuum, checkpoint or disk reads), showed the control drifting from p50 30 to 47–56 ms. Host load can only raise arm A's latency, so a p95 ≤ 350 ms cannot be a false PASS, and the floor gate (p50 ≤ 3 ms) still guards against a false FAIL. Band (ii) has read 0% `unknown` in both arms in every window, so it does not contribute to the share comparison. `a50, pk = 3` keeps the calibrated control gate (window 7: 98.9 ms). Ruled by the Technical Architect, 2026-12-04.
+
+How the next run is scored:
+- **Run mode:** `NAVA_E3_CELLS=band2` runs band (ii) alone, with the same seed
+  and settle as window 7.
+- **Band (ii) gating:** no calibration. Every block is gated on the floor
+  only, before and after, with up to 2 reruns. The `host()` control readings
+  are printed, not gated. A block that fails the floor three times makes the
+  cell INCONCLUSIVE (host). That is the only way left for it to void.
+- **The `a50, pk = 3` cell is carried over from window 7, not rerun:**
+  - window 7 ran 2026-12-04 17:06–17:21Z, on harness `b7bd6ad8` and T-E2-1
+    on `bdbf14e7`;
+  - pA 0.8322 (n 989), pB 0.9356 (n 1,009), no errors;
+  - no `Gather` under arm A; a `Gather` under arm B that launched workers,
+    peak 7.
+
+  `e3Verdict` gets these inputs together with the new band (ii) ones and is
+  unchanged. `raw.md` prints both cells' lines.
+- **Conditions for the carry-over.** Breaking any one voids `a50`:
+  - the code under test stays T-E2-1 on `bdbf14e7`;
+  - the seed recipe stays the same;
+  - the harness diff since `b7bd6ad8` is band (ii)'s gate path only.
+
+  The harness head of the band (ii) window will be recorded here with its
+  result.
+
 In window 6 the floor gate failed on 11 of 12 calibration readings. Other agents' `go`
 and `golangci-lint` work was running on the Windows host during the slot,
 and PostgreSQL itself was quiet (see "Window 6" below). In window 5 the

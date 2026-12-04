@@ -17,6 +17,22 @@ import (
 	"time"
 )
 
+// e3NotGated is a gateHost limit that judges the floor alone and prints
+// the control without gating it: calibration readings, and band (ii) from
+// window 8 on (Technical Architect's ruling (c) on TICK-1098, 2026-12-04).
+const e3NotGated = -1.0
+
+// e3A50Window7 is (3e) window 7's a50 cell (2026-12-04 17:06Z; harness
+// b7bd6ad8, T-E2-1 on bdbf14e7), carried over by ruling (c) when a run
+// scores band (ii) alone (NAVA_E3_CELLS=band2): arm A 823 unknown of 989,
+// arm B 944 of 1,009, no non-200 answers; no Gather under A, a Gather under
+// B that launched workers, peak 7.
+var e3A50Window7 = e3Inputs{
+	name: "a50, pk = 3 (carried over from window 7, 2026-12-04, harness b7bd6ad8)",
+	pA:   823.0 / 989, nA: 989, pB: 944.0 / 1009, nB: 1009, p95A: 285.2,
+	planned: true, gatherB: true, launchedB: true, peakB: 7,
+}
+
 const (
 	e3CalReadings = 6    // at most this many calibration readings
 	e3CalStable   = 1.15 // max/min of three readings in a row
@@ -78,7 +94,7 @@ func (s *e3Serial) calibrate(t *testing.T, name string) string {
 	var rs []gateHost
 	var c e3Cal
 	for !c.done {
-		rs = append(rs, s.read(t, fmt.Sprintf("%s calibration reading %d", name, len(rs)+1), -1))
+		rs = append(rs, s.read(t, fmt.Sprintf("%s calibration reading %d", name, len(rs)+1), e3NotGated))
 		c = e3Calibrate(rs)
 	}
 	var p95 []string

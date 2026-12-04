@@ -98,6 +98,12 @@ type e3Serial struct {
 	// smoke (NAVA_E3_SMOKE=1): every step runs, the gates are recorded and
 	// ignored, and there is no verdict.
 	smoke bool
+	// floorOnly gates the next cell's blocks on the floor alone, with no
+	// calibration (band (ii), ruling (c) on TICK-1098, 2026-12-04).
+	floorOnly bool
+	// carried are cells scored in an earlier window and fed to e3Verdict
+	// as they were (ruling (c): window 7's a50 cell).
+	carried []e3Inputs
 }
 
 // e3SmokeLine takes the verdict words out of a smoke run's report line.
@@ -133,7 +139,10 @@ func (s *e3Serial) cell(t *testing.T, name string, reqs []perfReq, band bool) *e
 	s.w("")
 	s.w("### (3e) cell %s: ABBA", name)
 	s.w("")
-	if void := s.calibrate(t, name); void != "" {
+	if s.floorOnly {
+		s.gate = e3NotGated
+		s.w("- %s: no control gate (Technical Architect's ruling (c) on TICK-1098, 2026-12-04): every block is gated on the floor only (p50 <= %.0f ms before and after); the control readings are printed, not gated.", name, perfFloorGateMS)
+	} else if void := s.calibrate(t, name); void != "" {
 		r.hostBad = "calibration: " + void
 		s.w("- **%s: %s; the cell is inconclusive for host reasons**", name, r.hostBad)
 		return r
@@ -472,6 +481,11 @@ func (s *e3Serial) report() (overall, kind string) {
 		}
 		in = append(in, x)
 	}
+	for _, x := range s.carried {
+		w("- carried over, not measured in this run: %s: pA %.4f (n %d), pB %.4f (n %d), arm A whole-request p95 %.1f ms; plan: Gather A %v, Gather B %v, B launched %v, arm B peak workers %d",
+			x.name, x.pA, x.nA, x.pB, x.nB, x.p95A, x.gatherA, x.gatherB, x.launchedB, x.peakB)
+	}
+	in = append(in, s.carried...)
 	overall, noWorkers, lines := e3Verdict(in)
 	if s.smoke {
 		w("SMOKE, no verdict")
