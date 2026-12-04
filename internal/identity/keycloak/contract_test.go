@@ -43,7 +43,7 @@ func TestContract(t *testing.T) {
 		Resolver: h.a,
 		ResolverCases: []contracttest.ResolverCase{
 			{Name: "bound tenant", Token: tenant(func(claims) {}),
-				Want: &identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}}},
+				Want: &identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}, ClientID: "nava-web"}},
 			{Name: "no organization", Case: contracttest.CI5ZeroOrganizations,
 				Token: tenant(func(c claims) { delete(c, "organization") }), WantErr: identity.ErrTenantUnresolved},
 			{Name: "two organizations", Case: contracttest.CI5TwoOrganizations, Token: tenant(func(c claims) {

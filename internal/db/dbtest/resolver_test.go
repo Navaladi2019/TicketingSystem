@@ -101,7 +101,8 @@ func TestT17ResolvesFromBindingAndPrincipal(t *testing.T) {
 	// Groups in id order, as the measured query sorts them.
 	want := identity.Principal{
 		TenantID: uuid.MustParse(tenantA), PrincipalID: uuid.MustParse(t17PrincipalA),
-		Groups: []uuid.UUID{uuid.MustParse(t17GroupA1), uuid.MustParse(t17GroupA2)},
+		Groups:   []uuid.UUID{uuid.MustParse(t17GroupA1), uuid.MustParse(t17GroupA2)},
+		ClientID: "nava-web",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("kc-shared via org-a = %+v, want %+v", got, want)
