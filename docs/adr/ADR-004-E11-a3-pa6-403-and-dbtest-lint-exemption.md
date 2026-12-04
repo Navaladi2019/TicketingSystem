@@ -14,7 +14,7 @@ deciders: Solution Architect (author, verdict); Technical Lead (decision on both
 
 # ADR-004 erratum E11: two corrections to A3 (PA-6 status code, A3-8 allowed set)
 
-> **Status: PROPOSED, 2026-12-04.** Waiting for the Technical Architect's critique. The Solution Architect gives the verdict after it, with the CTO as tie-break if it is contested. No human sign-off is required under the current policy.
+> **Status: PROPOSED (rev 1), 2026-12-04.** Rev 1 replaces "`internal/audit/platform` and its subpackages" with the exact path `internal/audit/platform/platformtest` (Technical Lead, TICK-1267 comment `01a24189-1c4e`), and annotates A3-8 and PA-6 in the A3 file. Waiting for the Technical Architect's critique. The Solution Architect gives the verdict after it, with the CTO as tie-break if it is contested. No human sign-off is required under the current policy.
 >
 > **Numbering.** ADR-004-E10 is the highest ADR-004 erratum on `main`, so this is E11. It corrects amendment A3, so the slug carries `a3`, as ADR-001-E3 does for Annex A.3.
 >
@@ -45,7 +45,8 @@ The A3-8 sentence
 reads from now on
 
 > A lint (`tools/navalint/platformaudit`) fails if Go code names `platform_audit_log`, except in:
-> - `internal/audit/platform` **and its subpackages** (for example `internal/audit/platform/platformtest`, the fixture helper), with their tests;
+> - `internal/audit/platform`, with its tests;
+> - `internal/audit/platform/platformtest` (the fixture helper), with its tests. **No other subpackage** of `internal/audit/platform` is allowed: packages are matched by full import path, so adding one needs a further erratum;
 > - `cmd/nava-onboard`, with its tests;
 > - `internal/db/catalog`, with its tests;
 > - **the `_test.go` files of `internal/db/dbtest` only**: T-A3-1's schema tests (PA-1 to PA-3, PA-10), which must name the table to prove its grants, guards and policies. The package's non-test files are not exempt, and no other package named `dbtest` is.
@@ -57,12 +58,12 @@ The rest of A3-8 (only `cmd/nava-onboard` holds a `nava_onboard` pool behind `Re
 ## Context
 
 - **PA-6.** A3 wrote "401" for any tenant token. The operator boundary built in TICK-298, and the OpenAPI contract (`api/paths/operator.yaml`: "a tenant token is refused with 403" on every operator operation, with a `403` response), distinguish an authenticated caller without the role (403) from a caller who is not authenticated (401). That is the standard HTTP split (RFC 9110 §15.5.2 and §15.5.4). Changing the boundary to 401 would break the published contract for one acceptance sentence, and would make a valid-but-wrong-audience token indistinguishable from a forged one in the logs and metrics. The A3 author did not intend a contract change; the sentence was imprecise.
-- **A3-8.** T-A3-1 (TICK-1266) put the migration's schema tests in `internal/db/dbtest`, beside every other RLS and grant test. They must name the table. The alternative is moving them into `internal/db/catalog`, splitting the schema tests across two packages for a lint rule. The `setconfig` analyzer already exempts exactly this file set (`_test.go` of `internal/db/dbtest`, not its non-test files, not another `dbtest`) for the same reason. A3-8 also did not say whether subpackages of `internal/audit/platform` are inside the allowed set; PR #1083 allows them, so `platformtest` did not have to move, and `internal/audit/platformx` (a sibling, not a subpackage) is still reported.
-- Decision: Technical Lead on TICK-1267 (keep the code on both points). QA concurred. No dissent.
+- **A3-8.** T-A3-1 (TICK-1266) put the migration's schema tests in `internal/db/dbtest`, beside every other RLS and grant test. They must name the table. The alternative is moving them into `internal/db/catalog`, splitting the schema tests across two packages for a lint rule. The `setconfig` analyzer already exempts exactly this file set (`_test.go` of `internal/db/dbtest`, not its non-test files, not another `dbtest`) for the same reason. A3-8 also did not say whether subpackages of `internal/audit/platform` are inside the allowed set. PR #1083's first cut allowed every subpackage (prefix match). Rev 1 narrows that to `platformtest` alone, on the Technical Lead's review (TICK-1267 comment `01a24189-1c4e`): a blanket prefix would let a future reader in a new subpackage name the table with no decision, which is what A3-8 exists to stop. `internal/audit/platformx` and `internal/audit/platform/other` are both reported.
+- Decision: Technical Lead on TICK-1267 (keep 403; keep the `dbtest` exemption; name the platform subpackage exactly). QA and the Security & Multi-Tenancy Reviewer concurred. No dissent.
 
 ## Consequences
 
-- No migration, grant, policy, route or code change. PR #1083 merges as it is.
+- No migration, grant, policy or route change. PR #1083 keeps 403 and the `dbtest` exemption. Its `Allowed` function changes from a prefix match to the exact `platformtest` path, with a test that `internal/audit/platform/other` is reported: that is the Technical Lead's should-fix on PR #1083, not a new task.
 - PA-6 is pinned by `TestTick1267PA6TenantTokenNeverReachesOperatorRoutes` (`internal/server/operator_platform_test.go`): for both handlers, every operator path including the TICK-814 registry route and a non-existent `/api/v1/operator/platform-audit`, three token kinds, the exact status and error code, and the onboarder never runs.
 - E11-2 is pinned by the analyzer's own tests in `tools/navalint/platformaudit` (`TestSchemaTestsAreAllowed` and the `other/dbtest` fixture prove both edges of the exemption) and by the lint-fixture gate (`internal/platform/lintfixture/platformaudit.go`, `scripts/ci/lint-fixture.sh`), which proves the analyzer fires in the real `go vet` run.
 - **Handbook:** `docs/handbook/src/adr/adr-004-a3.md` should mention E11 (403 for a resolved tenant token; the dbtest exemption). That is the Technical Lead's handbook task; a page `adr-004-e11.md` follows the E10 precedent.
@@ -82,6 +83,7 @@ The rest of A3-8 (only `cmd/nava-onboard` holds a `nava_onboard` pool behind `Re
 | Change the boundary to answer 401 for every non-operator token, as A3 literally said | Breaks the published OpenAPI contract and TICK-298's boundary for one sentence. Loses the 401/403 distinction operators use to tell a wrong-audience token from a forged one. No security gain: both are refusals before any handler. |
 | Keep PA-6 as "refused, status unspecified" | Weaker than what the code proves. The test pins the exact status and code; the ADR should state what is pinned. |
 | Move the schema tests into `internal/db/catalog` instead of exempting `dbtest` | Splits the RLS and grant tests across two packages for a lint rule, and puts test-only seeding in the package that defines the production pins. The `setconfig` precedent already accepts this exact exemption. |
+| Allow every subpackage of `internal/audit/platform` (rev 0 of this erratum, and PR #1083's first cut) | A later reader in a new subpackage could name the table without review. A3-8 lists packages so that adding one is a decision. |
 | Exempt all of `internal/db/dbtest` (non-test files too) | Its non-test files are shared helpers that other packages import; naming the table there would give every test package an indirect path to it. Only the schema tests need it. |
 | Make the lint resolve run-time strings | Not decidable statically. The grants and RLS are the control; the lint only keeps code honest. |
 
@@ -93,12 +95,12 @@ The rest of A3-8 (only `cmd/nava-onboard` holds a `nava_onboard` pool behind `Re
 
 ## Recorded dissent
 
-None. The Technical Lead decided both points on TICK-1267; QA concurred.
+None. The Technical Lead decided all three points on TICK-1267; QA and the Security reviewer concurred.
 
 ## Evidence
 
 - PR #1083 (`TICK-1267/append-platform`), CI green on `3e01e878` (QA review, TICK-1267 comment `01a24186`): `lint`, `unit`, `integration`, `isolation`, `stack` and `full-suite` passed.
 - `internal/server/operator_platform_test.go`, `TestTick1267PA6TenantTokenNeverReachesOperatorRoutes` (E11-1).
-- `tools/navalint/platformaudit/platformaudit.go` (`Allowed`, `SchemaTestPkg`) and its tests, `TestSchemaTestsAreAllowed`, fixture `testdata/src/other/dbtest` (E11-2).
+- `tools/navalint/platformaudit/platformaudit.go` (`Allowed`, `SchemaTestPkg`) and its tests, `TestSchemaTestsAreAllowed`, fixture `testdata/src/other/dbtest` (E11-2). The exact-path fix on PR #1083 adds a test that `internal/audit/platform/other` is reported.
 - `tools/navalint/setconfig/setconfig.go`, `PolicyTestPkg`: the precedent for the `dbtest` `_test.go` exemption.
 - `api/paths/operator.yaml`: every operator operation declares `403` for a tenant token.

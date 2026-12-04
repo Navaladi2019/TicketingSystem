@@ -82,7 +82,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>Gap</th><th>Correction</th></tr>
 <tr><td>The database tests that <em>prove</em> tenants cannot read the table (tests PA-1 to PA-3 and PA-10) live in <code>internal/db/dbtest</code>, beside every other database security test. They must name the table to test it.</td><td>The test files (<code>_test.go</code>) of <code>internal/db/dbtest</code> are allowed. Its non-test files are not, and no other package called <code>dbtest</code> is. An older lint, <code>setconfig</code>, already makes exactly this exception.</td></tr>
-<tr><td>The ADR did not say whether packages <em>inside</em> <code>internal/audit/platform</code> count.</td><td>They do. The test-data helper <code>internal/audit/platform/platformtest</code> is allowed. A look-alike sibling such as <code>internal/audit/platformx</code> is still reported.</td></tr>
+<tr><td>The ADR did not say whether packages <em>inside</em> <code>internal/audit/platform</code> count.</td><td>Only one does: the test-data helper <code>internal/audit/platform/platformtest</code>. Any other folder inside it, such as <code>internal/audit/platform/other</code>, is reported, so a future reader cannot be added there without a decision. A look-alike sibling such as <code>internal/audit/platformx</code> is also reported.</td></tr>
 </table>
 
 <h2>Options considered</h2>
@@ -91,6 +91,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td class="good">Correct the ADR text to match the code (chosen)</td><td>No code change; the published API contract stands; tests already pin both behaviours.</td></tr>
 <tr><td>Change the code to answer 401 for every non-operator token</td><td class="bad">Rejected. Breaks the published API contract for one sentence, with no security gain.</td></tr>
 <tr><td>Move the database tests into <code>internal/db/catalog</code></td><td class="bad">Rejected. Splits the security tests across two packages only to satisfy a lint.</td></tr>
+<tr><td>Allow every folder inside <code>internal/audit/platform</code> (the first draft)</td><td class="bad">Rejected in revision 1. A future feature could add a reader there without anyone deciding it.</td></tr>
 <tr><td>Allow all of <code>internal/db/dbtest</code>, not just its tests</td><td class="bad">Rejected. Its shared helpers are imported by other tests, which would gain an indirect path to the table.</td></tr>
 </table>
 
@@ -110,6 +111,6 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </ul>
 
 <h2>Status</h2>
-<p><strong>PROPOSED</strong>, 2026-12-04. Next: the Technical Architect's critique, then the Solution Architect's verdict (the CTO breaks a tie if contested). No human sign-off is needed for an erratum under the current policy.</p>
+<p><strong>PROPOSED (revision 1)</strong>, 2026-12-04. Revision 1 names <code>platformtest</code> exactly instead of allowing every folder inside <code>internal/audit/platform</code>, after the Technical Lead's review of PR #1083. Next: the Technical Architect's critique, then the Solution Architect's verdict (the CTO breaks a tie if contested). No human sign-off is needed for an erratum under the current policy.</p>
 
 </main></body></html>
