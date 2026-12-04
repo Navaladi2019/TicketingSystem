@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
@@ -80,7 +82,7 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 		return nil, err
 	}
 	entry := operatorRegistration{
-		Operator: call.operator.PrincipalID, ClientID: b.ClientId, DisplayName: b.DisplayName, Kind: string(b.Kind),
+		Operator: call.operator, ClientID: b.ClientId, DisplayName: b.DisplayName, Kind: string(b.Kind),
 		Hash: registrationHash(call.operator.PrincipalID, req.Params.IdempotencyKey, call.hash),
 	}
 	// The registry row decides whether this is a replay: its hash is the
@@ -107,7 +109,7 @@ func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistratio
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	_, err = tx.Exec(ctx, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by, registration_hash) VALUES ($1, $2, $3, $4, $5)`,
-		e.ClientID, e.DisplayName, e.Kind, e.Operator, e.Hash)
+		e.ClientID, e.DisplayName, e.Kind, e.Operator.PrincipalID, e.Hash)
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == uniqueViolation {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
 		var have *string
@@ -130,19 +132,34 @@ func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistratio
 
 // operatorRegistration is what the audit record of a registration carries.
 type operatorRegistration struct {
-	Operator, ClientID, DisplayName, Kind, Hash string
+	Operator                          identity.Operator
+	ClientID, DisplayName, Kind, Hash string
 }
 
-// recordOperatorRegistration records the operator's registration, in the
-// registry row's transaction. The platform has no audit sink for an action
-// that belongs to no tenant: audit_log is tenant-scoped (TICK-1260 decides the
-// sink). Until it lands this writes the structured operator log line, with no
-// token material, and nothing else. The sink replaces the body, not the call.
-//
-// TODO(TODO-TICK-814-01): write the audit entry once TICK-1260 rules the sink.
-func (h *handlers) recordOperatorRegistration(ctx context.Context, _ pgx.Tx, e operatorRegistration) error {
+// recordOperatorRegistration writes the registration's platform audit entry
+// (ADR-004-A3, PA-5): one platform_audit_log row (create, subject
+// embedding_client_registry, key client_id, source system) in the registry
+// row's transaction, only on the INSERT path. Nothing is written to any
+// tenant's audit_log. The actor is OperatorActor of the operator
+// ResolveOperator returned, carried in e.Operator from the request's context;
+// no request member reaches it (PA-8). It also logs the structured operator
+// line, with no token material.
+func (h *handlers) recordOperatorRegistration(ctx context.Context, tx pgx.Tx, e operatorRegistration) error {
+	actor, err := platform.OperatorActor(e.Operator)
+	if err != nil {
+		return err
+	}
+	if _, err := platform.AppendPlatform(ctx, tx, platform.PlatformEntry{
+		Actor: actor, Action: platform.ActionCreate, SubjectType: subjects.PlatformEmbeddingClientRegistry,
+		SubjectKey: e.ClientID, Source: platform.SourceSystem, RequestID: requestid.FromContext(ctx),
+		Detail: platform.Change{After: platform.RegistryDetail{
+			ClientID: e.ClientID, DisplayName: e.DisplayName, Kind: e.Kind, State: embedding.RegistryStateActive,
+		}},
+	}); err != nil {
+		return err
+	}
 	h.log.InfoContext(ctx, "operator registered embedding client",
-		slog.String("operator_subject", e.Operator), slog.String("client_id", e.ClientID),
+		slog.String("operator_subject", e.Operator.PrincipalID), slog.String("client_id", e.ClientID),
 		slog.String("display_name", e.DisplayName), slog.String("request_id", requestid.FromContext(ctx)))
 	return nil
 }

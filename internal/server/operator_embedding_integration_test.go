@@ -6,11 +6,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
@@ -327,4 +330,105 @@ func TestRegisterEmbeddingClientTwoKeysAfterAClientWithoutARow(t *testing.T) {
 	if name, hash := v.registryRow(t, "host-trace2"); name != "Second" || len(hash) != 64 || v.registryRows(t, "host-trace2") != 1 {
 		t.Errorf("row = %q hash %q, want Second with a 64-character hash", name, hash)
 	}
+}
+
+func (v *idEnv) platformEntries(t *testing.T, clientID string) (n int, actor, source, action string) {
+	t.Helper()
+	n = v.count(t, `SELECT count(*) FROM platform_audit_log WHERE subject_type = 'embedding_client_registry' AND subject_key = $1`, clientID)
+	if n > 0 {
+		if err := v.e.super.QueryRow(t.Context(), `SELECT actor_system, source, action FROM platform_audit_log
+			WHERE subject_type = 'embedding_client_registry' AND subject_key = $1`, clientID).Scan(&actor, &source, &action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return n, actor, source, action
+}
+
+// covers: registerEmbeddingClient 201
+// PA-5: the POST writes exactly one platform entry (create, the client_id as
+// key, source system, the validated operator) and leaves every tenant's
+// audit_log unchanged. A replay writes no second entry.
+func TestRegisterEmbeddingClientWritesOnePlatformEntryAndNoTenantEntry(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	before := v.count(t, `SELECT count(*) FROM audit_log`)
+	for i := range 2 {
+		if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "pa5", registerBody("host-pa5", "Sample host app")); rec.Code != http.StatusCreated {
+			t.Fatalf("call %d = %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	n, actor, source, action := v.platformEntries(t, "host-pa5")
+	if n != 1 || actor != "operator:"+operatorSub || source != "system" || action != "create" {
+		t.Errorf("platform entries = %d (%s, %s, %s), want 1 (operator:%s, system, create)", n, actor, source, action, operatorSub)
+	}
+	if after := v.count(t, `SELECT count(*) FROM audit_log`); after != before {
+		t.Errorf("audit_log has %d rows, want %d (a tenant never sees a platform entry)", after, before)
+	}
+	var detail string
+	if err := v.e.super.QueryRow(t.Context(), `SELECT detail::text FROM platform_audit_log WHERE subject_key = 'host-pa5'`).Scan(&detail); err != nil ||
+		!strings.Contains(detail, "host-pa5") || !strings.Contains(detail, "Sample host app") {
+		t.Errorf("detail = %s, %v, want the client_id and display_name", detail, err)
+	}
+}
+
+// covers: registerEmbeddingClient 400
+// covers: registerEmbeddingClient 409
+// PA-8: a body that names an operator is refused, and the stored actor of a
+// valid registration is the validated sub, whatever the body or a header says.
+func TestRegisterEmbeddingClientActorIsTheValidatedOperator(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	spoof := strings.Replace(registerBody("host-pa8", "Sample host app"), `"kind"`, `"operator":"operator:mallory","created_by":"mallory","kind"`, 1)
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "pa8-spoof", spoof)
+	wantStatus(t, rec, http.StatusBadRequest, problem.ValidationFailed)
+	if n, _, _, _ := v.platformEntries(t, "host-pa8"); n != 0 || v.registryRows(t, "host-pa8") != 0 {
+		t.Fatal("a refused body wrote a row or an entry")
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, embeddingClientsPath, strings.NewReader(registerBody("host-pa8", "Sample host app")))
+	req.Header.Set("Authorization", "Bearer "+op)
+	req.Header.Set("Idempotency-Key", "pa8")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Operator", "operator:mallory")
+	req.Header.Set("X-Forwarded-User", "mallory")
+	out := httptest.NewRecorder()
+	v.h.ServeHTTP(out, req)
+	if out.Code != http.StatusCreated {
+		t.Fatalf("valid registration = %d %s", out.Code, out.Body)
+	}
+	_, actor, _, _ := v.platformEntries(t, "host-pa8")
+	var by string
+	if err := v.e.super.QueryRow(t.Context(), `SELECT created_by FROM embedding_client_registry WHERE client_id = 'host-pa8'`).Scan(&by); err != nil {
+		t.Fatal(err)
+	}
+	if actor != "operator:"+operatorSub || by != operatorSub {
+		t.Errorf("actor %q created_by %q, want operator:%s and %s", actor, by, operatorSub, operatorSub)
+	}
+}
+
+// covers: registerEmbeddingClient 409
+// A row with a NULL registration_hash (registered before the column, or a
+// seed row) never equals a request's hash: the same client_id is 409, and
+// nothing is written.
+func TestRegisterEmbeddingClientNullHashRowIs409(t *testing.T) {
+	v := newIDEnv(t, nil)
+	if _, err := platformtest.Exec(t.Context(), v.e.super, subjects.PlatformEmbeddingClientRegistry, "host-null", platformtest.Create,
+		`INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ('host-null', 'Old', 'browser', 'seed')`); err != nil {
+		t.Fatal(err)
+	}
+	entries := v.count(t, `SELECT count(*) FROM platform_audit_log`)
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, v.operatorToken(t), "null", registerBody("host-null", "Sample host app"))
+	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
+	if name, _ := v.registryRowName(t, "host-null"); name != "Old" {
+		t.Errorf("display_name = %q, want Old", name)
+	}
+	if after := v.count(t, `SELECT count(*) FROM platform_audit_log`); after != entries {
+		t.Errorf("platform entries %d, want %d", after, entries)
+	}
+}
+
+func (v *idEnv) registryRowName(t *testing.T, clientID string) (string, error) {
+	t.Helper()
+	var name string
+	err := v.e.super.QueryRow(t.Context(), `SELECT display_name FROM embedding_client_registry WHERE client_id = $1`, clientID).Scan(&name)
+	return name, err
 }
