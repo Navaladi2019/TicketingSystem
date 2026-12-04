@@ -9,8 +9,8 @@
 #      same data sends the same Idempotency-Key. The page runs under the CI-E9 CSP.
 #   3. In Postgres: exactly one incident with this run's marker, and that record has exactly one
 #      audit_log row (CI-E8).
-# Serial: it writes a record. Full tier, like sdk_ts: the daily run on main, ci:full, a manual run
-# and every story-branch pull request (TICK-652). Needs Node.js, the version in widget/.nvmrc (the
+# Serial: it writes a record. Full tier, like sdk_ts: the daily run on main, ci:full and a manual
+# run (TICK-652); a story-branch pull request runs the smoke tier. Needs Node.js, the version in widget/.nvmrc (the
 # stack job sets up sdk/ts/.nvmrc, the same version), and installs Playwright's Chromium.
 set -eu
 . "$(dirname "$0")/../case-env.sh"

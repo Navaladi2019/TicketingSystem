@@ -41,4 +41,4 @@ So every page load is the upgrade-order case.
 - Laptop: `cd widget && npm run build && npx playwright install chromium firefox webkit && npx playwright test`
   (or `make widget-e2e`).
 - CI: the `widget` job of the `ci` workflow (`make widget-e2e`), and the `widget_e2e` case of the
-  `stack` job (full tier). Read the result on the pull request; do not run the stack locally.
+  `stack` job (full tier: the daily run, `ci:full`, a manual run; not the smoke tier of a story-branch PR). Read the result on the pull request; do not run the stack locally.
