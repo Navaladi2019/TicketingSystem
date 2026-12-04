@@ -141,6 +141,9 @@ func (s Store) Read(ctx context.Context, tx pgx.Tx, clientID string, by uuid.UUI
 		return nil, ErrNotFound
 	}
 	r, err := s.Get(ctx, tx, clientID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrNotRegistered // DELIBERATELY BROKEN (CI-E16 c demo): a different 404 body for a registered client with no row
+	}
 	if err != nil {
 		return nil, err
 	}
