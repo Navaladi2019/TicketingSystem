@@ -1,0 +1,48 @@
+meta {
+  name: S23.32 AC5: Kit A's admin lowers kit-host's share to 0.01: 200
+  type: http
+  seq: 32
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+  Idempotency-Key: s23-{{s23_run}}-a-share
+  If-Match: {{s23_a_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "enabled",
+    "allowed_origins": [
+      "https://host-a.example"
+    ],
+    "rate_limit_share": 0.01
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('share 0.01, version 2', () => {
+    expect(N.json().rate_limit_share).to.eql(0.01);
+    expect(N.json().version).to.eql(2);
+  });
+  bru.setVar('s23_a_etag', N.header('ETag'));
+}
+
+docs {
+  Scope item 4: a share of 0.01 makes kit-host's sub-bucket one token (max(1, floor(burst x share))), refilled at 1 % of the tenant's rate, so the flood is short.
+}

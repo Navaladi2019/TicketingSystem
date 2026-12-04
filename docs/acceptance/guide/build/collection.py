@@ -4814,8 +4814,8 @@ N.status(200);"""),
 # --------------------------------------------------------------------------- S23 embedding clients
 # The tenant routes of a host app's opt-in (TICK-815, P8-10; ADR-007 D13,
 # ADR-007-A1 D1-A1.7). This folder asserts the statuses that need no
-# registered host app; the 200, 412 and 428 answers need one, and the S23
-# acceptance kit asserts them once the operator route registers it.
+# registered host app; the 200, 412 and 428 answers need one: folder S23
+# (kits_s23.py, TICK-819) asserts them.
 def s23_embedding():
     ec = "{{core_url}}/api/v1/embedding-clients/"
     one = ec + "s23-never-registered"
@@ -6063,7 +6063,15 @@ def s19():
     return kits_s19.s19(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+# S23 (TICK-819): docs/acceptance/guide/build/kits_s23.py.
+import kits_s23  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s23():
+    return kits_s23.s23(req, token, problem_req)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -6126,6 +6134,17 @@ ENV = [
     ("s19_admins", ""),
     ("s19_service_desk", ""),
     ("s19_force_fail", "0"),
+    # S23 kit (TICK-819): docs/acceptance/S23/tools/run-kit.sh passes the kit
+    # fixture's two tenants (scripts/acceptance/embedding-tenants.sh) and the
+    # evidence folder the AC4 export is written to.
+    ("s23_a_tenant", ""), ("s23_a_admin", ""), ("s23_a_agent", ""), ("s23_a_password", ""),
+    ("s23_a_alias", ""), ("s23_a_hint", ""),
+    ("s23_b_tenant", ""), ("s23_b_admin", ""), ("s23_b_agent", ""), ("s23_b_password", ""),
+    ("s23_b_alias", ""), ("s23_b_hint", ""),
+    ("s23_flood", "150"),
+    ("s23_tenant_burst", "100"),
+    ("s23_seal_limit_s", "360"),
+    ("s23_evidence", ""),
 ]
 
 COLLECTION_DOC = """One folder per delivered story (S1–S9), then the API suite (X1–X3) and the expired-token checks (Z). Run top to bottom. Before a full run: stack up, `tools/seed.sh`, `tools/tunnels.sh up`, and `make demo-outbox DEDUPE_KEY=accept` twice. Select the `local` environment. Only the documented dev-only seed credentials appear in the environment; tokens are fetched at run time and kept in runtime variables. Headless: `sh docs/acceptance/guide/tools/api-test.sh` from the repository root."""
@@ -6202,6 +6221,7 @@ def write(out):
     _write(os.path.join(out, "lib", "kit.js"), kits_s22_s29.LIB_KIT)
     _write(os.path.join(out, "lib", "s21d.js"), kits_s21d.LIB_S21D)
     _write(os.path.join(out, "lib", "s19.js"), kits_s19.LIB_S19)
+    _write(os.path.join(out, "lib", "s23.js"), kits_s23.LIB_S23)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):

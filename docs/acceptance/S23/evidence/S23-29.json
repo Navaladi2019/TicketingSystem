@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "client_id": "kit-host",
+      "state": "enabled",
+      "allowed_origins": [
+        "https://host-a.example"
+      ],
+      "rate_limit_share": 0.5,
+      "version": 1,
+      "organization_alias": "t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "idp_hint": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "created_at": "2026-12-04T20:39:48.103054Z",
+      "updated_at": "2026-12-04T20:39:48.103054Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "version, state and origins as before B's PUT",
+      "status": "pass"
+    },
+    {
+      "test": "A's kit-host call still answers 200",
+      "status": "pass"
+    }
+  ]
+}

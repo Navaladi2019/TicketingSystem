@@ -1,0 +1,20 @@
+== embedding_client rows
+              tenant_id               | client_id |  state   |     allowed_origins      | rate_limit_share | version 
+--------------------------------------+-----------+----------+--------------------------+------------------+---------
+ 5f174b93-b001-5fbb-8c14-3bbbbb555e8b | kit-host  | disabled | {https://evil.example}   |             0.50 |       1
+ feeaad30-ff00-5fff-8b22-5ccb6f9519d4 | kit-host  | disabled | {https://host-a.example} |             0.01 |       3
+
+== Kit A audit_log rows by envelope version and via_client_id
+ envelope_version | via_client_id | domain | count 
+------------------+---------------+--------+-------
+                1 |               | config |     4
+                2 |               | audit  |     1
+                2 |               | config |     5
+                2 |               | record |     1
+                2 | kit-host      | record |     1
+
+== Kit B audit_log rows via kit-host (want none)
+ count 
+-------
+     0
+

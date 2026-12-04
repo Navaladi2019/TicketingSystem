@@ -1,0 +1,9 @@
+realm-delta: service-account-nava-onboarding realm-management roles: had [manage-identity-providers, manage-realm], added [create-client, view-clients]
+realm-delta: policy Trusted Hosts (anonymous): unchanged
+realm-delta: policy Consent Required (anonymous): unchanged
+realm-delta: policy Full Scope Disabled (anonymous): unchanged
+realm-delta: policy Max Clients Limit (anonymous): unchanged
+realm-delta: policy Allowed Protocol Mapper Types (anonymous): config {"allowed-protocol-mapper-types":["oidc-sha256-pairwise-sub-mapper","saml-role-list-mapper","saml-user-attribute-mapper","oidc-usermodel-property-mapper","oidc-full-name-mapper","saml-user-property-mapper","oidc-address-mapper","oidc-usermodel-attribute-mapper"]} -> {"allowed-protocol-mapper-types":["oidc-usermodel-property-mapper","oidc-usermodel-attribute-mapper","oidc-full-name-mapper","oidc-sha256-pairwise-sub-mapper","saml-user-property-mapper","saml-user-attribute-mapper","saml-role-list-mapper"],"consent-required-for-all-mappers":["true"]}
+realm-delta: policy Allowed Client Scopes (anonymous): unchanged
+realm-delta: policy Allowed Protocol Mapper Types (authenticated): config {"allowed-protocol-mapper-types":["oidc-usermodel-property-mapper","oidc-sha256-pairwise-sub-mapper","oidc-address-mapper","saml-user-attribute-mapper","oidc-usermodel-attribute-mapper","oidc-full-name-mapper","saml-user-property-mapper","saml-role-list-mapper"]} -> {"allowed-protocol-mapper-types":["oidc-usermodel-property-mapper","oidc-usermodel-attribute-mapper","oidc-full-name-mapper","oidc-sha256-pairwise-sub-mapper","saml-user-property-mapper","saml-user-attribute-mapper","saml-role-list-mapper"],"consent-required-for-all-mappers":["true"]}
+realm-delta: policy Allowed Client Scopes (authenticated): config {"allow-default-scopes":["true"]} -> {"allowed-client-scopes":["basic","nava-idp","nava-api-audience","organization"],"allow-default-scopes":["false"]}

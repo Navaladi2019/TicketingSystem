@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "OPTIONS",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Origin": "https://host-a.example",
+      "Access-Control-Request-Method": "PUT",
+      "Access-Control-Request-Headers": "authorization, content-type, idempotency-key, if-match",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 204,
+    "body": ""
+  },
+  "tests": [
+    {
+      "test": "HTTP 204",
+      "status": "pass"
+    },
+    {
+      "test": "Allow-Methods, Allow-Headers and Max-Age as ADR-007 D3 lists them",
+      "status": "pass"
+    },
+    {
+      "test": "CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed",
+      "status": "pass"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/operator/embedding-clients",
+    "headers": {
+      "Content-Type": "application/json",
+      "Idempotency-Key": "s23-kit-host"
+    },
+    "body": {
+      "client_id": "kit-host",
+      "display_name": "S23 kit host app",
+      "kind": "browser",
+      "redirect_uris": [
+        "https://host-a.example/cb",
+        "https://host-b.example/cb"
+      ],
+      "web_origins": [
+        "https://host-a.example",
+        "https://host-b.example"
+      ]
+    }
+  },
+  "response": {
+    "status": 201,
+    "request_id": "8e12e72881edaf86aff6ceb4be265019",
+    "body": {
+      "client_id": "kit-host",
+      "display_name": "S23 kit host app",
+      "kind": "browser",
+      "state": "active"
+    }
+  }
+}
