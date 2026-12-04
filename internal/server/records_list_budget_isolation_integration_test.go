@@ -127,7 +127,7 @@ func (e *etEnv) tracedEnv(t *testing.T, tel *telemetry.Telemetry, extra ...serve
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, e.logs}, &slog.HandlerOptions{Level: slog.LevelError})),
+	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, e.logs}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, e.tokens, stubPaths{},
 		append([]server.Option{server.WithLimiter(e.lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithAuditReader(etAuditReader(t, pool)), server.WithCursors(kr)}, extra...)...)
 	if err != nil {

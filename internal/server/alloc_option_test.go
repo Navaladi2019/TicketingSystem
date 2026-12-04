@@ -27,7 +27,7 @@ func TestRecordRoutesNeedAnAllocatorPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{}, server.WithPool(pool))
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{}, server.WithPool(pool))
 	if err == nil || h != nil || !strings.Contains(err.Error(), "WithAllocatorPool") {
 		t.Fatalf("NewHandler with WithPool only = %v, %v; want an error naming WithAllocatorPool", h, err)
 	}
@@ -36,12 +36,12 @@ func TestRecordRoutesNeedAnAllocatorPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(alloc.Close)
-	if _, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{},
+	if _, err := newTestHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{},
 		server.WithPool(pool), server.WithAllocatorPool(alloc)); err != nil {
 		t.Fatalf("NewHandler with both pools: %v", err)
 	}
 	// No pool at all: no record routes, nothing to refuse.
-	if _, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{}); err != nil {
+	if _, err := newTestHandler(slog.New(slog.DiscardHandler), tel, twoTenants{}, stubPaths{}); err != nil {
 		t.Fatalf("NewHandler without pools: %v", err)
 	}
 }

@@ -87,7 +87,8 @@ func newAPIRunner(t *testing.T) *apiRunner {
 	resolver := realm.Resolver(t, pgstore.New(pool), OperatorSubject)
 	// WithPool turns the records routes and the Idempotency-Key store on, so
 	// a StoredUnderA call reaches the real create (P3-18).
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, resolver, pgstore.New(pool),
+	fpResolver, fpOpt := firstParty(resolver)
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, fpResolver, pgstore.New(pool), fpOpt,
 		server.WithOperator(resolver, refusingOnboarder{}), server.WithPool(pool),
 		// The operator limits route writes on nava_onboard, as nava-core
 		// wires it (TICK-751); S22 attack 3b drives it.

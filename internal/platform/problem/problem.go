@@ -95,6 +95,10 @@ const (
 	MaskConflictsNumberFormat Code = "mask_conflicts_number_format"
 	LinkTargetNotFound        Code = "link_target_not_found"
 	LinkExists                Code = "link_exists"
+	// ADR-007 D2, D3 (TICK-813): the client gate refuses a host app the tenant
+	// has not enabled, and an Origin not on its allow-list.
+	ClientNotEnabled Code = "client_not_enabled"
+	OriginNotAllowed Code = "origin_not_allowed"
 )
 
 // Codes lists every Code constant.
@@ -110,7 +114,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
-		LinkTargetNotFound, LinkExists,
+		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed,
 	}
 }
 

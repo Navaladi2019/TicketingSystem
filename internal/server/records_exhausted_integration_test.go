@@ -182,7 +182,7 @@ func (x *exhEnv) serveOn(t *testing.T, api, alloc *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(testLogWriter{t, x.logs}, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	if x.h, err = server.NewHandler(log, x.tel, x.tokens, stubPaths{}, server.WithLimiter(x.lim), server.WithPool(api),
+	if x.h, err = newTestHandler(log, x.tel, x.tokens, stubPaths{}, server.WithLimiter(x.lim), server.WithPool(api),
 		server.WithAllocatorPool(alloc), server.WithAuditReader(etAuditReader(t, x.pool)), server.WithCursors(kr)); err != nil {
 		t.Fatal(err)
 	}

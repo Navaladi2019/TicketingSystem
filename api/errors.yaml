@@ -16,6 +16,14 @@ codes:
     status: 409
     title: Idempotency key reused
     detail: The Idempotency-Key was already used with a different request.
+  - code: client_not_enabled
+    status: 403
+    title: Client not enabled
+    detail: The application this token was issued to is not enabled for this tenant.
+  - code: origin_not_allowed
+    status: 403
+    title: Origin not allowed
+    detail: The Origin of the request is not on the allowed origins of this client.
   - code: forbidden
     status: 403
     title: Forbidden
