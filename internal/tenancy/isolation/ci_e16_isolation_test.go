@@ -38,14 +38,19 @@ const (
 	e16Path   = "/api/v1/embedding-clients/"
 )
 
-var (
-	// The seeded principals: A1 is a member of tenant A's admins group (04a1),
-	// A2 only of A's auditors group, B2 of tenant B's admins group (04b2).
-	e16AdminA   = identity.Principal{TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse(PrincipalA1), Groups: []uuid.UUID{uuid.MustParse("0a000000-0000-4000-8000-0000000004a1")}}
-	e16UserA    = identity.Principal{TenantID: uuid.MustParse(TenantA), PrincipalID: uuid.MustParse("0a000000-0000-4000-8000-0000000003a2"), Groups: []uuid.UUID{uuid.MustParse("0a000000-0000-4000-8000-0000000004a2")}}
-	e16AdminB   = identity.Principal{TenantID: uuid.MustParse(TenantB), PrincipalID: uuid.MustParse("0b000000-0000-4000-8000-0000000003b2"), Groups: []uuid.UUID{uuid.MustParse("0b000000-0000-4000-8000-0000000004b2")}}
-	e16Resolver = e16Tokens{"admin-a": e16AdminA, "user-a": e16UserA, "admin-b": e16AdminB}
-)
+// e16Resolver maps the test tokens to seeded principals: A1 is a member of
+// tenant A's admins group (04a1), A2 only of A's auditors group, B2 of tenant
+// B's admins group (04b2).
+func e16Resolver() e16Tokens {
+	p := func(tenant, principal, group string) identity.Principal {
+		return identity.Principal{TenantID: uuid.MustParse(tenant), PrincipalID: uuid.MustParse(principal), Groups: []uuid.UUID{uuid.MustParse(group)}}
+	}
+	return e16Tokens{
+		"admin-a": p(TenantA, PrincipalA1, "0a000000-0000-4000-8000-0000000004a1"),
+		"user-a":  p(TenantA, "0a000000-0000-4000-8000-0000000003a2", "0a000000-0000-4000-8000-0000000004a2"),
+		"admin-b": p(TenantB, "0b000000-0000-4000-8000-0000000003b2", "0b000000-0000-4000-8000-0000000004b2"),
+	}
+}
 
 type e16Tokens map[string]identity.Principal
 
@@ -110,7 +115,7 @@ func newE16Env(t *testing.T) *e16Env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, e16Resolver, pgstore.New(pool),
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, e16Resolver(), pgstore.New(pool),
 		server.WithPool(pool), server.WithAllocatorPool(suite.allocPool(t)))
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +215,8 @@ func TestCIE16PutBodyCarryingAnotherTenantsPair(t *testing.T) {
 	e := newE16Env(t)
 	body := fmt.Sprintf(`{"state":"enabled","allowed_origins":["https://host.example.test"],"organization_alias":%q,"idp_hint":%q}`,
 		onboard.Alias(uuid.MustParse(TenantA)), keycloak.TenantIdPAlias(uuid.MustParse(TenantA)))
+	const audits = `SELECT count(*) FROM audit_log WHERE subject_type = 'embedding_client' AND tenant_id = $1`
+	before := e16Count(t, e, audits, TenantB)
 	rec := e.do(t, http.MethodPut, e16Client, "admin-b", "e16-d-put", "", body)
 	var p struct {
 		Code string `json:"code"`
@@ -220,8 +227,8 @@ func TestCIE16PutBodyCarryingAnotherTenantsPair(t *testing.T) {
 	if n := e16Count(t, e, `SELECT count(*) FROM embedding_client WHERE client_id = $1`, e16Client); n != 0 {
 		t.Errorf("rows for the client after the refused PUT = %d, want 0", n)
 	}
-	if n := e16Count(t, e, `SELECT count(*) FROM audit_log WHERE subject_type = 'embedding_client' AND tenant_id = $1`, TenantB); n != 0 {
-		t.Errorf("audit entries of tenant B after the refused PUT = %d, want 0", n)
+	if n := e16Count(t, e, audits, TenantB); n != before {
+		t.Errorf("the refused PUT wrote %d audit entries of tenant B, want 0", n-before)
 	}
 }
 
