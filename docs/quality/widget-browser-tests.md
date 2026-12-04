@@ -16,6 +16,7 @@ Playwright project in `widget/playwright.config.ts`, run by the same `make widge
 | A retried create writes a second record or audit entry (I7) | end to end, real stack | stack case `widget_e2e` (Chromium, nava-core, Postgres counts) |
 | The widget adds an inline style or script, so a strict-CSP host breaks (CI-E9) | end to end, 3 engines | `widget/e2e/tests/widget.spec.ts`, every test, through the `strictCsp` fixture |
 | The CSP detector itself never fires, so "zero violations" proves nothing | end to end, 3 engines | the `canary` test (an inline style must be reported) |
+| The check passes vacuously: watcher not loaded on the page, page gone, or the page not served with the CI-E9 CSP | end to end, 3 engines | `strictCsp` teardown: fails unless the watcher is armed and every document response carries exactly `script-src 'self'; style-src 'self'` |
 | `getToken` set before the element is defined: first request unauthorised, or a false `nava-error` during upgrade (TICK-832 review) | end to end, 3 engines | `upgrade order` test: first `/api/` request carries `Bearer`, `nava-error` fires 0 times |
 | A retry after a lost response sends a new `Idempotency-Key` | end to end, 3 engines (stub) | `create replayed after a lost response` |
 | `widget-changed.sh` says false for a widget or SDK change: the job is skipped and `full-suite` accepts it | unit (Go, real git) | `tools/ci/cichanged/widgetchanged_test.go` |

@@ -4,7 +4,7 @@
 // nava-core but the browser loses the answer; the widget's retry of the same data sends the same
 // Idempotency-Key. The case then counts records and audit_log rows in Postgres: one each.
 import { writeFileSync } from "node:fs";
-import { test, expect, watched, part } from "../fixtures.ts";
+import { test, expect, armed, part } from "../fixtures.ts";
 
 test("widget create replayed with one Idempotency-Key gives one record (CI-E8)", async ({ page }) => {
   const marker = process.env.WIDGET_IT_MARKER || `widget-it ${Date.now()}`;
@@ -36,8 +36,9 @@ test("widget create replayed with one Idempotency-Key gives one record (CI-E8)",
   expect(statuses, "the first create must have reached nava-core and been created").toEqual([201, expect.any(Number)]);
   expect(statuses[1]! < 300, `the replay answered ${statuses[1]}`).toBe(true);
   expect(keys).toHaveLength(2);
+  expect(keys[0], "the create sent no Idempotency-Key").not.toBe("");
   expect(keys[1]).toBe(keys[0]);
-  const w = await watched(page);
+  const w = await armed(page);
   expect(w.navaCreated).toHaveLength(1);
   if (process.env.WIDGET_IT_OUT) writeFileSync(process.env.WIDGET_IT_OUT, `${w.navaCreated[0]!.id}\n`);
 });

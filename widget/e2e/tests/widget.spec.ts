@@ -1,7 +1,7 @@
 // The widget in a real browser under the strict host CSP (TICK-836; RFC-017 CI-E9; ADR-007 D7, D8).
 // Runs in Chromium, Firefox and WebKit against the stub API of e2e/server.mjs, same-origin.
 // The fixture fails every test that saw a CSP violation.
-import { test, expect, watched, part } from "../fixtures.ts";
+import { test, expect, armed, part } from "../fixtures.ts";
 
 test.beforeEach(async ({ request }) => {
   await request.post("/__reset");
@@ -11,8 +11,8 @@ test.beforeEach(async ({ request }) => {
 test("canary: an inline style attribute is reported as a violation", async ({ page }) => {
   test.info().annotations.push({ type: "csp-canary", description: "expects a violation" });
   await page.goto("/canary.html");
-  await expect.poll(async () => (await watched(page)).csp.length, { message: "no securitypolicyviolation for an inline style" }).toBeGreaterThan(0);
-  expect((await watched(page)).csp[0]!.directive).toMatch(/^style-src/);
+  await expect.poll(async () => (await armed(page)).csp.length, { message: "no securitypolicyviolation for an inline style" }).toBeGreaterThan(0);
+  expect((await armed(page)).csp[0]!.directive).toMatch(/^style-src/);
 });
 
 // TICK-832 review: getToken is set by a classic script before the deferred module defines
@@ -27,11 +27,19 @@ test("upgrade order: getToken set before define; first request authorised, nava-
   await page.goto("/?view=list");
   await expect(part(page, "rows").locator('[part~="row"]')).toHaveCount(2);
 
-  // The element really was upgraded after the host script ran (the case this test exists for).
-  expect(await page.evaluate(() => customElements.get("nava-records") !== undefined)).toBe(true);
+  // The case this test exists for: host.js ran while <nava-records> was undefined, and the
+  // element on the page is now an upgraded instance of the defined class.
+  expect(await page.evaluate(() => (window as unknown as { __definedBeforeHost?: boolean }).__definedBeforeHost), "host.js ran after the element was defined").toBe(false);
+  expect(
+    await page.evaluate(() => {
+      const ctor = customElements.get("nava-records");
+      return ctor !== undefined && document.querySelector("nava-records") instanceof ctor;
+    }),
+    "<nava-records> is not an upgraded instance",
+  ).toBe(true);
   expect(api.length, "the list view sent no API request").toBeGreaterThan(0);
   expect(api[0]!.authorization).toBe("Bearer stub-token");
-  const w = await watched(page);
+  const w = await armed(page);
   expect(w.navaErrors, "nava-error fired during the upgrade").toEqual([]);
   await expect(part(page, "error")).toHaveCount(0);
 });
@@ -40,7 +48,7 @@ test("list view renders rows and the total", async ({ page }) => {
   await page.goto("/?view=list");
   await expect(part(page, "total")).toHaveText("2 records");
   await expect(part(page, "cell").filter({ hasText: "Ada" })).toHaveCount(1);
-  expect((await watched(page)).navaErrors).toEqual([]);
+  expect((await armed(page)).navaErrors).toEqual([]);
 });
 
 test("record view renders one record", async ({ page, request }) => {
@@ -48,7 +56,7 @@ test("record view renders one record", async ({ page, request }) => {
   const id = list.items[0].id as string;
   await page.goto(`/?view=record&record-id=${id}`);
   await expect(part(page, "record")).toContainText("Ada");
-  expect((await watched(page)).navaErrors).toEqual([]);
+  expect((await armed(page)).navaErrors).toEqual([]);
 });
 
 test("create view: a record is created and nava-created fires", async ({ page }) => {
@@ -57,7 +65,7 @@ test("create view: a record is created and nava-created fires", async ({ page })
   await page.getByLabel("Amount").fill("250");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(part(page, "status")).toHaveText(/^Created LA-\d+$/);
-  const w = await watched(page);
+  const w = await armed(page);
   expect(w.navaCreated).toHaveLength(1);
   expect(w.navaErrors).toEqual([]);
 });
@@ -91,7 +99,7 @@ test("create replayed after a lost response sends the same Idempotency-Key", asy
   expect(keys).toHaveLength(2);
   expect(keys[0]).not.toBe("");
   expect(keys[1]).toBe(keys[0]);
-  const w = await watched(page);
+  const w = await armed(page);
   expect(w.navaErrors).toHaveLength(1); // the lost response, reported once
   expect(w.navaCreated).toHaveLength(1);
 });
