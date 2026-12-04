@@ -12,18 +12,33 @@ export interface ClientOptions {
   fetch?: typeof globalThis.fetch;
 }
 
+type Scalar = string | number | boolean;
+/** Range bounds for a number or date field (ADR-006 D6): `{ gte: 1, lt: 10 }` becomes `filter[f][gte]=1&filter[f][lt]=10`. */
+export type RangeFilter = Partial<Record<"lt" | "lte" | "gt" | "gte", Scalar>>;
+
 export interface ListOptions {
-  /** `filter[<property>]=value`; an array becomes `filter[<property>][in]=a,b`. */
-  filter?: Record<string, string | number | boolean | Array<string | number | boolean>>;
+  /** `filter[<property>]=value`; an array becomes `filter[<property>][in]=a,b`; an object of bounds becomes `filter[<property>][gte]=...`. */
+  filter?: Record<string, Scalar | Scalar[] | RangeFilter>;
   pageSize?: number;
+  /** Start after this cursor (`listPage` only; `list` follows cursors itself). */
+  cursor?: string;
 }
+
+export type RecordPage = components["schemas"]["RecordList"];
+export type EntityTypeVersion = components["schemas"]["EntityTypeVersion"];
 
 export interface NavaClient {
   records: {
     list(type: string, opts?: ListOptions): AsyncIterable<NavaRecord>;
+    /** One page, with `next_cursor` and the total: for a UI that pages on demand. */
+    listPage(type: string, opts?: ListOptions): Promise<RecordPage>;
     get(type: string, id: string): Promise<{ record: NavaRecord; version: number }>;
     create(type: string, data: Record<string, unknown>, opts?: { idempotencyKey?: string }): Promise<NavaRecord>;
     update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
+  };
+  entityTypes: {
+    /** The current published version, including its JSON Schema. */
+    get(key: string): Promise<EntityTypeVersion>;
   };
 }
 
@@ -33,7 +48,9 @@ function serializeQuery(q: { limit?: number; cursor?: string; filter?: ListOptio
   if (q.cursor !== undefined) p.append("cursor", q.cursor);
   for (const [prop, val] of Object.entries(q.filter ?? {})) {
     if (Array.isArray(val)) p.append(`filter[${prop}][in]`, val.join(","));
-    else p.append(`filter[${prop}]`, String(val));
+    else if (typeof val === "object") {
+      for (const [op, v] of Object.entries(val)) if (v !== undefined) p.append(`filter[${prop}][${op}]`, String(v));
+    } else p.append(`filter[${prop}]`, String(val));
   }
   return p.toString();
 }
@@ -66,15 +83,19 @@ export function createClient(opts: ClientOptions): NavaClient {
 
   return {
     records: {
+      async listPage(type, o = {}) {
+        const q = { limit: o.pageSize, cursor: o.cursor, filter: o.filter };
+        const r = await api.GET("/api/v1/records/{entity}", {
+          params: { path: { entity: type } },
+          querySerializer: () => serializeQuery(q),
+        });
+        return check(r).data;
+      },
+
       async *list(type, o = {}) {
-        let cursor: string | undefined;
+        let cursor: string | undefined = o.cursor;
         do {
-          const q = { limit: o.pageSize, cursor, filter: o.filter };
-          const r = await api.GET("/api/v1/records/{entity}", {
-            params: { path: { entity: type } },
-            querySerializer: () => serializeQuery(q),
-          });
-          const { data } = check(r);
+          const data = await this.listPage(type, { ...o, cursor });
           yield* data.items;
           cursor = data.next_cursor ?? undefined;
         } while (cursor);
@@ -104,6 +125,11 @@ export function createClient(opts: ClientOptions): NavaClient {
           headers: { "Content-Type": "application/merge-patch+json" },
         });
         return check(r).data;
+      },
+    },
+    entityTypes: {
+      async get(key) {
+        return check(await api.GET("/api/v1/entity-types/{key}", { params: { path: { key } } })).data;
       },
     },
   };

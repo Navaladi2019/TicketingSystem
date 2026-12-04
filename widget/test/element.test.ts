@@ -82,7 +82,8 @@ test("getToken is called per request with the bearer header; storage is untouche
   await tick(); await tick();
   el.setAttribute("entity", "other");
   await tick(); await tick();
-  assert.deepEqual(auth, ["Bearer tok1", "Bearer tok2"]);
+  // Each list refresh reads the entity type, then the first page: two requests, one token call each.
+  assert.deepEqual(auth, ["Bearer tok1", "Bearer tok2", "Bearer tok3", "Bearer tok4"]);
   assert.deepEqual(storage.local.calls, []);
   assert.deepEqual(storage.session.calls, []);
 });
@@ -105,7 +106,7 @@ test("a getToken set before the element upgrades (own property) is used", async 
   Object.defineProperty(el, "getToken", { value: async () => "early", writable: true, configurable: true, enumerable: true });
   el.connect();
   await tick(); await tick();
-  assert.deepEqual(auth, ["Bearer early"]);
+  assert.deepEqual(auth, ["Bearer early", "Bearer early"]);
   assert.equal(errs.length, 0);
   assert.equal(Object.prototype.hasOwnProperty.call(el, "getToken"), false, "own property removed; accessor restored");
 });
@@ -126,7 +127,7 @@ test("upgrade order: attributeChangedCallback before connectedCallback fires no 
   (el as any).connectedCallback();
   await tick(); await tick();
   assert.equal(errs.length, 0);
-  assert.deepEqual(auth, ["Bearer early"]);
+  assert.deepEqual(auth, ["Bearer early", "Bearer early"]);
 });
 
 test("after disconnectedCallback an attribute change does not refresh", async () => {
@@ -138,5 +139,5 @@ test("after disconnectedCallback an attribute change does not refresh", async ()
   (el as any).disconnectedCallback();
   el.setAttribute("entity", "other");
   await tick(); await tick();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, "entity type and first page, then nothing after disconnect");
 });
