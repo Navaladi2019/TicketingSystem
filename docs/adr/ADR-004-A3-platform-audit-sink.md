@@ -2,7 +2,8 @@
 type: adr-amendment
 id: ADR-004-A3
 title: "Amendment A3 to ADR-004: a platform audit sink, platform_audit_log, for operator actions on tenantless tables and for tenant lifecycle"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-04 (Solution Architect verdict, TICK-1260 comment thread 01a24097-bda6)
 date: 2026-12-04
 issue: TICK-1260
 rfc: docs/adr/ADR-004/rfc/RFC-026-adr-004-a3-platform-audit-sink.md (rev 1, archived with rev-0/ and rev-1/; thread under TICK-1260 comment 01a23faa-ff3c-7141-8724-720890cdb2f7)
@@ -14,7 +15,7 @@ deciders: Solution Architect (author); Technical Architect (round 1 REVISE B1 + 
 
 # ADR-004 amendment A3: a platform audit sink
 
-> **Status: PROPOSED** (2026-12-04). All three reviewers approved RFC-026 rev 1: the Technical Architect, the Security reviewer, and the Postgres specialist (in round 1). The Solution Architect gives the verdict after the PR is reviewed. On ACCEPTED, the status changes here and in the html.
+> **Status: ACCEPTED** on 2026-12-04 by the Solution Architect (TICK-1260). All three reviewers approved RFC-026 rev 1: the Technical Architect and the Security reviewer in round 2, and the Postgres specialist in round 1. The CTO's rulings on B1, the indexes, the backfill and owner TRUNCATE are written in, so no tie-break was needed. No human sign-off is required under the current policy. Changing a rule here needs a superseding ADR or a further amendment.
 >
 > **Numbering.** ADR-004-A2 is reserved by ADR-007 D5 / RR5 (`envelope_version`, `via_client_id`), so this amendment is A3.
 >
@@ -109,6 +110,10 @@ There is no read route in M1 (CTO ruling, Q4). Operators read the table directly
    - The fixture helper and sweep.
    - Tests PA-4 (B) and PA-7.
 3. **Task C, backlog:** the operator read route and its index.
+
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. Internal audit mechanics for platform operators and onboarding: no tenant-visible axis, limit, API, configuration surface or upgrade path changes, and tenants gain no read or write path. Parity: I1–I9 unchanged (`audit_log` untouched; I1 and I3 hold for the new table through A3-5 to A3-7).
 
 ## Rejected options
 
