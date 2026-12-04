@@ -112,4 +112,4 @@ ADR-007 D2 (TICK-813). The client gate reads the tenant's `embedding_client` row
 
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
-| D2 lookup (`SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1` in `InTenantTx`), p95 | Histogram `embedding_client_gate_seconds` (no tenant label); S4 method: 20,000 lookups, concurrency 8 | 3.2 ms p95 | S4 spike: p95 1.52 ms at concurrency 1, 3.12 ms at concurrency 8 (`scratch/adr-007-s4/bench-result.txt`) | ADR-007 D2, RFC-017 ง7 S4 | Backend |
+| D2 lookup (`SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1` in `InTenantTx`), p95 | Histogram `embedding_client_gate_seconds` (no tenant label); S4 method: 20,000 lookups, concurrency 8 | 3.2 ms p95 | S4 spike: p95 1.52 ms at concurrency 1, 3.12 ms at concurrency 8 (`scratch/adr-007-s4/bench-result.txt`) | ADR-007 D2, RFC-017 ยง7 S4 | Backend |
