@@ -12,10 +12,13 @@ const HTML_SINKS = new Set(["innerHTML", "outerHTML"]);
 const HTML_CALLS = new Set(["insertAdjacentHTML", "write", "writeln"]);
 const TIMERS = new Set(["setTimeout", "setInterval"]);
 
-/** The name a call or `new` targets: `eval`, `globalThis.eval`, `window.Function` all count. */
+/** The name a call or `new` targets: `eval`, `(0, eval)`, `globalThis.eval`, `globalThis["eval"]`, `window.Function` all count. */
 function calleeName(e: ts.Expression): string | undefined {
+  if (ts.isParenthesizedExpression(e)) return calleeName(e.expression);
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken) return calleeName(e.right);
   if (ts.isIdentifier(e)) return e.text;
   if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && ["globalThis", "window", "self"].includes(e.expression.text)) return e.name.text;
+  if (ts.isElementAccessExpression(e) && ts.isIdentifier(e.expression) && ["globalThis", "window", "self"].includes(e.expression.text) && ts.isStringLiteralLike(e.argumentExpression)) return e.argumentExpression.text;
   return undefined;
 }
 const isLiteral = (e: ts.Expression | undefined) => !!e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e));
@@ -37,10 +40,10 @@ export function checkSource(text: string, file = "input.ts"): Finding[] {
         if (HTML_CALLS.has(m) && (m === "insertAdjacentHTML" || (ts.isIdentifier(n.expression.expression) && n.expression.expression.text === "document")) && !isLiteral(target)) report(n, `${m} with a dynamic string is banned`);
       }
     }
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.EqualsToken || n.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken)) {
       const l = n.left;
       const prop = ts.isPropertyAccessExpression(l) ? l.name.text : ts.isElementAccessExpression(l) && ts.isStringLiteral(l.argumentExpression) ? l.argumentExpression.text : undefined;
-      if (prop && HTML_SINKS.has(prop) && !isLiteral(n.right)) report(n, `${prop} with a dynamic string is banned`);
+      if (prop && HTML_SINKS.has(prop) && (n.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken || !isLiteral(n.right))) report(n, `${prop} with a dynamic string is banned`);
     }
     ts.forEachChild(n, visit);
   };

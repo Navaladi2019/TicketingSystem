@@ -49,7 +49,11 @@ function typeOf(s: JsonSchema): string | undefined {
 
 /** Choices of a single-select: `enum`, or `oneOf` where every branch is a `const` (label from `title`). */
 export function optionsOf(s: JsonSchema): Option[] | undefined {
-  if (Array.isArray(s.enum) && s.enum.length > 0 && s.enum.every(isScalar)) return s.enum.map((v) => ({ value: v, label: String(v) }));
+  if (Array.isArray(s.enum)) {
+    // `null` (as in type ["string","null"]) is the blank choice, not an option.
+    const vals = s.enum.filter((v) => v !== null);
+    if (vals.length > 0 && vals.every(isScalar)) return vals.map((v) => ({ value: v, label: String(v) }));
+  }
   if (Array.isArray(s.oneOf) && s.oneOf.length > 0 && s.oneOf.every((b) => isRecord(b) && isScalar(b.const))) {
     return (s.oneOf as JsonSchema[]).map((b) => ({ value: b.const as Scalar, label: typeof b.title === "string" ? b.title : String(b.const) }));
   }
@@ -122,6 +126,7 @@ interface Field {
   rule: Rule | undefined;
   required: boolean;
   children?: Group;
+  kind: Kind;
   /** undefined = nothing to send. */
   read(): unknown;
   /** The raw value rules compare against. */
@@ -156,17 +161,20 @@ function buildGroup(schema: JsonSchema, depth: 0 | 1, base: string, onChange: ()
   return { group, nodes };
 }
 
-function applyRules(group: Group): void {
+/** Applies SHOW/HIDE down the tree: a field counts as visible only when its ancestors are, and only visible required fields keep the HTML `required` attribute. */
+function applyRules(group: Group, ancestorsVisible = true): void {
   const byName = new Map(group.fields.map((f) => [f.name, f]));
   for (const f of group.fields) {
-    if (!f.rule) continue;
-    const src = byName.get(f.rule.when.field);
-    const visible = src ? ruleVisible(f.rule, src.raw()) : true;
-    f.wrapper.hidden = !visible;
-    if (f.required) {
+    const src = f.rule ? byName.get(f.rule.when.field) : undefined;
+    const own = f.rule && src ? ruleVisible(f.rule, src.raw()) : true;
+    f.wrapper.hidden = !own;
+    const visible = ancestorsVisible && own;
+    // A required boolean only means "present" in JSON Schema, and false is valid: never block a checkbox.
+    if (f.required && f.kind !== "object" && f.kind !== "boolean") {
       if (visible) f.control.setAttribute("required", "");
       else f.control.removeAttribute("required");
     }
+    if (f.children) applyRules(f.children, visible);
   }
 }
 
@@ -277,9 +285,9 @@ function buildField(name: string, schema: JsonSchema, kind: Kind, required: bool
     control = input;
     wrapper.append(label, input, errorEl);
   }
-  if (required && kind !== "object") control.setAttribute("required", "");
+  if (required && kind !== "object" && kind !== "boolean") control.setAttribute("required", "");
   control.setAttribute("aria-describedby", `${id}-err`);
-  return { name, pointer, wrapper, errorEl, control, rule: parseRule(schema), required, read, raw, ...(group ? { children: group } : {}) };
+  return { name, pointer, wrapper, errorEl, control, rule: parseRule(schema), required, kind, read, raw, ...(group ? { children: group } : {}) };
 }
 
 /** Renders the create form for a published entity-type schema, or refuses with a message when a required field is of a kind v1 cannot show. */
@@ -337,7 +345,6 @@ export function renderCreateForm(schema: JsonSchema): RenderResult {
 
 function refreshAll(g: Group): void {
   applyRules(g);
-  for (const f of g.fields) if (f.children) refreshAll(f.children);
 }
 
 /** Read-only, formatted JSON for a value the widget cannot edit (arrays and other kinds in the view screen). Text only. */

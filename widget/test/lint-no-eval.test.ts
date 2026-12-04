@@ -13,6 +13,12 @@ const bad: Array<[string, string]> = [
   ["innerHTML template", "el.innerHTML = `<b>${x}</b>`"],
   ["outerHTML dynamic", `el.outerHTML = x`],
   ["insertAdjacentHTML dynamic", `el.insertAdjacentHTML("beforeend", x)`],
+  ["innerHTML +=", `e.innerHTML += x`],
+  ["outerHTML +=", `e.outerHTML += "<b>"`],
+  ["comma-wrapped eval", `(0, eval)(x)`],
+  ["parenthesised eval", `(eval)(x)`],
+  ["globalThis string-index eval", `globalThis["eval"](x)`],
+  ["window string-index Function", `new window["Function"](x)`],
   ["document.write dynamic", `document.write(x)`],
 ];
 for (const [name, src] of bad) test(`lint rejects ${name}`, () => assert.equal(checkSource(src).length, 1, src));

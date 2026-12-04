@@ -191,12 +191,61 @@ test("server field errors show against their fields; unknown pointers are return
   assert.equal(byLabel(f.element, "Amount").hasAttribute("aria-invalid"), false);
 });
 
-// Seed schemas (TICK-789).
+// Seed schemas (TICK-789), including the widget keys they now carry.
+const seed = (key: string) => JSON.parse(readFileSync(new URL(`../../docs/handbook/examples/${key}.json`, import.meta.url), "utf8")).definition.schema;
+const fieldWrapper = (root: any, label: string) => {
+  const c = byLabel(root, label);
+  return findAll(root, (n: any) => n.getAttribute("part") === "field").find((w: any) => w.children.includes(c))!;
+};
 for (const key of ["loan_application", "visa_application", "incident"]) {
-  test(`${key} seed schema renders in create without refusal`, () => {
-    const seed = JSON.parse(readFileSync(new URL(`../../docs/handbook/examples/${key}.json`, import.meta.url), "utf8"));
-    const r = renderCreateForm(seed.definition.schema);
+  test(`${key} seed schema renders in create without refusal, one control per property`, () => {
+    const schema = seed(key);
+    const r = renderCreateForm(schema);
     assert.ok(r.ok, r.ok ? "" : r.message);
-    assert.ok(controls((r as any).form.element).length >= 4);
+    assert.equal(controls((r as any).form.element).length, Object.keys(schema.properties).length);
   });
 }
+
+test("incident.description is a textarea (x-nava-widget)", () => {
+  const r = renderCreateForm(seed("incident")) as any;
+  assert.equal(byLabel(r.form.element, "Description").tag, "textarea");
+});
+
+test("loan_application.income is toggled by the state rule from the seed", () => {
+  const r = renderCreateForm(seed("loan_application")) as any;
+  const state = byLabel(r.form.element, "State");
+  assert.equal(fieldWrapper(r.form.element, "Annual income").hidden, true);
+  state.value = "2"; state.fire("change"); // approved
+  assert.equal(fieldWrapper(r.form.element, "Annual income").hidden, false);
+  state.value = "0"; state.fire("change"); // submitted
+  assert.equal(fieldWrapper(r.form.element, "Annual income").hidden, true);
+});
+
+test("a required boolean never gets the HTML required attribute: false is valid", () => {
+  const f = render({ ok: { type: "boolean", title: "Ok" }, n: { type: "string", title: "N" } }, ["ok", "n"]);
+  assert.equal(byLabel(f.element, "Ok").hasAttribute("required"), false);
+  assert.equal(byLabel(f.element, "N").hasAttribute("required"), true);
+  assert.equal(f.value().ok, false);
+});
+
+test("required controls inside a rule-hidden nested object lose required, and regain it when shown", () => {
+  const r = renderCreateForm({ type: "object", properties: {
+    kind: { type: "string", title: "Kind", enum: ["person", "company"] },
+    co: { type: "object", title: "Company", required: ["name"], properties: { name: { type: "string", title: "Name" } },
+      "x-nava-rule": { effect: "SHOW", when: { field: "kind", const: "company" } } },
+  } }) as any;
+  const name = byLabel(r.form.element, "Name");
+  assert.equal(name.hasAttribute("required"), false);
+  const kind = byLabel(r.form.element, "Kind");
+  kind.value = "1"; kind.fire("change");
+  assert.equal(name.hasAttribute("required"), true);
+  kind.value = "0"; kind.fire("change");
+  assert.equal(name.hasAttribute("required"), false);
+  assert.deepEqual(r.form.value(), { kind: "person" });
+});
+
+test("an enum with null drops null and still renders a select", () => {
+  const c = byLabel(render({ a: { type: ["string", "null"], title: "A", enum: ["x", null] } }).element, "A");
+  assert.equal(c.tag, "select");
+  assert.deepEqual(c.children.map((o: any) => o.textContent), ["", "x"]);
+});
