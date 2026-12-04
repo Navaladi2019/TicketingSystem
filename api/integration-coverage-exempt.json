@@ -6,6 +6,10 @@
   "onboardTenant": {
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only). Spec drift tracked in TICK-516."
   },
+  "registerEmbeddingClient": {
+    "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516).",
+    "501": "The operation is implemented; 501 is the route without WithOperatorEmbeddingClients, which an integration test against a database never is (the unit test TestRegisterEmbeddingClientNotConfiguredIs501 covers it)."
+  },
   "setTenantLimits": {
     "429": "Reserved, not emitted: operator routes are not rate limited (internal/server/api.go wraps tenant routes only), as for onboardTenant (TICK-516)."
   },

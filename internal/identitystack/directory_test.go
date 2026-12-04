@@ -757,7 +757,7 @@ func TestOnboardingAccountHasNoUserReach(t *testing.T) {
 			t.Errorf("onboarding account %s %s = %d, want 403", c.method, c.path, code)
 		}
 	}
-	checkAccountRoles(t, "service-account-nava-onboarding", []string{"manage-identity-providers", "manage-realm"})
+	checkAccountRoles(t, "service-account-nava-onboarding", []string{"manage-clients", "manage-identity-providers", "manage-realm"})
 }
 
 func checkAccountRoles(t *testing.T, username string, want []string) {

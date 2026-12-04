@@ -1,0 +1,184 @@
+package keycloak
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+)
+
+// fakeClients is the part of Keycloak EnsureHostClient calls: the token
+// endpoint, POST /clients (201, or 409 on a known clientId) and GET /clients.
+type fakeClients struct {
+	mu      sync.Mutex
+	clients map[string]kcClient
+	posts   int
+	deletes int
+}
+
+func newFakeClients(t *testing.T) (*fakeClients, *httptest.Server) {
+	t.Helper()
+	f := &fakeClients{clients: map[string]kcClient{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/realms/nava/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":300}`)
+	})
+	mux.HandleFunc("/admin/realms/nava/clients", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		switch r.Method {
+		case http.MethodPost:
+			f.posts++
+			var c kcClient
+			if json.NewDecoder(r.Body).Decode(&c) != nil {
+				http.Error(w, "bad", http.StatusBadRequest)
+				return
+			}
+			if _, ok := f.clients[c.ClientID]; ok {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = io.WriteString(w, `{"errorMessage":"Client x already exists"}`)
+				return
+			}
+			f.clients[c.ClientID] = c
+			w.WriteHeader(http.StatusCreated)
+		case http.MethodGet:
+			out := []kcClient{}
+			if c, ok := f.clients[r.URL.Query().Get("clientId")]; ok {
+				out = append(out, c)
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		case http.MethodDelete:
+			f.deletes++
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+func hostSpec(hash string) identity.HostClientSpec {
+	return identity.HostClientSpec{
+		ClientID: "host-1", DisplayName: "Host", RedirectURIs: []string{"https://host.example/cb"},
+		WebOrigins: []string{"https://host.example"}, RegistrationHash: hash,
+	}
+}
+
+func hostDirectory(t *testing.T, srv *httptest.Server) *Directory {
+	t.Helper()
+	d, _ := directoryFor(t, srv.URL, withOnboarding)
+	return d
+}
+
+func TestEnsureHostClientCreatesTheS1Shape(t *testing.T) {
+	f, srv := newFakeClients(t)
+	got, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h1"))
+	if err != nil || got != "h1" {
+		t.Fatalf("EnsureHostClient = %q, %v", got, err)
+	}
+	c := f.clients["host-1"]
+	if !c.PublicClient || !c.StandardFlowEnabled || c.DirectAccessGrantsEnabled || c.ImplicitFlowEnabled || c.ServiceAccountsEnabled {
+		t.Errorf("flows = %+v, want public standard-flow only", c)
+	}
+	if c.Attributes[pkceMethodAttr] != "S256" || c.Attributes[HostClientMarkerAttr] != "true" || c.Attributes[HostClientHashAttr] != "h1" {
+		t.Errorf("attributes = %v", c.Attributes)
+	}
+	if !slices.Equal(c.DefaultClientScopes, []string{"basic", "nava-idp", "nava-api-audience"}) ||
+		!slices.Equal(c.OptionalClientScopes, []string{"organization"}) || slices.Contains(c.DefaultClientScopes, "organization") {
+		t.Errorf("scopes default %v optional %v", c.DefaultClientScopes, c.OptionalClientScopes)
+	}
+}
+
+// The retry after a crash between the Keycloak create and the row: Keycloak
+// answers 409, the marked client of the same configuration is adopted, and the
+// hash it carries comes back.
+func TestEnsureHostClientAdoptsItsOwnEarlierCreate(t *testing.T) {
+	f, srv := newFakeClients(t)
+	d := hostDirectory(t, srv)
+	if _, err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.EnsureHostClient(t.Context(), hostSpec("h1"))
+	if err != nil || got != "h1" {
+		t.Fatalf("replay = %q, %v, want h1", got, err)
+	}
+	other, err := d.EnsureHostClient(t.Context(), hostSpec("h2"))
+	if err != nil || other != "h1" {
+		t.Fatalf("another request = %q, %v, want the existing client's h1", other, err)
+	}
+	if len(f.clients) != 1 || f.deletes != 0 {
+		t.Errorf("clients %d deletes %d, want 1 and 0", len(f.clients), f.deletes)
+	}
+}
+
+func TestEnsureHostClientNeverAdoptsAnUnmarkedOrDifferentClient(t *testing.T) {
+	for name, mutate := range map[string]func(*kcClient){
+		"no marker":         func(c *kcClient) { delete(c.Attributes, HostClientMarkerAttr) },
+		"marker not true":   func(c *kcClient) { c.Attributes[HostClientMarkerAttr] = "false" },
+		"other redirect":    func(c *kcClient) { c.RedirectURIs = []string{"https://evil.example/cb"} },
+		"extra redirect":    func(c *kcClient) { c.RedirectURIs = append(c.RedirectURIs, "https://evil.example/cb") },
+		"other origin":      func(c *kcClient) { c.WebOrigins = []string{"https://evil.example"} },
+		"confidential":      func(c *kcClient) { c.PublicClient = false },
+		"direct grants":     func(c *kcClient) { c.DirectAccessGrantsEnabled = true },
+		"no pkce":           func(c *kcClient) { c.Attributes[pkceMethodAttr] = "" },
+		"organization dflt": func(c *kcClient) { c.DefaultClientScopes = append(c.DefaultClientScopes, "organization") },
+		"disabled":          func(c *kcClient) { c.Enabled = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, srv := newFakeClients(t)
+			d := hostDirectory(t, srv)
+			if _, err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+				t.Fatal(err)
+			}
+			c := f.clients["host-1"]
+			mutate(&c)
+			f.clients["host-1"] = c
+			before, _ := json.Marshal(c)
+			if _, err := d.EnsureHostClient(t.Context(), hostSpec("h1")); !errors.Is(err, identity.ErrClientConflict) {
+				t.Fatalf("err = %v, want ErrClientConflict", err)
+			}
+			after, _ := json.Marshal(f.clients["host-1"])
+			if string(before) != string(after) || f.deletes != 0 {
+				t.Errorf("the existing client changed or was deleted")
+			}
+		})
+	}
+}
+
+func TestEnsureHostClientNeedsTheOnboardingAccountAndAValidSpec(t *testing.T) {
+	_, srv := newFakeClients(t)
+	d, _ := directoryFor(t, srv.URL)
+	if _, err := d.EnsureHostClient(t.Context(), hostSpec("h")); !errors.Is(err, ErrOnboardingDisabled) {
+		t.Errorf("no onboarding account: %v", err)
+	}
+	d = hostDirectory(t, srv)
+	for _, s := range []identity.HostClientSpec{
+		{}, {ClientID: "x", RegistrationHash: "h"}, {ClientID: "x", RedirectURIs: []string{"https://a/cb"}},
+	} {
+		if _, err := d.EnsureHostClient(t.Context(), s); !errors.Is(err, identity.ErrInvalidInput) {
+			t.Errorf("spec %+v: %v, want ErrInvalidInput", s, err)
+		}
+	}
+}
+
+func TestEnsureHostClientErrorNamesNoBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/token") {
+			_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":300}`)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, "secret-body")
+	}))
+	t.Cleanup(srv.Close)
+	_, err := hostDirectory(t, srv).EnsureHostClient(t.Context(), hostSpec("h"))
+	if err == nil || strings.Contains(err.Error(), "secret-body") || errors.Is(err, identity.ErrClientConflict) {
+		t.Errorf("err = %v", err)
+	}
+}

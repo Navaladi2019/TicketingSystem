@@ -460,7 +460,7 @@ INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, 
 -- would reach tenant B's row; only tenant B enables host-b-only.
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
-    ('host-b-only', 'Tenant B host app', 'integration', 'seed-operator');
+    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
 INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, rate_limit_share, created_by) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'host-shared', '0a000000-0000-4000-8000-0000000019a1', '{https://a.example.test}',
         'enabled', 0.50, '0a000000-0000-4000-8000-0000000003a1'),

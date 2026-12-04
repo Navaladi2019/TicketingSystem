@@ -1,0 +1,38 @@
+meta {
+  name: S4.45 Negative: a display_name that names a tenant
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-host-name
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "s4-host-named",
+    "display_name": "Portal t-00000000-0000-4000-8000-0000000000a1",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": []
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}
+
+docs {
+  `display_name` is readable by every tenant: a value holding `t-<uuid>` is 400 and nothing is written.
+}

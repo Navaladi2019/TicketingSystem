@@ -417,7 +417,7 @@
     },
     {
       "clientId": "nava-onboarding",
-      "name": "Onboarding service account: creates a tenant organization and its IdP (manage-realm, manage-identity-providers; no manage-users)",
+      "name": "Onboarding service account: creates a tenant organization and its IdP (manage-realm, manage-identity-providers, manage-clients for host apps; no manage-users)",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
@@ -482,7 +482,8 @@
       "clientRoles": {
         "realm-management": [
           "manage-realm",
-          "manage-identity-providers"
+          "manage-identity-providers",
+          "manage-clients"
         ]
       }
     },

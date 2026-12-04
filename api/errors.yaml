@@ -232,3 +232,11 @@ codes:
     status: 409
     title: Link exists
     detail: The two records are already linked with this link type. Nothing was added.
+  - code: embedding_client_exists
+    status: 409
+    title: Embedding client exists
+    detail: A host app with this client_id is already registered, or the identity provider already holds a client with that id. Nothing was created.
+  - code: invalid_embedding_client
+    status: 422
+    title: Invalid embedding client request
+    detail: The request body is not strict JSON. See errors for the failing pointer. Nothing was created.

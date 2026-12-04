@@ -77,6 +77,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/number-formats":                       numberFormatInvalid,
 		"PUT " + baseURL + "/api/v1/number-formats/{id}":                   numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
+		"POST " + baseURL + "/api/v1/operator/embedding-clients": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidEmbeddingClient, fe)
+		},
 		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTenantLimits, fe)
 		},
@@ -130,7 +133,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -274,6 +277,10 @@ type handlers struct {
 	// limitsPool (nava_onboard) serves the operator's tenant limits route
 	// (WithOperatorLimits); nil answers 501.
 	limitsPool *pgxpool.Pool
+	// embeddingPool (nava_onboard) and hostClients serve the operator's
+	// host-app registration (WithOperatorEmbeddingClients); nil answers 501.
+	embeddingPool *pgxpool.Pool
+	hostClients   identity.HostClientAdmin
 	// fieldIndexPool (nava_app) serves the operator's promote and demote
 	// routes (WithOperatorFieldIndex); nil answers 501.
 	fieldIndexPool *pgxpool.Pool
@@ -430,6 +437,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidTimeZone:
 					h.reg.Write(w, r, problem.InvalidTimeZone, pe.fields...)
+					return
+				case problem.InvalidEmbeddingClient:
+					h.reg.Write(w, r, problem.InvalidEmbeddingClient, pe.fields...)
 					return
 				case problem.InvalidTenantLimits:
 					h.reg.Write(w, r, problem.InvalidTenantLimits, pe.fields...)

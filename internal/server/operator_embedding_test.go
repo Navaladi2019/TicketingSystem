@@ -1,0 +1,132 @@
+package server_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
+)
+
+type countingHostAdmin struct{ calls atomic.Int32 }
+
+func (c *countingHostAdmin) EnsureHostClient(context.Context, identity.HostClientSpec) (string, error) {
+	c.calls.Add(1)
+	return "", nil
+}
+
+func postEmbeddingClient(t *testing.T, h http.Handler, token, key, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/operator/embedding-clients", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func embeddingBody(mod func(string) string) string {
+	return mod(`{"client_id":"host-1","display_name":"Sample host app","kind":"browser","redirect_uris":["https://host.example/cb"],"web_origins":["https://host.example"]}`)
+}
+
+func same(s string) string { return s }
+
+// A pool that never connects: the refusals below happen before any query.
+func lazyPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	p, err := pgxpool.New(t.Context(), "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	return p
+}
+
+func TestRegisterEmbeddingClientRefusesBeforeAnyWrite(t *testing.T) {
+	ha := &countingHostAdmin{}
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha))
+	uuid1 := "0a000000-0000-4000-8000-00000000000a"
+	for name, body := range map[string]string{
+		"no client_id":        `{"display_name":"x","kind":"browser","redirect_uris":["https://h/cb"],"web_origins":[]}`,
+		"bad client_id":       embeddingBody(func(s string) string { return strings.Replace(s, `"host-1"`, `"bad id/"`, 1) }),
+		"no redirect uris":    embeddingBody(func(s string) string { return strings.Replace(s, `["https://host.example/cb"]`, `[]`, 1) }),
+		"relative redirect":   embeddingBody(func(s string) string { return strings.Replace(s, `https://host.example/cb`, `/cb`, 1) }),
+		"wildcard redirect":   embeddingBody(func(s string) string { return strings.Replace(s, `https://host.example/cb`, `https://*.example/cb`, 1) }),
+		"javascript redirect": embeddingBody(func(s string) string { return strings.Replace(s, `https://host.example/cb`, `javascript:alert(1)`, 1) }),
+		"fragment redirect": embeddingBody(func(s string) string {
+			return strings.Replace(s, `https://host.example/cb`, `https://host.example/cb#x`, 1)
+		}),
+		"http redirect": embeddingBody(func(s string) string {
+			return strings.Replace(s, `https://host.example/cb`, `http://host.example/cb`, 1)
+		}),
+		"origin with path": embeddingBody(func(s string) string {
+			return strings.Replace(s, `"https://host.example"]`, `"https://host.example/x"]`, 1)
+		}),
+		"wildcard origin":    embeddingBody(func(s string) string { return strings.Replace(s, `"https://host.example"]`, `"*"]`, 1) }),
+		"integration kind":   embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"integration"`, 1) }),
+		"unknown kind":       embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"other"`, 1) }),
+		"blank display_name": embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `   `, 1) }),
+		"tenant id as name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, uuid1, 1) }),
+		"org alias in name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `Portal for T-`+uuid1, 1) }),
+		"idp alias in name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `idp-`+uuid1+` app`, 1) }),
+		"upper alias in name": embeddingBody(func(s string) string {
+			return strings.Replace(s, `Sample host app`, `(IDP-`+strings.ToUpper(uuid1)+`)`, 1)
+		}),
+		"unknown extra member": embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, `"tenant_id":"`+uuid1+`","kind"`, 1) }),
+	} {
+		rec := postEmbeddingClient(t, h, "op-token", "k-"+name, body)
+		if rec.Code != http.StatusBadRequest || code(t, rec) != "validation_failed" {
+			t.Errorf("%s = %d %s, want 400 validation_failed", name, rec.Code, rec.Body)
+		}
+	}
+	if n := ha.calls.Load(); n != 0 {
+		t.Errorf("the IdP was called %d times for refused bodies, want 0", n)
+	}
+}
+
+func TestRegisterEmbeddingClientAuth(t *testing.T) {
+	ha := &countingHostAdmin{}
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha))
+	if rec := postEmbeddingClient(t, h, "", "k", embeddingBody(same)); rec.Code != http.StatusUnauthorized {
+		t.Errorf("no token = %d, want 401", rec.Code)
+	}
+	if rec := postEmbeddingClient(t, h, "tenant-token", "k", embeddingBody(same)); rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden {
+		t.Errorf("tenant token = %d, want 401 or 403", rec.Code)
+	}
+	if ha.calls.Load() != 0 {
+		t.Error("an unauthenticated request reached the IdP")
+	}
+}
+
+func TestRegisterEmbeddingClientNotConfiguredIs501(t *testing.T) {
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}))
+	if rec := postEmbeddingClient(t, h, "op-token", "k", embeddingBody(same)); rec.Code != http.StatusNotImplemented {
+		t.Errorf("= %d %s, want 501", rec.Code, rec.Body)
+	}
+}
+
+// display_name is readable by every tenant: a neutral label passes the check.
+func TestRegisterEmbeddingClientAcceptsNeutralNamesPastValidation(t *testing.T) {
+	ha := &countingHostAdmin{}
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha))
+	for _, name := range []string{"Sample host app", "Support portal (v2)", "host-1234", "t-shirt shop", "idp-tool"} {
+		rec := postEmbeddingClient(t, h, "op-token", "k", embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, name, 1) }))
+		if rec.Code == http.StatusBadRequest {
+			t.Errorf("name %q refused: %s", name, rec.Body)
+		}
+	}
+	if ha.calls.Load() == 0 {
+		t.Error("valid bodies never reached the IdP step")
+	}
+}

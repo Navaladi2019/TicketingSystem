@@ -256,3 +256,36 @@ func FromContext(ctx context.Context) (Principal, bool) {
 	p, ok := ctx.Value(ctxKey{}).(Principal)
 	return p, ok
 }
+
+// ErrClientConflict means EnsureHostClient found a Keycloak client under the
+// requested clientId that the platform did not register (no registration
+// marker) or whose configuration differs from the request. It is never
+// adopted and never changed.
+var ErrClientConflict = errors.New("host client: conflict")
+
+// HostClientSpec is a host app's Keycloak client as the operator registers it
+// (ADR-007 D1, D13): public, PKCE, organization an optional scope.
+type HostClientSpec struct {
+	ClientID    string
+	DisplayName string
+	// RedirectURIs and WebOrigins are exactly the lists the operator sent.
+	RedirectURIs []string
+	WebOrigins   []string
+	// RegistrationHash identifies the registering request (operator,
+	// Idempotency-Key, body). The adapter stores it on the client so a replay
+	// can tell its own earlier create from a different request for the same
+	// clientId.
+	RegistrationHash string
+}
+
+// HostClientAdmin creates host-app clients in the IdP. It is a port of its own
+// so DirectoryAdmin's contract is unchanged; only the operator route calls it.
+type HostClientAdmin interface {
+	// EnsureHostClient creates the client, or adopts one an earlier attempt
+	// created: a client with the platform marker and the requested
+	// configuration. It returns the RegistrationHash the client carries (the
+	// spec's when it created the client). A client without the marker, or
+	// with another configuration, is ErrClientConflict. It never deletes or
+	// changes a client.
+	EnsureHostClient(ctx context.Context, spec HostClientSpec) (registrationHash string, err error)
+}

@@ -95,6 +95,13 @@ const (
 	MaskConflictsNumberFormat Code = "mask_conflicts_number_format"
 	LinkTargetNotFound        Code = "link_target_not_found"
 	LinkExists                Code = "link_exists"
+	// ADR-007 D13, contract C3 (TICK-814): the host app's client_id is
+	// already registered, or the IdP already holds a client of that id that
+	// the platform did not register.
+	EmbeddingClientExists Code = "embedding_client_exists"
+	// The operator route's body is not strict JSON (duplicate member name,
+	// invalid UTF-8), the 422 every route with a body declares.
+	InvalidEmbeddingClient Code = "invalid_embedding_client"
 )
 
 // Codes lists every Code constant.
@@ -110,7 +117,7 @@ func Codes() []Code {
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
-		LinkTargetNotFound, LinkExists,
+		LinkTargetNotFound, LinkExists, EmbeddingClientExists, InvalidEmbeddingClient,
 	}
 }
 
