@@ -303,3 +303,17 @@ func TestEnsureHostClientTokenFailureIsAnError(t *testing.T) {
 		t.Error("err = nil, want the token failure")
 	}
 }
+
+// Keycloak's error text is bounded: a longer reply is dropped, not logged.
+func TestRegistrationMessageIsCappedAt256Characters(t *testing.T) {
+	long := `{"error":"invalid_client_metadata","error_description":"` + strings.Repeat("x", 300) + `"}`
+	if got := registrationMessage([]byte(long)); got != "" {
+		t.Errorf("message of %d characters, want it dropped", len(got))
+	}
+	if got := registrationMessage([]byte(`{"error":"e","error_description":"d"}`)); got != "e: d" {
+		t.Errorf("message = %q, want e: d", got)
+	}
+	if got := registrationMessage([]byte(`not json`)); got != "" {
+		t.Errorf("message = %q for a non-JSON body, want empty", got)
+	}
+}
