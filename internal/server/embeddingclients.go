@@ -118,7 +118,7 @@ func (h *handlers) GetEmbeddingClient(ctx context.Context, req api.GetEmbeddingC
 		if impossibleClientID(req.ClientId) {
 			return embeddingclients.ErrNotFound // cannot exist, and must not reach the database
 		}
-		row, err = h.ecStore.Read(ctx, tx, req.ClientId, p.PrincipalID)
+		row, err = h.ecStore.Read(ctx, tx, p.TenantID, req.ClientId, p.PrincipalID)
 		return err
 	})
 	switch {

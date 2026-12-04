@@ -5,8 +5,10 @@
 //
 // Every function takes the caller's transaction, opened by
 // tenancy.InTenantTx, so row-level security scopes each query to the tenant
-// of that transaction. A row of another tenant is not visible there and
-// reads as ErrNotFound. The registry is a platform table: its public columns
+// of that transaction. Each query on embedding_client also names the tenant
+// itself (AND tenant_id = $n), bound by the caller to the tenant of the
+// validated token, so a row of another tenant reads as ErrNotFound even if
+// RLS were off (TICK-1276, as the client gate does since TICK-1261). The registry is a platform table: its public columns
 // are readable by nava_app, and only an active client may be enabled.
 package embeddingclients
 
@@ -107,8 +109,9 @@ func (Store) Registered(ctx context.Context, tx pgx.Tx, clientID string) (bool, 
 	return state == "active", nil
 }
 
+// selectRow reads one row: tenant $1, client $2.
 const selectRow = `SELECT id, client_id, allowed_origins, state, rate_limit_share::float8, version, created_by, created_at, updated_at
-FROM embedding_client WHERE client_id = $1`
+FROM embedding_client WHERE tenant_id = $1 AND client_id = $2`
 
 func scanRow(row pgx.Row) (*Row, error) {
 	var r Row
@@ -122,18 +125,19 @@ func scanRow(row pgx.Row) (*Row, error) {
 	return &r, nil
 }
 
-// Get returns the tenant's row for clientID, or ErrNotFound. It does not
-// consult the registry: a retired client's row reads as a row, and the caller
-// decides what a retired client means (the GET route hides it).
-func (Store) Get(ctx context.Context, tx pgx.Tx, clientID string) (*Row, error) {
-	return scanRow(tx.QueryRow(ctx, selectRow, clientID))
+// Get returns tenant's row for clientID, or ErrNotFound. tenant is the
+// tenant of the validated token, never a value from the request body. It does
+// not consult the registry: a retired client's row reads as a row, and the
+// caller decides what a retired client means (the GET route hides it).
+func (Store) Get(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, clientID string) (*Row, error) {
+	return scanRow(tx.QueryRow(ctx, selectRow, tenant, clientID))
 }
 
-// Read returns the tenant's row for an active registry client and writes the
+// Read returns tenant's row for an active registry client and writes the
 // read's audit entry (config / read, the row's version before and after, the
 // hash of that version's content, no diff). A client that is retired or
 // unknown, and one the tenant has no row for, are all ErrNotFound.
-func (s Store) Read(ctx context.Context, tx pgx.Tx, clientID string, by uuid.UUID) (*Row, error) {
+func (s Store) Read(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, clientID string, by uuid.UUID) (*Row, error) {
 	if by == uuid.Nil {
 		return nil, ErrNoActor
 	}
@@ -144,7 +148,7 @@ func (s Store) Read(ctx context.Context, tx pgx.Tx, clientID string, by uuid.UUI
 	if !active {
 		return nil, ErrNotFound
 	}
-	r, err := s.Get(ctx, tx, clientID)
+	r, err := s.Get(ctx, tx, tenant, clientID)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +162,8 @@ func (s Store) Read(ctx context.Context, tx pgx.Tx, clientID string, by uuid.UUI
 // the caller's transaction. The client must be an active registry client
 // (ErrNotRegistered). A new row needs no If-Match; an existing one needs one
 // that names its version (ErrIfMatchRequired, *ConflictError). created_by is
-// the principal of the token, set on insert only.
+// the principal of the token, set on insert only. in.TenantID is the tenant
+// of the token; every read and write of the row is scoped to it.
 func (s Store) Put(ctx context.Context, tx pgx.Tx, in PutInput) (*Row, error) {
 	if in.By == uuid.Nil {
 		return nil, ErrNoActor
@@ -170,7 +175,7 @@ func (s Store) Put(ctx context.Context, tx pgx.Tx, in PutInput) (*Row, error) {
 	if !active {
 		return nil, ErrNotRegistered
 	}
-	before, err := scanRow(tx.QueryRow(ctx, selectRow+` FOR UPDATE`, in.ClientID))
+	before, err := scanRow(tx.QueryRow(ctx, selectRow+` FOR UPDATE`, in.TenantID, in.ClientID))
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return s.create(ctx, tx, in)
@@ -194,11 +199,11 @@ func (s Store) Put(ctx context.Context, tx pgx.Tx, in PutInput) (*Row, error) {
 	// The row is locked and its version matched: the update cannot miss.
 	if _, err := tx.Exec(ctx, `
 UPDATE embedding_client
-SET allowed_origins = $2, state = $3, rate_limit_share = $4, version = version + 1, updated_at = now()
-WHERE client_id = $1`, in.ClientID, in.AllowedOrigins, in.State, share); err != nil {
+SET allowed_origins = $3, state = $4, rate_limit_share = $5, version = version + 1, updated_at = now()
+WHERE tenant_id = $1 AND client_id = $2`, in.TenantID, in.ClientID, in.AllowedOrigins, in.State, share); err != nil {
 		return nil, fmt.Errorf("embeddingclients: update row: %w", err)
 	}
-	after, err := s.Get(ctx, tx, in.ClientID)
+	after, err := s.Get(ctx, tx, in.TenantID, in.ClientID)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +231,7 @@ VALUES ($1, $2, $3, $4, $5, $6)`,
 		}
 		return nil, fmt.Errorf("embeddingclients: insert row: %w", err)
 	}
-	r, err := s.Get(ctx, tx, in.ClientID)
+	r, err := s.Get(ctx, tx, in.TenantID, in.ClientID)
 	if err != nil {
 		return nil, err
 	}
