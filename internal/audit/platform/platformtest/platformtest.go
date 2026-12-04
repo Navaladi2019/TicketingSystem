@@ -67,7 +67,7 @@ func Append(ctx context.Context, tx pgx.Tx, subjectType subjects.PlatformType, s
 		VALUES (gen_random_uuid(), $1, $2, $3, $4, $5)`, action, string(subjectType), subjectKey, Actor, source); err != nil {
 		return fmt.Errorf("platformtest: platform entry %s %s %s: %w", action, subjectType, subjectKey, err)
 	}
-	if _, err := tx.Exec(ctx, "SELECT pg_catalog.set_config('role', $1, true)", prev); err != nil {
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{prev}.Sanitize()); err != nil {
 		return fmt.Errorf("platformtest: restore role %s: %w", prev, err)
 	}
 	return nil
