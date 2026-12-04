@@ -23,7 +23,7 @@ INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VAL
 -- row. The same holds for its entity types and versions. The commit-check
 -- triggers on records (P5-13c, ADR-004 decision 2) and on the two
 -- entity-definition tables (P5-32, migration B), acl_versions (P3-35) and the two
--- workflow definition tables (P3-41b), comments and record_links (TICK-902) are off
+-- workflow definition tables (P3-41b), comments and record_links (TICK-902) and embedding_client (TICK-815) are off
 -- for this one explicit transaction, from here to the COMMIT at the end of
 -- the file, and back on before it commits, so every row the suite writes
 -- later is checked. The transaction does not depend on how the loader sends
@@ -37,6 +37,7 @@ ALTER TABLE workflow_definitions DISABLE TRIGGER workflow_definitions_audit_comm
 ALTER TABLE workflow_definition_versions DISABLE TRIGGER workflow_definition_versions_audit_commit_check;
 ALTER TABLE comments DISABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links DISABLE TRIGGER record_links_audit_commit_check;
+ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check;
 
 INSERT INTO records (tenant_id, id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000000a1'),
@@ -427,6 +428,7 @@ ALTER TABLE workflow_definitions ENABLE TRIGGER workflow_definitions_audit_commi
 ALTER TABLE workflow_definition_versions ENABLE TRIGGER workflow_definition_versions_audit_commit_check;
 ALTER TABLE comments ENABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links ENABLE TRIGGER record_links_audit_commit_check;
+ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
 COMMIT;
 
 -- Schema backfill (P10-01, ADR-009 D7): tenant A has a finished job on its

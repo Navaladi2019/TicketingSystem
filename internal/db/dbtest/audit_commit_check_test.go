@@ -176,6 +176,7 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	// tenant_limits (TICK-751), comments and record_links (TICK-902).
 	const wantTriggers = "acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
 		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
+		"embedding_client:embedding_client_audit_commit_check:O," +
 		"entity_definitions:entity_definitions_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
 		"records:records_audit_commit_check:O," +
 		"tenant_limits:tenant_limits_audit_commit_check:O," +

@@ -90,6 +90,9 @@ type options struct {
 	auditPool *read.Pool
 	// allocPool is the record pipeline's TxRunner pool (WithAllocatorPool).
 	allocPool *pgxpool.Pool
+	// devOrigins admits http://localhost origins in an embedding client's
+	// allowed origins (WithDevOrigins, NAVA_ENV=dev).
+	devOrigins bool
 	// nfGate overrides the number-format publish gate; set by tests only.
 	nfGate *numberformats.Gate
 	// typePublishCheck overrides the per-type publish authorisation; set by
@@ -100,6 +103,11 @@ type options struct {
 // WithPool gives the tenant routes their database (the nava_app pool). Tenant
 // writes also need it for the Idempotency-Key store.
 func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
+
+// WithDevOrigins lets a tenant admin list http://localhost[:port] among an
+// embedding client's allowed origins. It is set when NAVA_ENV=dev and never
+// otherwise: production origins are https only (ADR-007 D13).
+func WithDevOrigins(dev bool) Option { return func(o *options) { o.devOrigins = dev } }
 
 // WithNumberFormatGate replaces the number-format publish gate (default: the
 // catalog probe, cached 60 s). Tests inject a probe and a clock.

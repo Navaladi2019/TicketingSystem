@@ -1,0 +1,37 @@
+meta {
+  name: S23E.6 Put the read-only pair: 400 unknown_field
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/s23-never-registered
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick815-ec-{{s23ec_run}}-pair
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "enabled",
+    "allowed_origins": [
+      "https://host.example.test"
+    ],
+    "organization_alias": "t-x",
+    "idp_hint": "idp-x"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_field', 400);
+}
+
+docs {
+  `organization_alias` and `idp_hint` are read-only; nothing is written.
+}

@@ -25,6 +25,10 @@ type Config struct {
 	RateLimit RateLimit
 	Cursor    Cursor
 	ACL       ACL
+	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
+	// http://localhost origins for an embedding client (ADR-007 D13). Any
+	// other value, or none, is production.
+	Dev bool
 }
 
 // HTTP configures the two listeners. Both use the same timeouts.
@@ -169,6 +173,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		Cursor: r.cursor(),
 		ACL:    r.acl(),
 	}
+	cfg.Dev = r.str("NAVA_ENV") == "dev"
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),

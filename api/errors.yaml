@@ -232,3 +232,11 @@ codes:
     status: 409
     title: Link exists
     detail: The two records are already linked with this link type. Nothing was added.
+  - code: embedding_client_not_registered
+    status: 404
+    title: Host app not registered
+    detail: The host app is not registered, or is retired.
+  - code: unknown_field
+    status: 400
+    title: Unknown field
+    detail: The request body carries a member this operation does not accept. Nothing was written.
