@@ -306,7 +306,7 @@ var envelopeFields = []envelopeField{
 
 // errV2Only is a v2 member on a v1 envelope: the downgrade PLAN-008 C5
 // forbids.
-var errV2Only = errors.New("present only in envelope v2") //nolint:gochecknoglobals // read-only sentinel text
+var errV2Only = errors.New("present only in envelope v2")
 
 // trueOnlyField is an envelope member emitted only when true (ADR-004-E10).
 // enc returns nil for false, and CanonicalEnvelope then omits the member, so
