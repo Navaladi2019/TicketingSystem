@@ -1,0 +1,31 @@
+{
+  "name": "@nava/records-widget",
+  "version": "1.0.0-alpha.1",
+  "description": "The <nava-records> web component, built on @nava/sdk (ADR-007 D7, contract C7).",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "sideEffects": ["./dist/index.js"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  },
+  "files": ["dist", "!dist/cdn"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:chunks": "node scripts/check-chunks.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "npm --prefix ../sdk/ts ci --silent && npm --prefix ../sdk/ts run build --silent",
+    "test": "tsc -p tsconfig.json --noEmit && node --test --experimental-strip-types test/*.test.ts && npm run build --silent && npm run check:chunks --silent",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@nava/sdk": "file:../sdk/ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
