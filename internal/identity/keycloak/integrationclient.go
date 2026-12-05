@@ -144,8 +144,13 @@ func (d *Directory) TenantOrgID(ctx context.Context, tenantID uuid.UUID) (string
 
 // HasForeignMembership implements identity.IntegrationClientAdmin.
 func (d *Directory) HasForeignMembership(ctx context.Context, tenantID uuid.UUID, orgID, kcUserID string) (bool, error) {
+	if d.onboarding == nil {
+		return false, ErrOnboardingDisabled
+	}
 	var du identity.DirectoryUser
-	if err := d.serviceAccountFacts(ctx, tenantID, kcUserID, &du); err != nil {
+	// Read as the onboarding account: nava-platform has no view-organizations.
+	// A read it is denied is an error, never "no foreign membership".
+	if err := d.serviceAccountFactsAs(ctx, d.onboarding, tenantID, kcUserID, &du); err != nil {
 		return false, err
 	}
 	if du.ServiceAccountFactsDenied {

@@ -23,6 +23,7 @@ type fakeIntegrationKC struct {
 	clients   map[string]kcClient // by clientId
 	saUser    string              // service-account-user answer; "" is an empty body
 	noSecret  bool
+	denyOrgs  bool
 	orgs      map[string]string   // alias -> id
 	userOrgs  map[string][]string // user -> org ids
 	userPaths map[string][]string // user -> group paths
@@ -85,6 +86,8 @@ func newFakeIntegrationKC(t *testing.T) (*fakeIntegrationKC, *Directory) {
 				out = append(out, map[string]string{"id": id, "alias": r.URL.Query().Get("search")})
 			}
 			_ = json.NewEncoder(w).Encode(out)
+		case strings.HasPrefix(p, "/organizations/members/") && f.denyOrgs:
+			w.WriteHeader(http.StatusForbidden)
 		case strings.HasPrefix(p, "/organizations/members/"):
 			u := strings.TrimSuffix(strings.TrimPrefix(p, "/organizations/members/"), "/organizations")
 			out := []map[string]string{}
@@ -260,5 +263,20 @@ func TestHasForeignMembership(t *testing.T) {
 	f.userOrgs["u1"], f.userPaths["u1"] = []string{"org-1"}, []string{own, "/t/" + uuid.NewString() + "/admins"}
 	if got, err := d.HasForeignMembership(t.Context(), tn, "org-1", "u1"); err != nil || !got {
 		t.Errorf("other tenant's group = %v, %v, want true", got, err)
+	}
+}
+
+// A read the account is denied is an error, never "no foreign membership".
+func TestHasForeignMembershipRefusesWhenItCannotRead(t *testing.T) {
+	f, d := newFakeIntegrationKC(t)
+	f.denyOrgs = true
+	if got, err := d.HasForeignMembership(t.Context(), uuid.New(), "org-1", "u1"); err == nil || got {
+		t.Errorf("denied read = %v, %v, want an error", got, err)
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	nd, _ := directoryFor(t, srv.URL)
+	if _, err := nd.HasForeignMembership(t.Context(), uuid.New(), "org-1", "u1"); !errors.Is(err, ErrOnboardingDisabled) {
+		t.Errorf("no onboarding account = %v", err)
 	}
 }

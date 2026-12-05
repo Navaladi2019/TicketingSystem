@@ -30,6 +30,8 @@ type fakeIntegrationState struct {
 	orgs     map[string][]string
 	groups   map[string][]string
 	binds    int
+	hasErr   error
+	bindErr  error
 	loseOnce bool
 	// onBind runs at the start of every bind, with no lock held.
 	onBind func()
@@ -95,6 +97,9 @@ func (f *fakeHostAdmin) HasForeignMembership(_ context.Context, _ uuid.UUID, org
 	s := f.integ()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.hasErr != nil {
+		return false, s.hasErr
+	}
 	for _, o := range s.orgs[user] {
 		if o != orgID {
 			return true, nil
@@ -110,6 +115,9 @@ func (f *fakeHostAdmin) BindServiceAccount(_ context.Context, user, orgID string
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.bindErr != nil {
+		return s.bindErr
+	}
 	s.binds++
 	for _, o := range s.orgs[user] {
 		if o == orgID {
@@ -361,5 +369,39 @@ func TestRegisterIntegrationClientSameKeyOtherTenantIs409(t *testing.T) {
 	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
 	if s.binds != binds || contains(s.orgs["sa-host-samekey"], "org-"+b.id.String()) {
 		t.Errorf("B got a membership: binds %d->%d, orgs %v", binds, s.binds, s.orgs)
+	}
+}
+
+// A foreign check that cannot read refuses (500) and writes no row; a bind that
+// fails after the row is written is 500 and the replay completes it, with no
+// second row and no second audit entry.
+func TestRegisterIntegrationClientErrorBranches(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op, a := v.operatorToken(t), v.e.a
+	s := v.hosts.integ()
+	body := integrationBody("host-err", a.id, adminsPath(a))
+
+	s.hasErr = errors.New("keycloak unreadable")
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("unreadable foreign check = %d %s, want 500", rec.Code, rec.Body)
+	}
+	if v.registryRows(t, "host-err") != 0 {
+		t.Errorf("a row was written although the foreign check could not read")
+	}
+	s.hasErr = nil
+
+	s.bindErr = errors.New("keycloak down")
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failed bind = %d %s, want 500", rec.Code, rec.Body)
+	}
+	if v.registryRows(t, "host-err") != 1 || s.binds != 0 {
+		t.Errorf("after the failed bind: rows %d binds %d, want 1 and 0", v.registryRows(t, "host-err"), s.binds)
+	}
+	s.bindErr = nil
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body); rec.Code != http.StatusCreated {
+		t.Fatalf("replay = %d %s, want 201", rec.Code, rec.Body)
+	}
+	if n, _, _, _ := v.platformEntries(t, "host-err"); n != 1 || v.registryRows(t, "host-err") != 1 || s.binds != 1 {
+		t.Errorf("audit entries %d rows %d binds %d, want one of each", n, v.registryRows(t, "host-err"), s.binds)
 	}
 }
