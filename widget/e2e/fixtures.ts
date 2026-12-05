@@ -71,7 +71,11 @@ export const test = base.extend<{ expectedCsp: string; cspConsole: string[]; doc
       const origin = new URL(String(info.project.use.baseURL)).origin;
       const host = docs.filter((d) => new URL(d.url).origin === origin);
       expect(host.length, "CI-E9: the test loaded no host document").toBeGreaterThan(0);
-      for (const d of host) expect(d.csp, `CI-E9: CSP of ${d.url}`).toBe(expectedCsp);
+      for (const d of host) {
+        expect(d.csp, `CI-E9: CSP of ${d.url}`).toBe(expectedCsp);
+        // Belt and braces for a future expectedCsp: never a relaxation.
+        expect(d.csp, `CI-E9: CSP of ${d.url} relaxes the policy`).not.toMatch(/'unsafe-|'nonce-|'sha(256|384|512)-|'strict-dynamic'/);
+      }
       const w = await watched(page);
       expect(w, "CI-E9: CSP watcher not armed").toBeDefined();
       // The canary expects its own violation and asserts it in its body.

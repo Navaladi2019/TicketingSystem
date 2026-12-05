@@ -6,7 +6,7 @@
 // Every sign-in is the real one: kit-host, PKCE, the tenant's pair, the tenant's upstream login.
 // The strictCsp fixture fails any test that saw a securitypolicyviolation, or whose host page was
 // not served with exactly script-src 'self' http://localhost:18080; style-src 'self'.
-import { readFileSync, mkdirSync, appendFileSync } from "node:fs";
+import { readFileSync, mkdirSync, appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import { test, expect, armed, watched, part, hostCsp } from "../fixtures.ts";
@@ -168,6 +168,14 @@ test("criterion 2: the loan_application form, its rule and single-select, server
   await page.getByRole("button", { name: "Create" }).click();
   const problem = await (await answer).json();
   expect(problem.status).toBe(422);
+  // The real 422 the widget's unit test replays (widget/test/fixtures/nava-core-422-record-invalid.json):
+  // nava-core must still answer this input with the same code, pointers and rules. A drift fails
+  // here; the live body is saved to the evidence folder to refresh the fixture from.
+  writeFileSync(join(EVIDENCE, `${engine(info)}-nava-core-422-record-invalid.json`), `${JSON.stringify(problem)}\n`);
+  const fixture = JSON.parse(readFileSync(new URL("../../test/fixtures/nava-core-422-record-invalid.json", import.meta.url), "utf8"));
+  const shape = (b: { status: number; code: string; type: string; errors: Array<{ pointer: string; rule: string }> }) =>
+    ({ status: b.status, code: b.code, type: b.type, errors: [...b.errors].sort((x, y) => x.pointer.localeCompare(y.pointer)) });
+  expect(shape(problem), "nava-core's 422 differs from the widget's real-body fixture: refresh it (README, Real 422 fixture)").toEqual(shape(fixture));
   // Each errors[] entry next to its field. When all of them land on fields the widget shows no
   // page-level alert (README: a 422 puts each error on its field), so the alert is only recorded.
   await expect(part(page, "field-error").filter({ hasText: /\S/ }), "the server's field errors are not shown against their fields").toHaveCount(problem.errors.length);
@@ -191,7 +199,13 @@ test("criterion 2: the loan_application form, its rule and single-select, server
   note(info, `double-click: ${found.body.items.length} record with applicant "${marker}" (${found.body.items[0].number}); nava-created fired ${w.navaCreated.length}x`);
 });
 
-test("criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply", async ({ page }, info) => {
+test("criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply", async ({ page, request }, info) => {
+  // The exact header the host serves (story criterion 3): script-src 'self' <platform origin>;
+  // style-src 'self', nothing else. Any 'unsafe-*', nonce, hash or 'strict-dynamic' fails, as does
+  // a missing or extra directive. (The strictCsp fixture also checks every host document of every test.)
+  const csp = (await request.get("/")).headers()["content-security-policy"];
+  expect(csp, "the host's CSP header").toBe(`script-src 'self' ${new URL(PLATFORM).origin}; style-src 'self'`);
+  expect(csp).not.toMatch(/'unsafe-|'nonce-|'sha(256|384|512)-|'strict-dynamic'|\*/);
   await signIn(page, "Kit A", A);
   await expect(part(page, "rows").locator('[part~="row"]')).toHaveCount(setup.incidents.length);
   expect(await part(page, "header").first().evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(15, 61, 62)");
@@ -200,7 +214,7 @@ test("criterion 3: the host CSP, zero violations, the host's --nava-* and ::part
   expect(await page.getByRole("button", { name: "Create" }).evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(194, 65, 12)");
   const w = await armed(page);
   await shot(page, info, "c3-themed-form");
-  note(info, `CSP "${hostCsp(PLATFORM)}"; securitypolicyviolation events: ${w.csp.length}`);
+  note(info, `CSP header "${csp}" (exact; no unsafe-*, nonce or hash); securitypolicyviolation events: ${w.csp.length}`);
   // The fixture asserts the CSP header and zero violations after the body.
 });
 

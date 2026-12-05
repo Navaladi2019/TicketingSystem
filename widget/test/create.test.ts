@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { installDom, findPart, findAll } from "./fake-dom.ts";
 
 installDom();
@@ -113,6 +114,33 @@ test("create: after the 201 the form is gone and nothing more is sent", async ()
   assert.equal(posts.length, 1);
   assert.equal(findPart(el.shadowRoot, "form"), undefined);
   assert.match(parts(el.shadowRoot, "status")[0]!.textContent, /Created LA-1/);
+});
+
+// TICK-838: a 422 body exactly as nava-core sent it, not hand-written. Captured from the S26 kit
+// run on a fresh stack (POST /api/v1/records/loan_application, applicant "X", amount 5, the kit's
+// loan_application schema). The kit compares every live 422 with this file (pointers, rules,
+// code), so a change in nava-core's pointer form fails the kit, and a widget that stops matching
+// it fails here. Refresh: docs/acceptance/S26/README.md, "Real 422 fixture".
+test("create: a real nava-core 422 body (S26 kit capture) puts every error on its field, no page alert", async () => {
+  const real = JSON.parse(readFileSync(new URL("./fixtures/nava-core-422-record-invalid.json", import.meta.url), "utf8"));
+  assert.equal(real.code, "record_invalid");
+  assert.ok(real.errors.length >= 2 && real.errors.every((e: { pointer: string }) => e.pointer.startsWith("/data/")), "the capture has nava-core's /data pointers");
+  const type = { key: "loan_application", version: 1, schema: { type: "object", required: ["applicant", "amount"], properties: { applicant: { type: "string", title: "Applicant", minLength: 2 }, amount: { type: "number", title: "Amount", minimum: 1000 } } } };
+  const { el, events } = mount(() => json(422, real), type);
+  await settle();
+  control(el, "Applicant").value = "X";
+  control(el, "Amount").value = "5";
+  submit(el);
+  await settle();
+  for (const e of real.errors as Array<{ pointer: string; rule: string }>) {
+    const label = { "/data/applicant": "Applicant", "/data/amount": "Amount" }[e.pointer];
+    assert.ok(label, `the capture has a pointer this test does not know: ${e.pointer}`);
+    assert.equal(fieldError(el, label)!.textContent, e.rule, e.pointer);
+    assert.equal(control(el, label).getAttribute("aria-invalid"), "true", e.pointer);
+  }
+  // Every error matched a field: no page-level alert with the detail.
+  assert.ok(!parts(el.shadowRoot, "error").some((n: any) => !n.hidden && n.textContent.includes(real.detail)), "an unmatched error went to the page alert");
+  assert.equal(events[0]![1].code, "record_invalid");
 });
 
 test("create: 422 record_invalid puts each error on its field and keeps the data", async () => {

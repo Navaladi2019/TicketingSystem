@@ -49,9 +49,23 @@ The seeded `tenant-a` and `tenant-b` are not used: a host sign-in with them woul
 
 Every browser sign-in is real: the host button, then Keycloak, then the tenant's own login page, then back to the host. The authorization request is checked each time: `client_id=kit-host`, `scope=openid organization:<alias>`, `kc_idp_hint=<hint>`, S256. The passwords are dev-stack values printed by the fixture.
 
+## The `NAVA_ENV=dev` override: why, and everything it changes
+
+**Why:** the sample host runs on `http://localhost:5174`, and nava-core accepts an `http://` origin in a tenant's `allowed_origins` only with `NAVA_ENV=dev` (ADR-007 D13). Without it, Kit A's admin cannot enable `kit-host` for the host's origin. The override sets it on nava-core only. No other service reads it.
+
+**Everything it changes** (audit of `NAVA_ENV` on the story branch, 2026-12-05). The flag is read once, `internal/platform/config/config.go:183` (`cfg.Dev = NAVA_ENV == "dev"`). It reaches exactly one place: `cmd/nava-core/main.go:111` → `server.WithDevOrigins` → `handlers.devOrigins` → `parseEmbeddingClient` → `embeddingclients.ValidOrigin(o, dev)` (`internal/embeddingclients/embeddingclients.go:314`). That validator has one caller, `PUT /api/v1/embedding-clients/{client_id}`. It changes one rule:
+
+- On that write, an `allowed_origins` entry may be `http://localhost[:port]`, not only `https://…`. Every other origin rule still applies (lowercase, no path, query, fragment, userinfo or wildcard, no default port, at most 20), and it is still a tenant-admin write with `If-Match`, audit and `Idempotency-Key`.
+
+It changes nothing else. Authentication and token validation, the client gate (`client_not_enabled`), CORS enforcement at request time (the `Origin` header is compared with the stored list and the code does not read the flag), tenant resolution and isolation, rate limits, and operator registration (whose loopback rule is unconditional) all behave the same with and without it. `http://127.0.0.1` is still refused even with the flag. So the kit runs under it.
+
+## Real 422 fixture
+
+`widget/test/fixtures/nava-core-422-record-invalid.json` is a 422 body exactly as nava-core sent it, captured from this kit (`POST /api/v1/records/loan_application`, applicant `X`, amount `5`). The widget test "a real nava-core 422 body" replays it through the SDK and the create view. Criterion 2 compares every live 422 with it (`status`, `code`, `type`, pointers and rules) and saves the live body as `evidence/<engine>-nava-core-422-record-invalid.json`. If nava-core changes its pointer form, the kit fails. If the widget stops matching it, the widget test fails. To refresh after an intended API change: copy one of the evidence bodies over the fixture, then rerun `npm test` in `widget/`.
+
 ## Host page and CSP
 
-Every host document is served with `Content-Security-Policy: script-src 'self' http://localhost:18080; style-src 'self'`, and the shared fixture fails a test unless the header is exactly that. **Spec drift, flagged to the story owner:** criterion 3 says `script-src 'self'`, but criterion 5 loads the bundle from the platform URL, which that policy blocks. The host adds only the platform origin. There is still no `'unsafe-inline'`, `'unsafe-eval'` or nonce, so any inline script or style from the widget is still a violation. A host that self-hosts the bundle can use the literal policy. The widget's CI tests prove that policy same-origin.
+Every host document is served with `Content-Security-Policy: script-src 'self' http://localhost:18080; style-src 'self'`, as criterion 3 now states. Criterion 3 asserts the header the host serves: it must equal exactly that, and any `'unsafe-*'`, `'nonce-…'`, hash source, `'strict-dynamic'` or wildcard fails it. The shared fixture also checks the same exact header, and that none of those sources appear, on every host document of every test, in the kit and in CI. So any inline script or style the widget added would be a violation.
 
 ## Acceptance criteria
 
