@@ -648,6 +648,44 @@ func TestChangesSince(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a denied service-account read refuses only that account", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			route  string
+			status int
+		}{
+			{"GET /users/sa1/groups", http.StatusForbidden},
+			{"GET /organizations/members/sa1/organizations", http.StatusForbidden},
+			{"GET /organizations/members/sa1/organizations", http.StatusUnauthorized},
+		} {
+			r := full()
+			r["GET /groups/g-root/members"] = ok(`[{"id":"u1","username":"a@x.test","email":"a@x.test","enabled":true},
+				{"id":"sa1","username":"service-account-host","enabled":true}]`)
+			r["GET /users/sa1/federated-identity"] = ok(`[]`)
+			r["GET /users/sa1/groups"] = ok(fmt.Sprintf(`[{"id":"g-b","path":%q}]`, "/t/"+tB.String()))
+			r["GET /organizations/members/sa1/organizations"] = ok(`[{"id":"org-a"}]`)
+			r[tc.route] = kcAnswer{status: tc.status, body: `{}`}
+			snap, _, err := dir(t, r).ChangesSince(t.Context(), tA, "")
+			if err != nil {
+				t.Fatalf("%s answering %d: the snapshot must not fail: %v", tc.route, tc.status, err)
+			}
+			var sa identity.DirectoryUser
+			people := 0
+			for _, u := range snap.Users {
+				if u.KeycloakUserID == "sa1" {
+					sa = u
+				} else {
+					people++
+				}
+			}
+			if !sa.ServiceAccountFactsDenied || sa.ServiceAccountName != "host" || sa.InOtherTenantGroup || sa.OrganizationIDs != nil {
+				t.Fatalf("%s answering %d: service account = %+v, want denied with no facts", tc.route, tc.status, sa)
+			}
+			if people != 2 {
+				t.Fatalf("%s answering %d: %d other users in the snapshot, want 2", tc.route, tc.status, people)
+			}
+		}
+	})
 	t.Run("a failed service-account read fails the snapshot", func(t *testing.T) {
 		t.Parallel()
 		for _, route := range []string{"GET /users/sa1/groups", "GET /organizations/members/sa1/organizations"} {

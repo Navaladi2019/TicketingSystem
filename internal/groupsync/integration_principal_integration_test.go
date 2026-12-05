@@ -135,6 +135,11 @@ func TestServiceAccountNotInExactlyOneTenantIsRefused(t *testing.T) {
 		{"client retired", serviceAccount("sa1", "org-1")},
 		{"client registered as browser", serviceAccount("sa1", "org-1")},
 		{"client id registered twice ignoring case", serviceAccount("sa1", "org-1")},
+		{"keycloak denied the service account's facts", func() identity.DirectoryUser {
+			u := serviceAccount("sa1")
+			u.ServiceAccountFactsDenied = true
+			return u
+		}()},
 		{"federated links", func() identity.DirectoryUser {
 			u := serviceAccount("sa1", "org-1")
 			u.FederatedLinks = []identity.FederatedLink{{IdPAlias: "idp-x", ExternalUserID: "e1"}}
@@ -268,6 +273,40 @@ func TestServiceAccountKindMismatchIsTombstoned(t *testing.T) {
 	}
 	if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1' AND deleted_at IS NULL", tid); n != 0 {
 		t.Errorf("a kind-mismatched row was revived")
+	}
+}
+
+// The directory cursor does not cover the registry: retiring a client must
+// take effect on the next cycle even when Keycloak is unchanged (fakeDir
+// answers Unchanged for an equal snapshot).
+func TestRegistryChangeAppliesWithUnchangedSnapshot(t *testing.T) {
+	super, pool := cluster(t)
+	tid := uuid.New()
+	seedTenant(t, super, tid, 1)
+	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+	s, reader, _ := meteredSyncer(t, pool, dir)
+	register(t, super, "host-sa1", "integration", "active")
+	dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{serviceAccount("sa1", "org-1")},
+		Groups: []identity.DirectoryGroup{agents(tid, "sa1")}})
+	if r := once(t, s); r.Err != nil || r.Unchanged {
+		t.Fatalf("first sync = %+v", r)
+	}
+	if r := once(t, s); r.Err != nil || !r.Unchanged {
+		t.Fatalf("second sync with nothing changed = %+v, want Unchanged", r)
+	}
+	if _, err := platformtest.Exec(context.Background(), super, subjects.PlatformEmbeddingClientRegistry, "host-sa1", platformtest.StateChange,
+		`UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'host-sa1'`); err != nil {
+		t.Fatalf("retire host-sa1: %v", err)
+	}
+	if r := once(t, s); r.Err != nil || r.Unchanged {
+		t.Fatalf("sync after the registry changed = %+v, want an apply", r)
+	}
+	if n := count(t, super, `SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'
+		AND NOT enabled AND deleted_at IS NOT NULL`, tid); n != 1 {
+		t.Fatalf("a retired client's integration principal must be tombstoned on the next cycle; rows = %d", n)
+	}
+	if got := refusedSATotal(t, reader); got != 1 {
+		t.Errorf("%s = %d, want 1", refusedSAMetric, got)
 	}
 }
 

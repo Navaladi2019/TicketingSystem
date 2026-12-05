@@ -150,7 +150,15 @@ func newCI5Env(t *testing.T) *ci5Env {
 			b.tenant, e.iss, b.org, b.idps)
 	}
 	e.dir = newDirectory(t, e.reg, false, nil)
-	e.syncer, err = groupsync.New(pool("nava_groupsync"), e.dir, noop.NewMeterProvider(), log, groupsync.Options{})
+	// The syncer reads Keycloak as production's nava-groupsync does
+	// (compose.yaml NAVA_GROUPSYNC_CLIENT_ID), with that account's roles:
+	// view-organizations is what the service-account organization read
+	// (TICK-821) needs, and nava-platform does not hold it.
+	syncDir, err := keycloak.NewDirectory(keycloak.DirectoryConfig{BaseURL: baseURL(), Runtime: groupsyncCreds, Registry: e.reg}, newOutbound(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.syncer, err = groupsync.New(pool("nava_groupsync"), syncDir, noop.NewMeterProvider(), log, groupsync.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

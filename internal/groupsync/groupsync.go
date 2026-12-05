@@ -91,7 +91,13 @@ type Syncer struct {
 
 	mu      sync.Mutex
 	cursors map[uuid.UUID]string
-	lastOK  map[uuid.UUID]time.Time
+	// registryPrints is, per tenant, the embedding_client_registry
+	// fingerprint the last apply ran with (TICK-821). The directory cursor
+	// does not cover the registry, so a changed fingerprint forces an apply:
+	// registering or retiring a client takes effect on the next cycle even
+	// when Keycloak is unchanged.
+	registryPrints map[uuid.UUID]string
+	lastOK         map[uuid.UUID]time.Time
 	// closureChecked is the time of each tenant's last committed closure
 	// comparison; no entry means due at once (TICK-1166).
 	closureChecked map[uuid.UUID]time.Time
@@ -180,9 +186,15 @@ func New(pool *pgxpool.Pool, dir identity.DirectoryAdmin, mp metric.MeterProvide
 	dr.Add(context.Background(), 0)
 	return &Syncer{
 		pool: pool, dir: dir, log: log, opts: opts, lag: h, subtree: sub, unrooted: unr, drift: dr, unitsLive: live, refusedSA: rsa,
-		cursors: map[uuid.UUID]string{}, lastOK: map[uuid.UUID]time.Time{}, closureChecked: map[uuid.UUID]time.Time{}, compareClosure: compareAndRepairClosure, liveUnits: map[uuid.UUID]int{}, countLive: countLiveOrgUnits, started: opts.Now(),
+		cursors: map[uuid.UUID]string{}, registryPrints: map[uuid.UUID]string{}, lastOK: map[uuid.UUID]time.Time{}, closureChecked: map[uuid.UUID]time.Time{}, compareClosure: compareAndRepairClosure, liveUnits: map[uuid.UUID]int{}, countLive: countLiveOrgUnits, started: opts.Now(),
 	}, nil
 }
+
+// registryPrintSQL fingerprints what sync reads of embedding_client_registry
+// (a platform table, no RLS; nava_groupsync reads client_id, kind, state).
+// One row per host app, so the read is cheap on every cycle.
+const registryPrintSQL = `SELECT coalesce(string_agg(client_id || ':' || kind || ':' || state, ',' ORDER BY client_id), '')
+FROM embedding_client_registry`
 
 // tenantsSQL runs with no tenant set: binding_lookup lets nava_groupsync read
 // every binding.
@@ -379,13 +391,14 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 	// by one interval, and only while this process keeps losing the lock.
 	s.mu.Lock()
 	cursor := s.cursors[tenantID]
+	lastPrint := s.registryPrints[tenantID]
 	lastChecked, hasChecked := s.closureChecked[tenantID]
 	s.mu.Unlock()
 	// Due: never compared by this process, or the interval has passed (TICK-1166).
 	due := !hasChecked || s.opts.Now().Sub(lastChecked) >= s.opts.ClosureCheckInterval
 	compared := false // a comparison ran and its work is in the transaction
 
-	var digest string
+	var digest, regPrint string
 	var snapAt time.Time
 	subtreeMax := -1 // -1: nothing applied, nothing to record
 	unrooted := 0
@@ -411,6 +424,12 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		// The snapshot is read under the lock, so a process that waited out
 		// another's sync never applies an older snapshot over a newer one.
 		snapAt = s.opts.Now()
+		if err := tx.QueryRow(ctx, registryPrintSQL).Scan(&regPrint); err != nil {
+			return fmt.Errorf("read client registry: %w", err)
+		}
+		if regPrint != lastPrint {
+			cursor = "" // the registry changed: apply even an unchanged snapshot
+		}
 		changes, d, err := s.dir.ChangesSince(ctx, tenantID, cursor)
 		if err != nil {
 			return fmt.Errorf("directory snapshot: %w", err)
@@ -511,6 +530,7 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		s.closureChecked[tenantID] = s.opts.Now()
 	}
 	s.cursors[tenantID] = digest
+	s.registryPrints[tenantID] = regPrint
 	s.lastOK[tenantID] = snapAt
 	s.mu.Unlock()
 	return res

@@ -678,7 +678,15 @@ earlier cycle wrote), logs a warning with the tenant id and client id, and
 adds to `groupsync_integration_principals_refused`, which has no tenant
 label. The counter counts every refusal of a registered service account:
 an inactive or browser client, a case collision, federated links, the
-one-tenant checks, and a recorded row of the other kind.
+one-tenant checks, a recorded row of the other kind, and Keycloak denying
+(401/403) group sync's read of the account's groups or organizations. A
+denied read refuses that account only; the tenant's people still sync. Any
+other read error fails the tenant's snapshot and keeps the last applied
+state. Group sync reads the account's organizations with
+`view-organizations`, which `nava-groupsync` already holds (AR-038); no new
+Keycloak role. The directory cursor does not cover the registry, so a
+changed registry (a client registered or retired) forces an apply on the
+next cycle even when Keycloak is unchanged.
 
 ```mermaid
 flowchart LR

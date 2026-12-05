@@ -269,6 +269,7 @@ type refusedIntegration struct {
 // principal never spans tenants).
 const (
 	refuseCaseCollision        = "client id registered more than once ignoring case"
+	refuseFactsDenied          = "keycloak denied group sync's read of the service account's groups or organizations"
 	refuseNotActiveIntegration = "client is not an active integration client"
 	refuseFederatedLinks       = "service account has federated links"
 	refuseOtherTenantGroup     = "member of another tenant's group"
@@ -292,6 +293,8 @@ func integrationRefusal(u identity.DirectoryUser, e registryEntry, orgs map[stri
 		return refuseCaseCollision
 	case e.kind != "integration" || e.state != "active":
 		return refuseNotActiveIntegration
+	case u.ServiceAccountFactsDenied:
+		return refuseFactsDenied
 	case len(u.FederatedLinks) > 0:
 		return refuseFederatedLinks
 	case u.InOtherTenantGroup:

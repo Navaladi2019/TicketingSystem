@@ -176,6 +176,11 @@ type DirectoryUser struct {
 	// a group under another tenant's /t/<tenant_id> subtree. Read for service
 	// accounts only.
 	InOtherTenantGroup bool `json:",omitempty"`
+	// ServiceAccountFactsDenied is true when Keycloak refused (401 or 403)
+	// group sync's read of the two facts above: a misconfigured role, not a
+	// passing fault. Group sync then refuses the account alone; the rest of
+	// the tenant still syncs. Any other read error fails the snapshot.
+	ServiceAccountFactsDenied bool `json:",omitempty"`
 }
 
 // FederatedLink is one federated identity of a user.

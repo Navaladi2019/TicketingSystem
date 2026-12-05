@@ -893,16 +893,29 @@ const ServiceAccountUsernamePrefix = "service-account-"
 // its organizations and whether it sits in another tenant's /t/ subtree.
 // Keycloak does not stop a service account joining a second organization or
 // a second tenant's group, so the adapter reports both facts and group sync
-// refuses the account. Any read error fails the snapshot.
+// refuses the account. A 401 or 403 on either read (the account lacks a
+// role: permanent until an operator fixes it) sets ServiceAccountFactsDenied
+// and clears both facts, so group sync refuses that account alone and the
+// tenant's people keep syncing. Any other read error fails the snapshot,
+// which keeps the last applied state, as every other snapshot read does.
 func (d *Directory) serviceAccountFacts(ctx context.Context, tenantID uuid.UUID, kcUserID string, du *identity.DirectoryUser) error {
 	groups, err := pages[kcGroup](ctx, d.api, d.runtime, "/users/{id}/groups", "/users/"+url.PathEscape(kcUserID)+"/groups", nil)
+	if denied(err) {
+		du.ServiceAccountFactsDenied = true
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	du.InOtherTenantGroup = slices.ContainsFunc(groups, func(g kcGroup) bool { return inOtherTenant(tenantID, g.Path) })
 	var orgs []kcOrgRef
-	if err := d.api.getJSON(ctx, d.runtime, "/organizations/members/{id}/organizations",
-		"/organizations/members/"+url.PathEscape(kcUserID)+"/organizations", nil, &orgs); err != nil {
+	err = d.api.getJSON(ctx, d.runtime, "/organizations/members/{id}/organizations",
+		"/organizations/members/"+url.PathEscape(kcUserID)+"/organizations", nil, &orgs)
+	if denied(err) {
+		du.InOtherTenantGroup, du.ServiceAccountFactsDenied = false, true
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	du.OrganizationIDs = make([]string, 0, len(orgs))
@@ -911,6 +924,12 @@ func (d *Directory) serviceAccountFacts(ctx context.Context, tenantID uuid.UUID,
 	}
 	sort.Strings(du.OrganizationIDs)
 	return nil
+}
+
+// denied reports whether err is Keycloak refusing the request (401 or 403).
+func denied(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && (se.status == http.StatusUnauthorized || se.status == http.StatusForbidden)
 }
 
 // digestOf is the opaque cursor: the SHA-256 of the snapshot's JSON.
