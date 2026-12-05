@@ -113,6 +113,15 @@ func TestRepublishRefusalMapsEachFailureToItsCode(t *testing.T) {
 	if !strings.Contains(logs.String(), "db down") {
 		t.Error("an unexpected failure is not logged")
 	}
+	logs.Reset()
+	tok := h.refusal(t.Context(), p, republishResult{EntityType: "tx"}, &entitytypes.FieldTokenError{Rule: entitytypes.RuleMasked, Field: "branch"})
+	if tok.Code != string(problem.NumberFormatInvalid) || len(tok.Errors) != 1 ||
+		tok.Errors[0].Pointer != "/definition/schema/properties/branch" || tok.Errors[0].Rule != entitytypes.RuleMasked {
+		t.Errorf("field token refusal = %+v, want number_format_invalid, rule masked on branch", tok)
+	}
+	if logs.Len() != 0 {
+		t.Errorf("a field token refusal is logged: %s", logs.String())
+	}
 	b, _ := json.Marshal(h.refusal(t.Context(), p, republishResult{EntityType: "tx"}, errors.New("db down: secret detail")))
 	if strings.Contains(string(b), "secret") {
 		t.Errorf("the report leaks the failure: %s", b)
