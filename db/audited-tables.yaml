@@ -47,7 +47,7 @@
 #     events:          INSERT, UPDATE and/or DELETE.
 #     update_of:       optional UPDATE OF column list.
 #     when:            optional WHEN, as pg_get_triggerdef deparses it.
-#   mirror_exempt:     [{role, privilege, reason}] write privileges that fire
+#   mirror_exempt:     [{role, privilege, reason, columns}] write privileges that fire
 #                      no check (A3-10 rule (ii), enforced from T-A3-4).
 #
 # Adding, removing or exempting a table is a security-review change (D-P10).
@@ -278,7 +278,7 @@ platform:
         update_of: [state]
         when: "(old.state IS DISTINCT FROM new.state)"
     mirror_exempt:
-      - { role: nava_app, privilege: UPDATE, reason: "time_zone is not a lifecycle column; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795)" }
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone], reason: "time_zone is not a lifecycle column; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795)" }
   tenant_identity_binding:
     subject_type: tenant
     key_column: tenant_id

@@ -83,6 +83,9 @@ type MirrorExemption struct {
 	Role      string `yaml:"role"`
 	Privilege string `yaml:"privilege"`
 	Reason    string `yaml:"reason"`
+	// Columns, for an UPDATE entry, are the only columns it covers; empty
+	// covers every column. Not allowed on INSERT or DELETE.
+	Columns []string `yaml:"columns"`
 }
 
 // PlatformTriggerFunction is the platform commit check's trigger function
@@ -431,6 +434,9 @@ func (a *Manifest) validatePlatform(m *grants.Manifest) []error {
 			}
 			if strings.TrimSpace(e.Reason) == "" {
 				bad("platform.%s: mirror_exempt[%d]: reason is required", name, i)
+			}
+			if len(e.Columns) > 0 && e.Privilege != "UPDATE" {
+				bad("platform.%s: mirror_exempt[%d]: columns is only allowed on an UPDATE entry", name, i)
 			}
 		}
 	}
