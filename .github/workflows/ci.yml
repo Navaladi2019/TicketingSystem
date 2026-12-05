@@ -922,6 +922,12 @@ jobs:
       # (TICK-628). Main builds them too, though its images are real, so the
       # Go cache it saves holds this build (CGO off, -trimpath) and a pull
       # request's build is warm.
+      # TICK-837: nava-core embeds the widget's CDN build, so ci-binaries runs
+      # widget-build and widget-embed first (Node from widget/.nvmrc).
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.IMAGE_THIN == '1' || env.CACHE_WRITE == 'true'
+        with:
+          node-version-file: widget/.nvmrc
       - name: Build the Go service binaries
         if: env.IMAGE_THIN == '1' || env.CACHE_WRITE == 'true'
         run: make ci-binaries
