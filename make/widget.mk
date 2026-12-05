@@ -55,8 +55,13 @@ widget-e2e-stack:
 	cd $(WIDGET_DIR) && npm run build --silent && WIDGET_E2E=stack UPSTREAM="$(NAVA_CORE_URL)" KEYCLOAK_URL="$(NAVA_KEYCLOAK_URL)" npx playwright test
 
 # TICK-837 (ADR-007 D7, D-8-8): nava-core serves the CDN file, embedded at build time. Run
-# after widget-build and before building nava-core; the copies are git-ignored.
+# after widget-build and before building nava-core; the copies are git-ignored. It fails when
+# widget/dist/cdn holds no bundle, so a binary never ships with an empty manifest. make
+# ci-binaries and deploy/compose/nava-core/Dockerfile both run widget-build, then this.
+EMBED_DIR := internal/embedbundle/assets
+
 .PHONY: widget-embed
 widget-embed:
-	rm -f internal/embedbundle/assets/nava-records.*.js
-	cp $(WIDGET_DIR)/dist/cdn/nava-records.*.js internal/embedbundle/assets/
+	@ls $(WIDGET_DIR)/dist/cdn/nava-records.*.js >/dev/null 2>&1 || { echo "widget-embed: no $(WIDGET_DIR)/dist/cdn/nava-records.<version>.js: run make widget-build first" >&2; exit 1; }
+	rm -f $(EMBED_DIR)/nava-records.*.js
+	cp $(WIDGET_DIR)/dist/cdn/nava-records.*.js $(EMBED_DIR)/
