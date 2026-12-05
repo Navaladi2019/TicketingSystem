@@ -29,6 +29,7 @@ erDiagram
         boolean enabled
         jsonb federated_links "NULL = unknown; no default"
         timestamptz synced_at
+        text kind "user | integration; INSERT only (TICK-821)"
     }
     groups {
         uuid tenant_id PK,FK
@@ -98,7 +99,8 @@ catalogue gate checks the 15 new ones.
 
 | Table | `nava_app` | `nava_groupsync` |
 | --- | --- | --- |
-| `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`), DELETE |
+| `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`, `deleted_at`; never `kind`) |
+| `embedding_client_registry` (platform table, TICK-821) | SELECT (`client_id`, `display_name`, `kind`, `state`) | SELECT (`client_id`, `kind`, `state`) |
 | `groups` | SELECT | SELECT, INSERT, UPDATE (`path`), DELETE |
 | `group_members` | SELECT | SELECT, INSERT, DELETE |
 | `org_units` | SELECT | SELECT, INSERT, UPDATE (`parent_id`, `name`), DELETE |
@@ -630,3 +632,74 @@ its own, because tenants are never deleted at runtime (the same as T18a).
 - The migration is forward-only, like every migration here (`db/README.md`).
   To back it out, a later migration would drop the table, once no code
   reads it.
+
+## Integration principals (TICK-821)
+
+ADR-007 D4: a host backend calls the API with `client_credentials` on a
+confidential client. Its Keycloak service-account user is recorded as a
+`principals` row with `kind = 'integration'`, `federated_links = '[]'` and no
+email, so the resolver's existing checks pass it without a new branch (spike
+S2, `docs/adr/ADR-007/spikes/s2-service-account-org.md`). People get
+`kind = 'user'`, the column default.
+
+Keycloak 26.8.1 sends no service-account marker on the user routes sync
+reads (no `serviceAccountClientId` on group members, `GET /users/{id}` or the
+user search; checked against a real 26.8.1). The only sign is the username,
+`service-account-<clientId>` in lower case, and an admin can create a person
+with such a username. So the username is only a claim. Sync confirms it
+against `embedding_client_registry` (plan contract C4), which only the
+operator route writes after Keycloak created the client. Keycloak refuses to
+create a client whose service-account username a person already holds (409),
+so a registered client's username names its real service account.
+`TestServiceAccountUsernameSquat` pins that 409 against the real Keycloak.
+A registered client's username is trusted only while Keycloak holds it:
+retire the registry row before deleting the client or changing its
+`clientId`. Two registry rows whose `client_id` differs only by case make
+the name ambiguous; sync refuses it rather than pick one.
+`nava_groupsync` may read the registry's `client_id`, `kind` and `state`
+(PR #1100 grant verdict, which replaces TICK-810's rule that group sync does
+not read the registry).
+
+A user whose name matches no registry row is a person (`kind = 'user'`), as
+before ADR-007. Sync writes `kind` on INSERT only: `nava_groupsync` has no
+UPDATE on it, and `principals_kind_check` admits only the two values. A
+recorded row whose kind differs from the derived one (for example, a service
+account synced before its client was registered) is never rewritten. Sync
+tombstones it, drops its memberships and reports it with the refusals below;
+an operator resolves that row.
+
+Keycloak does not stop a service account joining a second organization or a
+second tenant's group, so sync checks it on every cycle. A registered
+account is recorded only when its client is an active `integration` client,
+it has no federated links, it is in exactly one organization, that
+organization is bound to the tenant, and it is in no group under another
+tenant's `/t/` subtree. Otherwise sync records nothing for it (or tombstones the row an
+earlier cycle wrote), logs a warning with the tenant id and client id, and
+adds to `groupsync_integration_principals_refused`, which has no tenant
+label. The counter counts every refusal of a registered service account:
+an inactive or browser client, a case collision, federated links, the
+one-tenant checks, a recorded row of the other kind, and Keycloak denying
+(401/403) group sync's read of the account's groups or organizations. A
+denied read refuses that account only; the tenant's people still sync. Any
+other read error fails the tenant's snapshot and keeps the last applied
+state. Group sync reads the account's organizations with
+`view-organizations`, which `nava-groupsync` already holds (AR-038); no new
+Keycloak role. The directory cursor does not cover the registry, so a
+changed registry (a client registered or retired) forces an apply on the
+next cycle even when Keycloak is unchanged.
+
+Runbook: losing `view-organizations` (or `view-users`) on `nava-groupsync`
+refuses every tenant's integration principals until the role is restored;
+`groupsync_integration_principals_refused` rises by one per integration per
+cycle. Each refused row revives by itself on the next clean cycle (same id,
+kind, memberships). A kind-mismatch row does not: it stays tombstoned until
+an operator acts.
+
+```mermaid
+flowchart LR
+  SNAP["directory snapshot<br/>(member of /t/&lt;tenant&gt;/…)"] --> SA{"username service-account-&lt;id&gt;<br/>and &lt;id&gt; in the registry?"}
+  SA -->|no| USER["principals row<br/>kind = user"]
+  SA -->|yes| ONE{"active integration client,<br/>no federated links,<br/>one organization bound to the tenant,<br/>no other tenant's group?"}
+  ONE -->|yes| INT["principals row<br/>kind = integration<br/>federated_links = []"]
+  ONE -->|no| REF["no row (tombstone if one existed)<br/>warn log + refused counter"]
+```

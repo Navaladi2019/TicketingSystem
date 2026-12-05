@@ -42,6 +42,15 @@ type Principal struct {
 	ClientID string
 }
 
+// Principal kinds (principals.kind, ADR-007 D4), written by group sync. An
+// integration principal is a host backend's Keycloak service account; it has
+// no federated links. The resolver does not read the kind: it applies the
+// same checks to both.
+const (
+	PrincipalKindUser        = "user"
+	PrincipalKindIntegration = "integration"
+)
+
 // IdentityResolver turns a raw access token into a tenant principal. Only the
 // core API's authentication middleware calls it.
 //
@@ -150,6 +159,28 @@ type DirectoryUser struct {
 	// when the attribute is absent. groupsync honours it only when it names a
 	// live unit the user belongs to.
 	PrimaryOrgUnitPath string `json:",omitempty"`
+	// ServiceAccountName is set only for a user whose Keycloak username has
+	// the service-account prefix ("service-account-<clientId>"): the clientId
+	// part, lowercased as Keycloak stores usernames. It is a claim, not proof:
+	// Keycloak sends no service-account marker on any user route, and an
+	// admin can create a person with such a username. Group sync records the
+	// user as an integration principal (ADR-007 D4) only when the name is an
+	// active integration client in embedding_client_registry, the user has no
+	// federated links, and the two facts below say it belongs to exactly one
+	// tenant.
+	ServiceAccountName string `json:",omitempty"`
+	// OrganizationIDs are the Keycloak organizations the service account is
+	// a member of, sorted. Read for service accounts only.
+	OrganizationIDs []string `json:",omitempty"`
+	// InOtherTenantGroup is true when the service account is also a member of
+	// a group under another tenant's /t/<tenant_id> subtree. Read for service
+	// accounts only.
+	InOtherTenantGroup bool `json:",omitempty"`
+	// ServiceAccountFactsDenied is true when Keycloak refused (401 or 403)
+	// group sync's read of the two facts above: a misconfigured role, not a
+	// passing fault. Group sync then refuses the account alone; the rest of
+	// the tenant still syncs. Any other read error fails the snapshot.
+	ServiceAccountFactsDenied bool `json:",omitempty"`
 }
 
 // FederatedLink is one federated identity of a user.

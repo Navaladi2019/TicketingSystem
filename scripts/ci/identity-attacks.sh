@@ -80,7 +80,7 @@ export NAVA_TEST_PG_URL
 ci5_stream="${CI5_STREAM:-ci5.json}"
 stack_stream="${IDENTITY_STREAM:-identity-stream.json}"
 status=0
-go test -tags identitystack,ci5 -count=1 -json -run '^(TestCI5|TestE14)$' ./internal/identitystack "$@" >"$ci5_stream" || status=1
+go test -tags identitystack,ci5 -count=1 -json -run '^(TestCI5|TestE14|TestIntegrationPrincipalSync|TestServiceAccountUsernameSquat)$' ./internal/identitystack "$@" >"$ci5_stream" || status=1
 go run ./tools/ci/ci5report -out "${CI5_REPORT:-ci5-report.md}" <"$ci5_stream" || status=1
 # Standalone run: make stack-test-identity has not written its stream.
 if [ ! -s "$stack_stream" ]; then

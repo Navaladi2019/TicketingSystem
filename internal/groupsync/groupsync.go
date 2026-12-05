@@ -86,10 +86,18 @@ type Syncer struct {
 	// largest live org-unit count over the tenants the cycle visited. It never
 	// gates a sync (ADR-010-A2 A2-7); the alert is the only reaction.
 	unitsLive metric.Int64Gauge
+	// refusedSA is groupsync_integration_principals_refused (TICK-821).
+	refusedSA metric.Int64Counter
 
 	mu      sync.Mutex
 	cursors map[uuid.UUID]string
-	lastOK  map[uuid.UUID]time.Time
+	// registryPrints is, per tenant, the embedding_client_registry
+	// fingerprint the last apply ran with (TICK-821). The directory cursor
+	// does not cover the registry, so a changed fingerprint forces an apply:
+	// registering or retiring a client takes effect on the next cycle even
+	// when Keycloak is unchanged.
+	registryPrints map[uuid.UUID]string
+	lastOK         map[uuid.UUID]time.Time
 	// closureChecked is the time of each tenant's last committed closure
 	// comparison; no entry means due at once (TICK-1166).
 	closureChecked map[uuid.UUID]time.Time
@@ -163,17 +171,30 @@ func New(pool *pgxpool.Pool, dir identity.DirectoryAdmin, mp metric.MeterProvide
 		"groupsync_org_units_live_max",
 		metric.WithDescription("Largest live org-unit count of any tenant visited in the cycle, set once per cycle. Never labelled by tenant. Alerted above the ADR-010-A2 certified tree (rules/groupsync.yml); it never gates a sync."),
 		metric.WithUnit("{unit}"))
-	if err := errors.Join(unrErr, drErr, liveErr); err != nil {
+	// TICK-821 (ADR-007 D4, RR2): a registered service account that may not
+	// be this tenant's integration principal is not recorded. No tenant
+	// attribute (T01); the tenant, client id and reason are in the log line.
+	rsa, rsaErr := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/groupsync").Int64Counter(
+		"groupsync_integration_principals_refused",
+		metric.WithDescription("Registered service accounts group sync refused to record or kept tombstoned as integration principals, summed over applied tenant syncs: client not an active integration client or registered twice ignoring case, federated links, not in exactly one tenant (organization count, unbound organization, another tenant's group), or a recorded row of the other kind. Never labelled by tenant; the tenant, client id and reason are named in a log line."),
+		metric.WithUnit("{account}"))
+	if err := errors.Join(unrErr, drErr, liveErr, rsaErr); err != nil {
 		return nil, fmt.Errorf("groupsync: %w", err)
 	}
 	// A series that exists at 0 from the start lets the alert see the first
 	// repair as an increase (TICK-1124).
 	dr.Add(context.Background(), 0)
 	return &Syncer{
-		pool: pool, dir: dir, log: log, opts: opts, lag: h, subtree: sub, unrooted: unr, drift: dr, unitsLive: live,
-		cursors: map[uuid.UUID]string{}, lastOK: map[uuid.UUID]time.Time{}, closureChecked: map[uuid.UUID]time.Time{}, compareClosure: compareAndRepairClosure, liveUnits: map[uuid.UUID]int{}, countLive: countLiveOrgUnits, started: opts.Now(),
+		pool: pool, dir: dir, log: log, opts: opts, lag: h, subtree: sub, unrooted: unr, drift: dr, unitsLive: live, refusedSA: rsa,
+		cursors: map[uuid.UUID]string{}, registryPrints: map[uuid.UUID]string{}, lastOK: map[uuid.UUID]time.Time{}, closureChecked: map[uuid.UUID]time.Time{}, compareClosure: compareAndRepairClosure, liveUnits: map[uuid.UUID]int{}, countLive: countLiveOrgUnits, started: opts.Now(),
 	}, nil
 }
+
+// registryPrintSQL fingerprints what sync reads of embedding_client_registry
+// (a platform table, no RLS; nava_groupsync reads client_id, kind, state).
+// One row per host app, so the read is cheap on every cycle.
+const registryPrintSQL = `SELECT coalesce(string_agg(client_id || ':' || kind || ':' || state, ',' ORDER BY client_id), '')
+FROM embedding_client_registry`
 
 // tenantsSQL runs with no tenant set: binding_lookup lets nava_groupsync read
 // every binding.
@@ -370,18 +391,20 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 	// by one interval, and only while this process keeps losing the lock.
 	s.mu.Lock()
 	cursor := s.cursors[tenantID]
+	lastPrint := s.registryPrints[tenantID]
 	lastChecked, hasChecked := s.closureChecked[tenantID]
 	s.mu.Unlock()
 	// Due: never compared by this process, or the interval has passed (TICK-1166).
 	due := !hasChecked || s.opts.Now().Sub(lastChecked) >= s.opts.ClosureCheckInterval
 	compared := false // a comparison ran and its work is in the transaction
 
-	var digest string
+	var digest, regPrint string
 	var snapAt time.Time
 	subtreeMax := -1 // -1: nothing applied, nothing to record
 	unrooted := 0
 	driftRepaired := false
 	liveUnits := -1 // -1: not counted this cycle
+	var refusedSAs []refusedIntegration
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var locked bool
 		if err := tx.QueryRow(ctx, lockSQL, LockName(tenantID)).Scan(&locked); err != nil {
@@ -401,6 +424,12 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		// The snapshot is read under the lock, so a process that waited out
 		// another's sync never applies an older snapshot over a newer one.
 		snapAt = s.opts.Now()
+		if err := tx.QueryRow(ctx, registryPrintSQL).Scan(&regPrint); err != nil {
+			return fmt.Errorf("read client registry: %w", err)
+		}
+		if regPrint != lastPrint {
+			cursor = "" // the registry changed: apply even an unchanged snapshot
+		}
 		changes, d, err := s.dir.ChangesSince(ctx, tenantID, cursor)
 		if err != nil {
 			return fmt.Errorf("directory snapshot: %w", err)
@@ -436,6 +465,7 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		}
 		subtreeMax = st.OrgSubtreeMax
 		unrooted = st.ClosureUnrooted
+		refusedSAs = st.IntegrationsRefused
 		driftRepaired = st.ClosureDriftRepaired
 		// A run that touched no unit already compared inside apply.
 		compared = st.ClosureCompared
@@ -482,6 +512,13 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		s.log.WarnContext(ctx, "group sync: live org units have no closure self row and are outside every region",
 			slog.String("tenant_id", tenantID.String()), slog.Int("org_closure_unrooted", unrooted))
 	}
+	if len(refusedSAs) > 0 {
+		s.refusedSA.Add(ctx, int64(len(refusedSAs)))
+		for _, r := range refusedSAs {
+			s.log.WarnContext(ctx, "group sync: a service account was not recorded as an integration principal; it must belong to exactly one tenant",
+				slog.String("tenant_id", tenantID.String()), slog.String("client_id", r.ClientID), slog.String("reason", r.Reason))
+		}
+	}
 	if subtreeMax >= 0 {
 		s.subtree.Record(ctx, int64(subtreeMax))
 	}
@@ -493,6 +530,7 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		s.closureChecked[tenantID] = s.opts.Now()
 	}
 	s.cursors[tenantID] = digest
+	s.registryPrints[tenantID] = regPrint
 	s.lastOK[tenantID] = snapAt
 	s.mu.Unlock()
 	return res

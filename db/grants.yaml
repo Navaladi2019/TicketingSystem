@@ -496,7 +496,12 @@ roles:
     schemas: { public: [USAGE] }
     tables:
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
+      # TICK-821: kind is written on INSERT only; no UPDATE, so a principal's
+      # kind (user or integration) never changes after sync records it.
       principals: { SELECT: [], INSERT: [], UPDATE: [email, enabled, federated_links, synced_at, deleted_at] }
+      # TICK-821 (ADR-007 D4, plan contract C4): sync confirms a service account
+      # against the operator-written registry. Its public kind and state only.
+      embedding_client_registry: { SELECT: [client_id, kind, state] }
       # ADR-004-E5 (TICK-534): sync tombstones a group (deleted_at) and
       # revives it on the same id; never UPDATE id or keycloak_group_id, and
       # no DELETE (step (ii), TICK-538; D2, D10).
