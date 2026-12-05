@@ -537,6 +537,9 @@ func embeddingGlobalTables(fsys fs.FS, g *catalog.GlobalTables) *catalog.GlobalT
 	return out
 }
 
+// tenantPlatformTables are the tables T-A3-4 moves from exempt: to platform:.
+var tenantPlatformTables = []string{"tenants", "tenant_identity_binding", "tenant_email_domain", "tenant_admin_group", "tenant_auditor_group"}
+
 // beforeEmbeddingClients is m and a without the platform audit sink's grants
 // and the platform: section when fsys stops before platformAuditMigration,
 // and without both embedding tables when it stops before
@@ -544,7 +547,20 @@ func embeddingGlobalTables(fsys fs.FS, g *catalog.GlobalTables) *catalog.GlobalT
 // it created. beforeACLTables calls it.
 func beforeEmbeddingClients(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	if _, err := fs.Stat(fsys, platformAuditMigration); err == nil {
-		return m, a
+		if _, err := fs.Stat(fsys, tenantChecksMigration); err == nil {
+			return m, a
+		}
+		// Stopped between the sink and the tenant triggers: the five tenant
+		// tables are on platform: in the real manifest but have no trigger
+		// yet, so they count as exempt here (TICK-1270).
+		am := *a
+		am.Platform = maps.Clone(a.Platform)
+		am.Exempt = maps.Clone(a.Exempt)
+		for _, tbl := range tenantPlatformTables {
+			delete(am.Platform, tbl)
+			am.Exempt[tbl] = audited.Exemption{Reason: "tenant triggers not applied yet"}
+		}
+		return m, &am
 	}
 	drop := []string{"platform_audit_log"}
 	_, err := fs.Stat(fsys, embeddingTablesMigration)
@@ -563,6 +579,10 @@ func beforeEmbeddingClients(fsys fs.FS, m *grants.Manifest, a *audited.Manifest)
 	}
 	am := *a
 	am.Platform = nil
+	am.Exempt = maps.Clone(a.Exempt)
+	for _, tbl := range tenantPlatformTables {
+		am.Exempt[tbl] = audited.Exemption{Reason: "no platform section before the sink"}
+	}
 	am.Audited = maps.Clone(a.Audited)
 	for _, tbl := range drop {
 		delete(am.Audited, tbl)

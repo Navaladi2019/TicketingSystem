@@ -228,29 +228,30 @@ func (s *PGStore) recordGroup(ctx context.Context, tenantID uuid.UUID, kcGroupID
 			tenantID, id, kcGroupID, path); err != nil {
 			return err
 		}
-		var exists bool
-		if err := tx.QueryRow(ctx,
-			"SELECT EXISTS (SELECT 1 FROM groups WHERE tenant_id = $1 AND keycloak_group_id = $2 AND deleted_at IS NULL)",
-			tenantID, kcGroupID).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
+		var groupID uuid.UUID
+		err := tx.QueryRow(ctx,
+			"SELECT id FROM groups WHERE tenant_id = $1 AND keycloak_group_id = $2 AND deleted_at IS NULL",
+			tenantID, kcGroupID).Scan(&groupID)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrAdminGroupMissing
+		}
+		if err != nil {
+			return err
 		}
 		// The row names the group's real id, whoever created it: group sync
 		// may have inserted the group first, under an id of its own. The
 		// entry is written only when the pointer row was inserted (A3-14):
-		// a replay, or a tenant that already has it, writes none.
-		var groupID uuid.UUID
-		err := tx.QueryRow(ctx,
+		// a replay, or a tenant that already has it, writes none. The tag
+		// is read, not RETURNING: nava_onboard may select tenant_id only.
+		tag, err := tx.Exec(ctx,
 			`INSERT INTO `+table+` (tenant_id, group_id)
 			 SELECT tenant_id, id FROM groups WHERE tenant_id = $1 AND keycloak_group_id = $2 AND deleted_at IS NULL
-			 ON CONFLICT DO NOTHING RETURNING group_id`, tenantID, kcGroupID).Scan(&groupID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
+			 ON CONFLICT DO NOTHING`, tenantID, kcGroupID)
 		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return nil
 		}
 		after := platform.TenantDetail{AdminGroupID: &groupID}
 		if table == "tenant_auditor_group" {
@@ -385,20 +386,17 @@ func (s *PGStore) Activate(ctx context.Context, tenantID uuid.UUID) error {
 func (s *PGStore) ReleaseDomains(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	var n int64
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "DELETE FROM tenant_email_domain WHERE tenant_id = $1 RETURNING domain", tenantID)
+		tag, err := tx.Exec(ctx, "DELETE FROM tenant_email_domain WHERE tenant_id = $1", tenantID)
 		if err != nil {
 			return err
 		}
-		freed, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		n = int64(len(freed))
+		n = tag.RowsAffected()
 		if n == 0 {
 			return nil
 		}
-		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate,
-			platform.TenantDetail{EmailDomains: freed}, platform.TenantDetail{})
+		// No detail: nava_onboard cannot read the domains it deleted, and
+		// they were recorded by the create entry.
+		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate, nil, nil)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("onboard: release domains: %w", err)
