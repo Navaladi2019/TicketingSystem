@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -49,7 +50,7 @@ func TestSealStartRowStartsItsOwnRun(t *testing.T) {
 	ctx := context.Background()
 	fe, addr := startFrontend(t)
 	tenant := uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, $2)", tenant, uuid.Must(uuid.NewV7()))
 	d, _, _ := dispatcherOn(t, e.relay, addr, Options{})
 
@@ -93,7 +94,7 @@ func TestDelayedSealRowClaimedOnlyAfterAvailableAt(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
 	tenant := uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, $2)", tenant, uuid.Must(uuid.NewV7()))
 	r := newProbe(t, e.relay, Options{})
 

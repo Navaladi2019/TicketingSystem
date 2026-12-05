@@ -104,6 +104,7 @@ func TestTenantTimeZoneIsolationDatabaseLayer(t *testing.T) {
 	}
 
 	for _, stmt := range []string{
+		// platform-entry: refused (42501, nava_app has no UPDATE on tenants.state)
 		`UPDATE tenants SET state = 'provisioning' WHERE id = $1`,
 		`UPDATE tenants SET id = gen_random_uuid() WHERE id = $1`,
 	} {

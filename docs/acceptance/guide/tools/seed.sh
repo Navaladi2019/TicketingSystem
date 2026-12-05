@@ -16,7 +16,8 @@
 # this writes what S3 and S5's acceptance kits wrote by hand: tenants A and B
 # (`active`), their identity binding under the pinned issuer, and their email
 # domains, as the bootstrap superuser over the postgres container's Unix
-# socket. Idempotent: run it again at any time.
+# socket, each tenant's rows with their platform entry (see platform_entry).
+# Idempotent: run it again at any time.
 #
 # Usage, from anywhere, with the stack up:  sh docs/acceptance/guide/tools/seed.sh
 set -eu
@@ -34,18 +35,58 @@ ISSUER="${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava"
 A=00000000-0000-4000-8000-0000000000a1
 B=00000000-0000-4000-8000-0000000000b1
 
+# Platform entries (ADR-004-A3 A3-11, A3-15; TICK-1289): since migration
+# 20261205120000 a COMMIT that inserts a tenants, tenant_identity_binding,
+# tenant_email_domain, tenant_admin_group or tenant_auditor_group row fails
+# with 23514 (platform_audit_commit_check) unless the same transaction holds a
+# platform_audit_log entry for subject tenant, key = the tenant id. Superusers
+# get no exception. platform_entry ACTION TENANT CONDITION is the psql text
+# that writes that entry as nava_onboard (the one role with an INSERT policy),
+# as scripts/dev/demo-outbox.sh and platformtest.TenantSQL do, but only when
+# CONDITION (SQL, run as the superuser before the switch) says this
+# transaction really inserts a checked row: a re-run inserts nothing and so
+# writes no entry, and the audit log never says `create` for a tenant that
+# already existed. The commit check runs as the committing superuser, which
+# reads the log past RLS. Every caller runs it inside BEGIN ... COMMIT.
+platform_entry() {
+  cat <<EOF
+SELECT ($3) AS seed_entry \gset
+\if :seed_entry
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+  VALUES (gen_random_uuid(), '$1', 'tenant', '$2', 'operator:fixture', 'onboarding')
+  ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
+RESET ROLE;
+\endif
+EOF
+}
+
+# One tenant's onboarding rows in one transaction, as onboarding writes them
+# (internal/onboard): `create` covers the tenants row and its domain, `update`
+# the identity binding (and a domain added to a tenant that already exists).
+seed_tenant() { # tenant id, IdP alias, email domain
+  cat <<EOF
+BEGIN;
+$(platform_entry create "$1" "NOT EXISTS (SELECT 1 FROM tenants WHERE id = '$1')")
+$(platform_entry update "$1" "NOT EXISTS (SELECT 1 FROM tenant_identity_binding WHERE tenant_id = '$1' AND issuer = '$ISSUER' AND org_id = '$1')
+  OR (EXISTS (SELECT 1 FROM tenants WHERE id = '$1')
+      AND NOT EXISTS (SELECT 1 FROM tenant_email_domain WHERE tenant_id = '$1' AND domain = '$3'))")
+-- platform-entry: entry above (platform_entry in this transaction)
+INSERT INTO tenants (id, state) VALUES ('$1', 'active') ON CONFLICT (id) DO NOTHING;
+-- platform-entry: entry above (platform_entry in this transaction)
+INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases)
+  VALUES ('$1', '$ISSUER', '$1', '{$2}') ON CONFLICT DO NOTHING;
+-- platform-entry: entry above (platform_entry in this transaction)
+INSERT INTO tenant_email_domain (tenant_id, domain) VALUES ('$1', '$3') ON CONFLICT DO NOTHING;
+COMMIT;
+EOF
+}
+
 echo "seed: tenants A and B, issuer $ISSUER"
 dc exec -T postgres sh -c \
   'PGPASSWORD=$(cat /run/pg_superuser_password) psql -q -v ON_ERROR_STOP=1 -U pgadmin -d nava' <<SQL
-INSERT INTO tenants (id, state) VALUES ('$A', 'active'), ('$B', 'active')
-  ON CONFLICT (id) DO NOTHING;
-INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
-  ('$A', '$ISSUER', '$A', '{idp-tenant-a}'),
-  ('$B', '$ISSUER', '$B', '{idp-tenant-b}')
-  ON CONFLICT DO NOTHING;
-INSERT INTO tenant_email_domain (tenant_id, domain) VALUES
-  ('$A', 'tenant-a.test'), ('$B', 'tenant-b.test')
-  ON CONFLICT DO NOTHING;
+$(seed_tenant "$A" idp-tenant-a tenant-a.test)
+$(seed_tenant "$B" idp-tenant-b tenant-b.test)
 SELECT t.id AS tenant, t.state, b.issuer FROM tenants t JOIN tenant_identity_binding b ON b.tenant_id = t.id
  WHERE t.id IN ('$A', '$B') ORDER BY 1;
 SQL
@@ -133,7 +174,9 @@ echo "seed: admin@tenant-a.test is in /t/$A/admins"
 # both seeded tenants need the row. B has no admin user in the realm.
 parentb=$(kc "$KC/admin/realms/nava/group-by-path/t/$B" | first_id)
 [ -n "$parentb" ] || { echo "seed: no group /t/$B in realm nava" >&2; exit 1; }
-code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $kc_token"   -H 'Content-Type: application/json' -d '{"name":"admins"}' "$KC/admin/realms/nava/groups/$parentb/children")
+code=$(curl -sS -w '
+%{http_code}' -X POST -H "Authorization: Bearer $kc_token"   -H 'Content-Type: application/json' -d '{"name":"admins"}' "$KC/admin/realms/nava/groups/$parentb/children" |
+  tail -n 1)
 case $code in 201|409) ;; *) echo "seed: creating /t/$B/admins answered HTTP $code" >&2; exit 1 ;; esac
 echo "seed: /t/$B/admins exists"
 
@@ -161,9 +204,24 @@ for t in incident request change; do
   fi
 done
 tpl() { cat "internal/metadata/templates/$1.json"; }
+# pointer_missing TENANT: SQL that is true when the pointer inserts below give
+# TENANT a new tenant_admin_group or tenant_auditor_group row (both keyed by
+# tenant_id alone).
+pointer_missing() {
+  printf '%s' "(NOT EXISTS (SELECT 1 FROM tenant_admin_group WHERE tenant_id = '$1')
+    AND EXISTS (SELECT 1 FROM groups WHERE tenant_id = '$1' AND path = '/t/$1/admins'))
+  OR (NOT EXISTS (SELECT 1 FROM tenant_auditor_group WHERE tenant_id = '$1')
+    AND EXISTS (SELECT 1 FROM groups WHERE tenant_id = '$1' AND path = '/t/$1/auditors'))"
+}
 echo "seed: tenant A's admin group, incident/request/change at version 1 in A and B"
 dc exec -T postgres sh -c \
   'PGPASSWORD=$(cat /run/pg_superuser_password) psql -q -v ON_ERROR_STOP=1 -U pgadmin -d nava' <<SQL
+-- The two group pointers (A3-15: `update`), in one transaction with each
+-- tenant's entry, written only for a tenant that gets a new pointer row.
+BEGIN;
+$(platform_entry update "$A" "$(pointer_missing "$A")")
+$(platform_entry update "$B" "$(pointer_missing "$B")")
+-- platform-entry: entry above (platform_entry in this transaction)
 INSERT INTO tenant_admin_group (tenant_id, group_id)
   SELECT tenant_id, id FROM groups WHERE tenant_id IN ('$A', '$B') AND path = '/t/' || tenant_id::text || '/admins'
   ON CONFLICT DO NOTHING;
@@ -175,6 +233,7 @@ END \$\$;
 -- Auditors groups (P5-18): the realm import creates /t/<tenant>/auditors and
 -- group sync the groups rows; the pointer rows of tenants onboarded before
 -- tenant_auditor_group are written here, as the migrator.
+-- platform-entry: entry above (platform_entry in this transaction)
 INSERT INTO tenant_auditor_group (tenant_id, group_id)
   SELECT tenant_id, id FROM groups WHERE tenant_id IN ('$A', '$B') AND path = '/t/' || tenant_id::text || '/auditors'
   ON CONFLICT DO NOTHING;
@@ -183,6 +242,7 @@ DO \$\$ BEGIN
     RAISE EXCEPTION 'no groups row for an auditors group after group sync';
   END IF;
 END \$\$;
+COMMIT;
 CREATE TEMP TABLE seed_tpl (name text, doc json);
 INSERT INTO seed_tpl VALUES
   ('Incident', \$tpl\$$(tpl incident)\$tpl\$),

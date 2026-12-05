@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
@@ -100,8 +101,9 @@ func duplicateBindingRefused(ctx context.Context, c Cluster) error {
 		return err
 	}
 	const issuer = "https://idp.example/realms/nava"
+	// The control commits through platformtest.ExecTenant (with its platform entry); the duplicates are refused (23505).
 	insert := "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, $2, $3)"
-	if _, err := super.Exec(ctx, insert, TenantB, issuer, "org-ci5-control"); err != nil {
+	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Update, TenantB, insert, TenantB, issuer, "org-ci5-control"); err != nil {
 		return fmt.Errorf("control: a fresh binding: %w", err)
 	}
 	if _, err := super.Exec(ctx, "DELETE FROM tenant_identity_binding WHERE org_id = 'org-ci5-control'"); err != nil {
@@ -111,6 +113,7 @@ func duplicateBindingRefused(ctx context.Context, c Cluster) error {
 		{TenantB, bindingIssuerOrgKey},
 		{TenantA, "tenant_identity_binding_pkey"},
 	} {
+		// platform-entry: refused (23505)
 		_, err := super.Exec(ctx, insert, want.tenant, issuer, "org-a")
 		switch {
 		case err == nil:

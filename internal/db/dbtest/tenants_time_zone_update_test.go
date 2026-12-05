@@ -90,6 +90,7 @@ func TestTick795TenantIsolation(t *testing.T) {
 		}
 	}
 
+	// platform-entry: refused (42501)
 	_, err := execIn(app, tenantA, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantA)
 	wantSQLState(t, "nava_app updates its tenant's state", err, "42501")
 	_, err = execIn(app, tenantA, "UPDATE tenants SET id = $2 WHERE id = $1", tenantA, tenantB)

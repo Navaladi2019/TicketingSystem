@@ -2,8 +2,10 @@
 title: "Roles and grants"
 section: database
 status: delivered
-sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-E10, ADR-010-A1, ADR-006-A3]
+sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3]
+stories: [S23, S33]
+tests: [TestTick1270PA9WritePrivilegeRules]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -69,3 +71,47 @@ with a reason (`db/audited-tables.yaml`, ADR-004 R12). The gate fails on a
 table that is neither.
 
 <!-- gen:audited -->
+
+## Platform tables and CI-A3 (S33 story branch)
+
+A table under `platform:` in `db/audited-tables.yaml` belongs to no tenant,
+so its writes are audited in [`platform_audit_log`](audit.md#platform-audit-log),
+not in a tenant's chain (ADR-004-A3). S23 put `embedding_client_registry`
+there; S33 (TICK-1270) adds `tenants`, `tenant_identity_binding`,
+`tenant_email_domain`, `tenant_admin_group` and `tenant_auditor_group`. The
+catalogue gate counts a `platform:` table as covered, on a fully or partly
+migrated database alike.
+
+**`nava_onboard` is the platform writer.** It is the only role that may
+insert into `platform_audit_log`, and the only role allowed a write that a
+platform commit check sees: on `tenants` `INSERT (id, state,
+onboarding_request_hash)` and `UPDATE (state)`; `INSERT` on
+`tenant_identity_binding`; `INSERT` and `DELETE` on `tenant_email_domain`;
+`INSERT (tenant_id, group_id)` on both group pointer tables. Each such write
+needs its entry in the same transaction.
+
+**`mirror_exempt`.** A write privilege that no platform trigger checks is
+allowed only with a `mirror_exempt` entry `{role, privilege, reason}` in the
+manifest. Today there are two: `nava_groupsync` `DELETE` on
+`tenant_admin_group` and `tenant_auditor_group` (Keycloak is the source, and
+the delete may also come through `REFERENCES groups ON DELETE CASCADE`), and
+`nava_app` `UPDATE` on `tenants` (`time_zone`, audited as `tenant_setting` in
+the tenant's own log).
+
+**CI-A3 (`internal/db/audited`, `checkPlatformWrites`)** reads the triggers
+from the manifest and the privileges from the catalogue, per runtime role,
+membership and `PUBLIC` included, and fails when:
+
+- **(i)** a role other than `nava_onboard` holds a write privilege a trigger
+  checks (A3-10 rule (i));
+- **(ii)** a role holds a write privilege no trigger checks and has no
+  `mirror_exempt` entry with a non-empty reason (A3-10 rule (ii));
+- any runtime role, `nava_onboard` included, holds `TRUNCATE` on a platform
+  table, since `TRUNCATE` fires no row trigger (TICK-1284);
+- a role can `UPDATE` a column outside every trigger's `UPDATE OF` list
+  without a `mirror_exempt` entry: `UPDATE` is judged per column, so
+  `nava_onboard` with `UPDATE (state, onboarding_request_hash)` would fail on
+  the second column (TICK-1284).
+
+`TestTick1270PA9WritePrivilegeRules` grants each forbidden privilege in turn
+and shows CI-A3 fail, and the real manifest and grants pass.

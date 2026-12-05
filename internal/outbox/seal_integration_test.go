@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -24,7 +25,7 @@ import (
 // audit_chain_head at version, as onboarding (A6.2) will.
 func seedHead(t *testing.T, conn *pgx.Conn, tenant uuid.UUID, version int64) {
 	t.Helper()
-	mustExec(t, conn, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+	execTenant(t, conn, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
 	mustExec(t, conn, "INSERT INTO audit_chain_head (tenant_id, id, version) VALUES ($1, $2, $3)",
 		tenant, uuid.Must(uuid.NewV7()), version)
 }
@@ -177,7 +178,7 @@ func TestEnqueueSealTenantIsolation(t *testing.T) {
 	for _, p := range producers(e) {
 		t.Run(p.role, func(t *testing.T) {
 			a, b := uuid.New(), uuid.New()
-			mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", a)
+			execTenant(t, e.super, platformtest.Create, a, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", a)
 			seedHead(t, e.super, b, 1)
 
 			err := tenancy.InTenantTx(ctx, p.pool, a, func(tx pgx.Tx) error {

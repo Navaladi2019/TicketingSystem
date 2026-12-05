@@ -478,6 +478,13 @@ func TestTick1266UpDown(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The tenant triggers (T-A3-4) call platform_audit_commit_check, so their
+	// migration's Down runs first, as goose would run it.
+	tenantUp, tenantDown, ok := strings.Cut(readMigration(t, tenantChecksMigration), "-- +goose Down")
+	if !ok {
+		t.Fatal("no Down section in " + tenantChecksMigration)
+	}
+	apply(tenantDown)
 	apply(down)
 	if got := queryString(t, super, `SELECT count(*)::text FROM pg_proc WHERE proname IN
 		('platform_audit_log_insert_assert', 'platform_audit_log_append_only', 'platform_audit_commit_check')`); got != "0" {
@@ -495,6 +502,11 @@ func TestTick1266UpDown(t *testing.T) {
 	})
 	if code, con := pgErrDetail(err); code != "23514" || con != registryCommitCheck {
 		t.Errorf("registry write with no entry after Up again: %v", err)
+	}
+	apply(tenantUp)
+	if got := queryString(t, super, `SELECT count(*)::text FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+		WHERE p.proname = 'platform_audit_commit_check' AND NOT t.tgisinternal`); got != "7" {
+		t.Errorf("platform commit-check triggers after both Ups = %s, want 7", got)
 	}
 }
 

@@ -50,6 +50,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S31: A policy can say "tickets in my region"](s31.md)
 - [S32: A workflow step can check a named access policy](s32.md)
 - [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
+- [S33: Tenant onboarding leaves a platform-only audit record](s33.md) (in progress, story branch)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)

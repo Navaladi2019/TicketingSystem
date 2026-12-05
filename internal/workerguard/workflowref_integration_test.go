@@ -24,6 +24,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -126,12 +127,21 @@ func mustExec(t *testing.T, conn *pgx.Conn, sql string, args ...any) {
 	}
 }
 
+// execTenant runs sql on db in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t *testing.T, db *pgx.Conn, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(context.Background(), db, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 // seedRef inserts, as the superuser, a tenant, a record and an open
 // workflow_ref for a start row, and returns the relay's workflow id for it.
 func seedRef(t *testing.T, conn *pgx.Conn, tenant uuid.UUID, kind string) (workflowID string, outboxID uuid.UUID) {
 	t.Helper()
 	outboxID, record := uuid.New(), uuid.New()
-	mustExec(t, conn, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+	execTenant(t, conn, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
 	// The record and its audit entry commit together, as the records
 	// commit-check trigger requires (ADR-004 decision 2, P5-13c).
 	mustExec(t, conn, `WITH r AS (INSERT INTO records (tenant_id, id) VALUES ($1, $2) RETURNING tenant_id, id, version)

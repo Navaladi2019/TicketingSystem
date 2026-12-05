@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -112,9 +113,8 @@ func TestP532MigrationB(t *testing.T) {
 	// A tenant onboarding before B: its own head and start row.
 	s := onboardStore(t, 4)
 	onboarded := uuid.New()
-	if _, err := s.Begin(t.Context(), onboarded, []byte("h"), nil); err != nil {
-		t.Fatal(err)
-	}
+	// platform-entry: none (migrated to before platform_audit_log: no sink and no commit-check trigger exist yet)
+	exec(t, super, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', 'h')", onboarded)
 	if err := s.SeedAuditChain(t.Context(), onboarded); err != nil {
 		t.Fatal(err)
 	}
@@ -123,9 +123,8 @@ func TestP532MigrationB(t *testing.T) {
 	// A tenant still provisioning when B runs: B seeds it, and onboarding's
 	// SeedAuditChain after B writes nothing more (Security, PR #492).
 	provisioning := uuid.New()
-	if _, err := s.Begin(t.Context(), provisioning, []byte("h"), nil); err != nil {
-		t.Fatal(err)
-	}
+	// platform-entry: none (migrated to before platform_audit_log: no sink and no commit-check trigger exist yet)
+	exec(t, super, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', 'h')", provisioning)
 
 	migrateAll(t, m)
 
@@ -206,9 +205,12 @@ func TestP532SealRowMatchesEnqueueSeal(t *testing.T) {
 	migrateAll(t, m) // B seeds tenant A
 
 	// The C5 producer for a tenant created after B, at head version 1.
-	exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenantB)
-	exec(t, super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, gen_random_uuid())", tenantB)
 	ctx := context.Background()
+	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Create, tenantB,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenantB); err != nil {
+		t.Fatalf("insert tenant %s: %v", tenantB, err)
+	}
+	exec(t, super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, gen_random_uuid())", tenantB)
 	var enqueued uuid.UUID
 	if err := inTenantTx(asRole(t, "nava_app"), tenantB, func(tx pgx.Tx) error {
 		var err error

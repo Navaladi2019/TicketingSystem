@@ -34,9 +34,18 @@ net=$(docker network ls -q --filter "label=com.docker.compose.project=$PROJECT" 
 psql_super() {
 	docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) exec psql -X -q -v ON_ERROR_STOP=1 -U pgadmin -d nava -f -'
 }
-# tenant-a's tenants row, as nava_onboard would have left it; a rerun keeps it.
+# tenant-a's tenants row, as nava_onboard would have left it, with its platform
+# entry (ADR-004-A3 A3-11) in the same transaction; a rerun keeps it.
 TENANT_A=00000000-0000-4000-8000-0000000000a1
-printf "INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;\n" "$TENANT_A" | psql_super
+printf "BEGIN;
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+VALUES (gen_random_uuid(), 'create', 'tenant', '%s', 'operator:fixture', 'onboarding')
+ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
+RESET ROLE;
+INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;
+COMMIT;
+" "$TENANT_A" "$TENANT_A" | psql_super
 # The demo entity type the pipeline writes the record under; a rerun keeps it.
 seed=$(go run ./cmd/demo-outbox seed-sql)
 printf '%s\n' "$seed" | psql_super

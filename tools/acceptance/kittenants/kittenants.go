@@ -80,3 +80,21 @@ func Derive(operatorSub string, s Spec) Tenant {
 		IdPHint:           keycloak.TenantIdPAlias(id),
 	}
 }
+
+// AuditorUser is a member of the tenant's auditors group (the S33 kit).
+func (s Spec) AuditorUser() string { return "auditor@" + s.Domain }
+
+// PlatformAuditSpec is "Kit P", the tenant the S33 kit
+// (scripts/acceptance/platform-audit.sh, TICK-1271) onboards to show its
+// platform_audit_log entries. It is not one of Specs: the embedding kits
+// never see it, and the S33 kit deletes its admins group.
+func PlatformAuditSpec() Spec {
+	return Spec{Name: "Kit P", Key: "kit-platform-audit-p", Domain: "kit-p.test", Realm: "kit-idp-p"}
+}
+
+// WantOnboardingActions are the platform_audit_log actions one onboarding
+// writes for its tenant, in order (ADR-004-A3 A3-15): Begin, Bind, the admins
+// pointer, the auditors pointer, Activate.
+func WantOnboardingActions() []string {
+	return []string{"create", "update", "update", "update", "state_change"}
+}

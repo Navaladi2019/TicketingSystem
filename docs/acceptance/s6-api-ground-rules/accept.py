@@ -193,6 +193,7 @@ def seed():
     onboarding writes; the realm export fixes their ids, so the seed writes
     the rows as the bootstrap superuser), then one group sync cycle, which
     syncs Alice and Bob as principals with their groups."""
+    # Predates ADR-004-A3 (S33): since migration 20261205120000 these direct writes fail at COMMIT with 23514 (no platform entry); this kit no longer runs as written. Seed with docs/acceptance/guide/tools/seed.sh instead.
     rows = []
     for t in (TENANT_A, TENANT_B):
         rows.append("INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;" % t)

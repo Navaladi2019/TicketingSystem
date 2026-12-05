@@ -23,6 +23,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.temporal.io/api/serviceerror"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // crashLease is the lease of the relays in the crash cases: long enough that
@@ -133,7 +135,7 @@ func (s startTarget) workflowID(tenant uuid.UUID) string {
 // payload.
 func seedTargets(tb testing.TB, conn *pgx.Conn, tenant uuid.UUID, targets, signals int, first time.Time) []startTarget {
 	tb.Helper()
-	mustExec(tb, conn, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+	execTenant(tb, conn, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
 	out := make([]startTarget, targets)
 	rows := make([][]any, 0, targets*(1+signals))
 	at := first
