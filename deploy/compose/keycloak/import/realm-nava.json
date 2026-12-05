@@ -417,7 +417,7 @@
     },
     {
       "clientId": "nava-onboarding",
-      "name": "Onboarding service account: creates a tenant organization and its IdP (manage-realm, manage-identity-providers, create-client and view-clients for host apps, and manage-users, which Keycloak requires beside manage-realm to add an integration service account to its tenant's organization, TICK-822; never manage-clients)",
+      "name": "Onboarding service account: tenant organization and IdP (manage-realm, manage-identity-providers), host apps (create-client, view-clients), integration org member add (manage-users, TICK-822); never manage-clients",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
