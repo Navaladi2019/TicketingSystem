@@ -282,6 +282,7 @@ func TestA2Gate(t *testing.T) {
 		w("- %d clients, blocks of %s, order A, B, B, A per cell; each cell is its own ABBA (band (ii) before the S-A2-cancel fixture, a50 after it). The (2a) host gate runs before and after each block; adjacent blocks share the reading between them. A block with a failed gate is rerun, up to 2 reruns.", clients, d)
 		w("- control gate, (3e) only (Technical Architect's ruling of 2026-12-03 on TICK-1098, a deviation from A2-8 (2a)'s 1.1 x 73 ms): calibrated per cell before block 1, see each cell's calibration lines; the floor gate (p50 <= %.0f ms) is unchanged and judges every reading. Band (ii) settles first (CHECKPOINT, no autovacuum worker, then a quiet wait). Every gate reading records autovacuum, checkpointer/bgwriter and pg_stat_io deltas.", perfFloorGateMS)
 		w("- band (ii) is TestA2Gate's: `filter[kp]=3` (48%% of the type) round robin over P3-36's 200 agents (about 6%% of the type each). The kit's Alice sees about 5%% through one group; this ACL is the harness's documented stand-in (docs/data/adr-006-a2-gate.md).")
+		w("- run mode: NAVA_E3_CELLS=%s", cmp.Or(os.Getenv("NAVA_E3_CELLS"), "unset (band (ii) and a50 both run)"))
 		serial.settle(t)
 		// Ruling (c) (Technical Architect on TICK-1098, 2026-12-04): band
 		// (ii) is gated on the floor only; its control is printed, not gated.
@@ -289,6 +290,56 @@ func TestA2Gate(t *testing.T) {
 		serial.cell(t, "band (ii) kp = 3, agents", listReqs(e.agents, band), true)
 		serial.floorOnly = false
 		serial.planReported(t, "band (ii) kp = 3, agent-1 (reported only)", "agent-1", band)
+	}
+
+	// finishSerial is the rest of (3e): a50 (run, or carried over under
+	// NAVA_E3_CELLS=band2), the report, the verdict and the leak reading.
+	finishSerial := func() {
+		// NAVA_E3_CELLS=band2 scores band (ii) alone and carries window 7's
+		// a50 cell over (ruling (c)); unset, both cells run.
+		if os.Getenv("NAVA_E3_CELLS") == "band2" {
+			serial.carried = append(serial.carried, e3A50Window7())
+			w("")
+			w("### (3e) cell a50, pk = 3: carried over from window 7 (NAVA_E3_CELLS=band2), not run")
+		} else {
+			c := serial.cell(t, "a50, pk = 3", listReqs([]string{"a50"}, "filter%5Bpk%5D=3"), false)
+			serial.planCheck(t, c, "a50", "filter%5Bpk%5D=3")
+		}
+		_ = os.WriteFile(filepath.Join(dir, "serial-samples.csv"), []byte(e3CSVHeader+serial.csv.String()), 0o600)
+		overall, kind := serial.report()
+		ta := gateTemp(t, e.super)
+		w("")
+		w("(3a) leak check after (3e) (ADR-006-E2 E2-3: the verdict reads pg_ls_tmpdir() only):")
+		w("")
+		time.Sleep(60 * time.Second)
+		t60 := gateTemp(t, e.super)
+		leakOK := gateLeak(w, "(3e)", ta, t60)
+		if files, bytes := serial.tempRise(); files > 0 {
+			w("- temp_files rose by %d (%d bytes) over the (3e) blocks alone (gates and fixture left out): above 0, so the leak reading covered blocks that spilled.", files, bytes)
+		} else {
+			w("- temp_files was 0 over the (3e) blocks: the (3a) leak reading did not see a spill; D-7E2-7 relies on runs 5 and 6 for the spill reading.")
+		}
+		lv := "FAIL"
+		if leakOK {
+			lv = "PASS (no pgsql_tmp file after the run or 60 s later)"
+		}
+		w("")
+		w("**(3a) leak verdict after (3e): %s**", lv)
+		w("")
+		w("(3e) %s", overall)
+		if kind != "" {
+			w("")
+			w("%s", kind)
+		}
+	}
+	// NAVA_E3_CELLS=band2 with no (3a) spike cell needs no S-A2-cancel
+	// fixture: (3e) ends here (TICK-1098, deferred from window 8).
+	if serial != nil && e3SkipFixture(os.Getenv("NAVA_E3_CELLS"), want) {
+		w("")
+		w("## S-A2-cancel: fixture skipped (NAVA_E3_CELLS=band2 and no (3a) spike cell selected)")
+		finishSerial()
+		writePlans()
+		return
 	}
 
 	// ---- (3a) S-A2-cancel ----
@@ -374,42 +425,7 @@ func TestA2Gate(t *testing.T) {
 			FROM pg_class WHERE relname IN ('rfv_num', 'rfv_text', 'rfv_bool')`))
 
 	if serial != nil {
-		// NAVA_E3_CELLS=band2 scores band (ii) alone and carries window 7's
-		// a50 cell over (ruling (c)); unset, both cells run.
-		if os.Getenv("NAVA_E3_CELLS") == "band2" {
-			serial.carried = append(serial.carried, e3A50Window7())
-			w("")
-			w("### (3e) cell a50, pk = 3: carried over from window 7 (NAVA_E3_CELLS=band2), not run")
-		} else {
-			c := serial.cell(t, "a50, pk = 3", listReqs([]string{"a50"}, "filter%5Bpk%5D=3"), false)
-			serial.planCheck(t, c, "a50", "filter%5Bpk%5D=3")
-		}
-		_ = os.WriteFile(filepath.Join(dir, "serial-samples.csv"), []byte(e3CSVHeader+serial.csv.String()), 0o600)
-		overall, kind := serial.report()
-		ta := gateTemp(t, e.super)
-		w("")
-		w("(3a) leak check after (3e) (ADR-006-E2 E2-3: the verdict reads pg_ls_tmpdir() only):")
-		w("")
-		time.Sleep(60 * time.Second)
-		t60 := gateTemp(t, e.super)
-		leakOK := gateLeak(w, "(3e)", ta, t60)
-		if files, bytes := serial.tempRise(); files > 0 {
-			w("- temp_files rose by %d (%d bytes) over the (3e) blocks alone (gates and fixture left out): above 0, so the leak reading covered blocks that spilled.", files, bytes)
-		} else {
-			w("- temp_files was 0 over the (3e) blocks: the (3a) leak reading did not see a spill; D-7E2-7 relies on runs 5 and 6 for the spill reading.")
-		}
-		lv := "FAIL"
-		if leakOK {
-			lv = "PASS (no pgsql_tmp file after the run or 60 s later)"
-		}
-		w("")
-		w("**(3a) leak verdict after (3e): %s**", lv)
-		w("")
-		w("(3e) %s", overall)
-		if kind != "" {
-			w("")
-			w("%s", kind)
-		}
+		finishSerial()
 	}
 
 	// TICK-1083 (T-A2-4b): the spike runs on up to three cells, each picked

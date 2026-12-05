@@ -61,3 +61,24 @@ func TestE3Band2FloorOnly(t *testing.T) {
 		}
 	}
 }
+
+// NAVA_E3_CELLS=band2 skips the S-A2-cancel fixture only when no (3a) spike
+// cell is selected: those cells need it.
+func TestE3SkipFixture(t *testing.T) {
+	for _, c := range []struct {
+		cells string
+		want  map[string]bool
+		skip  bool
+	}{
+		{"band2", map[string]bool{"serial": true}, true},
+		{"band2", map[string]bool{"serial": true, "base": true}, false},
+		{"band2", map[string]bool{"serial": true, "parallel": true}, false},
+		{"band2", map[string]bool{"serial": true, "spill": false}, true},
+		{"", map[string]bool{"serial": true}, false},
+		{"both", map[string]bool{"serial": true}, false},
+	} {
+		if got := e3SkipFixture(c.cells, c.want); got != c.skip {
+			t.Errorf("e3SkipFixture(%q, %v) = %v, want %v", c.cells, c.want, got, c.skip)
+		}
+	}
+}

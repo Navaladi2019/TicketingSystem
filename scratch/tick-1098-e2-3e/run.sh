@@ -58,7 +58,7 @@ mkdir -p "$out"
     echo "### host: $(uname -s); docker $(docker version --format '{{.Server.Version}}')"
     docker info --format '### docker VM: {{.NCPU}} CPUs, {{.MemTotal}} bytes, kernel {{.KernelVersion}}'
     echo "### other containers at start: $(docker ps --format '{{.Names}}' | grep -v "^$pg\$" | tr '\n' ' ')"
-    echo "### NAVA_PERF_SPIKE_CELLS=$NAVA_PERF_SPIKE_CELLS NAVA_PERF_GATE_ATTEMPTS=$NAVA_PERF_GATE_ATTEMPTS"
+    echo "### NAVA_PERF_SPIKE_CELLS=$NAVA_PERF_SPIKE_CELLS NAVA_PERF_GATE_ATTEMPTS=$NAVA_PERF_GATE_ATTEMPTS NAVA_E3_CELLS=${NAVA_E3_CELLS:-unset} NAVA_E3_SMOKE=${NAVA_E3_SMOKE:-0}"
 } | tee "$out/host.txt"
 # Every 10 s, the Docker VM's load average, the other containers' CPU and,
 # on a Windows host, the count of host-side Go, lint and test processes

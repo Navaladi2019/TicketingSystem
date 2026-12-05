@@ -35,6 +35,21 @@ func e3A50Window7() e3Inputs {
 	}
 }
 
+// e3SkipFixture reports whether the S-A2-cancel fixture can be skipped:
+// NAVA_E3_CELLS=band2 needs it only for a50, which it carries over, so it is
+// skipped unless a (3a) spike cell (any want entry but "serial") also runs.
+func e3SkipFixture(cells string, want map[string]bool) bool {
+	if cells != "band2" {
+		return false
+	}
+	for k, on := range want {
+		if on && k != "serial" {
+			return false
+		}
+	}
+	return true
+}
+
 const (
 	e3CalReadings = 6    // at most this many calibration readings
 	e3CalStable   = 1.15 // max/min of three readings in a row
