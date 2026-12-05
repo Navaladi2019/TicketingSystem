@@ -1,0 +1,41 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "80",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s24-952c2210-b-rec",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"short_description\": \"S24 952c2210 Kit B's own incident\"\n  }\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "created_at": "2026-12-05T18:30:33.969903Z",
+      "data": {
+        "priority": 3,
+        "requester": "01a24778-5f8c-78e4-a9bd-a10e336baa3a",
+        "short_description": "S24 952c2210 Kit B's own incident",
+        "state": "new"
+      },
+      "id": "01a24778-e0ee-7dbc-bf66-5b041729f0a6",
+      "number": "INC0000001",
+      "schema_version": 1,
+      "state": "new",
+      "updated_at": "2026-12-05T18:30:33.969903Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    }
+  ]
+}

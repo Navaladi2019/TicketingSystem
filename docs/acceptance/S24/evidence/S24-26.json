@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/me",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "urn:nava:problem:tenant_unresolved",
+      "title": "Tenant unresolved",
+      "status": 401,
+      "code": "tenant_unresolved",
+      "detail": "The request could not be tied to a tenant.",
+      "instance": "urn:nava:request:eb4d3dfb6f7b585afd5c229dc3f86977"
+    }
+  },
+  "tests": [
+    {
+      "test": "200 for Kit A or 401, never Kit B",
+      "status": "pass"
+    }
+  ]
+}
