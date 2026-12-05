@@ -1,0 +1,1 @@
+s24: PASS at e51bd5ec8f1274acec9030315b0653327faec8e2; evidence in docs/acceptance/S24/evidence

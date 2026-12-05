@@ -1,0 +1,54 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/me",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "group_paths": [
+        {
+          "id": "01a24778-70df-7b57-a471-c409a5301f1c",
+          "path": "/s24-integration"
+        }
+      ],
+      "groups": [
+        "01a24778-70df-7b57-a471-c409a5301f1c"
+      ],
+      "idp_alias": "",
+      "tenant_id": "feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "user_id": "01a24778-8ab3-71af-983c-b3f71f6b6848"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "tenant_id is feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "status": "pass"
+    },
+    {
+      "test": "Me has the contract fields",
+      "status": "pass"
+    },
+    {
+      "test": "in the group the operator named, /s24-integration",
+      "status": "pass"
+    },
+    {
+      "test": "a principal of its own, not the admin",
+      "status": "pass"
+    }
+  ]
+}

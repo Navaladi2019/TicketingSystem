@@ -1,0 +1,40 @@
+meta {
+  name: S24.12 AC1: kit-backend's /me after the opt-in: 200, its own principal in Kit A
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await K.cc('s24_backend');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  N.me(K.tenant('a').tenant_id);
+  const b = N.json();
+  const g = b.group_paths.find((x) => x.path === '/s24-integration');
+  test('in the group the operator named, /s24-integration', () => expect(g).to.be.an('object'));
+  test('a principal of its own, not the admin', () => expect(b.user_id).to.not.eql(bru.getVar('s24_a_admin_id') || ''));
+  console.log('S24.12 me', JSON.stringify(b));
+  bru.setVar('s24_backend_id', b.user_id);
+  if (g) bru.setVar('s24_integ_group', g.id);
+}
+
+docs {
+  The same kind of token as S24.8, now 200. The principal is the service account's, synced by the directory sync run-kit.sh ran after the registration. Its group is `/s24-integration`, the one the operator named. `/me` has no `kind` member: run-kit.sh reads `principals.kind = integration` for this `user_id` from the database (`db-after.txt`).
+}

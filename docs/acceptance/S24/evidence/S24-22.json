@@ -1,0 +1,83 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?limit=200",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "assignment_group": {
+            "id": "01a24778-70df-7b57-a471-c409a5301f1c",
+            "removed": false
+          },
+          "created_at": "2026-12-05T18:30:34.80244Z",
+          "data": {
+            "assignment_group": "01a24778-70df-7b57-a471-c409a5301f1c",
+            "priority": 3,
+            "requester": "01a24778-60af-7552-ac99-f4c9333d4e48",
+            "short_description": "S24 952c2210 visible to kit-backend",
+            "state": "new"
+          },
+          "id": "01a24778-e430-75be-9bdf-1cf4563ce1e4",
+          "number": "INC0000002",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-05T18:30:34.80244Z",
+          "version": 1
+        },
+        {
+          "assignment_group": {
+            "id": "01a24778-70df-7b57-a471-c409a5301f1c",
+            "removed": false
+          },
+          "created_at": "2026-12-05T18:30:34.677075Z",
+          "data": {
+            "assignment_group": "01a24778-70df-7b57-a471-c409a5301f1c",
+            "priority": 3,
+            "requester": "01a24778-8ab3-71af-983c-b3f71f6b6848",
+            "short_description": "S24 952c2210 created by kit-backend",
+            "state": "new"
+          },
+          "id": "01a24778-e3b3-7567-ab38-cf5c18c3bb40",
+          "number": "INC0000001",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-05T18:30:34.677075Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": null,
+      "total": 2,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "includes its own and its group's incident",
+      "status": "pass"
+    },
+    {
+      "test": "leaves out the admins' incident",
+      "status": "pass"
+    },
+    {
+      "test": "no item shows description",
+      "status": "pass"
+    }
+  ]
+}

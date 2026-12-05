@@ -1,0 +1,45 @@
+meta {
+  name: S24.5 Kit B's admin signs in (first-party client, PKCE)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: authorization_code
+  client_id: {{s23_client}}
+  code: {{s23_code}}
+  redirect_uri: {{s23_redirect}}
+  code_verifier: {{s23_verifier}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  const t = K.tenant('b');
+  await S.signInRaw(t.organization_alias, t.idp_hint, t.admin_user, t.password, { client: 'nava-web', redirect: 'http://localhost:9/cb' });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
+  const tok = N.json();
+  test('access token issued', () => expect(tok.access_token).to.be.a('string'));
+  S.keep('s24_b_admin', tok);
+  const c = N.jwt(tok.access_token);
+  test('the token names exactly tenant B\'s organization', () => {
+    expect(Object.keys(c.organization || {})).to.eql([K.tenant('b').organization_alias]);
+  });
+}
+
+docs {
+  Kit B's admin, brokered to realm `kit-idp-b`.
+}

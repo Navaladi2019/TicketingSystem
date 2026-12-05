@@ -1,0 +1,47 @@
+meta {
+  name: S24.17 AC2: the audit entry's actor is kit-backend's integration principal
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{core_url}}/api/v1/audit/entries?domain=record&limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+
+  // The create entry of kit-backend's record, as the admin reads the audit log.
+  // It is written in the record's transaction; the poll only rides out a slow
+  // first read (at most 30 s).
+  const id = bru.getVar('s24_rec_backend');
+  const t0 = Date.now();
+  for (;;) {
+    const r = await S.call('GET', '/api/v1/audit/entries?domain=record&limit=100', 's24_a_admin');
+    const items = (r.data && r.data.items) || [];
+    if (items.some((e) => e.subject_id === id) || Date.now() - t0 > 30000) break;
+    await bru.sleep(2000);
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const mine = (N.json().items || []).filter((e) => e.subject_id === bru.getVar('s24_rec_backend'));
+  test('the record has a create entry', () => expect(mine.map((e) => e.action)).to.include('create'));
+  test('actor is the integration principal', () => mine.forEach((e) => expect(e.actor_principal_id).to.eql(bru.getVar('s24_backend_id'))));
+  console.log('S24.17 entries', JSON.stringify(mine.map((e) => ({ action: e.action, actor: e.actor_principal_id, seq: e.seq }))));
+}
+
+docs {
+  Kit A's admin reads the audit log. The create entry of S24.16's record names the integration principal (`/me` `user_id`, S24.12) as `actor_principal_id`. The read API does not return `via_client_id` (TICK-817): run-kit.sh reads it from `audit_log` (`db-after.txt`) and requires `kit-backend`.
+}

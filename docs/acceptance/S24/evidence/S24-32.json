@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18081/admin/realms/nava/organizations/e66581ac-9d6a-4911-8b6e-a04c8406b543/members",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "38",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18081",
+      "Connection": "keep-alive",
+      "Content-Type": "application/json"
+    },
+    "body": "\"91b12da5-061d-46b3-b4bb-4e1c588c34e8\""
+  },
+  "response": {
+    "status": 201,
+    "body": ""
+  },
+  "tests": [
+    {
+      "test": "201 or 204 from Keycloak",
+      "status": "pass"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+meta {
+  name: S24.16 AC2: kit-backend creates an incident in Kit A: 201
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend}}
+  Idempotency-Key: s24-{{s24_run}}-rec-backend
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "(set by the pre-request)"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await K.cc('s24_backend');
+  req.setBody({ data: { short_description: 'S24 ' + bru.getVar('s24_run') + ' created by kit-backend', assignment_group: bru.getVar('s24_integ_group') } });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const b = N.json();
+  bru.setVar('s24_rec_backend', b.id);
+  console.log('S24.16 record', b.number, b.id);
+}
+
+docs {
+  Assigned to its own group, so its policy lets it read the record back.
+}

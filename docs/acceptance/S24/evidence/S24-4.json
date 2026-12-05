@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/me",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "group_paths": [
+        {
+          "id": "b9993b89-2868-54bd-9df9-2f57f0a5290f",
+          "path": "/admins"
+        }
+      ],
+      "groups": [
+        "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+      ],
+      "idp_alias": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "tenant_id": "feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "user_id": "01a24778-60af-7552-ac99-f4c9333d4e48"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "tenant_id is feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "status": "pass"
+    },
+    {
+      "test": "Me has the contract fields",
+      "status": "pass"
+    },
+    {
+      "test": "the admin is in /admins",
+      "status": "pass"
+    }
+  ]
+}

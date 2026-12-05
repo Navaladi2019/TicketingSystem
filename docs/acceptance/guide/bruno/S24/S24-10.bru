@@ -1,0 +1,32 @@
+meta {
+  name: S24.10 Kit A has not enabled kit-backend: GET 404
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{core_url}}/api/v1/embedding-clients/kit-backend
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('code not_found', () => expect(N.json().code).to.eql('not_found'));
+}
+
+docs {
+  The registration created no tenant row: the operator route never does.
+}

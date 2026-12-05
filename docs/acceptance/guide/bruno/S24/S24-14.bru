@@ -1,0 +1,67 @@
+meta {
+  name: S24.14 AC3 setup: the admin gives kit-backend's group the incidents assigned to it, and masks description: 200
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+  Idempotency-Key: s24-{{s24_run}}-acl
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": {
+      "format": 2,
+      "conditions": [],
+      "policies": []
+    },
+    "masks": []
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+
+  // Keeps every policy and mask tenant A has, and adds kit-backend's group: it
+  // reads and writes the incidents assigned to one of its own groups. The
+  // description field is masked to the tenant admins.
+  const cur = JSON.parse(bru.getVar('s24_policy'));
+  const integ = bru.getVar('s24_integ_group'), admins = bru.getVar('s24_admins');
+  const policies = cur.rules.policies.filter((p) => p.name !== 's24_integration').concat([{
+    name: 's24_integration', ops: ['read', 'write'],
+    when: { all: [
+      { member_of: { groups: [integ] } },
+      { cmp: { column: 'assignment_group_id', op: 'in', caller: 'my_groups' } },
+    ] },
+  }]);
+  const masks = (cur.masks || []).filter((m) => m.field !== 'description')
+    .concat([{ field: 'description', read: { groups: [admins] }, write: { groups: [admins] } }]);
+  req.setBody({ rules: { format: 2, conditions: cur.rules.conditions || [], policies }, masks });
+  req.setHeader('If-Match', bru.getVar('s24_acl_etag'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the policy s24_integration is published', () => expect(b.rules.policies.map((p) => p.name)).to.include('s24_integration'));
+  test('description is masked to the admins', () => {
+    const m = b.masks.find((x) => x.field === 'description');
+    expect(m.read.groups).to.eql([bru.getVar('s24_admins')]);
+  });
+}
+
+docs {
+  The same access rules a person in that group would get: policy `s24_integration` lets members of `/s24-integration` read and write the incidents assigned to one of their groups, and `description` is masked to `/admins`. The body is built in the pre-request from S24.13's policy, kept whole.
+}
