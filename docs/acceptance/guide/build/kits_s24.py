@@ -166,6 +166,16 @@ test('the token names exactly tenant {x.upper()}\\'s organization', () => {{
         return req(name, "POST", tok_url, desc=desc, form=form, pre=LOAD_PRE + "\nK.loadSecret();",
                    tests=f"K.clearSecret();\nconst tok = N.json() || {{}};\nbru.setVar('{store}', tok.access_token || 'none');\n" + tests)
 
+    # A record outside the caller's reach: the one 404 body (D-8-16), which
+    # has no instance, the same whether the record exists elsewhere or not.
+    def not_found(name, url, auth, *, desc="", pre=""):
+        return req(name, "GET", url, auth=auth, pre=pre, desc=desc, tests="""N.status(404);
+test('problem+json, code not_found, no instance', () => {
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});""")
+
     reg_body = {"client_id": CLIENT, "display_name": "S24 kit host backend", "kind": "integration",
                 "tenant_id": "{{s24_a_tenant}}", "groups": ["/t/{{s24_a_tenant}}/" + GROUP],
                 "redirect_uris": [], "web_origins": []}
@@ -335,8 +345,8 @@ console.log('S24.17 entries', JSON.stringify(mine.map((e) => ({ action: e.action
             auth="s24_a_admin", headers=key("rec-hidden"), body={"data": {"short_description": "(set by the pre-request)"}},
             pre=pre("s24_a_admin", extra="req.setBody({ data: { short_description: 'S24 ' + bru.getVar('s24_run') + ' not for kit-backend', assignment_group: bru.getVar('s24_admins') } });"),
             tests="N.status(201);\nbru.setVar('s24_rec_hidden', N.json().id);"),
-        problem_req("S24.20 AC3: kit-backend reads the admins' incident: 404, as for any principal", "GET",
-                    recs + "/{{s24_rec_hidden}}", "not_found", 404, auth="s24_backend", pre=pre(backend=True),
+        not_found("S24.20 AC3: kit-backend reads the admins' incident: 404, as for any principal",
+                    recs + "/{{s24_rec_hidden}}", "s24_backend", pre=pre(backend=True),
                     desc="Its groups have no access to the record: the same 404 a person without access gets, so the answer does not say the record exists."),
         req("S24.21 AC3: kit-backend reads the incident assigned to its group: 200, description masked", "GET",
             recs + "/{{s24_rec_visible}}", auth="s24_backend", pre=pre(backend=True),
@@ -361,8 +371,8 @@ test('no item shows description', () => items.forEach((i) => expect(i.data || {}
             tests="""N.status(200);
 test('description shows for the admin', () => expect((N.json().data || {}).description).to.include('S24 masked text'));"""),
         # ------------------------------------------------------------ AC4 cross-tenant
-        problem_req("S24.24 AC4: kit-backend reads Kit B's incident: 404", "GET", recs + "/{{s24_b_rec}}",
-                    "not_found", 404, auth="s24_backend", pre=pre(backend=True),
+        not_found("S24.24 AC4: kit-backend reads Kit B's incident: 404", recs + "/{{s24_b_rec}}",
+                    "s24_backend", pre=pre(backend=True),
                     desc="A tenant B record id with tenant A's token: the record does not exist in tenant A. Every path of the isolation registry is checked this way in CI (`internal/tenancy/isolation`, CI-E5, TICK-823); the kit samples it on the real stack."),
         cc_step("S24.25 AC4: kit-backend asks Keycloak for Kit B's organization: no token for Kit B", "s24_backend_b",
                 scope="openid organization:{{s24_b_alias}}",
@@ -388,8 +398,8 @@ test('200 for Kit A or 401, never Kit B', () => {
             tests="""N.status(404);
 test('code not_found', () => expect(N.json().code).to.eql('not_found'));
 test('names nothing of Kit A', () => expect(N.text()).to.not.include(K.tenant('a').tenant_id));"""),
-        problem_req("S24.28 AC4: Kit B's admin reads kit-backend's incident: 404", "GET", recs + "/{{s24_rec_backend}}",
-                    "not_found", 404, auth="s24_b_admin", pre=pre("s24_b_admin"),
+        not_found("S24.28 AC4: Kit B's admin reads kit-backend's incident: 404", recs + "/{{s24_rec_backend}}",
+                    "s24_b_admin", pre=pre("s24_b_admin"),
                     desc="The record kit-backend wrote in tenant A does not exist in tenant B."),
         # ------------------------------------------------------------ AC5
         req("S24.29 AC5: Kit A's admin disables kit-backend: 200", "PUT", ec, auth="s24_a_admin",
