@@ -292,6 +292,18 @@ stories:
       - docs/acceptance/S23/README.md
       - docs/acceptance/S23/evidence/result.txt
       - docs/acceptance/S23/evidence/verify.txt
+  - id: S26
+    issue: TICK-803
+    title: Another company's page shows our records through <nava-records>
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-05
+    verdict_comment: "TICK-803 VERDICT: ACCEPTED; story PR #1110 into main"
+    evidence:
+      - docs/acceptance/S26/README.md
+      - docs/acceptance/S26/evidence/result.txt
+      - docs/acceptance/S26/evidence/playwright.txt
+      - docs/acceptance/S26/evidence/kit-log.txt
   - id: S29
     issue: TICK-915
     title: Old tickets pick up a new default value, and filters find them before the job ends

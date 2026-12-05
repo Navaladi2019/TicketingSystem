@@ -13,6 +13,9 @@ package main
 // FROM golang:<version> stage, no FROM image from a variable, and every other
 // FROM an earlier stage or an allowed runtime image (runtimeImages), so Go
 // cannot ship from an image the rule never compared.
+// A pinned non-Go builder image (builderImages, today node for the widget
+// bundle nava-core embeds, TICK-837) is allowed as a stage of its own, but only
+// while the stage runs no Go: Go is still built only in a pinned golang: image.
 //
 // Rule 7: a tracked go.work (or go.work.sum) changes the versions the go tool
 // resolves without changing go.mod or go.sum, so none may be tracked.
@@ -26,6 +29,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -105,6 +109,9 @@ func checkSameGo(root string) ([]string, error) {
 		for _, i := range unclosed {
 			problems = append(problems, fmt.Sprintf("%s:%d: heredoc %s is never closed; its lines are read as instructions (ADR-001-E4 rule 8)", f, i+1, heredocWord(lines[i])))
 		}
+		if mappedFile {
+			problems = append(problems, builderStagesRunNoGo(f, lines, starts)...)
+		}
 		for i, line := range lines {
 			if !starts[i] {
 				continue // a heredoc body, comment or continuation (TICK-1165)
@@ -163,14 +170,58 @@ func readableImage(at, image string, golang bool, stages map[string]bool) []stri
 	case golang || stages[strings.ToLower(image)]:
 		return nil
 	}
-	name, _ := splitImage(image)
+	name, tag := splitImage(image)
 	name = strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
+	for _, b := range builderImages() {
+		if name == b {
+			if tag == "" || tag[0] < '0' || tag[0] > '9' {
+				return []string{fmt.Sprintf("%s: FROM %s is a builder image without a literal version tag; pin it as in docs/pins.md (ADR-001-E4 rule 8)", at, image)}
+			}
+			return nil // runs no Go: builderStagesRunNoGo
+		}
+	}
 	for _, r := range runtimeImages() {
 		if name == r || (strings.HasSuffix(r, "/") && strings.HasPrefix(name, r)) {
 			return nil
 		}
 	}
 	return []string{fmt.Sprintf("%s: FROM %s is neither golang:<version>, an earlier stage nor an allowed runtime image (checkpins runtimeImages); Go built there is not the scanned Go (ADR-001-E4 rule 8)", at, image)}
+}
+
+// builderImages are the non-Go images a mapped Dockerfile may build with
+// before its golang stage, as long as the stage builds no Go
+// (builderStagesRunNoGo). Each needs a row in docs/pins.md.
+func builderImages() []string { return []string{"node"} }
+
+// goUseRe matches a command that builds, fetches or installs Go: a go tool
+// subcommand (also when called by its path, /opt/go/bin/go build), a Go
+// package install, a Go release tarball (go1.27.4.linux-amd64.tar.gz) or a
+// copy of a Go root.
+var goUseRe = regexp.MustCompile(`(?i)(^|[\s;&|(` + "`" + `/])go\s+(build|run|install|test|get|generate|mod|vet|tool|work|env|list|version)\b|(apk|apt|apt-get|yum|dnf)\s+(add|install)\b[^\n]*\b(go|golang)\b|/usr/local/go\b|\bgo\d[\d.]*\.linux|\bgolang\b`)
+
+// builderStagesRunNoGo reports every stage of a mapped Dockerfile whose image
+// is in builderImages and that runs Go, so a node stage cannot build the Go
+// that ships.
+func builderStagesRunNoGo(f string, lines []string, starts []bool) []string {
+	var problems []string
+	builder := false
+	for i, line := range lines {
+		if starts[i] {
+			if fm := fromAnyRe.FindStringSubmatch(line); fm != nil {
+				name, _ := splitImage(fm[1])
+				name = strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
+				builder = slices.Contains(builderImages(), name)
+				continue
+			}
+		}
+		if !builder || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		if goUseRe.MatchString(line) {
+			problems = append(problems, fmt.Sprintf("%s:%d: a builder stage runs Go; Go is built only in a pinned FROM golang: stage (ADR-001-E4 rule 8)", f, i+1))
+		}
+	}
+	return problems
 }
 
 // runtimeImages are the non-Go bases a mapped Dockerfile may use after its

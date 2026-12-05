@@ -1,0 +1,1 @@
+{"type":"urn:nava:problem:record_invalid","title":"Record invalid","status":422,"code":"record_invalid","detail":"The record is not accepted. See errors for the failing fields.","instance":"urn:nava:request:08773fa2d0344b511cf712ec01782abe","errors":[{"pointer":"/data/amount","rule":"minimum"},{"pointer":"/data/applicant","rule":"minLength"}]}

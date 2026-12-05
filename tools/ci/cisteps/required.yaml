@@ -135,6 +135,20 @@ steps:
     artifact: sdk
     why: the npm pack tarball, the one SDK deliverable (nothing is published, D-8-7)
 
+  # The <nava-records> widget (TICK-832, TICK-836; ADR-007 D7, RFC-017 CI-E13, CI-E9).
+  - job: widget
+    run: make widget-lint
+    why: the widget's typecheck (e2e included) and the no-eval lint (D8) stop running
+  - job: widget
+    run: make widget-test
+    why: the widget's unit tests stop running
+  - job: widget
+    run: make widget-build
+    why: the CDN build can grow a second chunk or a dynamic import() that the SRI hash does not cover (CI-E13)
+  - job: widget
+    run: make widget-e2e
+    why: the widget stops being run in Chromium, Firefox and WebKit under the strict host CSP, so an inline style or script, or a false nava-error during element upgrade, ships unnoticed (CI-E9)
+
   # The stages step that decides every job condition, the full output among
   # them (TICK-1031).
   - job: changes
@@ -157,6 +171,10 @@ outputs:
     output: docs_only
     value: ${{ steps.stages.outputs.docs_only }}
     why: isolation-not-needed reads it; any expression that reads the labels or the event lets a later run of a code change's head report isolation as passed without the suite (TICK-1193, TICK-1146)
+  - job: changes
+    output: widget
+    value: ${{ steps.widget.outputs.widget }}
+    why: the widget job runs only when it is 'true' and full-suite accepts its skip when it is 'false'; any other expression can skip the browser and CSP checks (CI-E9) with full-suite still green, the risk widgetchanged_test.go guards in the script (TICK-836)
 
 # Required status checks that only a job which ran may report (TICK-1146).
 # GitHub names a skipped job's check run after its unevaluated name:

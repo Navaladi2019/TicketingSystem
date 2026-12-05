@@ -74,7 +74,7 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 	t.Run("image from a bare $VAR", func(t *testing.T) {
 		dir := goCopy(t)
 		lower(t, dir, "deploy/compose/nava-core/Dockerfile", "$GO_IMAGE")
-		mustSameGo(t, dir, "nava-core/Dockerfile:2: FROM image $GO_IMAGE comes from a variable")
+		mustSameGo(t, dir, "nava-core/Dockerfile:18: FROM image $GO_IMAGE comes from a variable")
 	})
 	t.Run("runtime image from a variable", func(t *testing.T) {
 		dir := goCopy(t)
@@ -86,6 +86,36 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 		lower(t, dir, "deploy/compose/nava-relay/Dockerfile", "cgr.dev/chainguard/go")
 		mustSameGo(t, dir, "deploy/compose/nava-relay/Dockerfile: no FROM golang:<version> stage")
 		mustSameGo(t, dir, "nava-relay/Dockerfile:2: FROM cgr.dev/chainguard/go is neither golang:<version>, an earlier stage nor an allowed runtime image")
+	})
+	// TICK-837: a pinned node builder stage that runs no Go is allowed ...
+	t.Run("node builder stage without Go passes", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN npm ci && npm run build\n\nFROM golang")
+		mustSameGo(t, dir, "")
+	})
+	// ... a node stage that runs Go does not ...
+	t.Run("node builder stage that runs go build fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN apk add go && go build ./...\n\nFROM golang")
+		mustSameGo(t, dir, "a builder stage runs Go")
+	})
+	// TICK-1281: ... nor one that calls a Go binary by its path ...
+	t.Run("node builder stage that runs go by path fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN /opt/go/bin/go build ./cmd/x\n\nFROM golang")
+		mustSameGo(t, dir, "a builder stage runs Go")
+	})
+	// ... nor one that fetches a Go tarball ...
+	t.Run("node builder stage that fetches a Go tarball fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN wget -qO- https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz | tar -C /opt -xz\n\nFROM golang")
+		mustSameGo(t, dir, "a builder stage runs Go")
+	})
+	// ... and neither does an unpinned one.
+	t.Run("node builder stage without a version tag fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node AS widget\nRUN npm ci\n\nFROM golang")
+		mustSameGo(t, dir, "builder image without a literal version tag")
 	})
 	t.Run("non-golang Go stage beside a decoy golang stage", func(t *testing.T) {
 		dir := goCopy(t)

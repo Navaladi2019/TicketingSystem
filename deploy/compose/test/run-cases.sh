@@ -11,8 +11,9 @@
 # tier (TICK-652): smoke marks the cases a fast CI run keeps. `run` with STACK_TIER=smoke runs
 # only those, still filtered by AREAS, and prints "SKIP <case> (full tier, ...)" for the rest;
 # STACK_TIER unset or all (the default, as on a laptop) runs every case. ci.yml sets
-# STACK_TIER=smoke on a pull request with ci:run and on a push to main, and all on a full run
-# (CI_FULL: the daily run on main, ci:full, a manual run, a pull request into a story branch).
+# STACK_TIER=smoke on a pull request with ci:run, on a pull request into a story branch and on a
+# push to main, and all on a full run (the daily run on main, ci:full, a manual run): the stack
+# job's STACK_TIER expression, not CI_FULL, which also covers story-branch pull requests.
 # profile (TICK-696): operator marks a case that needs a service of compose.yaml's operator
 # profile (temporal-ui, openobserve, prometheus) up. `profiles` prints operator when a case that
 # runs under AREAS and STACK_TIER has it, nothing otherwise; make/stack.mk sets COMPOSE_PROFILES
