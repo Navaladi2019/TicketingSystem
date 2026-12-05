@@ -45,6 +45,7 @@ func TestValidOrigin(t *testing.T) {
 		{"https://host.example.test:0", false, false},
 		{"https://host.example.test:070", false, false},
 		{"https://host.example.test:65536", false, false},
+		{"https://host.example.test:123456", false, false},
 		{"https://host.example.test:80a", false, false},
 		{"https://Host.example.test", false, false},
 		{"HTTPS://host.example.test", false, false},
