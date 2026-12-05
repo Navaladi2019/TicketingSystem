@@ -1,3 +1,4 @@
+# Acceptance run for PR #1091 at d5f5c2f0 (TICK-802; scratch PR, not merged).
 # Story S23 acceptance kit (TICK-819, TICK-1277) on a fresh stack in GitHub
 # Actions: one make target, `make acceptance-s23`
 # (docs/acceptance/S23/tools/run-kit.sh), which a human runs the same way on a
