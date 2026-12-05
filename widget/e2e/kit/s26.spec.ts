@@ -9,7 +9,7 @@
 import { readFileSync, mkdirSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
-import { test, expect, armed, part, hostCsp } from "../fixtures.ts";
+import { test, expect, armed, watched, part, hostCsp } from "../fixtures.ts";
 
 const PLATFORM = process.env.PLATFORM_URL || "http://localhost:18080";
 const HOST = "http://localhost:5174";
@@ -37,9 +37,13 @@ test.beforeEach(({ cspConsole }) => { consoleLog = cspConsole; });
 
 async function shot(page: Page, info: TestInfo, name: string) {
   mkdirSync(EVIDENCE, { recursive: true });
-  const before = (await armed(page)).csp.length;
+  const path = join(EVIDENCE, `${engine(info)}-${name}.png`);
+  const host = await watched(page);
+  // Not the host page (Keycloak's): nothing of ours to attribute.
+  if (!host) return void (await page.screenshot({ path, fullPage: true, caret: "initial" }));
+  const before = host.csp.length;
   const consoleBefore = consoleLog.length;
-  await page.screenshot({ path: join(EVIDENCE, `${engine(info)}-${name}.png`), fullPage: true, caret: "initial" });
+  await page.screenshot({ path, fullPage: true, caret: "initial" });
   // WebKit's Playwright screenshot adds an inline <style> to the page (it does so for every
   // screenshot, caret and fullPage or not), which the host CSP rightly blocks. Those reports
   // belong to the screenshot, not the widget: take exactly the ones raised during this call

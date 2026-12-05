@@ -63,7 +63,7 @@ async function main() {
   stats.signedIn = done.tenant;
   stats.subject = who.email || who.preferred_username || "";
   picker.hidden = true;
-  $("who").textContent = `${stats.subject} · ${tenant ? tenant.label : done.tenant}`;
+  $("who").textContent = [stats.subject, tenant ? tenant.label : done.tenant].filter(Boolean).join(" · ");
   $("app").hidden = false;
 
   const getToken = tokenSource(cfg, () => session, (s) => { session = s; }, (ev) => { stats[ev === "token" ? "getToken" : "refresh"]++; });

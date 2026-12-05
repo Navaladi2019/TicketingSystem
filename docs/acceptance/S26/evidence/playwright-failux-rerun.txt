@@ -1,0 +1,7 @@
+[WebServer] sample host on http://localhost:5174 (platform http://localhost:18080, CSP "script-src 'self' http://localhost:18080; style-src 'self'")
+
+Running 1 test using 1 worker
+
+  ok 1 [kit-chromium] › e2e\kit\s26.spec.ts:253:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues (2.8s)
+
+  1 passed (5.6s)

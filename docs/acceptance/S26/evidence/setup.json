@@ -1,0 +1,1154 @@
+{
+  "seeded": {
+    "loan": {
+      "id": "01a245ba-e49c-7967-8c6f-c8e0eb7080c0",
+      "number": "LOAN0000001",
+      "data": {
+        "amount": 250000,
+        "applicant": "Seeded Applicant",
+        "purpose": "home",
+        "state": "new",
+        "tags": [
+          "first-home",
+          "fixed-rate"
+        ]
+      }
+    },
+    "admin_groups": [
+      "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+    ],
+    "agent": "01a245ba-c491-7881-b22a-8501b7d216e7",
+    "incidents": [
+      {
+        "id": "01a245ba-e44b-721e-bcc9-f541f09719cf",
+        "number": "INC0000001",
+        "data": {
+          "description": "internal note 1: only admins read this",
+          "priority": 1,
+          "requester": "01a245ba-c491-7881-b22a-8501b7d216e7",
+          "short_description": "S26 kit incident 1",
+          "state": "new"
+        }
+      },
+      {
+        "id": "01a245ba-e47d-7713-956b-7e4e0df5fa46",
+        "number": "INC0000002",
+        "data": {
+          "description": "internal note 2: only admins read this",
+          "priority": 4,
+          "requester": "01a245ba-c491-7881-b22a-8501b7d216e7",
+          "short_description": "S26 kit incident 2",
+          "state": "new"
+        }
+      }
+    ]
+  },
+  "log": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/operator/embedding-clients",
+        "body": {
+          "client_id": "kit-host",
+          "display_name": "S26 sample host",
+          "kind": "browser",
+          "redirect_uris": [
+            "http://localhost:5174/"
+          ],
+          "web_origins": [
+            "http://localhost:5174"
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "s26-kit-host",
+          "Content-Type": "application/json"
+        }
+      },
+      "response": {
+        "status": 201,
+        "request_id": "6a209e071b99f8e2bc282410c5f89ca9",
+        "body": {
+          "client_id": "kit-host",
+          "display_name": "S26 sample host",
+          "kind": "browser",
+          "state": "active"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/entity-types",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "request_id": "966e90812fd5a8bcacf9e2162ee5d152",
+        "body": {
+          "items": [
+            {
+              "current_version": 1,
+              "key": "change",
+              "name": "Change",
+              "number_prefix": "CHG",
+              "numbering_mode": "gaps",
+              "updated_at": "2026-12-05T10:23:00.800568Z"
+            },
+            {
+              "current_version": 1,
+              "key": "incident",
+              "name": "Incident",
+              "number_prefix": "INC",
+              "numbering_mode": "gaps",
+              "updated_at": "2026-12-05T10:23:00.833477Z"
+            },
+            {
+              "current_version": 1,
+              "key": "request",
+              "name": "Request",
+              "number_prefix": "REQ",
+              "numbering_mode": "gaps",
+              "updated_at": "2026-12-05T10:23:00.848272Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/entity-types/incident",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "request_id": "83861b873934884846a1e58dbf143df2",
+        "body": {
+          "key": "incident",
+          "name": "Incident",
+          "number_prefix": "INC",
+          "numbering_mode": "gaps",
+          "version": 1,
+          "current": true,
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "short_description",
+              "state"
+            ],
+            "properties": {
+              "short_description": {
+                "type": "string",
+                "title": "Short description",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "description": {
+                "type": "string",
+                "title": "Description",
+                "maxLength": 32000
+              },
+              "state": {
+                "type": "string",
+                "title": "State",
+                "enum": [
+                  "new",
+                  "in_progress",
+                  "resolved",
+                  "closed"
+                ],
+                "default": "new"
+              },
+              "priority": {
+                "type": "integer",
+                "x-nava-filterable": true,
+                "title": "Priority",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "default": 3
+              },
+              "requester": {
+                "type": "string",
+                "format": "uuid",
+                "title": "Requester"
+              },
+              "assignee": {
+                "type": "string",
+                "format": "uuid",
+                "title": "Assignee"
+              },
+              "assignment_group": {
+                "type": "string",
+                "format": "uuid",
+                "title": "Assignment group"
+              }
+            }
+          },
+          "schema_sha256": "461fdade5c60b9e9fbbad51cd4d7b373b7fbfdeee72592706c2eeb7a0b2ca0d0",
+          "fixed_columns": {
+            "assignee": "assignee_id",
+            "assignment_group": "assignment_group_id",
+            "requester": "requester_id",
+            "state": "state"
+          },
+          "states": {
+            "initial": "new",
+            "states": [
+              "new",
+              "in_progress",
+              "resolved",
+              "closed"
+            ],
+            "transitions": [
+              {
+                "from": "new",
+                "to": "in_progress"
+              },
+              {
+                "from": "in_progress",
+                "to": "resolved"
+              },
+              {
+                "from": "resolved",
+                "to": "closed"
+              },
+              {
+                "from": "resolved",
+                "to": "in_progress"
+              }
+            ]
+          },
+          "compat": "initial",
+          "number_format": null,
+          "published_at": "2026-12-05T10:23:00.833477Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/me",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "request_id": "30ce23ee91852b0c8e6d8dbe5931f768",
+        "body": {
+          "group_paths": [
+            {
+              "id": "b9993b89-2868-54bd-9df9-2f57f0a5290f",
+              "path": "/admins"
+            }
+          ],
+          "groups": [
+            "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+          ],
+          "idp_alias": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "tenant_id": "feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "user_id": "01a245ba-c491-78a3-901e-0768f49c5a5a"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/me",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "request_id": "d4919303805d86e876ebe11a466c4d1e",
+        "body": {
+          "group_paths": [],
+          "groups": [],
+          "idp_alias": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "tenant_id": "feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "user_id": "01a245ba-c491-7881-b22a-8501b7d216e7"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/entity-types/incident/access",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "request_id": "d0de66bafc981d0c01b1a309d72b9199",
+        "body": {
+          "version": 1,
+          "rules": {
+            "format": 2,
+            "conditions": [],
+            "policies": [
+              {
+                "name": "default_admins",
+                "ops": [
+                  "read",
+                  "write",
+                  "internal"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "groups": [
+                              "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "default_requester",
+                "ops": [
+                  "read"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "cmp": {
+                            "column": "requester_id",
+                            "op": "eq",
+                            "caller": "self"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "default_requester_new",
+                "ops": [
+                  "read",
+                  "write"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "cmp": {
+                            "column": "requester_id",
+                            "op": "eq",
+                            "caller": "self"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "cmp": {
+                        "column": "state",
+                        "op": "eq",
+                        "values": [
+                          "new"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "masks": [],
+          "published_by": null,
+          "published_at": "2026-12-05T10:23:01.867374Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/entity-types/incident/access",
+        "body": {
+          "rules": {
+            "format": 2,
+            "conditions": [],
+            "policies": [
+              {
+                "name": "default_admins",
+                "ops": [
+                  "read",
+                  "write",
+                  "internal"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "groups": [
+                              "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "default_requester",
+                "ops": [
+                  "read"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "cmp": {
+                            "column": "requester_id",
+                            "op": "eq",
+                            "caller": "self"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "default_requester_new",
+                "ops": [
+                  "read",
+                  "write"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "cmp": {
+                            "column": "requester_id",
+                            "op": "eq",
+                            "caller": "self"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "cmp": {
+                        "column": "state",
+                        "op": "eq",
+                        "values": [
+                          "new"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "masks": [
+            {
+              "field": "description",
+              "read": {
+                "groups": [
+                  "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                ]
+              },
+              "write": {
+                "groups": [
+                  "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                ]
+              }
+            }
+          ]
+        },
+        "headers": {
+          "If-Match": "W/\"1\"",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-ef81d37d-c0d1-4628-84b5-59b5e80da9be"
+        }
+      },
+      "response": {
+        "status": 200,
+        "request_id": "ffa7a6f1746a252dfe817ad261877f4e",
+        "body": {
+          "version": 2,
+          "rules": {
+            "format": 2,
+            "conditions": [],
+            "policies": [
+              {
+                "name": "default_admins",
+                "ops": [
+                  "read",
+                  "write",
+                  "internal"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "groups": [
+                              "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "default_requester",
+                "ops": [
+                  "read"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "cmp": {
+                            "column": "requester_id",
+                            "op": "eq",
+                            "caller": "self"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "default_requester_new",
+                "ops": [
+                  "read",
+                  "write"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "cmp": {
+                            "column": "requester_id",
+                            "op": "eq",
+                            "caller": "self"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "cmp": {
+                        "column": "state",
+                        "op": "eq",
+                        "values": [
+                          "new"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "masks": [
+            {
+              "field": "description",
+              "read": {
+                "groups": [
+                  "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                ]
+              },
+              "write": {
+                "groups": [
+                  "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                ]
+              }
+            }
+          ],
+          "published_by": "01a245ba-c491-78a3-901e-0768f49c5a5a",
+          "published_at": "2026-12-05T10:23:25.562435Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/entity-types",
+        "body": {
+          "key": "loan_application",
+          "name": "Loan application",
+          "number_prefix": "LOAN",
+          "definition": {
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "applicant",
+                "amount",
+                "purpose",
+                "state"
+              ],
+              "properties": {
+                "applicant": {
+                  "type": "string",
+                  "title": "Applicant",
+                  "minLength": 2,
+                  "maxLength": 120,
+                  "x-nava-filterable": true
+                },
+                "amount": {
+                  "type": "number",
+                  "title": "Amount",
+                  "minimum": 1000,
+                  "maximum": 500000
+                },
+                "purpose": {
+                  "type": "string",
+                  "title": "Purpose",
+                  "enum": [
+                    "home",
+                    "car",
+                    "business"
+                  ],
+                  "x-nava-filterable": true
+                },
+                "company": {
+                  "type": "string",
+                  "title": "Company",
+                  "maxLength": 120,
+                  "x-nava-rule": {
+                    "effect": "SHOW",
+                    "when": {
+                      "field": "purpose",
+                      "const": "business"
+                    }
+                  }
+                },
+                "notes": {
+                  "type": "string",
+                  "title": "Notes",
+                  "maxLength": 2000,
+                  "x-nava-widget": "textarea"
+                },
+                "tags": {
+                  "type": "array",
+                  "title": "Tags",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "maxItems": 10
+                },
+                "state": {
+                  "type": "string",
+                  "title": "State",
+                  "enum": [
+                    "new",
+                    "in_review",
+                    "approved",
+                    "declined"
+                  ],
+                  "default": "new"
+                }
+              }
+            },
+            "fixed_columns": {
+              "state": "state"
+            },
+            "states": {
+              "initial": "new",
+              "states": [
+                "new",
+                "in_review",
+                "approved",
+                "declined"
+              ],
+              "transitions": [
+                {
+                  "from": "new",
+                  "to": "in_review"
+                },
+                {
+                  "from": "in_review",
+                  "to": "approved"
+                },
+                {
+                  "from": "in_review",
+                  "to": "declined"
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-bdde089c-b990-4d21-840a-43873582fcf0"
+        }
+      },
+      "response": {
+        "status": 201,
+        "request_id": "e404a7d267b0b2b34a81d90821432d3e",
+        "body": {
+          "key": "loan_application",
+          "name": "Loan application",
+          "number_prefix": "LOAN",
+          "numbering_mode": "gaps",
+          "version": 1,
+          "current": true,
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "applicant",
+              "amount",
+              "purpose",
+              "state"
+            ],
+            "properties": {
+              "applicant": {
+                "type": "string",
+                "title": "Applicant",
+                "minLength": 2,
+                "maxLength": 120,
+                "x-nava-filterable": true
+              },
+              "amount": {
+                "type": "number",
+                "title": "Amount",
+                "minimum": 1000,
+                "maximum": 500000
+              },
+              "purpose": {
+                "type": "string",
+                "title": "Purpose",
+                "enum": [
+                  "home",
+                  "car",
+                  "business"
+                ],
+                "x-nava-filterable": true
+              },
+              "company": {
+                "type": "string",
+                "title": "Company",
+                "maxLength": 120,
+                "x-nava-rule": {
+                  "effect": "SHOW",
+                  "when": {
+                    "field": "purpose",
+                    "const": "business"
+                  }
+                }
+              },
+              "notes": {
+                "type": "string",
+                "title": "Notes",
+                "maxLength": 2000,
+                "x-nava-widget": "textarea"
+              },
+              "tags": {
+                "type": "array",
+                "title": "Tags",
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "maxItems": 10
+              },
+              "state": {
+                "type": "string",
+                "title": "State",
+                "enum": [
+                  "new",
+                  "in_review",
+                  "approved",
+                  "declined"
+                ],
+                "default": "new"
+              }
+            }
+          },
+          "schema_sha256": "9253cfac1352bf0c341cd1d018c63878e467fd0d1ca008fb8121b4721b50afb5",
+          "fixed_columns": {
+            "state": "state"
+          },
+          "states": {
+            "initial": "new",
+            "states": [
+              "new",
+              "in_review",
+              "approved",
+              "declined"
+            ],
+            "transitions": [
+              {
+                "from": "new",
+                "to": "in_review"
+              },
+              {
+                "from": "in_review",
+                "to": "approved"
+              },
+              {
+                "from": "in_review",
+                "to": "declined"
+              }
+            ]
+          },
+          "compat": "initial",
+          "number_format": null,
+          "published_at": "2026-12-05T10:23:25.616536Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/entity-types/loan_application/access",
+        "headers": {}
+      },
+      "response": {
+        "status": 404,
+        "request_id": "281c388ee39ba0426439bcf3c0b08b64",
+        "body": {
+          "type": "urn:nava:problem:not_found",
+          "title": "Not found",
+          "status": 404,
+          "code": "not_found",
+          "detail": "The resource does not exist."
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/entity-types/loan_application/access",
+        "body": {
+          "rules": {
+            "format": 2,
+            "conditions": [],
+            "policies": [
+              {
+                "name": "admins",
+                "ops": [
+                  "read",
+                  "write",
+                  "internal"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "groups": [
+                              "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "agent",
+                "ops": [
+                  "read",
+                  "write"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "users": [
+                              "01a245ba-c491-7881-b22a-8501b7d216e7"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "If-Match": "W/\"0\"",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-9815d4c8-ba8d-4b7d-8001-a6bc6a1d9fee"
+        }
+      },
+      "response": {
+        "status": 200,
+        "request_id": "fb85fe156d5a06805a9504febcd27c9c",
+        "body": {
+          "version": 1,
+          "rules": {
+            "format": 2,
+            "conditions": [],
+            "policies": [
+              {
+                "name": "admins",
+                "ops": [
+                  "read",
+                  "write",
+                  "internal"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "groups": [
+                              "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "agent",
+                "ops": [
+                  "read",
+                  "write"
+                ],
+                "when": {
+                  "all": [
+                    {
+                      "any": [
+                        {
+                          "member_of": {
+                            "users": [
+                              "01a245ba-c491-7881-b22a-8501b7d216e7"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "masks": [],
+          "published_by": "01a245ba-c491-78a3-901e-0768f49c5a5a",
+          "published_at": "2026-12-05T10:23:25.707526Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/records/incident",
+        "body": {
+          "data": {
+            "short_description": "S26 kit incident 1",
+            "description": "internal note 1: only admins read this",
+            "state": "new",
+            "priority": 1,
+            "requester": "01a245ba-c491-7881-b22a-8501b7d216e7"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-119c5265-3534-447a-8bb4-7b341af29ff7"
+        }
+      },
+      "response": {
+        "status": 201,
+        "request_id": "5a0bdf70de8b2fa0a75b2f60e304adaf",
+        "body": {
+          "created_at": "2026-12-05T10:23:25.776291Z",
+          "data": {
+            "description": "internal note 1: only admins read this",
+            "priority": 1,
+            "requester": "01a245ba-c491-7881-b22a-8501b7d216e7",
+            "short_description": "S26 kit incident 1",
+            "state": "new"
+          },
+          "id": "01a245ba-e44b-721e-bcc9-f541f09719cf",
+          "number": "INC0000001",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-05T10:23:25.776291Z",
+          "version": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/records/incident",
+        "body": {
+          "data": {
+            "short_description": "S26 kit incident 2",
+            "description": "internal note 2: only admins read this",
+            "state": "new",
+            "priority": 4,
+            "requester": "01a245ba-c491-7881-b22a-8501b7d216e7"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-b574554f-850e-4781-8578-b60053180156"
+        }
+      },
+      "response": {
+        "status": 201,
+        "request_id": "8786bcbef2d833c4112e40b7785edef2",
+        "body": {
+          "created_at": "2026-12-05T10:23:25.824623Z",
+          "data": {
+            "description": "internal note 2: only admins read this",
+            "priority": 4,
+            "requester": "01a245ba-c491-7881-b22a-8501b7d216e7",
+            "short_description": "S26 kit incident 2",
+            "state": "new"
+          },
+          "id": "01a245ba-e47d-7713-956b-7e4e0df5fa46",
+          "number": "INC0000002",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-05T10:23:25.824623Z",
+          "version": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/records/loan_application",
+        "body": {
+          "data": {
+            "applicant": "Seeded Applicant",
+            "amount": 250000,
+            "purpose": "home",
+            "tags": [
+              "first-home",
+              "fixed-rate"
+            ],
+            "state": "new"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-53ba6c8b-c065-4c55-bab5-0fb4dfda3b14"
+        }
+      },
+      "response": {
+        "status": 201,
+        "request_id": "7ff06041e7589d3e709aaa27ad2a8188",
+        "body": {
+          "created_at": "2026-12-05T10:23:25.85445Z",
+          "data": {
+            "amount": 250000,
+            "applicant": "Seeded Applicant",
+            "purpose": "home",
+            "state": "new",
+            "tags": [
+              "first-home",
+              "fixed-rate"
+            ]
+          },
+          "id": "01a245ba-e49c-7967-8c6f-c8e0eb7080c0",
+          "number": "LOAN0000001",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-05T10:23:25.85445Z",
+          "version": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/embedding-clients/kit-host",
+        "body": {
+          "state": "enabled",
+          "allowed_origins": [
+            "http://localhost:5174"
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-a16060a1-845b-49e3-bbfb-205fab9b973c"
+        }
+      },
+      "response": {
+        "status": 200,
+        "request_id": "622270e1096add684b7ea45222c97fb3",
+        "body": {
+          "client_id": "kit-host",
+          "state": "enabled",
+          "allowed_origins": [
+            "http://localhost:5174"
+          ],
+          "rate_limit_share": 0.5,
+          "version": 1,
+          "organization_alias": "t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "idp_hint": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "created_at": "2026-12-05T10:23:25.887749Z",
+          "updated_at": "2026-12-05T10:23:25.887749Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/embedding-clients/kit-host",
+        "body": {
+          "state": "disabled",
+          "allowed_origins": [
+            "http://localhost:5174"
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "s26-ce9cc6f2-0c0f-4183-ae1b-4ed3d6ab21d8"
+        }
+      },
+      "response": {
+        "status": 200,
+        "request_id": "325d75ad7e0cd0b0c181dbd5a7639025",
+        "body": {
+          "client_id": "kit-host",
+          "state": "disabled",
+          "allowed_origins": [
+            "http://localhost:5174"
+          ],
+          "rate_limit_share": 0.5,
+          "version": 1,
+          "organization_alias": "t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b",
+          "idp_hint": "idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b",
+          "created_at": "2026-12-05T10:23:26.241721Z",
+          "updated_at": "2026-12-05T10:23:26.241721Z"
+        }
+      }
+    }
+  ]
+}
