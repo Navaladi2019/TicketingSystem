@@ -83,8 +83,8 @@ type MirrorExemption struct {
 	Role      string `yaml:"role"`
 	Privilege string `yaml:"privilege"`
 	Reason    string `yaml:"reason"`
-	// Columns, for an UPDATE entry, are the only columns it covers; empty
-	// covers every column. Not allowed on INSERT or DELETE.
+	// Columns, for an UPDATE entry, are the only columns it covers; required
+	// on UPDATE, not allowed on INSERT or DELETE.
 	Columns []string `yaml:"columns"`
 }
 
@@ -437,6 +437,14 @@ func (a *Manifest) validatePlatform(m *grants.Manifest) []error {
 			}
 			if len(e.Columns) > 0 && e.Privilege != "UPDATE" {
 				bad("platform.%s: mirror_exempt[%d]: columns is only allowed on an UPDATE entry", name, i)
+			}
+			if e.Privilege == "UPDATE" && len(e.Columns) == 0 {
+				bad("platform.%s: mirror_exempt[%d]: an UPDATE entry needs columns (the columns it covers)", name, i)
+			}
+			for _, c := range e.Columns {
+				if !identRe.MatchString(c) {
+					bad("platform.%s: mirror_exempt[%d]: columns entry %q is not a lower-case identifier", name, i, c)
+				}
 			}
 		}
 	}

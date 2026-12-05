@@ -134,7 +134,7 @@ func TestUnexemptedUpdateCols(t *testing.T) {
 		want   []string
 	}{
 		{"listed column is covered", []MirrorExemption{entry("r", "UPDATE", "why", "a")}, "r", []string{"a", "b"}, []string{"b"}},
-		{"no columns list covers every column", []MirrorExemption{entry("r", "UPDATE", "why")}, "r", []string{"a", "b"}, nil},
+		{"no columns list covers nothing", []MirrorExemption{entry("r", "UPDATE", "why")}, "r", []string{"a"}, []string{"a"}},
 		{"blank reason covers nothing", []MirrorExemption{entry("r", "UPDATE", " ", "a")}, "r", []string{"a"}, []string{"a"}},
 		{"other role covers nothing", []MirrorExemption{entry("x", "UPDATE", "why", "a")}, "r", []string{"a"}, []string{"a"}},
 		{"DELETE entry covers no UPDATE column", []MirrorExemption{entry("r", "DELETE", "why")}, "r", []string{"a"}, []string{"a"}},

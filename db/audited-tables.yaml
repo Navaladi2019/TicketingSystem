@@ -49,6 +49,7 @@
 #     when:            optional WHEN, as pg_get_triggerdef deparses it.
 #   mirror_exempt:     [{role, privilege, reason, columns}] write privileges that fire
 #                      no check (A3-10 rule (ii), enforced from T-A3-4).
+#                      An UPDATE entry must list the columns it covers.
 #
 # Adding, removing or exempting a table is a security-review change (D-P10).
 

@@ -302,13 +302,13 @@ func TestTick1270PA9WritePrivilegeRules(t *testing.T) {
 	want("rule (ii): nava_onboard UPDATE of an uncovered column", problems(a, extra),
 		"CI-A3: platform table tenants: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash")
 	exempt := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
-		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Reason: "idempotency record, not a state change"})
+		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Columns: []string{"onboarding_request_hash"}, Reason: "idempotency record, not a state change"})
 	})
 	if p := problems(exempt, extra); len(p) != 0 {
 		t.Errorf("uncovered column with a mirror_exempt reason: problems = %q, want none", p)
 	}
 	blank := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
-		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Reason: " "})
+		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Columns: []string{"onboarding_request_hash"}, Reason: " "})
 	})
 	want("rule (ii): uncovered column, empty reason", problems(blank, extra),
 		"CI-A3: platform table tenants: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash")
