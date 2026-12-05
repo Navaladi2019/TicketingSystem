@@ -168,12 +168,13 @@ test("criterion 2: the loan_application form, its rule and single-select, server
   await page.getByRole("button", { name: "Create" }).click();
   const problem = await (await answer).json();
   expect(problem.status).toBe(422);
-  await expect(part(page, "error")).toBeVisible();
-  // Soft: a missing field error fails the criterion, and the rest of it is still walked and recorded.
-  await expect.soft(part(page, "field-error").filter({ hasText: /\S/ }), "the server's field errors are not shown against their fields").toHaveCount(problem.errors.length);
+  // Each errors[] entry next to its field. When all of them land on fields the widget shows no
+  // page-level alert (README: a 422 puts each error on its field), so the alert is only recorded.
+  await expect(part(page, "field-error").filter({ hasText: /\S/ }), "the server's field errors are not shown against their fields").toHaveCount(problem.errors.length);
   const errors = (await part(page, "field-error").allInnerTexts()).filter((e) => e.trim());
+  const alert = (await part(page, "error").count()) > 0 ? await part(page, "error").first().innerText() : "";
   await shot(page, info, "c2-field-errors");
-  note(info, `422 errors ${JSON.stringify(problem.errors)}; shown against fields: ${JSON.stringify(errors)}; page alert: ${JSON.stringify(await part(page, "error").innerText())}`);
+  note(info, `422 errors ${JSON.stringify(problem.errors)}; shown against fields: ${JSON.stringify(errors)}; page alert: ${JSON.stringify(alert)}`);
 
   // Valid, double-clicked: one record.
   const marker = `S26 ${engine(info)} ${Date.now().toString(36)}`;
