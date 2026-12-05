@@ -331,3 +331,32 @@ func TestIntegrationClientEveryFailureStepIsAnError(t *testing.T) {
 		})
 	}
 }
+
+// Rule 8 fails closed on the user-groups read (TICK-823 item 6, carried from
+// the PR #1113 review). The organizations read succeeds and names only the
+// tenant's own organization, so the groups read alone decides: when it is
+// denied (401 or 403), HasForeignMembership must return an error, never
+// "no foreign membership" (false, nil). A swallowed denial would let the
+// operator bind a service account that sits in another tenant's group.
+func TestHasForeignMembershipFailsClosedOnDeniedGroupsRead(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusUnauthorized} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			f, d := newFakeIntegrationKC(t)
+			tn := uuid.New()
+			f.userOrgs["u1"] = []string{"org-1"}
+			f.userPaths["u1"] = []string{"/t/" + uuid.NewString() + "/admins"} // a foreign group the read would show
+			// Control: with the read allowed, the foreign group is found.
+			if got, err := d.HasForeignMembership(t.Context(), tn, "org-1", "u1"); err != nil || !got {
+				t.Fatalf("control: readable foreign group = %v, %v, want true, nil", got, err)
+			}
+			f.fail = map[string]int{"GET /users/u1/groups": status}
+			got, err := d.HasForeignMembership(t.Context(), tn, "org-1", "u1")
+			if err == nil {
+				t.Fatalf("groups read %d = %v, nil; want an error, never false, nil", status, got)
+			}
+			if got {
+				t.Errorf("groups read %d = true with error %v; want false with the error", status, err)
+			}
+		})
+	}
+}
