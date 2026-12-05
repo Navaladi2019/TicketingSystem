@@ -7,12 +7,12 @@ pointed idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4 at realm kit-idp-a
 Kit A: created nava user admin@kit-a.test
 Kit A: linked admin@kit-a.test to idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
 Kit A: added admin@kit-a.test to organization t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
-Kit A: put admin@kit-a.test in group c4620a0c-c411-46e0-bc42-dc9c118fcd6a
-Kit A: put admin@kit-a.test in group 8e6a5ba4-798c-45e4-ac08-d2dec3406a49
+Kit A: put admin@kit-a.test in group ebcd9013-7c28-4d8f-aedb-44e663da8407
+Kit A: put admin@kit-a.test in group 2e5e050b-1836-4596-8f34-379ee9c79cb3
 Kit A: created nava user agent@kit-a.test
 Kit A: linked agent@kit-a.test to idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
 Kit A: added agent@kit-a.test to organization t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
-Kit A: put agent@kit-a.test in group c4620a0c-c411-46e0-bc42-dc9c118fcd6a
+Kit A: put agent@kit-a.test in group ebcd9013-7c28-4d8f-aedb-44e663da8407
 Kit B: onboarded, tenant 5f174b93-b001-5fbb-8c14-3bbbbb555e8b
 Kit B: created IdP realm kit-idp-b
 created admin@kit-b.test in kit-idp-b
@@ -21,12 +21,12 @@ pointed idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b at realm kit-idp-b
 Kit B: created nava user admin@kit-b.test
 Kit B: linked admin@kit-b.test to idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
 Kit B: added admin@kit-b.test to organization t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
-Kit B: put admin@kit-b.test in group b956ca72-341c-45d9-b480-4dc27ba3ff4c
-Kit B: put admin@kit-b.test in group 6a06f404-e511-48b2-b7d5-24317573b68c
+Kit B: put admin@kit-b.test in group 963dd5e4-42f8-463a-8311-aaaa2dc301bf
+Kit B: put admin@kit-b.test in group 99a23367-e305-4a4e-be97-7812ecba6f4d
 Kit B: created nava user agent@kit-b.test
 Kit B: linked agent@kit-b.test to idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
 Kit B: added agent@kit-b.test to organization t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
-Kit B: put agent@kit-b.test in group b956ca72-341c-45d9-b480-4dc27ba3ff4c
+Kit B: put agent@kit-b.test in group 963dd5e4-42f8-463a-8311-aaaa2dc301bf
 groupsync: one --once cycle (round 1) placed every kit user
 check Kit A: GET http://localhost:18081/realms/nava/protocol/openid-connect/auth client_id=nava-web scope="openid organization:t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4" kc_idp_hint=idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4 code_challenge_method=S256
 check Kit A: brokered to kit-idp-a's login form; signing in as agent@kit-a.test

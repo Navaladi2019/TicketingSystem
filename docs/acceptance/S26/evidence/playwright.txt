@@ -2,24 +2,24 @@
 
 Running 18 tests using 1 worker
 
-  ok  1 [kit-chromium] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (1.6s)
-  ok  2 [kit-chromium] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (2.0s)
-  ok  3 [kit-chromium] › e2e\kit\s26.spec.ts:194:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (1.3s)
-  ok  4 [kit-chromium] › e2e\kit\s26.spec.ts:207:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.1m)
-  ok  5 [kit-chromium] › e2e\kit\s26.spec.ts:230:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (916ms)
-  ok  6 [kit-chromium] › e2e\kit\s26.spec.ts:254:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues (1.7s)
-  ok  7 [kit-firefox] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (9.9s)
-  ok  8 [kit-firefox] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (5.9s)
-  ok  9 [kit-firefox] › e2e\kit\s26.spec.ts:194:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (4.4s)
-  ok 10 [kit-firefox] › e2e\kit\s26.spec.ts:207:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.2m)
-  ok 11 [kit-firefox] › e2e\kit\s26.spec.ts:230:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.3s)
-  -  12 [kit-firefox] › e2e\kit\s26.spec.ts:254:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
-  ok 13 [kit-webkit] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (4.6s)
-  ok 14 [kit-webkit] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (7.6s)
-  ok 15 [kit-webkit] › e2e\kit\s26.spec.ts:194:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (4.8s)
-  ok 16 [kit-webkit] › e2e\kit\s26.spec.ts:207:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.2m)
-  ok 17 [kit-webkit] › e2e\kit\s26.spec.ts:230:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.2s)
-  -  18 [kit-webkit] › e2e\kit\s26.spec.ts:254:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
+  ok  1 [kit-chromium] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (1.7s)
+  ok  2 [kit-chromium] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (2.1s)
+  ok  3 [kit-chromium] › e2e\kit\s26.spec.ts:202:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (1.7s)
+  ok  4 [kit-chromium] › e2e\kit\s26.spec.ts:221:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.1m)
+  ok  5 [kit-chromium] › e2e\kit\s26.spec.ts:244:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (746ms)
+  ok  6 [kit-chromium] › e2e\kit\s26.spec.ts:268:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues (1.7s)
+  ok  7 [kit-firefox] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (6.8s)
+  ok  8 [kit-firefox] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (5.7s)
+  ok  9 [kit-firefox] › e2e\kit\s26.spec.ts:202:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (3.6s)
+  ok 10 [kit-firefox] › e2e\kit\s26.spec.ts:221:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.1m)
+  ok 11 [kit-firefox] › e2e\kit\s26.spec.ts:244:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.2s)
+  -  12 [kit-firefox] › e2e\kit\s26.spec.ts:268:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
+  ok 13 [kit-webkit] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (2.8s)
+  ok 14 [kit-webkit] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (4.2s)
+  ok 15 [kit-webkit] › e2e\kit\s26.spec.ts:202:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (3.1s)
+  ok 16 [kit-webkit] › e2e\kit\s26.spec.ts:221:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.1m)
+  ok 17 [kit-webkit] › e2e\kit\s26.spec.ts:244:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.3s)
+  -  18 [kit-webkit] › e2e\kit\s26.spec.ts:268:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
 
   2 skipped
-  16 passed (4.4m)
+  16 passed (4.2m)
