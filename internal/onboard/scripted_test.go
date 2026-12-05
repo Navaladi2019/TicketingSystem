@@ -183,7 +183,8 @@ func TestPGStoreBindBranches(t *testing.T) {
 		t.Parallel()
 		answers := func(ins scripted) map[string]scripted {
 			// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
-			return map[string]scripted{"SELECT state FROM tenants": state("provisioning"), "INSERT INTO tenant_identity_binding": ins}
+			return map[string]scripted{"SELECT state FROM tenants": state("provisioning"), "INSERT INTO tenant_identity_binding": ins,
+				"INSERT INTO platform_audit_log": {}}
 		}
 		if err := scriptedStore(t, answers(scripted{err: "dup", code: "23505"}), unbound{}).Bind(t.Context(), tenant, "iss", "org", "idp-x"); !errors.Is(err, ErrConflict) {
 			t.Fatalf("unique violation: %v", err)
@@ -217,8 +218,22 @@ func TestPGStoreRecordAdminGroupBranches(t *testing.T) {
 		t.Fatalf("missing: %v", err)
 	}
 	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
-	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("t"), "INSERT INTO tenant_admin_group": {}}); err != nil {
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("t"), "INSERT INTO tenant_admin_group": {},
+		"INSERT INTO platform_audit_log": {}}); err != nil {
+		t.Fatalf("recorded, pointer already there: %v", err)
+	}
+	// A pointer row inserted by this call writes the update entry; a failing
+	// entry insert fails the step, so the pointer never commits without it.
+	inserted := scripted{cols: []uint32{oidUUID}, rows: [][]*string{{new(uuid.New().String())}}}
+	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("t"), "INSERT INTO tenant_admin_group": inserted,
+		"INSERT INTO platform_audit_log": {}}); err != nil {
 		t.Fatalf("recorded: %v", err)
+	}
+	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("t"), "INSERT INTO tenant_admin_group": inserted,
+		"INSERT INTO platform_audit_log": {err: "boom"}}); err == nil {
+		t.Fatal("a failed entry insert must fail the step")
 	}
 }
 

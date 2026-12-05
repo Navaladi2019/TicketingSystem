@@ -12,10 +12,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -36,6 +39,18 @@ type PGStore struct {
 }
 
 var _ Store = (*PGStore)(nil)
+
+// appendTenant writes one platform entry for the tenant inside tx, as the
+// onboarding system actor (ADR-004-A3 A3-15). Every caller writes it only
+// when its guarded statement changed a row (A3-14), so a replay writes none.
+func appendTenant(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, action platform.Action, before, after platform.Detail) error {
+	_, err := platform.AppendPlatform(ctx, tx, platform.PlatformEntry{
+		Actor: platform.Onboarding(), Action: action, SubjectType: subjects.PlatformTenant,
+		SubjectKey: tenantID.String(), Source: platform.SourceOnboarding, RequestID: requestid.FromContext(ctx),
+		Detail: platform.Change{Before: before, After: after},
+	})
+	return err
+}
 
 // NewPGStore returns a PGStore on pool, which needs at least two connections.
 // bindings reads as nava_app (onboard.Registry).
@@ -96,7 +111,8 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 					return err
 				}
 			}
-			return nil
+			return appendTenant(ctx, tx, tenantID, platform.ActionCreate, nil,
+				platform.TenantDetail{State: "provisioning", EmailDomains: domains})
 		case err != nil:
 			return err
 		}
@@ -164,7 +180,9 @@ func (s *PGStore) Bind(ctx context.Context, tenantID uuid.UUID, issuer, orgID, i
 			tenantID, issuer, orgID, []string{idpAlias}); err != nil {
 			return err
 		}
-		return nil
+		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate,
+			platform.TenantDetail{State: "provisioning"},
+			platform.TenantDetail{State: "provisioning", Issuer: issuer, OrgID: orgID, IdPAliases: []string{idpAlias}})
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -220,12 +238,25 @@ func (s *PGStore) recordGroup(ctx context.Context, tenantID uuid.UUID, kcGroupID
 			return ErrAdminGroupMissing
 		}
 		// The row names the group's real id, whoever created it: group sync
-		// may have inserted the group first, under an id of its own.
-		_, err := tx.Exec(ctx,
+		// may have inserted the group first, under an id of its own. The
+		// entry is written only when the pointer row was inserted (A3-14):
+		// a replay, or a tenant that already has it, writes none.
+		var groupID uuid.UUID
+		err := tx.QueryRow(ctx,
 			`INSERT INTO `+table+` (tenant_id, group_id)
 			 SELECT tenant_id, id FROM groups WHERE tenant_id = $1 AND keycloak_group_id = $2 AND deleted_at IS NULL
-			 ON CONFLICT DO NOTHING`, tenantID, kcGroupID)
-		return err
+			 ON CONFLICT DO NOTHING RETURNING group_id`, tenantID, kcGroupID).Scan(&groupID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		after := platform.TenantDetail{AdminGroupID: &groupID}
+		if table == "tenant_auditor_group" {
+			after = platform.TenantDetail{AuditorGroupID: &groupID}
+		}
+		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate, platform.TenantDetail{}, after)
 	})
 	if err != nil {
 		if errors.Is(err, ErrAdminGroupMissing) {
@@ -321,7 +352,8 @@ func (s *PGStore) Activate(ctx context.Context, tenantID uuid.UUID) error {
 			return err
 		}
 		if tag.RowsAffected() == 1 {
-			return nil
+			return appendTenant(ctx, tx, tenantID, platform.ActionStateChange,
+				platform.TenantDetail{State: "provisioning"}, platform.TenantDetail{State: "active"})
 		}
 		var state string
 		err = tx.QueryRow(ctx, "SELECT state FROM tenants WHERE id = $1", tenantID).Scan(&state)
@@ -353,9 +385,20 @@ func (s *PGStore) Activate(ctx context.Context, tenantID uuid.UUID) error {
 func (s *PGStore) ReleaseDomains(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	var n int64
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "DELETE FROM tenant_email_domain WHERE tenant_id = $1", tenantID)
-		n = tag.RowsAffected()
-		return err
+		rows, err := tx.Query(ctx, "DELETE FROM tenant_email_domain WHERE tenant_id = $1 RETURNING domain", tenantID)
+		if err != nil {
+			return err
+		}
+		freed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		n = int64(len(freed))
+		if n == 0 {
+			return nil
+		}
+		return appendTenant(ctx, tx, tenantID, platform.ActionUpdate,
+			platform.TenantDetail{EmailDomains: freed}, platform.TenantDetail{})
 	})
 	if err != nil {
 		return 0, fmt.Errorf("onboard: release domains: %w", err)

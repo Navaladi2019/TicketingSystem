@@ -405,8 +405,13 @@ Expect one row, then none. If the first query returns no row, the group is not b
 (or sync has not run yet; wait one cycle, at most 5 minutes); stop. If the second
 returns a row, the pointer is there; stop.
 
-**Re-record.** One statement in a transaction. Its tag must be exactly `INSERT 0 1`;
-then run the `COMMIT` block. For any other tag, run the `ROLLBACK` block and stop.
+**Re-record.** Two statements in one transaction: the pointer, then its platform
+audit entry (ADR-004-A3 A3-11). A COMMIT that inserts the pointer without the entry
+fails with `platform_audit_missing` (23514). Run the first block; its tag must be
+exactly `INSERT 0 1`. Only then run the second block, which writes the entry as
+`nava_onboard` (the one role that may), with your own operator id in place of
+`<your operator id>`, and then the `COMMIT` block. For any other tag, run the
+`ROLLBACK` block and stop.
 
 ```sql
 BEGIN;
@@ -419,7 +424,16 @@ SELECT tenant_id, id
    AND deleted_at IS NULL;
 ```
 
-The tag was exactly `INSERT 0 1`:
+The tag was exactly `INSERT 0 1`; now the entry:
+
+```sql
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+VALUES (gen_random_uuid(), 'update', 'tenant', :'tenant_id', 'operator:<your operator id>', 'onboarding');
+RESET ROLE;
+```
+
+The tag was exactly `INSERT 0 1` again:
 
 ```sql
 COMMIT;
