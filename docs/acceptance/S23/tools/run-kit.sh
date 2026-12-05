@@ -11,8 +11,8 @@
 #      onboards Kit A and Kit B: their onboarding writes the tenants' first
 #      audit entries, which stay v1 after the upgrade (AC4's mixed chain).
 #   3. The same stack (same volumes and project) is upgraded to this checkout:
-#      the migrate service applies S23's migrations, and tools/realm-delta.mjs
-#      applies S23's realm-nava.json delta to the existing realm (Keycloak
+#      the migrate service applies S23's migrations, and tools/realm-upgrade/realm-upgrade.mjs
+#      (the shipped step, TICK-1277) applies S23's realm-nava.json delta to the existing realm (Keycloak
 #      imports the file only into a new realm). The fixture runs again
 #      with --check: it creates nothing, prints the same two lines, and signs
 #      each agent in with the pair.
@@ -110,7 +110,7 @@ env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/tunnels.sh up
 # Keycloak keeps the pre-S23 realm (it imports realm-nava.json only into a new
 # realm): apply S23's realm delta from this checkout's file.
 # No pipe: tee would hide node's exit code.
-node "$T/realm-delta.mjs" > "$EV/realm-delta.txt" || fail realm-delta "applying S23's realm delta"
+KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-dev-only-admin} node tools/realm-upgrade/realm-upgrade.mjs > "$EV/realm-delta.txt" || fail realm-delta "applying S23's realm delta"
 cat "$EV/realm-delta.txt"
 env -u MSYS_NO_PATHCONV sh scripts/acceptance/embedding-tenants.sh --check > "$EV/kit-tenants.jsonl" 2> "$EV/fixture-check.log" || fail fixture "embedding-tenants.sh --check"
 cmp -s "$EV/kit-tenants-pre.jsonl" "$EV/kit-tenants.jsonl" || fail fixture-same "the fixture lines changed across the upgrade"
