@@ -20,7 +20,7 @@ import (
 // reads it. Seeded identity ids equal the tenant id, so tenant X's group is X.
 
 const (
-	// platform-entry: each caller writes the entry (execTenant, onboardExecTenant, platformtest.Tenant) or expects a refusal.
+	// Each caller writes the platform entry (execTenant, onboardExecTenant, platformtest.Tenant) or expects a refusal.
 	insertAdminGroupRow = "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)"
 	insertAdminsGroup   = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, 'kc-admins', '/t/' || $1::text || '/admins')"
 )

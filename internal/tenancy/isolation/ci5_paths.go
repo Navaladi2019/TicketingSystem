@@ -101,7 +101,7 @@ func duplicateBindingRefused(ctx context.Context, c Cluster) error {
 		return err
 	}
 	const issuer = "https://idp.example/realms/nava"
-	// platform-entry: the control commits through platformtest.ExecTenant; the duplicates are refused (23505)
+	// The control commits through platformtest.ExecTenant (with its platform entry); the duplicates are refused (23505).
 	insert := "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, $2, $3)"
 	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Update, TenantB, insert, TenantB, issuer, "org-ci5-control"); err != nil {
 		return fmt.Errorf("control: a fresh binding: %w", err)

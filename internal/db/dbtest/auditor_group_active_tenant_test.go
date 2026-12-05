@@ -21,7 +21,7 @@ import (
 const (
 	insertAuditorsGroup = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, $3, '/t/' || $1::text || '/auditors')"
 	insertGroupAtPath   = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, $3, $4)"
-	// platform-entry: at each committing use (platformtest.Tenant/ExecTenant); refused uses need none
+	// Each committing use writes its platform entry (platformtest.Tenant/ExecTenant); refused uses need none.
 	insertAuditorRow = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
 )
 
@@ -98,6 +98,7 @@ func TestP523OnboardActiveTenantRefusals(t *testing.T) {
 	}
 	refused("groups: B's auditors from A", "42501", insertAuditorsGroup, tenantB, onboard.AuditorGroupID(b), "kc-b")
 	// tenant_auditor_group: only a live auditors group of A.
+	// platform-entry: refused (42501)
 	refused("pointer to A's agents group", "42501", insertAuditorRow, tenantA, a)
 	exec(t, super, insertAuditorsGroup, tenantB, onboard.AuditorGroupID(b), "kc-b")
 	refused("pointer to B's auditors group", "42501", insertAuditorRow, tenantA, onboard.AuditorGroupID(b))
@@ -105,6 +106,7 @@ func TestP523OnboardActiveTenantRefusals(t *testing.T) {
 	tomb := uuid.New()
 	exec(t, super, insertAuditorsGroup, tenantA, tomb, "kc-tomb")
 	exec(t, super, tombstoneGroup, tenantA, tomb)
+	// platform-entry: refused (42501)
 	refused("pointer to a tombstoned auditors group", "42501", insertAuditorRow, tenantA, tomb)
 
 	// The allowed pair succeeds.
@@ -121,6 +123,7 @@ func TestP523OnboardActiveTenantRefusals(t *testing.T) {
 		t.Fatalf("A's pointer: %v", err)
 	}
 	// Once A has its pointer: no second pointer, no second auditors group.
+	// platform-entry: refused (23505; the ON CONFLICT probe changes 0 rows)
 	refused("second pointer", "23505", insertAuditorRow, tenantA, onboard.AuditorGroupID(a))
 	refused("second pointer, ON CONFLICT", "", insertAuditorRow+" ON CONFLICT DO NOTHING", tenantA, onboard.AuditorGroupID(a))
 	refused("second auditors group", "42501", insertAuditorsGroup, tenantA, uuid.New(), "kc-a2")

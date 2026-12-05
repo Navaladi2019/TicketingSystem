@@ -9,16 +9,29 @@
 -- Nothing is expired, so the purge policies reach no row; dedupe and
 -- idempotency keys repeat across tenants on purpose (registry.go).
 
--- Both tenants' rows and their bindings, admin and auditor groups and email
--- domains commit with the BEGIN ... COMMIT block below (BEGIN takes these
--- first statements into it), together with each tenant's platform entry
--- (ADR-004-A3 A3-11).
--- platform-entry: the tenant entries are written after the BEGIN below, in the same transaction.
+-- One explicit transaction, from this BEGIN to the COMMIT at the end of the
+-- file, holds every tenant-table row of the seed together with each
+-- tenant's platform entries (ADR-004-A3 A3-11, A3-15): a create entry for
+-- the tenants row (it covers the email domains) and an update entry for the
+-- bindings and the admin and auditor pointers. It does not depend on how the
+-- loader sends the file.
+BEGIN;
+-- Written as nava_onboard, the log's only writer.
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) VALUES
+    (gen_random_uuid(), 'create', 'tenant', '0a000000-0000-4000-8000-00000000000a', 'operator:fixture', 'onboarding'),
+    (gen_random_uuid(), 'create', 'tenant', '0b000000-0000-4000-8000-00000000000b', 'operator:fixture', 'onboarding'),
+    (gen_random_uuid(), 'update', 'tenant', '0a000000-0000-4000-8000-00000000000a', 'operator:fixture', 'onboarding'),
+    (gen_random_uuid(), 'update', 'tenant', '0b000000-0000-4000-8000-00000000000b', 'operator:fixture', 'onboarding')
+ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
+RESET ROLE;
+
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenants (id, state) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'active'),
     ('0b000000-0000-4000-8000-00000000000b', 'active');
 
--- platform-entry: the tenant entries are written after the BEGIN below, in the same transaction.
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'https://idp.example/realms/nava', 'org-a', '{}'),
     ('0b000000-0000-4000-8000-00000000000b', 'https://idp.example/realms/nava', 'org-b', '{idp-b}'),
@@ -30,19 +43,9 @@ INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VAL
 -- triggers on records (P5-13c, ADR-004 decision 2) and on the two
 -- entity-definition tables (P5-32, migration B), acl_versions (P3-35) and the two
 -- workflow definition tables (P3-41b), comments and record_links (TICK-902) are off
--- for this one explicit transaction, from here to the COMMIT at the end of
+-- for the rest of this transaction, from here to the COMMIT at the end of
 -- the file, and back on before it commits, so every row the suite writes
--- later is checked. The transaction does not depend on how the loader sends
--- the file; the harness asserts the triggers are enabled after the seed.
-BEGIN;
--- Each tenant's platform entry (ADR-004-A3 A3-11), written as nava_onboard,
--- its only writer; it covers every tenant-table row of this transaction.
-SET LOCAL ROLE nava_onboard;
-INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) VALUES
-    (gen_random_uuid(), 'create', 'tenant', '0a000000-0000-4000-8000-00000000000a', 'operator:fixture', 'onboarding'),
-    (gen_random_uuid(), 'create', 'tenant', '0b000000-0000-4000-8000-00000000000b', 'operator:fixture', 'onboarding')
-ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
-RESET ROLE;
+-- later is checked. The harness asserts the triggers are enabled after the seed.
 ALTER TABLE records DISABLE TRIGGER records_audit_commit_check;
 ALTER TABLE entity_definitions DISABLE TRIGGER entity_definitions_audit_commit_check;
 ALTER TABLE entity_definition_versions DISABLE TRIGGER entity_definition_versions_audit_commit_check;
@@ -110,13 +113,13 @@ INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000004a2', 'kc-group-a2', '/t/0a000000-0000-4000-8000-00000000000a/a-others');
 
 -- P3-04: each seed tenant's admins group (a seeded group of the same tenant).
--- platform-entry: the tenant entries are written after the BEGIN above, in this transaction.
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000004a1'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000004b2');
 
 -- TICK-434: each seed tenant's auditors group (a seeded group of the same tenant).
--- platform-entry: the tenant entries are written after the BEGIN above, in this transaction.
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000004a2'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000004b3');
@@ -154,7 +157,7 @@ INSERT INTO org_unit_members (tenant_id, org_unit_id, principal_id, is_primary) 
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000005b2', '0b000000-0000-4000-8000-0000000003b2', true);
 
 -- Email domains (T18a). A domain is unique realm-wide, so they cannot repeat.
--- platform-entry: the tenant entries are written after the BEGIN above, in this transaction.
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_email_domain (tenant_id, domain) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'tenant-a.test'),
     ('0b000000-0000-4000-8000-00000000000b', 'tenant-b.test'),

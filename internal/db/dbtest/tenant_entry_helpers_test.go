@@ -35,13 +35,15 @@ func execTenants(t *testing.T, conn *pgx.Conn, action string, keys []any, sql st
 // written in the same transaction after sql succeeds (ADR-004-A3), so a
 // write that commits as nava_onboard carries its entry. conn is a
 // nava_onboard session (or the superuser). The statement's own error is
-// returned unchanged.
+// returned unchanged. A statement that changed no row writes no entry
+// (the A3-14 rows-changed rule).
 func onboardExecTenant(conn *pgx.Conn, tenant, action string, key any, sql string, args ...any) (int64, error) {
 	var n int64
 	err := inTenantTx(conn, tenant, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(context.Background(), sql, args...)
 		n = tag.RowsAffected()
-		if err != nil {
+		if err != nil || n == 0 {
+			// A3-14: a statement that changed no row needs, and gets, no entry.
 			return err
 		}
 		return platformtest.Tenant(context.Background(), tx, action, key)

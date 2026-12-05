@@ -397,6 +397,7 @@ func onboardCannotWriteActive(ctx context.Context, c Cluster) error {
 				// TICK-280: no domain release for an active tenant. Tenants A
 				// and B own seeded domains, so the guard, not a missing row,
 				// must stop it.
+				// platform-entry: refused (0 rows for an active tenant; rolled back)
 				if n, err := execOne(ctx, tx, releaseDomains, w.target); n != 0 || err != nil {
 					errs = append(errs, errors.Join(fmt.Errorf("in tenant %s, release %s's domains: %d rows", w.ctxTenant, w.target, n), err))
 				}
@@ -451,11 +452,12 @@ func onboardInvitesOnlyProvisioning(ctx context.Context, pool *pgxpool.Pool) err
 // onboardCannotBindActive: nava_onboard binds its provisioning tenant
 // (control) and cannot bind an active one, its own or another.
 func onboardCannotBindActive(ctx context.Context, c Cluster) error {
-	// platform-entry: the control bind is rolled back (inTenant); the others are refused (42501)
+	// The control bind is rolled back (inTenant); the others are refused (42501).
 	const ins = "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://idp.example/realms/ci9', $2)"
 	return withProvisioning(ctx, c, func(pool *pgxpool.Pool) error {
 		var errs []error
 		errs = append(errs, inTenant(ctx, pool, TenantP, func(tx pgx.Tx) error {
+			// platform-entry: rolled back (inTenant)
 			if _, err := execOne(ctx, tx, ins, TenantP, "org-p"); err != nil {
 				return fmt.Errorf("control: bind tenant P: %w", err)
 			}
@@ -464,6 +466,7 @@ func onboardCannotBindActive(ctx context.Context, c Cluster) error {
 			if n, err := execOne(ctx, tx, "UPDATE tenants SET state = 'active' WHERE id = $1", TenantP); err != nil || n != 1 {
 				return errors.Join(fmt.Errorf("control: activate tenant P: %d rows", n), err)
 			}
+			// platform-entry: refused (42501; rolled back)
 			_, err := execOne(ctx, tx, ins, TenantP, "org-p2")
 			return refused("bind tenant P after activation", err)
 		}))
@@ -471,6 +474,7 @@ func onboardCannotBindActive(ctx context.Context, c Cluster) error {
 			{TenantA, TenantA}, {TenantA, TenantB}, {TenantP, TenantA},
 		} {
 			errs = append(errs, inTenant(ctx, pool, w.ctxTenant, func(tx pgx.Tx) error {
+				// platform-entry: refused (42501; rolled back)
 				_, err := execOne(ctx, tx, ins, w.target, "org-ci9")
 				return refused(fmt.Sprintf("in tenant %s, bind %s", w.ctxTenant, w.target), err)
 			}))
@@ -498,16 +502,19 @@ func onboardCannotDeactivate(ctx context.Context, c Cluster) error {
 				if n, err := execOne(ctx, tx, "UPDATE tenants SET state = 'active' WHERE id = $1", TenantP); err != nil || n != 1 {
 					return errors.Join(fmt.Errorf("control: activate tenant P: %d rows", n), err)
 				}
+				// platform-entry: refused (0 rows or 42501; rolled back)
 				n, err := execOne(ctx, tx, back, TenantP)
 				return stays("tenant P active -> provisioning", n, err)
 			}),
 			inTenant(ctx, pool, TenantA, func(tx pgx.Tx) error {
+				// platform-entry: refused (0 rows or 42501; rolled back)
 				n, err := execOne(ctx, tx, back, TenantA)
 				return stays("tenant A active -> provisioning", n, err)
 			}),
 			// A provisioning tenant cannot be "updated" to provisioning
 			// either: WITH CHECK allows only active.
 			inTenant(ctx, pool, TenantP, func(tx pgx.Tx) error {
+				// platform-entry: refused (0 rows or 42501; rolled back)
 				_, err := execOne(ctx, tx, back, TenantP)
 				return refused("tenant P provisioning -> provisioning", err)
 			}),

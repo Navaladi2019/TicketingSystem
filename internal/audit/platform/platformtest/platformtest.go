@@ -95,11 +95,19 @@ func Exec(ctx context.Context, db Beginner, subjectType subjects.PlatformType, s
 }
 
 // Tenant writes the tenant entry (subject tenant, source onboarding) for
-// each key in tx, as nava_onboard, and restores tx's previous role. The
-// action follows A3-15: Create for a tenants INSERT (domains in the same
-// transaction are covered by it), Update for a binding, domain or group
-// pointer write, StateChange for a real state change, Delete for a domain
-// release. A key is the tenant id (a string, uuid.UUID or any fmt.Stringer).
+// each key in tx, as nava_onboard, and restores tx's previous role. A key is
+// the tenant id (a string, uuid.UUID or any fmt.Stringer). The action
+// follows A3-15, one rule for every fixture:
+//
+//   - Create for a tenants INSERT. It also covers the tenant's email-domain
+//     INSERTs in the same transaction, and nothing else.
+//   - Update for a binding, admin-pointer or auditor-pointer INSERT, always,
+//     even in the transaction that creates the tenant (which then holds both
+//     a Create and an Update entry); Update also for an email-domain INSERT
+//     outside the create transaction, and for a domain release (DELETE).
+//   - StateChange for an UPDATE of tenants.state.
+//
+// Write the entry only when the statement changed a row (A3-14).
 //
 // It is idempotent inside one transaction: a second call with the same key
 // and action writes nothing (platform_audit_log_commit_key), so a fixture

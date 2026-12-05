@@ -20,7 +20,7 @@ import (
 // reads it under the tenant predicate; nava_onboard claims it only for its
 // own provisioning tenant.
 
-// platform-entry: each caller writes the entry (execTenant, onboardExecTenant) or expects a refusal.
+// Each caller writes the platform entry (execTenant, onboardExecTenant) or expects a refusal.
 const insertDomain = "INSERT INTO tenant_email_domain (tenant_id, domain) VALUES ($1, $2)"
 
 // Acceptance: the same domain for two tenants fails on the unique
@@ -165,7 +165,7 @@ func TestT18aDuplicateDomainErrorHidesOwner(t *testing.T) {
 
 // releaseDomains is the statement a domain release runs (TICK-280, AR-036)
 // in the tenant transaction, with the tenant as $1.
-// platform-entry: each caller writes the entry (onboardExecTenant, platformtest.Tenant) or expects a refusal.
+// Each caller writes the platform entry (onboardExecTenant, platformtest.Tenant) or expects a refusal.
 const releaseDomains = "DELETE FROM tenant_email_domain WHERE tenant_id = $1"
 
 // TICK-280: nava_onboard frees the domains of its own provisioning tenant,
@@ -221,6 +221,7 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 		if _, err := tx.Exec(t.Context(), "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil {
 			return err
 		}
+		// platform-entry: entry above (platformtest.Tenant Update at the top of this tx)
 		tag, err := tx.Exec(t.Context(), releaseDomains, tenantY)
 		if err == nil && tag.RowsAffected() != 0 {
 			t.Errorf("Y after activation releases %d domains, want 0", tag.RowsAffected())

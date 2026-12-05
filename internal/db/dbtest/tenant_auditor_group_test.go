@@ -93,7 +93,7 @@ func TestP518AuditorRowIsOnboardOnlyAndSameTenant(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantB}, []string{tenantA})
 	seedIdentity(t, super, tenantA, tenantB)
-	// platform-entry: the one committing use goes through onboardExecTenant; the others are refused.
+	// The one committing use goes through onboardExecTenant (with its platform entry); the others are refused.
 	const ins = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
 	onboard := asRole(t, "nava_onboard")
 	// platform-entry: refused (23503)

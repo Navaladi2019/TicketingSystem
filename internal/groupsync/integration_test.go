@@ -151,7 +151,10 @@ func seedTenant(t *testing.T, super *pgx.Conn, id uuid.UUID, n int) {
 	if _, err := tx.Exec(ctx, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", id); err != nil {
 		t.Fatal(err)
 	}
-	// platform-entry: the Create entry above covers the binding in this tx
+	// The binding gets its own update entry, even in the create transaction (A3-15).
+	if err := platformtest.Tenant(ctx, tx, platformtest.Update, id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tx.Exec(ctx, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)",
 		id, "org-"+strconv.Itoa(n)); err != nil {
 		t.Fatal(err)
