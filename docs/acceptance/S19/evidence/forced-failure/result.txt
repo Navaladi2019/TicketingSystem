@@ -1,0 +1,1 @@
+s19: FAILED: S19 evidence at 1c9964647c73cbdee9aac60f5607aa3b44aef00a; evidence in docs/acceptance/S19/evidence/forced-failure (2026-12-03T15:58:33Z)

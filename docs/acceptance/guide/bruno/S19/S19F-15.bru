@@ -1,0 +1,130 @@
+meta {
+  name: S19F.15 AC2: a branch masked for a role that reads the type is refused: 422 rule masked
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/{{s19_type_masked}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-mask
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description",
+          "state",
+          "branch"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          },
+          "branch": {
+            "type": "string",
+            "enum": [
+              "bangalore",
+              "delhi",
+              "chennai"
+            ],
+            "x-nava-immutable": true
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      }
+    },
+    "number_format": {
+      "id": "{{s19_fmt}}",
+      "version": 1
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const k = 's19_masked_' + T.run();
+  bru.setVar('s19_type_masked', k);
+  const c = await T.call('admin_a_token', 'POST', '/api/v1/entity-types',
+    { key: k, name: 'S19 masked', number_prefix: 'R' + 'masked'[0].toUpperCase() + T.run().slice(0, 4).replace(/[0-9]/g, d => 'GHIJKLMNOP'[d]).toUpperCase(), definition: {"schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["short_description", "state", "branch"], "properties": {"short_description": {"type": "string", "minLength": 1, "maxLength": 160}, "state": {"type": "string", "enum": ["new", "closed"], "default": "new"}, "branch": {"type": "string", "enum": ["bangalore", "delhi", "chennai"], "x-nava-immutable": true}, "note": {"type": "string", "maxLength": 200}}}, "fixed_columns": {"state": "state"}, "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}} });
+  if (c.status !== 201) throw new Error('create type ' + k + ': HTTP ' + c.status + ' ' + JSON.stringify(c.data));
+
+  // Its ACL: tenant A's admins and service desk read and write; branch masked
+  // to the admins. The type has no format yet, so this publish is accepted.
+  const groups = { admins: N.v('s19_admins'), service_desk: N.v('s19_service_desk') };
+  const acl = await T.call('admin_a_token', 'PUT', '/api/v1/entity-types/' + k + '/access', {
+    rules: { format: 2, conditions: [], policies: [
+      { name: 's19_admins', ops: ['read', 'write'], when: { all: [{ any: [{ member_of: { groups: [groups.admins] } }] }] } },
+      { name: 's19_service_desk', ops: ['read', 'write'], when: { all: [{ any: [{ member_of: { groups: [groups.service_desk] } }] }] } }] },
+    masks: [{ field: 'branch', read: { groups: [groups.admins] }, write: { groups: [groups.admins] } }],
+  }, { 'If-Match': 'W/"0"' });
+  if (acl.status !== 200) throw new Error('masked ACL: HTTP ' + acl.status + ' ' + JSON.stringify(acl.data));
+}
+
+script:post-response {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const t = await T.call('admin_a_token', 'GET', '/api/v1/entity-types/' + bru.getVar('s19_type_masked'));
+  bru.setVar('s19_after_masked', JSON.stringify({ version: t.data.version, number_format: t.data.number_format ?? null }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('number_format_invalid', 422);
+  test('one error, at the branch property, rule masked', () => {
+    const e = N.json().errors || [];
+    expect(e).to.have.length(1);
+    expect(e[0].pointer).to.eql('/definition/schema/properties/branch');
+    expect(e[0].rule).to.eql('masked');
+  });
+  const after = JSON.parse(bru.getVar('s19_after_' + 'masked'));
+  test('nothing written: the type is still at version 1 on the default numbering', () => {
+    expect(after.version).to.eql(1);
+    expect(after.number_format).to.eql(null);
+  });
+}
+
+docs {
+  A type whose `branch` meets rules 1-3, with an ACL that masks `branch` to the admins while the service desk reads the type (pre-request). Linking the format is refused, rule `masked`.
+}

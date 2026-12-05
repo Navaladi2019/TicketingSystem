@@ -64,6 +64,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a field's promotion state (operator token only)
+         * @description Returns the field's registry row (state, storage, slot), the shape of the promote and demote 202 body, so an operator can see a promotion move from promoting to ready, or a demotion or an unflag end. Requires an operator token; a tenant token is 403. An unknown tenant, entity type or field is 404, and so is a field whose row an unflag has deleted. It never returns a promoted column's values.
+         */
+        get: operations["getFieldIndex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote a filterable field to a slot (operator token only)
+         * @description Assigns a flagged field the lowest free promoted slot of its value type on its entity type and starts the promotion (ADR-006-A3 A3-3, A3-5): state promoting, the slot in the registry row, and the field_index.promote job, in one transaction with no DDL (I8). Filters keep reading the side table until the promotion completes. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Only a scalar num, text or ts field that is ready and on its side table can be promoted. The change is one audited entry under the tenant_limits subject, the operator as actor and the reason in the entry. A replay with the same Idempotency-Key answers the same 202 and writes nothing; the same key with another request is 409 idempotency_key_reuse. An unknown tenant, entity type or field is 404; a field the type does not flag is 400 field_not_filterable; a field that is not ready on its side table is 409 field_index_busy; a bool or array field is 422 field_not_promotable; a type with no free slot of the field's value type (2 num, 2 text, 1 ts), or a tenant with 10 promoted fields, is 422 index_quota_exceeded. A refused request writes nothing.
+         */
+        post: operations["promoteField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Demote a promoted field back to its side table (operator token only)
+         * @description Starts the demotion of a promoted field (ADR-006-A3 A3-5): state demoting and the field_index.demote job, in one transaction. The field keeps its slot until the demotion has cleared it. Requires an operator token; a tenant token is 403. Only a ready field that reads from its slot can be demoted; any other is 409 field_index_busy. The change is one audited entry under the tenant_limits subject, as for a promotion, and the Idempotency-Key, 404 and 400 rules are the promotion's.
+         */
+        post: operations["demoteField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entity-types": {
         parameters: {
             query?: never;
@@ -184,7 +244,8 @@ export interface paths {
         get: operations["getEntityTypeAccess"];
         /**
          * Publish the next access policy version (tenant admin)
-         * @description Publishes immutable ACL version N+1 from the body `{rules, masks}` (`masks` optional). Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. A body that is not a JSON object is 400 `validation_failed` (the validator); 422 is for an object that breaks the policy rules. Check order: authentication, admin (403), entity type (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422 `invalid_access_policy` with `errors[].pointer` and `rule`). The body is refused when a column, op or `caller` is unknown, a shape rule of the database is broken, a rule id repeats, a mask field is not a top-level schema property, a mask subject sets `requester`, `assignee` or `shared`, a mask's `write` names a group or user its `read` does not, or any group or user id (in a subject or a condition) is not in the tenant (`not_in_tenant`, the same for an unknown id and another tenant's). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
+         * @description **Number formats (ADR-005 §3.4, TICK-681).** The publish is re-checked against the type's current number format: if, after it, some policy grants `read` and a mask names a property the format puts in the number (`{field:<key>}`), it answers 422 `mask_conflicts_number_format` (`errors[].pointer` `/masks`, rule `field:<key>`, the format and the fix in the detail) and writes nothing. The body may carry `definition` and `number_format` (as in `POST .../versions`) to publish, in the same transaction, a new definition version whose format drops the field: both are written and the type takes a new epoch. A refusal of that definition is its own 422 (`number_format_invalid`, `schema_breaking_change`, ...) and writes nothing. The coupled publish takes no `ExpectedVersion` (`If-Match` here is the ACL version): it is based on the type's current definition version, as `POST .../versions` is without `If-Match`. Numbers already issued are not changed.
+         *     Publishes immutable ACL version N+1 from the body `{rules, masks}` (`masks` optional). Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. A body that is not a JSON object is 400 `validation_failed` (the validator); 422 is for an object that breaks the policy rules. Check order: authentication, admin (403), entity type (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422 `invalid_access_policy` with `errors[].pointer` and `rule`). The body is refused when a column, op or `caller` is unknown, a shape rule of the database is broken, a rule id repeats, a mask field is not a top-level schema property, a mask subject sets `requester`, `assignee` or `shared`, a mask's `write` names a group or user its `read` does not, or any group or user id (in a subject or a condition) is not in the tenant (`not_in_tenant`, the same for an unknown id and another tenant's). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
          *
          *     `rules` is either a format-1 array (`[{id, ops, who, where?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`). `ops` holds `read`, `write` and `internal`; `internal` lets the rule's subject read and add work notes (internal comments) on the records it matches, and no rule grants it unless it names it.
          *
@@ -454,7 +515,7 @@ export interface paths {
         head?: never;
         /**
          * Update a record with a JSON Merge Patch
-         * @description Body `application/merge-patch+json`: `{data, state}`, both optional but at least one. `data` is a JSON Merge Patch (RFC 7396) applied inside the record write pipeline: `null` removes a key (a required property with a default is refilled, one without is a 422 at its path), objects merge, arrays and scalars replace. `state` is the state property's new value and wins over the same property inside `data`. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404: a record the caller cannot read is a missing one), `If-Match` missing (428), stale (412), then the body (422) and the write authorizer (403 `forbidden`: the caller must be allowed to write the record both before and after the patch, so a patch cannot move a record out of the caller's write scope). A missing or unreadable record never answers 428 or 412. A 412 carries the current `ETag` in the header and in `detail`, and no record data. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included. A patch that changes the assignment group to one that is not a live group of the tenant answers the 422 `assignment_group_removed` of createRecord, the same body, and changes nothing. A patch that leaves a removed group unchanged succeeds. A patch that sets, changes or removes a property the ACL's field masks do not let the caller write answers 422 `field_not_writable` and changes nothing. A property the caller cannot read counts as written whatever its value, so its stored value, a wrong guess and `null` get the same answer; this check runs before the body's schema and state checks and the 403 check, so a masked `state` never answers `illegal_transition`. The 200 body is shaped by the caller's field masks as getRecord's is.
+         * @description Body `application/merge-patch+json`: `{data, state}`, both optional but at least one. `data` is a JSON Merge Patch (RFC 7396) applied inside the record write pipeline: `null` removes a key (a required property with a default is refilled, one without is a 422 at its path), objects merge, arrays and scalars replace. `state` is the state property's new value and wins over the same property inside `data`. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404: a record the caller cannot read is a missing one), `If-Match` missing (428), stale (412), then the body (422) and the write authorizer (403 `forbidden`: the caller must be allowed to write the record both before and after the patch, so a patch cannot move a record out of the caller's write scope). A missing or unreadable record never answers 428 or 412. A 412 carries the current `ETag` in the header and in `detail`, and no record data. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included. A patch that changes the assignment group to one that is not a live group of the tenant answers the 422 `assignment_group_removed` of createRecord, the same body, and changes nothing. A patch that leaves a removed group unchanged succeeds. A patch that sets, changes or removes a property the ACL's field masks do not let the caller write answers 422 `field_not_writable` and changes nothing. A property the caller cannot read counts as written whatever its value, so its stored value, a wrong guess and `null` get the same answer; this check runs before the body's schema and state checks and the 403 check, so a masked `state` never answers `illegal_transition`. A patch that changes or removes (`null`) the stored value of a property the entity type marks `x-nava-immutable` answers 422 `field_immutable`, one `errors[]` entry per such property (pointer under `/data`, rule `immutable`, never a value), and changes nothing. A property the record does not hold yet, or holds as `null`, may be set once. This check runs after the field-mask check and before the schema and state checks. The 200 body is shaped by the caller's field masks as getRecord's is.
          */
         patch: operations["patchRecord"];
         trace?: never;
@@ -512,7 +573,7 @@ export interface paths {
         };
         /**
          * List the records linked to a record, from either end
-         * @description A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Every link with the record at either end, each with `other`, the record at the far end. A link whose other end the caller cannot read is left out entirely: no count, no id. At most 1,000.
+         * @description A caller who may read the record (any other caller gets getRecord's 404, byte for byte). Every link with the record at either end, each with `other`, the record at the far end. A link whose other end the caller cannot read is left out entirely: no count, no id. At most 1,000 visible links; when the record has more, `truncated` is true and the list holds the oldest 1,000 (only links the caller may read count toward the cap).
          */
         get: operations["listRecordLinks"];
         put?: never;
@@ -657,6 +718,10 @@ export interface components {
             rules?: unknown;
             /** @description Array of `{field, read, write}`; optional. */
             masks?: unknown;
+            /** @description Optional. A definition publish for the same entity type, shaped as in `POST /entity-types/{key}/versions`, written in the same transaction as the ACL (TICK-681). It is how a mask on a field the number format uses is accepted: send it with `number_format` set to a format that drops the field (a new epoch), or `null`. */
+            definition?: unknown;
+            /** @description Optional, needs `definition`: `{id, version}` or `null`, as in the version publish. */
+            number_format?: unknown;
         };
         AccessPolicy: {
             version: number;
@@ -870,6 +935,24 @@ export interface components {
             /** @description Present when more formats follow; pass it as `cursor`. */
             next_cursor?: string;
         };
+        FieldIndexChangeRequest: {
+            /** @description Why the field moves (for example, the slow-list measurement). Recorded in the audit entry. */
+            reason: string;
+        };
+        FieldIndexAssignment: {
+            field: string;
+            /** @enum {string} */
+            value_type: "text" | "num" | "ts" | "bool";
+            /** @enum {string} */
+            state: "backfilling" | "ready" | "removing" | "promoting" | "demoting";
+            /**
+             * @description Where filters on the field read now.
+             * @enum {string}
+             */
+            storage: "side" | "slot";
+            /** @description The promoted slot (1-2 num, 3-4 text, 5 ts), or null. */
+            slot: number | null;
+        };
         SetTenantLimitsRequest: {
             /** @description The most filterable fields one entity type of the tenant may flag. */
             filterable_fields_per_type: number;
@@ -1041,6 +1124,8 @@ export interface components {
             created_at: string;
         };
         RecordLinkList: {
+            /** @description True when the caller may read more links than `items` holds. */
+            truncated: boolean;
             items: components["schemas"]["RecordLink"][];
         };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
@@ -1100,6 +1185,11 @@ export interface components {
         Key: string;
         /** @description The number format id. A value that is not a UUID is a 404. */
         FormatId: string;
+        OperatorTenant: string;
+        /** @description The entity type's key. */
+        OperatorEntityType: string;
+        /** @description The field's key, a top-level property of the entity type's schema. */
+        OperatorField: string;
         /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
         Entity: string;
         /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
@@ -1208,6 +1298,120 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getFieldIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The field's registry row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    promoteField: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldIndexChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The promotion started; the field's registry row (state promoting, its slot). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    demoteField: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                tenant: components["parameters"]["OperatorTenant"];
+                /** @description The entity type's key. */
+                type: components["parameters"]["OperatorEntityType"];
+                /** @description The field's key, a top-level property of the entity type's schema. */
+                field: components["parameters"]["OperatorField"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldIndexChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The demotion started; the field's registry row (state demoting). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldIndexAssignment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];

@@ -1,0 +1,54 @@
+meta {
+  name: S19F.7 AC1: Alice creates a Bangalore ticket: VISA/BLR/<yy>/01/<MM>
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{core_url}}/api/v1/records/visa
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s19-{{s19_run}}-blr1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S19 {{s19_run}} blr1",
+      "branch": "bangalore"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  bru.setVar('s19_t0', String(Date.now()));
+  // S19_FORCE_FAIL=1 (run-kit.sh): a second client takes the first Bangalore
+  // number before this create, so this one gets .../02/... and the kit must fail.
+  if (N.v('s19_force_fail') === '1') {
+    const r = await T.create('admin_a_token', 'visa', 'bangalore', 'forced failure: one extra create');
+    console.log('S19 FORCED FAILURE: an extra Bangalore create took', r.data && r.data.number);
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const T = require('./lib/s19')(N, bru);
+  const want = T.wants('BLR', 1, Number(bru.getVar('s19_t0')));
+  test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  test('branch bangalore', () => expect(N.json().data.branch).to.eql('bangalore'));
+  bru.setVar('s19_blr1', N.json().id);
+  bru.setVar('s19_blr1_number', N.json().number);
+  console.log('S19F.7', N.json().number);
+}
+
+docs {
+  The first Bangalore number of the month: counter 01.
+}

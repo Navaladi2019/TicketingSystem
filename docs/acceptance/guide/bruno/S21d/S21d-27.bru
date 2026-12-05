@@ -1,0 +1,37 @@
+meta {
+  name: S21d.27 AC2: the operator demotes priority: 202 demoting
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/demote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-demote-priority
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit ok: demote priority (S21d.27)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(202);
+  const b = N.json();
+  test('the body is the registry row: state, storage, slot', () => { expect(b).to.have.property('state'); expect(b).to.have.property('storage'); expect(b).to.have.property('slot'); });
+  test('state demoting, still slot 1', () => { expect([b.state, b.slot]).to.eql(['demoting', 1]); });
+  test('no px_* key in the body', () => expect(require('./lib/s21d')(N, bru).pxKeys(b)).to.eql([]));
+  bru.setVar('s21d_demoted_at', String(Date.now()));
+}
+
+docs {
+  T2b: `storage = slot`, `ready` -> `demoting` (dual-write on) and the `field_index.demote` outbox row. T4's `FieldIndexDemote` rebuilds the side rows (D10), flips `storage` back to `side`, then sweeps `px_num_1` to NULL and clears the slot.
+}

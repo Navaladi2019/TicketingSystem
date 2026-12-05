@@ -1,0 +1,60 @@
+meta {
+  name: S19F.22 AC3: admin@tenant-a publishes a workflow that moves new Visa tickets to Delhi: 201
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s19_move_{{s19_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-wf
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "visa"
+    },
+    "start": "note",
+    "steps": [
+      {
+        "key": "note",
+        "type": "update_record",
+        "set": {
+          "note": "S19 workflow ran"
+        },
+        "next": "move"
+      },
+      {
+        "key": "move",
+        "type": "update_record",
+        "set": {
+          "branch": "delhi"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('current', () => expect(N.json().current).to.eql(true));
+}
+
+docs {
+  On `record.created` of a Visa ticket: step `note` sets `note` (the positive control: it shows the run reached the record), then step `move` sets `branch` to delhi (a workflow write of the immutable field).
+}

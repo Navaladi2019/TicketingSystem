@@ -3,7 +3,7 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-E10, ADR-010-A1]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-E10, ADR-010-A1, ADR-006-A3]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -45,6 +45,17 @@ so it checks ids as the inserting role; it could not do that as
 `nava_worker`, and `SECURITY DEFINER` is not used (I3). A worker path that
 publishes access needs its own amendment. `TestTICK940WorkerCannotPublish`
 proves the worker's insert fails.
+
+The promoted filter slots `records.px_*` (S21d story branch, TICK-1216) are
+selected by `nava_app` and `nava_worker` through their table-level `SELECT`,
+and updated only by `nava_worker`, for the promote and demote sweeps.
+`nava_app` changes them only through the records BEFORE trigger, which
+recomputes every slot from `data` on each write. On `record_index_fields`,
+`nava_app`'s `INSERT` is narrowed to the eight columns publish writes (never
+`storage` or `slot`) and it gains `UPDATE (slot)` for the operator promotion,
+limited by the `record_index_fields_slot_guard` trigger; `nava_worker` gains
+`UPDATE (storage, slot)` (TICK-1217). `TestTICK1216PxGrants` and the S21 D14
+attack row pin both. See [Field index](field-index.md#promoted-slots-s21d-story-branch).
 
 ## Roles
 

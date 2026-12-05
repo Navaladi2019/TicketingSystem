@@ -3,14 +3,14 @@ title: "Access API: publish, read and explain an entity type's access"
 section: system
 status: delivered
 normative: docs/architecture/access-document-format2.md
-sources: [internal/server/access.go, internal/authz/document.go, internal/authz/check.go, internal/authz/policycheck.go, internal/authz/explain.go, internal/platform/config/acl.go, api/openapi.bundled.yaml, docs/architecture/access-document-format2.md, docs/adr/ADR-010-A1-sp2-caps-size-cap-app-only-publish.md]
+sources: [internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/document.go, internal/authz/check.go, internal/authz/policycheck.go, internal/authz/explain.go, internal/platform/config/acl.go, api/openapi.bundled.yaml, docs/architecture/access-document-format2.md, docs/adr/ADR-010-A1-sp2-caps-size-cap-app-only-publish.md]
 packages: [internal/server, internal/authz]
 adrs: [ADR-010, ADR-010-A1, ADR-010-A2, ADR-001]
-stories: [S30, S10, S31]
+stories: [S30, S10, S31, S19]
 invariants: [I5, I8, I1]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess]
 tables: [acl_versions]
-tests: [TestPutAccessFormat2StoresAsSubmittedWithOneAuditEntry, TestPutAccessFormat1IsStoredAsFormat2, TestPutAccessFormat2ForeignIDsAreForeignID, TestPrepareRefusesTheFixture, TestPrepareCapsAreInclusive, TestPrepareByteLimitIsOnStoredTextAndOnMasks, TestPrepareFormat1OverTheChildCapIsChildCount, TestPrepareWarnsOnNotOverCallerLeaves, TestLoadACLMaxDocumentBytes, TestExplainPolicyTraceAndInvalid, TestS30Format2DenyTraceHasAFalseStep, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree]
+tests: [TestPutAccessFormat2StoresAsSubmittedWithOneAuditEntry, TestPutAccessFormat1IsStoredAsFormat2, TestPutAccessFormat2ForeignIDsAreForeignID, TestPrepareRefusesTheFixture, TestPrepareCapsAreInclusive, TestPrepareByteLimitIsOnStoredTextAndOnMasks, TestPrepareFormat1OverTheChildCapIsChildCount, TestPrepareWarnsOnNotOverCallerLeaves, TestLoadACLMaxDocumentBytes, TestExplainPolicyTraceAndInvalid, TestS30Format2DenyTraceHasAFalseStep, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestSplitCoupledLeavesAPlainACLBodyAlone, TestSplitCoupledTakesTheDefinitionAndFormatOut, TestSplitCoupledRefusals, TestMaskPublishCoupledWithADefinitionThatKeepsTheFieldIsRefused, TestCoupledPublishLinkingAnotherFormatTakesANewEpoch, TestMaskCouplingInvalidReplayAndCrossTenant]
 ---
 
 ## Purpose
@@ -69,6 +69,8 @@ wrong.
 | 4 | `If-Match` missing or `*` | `428 if_match_required` |
 | 5 | `If-Match` is not the newest version | `412 version_conflict`, with the current `ETag` |
 | 6 | Grammar, references, caps, mask fields, ids not in this tenant | `422 invalid_access_policy` with every problem and its pointer |
+| 6a | S19, coupled publish only: the body's `definition` and `number_format` are published as by `POST .../versions` (same checks, same answers) in the same transaction | `422 number_format_invalid`, `schema_breaking_change`, ... |
+| 6b | S19: re-check masks against the type's current number format (`Store.CheckMaskCoupling`) | `422 mask_conflicts_number_format` |
 | 7 | Insert the version and one `acl_policy` audit entry | `200` with the new `ETag` |
 
 Step 1 comes first so an oversized body costs no database connection
@@ -76,9 +78,32 @@ Step 1 comes first so an oversized body costs no database connection
 trigger repeat steps 1 and 6; if one of them refuses (SQLSTATE 23514), the
 route maps it to the same 422, never a 500.
 
+## Coupled publish (S19, story branch)
+
+On the story branch `TICK-678/field-number-tokens` (TICK-681, ADR-005 §3.4).
+If a field mask would hide a property the type's number format puts in every
+number (`{field:<key>}`), and any policy grants `read`, the publish is
+refused with `422 mask_conflicts_number_format` (pointer `/masks`, rule
+`field:<key>`; the detail names the format and the fix). To mask the field
+anyway, send in the same body:
+
+- `definition`: the next definition version, shaped as in
+  `POST /entity-types/{key}/versions`;
+- `number_format`: `{id, version}` of a format without the field (a new
+  epoch), or `null` for the default numbering.
+
+Both versions are written in one transaction, or neither. A definition that
+still uses the field is refused the same way. `If-Match` here is the ACL
+version: the definition publish takes no expected version and builds on the
+type's current one, as `POST .../versions` does without `If-Match`. Numbers
+already issued are not changed (AR-TICK-653-01). A body with neither member
+is a plain ACL publish, unchanged.
+
 ## Problem codes
 
-Every 422 is `invalid_access_policy`. Each entry in `errors` has a JSON
+Every 422 from the access document is `invalid_access_policy` (S19 adds
+`mask_conflicts_number_format` and the coupled definition's own codes,
+above). Each entry in `errors` has a JSON
 `pointer` into the request body and a `rule` naming the problem:
 
 - **Access-document checks** (the table below) point into the document,

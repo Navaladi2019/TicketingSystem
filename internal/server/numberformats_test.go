@@ -2,9 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/numbering"
 )
 
 func TestParseNumberFormat(t *testing.T) {
@@ -71,5 +74,18 @@ func TestParseTimeZone(t *testing.T) {
 		if perr == nil || perr.code != problem.InvalidTimeZone || len(perr.fields) != 1 || perr.fields[0].Pointer != c.pointer || perr.fields[0].Rule != c.rule {
 			t.Errorf("%s = %+v, want %s %s", c.body, perr, c.pointer, c.rule)
 		}
+	}
+}
+
+// TICK-680: a compiler refusal with a named rule sends the rule, not the
+// position; a field-token publish refusal points at the property.
+func TestFormatErrorAndFieldTokenProblemRules(t *testing.T) {
+	pe := formatError(&numbering.FormatError{Code: numbering.CodeInvalid, Field: "fields", Position: -1, Rule: numbering.RuleCardinality})
+	if pe.code != problem.NumberFormatInvalid || len(pe.fields) != 1 || pe.fields[0].Pointer != "/document/fields" || pe.fields[0].Rule != "cardinality" {
+		t.Errorf("cardinality = %+v", pe)
+	}
+	pe = fieldTokenProblem(&entitytypes.FieldTokenError{Rule: entitytypes.RuleMasked, Field: "branch"}, errors.New("x"))
+	if pe.code != problem.NumberFormatInvalid || len(pe.fields) != 1 || pe.fields[0].Pointer != "/definition/schema/properties/branch" || pe.fields[0].Rule != "masked" {
+		t.Errorf("field token = %+v", pe)
 	}
 }

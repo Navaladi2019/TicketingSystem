@@ -1,0 +1,32 @@
+meta {
+  name: S4.28 Negative: demoting a field that is not promoted
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/demote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-demote-side
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "not promoted"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('field_index_busy', 409);
+}
+
+docs {
+  The seed type's `priority` is flagged and on its side table (S22.4), so there is nothing to demote: `demoteField` is 409 `field_index_busy` and nothing is written.
+}

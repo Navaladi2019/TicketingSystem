@@ -76,8 +76,8 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 | Metric | Service | What it is |
 |---|---|---|
-| `authz_under_list_shape_total{shape}` | nava-core | Region terms of list requests by page shape, `c3` or `walk` (the rare-type shortcut counts as `walk`) |
-| `authz_under_probe_seconds` | nava-core | Duration of each P3 probe. No alert. One list runs at most 16 probes of at most 20,001 records each, plus one lookup per live unit under U when the type has few records there (about 10 µs per unit, A2-7); a p95 above 25 ms for 15 minutes reopens that load ([decision](../../../delivery/decisions/2026-11-25-s31-probe-load-deferred.md), `AR-S31-05`) |
+| `authz_under_list_shape_total{shape}` | nava-core | Region terms of list requests by page shape: `c3`, `walk` (the rare-type shortcut counts as `walk`) or `records`, shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising `records` share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index) |
+| `authz_under_probe_seconds` | nava-core | Duration of each P3 probe, or of the folded probe (closure count plus P3, ADR-010-A3 A3-2) where shape R is possible. No alert. One list runs at most 16 probes of at most 20,001 records each, plus one lookup per live unit under U when the type has few records there (about 10 µs per unit, A2-7); a p95 above 25 ms for 15 minutes reopens that load ([decision](../../../delivery/decisions/2026-11-25-s31-probe-load-deferred.md), `AR-S31-05`) |
 | `authz_under_estimate_age_seconds` | nava-worker | Age of the oldest per-tenant estimate refresh |
 | `entity_record_estimates_refresh_failures_total` | nava-worker | Tenants whose estimate refresh failed |
 | `groupsync_org_subtree_max` | nava-groupsync | Most live units under any one unit a user belongs to. No alert and no log line of its own |
@@ -87,10 +87,10 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 ### Field index (S21, story branch)
 
-On `TICK-739/filterable-fields`, not yet on `main`. One alert rule,
-`RecordsListTotalUnknown` (TICK-1051), is in
-`deploy/compose/prometheus/rules/records.yml`; the other signals have no rule
-yet and their log lines carry `alert=true`:
+S21 added `RecordsListTotalUnknown` (TICK-1051); S21b, on the story branch
+`TICK-1006/d13-watch` and not yet on `main`, adds `RecordsDataFilterListSlow`
+(TICK-1008). Both are in `deploy/compose/prometheus/rules/records.yml`; the
+other signals have no rule yet and their log lines carry `alert=true`:
 
 | Metric or log line | Meaning | Where to look |
 |---|---|---|
@@ -99,6 +99,9 @@ yet and their log lines carry `alert=true`:
 | Coordinator `Warn` line with `alert=true` and the field id | A backfill child failed; the field stays in its state and the queue moves on | nava-worker logs for that workflow id |
 | `nava.records.list.indexed.duration` (Prometheus: `nava_records_list_indexed_duration_seconds`) | Duration of lists that filter on an indexed field, labelled `acl` (`open` or `narrowing`), `selectivity_band` and `total_state` (`exact`, `capped`, `unknown`; ADR-006-A2 A2-7). No tenant, field or value label. Legacy-scan lists are not in this series | Prometheus |
 | `RecordsListTotalUnknown` (warning) | More than 5% of indexed lists over the last hour answered `total_state="unknown"`, for 5 minutes; no lists, no alert. The count ran past its budget (140 ms on the story branch) and `total` was `null`; the page was complete. This is the R-a signal, not an outage | See the runbook below |
+| `nava.records.list.data_filter` (Prometheus: `nava_records_list_data_filter_seconds`), S21b | Duration of every list with a data-field filter, indexed or legacy scan, from the start of the handler to the response. One label, `row_acl` (`true` or `false`); no tenant, type, field or value label. Observed only once the list query ran: a list that fails after it (timeout, store error, cursor encode error) is observed; one refused before it (`field_not_filterable`, `masked_field`, `field_not_ready`, invalid input) is not. 350 ms is a bucket edge | Prometheus. See [Records](../database/records.md#watching-slow-filtered-lists-s21b-story-branch) |
+| `records list slow` (nava-core, WARN), S21b | A watched list took over 350 ms. Carries `tenant_id`, `entity_definition_id`, `op`, `row_acl`, `storage` (`side`, `slot` when every data filter is on a promoted slot, `mixed` otherwise; TICK-1226), `count` (absent when there is no total) and `duration_ms`; the context handler adds `trace_id`, `span_id`, `request_id`, `principal_id` and a second, equal `tenant_id`. Never the filter value, the field name or id, or the query | OpenObserve, Logs view. See the runbook below |
+| `RecordsDataFilterListSlow` (warning), S21b | More than 1% of data-filter lists over the last hour, summed over `row_acl` and every instance, took over 350 ms (`1 -` the `le="0.35"` share), for 5 minutes; no lists, no alert. A ratio, not a p95, so fast traffic cannot hide one slow band. Half of the R-a revisit trigger (ADR-006-A1 A1-4), not an outage | See the runbook below |
 
 **Runbook, `RecordsListTotalUnknown`** (the rule's annotation, A2-7). It is
 expected after a field backfill or bulk edits that leave a poor visibility map
@@ -109,8 +112,30 @@ follow-up (owner: Technical Lead, PLAN-007-A1 D-7A1-6). Firing in production is 
 trigger of `AR-S21-01` and Story S21c (TICK-1159). The rule's annotation still
 says "200 ms budget"; the shipping value is 140 ms
 ([Field index](../database/field-index.md#totals-on-a-filtered-list-adr-006-a2)).
+
+**Runbook, `RecordsDataFilterListSlow`** (the rule's annotation, A1-4). The
+series has no tenant label, so go from the alert to the tenant through the
+log:
+
+1. In OpenObserve's Logs view, over the alert's hour:
+   `match_all('records list slow')`, or `docker compose logs nava-core`
+   locally. Group the lines by `tenant_id` and `entity_definition_id`.
+2. For the tenant with the most lines, look at its `duration_ms` values. R-a
+   triggers when the alert fires **and** one tenant's own p95 in those lines
+   is over 350 ms for 1 h. A few slow lines spread over many tenants is
+   load, not R-a.
+3. `op`, `row_acl` and `count` show the shape: a broad filter under a
+   narrowing ACL, or a range without one. To see the plan, expand a line and
+   choose **View Trace** (`trace_id`); the field and value are not in the
+   log and must not be added.
+4. If R-a triggers, run the A1-6 follow-up (owner: Technical Lead, PLAN-007-A1
+   D-7A1-6); the measured arms and the chosen shape are ADR-006-A3, Story S21d
+   (TICK-1212).
+
 Rule tests: `deploy/compose/prometheus/tests/records_test.yml`, run by
-`lineage.TestAlertRules`.
+`lineage.TestAlertRules`. For `RecordsDataFilterListSlow` they fire at a
+sustained 2% over 350 ms for 1 h and stay silent at 0.5%; the S21b kit runs
+each case against a mutant of the rule as well.
 
 ## What is never in telemetry
 

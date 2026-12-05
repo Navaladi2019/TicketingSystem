@@ -1,0 +1,45 @@
+meta {
+  name: S19F.24 AC3: the workflow wrote the note but not the branch
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/records/visa/{{s19_blr3}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const t0 = Date.now();
+  let r;
+  for (;;) {
+    r = await T.read('alice_token', 'visa', bru.getVar('s19_blr3'));
+    if ((r.status === 200 && r.data.data.note) || Date.now() - t0 > 180000) break;
+    await bru.sleep(1000);
+  }
+  // The move step runs right after the note step; give it time to be refused.
+  await bru.sleep(15000);
+  bru.setVar('s19_wf_note_s', String(Math.round((Date.now() - t0) / 1000)));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('note written by the workflow (the run reached the record)', () => expect(N.json().data.note).to.eql('S19 workflow ran'));
+  test('branch still bangalore, number unchanged', () => {
+    expect(N.json().data.branch).to.eql('bangalore');
+    expect(N.json().number).to.eql(bru.getVar('s19_blr3_number'));
+  });
+  test('version 2: the create and the note write only', () => expect(N.json().version).to.eql(2));
+}
+
+docs {
+  Polls (up to 180 s) until the `note` step has written, waits 15 s more for the `move` step, then reads the ticket. The `move` step's write went through the same write pipeline and was refused as `field_immutable`, which the workflow port reports as a validation rejection (`update_record rejected: validation failed`), never retried. S19F.26 shows the failed run.
+}

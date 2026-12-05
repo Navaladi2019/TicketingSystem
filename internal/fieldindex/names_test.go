@@ -22,7 +22,9 @@ func TestOnlyFieldindexNamesItsWorkflowTypes(t *testing.T) {
 	root := filepath.Join("..", "..")
 	types := []string{
 		`"field_index.coordinator"`, `"field_index.backfill.run"`, `"field_index.remove.run"`,
+		`"field_index.promote.run"`, `"field_index.demote.run"`,
 		"fieldindex.CoordinatorWorkflowType", "fieldindex.BackfillWorkflowType", "fieldindex.RemoveWorkflowType",
+		"fieldindex.PromoteWorkflowType", "fieldindex.DemoteWorkflowType",
 	}
 	// allowed[file] is what that file outside internal/fieldindex may name.
 	allowed := map[string][]string{

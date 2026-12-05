@@ -3,14 +3,14 @@ title: "Core: metadata engine (entity definitions and versions)"
 section: system
 status: delivered
 normative: docs/architecture/metadata-engine.md
-sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go]
+sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go]
 packages: [internal/metadata, internal/entitytypes]
 adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009]
-stories: [S21, S22, S29]
+stories: [S21, S22, S29, S19]
 invariants: [I4, I8]
 operations: [createEntityType, publishEntityTypeVersion, getEntityType, getEntityTypeVersion, listEntityTypes, listEntityTypeBackfillFailures]
 tables: [entity_definitions, entity_definition_versions, schema_backfills, tenant_limits]
-tests: [TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing]
+tests: [TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked]
 ---
 
 ## Purpose
@@ -65,6 +65,7 @@ flowchart TD
 | 5 | Publish: lock the type row, compile the next version, classify it against the current one | `entitytypes.Store.Publish`, `metadata.Classify` (`classify.go`) | Fail-closed classification: anything not listed is Breaking | `TestClassify`, `TestClassifyRemoveTransition`, `TestPublishRefusalsAndFailures` |
 | 6 | Insert version N+1 (number from `max(version) + 1` under the row lock), move `current_version`, audit | `entitytypes.Store.Publish` | Concurrent publishes queue and number with no gap or duplicate | `TestPublishRefusalsAndFailures` |
 | 6a | When the new version adds a top-level default, or is NeedsBackfill: insert a `pending` `schema_backfills` job and its `schema.backfill` outbox row in the same transaction (S29, ADR-009 D1). A version that adds no default writes neither | `entitytypes.queueBackfill` (`backfill.go`), `outbox.EnqueueSchemaBackfill` | I6: the job and its start commit with the version or not at all | `TestPublishAddingADefaultWritesOneJobAndOneOutboxRow`, `TestPublishAddingNoDefaultWritesNoJob`, `TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow`, `TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow` |
+| 6b | S19: when the new version links a number format with `{field:<key>}` tokens (a new link or a kept one), check each token's property: `required`, `x-nava-immutable`, an `enum` of strings every value of which the format maps, not masked (the type's current ACL) and not secret | `entitytypes.checkFieldTokens` (`numbering.go`), called from `Store.Publish` | ADR-005 §3.4 rules 1-4; a schema upgrade cannot drop a rule the format relies on | `TestFieldTokenPublishRules`, `TestFieldTokenKeptLinkIsRechecked`, `TestFieldNumberAttackSchemaUpgradeCannotDropAFieldRule` |
 | 7 | Change numbering mode (`gaps` or `gapless`) with its own audited config entry | `entitytypes.Store.SetNumberingMode` | See [core-numbering](core-numbering.md) | `TestP336fSetNumberingMode`, `TestP336fNumberingModeCrossTenant` |
 | 8 | Use at write time: defaults then validation against the **current** version; stored rows are read under the version they were written with | `metadata.Compiled.ApplyDefaults`, `metadata.Compiled.Validate` (`validate.go`), called from `pipeline.write.create` / `write.update` | I4: JSON Schema runs before every write | `TestApplyDefaults`, `TestValidateReportsEachKindOfFailure`, `TestUpdateUnderNewVersionFillsDefaults` |
 
@@ -82,6 +83,7 @@ take). See [core-tenancy](core-tenancy.md).
 | `*entitytypes.BreakingError{Paths}` | `Store.Publish` | `422 schema_breaking_change` |
 | `*entitytypes.SecretRequiredError` | `CheckSchemaSecretRequired` | `422 definition_secret_required` |
 | `*entitytypes.SecretInContentError` | `CheckSchemaSecrets` | `422 config_secret_in_content` |
+| `*entitytypes.FieldTokenError{Rule, Field, Format}` (S19) | `Store.Publish` (`checkFieldTokens`) | `422 number_format_invalid` at `/definition/schema/properties/<key>`, rule `required`, `immutable`, `enum` or `masked` |
 | `entitytypes.ErrNotFound` | `Store.Publish`, `Store.GetVersion` | `404 not_found` (another tenant's type is the same 404) |
 
 The mapping is in `internal/server/entitytypes.go`; codes and statuses are in
@@ -93,7 +95,7 @@ The full lists are in the normative note. In short:
 
 | Class | Publish | Example |
 |---|---|---|
-| Compatible | accepted | add an optional property; widen an enum; add or remove `x-nava-filterable` |
+| Compatible | accepted | add an optional property; widen an enum; add or remove `x-nava-filterable` or `x-nava-immutable` |
 | NeedsBackfill | accepted, and a schema backfill is queued | add a required property with a default; add a default to an existing property; **make an existing property required when the next version gives it a default** (ADR-009 D14, S29) |
 | Breaking | `422 schema_breaking_change` | change a type; remove a property; change or remove a default; make a property required without a default |
 
@@ -159,6 +161,24 @@ TICK-743, TICK-744, TICK-750, TICK-751):
 | `*entitytypes.IndexQuotaError` (5 per type, or the tenant's raised limit up to 10; 50 per tenant) | `entitytypes.Store.Create`, `Store.Publish` | `422 index_quota_exceeded` |
 | `*entitytypes.FieldIndexBusyError` (the field's index is being removed) | `entitytypes.Store.Publish` | `409 field_index_busy` |
 | Deleting a flagged property outright | `metadata.Classify` | `422 schema_breaking_change` (removing a property is breaking) |
+
+## Immutable properties (S19, story branch)
+
+On the story branch `TICK-678/field-number-tokens` (ADR-005 §3.4 rule 2,
+Sec C7; TICK-679). `"x-nava-immutable": true` on a **top-level** property
+means the property keeps its value once it has one. The keyword follows the
+`x-nava-unique` rule: a boolean, top-level only; anywhere else, or not a
+boolean, is refused by `metadata.Compile` like a misplaced `x-nava-unique`.
+`false` is the same as absent. `(*Compiled).ImmutableProperties()` lists the
+marked properties, sorted.
+
+- Adding or removing the keyword is **Compatible**: configuration, and
+  stored rows read unchanged. Removing it from a property a number format
+  uses is refused by the field-token check (step 6b, rule `immutable`).
+- The write pipeline enforces it on every update path; see
+  [core-write-pipeline](core-write-pipeline.md#immutable-properties-s19-story-branch).
+- `(*Compiled).RequiredProperties()` and `PropertyEnum` give the field-token
+  check its `required` and `enum` answers.
 
 ## Notes
 

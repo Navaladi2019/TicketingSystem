@@ -3,14 +3,14 @@ title: "Core: record write pipeline (write, read, list)"
 section: system
 status: delivered
 normative: docs/architecture/record-write-pipeline.md
-sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go]
+sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server]
 adrs: [ADR-001, ADR-004, ADR-005, ADR-009]
-stories: [S29, S12]
+stories: [S29, S12, S19]
 invariants: [I1, I4, I5, I7]
 operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks]
 tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
-tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault, TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone, TestAddCommentRefusalsWriteNothing, TestAddLinkRules, TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes, TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType, TestCanInternalOfAnotherTenantsPrincipalIsForbidden, TestAnyFailedStatementFailsTheWholeCommentOrLink, TestAddCommentVisibilityAndRefusals, TestAddCommentReplayWritesOnce, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestLinks, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget]
+tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault, TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone, TestAddCommentRefusalsWriteNothing, TestAddLinkRules, TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes, TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType, TestCanInternalOfAnotherTenantsPrincipalIsForbidden, TestAnyFailedStatementFailsTheWholeCommentOrLink, TestAddCommentVisibilityAndRefusals, TestAddCommentReplayWritesOnce, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestLinks, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestImmutableChanges, TestImmutableRefusedOnEveryUpdatePath, TestImmutableFillFromAbsentOnce, TestImmutableAddedByLaterVersion, TestImmutableMaterializeFillsFromAbsent, TestMaterializedRefusesImmutableChange, TestImmutableNeverAnswersForAMaskedField, TestWorkflowWriter_ImmutableIsValidationRejection, TestPatchImmutableFieldIs422AndWritesNothing, TestErrorCodeFieldImmutable]
 ---
 
 ## Purpose
@@ -74,6 +74,8 @@ flowchart TD
 | 5 | Update only: load the record, check read access (unreadable = not found), then the version | `write.update`, `store.Get`, `authz.SharesFor`, `ACL.CanRead` | No version or existence oracle | `TestUpdateOfAnUnreadableRecordIsNotFound`, `TestConcurrentUpdatesOneWins` |
 | 6 | Mask write check on the caller's own data, before anything else can depend on a masked field | `write.canWriteFields` -> `ACL.CanWriteFields` | I5 (see [core-masks](core-masks.md)) | `TestFieldCheckRunsBeforeValidationAndTheStateModel`, `TestFieldNotWritableWritesNothing` |
 | 7 | JSON Merge Patch (update), defaults, JSON Schema, state model | `mergePatch` (`patch.go`), `Compiled.ApplyDefaults`, `Compiled.Validate`, `Compiled.AllowsTransition` | I4: validation before every write | `TestCreateValidatesBeforeWriting`, `TestInvalidCreateWritesNothing`, `TestIncidentTransitions` |
+| 7a | S19: an update or materialize keeps the stored value of every `x-nava-immutable` property: after the mask check and defaults, before validation; create is untouched | `immutableChanges` (`pipeline.go`), in `write.update` and `materialized` | ADR-005 §3.4 rule 2 (C7); a refusal never reveals a masked value | `TestImmutableRefusedOnEveryUpdatePath`, `TestImmutableNeverAnswersForAMaskedField`, `TestMaterializedRefusesImmutableChange` |
+| 7b | S19: a create of a type whose format has `{field:<key>}` tokens binds the record's codes after validation | `Compiled.Bind` in `write.create` | See [core-numbering](core-numbering.md) | `TestCreateBindsAFieldFormatAfterValidation` |
 | 8 | Split fixed columns out of `data`; default `requester_id` to the caller on a user/AI create | `store.Record.Split`, `write.defaultRequester` | A fixed property is stored only in its column | `TestFixedColumnsOnlyInTheirColumn` |
 | 8a | Create only: set `org_unit_id` to the requester's primary unit, or NULL with no requester or no primary unit (S31, ADR-010 D8). Set before the write check, so `CanWrite` judges the row as stored; a body that names `org_unit_id` is `422 field_not_writable`. The create audit payload carries it; it is never recomputed | `write.resolveUnit`, `store.PrimaryUnit` | A record never gets another tenant's unit | `TestCreateSetsOrgUnitFromRequestersPrimaryUnit`, `TestCreateWithoutPrimaryUnitLeavesOrgUnitNull`, `TestCreateRefusesOrgUnitInBody`, `TestOrgUnitStaysWhenRequesterMoves`, `TestOrgUnitOnEveryInsertPath`, `TestRecordNeverGetsAnotherTenantsOrgUnit` |
 | 9 | Row write check on before and after rows (skipped for `rule`, `workflow`, `function`, `system`) | `write.canWrite` -> `ACL.CanWrite` | I5 (see [core-acl](core-acl.md)) | `TestWriteChecksTheRowBeforeAndAfter`, `TestOnlyTheSystemSourcesSkipTheAuthorizer` |
@@ -98,12 +100,33 @@ write (I4).
 | Something missing | It writes through the update path: `version` + 1 (the ETag changes), `schema_version` becomes the current version, and `updated_at` is **kept**. One `update` audit entry, `actor_system = schema-backfill`, caused by the publish entry at its depth + 1, or a new origin for a rollout job (`TestMaterializeWritesMissingDefaultsOnce`). |
 | No side effects | No `EventSink` call: no `on_updated` workflow starts, no signal, no outbox row (D6). |
 | A live write wins | It runs `WHERE version = expected` like any update. A user edit that committed first makes it `ErrVersionConflict`, and the job leaves the id queued (`TestMaterializeLosesToALiveWrite`). |
-| Failure codes | `pipeline.ErrorCode(err)` (`code.go`) gives a stable code that matches `^[a-z_]{1,64}$` and names what went wrong, never a value (`TestErrorCode`). **Stored** in `schema_backfill_failures.code`: `invalid_command`, `validation_failed`, `unique_violation`, `illegal_transition`, `assignment_group_removed`, `forbidden` and `cascade_too_deep`. Any database error, from the pipeline or from the job itself, is stored as `db_error`. **Not stored:** `version_conflict` and `retryable` (the id stays queued), and `not_found` (`recordports.Materialize` turns it into "not written, no error": the record is gone and counts as `skipped`). |
+| Failure codes | `pipeline.ErrorCode(err)` (`code.go`) gives a stable code that matches `^[a-z_]{1,64}$` and names what went wrong, never a value (`TestErrorCode`). **Stored** in `schema_backfill_failures.code`: `invalid_command`, `validation_failed`, `field_immutable` (S19), `unique_violation`, `illegal_transition`, `assignment_group_removed`, `forbidden` and `cascade_too_deep`. Any database error, from the pipeline or from the job itself, is stored as `db_error`. **Not stored:** `version_conflict` and `retryable` (the id stays queued), and `not_found` (`recordports.Materialize` turns it into "not written, no error": the record is gone and counts as `skipped`). |
 | Who may call it | Only the schema backfill, through `internal/workflow/recordports` (`materialize.go`). `internal/schemabackfill` does not import the pipeline. |
 
 Because `updated_at` is kept while `version` moves, "last updated" still means
 the last change to the record's content (ADR-009 R8). An edit form left open
 during the rewrite gets one `412 version_conflict` and re-reads (R2).
+
+## Immutable properties (S19, story branch)
+
+On the story branch `TICK-678/field-number-tokens` (TICK-679, ADR-005 §3.4
+rule 2). For each property the **current** definition marks
+`x-nava-immutable` (see [core-metadata](core-metadata.md)):
+
+| Stored value (`before`) | Payload after the write | Result |
+|---|---|---|
+| absent or `null` | anything | allowed: set once (also records stored before the keyword was added, and the schema backfill) |
+| a value | equal (`reflect.DeepEqual` on the decoded JSON) | allowed |
+| a value | absent, `null` or not equal | refused: `*ErrFieldImmutable{Fields}`, nothing written |
+
+There is no normalisation: the pipeline decodes with `UseNumber`, so `1` to
+`1.0` is a change, and `"a"` to `"A"` is one. The check runs after
+`canWriteFields`, so a caller who cannot write a masked field gets
+`field_not_writable`, never an answer that depends on its stored value. It
+runs on every update path: PATCH, workflow writes through `recordports`
+(where it is a validation rejection, not retried) and `OpMaterialize`.
+Create is untouched. Bulk and import routes do not exist yet; they must go
+through `pipeline.Write` and inherit the check.
 
 ## Comments and links (S12)
 
@@ -207,6 +230,7 @@ write used.
 | `authz.ErrForbidden` | 403 | `forbidden` |
 | `*authz.ErrFieldNotWritable` | 422 | `field_not_writable` |
 | `*ErrValidation` (incl. rule `audit_secret_in_diff`) | 422 | `record_invalid` |
+| `*ErrFieldImmutable` (S19) | 422 | `field_immutable`: one entry per property, pointer `/data/<key>`, rule `immutable`, never a value |
 | `*ErrIllegalTransition` | 422 | `illegal_transition` |
 | `ErrAssignmentGroupRemoved` | 422 | `assignment_group_removed` |
 | `*ErrUniqueViolation` | 409 | `unique_violation` (names the property only) |

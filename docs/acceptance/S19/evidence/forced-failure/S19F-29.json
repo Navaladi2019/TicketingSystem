@@ -1,0 +1,55 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/visa/access",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "481",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-08a83d5a-acl-mask",
+      "Content-Type": "application/json",
+      "If-Match": "W/\"1\"",
+      "Cookie": "********"
+    },
+    "body": "{\"rules\":{\"format\":2,\"conditions\":[],\"policies\":[{\"name\":\"s19_admins\",\"ops\":[\"read\",\"write\"],\"when\":{\"all\":[{\"any\":[{\"member_of\":{\"groups\":[\"01a23c9f-e7ac-7120-bbfc-76f0f17a22fa\"]}}]}]}},{\"name\":\"s19_service_desk\",\"ops\":[\"read\",\"write\"],\"when\":{\"all\":[{\"any\":[{\"member_of\":{\"groups\":[\"01a23c9f-e7ac-714a-aa1e-3e2f326877db\"]}}]}]}}]},\"masks\":[{\"field\":\"branch\",\"read\":{\"groups\":[\"01a23c9f-e7ac-7120-bbfc-76f0f17a22fa\"]},\"write\":{\"groups\":[\"01a23c9f-e7ac-7120-bbfc-76f0f17a22fa\"]}}]}"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "type": "urn:nava:problem:mask_conflicts_number_format",
+      "title": "Mask conflicts with the number format",
+      "status": 422,
+      "code": "mask_conflicts_number_format",
+      "detail": "The change would hide a field that the entity type's number format puts in every new number from a role that can read the type. Nothing was written. Send a new definition version whose number_format drops the field in the same request, or remove the mask. See errors for the field and the format.",
+      "instance": "urn:nava:request:97c3bc0f23d1d55be2e66975c926ac84",
+      "errors": [
+        {
+          "pointer": "/masks",
+          "rule": "field:branch",
+          "detail": "The number format {prefix}/{field:branch}/{yy}/{seq:2}/{MM} puts the field branch in every new number. Send a new definition version whose number_format drops the field in the same request, or remove the mask."
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 422",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code mask_conflicts_number_format",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    },
+    {
+      "test": "errors at /masks, rule field:branch",
+      "status": "pass"
+    }
+  ]
+}

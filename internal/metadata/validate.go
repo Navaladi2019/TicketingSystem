@@ -108,6 +108,39 @@ func (c *Compiled) UniqueFields() []string {
 	return slices.Clone(c.unique)
 }
 
+// ImmutableProperties returns the top-level properties marked
+// "x-nava-immutable": true, sorted (P6-13).
+func (c *Compiled) ImmutableProperties() []string {
+	return slices.Clone(c.immutable)
+}
+
+// RequiredProperties returns the schema's top-level "required" properties,
+// sorted: the ones every create must send (ADR-005 §3.4 rule 1).
+func (c *Compiled) RequiredProperties() []string {
+	req, _ := c.doc["required"].([]any)
+	out := make([]string, 0, len(req))
+	for _, v := range req {
+		if name, ok := v.(string); ok {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// PropertyEnum returns a copy of the top-level property's "enum" values
+// (numbers as json.Number), and false when the property does not exist or
+// has no enum (ADR-005 §3.4 rule 3).
+func (c *Compiled) PropertyEnum(name string) ([]any, bool) {
+	props, _ := c.doc["properties"].(map[string]any)
+	p, _ := props[name].(map[string]any)
+	enum, ok := p["enum"].([]any)
+	if !ok {
+		return nil, false
+	}
+	return slices.Clone(enum), true
+}
+
 // SecretProperties returns the top-level properties marked "x-nava-secret":
 // true or "writeOnly": true, sorted. Compile allows the markers nowhere else
 // (ADR-004 R6; decision 2026-11-03, secret markers top-level only), so a

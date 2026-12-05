@@ -1,0 +1,61 @@
+meta {
+  name: S19F.28 AC3: a default for branch starts the schema backfill, which changes no stored branch
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/visa
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const p = await T.call('admin_a_token', 'POST', '/api/v1/entity-types/visa/versions', { definition: {"schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["short_description", "state", "branch"], "properties": {"short_description": {"type": "string", "minLength": 1, "maxLength": 160}, "state": {"type": "string", "enum": ["new", "closed"], "default": "new"}, "branch": {"type": "string", "enum": ["bangalore", "delhi", "chennai"], "x-nava-immutable": true, "default": "chennai"}, "note": {"type": "string", "maxLength": 200}}}, "fixed_columns": {"state": "state"}, "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}} });
+  bru.setVar('s19_bf_publish', JSON.stringify({ status: p.status, version: p.data && p.data.version, compat: p.data && p.data.compat, number_format: p.data && p.data.number_format }));
+  const t0 = Date.now();
+  for (;;) {
+    const t = await T.call('admin_a_token', 'GET', '/api/v1/entity-types/visa');
+    if ((t.data.backfill && ['done', 'failed_records'].includes(t.data.backfill.state)) || Date.now() - t0 > 300000) break;
+    await bru.sleep(2000);
+  }
+  const out = {};
+  for (const v of ['s19_blr1', 's19_del1', 's19_blr2', 's19_del2', 's19_blr3']) {
+    const r = await T.read('admin_a_token', 'visa', bru.getVar(v));
+    out[v] = { branch: r.data.data.branch, number: r.data.number, want: bru.getVar(v + '_number') };
+  }
+  bru.setVar('s19_bf_records', JSON.stringify(out));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const p = JSON.parse(bru.getVar('s19_bf_publish'));
+  test('the publish: 201, needs_backfill, the format still pinned', () => {
+    expect(p.status).to.eql(201);
+    expect(p.compat).to.eql('needs_backfill');
+    expect(p.number_format).to.eql({ id: bru.getVar('s19_fmt'), version: 1 });
+  });
+  const b = N.json().backfill || {};
+  test('the job is done: nothing rewritten, nothing failed', () => {
+    expect(b.state).to.eql('done');
+    expect(b.rewritten).to.eql(0);
+    expect(b.failed).to.eql(0);
+  });
+  Object.entries(JSON.parse(bru.getVar('s19_bf_records'))).forEach(([k, r]) =>
+    test(`${k}: branch and number unchanged (${r.want})`, () => {
+      expect(r.number).to.eql(r.want);
+      expect(r.branch).to.eql(r.want.includes('/BLR/') ? 'bangalore' : 'delhi');
+    }));
+  console.log('S19F.28 backfill', JSON.stringify(b));
+}
+
+docs {
+  The schema backfill (ADR-009) is the system's own write path. Pre-request: admin@tenant-a publishes a Visa version that gives `branch` a default, `chennai` (`needs_backfill`), waits for the job, then reads every Visa ticket. The backfill only writes a default into a record that has no value; `branch` is required, so every ticket has one and the job writes none of them. A backfill write that would change an immutable value is refused by the pipeline (`TestMaterializedRefusesImmutableChange`, `TestImmutableMaterializeFillsFromAbsent`, run in CI).
+}

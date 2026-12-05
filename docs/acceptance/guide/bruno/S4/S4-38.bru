@@ -1,0 +1,24 @@
+meta {
+  name: S4.38 Negative: the promotion state of a tenant that does not exist
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{onboard_url}}/api/v1/operator/tenants/22222222-2222-4222-8222-222222222222/entity-types/incident/fields/priority
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}
+
+docs {
+  An unknown tenant, entity type or field, or a row an unflag deleted, is the same 404.
+}

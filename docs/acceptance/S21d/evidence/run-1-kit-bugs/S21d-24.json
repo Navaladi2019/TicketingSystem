@@ -1,0 +1,59 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?filter[s21d_level]=3&filter[s21d_score][gte]=2000&limit=1",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-02T03:20:42.861773Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a234a9-a771-790a-bf36-2e23884b3d81",
+            "s21d_level": 3,
+            "s21d_score": 987654,
+            "short_description": "S21d 372e570e written while promoting 2",
+            "state": "new"
+          },
+          "id": "01a234c4-ce6c-7c47-b947-3b9b2e277d0f",
+          "number": "INC0400002",
+          "schema_version": 4,
+          "state": "new",
+          "updated_at": "2026-12-02T03:20:42.861773Z",
+          "version": 2
+        }
+      ],
+      "next_cursor": "dev1.eyJzIjoidXBkYXRlZF9hdCIsImQiOnRydWUsInYiOiIyMDI2LTEyLTAyIDAzOjIwOjQyLjg2MTc3MyswMCIsImkiOiIwMWEyMzRjNC1jZTZjLTdjNDctYjk0Ny0zYjliMmUyNzdkMGYifQ.1TU_uaLaFEx7ObekeH-NbB98ZRg9NSHcavqnl7xy2Bc",
+      "total": 1000,
+      "total_capped": true,
+      "total_state": "capped"
+    }
+  },
+  "tests": [
+    {
+      "test": "the S29 job ended: running",
+      "status": "fail",
+      "error": "expected 'running' to deeply equal 'done'"
+    },
+    {
+      "test": "the same 2,000 match after the rewrite",
+      "status": "fail",
+      "error": "expected 2002 to deeply equal 2000"
+    },
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    }
+  ]
+}

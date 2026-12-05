@@ -17,14 +17,18 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 // commentEnv is the record world of the S12 tests: tenant A's admin is the
 // agent (read, write, internal), user-a is the requester of the ticket and
 // may only read it.
-func newCommentEnv(t *testing.T) *etEnv {
+func newCommentEnv(t *testing.T) *etEnv { return newCommentEnvWith(t) }
+
+// newCommentEnvWith is newCommentEnv with extra handler options.
+func newCommentEnvWith(t *testing.T, extra ...server.Option) *etEnv {
 	t.Helper()
-	e := newRecEnv(t)
+	e := newRecEnvWith(t, extra...)
 	e.publishACL(t, e.a.id, "ticket",
 		authz.Rule{ID: "agent", Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Users: []uuid.UUID{e.a.admin.PrincipalID}}},
 		authz.Rule{ID: "requester", Ops: []string{authz.OpRead}, Who: authz.Subject{Users: []uuid.UUID{e.a.user.PrincipalID}}},
@@ -442,5 +446,163 @@ func TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget(t *testing.T)
 	// A cursor that is not a cursor at all.
 	if rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+src.ID+"/comments?cursor=%21%21%21", "admin-a", "", ""); rec.Code != http.StatusBadRequest || patchProblemCode(t, rec) != "invalid_cursor" {
 		t.Errorf("garbage cursor = %d: %s, want 400 invalid_cursor", rec.Code, rec.Body)
+	}
+}
+
+// A links read says when it is cut short, and only links the caller may read
+// count toward the cap: links to unreadable records neither fill it nor set
+// the flag (TICK-1243; the S12 isolation property, TICK-906).
+//
+// covers: listRecordLinks 200
+func TestLinksSayWhenTheyAreCutShort(t *testing.T) {
+	const limit = 3
+	e := newCommentEnvWith(t, server.WithLinkCap(limit))
+	linkTo := func(from, entity, to string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"target_entity": %q, "target_id": %q, "link_type": "relates_to"}`, entity, to)
+		if rec := e.addLink(t, "admin-a", "ticket", from, "", body); rec.Code != http.StatusCreated {
+			t.Fatalf("link = %d: %s", rec.Code, rec.Body)
+		}
+	}
+	list := func(token, id string) (n int, truncated bool) {
+		t.Helper()
+		rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+id+"/links", token, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list links = %d: %s", rec.Code, rec.Body)
+		}
+		var p struct {
+			Items     []json.RawMessage `json:"items"`
+			Truncated *bool             `json:"truncated"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Truncated == nil {
+			t.Fatalf("body %s: %v, want a truncated flag", rec.Body, err)
+		}
+		return len(p.Items), *p.Truncated
+	}
+	over := e.mustCreateRec(t, "admin-a", "ticket", "cap-over", `{"short_description": "o"}`)
+	exact := e.mustCreateRec(t, "admin-a", "ticket", "cap-exact", `{"short_description": "e"}`)
+	for i := range limit + 1 {
+		linkTo(over.ID, "ticket", e.mustCreateRec(t, "admin-a", "ticket", fmt.Sprintf("cap-o%d", i), `{"short_description": "x"}`).ID)
+	}
+	for i := range limit {
+		linkTo(exact.ID, "ticket", e.mustCreateRec(t, "admin-a", "ticket", fmt.Sprintf("cap-e%d", i), `{"short_description": "x"}`).ID)
+	}
+	// Five links the requester cannot read: more than the cap, invisible.
+	for i := range 5 {
+		linkTo(exact.ID, "change", e.mustCreateRec(t, "admin-a", "change", fmt.Sprintf("cap-h%d", i), `{"short_description": "h"}`).ID)
+	}
+
+	if n, cut := list("admin-a", over.ID); n != limit || !cut {
+		t.Errorf("over the cap: %d links, truncated=%v, want %d and true", n, cut, limit)
+	}
+	if n, cut := list("user-a", exact.ID); n != limit || cut {
+		t.Errorf("requester at the cap with hidden links: %d links, truncated=%v, want %d and false (hidden links must not count)", n, cut, limit)
+	}
+	if n, cut := list("admin-a", exact.ID); n != limit || !cut {
+		t.Errorf("agent over the cap: %d links, truncated=%v, want %d and true", n, cut, limit)
+	}
+}
+
+// A history never drops a comment or link entry quietly: when the record has
+// more entries the caller may see than the cap, it is the 422 history_too_long;
+// entries the caller may not see do not count (TICK-1243).
+//
+// covers: getRecordHistory 200 422
+func TestHistoryRefusesRatherThanDroppingCommentsAndLinks(t *testing.T) {
+	const limit = 4
+	e := newCommentEnvWith(t, server.WithHistoryCap(limit, nil))
+	history := func(token, id string) *httptest.ResponseRecorder {
+		return e.do(t, http.MethodGet, "/api/v1/records/ticket/"+id+"/history", token, "", "")
+	}
+	// A record at the cap: its create and three comments.
+	atCap := e.mustCreateRec(t, "admin-a", "ticket", "hc-at", `{"short_description": "a"}`)
+	for range limit - 1 {
+		e.addComment(t, "admin-a", "ticket", atCap.ID, "", `{"visibility": "public", "body": "c"}`)
+	}
+	if rec := history("admin-a", atCap.ID); rec.Code != http.StatusOK {
+		t.Errorf("history at the cap = %d: %s, want 200", rec.Code, rec.Body)
+	}
+	// Over the cap by comments.
+	e.addComment(t, "admin-a", "ticket", atCap.ID, "", `{"visibility": "internal", "body": "note"}`)
+	if rec := history("admin-a", atCap.ID); rec.Code != http.StatusUnprocessableEntity || patchProblemCode(t, rec) != "history_too_long" {
+		t.Errorf("agent's history over the cap = %d: %s, want 422 history_too_long", rec.Code, rec.Body)
+	}
+	// The requester cannot see the work note: three public comments and the
+	// create are within the cap.
+	if rec := history("user-a", atCap.ID); rec.Code != http.StatusOK {
+		t.Errorf("requester's history = %d: %s, want 200 (the work note does not count)", rec.Code, rec.Body)
+	}
+	// Over the cap by links.
+	byLinks := e.mustCreateRec(t, "admin-a", "ticket", "hc-links", `{"short_description": "l"}`)
+	for i := range limit {
+		other := e.mustCreateRec(t, "admin-a", "ticket", fmt.Sprintf("hc-l%d", i), `{"short_description": "x"}`)
+		body := fmt.Sprintf(`{"target_entity": "ticket", "target_id": %q, "link_type": "relates_to"}`, other.ID)
+		if rec := e.addLink(t, "admin-a", "ticket", byLinks.ID, "", body); rec.Code != http.StatusCreated {
+			t.Fatalf("link = %d: %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := history("admin-a", byLinks.ID); rec.Code != http.StatusUnprocessableEntity || patchProblemCode(t, rec) != "history_too_long" {
+		t.Errorf("history over the cap by links = %d: %s, want 422 history_too_long", rec.Code, rec.Body)
+	}
+}
+
+// A links read keeps paging past pages that hold only links the caller cannot
+// read, and still reports the right truncated value (TICK-1243).
+//
+// covers: listRecordLinks 200
+func TestLinksPagePastUnreadableLinks(t *testing.T) {
+	const limit = 3
+	e := newCommentEnvWith(t, server.WithLinkCap(limit), server.WithLinkPageSize(2))
+	linkTo := func(from, entity, to string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"target_entity": %q, "target_id": %q, "link_type": "relates_to"}`, entity, to)
+		if rec := e.addLink(t, "admin-a", "ticket", from, "", body); rec.Code != http.StatusCreated {
+			t.Fatalf("link = %d: %s", rec.Code, rec.Body)
+		}
+	}
+	list := func(token, id string) (ids []string, truncated bool) {
+		t.Helper()
+		rec := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+id+"/links", token, "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list links = %d: %s", rec.Code, rec.Body)
+		}
+		var p struct {
+			Items []struct {
+				Other struct{ ID string } `json:"other"`
+			} `json:"items"`
+			Truncated bool `json:"truncated"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range p.Items {
+			ids = append(ids, it.Other.ID)
+		}
+		return ids, p.Truncated
+	}
+	// Five links the requester cannot read come first (older), so the first
+	// two pages of two hold nothing it may see; the readable ones follow.
+	build := func(name string, readable int) (string, []string) {
+		src := e.mustCreateRec(t, "admin-a", "ticket", name, `{"short_description": "s"}`)
+		for i := range 5 {
+			linkTo(src.ID, "change", e.mustCreateRec(t, "admin-a", "change", fmt.Sprintf("%s-h%d", name, i), `{"short_description": "h"}`).ID)
+		}
+		var want []string
+		for i := range readable {
+			o := e.mustCreateRec(t, "admin-a", "ticket", fmt.Sprintf("%s-r%d", name, i), `{"short_description": "r"}`)
+			linkTo(src.ID, "ticket", o.ID)
+			want = append(want, o.ID)
+		}
+		return src.ID, want
+	}
+	over, wantOver := build("pg-over", limit+1)
+	got, cut := list("user-a", over)
+	if !cut || len(got) != limit || fmt.Sprint(got) != fmt.Sprint(wantOver[:limit]) {
+		t.Errorf("over the cap: %v truncated=%v, want the oldest %d readable links and true", got, cut, limit)
+	}
+	under, wantUnder := build("pg-under", 2)
+	got, cut = list("user-a", under)
+	if cut || fmt.Sprint(got) != fmt.Sprint(wantUnder) {
+		t.Errorf("under the cap: %v truncated=%v, want the 2 readable links and false", got, cut)
 	}
 }

@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -194,6 +195,8 @@ const (
 	CoordinatorWorkflowType = "field_index.coordinator"
 	BackfillWorkflowType    = "field_index.backfill.run"
 	RemoveWorkflowType      = "field_index.remove.run"
+	PromoteWorkflowType     = "field_index.promote.run"
+	DemoteWorkflowType      = "field_index.demote.run"
 )
 """,
     "internal/fieldindex/backfill/workflow.go": """package backfill
@@ -202,6 +205,8 @@ func RegisterWorkflow(r worker.WorkflowRegistry) {
 	r.RegisterWorkflowWithOptions(coordinatorRun, workflow.RegisterOptions{Name: fieldindex.CoordinatorWorkflowType})
 	r.RegisterWorkflowWithOptions(backfillRun, workflow.RegisterOptions{Name: fieldindex.BackfillWorkflowType})
 	r.RegisterWorkflowWithOptions(removeRun, workflow.RegisterOptions{Name: fieldindex.RemoveWorkflowType})
+	r.RegisterWorkflowWithOptions(promoteRun, workflow.RegisterOptions{Name: fieldindex.PromoteWorkflowType})
+	r.RegisterWorkflowWithOptions(demoteRun, workflow.RegisterOptions{Name: fieldindex.DemoteWorkflowType})
 }
 """,
     "internal/fieldindex/backfill/activities.go": """package backfill
@@ -549,7 +554,8 @@ class TestReferences(Base):
         r.load()
         self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal",
                                    "schema.backfill": "EnqueueSchemaBackfill"})
-        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator", "field_index.remove.run",
+        self.assertEqual(r.workflows(), ["audit.seal", "field_index.backfill.run", "field_index.coordinator",
+                                         "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
                                          "nava.interpreter", "schema.backfill"])
         self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "field_index.Barrier", "field_index.Batch",
                                           "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
@@ -831,6 +837,18 @@ class TestGen(Base):
         a = self.html("database/audit.html")
         self.assertIn("exempt from the audit log: The log", a)
         self.assertIn("nava_app SELECT (id)", a)
+
+    def test_derived_audit_class(self):
+        # TICK-1225: db/audited-tables.yaml's derived section (TICK-1216) is shown.
+        f = types.SimpleNamespace(audited=build.parse_yaml(
+            "audited:\n  records:\n    subject_type: record\n    writer_roles: [nava_app]\n"
+            "derived:\n  records:\n    columns: [px_a, px_b]\n    reason: \"Rebuildable.\"\n"
+            "exempt:\n  other:\n    reason: \"The log.\"\n"))
+        g = build.gen_audited(f)
+        self.assertIn("| `records` | `px_a`, `px_b` | Rebuildable. |", g)
+        self.assertIn("derived, not audited: `px_a`, `px_b`", build.audit_status(f, "records"))
+        f.audited.pop("derived")
+        self.assertNotIn("Derived columns", build.gen_audited(f))
 
     def test_er_stubs_cross_area_targets(self):
         write(self.root, "docs/handbook/src/database/areas.yaml",

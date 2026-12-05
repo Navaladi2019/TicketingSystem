@@ -58,6 +58,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	numberFormatInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.NumberFormatInvalid, fe)
 	}
+	fieldIndexChangeInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidFieldIndexChange, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
@@ -76,6 +79,8 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"PUT " + baseURL + "/api/v1/operator/tenants/{tenant}/limits": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTenantLimits, fe)
 		},
+		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote": fieldIndexChangeInvalid,
+		"POST " + baseURL + "/api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote":  fieldIndexChangeInvalid,
 		"PUT " + baseURL + "/api/v1/tenant/settings/time-zone": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTimeZone, fe)
 		},
@@ -124,7 +129,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -149,6 +154,9 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			"nava.records.list.indexed.duration",
 			metric.WithDescription("Duration of record lists that filter on a field-index field, by selectivity band of the matched rows and by whether the row ACL narrows the list (ADR-006 D13, R-a). No tenant label."),
 			metric.WithUnit("s")); err != nil {
+			return nil, err
+		}
+		if h.listDataFilter, err = newDataFilterHistogram(tel.MeterProvider); err != nil {
 			return nil, err
 		}
 		if h.numberSpaceExhausted, err = tel.MeterProvider.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
@@ -261,6 +269,9 @@ type handlers struct {
 	// limitsPool (nava_onboard) serves the operator's tenant limits route
 	// (WithOperatorLimits); nil answers 501.
 	limitsPool *pgxpool.Pool
+	// fieldIndexPool (nava_app) serves the operator's promote and demote
+	// routes (WithOperatorFieldIndex); nil answers 501.
+	fieldIndexPool *pgxpool.Pool
 	// paths is read by GetMe only (ADR-002).
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
@@ -268,6 +279,10 @@ type handlers struct {
 	pool        *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
+	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
+	linkCap int
+	// linkPageSize overrides the links read page size; tests only.
+	linkPageSize int
 	// countDelay and skipCount are the list's test seams, set only through
 	// WithCountDelay / WithSkipCount (export_test.go).
 	countDelay time.Duration
@@ -282,9 +297,16 @@ type handlers struct {
 	// listIndexTerm rewrites the list's side-table filter term; nil in every
 	// production build (see listPlan.indexTerm).
 	listIndexTerm IndexTerm
-	store         entitytypes.Store
-	nfStore       numberformats.Store
-	tsStore       tenantsettings.Store
+	// slowListAfter replaces slowDataFilterList; nil in every production
+	// build (WithSlowListThreshold, export_test.go).
+	slowListAfter *time.Duration
+	// listDataFilter times every list with a data filter
+	// (nava_records_list_data_filter_seconds, ADR-006-A1 A1-4); nil records
+	// nothing.
+	listDataFilter metric.Float64Histogram
+	store          entitytypes.Store
+	nfStore        numberformats.Store
+	tsStore        tenantsettings.Store
 	// nfGate refuses a non-default number format until M3 has run.
 	nfGate *numberformats.Gate
 	// typePublishCheck is the right to publish one entity type's definition;
@@ -399,6 +421,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.FieldNotWritable:
 					h.reg.Write(w, r, problem.FieldNotWritable, pe.fields...)
 					return
+				case problem.FieldImmutable:
+					h.reg.Write(w, r, problem.FieldImmutable, pe.fields...)
+					return
 				case problem.MaskedField:
 					h.reg.Write(w, r, problem.MaskedField, pe.fields...)
 					return
@@ -419,6 +444,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.NumberFormatNotFound:
 					h.reg.Write(w, r, problem.NumberFormatNotFound, pe.fields...)
+					return
+				case problem.MaskConflictsNumberFormat:
+					h.reg.Write(w, r, problem.MaskConflictsNumberFormat, pe.fields...)
 					return
 				case problem.NumberSpaceExhausted:
 					h.reg.Write(w, r, problem.NumberSpaceExhausted, pe.fields...)
@@ -443,6 +471,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.FieldIndexBusy:
 					h.reg.Write(w, r, problem.FieldIndexBusy, pe.fields...)
+					return
+				case problem.FieldNotPromotable:
+					h.reg.Write(w, r, problem.FieldNotPromotable, pe.fields...)
+					return
+				case problem.InvalidFieldIndexChange:
+					h.reg.Write(w, r, problem.InvalidFieldIndexChange, pe.fields...)
 					return
 				}
 			}

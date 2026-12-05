@@ -212,6 +212,8 @@
         children:
           - page: adr/adr-004-a1.md
             label: "A1: only nava_audit_reader reads the raw diff"
+          - page: adr/adr-004-a3.md
+            label: "A3: a platform audit log tenants can never read"
           - page: adr/adr-004-e1.md
             label: "E1: cascade audit entries and diff_truncated"
           - page: adr/adr-004-e2.md
@@ -232,6 +234,8 @@
             label: "E9: the audit row for a number_space_exhausted refusal"
           - page: adr/adr-004-e10.md
             label: "E10: diff_nul_escaped joins the hash envelope"
+          - page: adr/adr-004-e11.md
+            label: "E11: PA-6 is 403; the A3-8 lint allows dbtest tests"
       - page: adr/adr-005.md
         label: "ADR-005 Record numbering"
         children:
@@ -326,12 +330,18 @@
             label: "Record numbers during counter moves"
           - page: stories/s18.md
             label: "Number formats on ticket types"
+          - page: stories/s19.md
+            label: "Branch codes in record numbers (in progress)"
           - page: stories/s21.md
-            label: "Filter on flagged fields (in progress)"
+            label: "Filter on flagged fields"
+          - page: stories/s21b.md
+            label: "Watch slow filtered lists (in progress)"
           - page: stories/s22.md
-            label: "Unflag fields, raise the limit (in progress)"
+            label: "Unflag fields, raise the limit"
           - page: stories/s29.md
-            label: "Old records get a new default (in progress)"
+            label: "Old records get a new default"
+          - page: stories/s21d.md
+            label: "Promote a field to a filter slot (in progress)"
           - page: stories/s12.md
             label: "Comments, work notes and links (in progress)"
           - page: stories/hb2.md

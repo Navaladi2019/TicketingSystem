@@ -1,0 +1,1 @@
+s21d: FAILED: log-check at 88ee348c5ab5c4a614aed0428657012db2b5800f, run validity VALID; evidence in docs/acceptance/S21d/evidence (2026-12-02T18:56:19Z)

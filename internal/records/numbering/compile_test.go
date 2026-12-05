@@ -74,7 +74,8 @@ func TestCompileADRExamples(t *testing.T) {
 		}
 	}
 
-	// The field example is S19: refused at the {field:…} token.
+	// The field example (S19) needs its mapping: without one the token is
+	// refused at its position. TestFieldTokenADRExample renders it.
 	_, err := numbering.Compile("{prefix}/{field:branch}/{yy}/{seq:2}/{MM}", numbering.Refuse)
 	wantFormatError(t, err, numbering.CodeInvalid, "template", 9)
 

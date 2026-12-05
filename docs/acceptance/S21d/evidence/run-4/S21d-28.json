@@ -1,0 +1,64 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987655&limit=1",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-03T03:07:48.038175Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a23998-9881-7cad-9646-e274ae555064",
+            "s21d_level": 3,
+            "s21d_score": 987655,
+            "short_description": "S21d de8d8d55 written while demoting 2",
+            "state": "new"
+          },
+          "id": "01a239df-57c5-728d-bd94-2c5f5fec47cc",
+          "number": "INC0400004",
+          "schema_version": 5,
+          "state": "new",
+          "updated_at": "2026-12-03T03:07:48.038175Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": "dev1.eyJzIjoidXBkYXRlZF9hdCIsImQiOnRydWUsInYiOiIyMDI2LTEyLTAzIDAzOjA3OjQ4LjAzODE3NSswMCIsImkiOiIwMWEyMzlkZi01N2M1LTcyOGQtYmQ5NC0yYzVmNWZlYzQ3Y2MifQ.KWXJQWwruSaQA2cLghNCq4wXI8UgsqwRKXCnyziz8Ek",
+      "total": 5,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the registry row was demoting before and after the writes",
+      "status": "pass"
+    },
+    {
+      "test": "3 edits 200 (each was priority 1), 2 creates 201",
+      "status": "pass"
+    },
+    {
+      "test": "during demoting: the new value finds exactly the 5 writes",
+      "status": "pass"
+    },
+    {
+      "test": "during demoting: the old value finds none of them",
+      "status": "pass"
+    }
+  ]
+}

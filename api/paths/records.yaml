@@ -314,7 +314,14 @@ paths:
         written whatever its value, so its stored value, a wrong guess and
         `null` get the same answer; this check runs before the body's schema
         and state checks and the 403 check, so a masked `state` never answers
-        `illegal_transition`. The 200 body is shaped by
+        `illegal_transition`.
+        A patch that changes or removes (`null`) the stored value of a
+        property the entity type marks `x-nava-immutable` answers 422
+        `field_immutable`, one `errors[]` entry per such property (pointer
+        under `/data`, rule `immutable`, never a value), and changes nothing.
+        A property the record does not hold yet, or holds as `null`, may be
+        set once. This check runs after the field-mask check and before the
+        schema and state checks. The 200 body is shaped by
         the caller's field masks as getRecord's is.
       parameters:
         - $ref: "#/components/parameters/Entity"
@@ -673,7 +680,10 @@ paths:
         A caller who may read the record (any other caller gets getRecord's
         404, byte for byte). Every link with the record at either end, each
         with `other`, the record at the far end. A link whose other end the
-        caller cannot read is left out entirely: no count, no id. At most 1,000.
+        caller cannot read is left out entirely: no count, no id. At most 1,000
+        visible links; when the record has more, `truncated` is true and the
+        list holds the oldest 1,000 (only links the caller may read count
+        toward the cap).
       parameters:
         - $ref: "#/components/parameters/Entity"
         - name: id
@@ -944,8 +954,11 @@ components:
           format: date-time
     RecordLinkList:
       type: object
-      required: [items]
+      required: [items, truncated]
       properties:
+        truncated:
+          type: boolean
+          description: True when the caller may read more links than `items` holds.
         items:
           type: array
           items:

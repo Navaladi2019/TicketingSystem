@@ -795,12 +795,19 @@ func s21BackfillAsA(ctx context.Context, e *etIso, fx *s21Fixture) error {
 	return nil
 }
 
-// d14 is ADR-006 D14 as role → privilege → registry columns ("*" for the
-// whole row) on record_index_fields, and the side-table privileges.
+// d14 is ADR-006 D14 with ADR-006-A3 A3-2, A3-5 (TICK-1217) as role →
+// privilege → registry columns ("*" for the whole row) on
+// record_index_fields, and the side-table privileges. nava_app inserts the
+// eight publish columns only (never storage or slot) and updates slot for
+// the operator promotion; nava_worker flips storage and clears slot.
 func d14Registry() map[string]map[string][]string {
 	return map[string]map[string][]string{
-		"nava_app":    {"SELECT": {"*"}, "INSERT": {"*"}, "UPDATE": {"state", "progress", "requested_version", "updated_at"}},
-		"nava_worker": {"SELECT": {"*"}, "UPDATE": {"state", "progress", "updated_at"}, "DELETE": {"*"}},
+		"nava_app": {
+			"SELECT": {"*"},
+			"INSERT": {"tenant_id", "id", "entity_definition_id", "field_key", "value_type", "state", "progress", "requested_version"},
+			"UPDATE": {"state", "progress", "requested_version", "updated_at", "slot"},
+		},
+		"nava_worker": {"SELECT": {"*"}, "UPDATE": {"state", "progress", "updated_at", "storage", "slot"}, "DELETE": {"*"}},
 	}
 }
 
@@ -896,8 +903,8 @@ func s21RoleGrants(ctx context.Context, c Cluster) error {
 		return err
 	}
 	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(cols) != 9 {
-		return fmt.Errorf("control: record_index_fields columns %v (%w), want the 9 of D2", cols, err)
+	if err != nil || len(cols) != 11 {
+		return fmt.Errorf("control: record_index_fields columns %v (%w), want the 9 of D2 plus A3-2's storage and slot", cols, err)
 	}
 	for _, role := range roles {
 		pool, err := c.Pool(role)
@@ -1026,6 +1033,18 @@ func s21RoleProbe(ctx context.Context, tx pgx.Tx, role string, cols []string) er
 	n, err = execOne(ctx, tx, insertField, TenantA, ticketDefA)
 	if err := s21Want("record_index_fields: INSERT tenant A's own row", has("INSERT"), n, err, 1); err != nil {
 		return err
+	}
+	// An INSERT naming storage or slot is refused outright (A3-2: only the
+	// worker's transitions set storage, only the promotion path sets slot).
+	for _, c := range []struct{ col, val string }{{"storage", "'side'"}, {"slot", "NULL"}, {"updated_at", "now()"}} {
+		if !has("INSERT") || slices.Contains(reg["INSERT"], "*") || slices.Contains(reg["INSERT"], c.col) {
+			continue
+		}
+		_, err := execOne(ctx, tx, `INSERT INTO record_index_fields (tenant_id, id, entity_definition_id, field_key, value_type, state, requested_version, `+c.col+`)
+			VALUES ($1, gen_random_uuid(), $2, 'iso_s21_probe_`+c.col+`', 'num', 'backfilling', 1, `+c.val+`)`, TenantA, ticketDefA)
+		if err := refused("record_index_fields: INSERT naming "+c.col, err); err != nil {
+			return err
+		}
 	}
 	for _, c := range [][2]string{{TenantB, EntityDefinitionB1}, {TenantA, EntityDefinitionB1}} {
 		n, err := execOne(ctx, tx, insertField, c[0], c[1])

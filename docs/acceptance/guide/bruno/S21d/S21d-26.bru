@@ -1,0 +1,51 @@
+meta {
+  name: S21d.26 AC4: the freed slot 2 takes s21d_score; no stale s21d_level value matches it
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/s21d_score/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-promote-score
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit ok: promote s21d_score into the freed slot (S21d.26)"
+  }
+}
+
+script:post-response {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const ss = await T.watch('a', 'incident', 's21d_score', s => s.state === 'ready' && s.storage === 'slot', { every: 5000, limit: 1800000 });
+  const stale = {};
+  for (const v of [1, 2, 3, 4]) { const r = await T.list('admin_a_token', 'incident', `filter[s21d_score]=${v}&limit=1`); stale[v] = { status: r.status, n: r.data && r.data.items && r.data.items.length, total: r.data && r.data.total }; }
+  const mark = await T.all('admin_a_token', 'incident', 'filter[s21d_score]=987654');
+  bru.setVar('s21d_score', JSON.stringify({ ss: ss.map(s => [s.at_s, s.state, s.storage, s.slot]), stale, mark: mark.ids.sort() }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(202);
+  const b = N.json();
+  test('the body is the registry row: state, storage, slot', () => { expect(b).to.have.property('state'); expect(b).to.have.property('storage'); expect(b).to.have.property('slot'); });
+  test('state promoting, slot 2 (freed by the unflag)', () => { expect([b.state, b.slot]).to.eql(['promoting', 2]); });
+  test('no px_* key in the body', () => expect(require('./lib/s21d')(N, bru).pxKeys(b)).to.eql([]));
+  const o = JSON.parse(bru.getVar('s21d_score'));
+  test('s21d_score ready on slot 2', () => expect(o.ss[o.ss.length - 1].slice(1)).to.eql(['ready', 'slot', 2]));
+  [1, 2, 3, 4].forEach(v => test(`filter[s21d_score]=${v}: 200, nothing (no stale s21d_level value)`, () => { expect(o.stale[v].status).to.eql(200); expect(o.stale[v].n).to.eql(0); expect(o.stale[v].total).to.eql(0); }));
+  const w = JSON.parse(bru.getVar('s21d_writes_promoting')).writes.map(x => x.id).sort();
+  test('filter[s21d_score]=987654 on the slot: the 5 records of S21d.10', () => expect(o.mark).to.eql(w));
+}
+
+docs {
+  Tenant A is back at 9 promoted fields and the type has one free `num` slot, so the promotion refused in S21d.19 is accepted: slot 2, the one `s21d_level` held. Once `ready`, a filter `s21d_score` = 1, 2, 3 or 4 lists nothing: no seeded score is below 1000, so any hit would be a stale `s21d_level` value left in `px_num_2` (the failure A3-5's TA fix 3 guards against). The marker value of criterion 2 finds its 5 records through the slot.
+}

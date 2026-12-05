@@ -1,0 +1,82 @@
+# TICK-1256, local developer tooling only: CI and the story acceptance stacks do
+# not use this file. Layered over compose.yaml by scripts/dev/up so the laptop
+# does not run Keycloak, OpenObserve or Prometheus:
+#   docker compose -p nava-<task> -f compose.yaml -f compose.remote-infra.yaml up -d ...
+# Keycloak, OpenObserve and Prometheus run on an InstaBox box (or, as a
+# fallback, in separate local Docker projects) and are reached at localhost
+# ports. Containers reach those ports through host.docker.internal. The
+# variables are set by scripts/dev/up:
+#   KEYCLOAK_PUBLIC_URL=http://localhost:${KC_LOCAL_HTTP_PORT}  the pinned issuer
+#   KC_LOCAL_HTTP_PORT, KC_LOCAL_MGMT_PORT   this task's Keycloak (8080, 9000)
+#   OBS_OO_PORT, OBS_PROM_PORT               the shared OpenObserve and Prometheus
+#   NAVA_TASK_ID                             tells tasks apart in the telemetry
+# Containers on the `internal` network have no route to the host, so the
+# services below also join `default`.
+x-host-gateway: &host-gateway
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
+services:
+  keycloak:
+    profiles: !override [remote-infra-disabled]
+  openobserve:
+    profiles: !override [remote-infra-disabled]
+  prometheus:
+    profiles: !override [remote-infra-disabled]
+
+  nava-core:
+    <<: *host-gateway
+    environment:
+      NAVA_KEYCLOAK_MANAGEMENT_URL: http://host.docker.internal:${KC_LOCAL_MGMT_PORT:?set by scripts/dev/up}
+      NAVA_KEYCLOAK_TOKEN_URL: http://host.docker.internal:${KC_LOCAL_HTTP_PORT:?set by scripts/dev/up}/realms/nava/protocol/openid-connect/token
+      NAVA_OIDC_FETCH_BASE_URL: http://host.docker.internal:${KC_LOCAL_HTTP_PORT}
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+
+  nava-onboard:
+    <<: *host-gateway
+    environment:
+      NAVA_OIDC_FETCH_BASE_URL: http://host.docker.internal:${KC_LOCAL_HTTP_PORT:?set by scripts/dev/up}
+      NAVA_KEYCLOAK_URL: http://host.docker.internal:${KC_LOCAL_HTTP_PORT}
+      NAVA_ONBOARD_DEV_IDP_HOSTS: localhost:${KC_LOCAL_HTTP_PORT},localhost:8080
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+    networks: !override [default, internal]
+    depends_on: !override
+      otel-collector: {condition: service_healthy}
+      pgbouncer: {condition: service_healthy}
+
+  nava-groupsync:
+    <<: *host-gateway
+    environment:
+      NAVA_KEYCLOAK_URL: http://host.docker.internal:${KC_LOCAL_HTTP_PORT:?set by scripts/dev/up}
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+    networks: !override [default, internal]
+    depends_on: !override
+      otel-collector: {condition: service_healthy}
+      pgbouncer: {condition: service_healthy}
+
+  nava-worker:
+    labels: {nava.task: "${NAVA_TASK_ID:-dev}"}
+    environment:
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+  nava-relay:
+    labels: {nava.task: "${NAVA_TASK_ID:-dev}"}
+    environment:
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+  nava-purge:
+    labels: {nava.task: "${NAVA_TASK_ID:-dev}"}
+    environment:
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=${NAVA_TASK_ID:-dev},deployment.environment=${NAVA_TASK_ID:-dev}
+
+  otel-collector:
+    <<: *host-gateway
+    # The second --config file is merged over the first (maps merge): the
+    # repo's config.yaml stays the one place the deny-lists and pipelines live.
+    command:
+      - --config=/etc/otelcol/config.yaml
+      - --config=/etc/otelcol/remote.yaml
+    environment:
+      OBS_OO_PORT: ${OBS_OO_PORT:?set by scripts/dev/up}
+      OBS_PROM_PORT: ${OBS_PROM_PORT:?set by scripts/dev/up}
+      NAVA_TASK_ID: ${NAVA_TASK_ID:-dev}
+    volumes:
+      - ./deploy/compose/dev-remote/otel-collector.remote.yaml:/etc/otelcol/remote.yaml:ro
+    networks: !override [default, internal]

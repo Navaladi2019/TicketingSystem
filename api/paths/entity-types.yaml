@@ -374,6 +374,22 @@ paths:
       operationId: putEntityTypeAccess
       summary: Publish the next access policy version (tenant admin)
       description: >
+        **Number formats (ADR-005 §3.4, TICK-681).** The publish is
+        re-checked against the type's current number format: if, after it,
+        some policy grants `read` and a mask names a property the format
+        puts in the number (`{field:<key>}`), it answers 422
+        `mask_conflicts_number_format` (`errors[].pointer` `/masks`, rule
+        `field:<key>`, the format and the fix in the detail) and writes
+        nothing. The body may carry `definition` and `number_format` (as in
+        `POST .../versions`) to publish, in the same transaction, a new
+        definition version whose format drops the field: both are written
+        and the type takes a new epoch. A refusal of that definition is its
+        own 422 (`number_format_invalid`, `schema_breaking_change`, ...) and
+        writes nothing. The coupled publish takes no `ExpectedVersion`
+        (`If-Match` here is the ACL version): it is based on the type's
+        current definition version, as `POST .../versions` is without
+        `If-Match`. Numbers already issued are not changed.
+
         Publishes immutable ACL version N+1 from the body `{rules, masks}`
         (`masks` optional). Tenant admins only, own tenant only. `If-Match`
         carries the `ETag` the publish is based on; the first publish uses
@@ -524,6 +540,18 @@ components:
             nobody is allowed) or a format-2 object `AccessDocument`.
         masks:
           description: "Array of `{field, read, write}`; optional."
+        definition:
+          description: >
+            Optional. A definition publish for the same entity type, shaped
+            as in `POST /entity-types/{key}/versions`, written in the same
+            transaction as the ACL (TICK-681). It is how a mask on a field
+            the number format uses is accepted: send it with
+            `number_format` set to a format that drops the field (a new
+            epoch), or `null`.
+        number_format:
+          description: >
+            Optional, needs `definition`: `{id, version}` or `null`, as in
+            the version publish.
     AccessPolicy:
       type: object
       required: [version, rules, masks, published_at]
