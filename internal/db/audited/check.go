@@ -758,9 +758,9 @@ func (a *Manifest) checkPlatformWrites(ctx context.Context, q catalog.Querier, n
 					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which a %s trigger checks; only %s may (A3-10 rule (i))",
 						name, role, PlatformTriggerFunction, PlatformWriter))
 				}
-				if len(uncheckedCols) > 0 && !t.mirrorExempt(role, priv) {
+				if bare := t.unexemptedUpdateCols(role, uncheckedCols); len(bare) > 0 {
 					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which no %s trigger checks on column(s) %s, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
-						name, role, PlatformTriggerFunction, strings.Join(uncheckedCols, ", ")))
+						name, role, PlatformTriggerFunction, strings.Join(bare, ", ")))
 				}
 			}
 		}

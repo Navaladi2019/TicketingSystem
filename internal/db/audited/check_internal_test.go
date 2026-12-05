@@ -2,6 +2,7 @@ package audited
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -118,5 +119,31 @@ func TestPlatformTriggerSignature(t *testing.T) {
 	}
 	if got := (platformTrigger{trigger: trigger{tgtype: tgRow | tgInsert, args: []string{"tenant", "tenant_id"}}}).signature(); got == want {
 		t.Errorf("other key column matches %q", want)
+	}
+}
+
+func TestUnexemptedUpdateCols(t *testing.T) {
+	entry := func(role, priv, reason string, cols ...string) MirrorExemption {
+		return MirrorExemption{Role: role, Privilege: priv, Reason: reason, Columns: cols}
+	}
+	cases := []struct {
+		name   string
+		exempt []MirrorExemption
+		role   string
+		cols   []string
+		want   []string
+	}{
+		{"listed column is covered", []MirrorExemption{entry("r", "UPDATE", "why", "a")}, "r", []string{"a", "b"}, []string{"b"}},
+		{"no columns list covers every column", []MirrorExemption{entry("r", "UPDATE", "why")}, "r", []string{"a", "b"}, nil},
+		{"blank reason covers nothing", []MirrorExemption{entry("r", "UPDATE", " ", "a")}, "r", []string{"a"}, []string{"a"}},
+		{"other role covers nothing", []MirrorExemption{entry("x", "UPDATE", "why", "a")}, "r", []string{"a"}, []string{"a"}},
+		{"DELETE entry covers no UPDATE column", []MirrorExemption{entry("r", "DELETE", "why")}, "r", []string{"a"}, []string{"a"}},
+		{"two entries add up", []MirrorExemption{entry("r", "UPDATE", "why", "a"), entry("r", "UPDATE", "why", "b")}, "r", []string{"a", "b", "c"}, []string{"c"}},
+	}
+	for _, c := range cases {
+		got := PlatformTable{MirrorExempt: c.exempt}.unexemptedUpdateCols(c.role, c.cols)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }
