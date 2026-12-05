@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -185,7 +186,7 @@ func (d *Directory) TenantGroupIDs(ctx context.Context, tenantID uuid.UUID, path
 	}
 	ids := make([]string, 0, len(paths))
 	for _, p := range paths {
-		if !inTenant(tenantID, p) || p == rootPath(tenantID) || !groupPathRE.MatchString(p) {
+		if !inTenant(tenantID, p) || p == rootPath(tenantID) || !groupPathRE.MatchString(p) || slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return seg == "." || seg == ".." }) {
 			return nil, identity.ErrNotFound
 		}
 		var g kcGroup

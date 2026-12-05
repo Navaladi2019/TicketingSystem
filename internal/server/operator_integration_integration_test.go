@@ -261,14 +261,6 @@ func TestRegisterIntegrationClientRefusesForeignMembershipAndAddsNothing(t *test
 	if s.binds != 0 || contains(s.orgs["sa-host-hand"], "org-"+b.id.String()) {
 		t.Errorf("a membership was added in B: binds %d, orgs %v", s.binds, s.orgs)
 	}
-	// No active row and no audit entry naming B: sync must not trust the
-	// hand-placed membership in A.
-	if v.registryRows(t, "host-hand") != 0 {
-		t.Errorf("a registry row exists after the foreign-membership 409")
-	}
-	if n, _, _, _ := v.platformEntries(t, "host-hand"); n != 0 {
-		t.Errorf("audit entries = %d, want 0", n)
-	}
 	// Security review (PR #1113): the refusal must leave no active
 	// integration row. Otherwise every later sync records the hand-placed
 	// account in A as kind = integration, and the audit entry names B, a

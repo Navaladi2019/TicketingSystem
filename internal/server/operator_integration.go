@@ -14,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // secretNote is the replay body's instruction (ADR-007 D13: the secret is
@@ -51,7 +52,7 @@ func (h *handlers) registerIntegrationClient(ctx context.Context, call operatorC
 	}
 	prefix := identity.TenantGroupPrefix(tenantID)
 	for i, p := range paths {
-		if !strings.HasPrefix(p, prefix) || len(p) == len(prefix) || strings.Contains(p, "//") || strings.HasSuffix(p, "/") {
+		if !strings.HasPrefix(p, prefix) || len(p) == len(prefix) || badGroupPath(p) {
 			bad = append(bad, invalid("/groups/"+strconv.Itoa(i), "not_in_tenant"))
 		}
 	}
@@ -124,27 +125,35 @@ func (r noStoreRegistration) VisitRegisterEmbeddingClientResponse(w http.Respons
 	return r.RegisterEmbeddingClient201JSONResponse.VisitRegisterEmbeddingClientResponse(w)
 }
 
-// activeTenant checks, in a transaction that sets app.tenant_id (the policy
+// activeTenant checks, in a transaction scoped to the tenant (the policy
 // tenants_onboard_select shows nava_onboard only that tenant), that the tenant
 // exists and is active. Anything else is a 400 field error; nothing is written.
 func (h *handlers) activeTenant(ctx context.Context, tenantID uuid.UUID) ([]problem.FieldError, error) {
-	tx, err := h.embeddingPool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID.String()); err != nil {
-		return nil, err
-	}
-	var state string
-	if err := tx.QueryRow(ctx, `SELECT state FROM tenants WHERE id = $1`, tenantID).Scan(&state); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return []problem.FieldError{invalid("/tenant_id", "unknown")}, nil
+	var bad []problem.FieldError
+	err := tenancy.InTenantTx(ctx, h.embeddingPool, tenantID, func(tx pgx.Tx) error {
+		var state string
+		if err := tx.QueryRow(ctx, `SELECT state FROM tenants WHERE id = $1`, tenantID).Scan(&state); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				bad = []problem.FieldError{invalid("/tenant_id", "unknown")}
+				return nil
+			}
+			return err
 		}
-		return nil, err
+		if state != identity.TenantStateActive {
+			bad = []problem.FieldError{invalid("/tenant_id", "unknown")}
+		}
+		return nil
+	})
+	return bad, err
+}
+
+// badGroupPath refuses an empty, "." or ".." segment, so no traversal request
+// is ever sent to Keycloak.
+func badGroupPath(p string) bool {
+	for _, seg := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return true
+		}
 	}
-	if state != identity.TenantStateActive {
-		return []problem.FieldError{invalid("/tenant_id", "unknown")}, nil
-	}
-	return nil, nil
+	return false
 }
