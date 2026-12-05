@@ -344,6 +344,10 @@ type IntegrationClientAdmin interface {
 	// TenantOrgID returns the Keycloak organization id of the tenant's
 	// organization, or ErrNotFound. It changes nothing.
 	TenantOrgID(ctx context.Context, tenantID uuid.UUID) (string, error)
+	// TenantGroupIDs returns the Keycloak ids of the groups at the given paths,
+	// each of which must be a group under /t/<tenant_id>/; ErrNotFound if any is
+	// missing or outside the tenant. It changes nothing.
+	TenantGroupIDs(ctx context.Context, tenantID uuid.UUID, paths []string) ([]string, error)
 	// HasForeignMembership reports whether the user is a member of an
 	// organization other than orgID, or of a group under another tenant's
 	// /t/<tenant_id> subtree.

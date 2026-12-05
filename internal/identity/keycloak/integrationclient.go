@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -174,3 +176,33 @@ func (d *Directory) BindServiceAccount(ctx context.Context, kcUserID, orgID stri
 	}
 	return nil
 }
+
+// TenantGroupIDs implements identity.IntegrationClientAdmin: a read of each
+// group by path, which must be inside the tenant's subtree.
+func (d *Directory) TenantGroupIDs(ctx context.Context, tenantID uuid.UUID, paths []string) ([]string, error) {
+	if err := requireTenant(tenantID); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if !inTenant(tenantID, p) || p == rootPath(tenantID) || !groupPathRE.MatchString(p) {
+			return nil, identity.ErrNotFound
+		}
+		var g kcGroup
+		if err := d.api.getJSON(ctx, d.runtime, "/group-by-path/{path}", "/group-by-path"+p, nil, &g); err != nil {
+			return nil, err
+		}
+		// A 200 for another group is not Keycloak naming this one.
+		if g.Path != p || g.ID == "" {
+			return nil, identity.ErrNotFound
+		}
+		if !slices.Contains(ids, g.ID) {
+			ids = append(ids, g.ID)
+		}
+	}
+	return ids, nil
+}
+
+// groupPathRE is the shape of a group path the route accepts: segments of
+// letters, digits, dot, underscore and hyphen, so nothing needs escaping.
+var groupPathRE = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)

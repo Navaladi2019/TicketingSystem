@@ -36,6 +36,8 @@ const (
 	uniqueViolation = "23505"
 	// maxHostURIs bounds the lists the OpenAPI schema bounds too.
 	maxHostURIs = 20
+	// maxIntegrationGroups bounds groups, as the OpenAPI schema does.
+	maxIntegrationGroups = 20
 )
 
 // tenantNameLike finds what a tenant-derived name looks like inside a
@@ -199,7 +201,7 @@ func validateRegistration(b api.RegisterEmbeddingClientRequest) (bad, refused []
 		if len(b.RedirectUris) != 0 || len(b.WebOrigins) != 0 {
 			bad = append(bad, invalid("/redirect_uris", "must_be_empty"))
 		}
-		if b.Groups != nil && len(*b.Groups) > maxHostURIs {
+		if b.Groups != nil && len(*b.Groups) > maxIntegrationGroups {
 			bad = append(bad, invalid("/groups", "count"))
 		}
 		return bad, refused

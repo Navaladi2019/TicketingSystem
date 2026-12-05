@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
@@ -30,6 +33,8 @@ type fakeIntegrationState struct {
 	loseOnce bool
 	// onBind runs at the start of every bind, with no lock held.
 	onBind func()
+	// afterCreate runs right after a create, with no lock held.
+	afterCreate func()
 }
 
 func (f *fakeHostAdmin) integ() *fakeIntegrationState {
@@ -53,6 +58,13 @@ func (f *fakeHostAdmin) EnsureIntegrationClient(_ context.Context, spec identity
 		return identity.IntegrationClient{ServiceAccountUserID: uid}, nil
 	}
 	s.clients[spec.ClientID] = true
+	if s.afterCreate != nil {
+		hook := s.afterCreate
+		s.afterCreate = nil
+		s.mu.Unlock()
+		hook()
+		s.mu.Lock()
+	}
 	if s.loseOnce {
 		s.loseOnce = false
 		return identity.IntegrationClient{}, errors.New("connection lost after create")
@@ -62,6 +74,21 @@ func (f *fakeHostAdmin) EnsureIntegrationClient(_ context.Context, spec identity
 
 func (f *fakeHostAdmin) TenantOrgID(_ context.Context, tenantID uuid.UUID) (string, error) {
 	return "org-" + tenantID.String(), nil
+}
+
+// TenantGroupIDs resolves "/t/<tenant>/admins" to a made-up Keycloak id; any
+// other path is unknown.
+func (f *fakeHostAdmin) TenantGroupIDs(_ context.Context, tenantID uuid.UUID, paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		switch p {
+		case "/t/" + tenantID.String() + "/admins":
+			out = append(out, "kc-"+tenantID.String()+"-admins")
+		default:
+			return nil, identity.ErrNotFound
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeHostAdmin) HasForeignMembership(_ context.Context, _ uuid.UUID, orgID, user string) (bool, error) {
@@ -108,10 +135,13 @@ func contains(l []string, v string) bool {
 	return false
 }
 
-func integrationBody(clientID string, tenant uuid.UUID, groups ...uuid.UUID) string {
+// adminsPath is the path of a tenant's admins group.
+func adminsPath(tn etTenant) string { return "/t/" + tn.id.String() + "/admins" }
+
+func integrationBody(clientID string, tenant uuid.UUID, groups ...string) string {
 	gs := make([]string, 0, len(groups))
 	for _, g := range groups {
-		gs = append(gs, `"`+g.String()+`"`)
+		gs = append(gs, `"`+g+`"`)
 	}
 	return `{"client_id":"` + clientID + `","display_name":"Sample backend","kind":"integration","tenant_id":"` + tenant.String() +
 		`","groups":[` + strings.Join(gs, ",") + `],"redirect_uris":[],"web_origins":[]}`
@@ -123,7 +153,7 @@ func integrationBody(clientID string, tenant uuid.UUID, groups ...uuid.UUID) str
 func TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant(t *testing.T) {
 	v := newIDEnv(t, nil)
 	op, a := v.operatorToken(t), v.e.a
-	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", integrationBody("host-backend", a.id, a.adminGroup))
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", integrationBody("host-backend", a.id, adminsPath(a)))
 	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"client_secret":"one-time-secret-host-backend"`) ||
 		!strings.Contains(rec.Body.String(), `"tenant_id":"`+a.id.String()+`"`) {
 		t.Fatalf("= %d %s, want 201 with the secret and tenant", rec.Code, rec.Body)
@@ -132,14 +162,15 @@ func TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant(t *testing.
 		t.Errorf("integration registry rows = %d, want 1", got)
 	}
 	s := v.hosts.integ()
-	if len(s.orgs["sa-host-backend"]) != 1 || s.orgs["sa-host-backend"][0] != "org-"+a.id.String() || len(s.groups["sa-host-backend"]) != 1 || s.groups["sa-host-backend"][0] != "a-admins" {
+	if len(s.orgs["sa-host-backend"]) != 1 || s.orgs["sa-host-backend"][0] != "org-"+a.id.String() || len(s.groups["sa-host-backend"]) != 1 || s.groups["sa-host-backend"][0] != "kc-"+a.id.String()+"-admins" {
 		t.Errorf("memberships = %v %v, want org of A and its admins group", s.orgs, s.groups)
 	}
-	if n := v.count(t, `SELECT count(*) FROM platform_audit_log WHERE subject_key = 'host-backend' AND detail::text LIKE '%'||$1||'%'`, a.id.String()); n != 1 {
-		t.Errorf("audit entries naming the tenant = %d, want 1", n)
+	es, err := platformtest.Entries(t.Context(), v.e.super, subjects.PlatformEmbeddingClientRegistry, "host-backend")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if n := v.count(t, `SELECT count(*) FROM platform_audit_log WHERE detail::text LIKE '%one-time-secret%'`); n != 0 {
-		t.Errorf("audit entries holding the secret = %d, want 0", n)
+	if len(es) != 1 || !strings.Contains(es[0].Detail, a.id.String()) || strings.Contains(es[0].Detail, "one-time-secret") {
+		t.Errorf("audit entries = %+v, want one naming the tenant and no secret", es)
 	}
 }
 
@@ -149,7 +180,7 @@ func TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant(t *testing.
 func TestRegisterIntegrationClientReplayHasNoSecret(t *testing.T) {
 	v := newIDEnv(t, nil)
 	op, a := v.operatorToken(t), v.e.a
-	body := integrationBody("host-replay", a.id, a.adminGroup)
+	body := integrationBody("host-replay", a.id, adminsPath(a))
 	v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body)
 	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body)
 	if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "client_secret") || !strings.Contains(rec.Body.String(), "secret_note") {
@@ -172,7 +203,7 @@ func TestRegisterIntegrationClientCrashReplayInsertsRegistryRowBeforeMembership(
 	op, a := v.operatorToken(t), v.e.a
 	s := v.hosts.integ()
 	s.loseOnce = true
-	body := integrationBody("host-crash", a.id, a.adminGroup)
+	body := integrationBody("host-crash", a.id, adminsPath(a))
 	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body); rec.Code < 500 {
 		t.Fatalf("crashed create = %d, want a 5xx", rec.Code)
 	}
@@ -201,14 +232,14 @@ func TestRegisterIntegrationClientCrashReplayInsertsRegistryRowBeforeMembership(
 func TestRegisterIntegrationClientForSecondTenantIs409AndAddsNoMembership(t *testing.T) {
 	v := newIDEnv(t, nil)
 	op, a, b := v.operatorToken(t), v.e.a, v.e.b
-	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", integrationBody("host-two", a.id, a.adminGroup)); rec.Code != http.StatusCreated {
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", integrationBody("host-two", a.id, adminsPath(a))); rec.Code != http.StatusCreated {
 		t.Fatalf("A = %d %s", rec.Code, rec.Body)
 	}
 	s := v.hosts.integ()
 	binds := s.binds
-	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k2", integrationBody("host-two", b.id, b.adminGroup))
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k2", integrationBody("host-two", b.id, adminsPath(b)))
 	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
-	if s.binds != binds || contains(s.orgs["sa-host-two"], "org-"+b.id.String()) || contains(s.groups["sa-host-two"], "b-admins") {
+	if s.binds != binds || contains(s.orgs["sa-host-two"], "org-"+b.id.String()) || contains(s.groups["sa-host-two"], "kc-"+b.id.String()+"-admins") {
 		t.Errorf("B got a membership: binds %d->%d, orgs %v, groups %v", binds, s.binds, s.orgs, s.groups)
 	}
 }
@@ -222,10 +253,18 @@ func TestRegisterIntegrationClientRefusesForeignMembershipAndAddsNothing(t *test
 	s := v.hosts.integ()
 	s.clients["host-hand"] = true
 	s.orgs["sa-host-hand"] = []string{"org-" + a.id.String()}
-	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", integrationBody("host-hand", b.id, b.adminGroup))
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", integrationBody("host-hand", b.id, adminsPath(b)))
 	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
 	if s.binds != 0 || contains(s.orgs["sa-host-hand"], "org-"+b.id.String()) {
 		t.Errorf("a membership was added in B: binds %d, orgs %v", s.binds, s.orgs)
+	}
+	// No active row and no audit entry naming B: sync must not trust the
+	// hand-placed membership in A.
+	if v.registryRows(t, "host-hand") != 0 {
+		t.Errorf("a registry row exists after the foreign-membership 409")
+	}
+	if n, _, _, _ := v.platformEntries(t, "host-hand"); n != 0 {
+		t.Errorf("audit entries = %d, want 0", n)
 	}
 	// Security review (PR #1113): the refusal must leave no active
 	// integration row. Otherwise every later sync records the hand-placed
@@ -248,8 +287,8 @@ func TestRegisterIntegrationClientRefusesBadTenantOrGroupsAndWritesNothing(t *te
 	cases := map[string]string{
 		"missing tenant": `{"client_id":"host-bad","display_name":"x","kind":"integration","redirect_uris":[],"web_origins":[]}`,
 		"unknown tenant": integrationBody("host-bad", uuid.New()),
-		"foreign group":  integrationBody("host-bad", a.id, b.adminGroup),
-		"unknown group":  integrationBody("host-bad", a.id, uuid.New()),
+		"foreign group":  integrationBody("host-bad", a.id, adminsPath(b)),
+		"unknown group":  integrationBody("host-bad", a.id, "/t/"+a.id.String()+"/nope"),
 		"with redirects": strings.Replace(integrationBody("host-bad", a.id), `"redirect_uris":[]`, `"redirect_uris":["https://h.example/cb"]`, 1),
 	}
 	for name, body := range cases {
@@ -273,5 +312,44 @@ func TestRegisterIntegrationClientRefusesTenantToken(t *testing.T) {
 	}
 	if v.registryRows(t, "host-nope") != 0 || len(v.hosts.integ().clients) != 0 {
 		t.Errorf("something was written")
+	}
+}
+
+// R1: two identical requests run at once; the one that adopts the client
+// inserts the row first. The call that created the client still returns the
+// secret, and exactly one response carries it.
+func TestRegisterIntegrationClientConcurrentIdenticalRequestsReturnTheSecretOnce(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op, a := v.operatorToken(t), v.e.a
+	body := integrationBody("host-race", a.id, adminsPath(a))
+	s := v.hosts.integ()
+	// A creates the client and is held until B has adopted it and inserted the row.
+	created, release := make(chan struct{}), make(chan struct{})
+	s.afterCreate = func() { close(created); <-release }
+	var wg sync.WaitGroup
+	var recA, recB *httptest.ResponseRecorder
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		recA = v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body)
+	}()
+	<-created
+	recB = v.call(t, http.MethodPost, embeddingClientsPath, op, "k1", body)
+	close(release)
+	wg.Wait()
+	withSecret := 0
+	for _, rec := range []*httptest.ResponseRecorder{recA, recB} {
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("= %d %s, want 201", rec.Code, rec.Body)
+		}
+		if strings.Contains(rec.Body.String(), "client_secret") {
+			withSecret++
+		}
+	}
+	if withSecret != 1 || !strings.Contains(recA.Body.String(), "client_secret") {
+		t.Errorf("responses with the secret = %d (creator has it: %v), want exactly the creator", withSecret, strings.Contains(recA.Body.String(), "client_secret"))
+	}
+	if v.registryRows(t, "host-race") != 1 {
+		t.Errorf("registry rows = %d, want 1", v.registryRows(t, "host-race"))
 	}
 }

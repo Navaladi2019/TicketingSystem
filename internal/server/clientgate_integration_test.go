@@ -247,3 +247,22 @@ func TestClientGateFirstPartyIsUnaffectedAndTenantIsTheTokens(t *testing.T) {
 		t.Errorf("tenant B's client answered %s", r.Body)
 	}
 }
+
+// TICK-822 S1: an integration client's client_credentials token (azp = its
+// client, no Origin) passes the gate only once the tenant enables it with
+// allowed_origins = [], and the very next request after it is disabled is 403.
+func TestClientGateIntegrationClientWithNoOrigin(t *testing.T) {
+	e := newGateEnv(t)
+	if err := platformtest.RegisterClient(t.Context(), e.super, "host-backend", "Sample backend", "integration", "test"); err != nil {
+		t.Fatal(err)
+	}
+	e.tokens["backend-a"] = func() identity.Principal { p := e.a.admin; p.ClientID = "host-backend"; return p }()
+	nfProblem(t, e.do(t, http.MethodGet, "/api/v1/me", "backend-a", ""), 403, "client_not_enabled")
+	e.exec(t, `INSERT INTO embedding_client (tenant_id, client_id, allowed_origins, state, created_by)
+		VALUES ($1, 'host-backend', '{}', 'enabled', $2)`, e.a.id, e.a.admin.PrincipalID)
+	if r := e.do(t, http.MethodGet, "/api/v1/me", "backend-a", ""); r.Code != 200 {
+		t.Fatalf("enabled, no Origin = %d %s, want 200", r.Code, r.Body)
+	}
+	e.exec(t, `UPDATE embedding_client SET state = 'disabled' WHERE tenant_id = $1 AND client_id = 'host-backend'`, e.a.id)
+	nfProblem(t, e.do(t, http.MethodGet, "/api/v1/me", "backend-a", ""), 403, "client_not_enabled")
+}

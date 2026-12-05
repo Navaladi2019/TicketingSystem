@@ -1167,8 +1167,8 @@ type RegisterEmbeddingClientRequest struct {
 	// DisplayName A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule.
 	DisplayName string `json:"display_name"`
 
-	// Groups `integration` only: platform group ids of `tenant_id` the service account joins.
-	Groups *[]openapi_types.UUID `json:"groups,omitempty"`
+	// Groups `integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400.
+	Groups *[]string `json:"groups,omitempty"`
 
 	// Kind `integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty.
 	Kind RegisterEmbeddingClientRequestKind `json:"kind"`

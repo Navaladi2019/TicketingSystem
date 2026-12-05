@@ -73,8 +73,8 @@ paths:
         already registered `client_id` is 409 `embedding_client_exists`.
         `kind: integration` registers a host backend: a confidential client
         with a service account (`client_credentials`), bound to exactly one
-        tenant (`tenant_id`, required) and to `groups`, platform group ids of
-        that tenant. The order of writes is: the Keycloak client, the registry
+        tenant (`tenant_id`, required) and to `groups`, group paths under
+        `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry
         row (`kind = integration`), then the service account joins the
         tenant's organization and groups. This route is the only place those
         memberships are set: never change an integration service account's
@@ -435,8 +435,9 @@ components:
           maxItems: 20
           items:
             type: string
-            format: uuid
-          description: "`integration` only: platform group ids of `tenant_id` the service account joins."
+            maxLength: 512
+            pattern: "^/t/[0-9a-fA-F-]{36}(/[A-Za-z0-9._-]+)+$"
+          description: "`integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400."
         redirect_uris:
           type: array
           description: "At least one for `browser`; empty for `integration`."
