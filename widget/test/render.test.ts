@@ -181,8 +181,8 @@ test("a rule it cannot read, or naming a missing field, leaves the field shown",
 // Server errors.
 test("server field errors show against their fields; unknown pointers are returned", () => {
   const f = render({ amount: { type: "integer", title: "Amount" }, addr: { type: "object", title: "Addr", properties: { city: { type: "string", title: "City" } } } });
-  const left = f.setErrors([{ pointer: "/amount", rule: "minimum" }, { pointer: "#/addr/city", rule: "maxLength" }, { pointer: "/ghost" }]);
-  assert.deepEqual(left, [{ pointer: "/ghost" }]);
+  const left = f.setErrors([{ pointer: "/data/amount", rule: "minimum" }, { pointer: "/data/addr/city", rule: "maxLength" }, { pointer: "#/addr/city", rule: "maxLength" }, { pointer: "/amount", rule: "minimum" }, { pointer: "/data/ghost" }]);
+  assert.deepEqual(left, [{ pointer: "/data/ghost" }]);
   const errs = findAll(f.element, (n: any) => n.getAttribute("part") === "field-error" && !n.hidden);
   assert.deepEqual(errs.map((e: any) => e.textContent).sort(), ["maxLength", "minimum"]);
   assert.equal(byLabel(f.element, "Amount").getAttribute("aria-invalid"), "true");
