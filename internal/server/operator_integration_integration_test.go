@@ -161,6 +161,9 @@ func TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant(t *testing.
 	if got := v.count(t, `SELECT count(*) FROM embedding_client_registry WHERE client_id = 'host-backend' AND kind = 'integration' AND state = 'active'`); got != 1 {
 		t.Errorf("integration registry rows = %d, want 1", got)
 	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store on the response that carries the secret", cc)
+	}
 	s := v.hosts.integ()
 	if len(s.orgs["sa-host-backend"]) != 1 || s.orgs["sa-host-backend"][0] != "org-"+a.id.String() || len(s.groups["sa-host-backend"]) != 1 || s.groups["sa-host-backend"][0] != "kc-"+a.id.String()+"-admins" {
 		t.Errorf("memberships = %v %v, want org of A and its admins group", s.orgs, s.groups)
@@ -301,15 +304,13 @@ func TestRegisterIntegrationClientRefusesBadTenantOrGroupsAndWritesNothing(t *te
 }
 
 // covers: registerEmbeddingClient 401
-// A tenant token is refused and nothing is written.
+// No token is 401 and a tenant token is 403; nothing is written.
 func TestRegisterIntegrationClientRefusesTenantToken(t *testing.T) {
 	v := newIDEnv(t, nil)
 	a := v.e.a
+	wantStatus(t, v.call(t, http.MethodPost, embeddingClientsPath, "", "k0", integrationBody("host-nope", a.id)), http.StatusUnauthorized, problem.InvalidToken)
 	tok := v.tenantToken(t, "someone", "a", "org-a")
-	rec := v.call(t, http.MethodPost, embeddingClientsPath, tok, "k1", integrationBody("host-nope", a.id))
-	if rec.Code != http.StatusForbidden && rec.Code != http.StatusUnauthorized {
-		t.Fatalf("= %d, want 401 or 403", rec.Code)
-	}
+	wantStatus(t, v.call(t, http.MethodPost, embeddingClientsPath, tok, "k1", integrationBody("host-nope", a.id)), http.StatusForbidden, problem.Forbidden)
 	if v.registryRows(t, "host-nope") != 0 || len(v.hosts.integ().clients) != 0 {
 		t.Errorf("something was written")
 	}
@@ -351,5 +352,22 @@ func TestRegisterIntegrationClientConcurrentIdenticalRequestsReturnTheSecretOnce
 	}
 	if v.registryRows(t, "host-race") != 1 {
 		t.Errorf("registry rows = %d, want 1", v.registryRows(t, "host-race"))
+	}
+}
+
+// The same Idempotency-Key and a body that differs only in tenant_id: the row
+// exists for A, so B is 409 whichever key was sent, and nothing is bound in B.
+func TestRegisterIntegrationClientSameKeyOtherTenantIs409(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op, a, b := v.operatorToken(t), v.e.a, v.e.b
+	if rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "same-key", integrationBody("host-samekey", a.id, adminsPath(a))); rec.Code != http.StatusCreated {
+		t.Fatalf("A = %d %s", rec.Code, rec.Body)
+	}
+	s := v.hosts.integ()
+	binds := s.binds
+	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "same-key", integrationBody("host-samekey", b.id, adminsPath(b)))
+	wantStatus(t, rec, http.StatusConflict, problem.EmbeddingClientExists)
+	if s.binds != binds || contains(s.orgs["sa-host-samekey"], "org-"+b.id.String()) {
+		t.Errorf("B got a membership: binds %d->%d, orgs %v", binds, s.binds, s.orgs)
 	}
 }

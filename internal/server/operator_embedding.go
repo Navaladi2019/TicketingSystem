@@ -198,8 +198,11 @@ func validateRegistration(b api.RegisterEmbeddingClientRequest) (bad, refused []
 		if b.TenantId == nil {
 			bad = append(bad, invalid("/tenant_id", "required"))
 		}
-		if len(b.RedirectUris) != 0 || len(b.WebOrigins) != 0 {
+		if len(b.RedirectUris) != 0 {
 			bad = append(bad, invalid("/redirect_uris", "must_be_empty"))
+		}
+		if len(b.WebOrigins) != 0 {
+			bad = append(bad, invalid("/web_origins", "must_be_empty"))
 		}
 		if b.Groups != nil && len(*b.Groups) > maxIntegrationGroups {
 			bad = append(bad, invalid("/groups", "count"))

@@ -82,11 +82,14 @@ paths:
         service account is already a member of another tenant's organization
         or groups is 409 `embedding_client_exists` and adds nothing; the
         tenant is recorded in the audit entry. The one-time `client_secret` is
-        returned only on the first 201; a replay answers 201 with the same
-        body without `client_secret`, and `secret_note` says to rotate the
-        secret in the identity provider (so does a replay after a crash
-        between the Keycloak create and the registry insert, where the secret
-        was never delivered). The tenant admin must still enable the client
+        returned only by the call that created the Keycloak client, with
+        `Cache-Control: no-store`. If a later step fails (the registry
+        insert, or a membership write answering 5xx) or the process dies
+        after the create, the secret was never delivered: the retry answers
+        201 with the same body without `client_secret`, and `secret_note`
+        says to rotate the secret in the identity provider. The principal
+        appears after the next directory sync cycle, not right away: the
+        route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client
         through `PUT /api/v1/embedding-clients/{client_id}` with
         `allowed_origins = []`; until then its tokens get 403
         `client_not_enabled`. This route never creates that tenant row.

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -110,7 +111,17 @@ func (h *handlers) registerIntegrationClient(ctx context.Context, call operatorC
 		note := secretNote
 		out.SecretNote = &note
 	}
-	return api.RegisterEmbeddingClient201JSONResponse(out), nil
+	return noStoreRegistration{api.RegisterEmbeddingClient201JSONResponse(out)}, nil
+}
+
+// noStoreRegistration is the 201 that may carry client_secret: no cache may keep it.
+type noStoreRegistration struct {
+	api.RegisterEmbeddingClient201JSONResponse
+}
+
+func (r noStoreRegistration) VisitRegisterEmbeddingClientResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", "no-store")
+	return r.RegisterEmbeddingClient201JSONResponse.VisitRegisterEmbeddingClientResponse(w)
 }
 
 // activeTenant checks, in a transaction that sets app.tenant_id (the policy

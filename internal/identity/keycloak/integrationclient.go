@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -51,15 +50,17 @@ func (d *Directory) EnsureIntegrationClient(ctx context.Context, spec identity.I
 	want := d.integrationClient(spec)
 	body, err := d.registerClient(ctx, want)
 	var out identity.IntegrationClient
+	var kcID string
 	switch err {
 	case nil:
 		var created struct {
+			ID     string `json:"id"`
 			Secret string `json:"secret"`
 		}
-		if json.Unmarshal(body, &created) != nil || created.Secret == "" {
-			return identity.IntegrationClient{}, errors.New("keycloak admin: registration returned no secret")
+		if json.Unmarshal(body, &created) != nil || created.Secret == "" || created.ID == "" {
+			return identity.IntegrationClient{}, errors.New("keycloak admin: registration returned no id or secret")
 		}
-		out.Secret = created.Secret
+		out.Secret, kcID = created.Secret, created.ID
 	default:
 		se, isStatus := errors.AsType[*statusError](err)
 		if !errors.Is(err, identity.ErrAlreadyExists) && (!isStatus || se.status != http.StatusBadRequest) {
@@ -69,7 +70,6 @@ func (d *Directory) EnsureIntegrationClient(ctx context.Context, spec identity.I
 		if gerr := d.api.getJSON(ctx, d.onboarding, "/clients", "/clients", url.Values{"clientId": {spec.ClientID}}, &found); gerr != nil {
 			return identity.IntegrationClient{}, gerr
 		}
-		adopted := false
 		for _, c := range found {
 			if c.ClientID != spec.ClientID {
 				continue
@@ -77,16 +77,16 @@ func (d *Directory) EnsureIntegrationClient(ctx context.Context, spec identity.I
 			if c.Attributes[HostClientMarkerAttr] != "true" || !sameIntegrationClient(c, want) {
 				return identity.IntegrationClient{}, identity.ErrClientConflict
 			}
-			adopted = true
+			kcID = c.ID
 		}
-		if !adopted {
+		if kcID == "" {
 			if errors.Is(err, identity.ErrAlreadyExists) {
 				return identity.IntegrationClient{}, identity.ErrClientConflict
 			}
 			return identity.IntegrationClient{}, err
 		}
 	}
-	uid, err := d.serviceAccountUser(ctx, spec.ClientID)
+	uid, err := d.serviceAccountUser(ctx, kcID)
 	if err != nil {
 		return identity.IntegrationClient{}, err
 	}
@@ -100,19 +100,19 @@ func sameIntegrationClient(have, want kcClient) bool {
 		sameSet(have.DefaultClientScopes, want.DefaultClientScopes) && len(have.OptionalClientScopes) == 0
 }
 
-// serviceAccountUser finds the user Keycloak made for the client.
-func (d *Directory) serviceAccountUser(ctx context.Context, clientID string) (string, error) {
-	name := strings.ToLower("service-account-" + clientID)
-	var us []kcUser
-	if err := d.api.getJSON(ctx, d.runtime, "/users", "/users", url.Values{"username": {name}, "exact": {"true"}}, &us); err != nil {
+// serviceAccountUser reads the user Keycloak linked to the client (by the
+// client's own id), never a username search: the name service-account-<id> is
+// trusted only while Keycloak holds it for this client (ADR-007 rule 7).
+func (d *Directory) serviceAccountUser(ctx context.Context, kcClientID string) (string, error) {
+	var u kcUser
+	if err := d.api.getJSON(ctx, d.onboarding, "/clients/{id}/service-account-user",
+		"/clients/"+url.PathEscape(kcClientID)+"/service-account-user", nil, &u); err != nil {
 		return "", err
 	}
-	for _, u := range us {
-		if u.Username == name {
-			return u.ID, nil
-		}
+	if u.ID == "" {
+		return "", fmt.Errorf("keycloak admin: service account of the client: %w", identity.ErrNotFound)
 	}
-	return "", fmt.Errorf("keycloak admin: service account of the client: %w", identity.ErrNotFound)
+	return u.ID, nil
 }
 
 // TenantOrgID implements identity.IntegrationClientAdmin: a read of the
