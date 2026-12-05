@@ -1,7 +1,7 @@
 {
   "request": {
     "method": "GET",
-    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a24778-e455-7d47-b73c-292c1e89a72f",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident/01a2480a-0205-7dfa-a3af-6643274f8981",
     "headers": {
       "Accept": "application/json, text/plain, */*",
       "User-Agent": "bruno-runtime/4.3.0",

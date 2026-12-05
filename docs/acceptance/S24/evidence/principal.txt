@@ -1,5 +1,5 @@
 == principals of kind integration (after the sync)
               tenant_id               |                  id                  |    kind     | links | email | enabled | tombstoned 
 --------------------------------------+--------------------------------------+-------------+-------+-------+---------+------------
- feeaad30-ff00-5fff-8b22-5ccb6f9519d4 | 01a24778-8ab3-71af-983c-b3f71f6b6848 | integration | []    |       | t       | f
+ feeaad30-ff00-5fff-8b22-5ccb6f9519d4 | 01a24808-ba6b-70dd-9187-6bb94359b796 | integration | []    |       | t       | f
 

@@ -1,7 +1,7 @@
 {
   "request": {
     "method": "DELETE",
-    "url": "http://127.0.0.1:18081/admin/realms/nava/organizations/e66581ac-9d6a-4911-8b6e-a04c8406b543/members/91b12da5-061d-46b3-b4bb-4e1c588c34e8",
+    "url": "http://127.0.0.1:18081/admin/realms/nava/organizations/cf53497c-1e99-4ddf-ad4c-5f08e861d362/members/b532638e-1b51-47c6-b948-f1910994656b",
     "headers": {
       "Accept": "application/json, text/plain, */*",
       "User-Agent": "bruno-runtime/4.3.0",

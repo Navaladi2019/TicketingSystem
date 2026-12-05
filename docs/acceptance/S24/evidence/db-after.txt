@@ -1,9 +1,9 @@
 == principals of kind integration (after the run (no sync ran since the second organization was removed))
               tenant_id               |                  id                  |    kind     | links | email | enabled | tombstoned 
 --------------------------------------+--------------------------------------+-------------+-------+-------+---------+------------
- feeaad30-ff00-5fff-8b22-5ccb6f9519d4 | 01a24778-8ab3-71af-983c-b3f71f6b6848 | integration | []    |       | t       | f
+ feeaad30-ff00-5fff-8b22-5ccb6f9519d4 | 01a24808-ba6b-70dd-9187-6bb94359b796 | integration | []    |       | t       | f
 
-== Kit A audit_log rows by kit-backend's principal (01a24778-8ab3-71af-983c-b3f71f6b6848), by via_client_id
+== Kit A audit_log rows by kit-backend's principal (01a24808-ba6b-70dd-9187-6bb94359b796), by via_client_id
  domain | action | subject_type | via_client_id | actor_is_integration | count 
 --------+--------+--------------+---------------+----------------------+-------
  record | create | record       | kit-backend   | t                    |     1
