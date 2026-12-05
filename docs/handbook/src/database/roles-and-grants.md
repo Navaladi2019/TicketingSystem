@@ -91,12 +91,16 @@ onboarding_request_hash)` and `UPDATE (state)`; `INSERT` on
 needs its entry in the same transaction.
 
 **`mirror_exempt`.** A write privilege that no platform trigger checks is
-allowed only with a `mirror_exempt` entry `{role, privilege, reason}` in the
-manifest. Today there are two: `nava_groupsync` `DELETE` on
-`tenant_admin_group` and `tenant_auditor_group` (Keycloak is the source, and
-the delete may also come through `REFERENCES groups ON DELETE CASCADE`), and
-`nava_app` `UPDATE` on `tenants` (`time_zone`, audited as `tenant_setting` in
-the tenant's own log).
+allowed only with a `mirror_exempt` entry `{role, privilege, reason, columns}`
+in the manifest. An `UPDATE` entry must list the columns it covers in
+`columns:` and covers only those. The manifest fails to load if the list is
+missing or empty, if a name is not a lower-case identifier, or if `columns:`
+appears on an `INSERT` or `DELETE` entry (TICK-1286). Today there are two:
+`nava_groupsync` `DELETE` on `tenant_admin_group` and `tenant_auditor_group`
+(Keycloak is the source, and the delete may also come through
+`REFERENCES groups ON DELETE CASCADE`), and `nava_app` `UPDATE` on `tenants`
+with `columns: [time_zone]` (audited as `tenant_setting` in the tenant's own
+log).
 
 **CI-A3 (`internal/db/audited`, `checkPlatformWrites`)** reads the triggers
 from the manifest and the privileges from the catalogue, per runtime role,
@@ -109,9 +113,12 @@ membership and `PUBLIC` included, and fails when:
 - any runtime role, `nava_onboard` included, holds `TRUNCATE` on a platform
   table, since `TRUNCATE` fires no row trigger (TICK-1284);
 - a role can `UPDATE` a column outside every trigger's `UPDATE OF` list
-  without a `mirror_exempt` entry: `UPDATE` is judged per column, so
-  `nava_onboard` with `UPDATE (state, onboarding_request_hash)` would fail on
-  the second column (TICK-1284).
+  unless a reasoned `mirror_exempt` `UPDATE` entry for that role names it in
+  `columns:`. `UPDATE` is judged per column, so `nava_onboard` with
+  `UPDATE (state, onboarding_request_hash)` would fail on the second column
+  (TICK-1284), and granting `nava_app` `UPDATE` on another `tenants` column
+  fails until that column is added to its entry (TICK-1286). The error names
+  only the uncovered columns.
 
 `TestTick1270PA9WritePrivilegeRules` grants each forbidden privilege in turn
 and shows CI-A3 fail, and the real manifest and grants pass.
