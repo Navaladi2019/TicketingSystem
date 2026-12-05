@@ -37,7 +37,7 @@ The Technical Architect's ruling (c) on TICK-1098, quoted verbatim:
 
 > (3e) band (ii), window 8 on: the (2a) control gate is not applied. The control readings are printed, not gated. Basis: window 7, on a quiet host with PostgreSQL idle in all 6 readings (no autovacuum, checkpoint or disk reads), showed the control drifting from p50 30 to 47–56 ms. Host load can only raise arm A's latency, so a p95 ≤ 350 ms cannot be a false PASS, and the floor gate (p50 ≤ 3 ms) still guards against a false FAIL. Band (ii) has read 0% `unknown` in both arms in every window, so it does not contribute to the share comparison. `a50, pk = 3` keeps the calibrated control gate (window 7: 98.9 ms). Ruled by the Technical Architect, 2026-12-04.
 
-How the next run is scored:
+How window 8 was scored:
 - **Run mode:** `NAVA_E3_CELLS=band2` runs band (ii) alone, with the same seed
   and settle as window 7.
 - **Band (ii) gating:** no calibration. Every block is gated on the floor
@@ -57,9 +57,6 @@ How the next run is scored:
   - the code under test stays T-E2-1 on `bdbf14e7`;
   - the seed recipe stays the same;
   - the harness diff since `b7bd6ad8` is band (ii)'s gate path only.
-
-  The harness head of the band (ii) window will be recorded here with its
-  result.
 
 In window 6 the floor gate failed on 11 of 12 calibration readings. Other agents' `go`
 and `golangci-lint` work was running on the Windows host during the slot,

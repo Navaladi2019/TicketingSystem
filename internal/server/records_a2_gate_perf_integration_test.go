@@ -280,7 +280,11 @@ func TestA2Gate(t *testing.T) {
 		w("")
 		w("- arm A: %s; arm B: %s. Both on e.pool (perfTracer only): no gateCountTracer, no forced GUC.", serial.arms["A"].desc, serial.arms["B"].desc)
 		w("- %d clients, blocks of %s, order A, B, B, A per cell; each cell is its own ABBA (band (ii) before the S-A2-cancel fixture, a50 after it). The (2a) host gate runs before and after each block; adjacent blocks share the reading between them. A block with a failed gate is rerun, up to 2 reruns.", clients, d)
-		w("- control gate, (3e) only (Technical Architect's ruling of 2026-12-03 on TICK-1098, a deviation from A2-8 (2a)'s 1.1 x 73 ms): calibrated per cell before block 1, see each cell's calibration lines; the floor gate (p50 <= %.0f ms) is unchanged and judges every reading. Band (ii) settles first (CHECKPOINT, no autovacuum worker, then a quiet wait). Every gate reading records autovacuum, checkpointer/bgwriter and pg_stat_io deltas.", perfFloorGateMS)
+		if os.Getenv("NAVA_E3_CELLS") == "band2" {
+			w("- control gate, (3e) only: band (ii): floor only (ruling (c), Technical Architect on TICK-1098, 2026-12-04); every block is gated on the floor (p50 <= %.0f ms) and the control readings are printed, not gated. a50 is carried over from window 7, not run. Band (ii) settles first (CHECKPOINT, no autovacuum worker, then a quiet wait). Every gate reading records autovacuum, checkpointer/bgwriter and pg_stat_io deltas.", perfFloorGateMS)
+		} else {
+			w("- control gate, (3e) only: band (ii): floor only (ruling (c), 2026-12-04); a50: calibrated per cell before block 1 (ruling of 2026-12-03, a deviation from A2-8 (2a)'s 1.1 x 73 ms), see its calibration lines. The floor gate (p50 <= %.0f ms) judges every reading. Band (ii) settles first (CHECKPOINT, no autovacuum worker, then a quiet wait). Every gate reading records autovacuum, checkpointer/bgwriter and pg_stat_io deltas.", perfFloorGateMS)
+		}
 		w("- band (ii) is TestA2Gate's: `filter[kp]=3` (48%% of the type) round robin over P3-36's 200 agents (about 6%% of the type each). The kit's Alice sees about 5%% through one group; this ACL is the harness's documented stand-in (docs/data/adr-006-a2-gate.md).")
 		w("- run mode: NAVA_E3_CELLS=%s", cmp.Or(os.Getenv("NAVA_E3_CELLS"), "unset (band (ii) and a50 both run)"))
 		serial.settle(t)
@@ -317,7 +321,7 @@ func TestA2Gate(t *testing.T) {
 		if files, bytes := serial.tempRise(); files > 0 {
 			w("- temp_files rose by %d (%d bytes) over the (3e) blocks alone (gates and fixture left out): above 0, so the leak reading covered blocks that spilled.", files, bytes)
 		} else {
-			w("- temp_files was 0 over the (3e) blocks: the (3a) leak reading did not see a spill; D-7E2-7 relies on runs 5 and 6 for the spill reading.")
+			w("- temp_files was 0 over the (3e) blocks: this run's (3a) leak reading did not see a spill; the spill reading is (3e) window 7's (1,530 temp files, 3.96 GB over its blocks, 0 left after the run and 60 s later).")
 		}
 		lv := "FAIL"
 		if leakOK {
