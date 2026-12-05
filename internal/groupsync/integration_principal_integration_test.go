@@ -14,6 +14,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -70,12 +72,16 @@ func serviceAccount(kc string, orgs ...string) identity.DirectoryUser {
 	return identity.DirectoryUser{KeycloakUserID: kc, Enabled: true, ServiceAccountName: "host-" + kc, OrganizationIDs: orgs}
 }
 
-// register writes the operator's registry row for a client (the registry is
-// a platform table; only nava_onboard writes it in production).
+// register writes the operator's registry row for a client together with
+// its platform_audit_log entry in one transaction, as the TICK-810 tests do
+// (the registry's commit check refuses a write without one; ADR-004-A3).
 func register(t *testing.T, super *pgx.Conn, clientID, kind, state string) {
 	t.Helper()
-	exec(t, super, `INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by)
-		VALUES ($1, $1, $2, $3, 'operator-test')`, clientID, kind, state)
+	if _, err := platformtest.Exec(context.Background(), super, subjects.PlatformEmbeddingClientRegistry, clientID, platformtest.Create,
+		`INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by)
+		VALUES ($1, $1, $2, $3, 'operator-test')`, clientID, kind, state); err != nil {
+		t.Fatalf("register %s: %v", clientID, err)
+	}
 }
 
 func agents(tid uuid.UUID, members ...string) identity.DirectoryGroup {
@@ -128,6 +134,7 @@ func TestServiceAccountNotInExactlyOneTenantIsRefused(t *testing.T) {
 	}{
 		{"client retired", serviceAccount("sa1", "org-1")},
 		{"client registered as browser", serviceAccount("sa1", "org-1")},
+		{"client id registered twice ignoring case", serviceAccount("sa1", "org-1")},
 		{"federated links", func() identity.DirectoryUser {
 			u := serviceAccount("sa1", "org-1")
 			u.FederatedLinks = []identity.FederatedLink{{IdPAlias: "idp-x", ExternalUserID: "e1"}}
@@ -153,6 +160,11 @@ func TestServiceAccountNotInExactlyOneTenantIsRefused(t *testing.T) {
 				register(t, super, "host-sa1", "integration", "retired")
 			case "client registered as browser":
 				register(t, super, "host-sa1", "browser", "active")
+			case "client id registered twice ignoring case":
+				// Both rows are active integration clients: neither wins,
+				// the name fails closed (TICK-821 review decision).
+				register(t, super, "host-sa1", "integration", "active")
+				register(t, super, "Host-SA1", "integration", "active")
 			default:
 				register(t, super, "host-sa1", "integration", "active")
 			}

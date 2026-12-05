@@ -100,6 +100,7 @@ catalogue gate checks the 15 new ones.
 | Table | `nava_app` | `nava_groupsync` |
 | --- | --- | --- |
 | `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`, `deleted_at`; never `kind`) |
+| `embedding_client_registry` (platform table, TICK-821) | SELECT (`client_id`, `display_name`, `kind`, `state`) | SELECT (`client_id`, `kind`, `state`) |
 | `groups` | SELECT | SELECT, INSERT, UPDATE (`path`), DELETE |
 | `group_members` | SELECT | SELECT, INSERT, DELETE |
 | `org_units` | SELECT | SELECT, INSERT, UPDATE (`parent_id`, `name`), DELETE |
@@ -650,7 +651,14 @@ against `embedding_client_registry` (plan contract C4), which only the
 operator route writes after Keycloak created the client. Keycloak refuses to
 create a client whose service-account username a person already holds (409),
 so a registered client's username names its real service account.
-`nava_groupsync` may read the registry's `client_id`, `kind` and `state`.
+`TestServiceAccountUsernameSquat` pins that 409 against the real Keycloak.
+A registered client's username is trusted only while Keycloak holds it:
+retire the registry row before deleting the client or changing its
+`clientId`. Two registry rows whose `client_id` differs only by case make
+the name ambiguous; sync refuses it rather than pick one.
+`nava_groupsync` may read the registry's `client_id`, `kind` and `state`
+(PR #1100 grant verdict, which replaces TICK-810's rule that group sync does
+not read the registry).
 
 A user whose name matches no registry row is a person (`kind = 'user'`), as
 before ADR-007. Sync writes `kind` on INSERT only: `nava_groupsync` has no
@@ -668,7 +676,9 @@ organization is bound to the tenant, and it is in no group under another
 tenant's `/t/` subtree. Otherwise sync records nothing for it (or tombstones the row an
 earlier cycle wrote), logs a warning with the tenant id and client id, and
 adds to `groupsync_integration_principals_refused`, which has no tenant
-label.
+label. The counter counts every refusal of a registered service account:
+an inactive or browser client, a case collision, federated links, the
+one-tenant checks, and a recorded row of the other kind.
 
 ```mermaid
 flowchart LR

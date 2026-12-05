@@ -82,8 +82,9 @@ func registerClientAudited(t *testing.T, conn *pgx.Conn, client, kind string) {
 // Acceptance (catalog): the exact grant set per role on both tables. On
 // embedding_client nava_app has table-level SELECT, INSERT and UPDATE only on
 // the listed columns, and nothing else; on the registry nava_onboard SELECTs
-// and INSERTs, nava_app reads the four public columns; every other role has
-// nothing on either. RLS is ENABLEd and FORCEd on the tenant table with one
+// and INSERTs, nava_app reads the four public columns, nava_groupsync reads
+// client_id, kind and state (TICK-821); every other role has nothing on
+// either. RLS is ENABLEd and FORCEd on the tenant table with one
 // policy per command TO nava_app, and absent on the registry (no policy).
 func TestTick810Grants(t *testing.T) {
 	migratedPlatform(t)
@@ -111,6 +112,12 @@ func TestTick810Grants(t *testing.T) {
 				"INSERT": {"client_id", "created_by", "display_name", "kind", "registration_hash", "state"},
 			},
 			"nava_app": {"SELECT": {"client_id", "display_name", "kind", "state"}},
+			// TICK-821 (ADR-007 D4, plan contract C4): group sync confirms a
+			// service account against the registry. Replaces TICK-810's "group
+			// sync does not read the registry" by the Postgres and Security
+			// verdicts on PR #1100 (option (a)): no tenant data, no RLS,
+			// read-only, fewer columns than nava_app.
+			"nava_groupsync": {"SELECT": {"client_id", "kind", "state"}},
 		},
 	}
 	for _, table := range embeddingTables {
@@ -293,7 +300,26 @@ func TestTick810RegistryOperatorPath(t *testing.T) {
 		_, err := execIn(app, tenantA, q)
 		wantSQLState(t, "nava_app: "+q, err, "42501")
 	}
-	for _, role := range []string{"nava_worker", "nava_groupsync", "nava_relay", "nava_purge", "nava_audit_reader", "nava_erasure"} {
+	// TICK-821 (PR #1100 grant verdict, option (a)): nava_groupsync reads the
+	// registry's client_id, kind and state, and nothing else of it; it still
+	// has nothing on embedding_client.
+	groupsync := asRole(t, "nava_groupsync")
+	if n, err := execIn(groupsync, tenantA, "SELECT client_id, kind, state FROM embedding_client_registry"); err != nil || n != 3 {
+		t.Errorf("nava_groupsync reads the registry's client_id, kind, state = %d rows, %v; want 3", n, err)
+	}
+	for _, q := range []string{
+		"SELECT display_name FROM embedding_client_registry",
+		"SELECT created_by FROM embedding_client_registry",
+		"SELECT * FROM embedding_client_registry",
+		"INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ('gs', 'x', 'integration', 'x')",
+		"UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'shared'",
+		"DELETE FROM embedding_client_registry WHERE client_id = 'shared'",
+		"SELECT 1 FROM embedding_client",
+	} {
+		_, err := execIn(groupsync, tenantA, q)
+		wantSQLState(t, "nava_groupsync: "+q, err, "42501")
+	}
+	for _, role := range []string{"nava_worker", "nava_relay", "nava_purge", "nava_audit_reader", "nava_erasure"} {
 		for _, table := range embeddingTables {
 			_, err := execIn(asRole(t, role), tenantA, "SELECT 1 FROM "+table)
 			wantSQLState(t, role+" reads "+table, err, "42501")

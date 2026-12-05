@@ -217,7 +217,13 @@ func boundOrgs(ctx context.Context, tx pgx.Tx, tid string) (map[string]bool, err
 }
 
 // registryEntry is one embedding_client_registry row's kind and state.
-type registryEntry struct{ kind, state string }
+// collided is set when two or more rows share the lowercased clientId: the
+// registry's key is case-sensitive, Keycloak usernames are not, so sync
+// cannot tell which row the service account belongs to and refuses it.
+type registryEntry struct {
+	kind, state string
+	collided    bool
+}
 
 // registeredClients reads embedding_client_registry (a platform table: no
 // tenant data, no RLS; db/grants.yaml lets nava_groupsync read client_id,
@@ -239,7 +245,11 @@ func registeredClients(ctx context.Context, tx pgx.Tx) (map[string]registryEntry
 		if err := rows.Scan(&id, &e.kind, &e.state); err != nil {
 			return nil, fmt.Errorf("read client registry: %w", err)
 		}
-		reg[strings.ToLower(id)] = e
+		key := strings.ToLower(id)
+		if _, dup := reg[key]; dup {
+			e = registryEntry{collided: true}
+		}
+		reg[key] = e
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read client registry: %w", err)
@@ -258,6 +268,7 @@ type refusedIntegration struct {
 // Reasons a service account is not recorded (ADR-007 D4, RR2: an integration
 // principal never spans tenants).
 const (
+	refuseCaseCollision        = "client id registered more than once ignoring case"
 	refuseNotActiveIntegration = "client is not an active integration client"
 	refuseFederatedLinks       = "service account has federated links"
 	refuseOtherTenantGroup     = "member of another tenant's group"
@@ -267,7 +278,9 @@ const (
 )
 
 // integrationRefusal says why u, a registered service account, may not be
-// this tenant's integration principal, or "" when it may: its client is an
+// this tenant's integration principal, or "" when it may: its clientId is
+// registered once ignoring case (TICK-821 review: a collision fails closed),
+// its client is an
 // active integration client, it has no federated links (Keycloak never links
 // a service account), it is a member of exactly one Keycloak organization,
 // that organization is bound to this tenant, and it is in no group under
@@ -275,6 +288,8 @@ const (
 // (spike S2), so sync checks them every cycle.
 func integrationRefusal(u identity.DirectoryUser, e registryEntry, orgs map[string]bool) string {
 	switch {
+	case e.collided:
+		return refuseCaseCollision
 	case e.kind != "integration" || e.state != "active":
 		return refuseNotActiveIntegration
 	case len(u.FederatedLinks) > 0:

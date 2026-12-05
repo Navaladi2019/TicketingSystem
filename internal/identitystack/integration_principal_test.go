@@ -13,6 +13,7 @@ package identitystack
 // (organization or group) refuses it on the next sync and the next token.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -21,8 +22,22 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
+
+// registerIntegration writes the registry row the operator route (TICK-822)
+// writes after Keycloak created the client, with its platform_audit_log
+// entry in the same transaction (the registry's commit check, ADR-004-A3).
+func registerIntegration(t *testing.T, e *ci5Env, clientID string) {
+	t.Helper()
+	if _, err := platformtest.Exec(context.Background(), e.super, subjects.PlatformEmbeddingClientRegistry, clientID, platformtest.Create,
+		`INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ($1, $1, 'integration', 'tick-821-test')`,
+		clientID); err != nil {
+		t.Fatalf("register %s: %v", clientID, err)
+	}
+}
 
 // hostBackend registers a confidential client with only the service-account
 // grant and the default scopes spike S2 proved (basic, roles, organization,
@@ -66,8 +81,7 @@ func TestIntegrationPrincipalSync(t *testing.T) {
 	clientID, secret, sa := hostBackend(t)
 	// The operator route (TICK-822) records the client in the registry after
 	// Keycloak created it; sync confirms the service account against it.
-	mustExec(t, e.super, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)
-		VALUES ($1, $1, 'integration', 'tick-821-test')`, clientID)
+	registerIntegration(t, e, clientID)
 	token := func(scope string) string {
 		t.Helper()
 		form := url.Values{"grant_type": {"client_credentials"}, "client_id": {clientID}, "client_secret": {secret}}
@@ -145,5 +159,71 @@ func TestIntegrationPrincipalSync(t *testing.T) {
 		if _, err := e.resolver.Resolve(t.Context(), token(scope)); !errors.Is(err, identity.ErrTenantUnresolved) {
 			t.Fatalf("two tenants' groups, scope %q: Resolve err = %v, want ErrTenantUnresolved (401)", scope, err)
 		}
+	}
+}
+
+// TestServiceAccountUsernameSquat pins the Keycloak behaviour the
+// registry-based kind rests on (TICK-821 review, Technical Lead and Security):
+// an admin-created person named service-account-<x> never becomes the
+// integration principal of client <x>.
+//  1. Keycloak refuses to create client <x> while the username is taken
+//     (409), and no client <x> exists afterwards, so the operator route can
+//     never register <x> over a squatted username.
+//  2. Even if a registry row for <x> appears (by hand), the squatter, synced
+//     earlier as kind = user, is tombstoned, never promoted: kind is
+//     INSERT-only and a mismatch fails closed.
+//
+// A Keycloak upgrade that let the client be created would fail case 1.
+func TestServiceAccountUsernameSquat(t *testing.T) {
+	e := newCI5Env(t)
+	rootA := "/t/" + tenantA.String()
+	x := "tick821-squat-" + uuid.NewString()[:8]
+	code, b := adminRealm(t, "nava", http.MethodPost, "/users", map[string]any{"username": "service-account-" + x, "enabled": true})
+	if code != http.StatusCreated {
+		t.Fatalf("create the squatting person: %d %s", code, b)
+	}
+	squatter := userID(t, serviceToken(t), "service-account-"+x)
+	t.Cleanup(func() { adminRealm(t, "nava", http.MethodDelete, "/users/"+squatter, nil) })
+
+	// Case 1: the client cannot be created over the squatted username.
+	code, b = adminRealm(t, "nava", http.MethodPost, "/clients", map[string]any{
+		"clientId": x, "protocol": "openid-connect", "enabled": true,
+		"publicClient": false, "serviceAccountsEnabled": true, "clientAuthenticatorType": "client-secret",
+		"standardFlowEnabled": false, "directAccessGrantsEnabled": false,
+	})
+	if code == http.StatusCreated {
+		// Clean up before failing, so the realm is left as found.
+		_, lb := adminRealm(t, "nava", http.MethodGet, "/clients?clientId="+url.QueryEscape(x), nil)
+		var cs []struct{ ID string }
+		if json.Unmarshal(lb, &cs) == nil && len(cs) == 1 {
+			adminRealm(t, "nava", http.MethodDelete, "/clients/"+cs[0].ID, nil)
+		}
+	}
+	if code != http.StatusConflict {
+		t.Fatalf("create client %s over a squatted service-account username: %d %s, want 409", x, code, b)
+	}
+	_, lb := adminRealm(t, "nava", http.MethodGet, "/clients?clientId="+url.QueryEscape(x), nil)
+	var cs []struct{ ID string }
+	if err := json.Unmarshal(lb, &cs); err != nil || len(cs) != 0 {
+		t.Fatalf("clients named %s after the refused create = %s, want none", x, lb)
+	}
+
+	// Case 2: the squatter in tenant A's root group, no registry row: a person.
+	if code, b := adminRealm(t, "nava", http.MethodPut, "/users/"+squatter+"/groups/"+kcGroupID(t, rootA), nil); code != http.StatusNoContent {
+		t.Fatalf("place the squatter in %s: %d %s", rootA, code, b)
+	}
+	e.sync(t)
+	var kind string
+	if err := e.super.QueryRow(t.Context(), `SELECT kind FROM principals WHERE tenant_id = $1 AND keycloak_user_id = $2
+		AND deleted_at IS NULL`, tenantA, squatter).Scan(&kind); err != nil || kind != identity.PrincipalKindUser {
+		t.Fatalf("unregistered squatter: kind = %q (%v), want a live user row", kind, err)
+	}
+	// A registry row for <x> appears: the squatter is tombstoned, not promoted.
+	registerIntegration(t, e, x)
+	e.sync(t)
+	var live int
+	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM principals WHERE keycloak_user_id = $1
+		AND (deleted_at IS NULL OR kind = 'integration')`, squatter).Scan(&live); err != nil || live != 0 {
+		t.Fatalf("squatter after a registry row appeared: %d live or integration rows (%v), want 0", live, err)
 	}
 }

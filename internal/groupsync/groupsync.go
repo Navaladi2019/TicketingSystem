@@ -165,12 +165,12 @@ func New(pool *pgxpool.Pool, dir identity.DirectoryAdmin, mp metric.MeterProvide
 		"groupsync_org_units_live_max",
 		metric.WithDescription("Largest live org-unit count of any tenant visited in the cycle, set once per cycle. Never labelled by tenant. Alerted above the ADR-010-A2 certified tree (rules/groupsync.yml); it never gates a sync."),
 		metric.WithUnit("{unit}"))
-	// TICK-821 (ADR-007 D4, RR2): a service account that is not in exactly
-	// one tenant is not recorded. No tenant attribute (T01); the tenant and
-	// the client id are in the log line.
+	// TICK-821 (ADR-007 D4, RR2): a registered service account that may not
+	// be this tenant's integration principal is not recorded. No tenant
+	// attribute (T01); the tenant, client id and reason are in the log line.
 	rsa, rsaErr := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/groupsync").Int64Counter(
 		"groupsync_integration_principals_refused",
-		metric.WithDescription("Service accounts group sync did not record as integration principals because they are not in exactly one tenant (organization count, unbound organization, or another tenant's group), summed over applied tenant syncs. Never labelled by tenant; the tenant and client id are named in a log line."),
+		metric.WithDescription("Registered service accounts group sync refused to record or kept tombstoned as integration principals, summed over applied tenant syncs: client not an active integration client or registered twice ignoring case, federated links, not in exactly one tenant (organization count, unbound organization, another tenant's group), or a recorded row of the other kind. Never labelled by tenant; the tenant, client id and reason are named in a log line."),
 		metric.WithUnit("{account}"))
 	if err := errors.Join(unrErr, drErr, liveErr, rsaErr); err != nil {
 		return nil, fmt.Errorf("groupsync: %w", err)
