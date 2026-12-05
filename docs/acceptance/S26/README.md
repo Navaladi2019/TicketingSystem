@@ -65,7 +65,7 @@ It changes nothing else. Authentication and token validation, the client gate (`
 
 ## Host page and CSP
 
-Every host document is served with `Content-Security-Policy: script-src 'self' http://localhost:18080; style-src 'self'`, as criterion 3 now states. Criterion 3 asserts the header the host serves: it must equal exactly that, and any `'unsafe-*'`, `'nonce-…'`, hash source, `'strict-dynamic'` or wildcard fails it. The shared fixture also checks the same exact header, and that none of those sources appear, on every host document of every test, in the kit and in CI. So any inline script or style the widget added would be a violation.
+Every host document is served with `Content-Security-Policy: script-src 'self' http://localhost:18080; style-src 'self'`. Criterion 3 on TICK-803 was reworded to this policy, per the CTO's decision. It used to say `script-src 'self'`, which would block the bundle that criterion 5 loads from the platform URL. Criterion 3 asserts the header the host serves: it must equal exactly that, and any `'unsafe-*'`, `'nonce-…'`, hash source, `'strict-dynamic'` or wildcard fails it. The shared fixture also checks the same exact header, and that none of those sources appear, on every host document of every test, in the kit and in CI. So any inline script or style the widget added would be a violation.
 
 ## Acceptance criteria
 
