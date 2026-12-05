@@ -31,6 +31,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/chain"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/chain/vectors"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -172,7 +173,10 @@ func count(t *testing.T, conn *pgx.Conn, sql string, args ...any) int {
 // A tenant has at most one definition here (key and prefix are per tenant).
 func seedTenant(t *testing.T, e itEnv, tenant, principal uuid.UUID, definition *uuid.UUID) {
 	t.Helper()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", tenant)
+	if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Create, tenant,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", tenant); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now()) ON CONFLICT (tenant_id, id) DO NOTHING`, tenant, principal, "kc-"+principal.String())
 	if definition != nil {

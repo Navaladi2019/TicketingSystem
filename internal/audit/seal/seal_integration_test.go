@@ -24,6 +24,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/chain"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
@@ -154,7 +155,10 @@ func newTenant(t *testing.T, e itEnv) uuid.UUID {
 
 func seedHead(t *testing.T, e itEnv, tenant uuid.UUID) {
 	t.Helper()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+	if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Create, tenant,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	mustExec(t, e.super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, $2)", tenant, uuid.Must(uuid.NewV7()))
 }
 
@@ -645,7 +649,10 @@ func TestSealTenantIsolation(t *testing.T) {
 	}
 
 	none := uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", none)
+	if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Create, none,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active')", none); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	if _, err := seal.Seal(asTenant(none), e.worker); !errors.Is(err, seal.ErrHeadNotFound) {
 		t.Errorf("Seal with no head: %v, want ErrHeadNotFound", err)
 	}

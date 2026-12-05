@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -93,12 +94,6 @@ func Exec(ctx context.Context, db Beginner, subjectType subjects.PlatformType, s
 	return tag, tx.Commit(ctx)
 }
 
-// TenantTables are the tables whose writes need a tenant platform entry in
-// the same transaction once ADR-004-A3 Task B attaches its commit checks
-// (A3-11, T-A3-4). Fixtures write them only through Tenant, ExecTenant or
-// ExecTenants; TestFixturesWriteTenantTablesThroughHelper guards it.
-var TenantTables = []string{"tenants", "tenant_identity_binding", "tenant_email_domain", "tenant_admin_group", "tenant_auditor_group"}
-
 // Tenant writes the tenant entry (subject tenant, source onboarding) for
 // each key in tx, as nava_onboard, and restores tx's previous role. The
 // action follows A3-15: Create for a tenants INSERT (domains in the same
@@ -115,18 +110,27 @@ func Tenant(ctx context.Context, tx pgx.Tx, action string, keys ...any) error {
 	if len(keys) == 0 {
 		return fmt.Errorf("platformtest: tenant %s entry with no tenant key", action)
 	}
+	for _, k := range keys {
+		if !tenantKey.MatchString(fmt.Sprint(k)) {
+			return fmt.Errorf("platformtest: tenant key %q is not a uuid", fmt.Sprint(k))
+		}
+	}
+	// A test that migrates only part of the way (an upgrade or backfill test
+	// stopped before 20261204120000_platform_audit_log) has no log and so no
+	// commit check to satisfy: the entry is skipped, not an error.
 	var prev string
-	if err := tx.QueryRow(ctx, "SELECT current_user::text").Scan(&prev); err != nil {
+	var present bool
+	if err := tx.QueryRow(ctx, "SELECT current_user::text, to_regclass('public.platform_audit_log') IS NOT NULL").Scan(&prev, &present); err != nil {
 		return fmt.Errorf("platformtest: current role: %w", err)
+	}
+	if !present {
+		return nil
 	}
 	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+writerRole); err != nil {
 		return fmt.Errorf("platformtest: SET ROLE %s: %w", writerRole, err)
 	}
 	for _, k := range keys {
 		key := fmt.Sprint(k)
-		if !tenantKey.MatchString(key) {
-			return fmt.Errorf("platformtest: tenant key %q is not a uuid", key)
-		}
 		if _, err := tx.Exec(ctx, `INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
 			VALUES (gen_random_uuid(), $1, $2, $3, $4, 'onboarding')
 			ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING`,
@@ -139,6 +143,34 @@ func Tenant(ctx context.Context, tx pgx.Tx, action string, keys ...any) error {
 	}
 	return nil
 }
+
+// TenantSQL is Tenant as SQL text, for a fixture that writes through psql
+// and has no pgx transaction (docker exec psql in the stack suites). Run it
+// as a superuser inside the transaction that writes the rows (psql -1 or an
+// explicit BEGIN ... COMMIT). It leaves the session role as RESET ROLE
+// finds it. It panics on a key that is not a tenant id, which is a fixture bug.
+func TenantSQL(action string, keys ...any) string {
+	var b strings.Builder
+	b.WriteString("SET LOCAL ROLE " + writerRole + "; ")
+	for _, k := range keys {
+		key := fmt.Sprint(k)
+		if !tenantKey.MatchString(key) {
+			panic(fmt.Sprintf("platformtest: tenant key %q is not a uuid", key))
+		}
+		if !actionWord.MatchString(action) {
+			panic(fmt.Sprintf("platformtest: action %q", action))
+		}
+		fmt.Fprintf(&b, "INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) "+
+			"VALUES (gen_random_uuid(), '%s', '%s', '%s', '%s', 'onboarding') "+
+			"ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING; ",
+			action, string(subjects.PlatformTenant), key, Actor)
+	}
+	b.WriteString("RESET ROLE;")
+	return b.String()
+}
+
+// actionWord keeps TenantSQL's action a plain word (it is interpolated).
+var actionWord = regexp.MustCompile(`^[a-z_]+$`)
 
 // tenantKey is the text form of a tenant id: subject_key is id::text.
 var tenantKey = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

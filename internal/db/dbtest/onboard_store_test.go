@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -142,7 +143,7 @@ func TestT21BeginRefusesADomainAnotherTenantOwns(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
-	exec(t, super, insertDomain, tenantA, "taken.test")
+	execTenant(t, super, platformtest.Update, tenantA, insertDomain, tenantA, "taken.test")
 	s := onboardStore(t, 4)
 	id := uuid.New()
 	_, err := s.Begin(t.Context(), id, []byte("h"), []string{"mine.test", "taken.test"})

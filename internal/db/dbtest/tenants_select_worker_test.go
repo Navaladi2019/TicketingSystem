@@ -100,6 +100,7 @@ func TestTICK868WorkerTenantZoneStaysInTenant(t *testing.T) {
 		wantSQLState(t, "nava_worker SELECT "+col, err, "42501")
 	}
 	for name, stmt := range map[string]string{
+		// platform-entry: refused (42501)
 		"INSERT": "INSERT INTO tenants (id, state) VALUES (gen_random_uuid(), 'provisioning') RETURNING $1::uuid",
 		"UPDATE": "UPDATE tenants SET time_zone = 'UTC' WHERE id = $1",
 		"DELETE": "DELETE FROM tenants WHERE id = $1",

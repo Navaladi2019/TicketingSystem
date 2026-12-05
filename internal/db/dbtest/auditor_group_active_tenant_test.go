@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -20,7 +21,8 @@ import (
 const (
 	insertAuditorsGroup = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, $3, '/t/' || $1::text || '/auditors')"
 	insertGroupAtPath   = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, $3, $4)"
-	insertAuditorRow    = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
+	// platform-entry: at each committing use (platformtest.Tenant/ExecTenant); refused uses need none
+	insertAuditorRow = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
 )
 
 func activeAB(t *testing.T) *pgx.Conn {
@@ -109,7 +111,13 @@ func TestP523OnboardActiveTenantRefusals(t *testing.T) {
 	if _, err := execIn(ob, tenantA, insertAuditorsGroup, tenantA, onboard.AuditorGroupID(a), "kc-a"); err != nil {
 		t.Fatalf("A's auditors group: %v", err)
 	}
-	if _, err := execIn(ob, tenantA, insertAuditorRow, tenantA, onboard.AuditorGroupID(a)); err != nil {
+	if err := inTenantTx(ob, tenantA, func(tx pgx.Tx) error {
+		if err := platformtest.Tenant(context.Background(), tx, platformtest.Update, tenantA); err != nil {
+			return err
+		}
+		_, err := tx.Exec(context.Background(), insertAuditorRow, tenantA, onboard.AuditorGroupID(a))
+		return err
+	}); err != nil {
 		t.Fatalf("A's pointer: %v", err)
 	}
 	// Once A has its pointer: no second pointer, no second auditors group.
@@ -137,7 +145,9 @@ func TestP523OnboardActiveTenantSelectIsolation(t *testing.T) {
 	for _, id := range []string{tenantA, tenantB} {
 		g := onboard.AuditorGroupID(uuid.MustParse(id))
 		exec(t, super, insertAuditorsGroup, id, g, "kc-auditors")
-		exec(t, super, insertAuditorRow, id, g)
+		if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Update, id, insertAuditorRow, id, g); err != nil {
+			t.Fatalf("%s's pointer: %v", id, err)
+		}
 	}
 	ob := asRole(t, "nava_onboard")
 	count := func(ctxTenant, sql string) int {

@@ -26,6 +26,7 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -139,11 +140,23 @@ func cluster(t *testing.T) (*pgx.Conn, *pgxpool.Pool) {
 func seedTenant(t *testing.T, super *pgx.Conn, id uuid.UUID, n int) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := super.Exec(ctx, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", id); err != nil {
+	tx, err := super.Begin(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := super.Exec(ctx, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)",
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := platformtest.Tenant(ctx, tx, platformtest.Create, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", id); err != nil {
+		t.Fatal(err)
+	}
+	// platform-entry: the Create entry above covers the binding in this tx
+	if _, err := tx.Exec(ctx, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)",
 		id, "org-"+strconv.Itoa(n)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 }

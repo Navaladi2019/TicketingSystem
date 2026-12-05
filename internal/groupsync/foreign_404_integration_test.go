@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
 )
 
@@ -39,9 +40,7 @@ func withAdminGroup(t *testing.T, super *pgx.Conn, tid uuid.UUID) {
 	if err := super.QueryRow(context.Background(), "SELECT id FROM groups WHERE tenant_id = $1 AND deleted_at IS NULL", tid).Scan(&gid); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := super.Exec(context.Background(), "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tid, gid); err != nil {
-		t.Fatal(err)
-	}
+	execTenant(t, super, platformtest.Update, tid, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tid, gid)
 }
 
 func TestForeign404FailsOnlyItsTenantAndChangesNothing(t *testing.T) {

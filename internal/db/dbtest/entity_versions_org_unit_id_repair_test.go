@@ -110,6 +110,7 @@ func repairSeed(t *testing.T, super *pgx.Conn, versions []repairVersion, records
 	t.Helper()
 	f := &repairFixture{tenant: uuid.NewString(), typ: uuid.NewString()}
 	inReplica(t, super, func() {
+		// platform-entry: none (pre-S31 schema, before platform_audit_log exists)
 		exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", f.tenant)
 		exec(t, super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
 			VALUES ($1::uuid, $1, $1::text, 'u@example.test', true, '[]', now())`, f.tenant)

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// tenantWrite matches a statement that writes one of TenantTables in a way
+// tenantWrite matches a statement that writes one of the five onboarding tables in a way
 // T-A3-4's commit checks see (A3-11): an INSERT into any of them, a state
 // UPDATE on tenants, a DELETE from tenant_email_domain.
 var tenantWrite = regexp.MustCompile(`(?i)\binsert\s+into\s+(public\.)?(tenants|tenant_identity_binding|tenant_email_domain|tenant_admin_group|tenant_auditor_group)\b` +
@@ -75,7 +75,13 @@ func fixtureFile(rel string) bool {
 
 // skipDir is the trees the guard never reads: docs and spikes, migrations
 // (schema, not fixtures), and tool caches.
-var skipDir = map[string]bool{".git": true, "docs": true, "scratch": true, "node_modules": true, "vendor": true, "migrations": true, "bin": true}
+func skipDir(name string) bool {
+	switch name {
+	case ".git", "docs", "scratch", "node_modules", "vendor", "migrations", "bin":
+		return true
+	}
+	return false
+}
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -109,7 +115,7 @@ func TestFixturesWriteTenantTablesThroughHelper(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if skipDir[d.Name()] && path != root {
+			if skipDir(d.Name()) && path != root {
 				return filepath.SkipDir
 			}
 			return nil

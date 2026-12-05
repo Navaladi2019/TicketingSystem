@@ -759,6 +759,7 @@ func TestOnboardKillBeforeBindThenRetryLiveStack(t *testing.T) {
 			"(SELECT count(*) FROM tenant_email_domain WHERE tenant_id = t.id) FROM tenants t WHERE t.id = '%s'", tenant))
 	}
 	// A nava_onboard backend still in its binding INSERT's transaction.
+	// platform-entry: not a write (a pg_stat_activity filter on nava_onboard's own insert)
 	const bindingInsert = "FROM pg_stat_activity WHERE usename = 'nava_onboard' AND query LIKE 'INSERT INTO tenant_identity_binding%' AND state <> 'idle'"
 
 	releaseTable := holdBindingInserts(t)

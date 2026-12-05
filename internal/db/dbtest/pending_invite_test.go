@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // T252a (TICK-254): pending_invite under FORCE RLS. nava_onboard invites and
@@ -146,7 +148,10 @@ func TestT252aInviteLifecycle(t *testing.T) {
 
 	// Activated: onboarding's writes stop, group sync's do not.
 	exec(t, super, insertInvite, tenantX, "open@tenant.test")
-	exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX)
+	if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.StateChange, tenantX,
+		"UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil {
+		t.Fatalf("activate tenant X: %v", err)
+	}
 	_, err := execIn(onboard, tenantX, insertInvite, tenantX, "new@tenant.test")
 	wantSQLState(t, "invite in the active tenant", err, "42501")
 	_, err = execIn(onboard, tenantX, reinvite, tenantX, "new@tenant.test")

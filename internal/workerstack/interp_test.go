@@ -46,6 +46,7 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/relay"
@@ -264,7 +265,9 @@ func newInterpRow(t *testing.T) *interpRow {
 		t.Fatal(err)
 	}
 	r := &interpRow{tenant: uuid.New(), record: uuid.New(), start: start, origin: uuid.New()}
-	psql(t, fmt.Sprintf(`INSERT INTO tenants (id, state) VALUES ('%s', 'active');
+	// One psql -1 transaction: the tenants row with its platform entry (ADR-004-A3).
+	psql(t, platformtest.TenantSQL(platformtest.Create, r.tenant)+fmt.Sprintf(`
+INSERT INTO tenants (id, state) VALUES ('%s', 'active');
 WITH r AS (INSERT INTO records (tenant_id, id, causation_origin_id, causation_depth) VALUES ('%[1]s', '%s', '%s', 0)
     RETURNING tenant_id, id, version)
 INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after, actor_system, source)

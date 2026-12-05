@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
@@ -25,7 +26,7 @@ func TestS22SeedIndexesBecomeReady(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
 	tenant := uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", tenant)
 	for _, key := range metadata.TemplateKeys() {
 		d, err := metadata.Template(key)
 		if err != nil {

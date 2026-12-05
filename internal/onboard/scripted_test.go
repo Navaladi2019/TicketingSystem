@@ -101,6 +101,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 	noRow := scripted{cols: []uint32{oidText, oidText}}
 	t.Run("insert tenant fails", func(t *testing.T) {
 		t.Parallel()
+		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {err: "boom"}}, noBindings{})
 		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); err == nil || errors.Is(err, ErrDomainClaimed) {
 			t.Fatalf("err = %v", err)
@@ -108,6 +109,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 	})
 	t.Run("another tenant owns the domain", func(t *testing.T) {
 		t.Parallel()
+		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {},
 			"INSERT INTO tenant_email_domain": {err: "duplicate", code: "23505", cons: "tenant_email_domain_pkey"}}, noBindings{})
 		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); !errors.Is(err, ErrDomainClaimed) {
@@ -116,6 +118,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 	})
 	t.Run("another unique violation is not a domain claim", func(t *testing.T) {
 		t.Parallel()
+		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {},
 			"INSERT INTO tenant_email_domain": {err: "duplicate", code: "23505", cons: "some_other_key"}}, noBindings{})
 		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); err == nil || errors.Is(err, ErrDomainClaimed) {
@@ -124,6 +127,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 	})
 	t.Run("domain insert fails", func(t *testing.T) {
 		t.Parallel()
+		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {},
 			"INSERT INTO tenant_email_domain": {err: "boom"}}, noBindings{})
 		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); err == nil {
@@ -178,6 +182,7 @@ func TestPGStoreBindBranches(t *testing.T) {
 	t.Run("insert: unique violation is a conflict, other errors are errors", func(t *testing.T) {
 		t.Parallel()
 		answers := func(ins scripted) map[string]scripted {
+			// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 			return map[string]scripted{"SELECT state FROM tenants": state("provisioning"), "INSERT INTO tenant_identity_binding": ins}
 		}
 		if err := scriptedStore(t, answers(scripted{err: "dup", code: "23505"}), unbound{}).Bind(t.Context(), tenant, "iss", "org", "idp-x"); !errors.Is(err, ErrConflict) {
@@ -211,6 +216,7 @@ func TestPGStoreRecordAdminGroupBranches(t *testing.T) {
 	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("f")}); !errors.Is(err, ErrAdminGroupMissing) {
 		t.Fatalf("missing: %v", err)
 	}
+	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("t"), "INSERT INTO tenant_admin_group": {}}); err != nil {
 		t.Fatalf("recorded: %v", err)
 	}
