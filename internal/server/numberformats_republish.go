@@ -195,6 +195,7 @@ func (h *handlers) refusal(ctx context.Context, p identity.Principal, res republ
 	var (
 		overlap  *entitytypes.OverlapError
 		conflict *entitytypes.ConflictError
+		token    *entitytypes.FieldTokenError
 	)
 	res.Status = "refused"
 	switch {
@@ -202,6 +203,9 @@ func (h *handlers) refusal(ctx context.Context, p identity.Principal, res republ
 		res.Code = string(problem.Forbidden)
 	case errors.As(err, &overlap), errors.Is(err, entitytypes.ErrFormatNotFound):
 		pe := formatLinkProblem(err)
+		res.Code, res.Errors = string(pe.code), pe.fields
+	case errors.As(err, &token):
+		pe := fieldTokenProblem(token, err)
 		res.Code, res.Errors = string(pe.code), pe.fields
 	case errors.As(err, &conflict), errors.Is(err, entitytypes.ErrNotFound):
 		res.Code = string(problem.VersionConflict)
