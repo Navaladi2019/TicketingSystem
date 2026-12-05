@@ -40,7 +40,7 @@ The widget is also an npm package (`widget/`, `dist/index.js`, with `@nava/sdk` 
 
 ## `getToken`
 
-The widget never signs anyone in and never stores a token. It calls `getToken` before every request, and once more after a `401`, then retries that request once. Return the current access token, renewing it with the refresh token when it is about to expire. If renewing fails, sending the user to sign in again is your page's job: the widget shows the error and fires `nava-error`, and never redirects. Without `getToken` the element shows an error and fires `nava-error`.
+The widget never signs anyone in and never stores a token. It calls `getToken` before every request, and once more after a `401`, then retries that request once (that behaviour comes from `@nava/sdk`, which the widget makes its calls through). Return the current access token, renewing it with the refresh token when it is about to expire. If renewing fails, sending the user to sign in again is your page's job: the widget shows the error and fires `nava-error`, and never redirects. Without `getToken` the element shows an error and fires `nava-error`.
 
 The tenant comes from the token, as for every caller (I2). Nothing in the element can choose another tenant.
 
@@ -136,7 +136,7 @@ The `widget` job in `.github/workflows/ci.yml` (TICK-832, TICK-836) runs on the 
 1. `make widget-lint`: type-check (the browser tests included) and the no-eval lint (D8).
 2. `make widget-test`: unit tests on a fake DOM.
 3. `make widget-build`: the CDN build, which fails on a second chunk or a dynamic `import()` (CI-E13).
-4. `make widget-e2e`: Playwright in Chromium, Firefox and WebKit, on a host page served with `script-src 'self'; style-src 'self'`. Any `securitypolicyviolation` fails the test, and a **canary** page with one inline style must be reported, which proves the detector works. The cross-origin projects run the sample host `examples/host-app/` on `http://localhost:5174` against a stub platform with nava-core's CORS answers, the `/embed/v1/` manifest and an OIDC stub that refuses a sign-in without the pair (CI-E9).
+4. `make widget-e2e`: Playwright in Chromium, Firefox and WebKit by default (`WIDGET_BROWSERS` overrides the list), on a host page served with `script-src 'self'; style-src 'self'`. Any `securitypolicyviolation` fails the test, and a **canary** page with one inline style must be reported, which proves the detector works. The cross-origin projects run the sample host `examples/host-app/` on `http://localhost:5174` against a stub platform with nava-core's CORS answers, the `/embed/v1/` manifest and an OIDC stub that refuses a sign-in without the pair (CI-E9).
 
 The job runs only when `widget/`, `sdk/ts/`, `examples/host-app/`, `make/widget.mk`, `scripts/ci/widget-changed.sh` or `ci.yml` changed (`make ci-widget-changed`); `full-suite` accepts a skipped `widget` only when that step said `false`.
 
