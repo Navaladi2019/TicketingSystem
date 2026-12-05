@@ -99,6 +99,18 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN apk add go && go build ./...\n\nFROM golang")
 		mustSameGo(t, dir, "a builder stage runs Go")
 	})
+	// TICK-1281: ... nor one that calls a Go binary by its path ...
+	t.Run("node builder stage that runs go by path fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN /opt/go/bin/go build ./cmd/x\n\nFROM golang")
+		mustSameGo(t, dir, "a builder stage runs Go")
+	})
+	// ... nor one that fetches a Go tarball ...
+	t.Run("node builder stage that fetches a Go tarball fails", func(t *testing.T) {
+		dir := goCopy(t)
+		replaceIn(t, dir, "deploy/compose/nava-relay/Dockerfile", "FROM golang", "FROM node:22.12.0-alpine AS widget\nRUN wget -qO- https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz | tar -C /opt -xz\n\nFROM golang")
+		mustSameGo(t, dir, "a builder stage runs Go")
+	})
 	// ... and neither does an unpinned one.
 	t.Run("node builder stage without a version tag fails", func(t *testing.T) {
 		dir := goCopy(t)

@@ -117,7 +117,7 @@ test("create: after the 201 the form is gone and nothing more is sent", async ()
 
 test("create: 422 record_invalid puts each error on its field and keeps the data", async () => {
   const { el, events } = mount(() =>
-    json(422, { status: 422, code: "record_invalid", title: "invalid", detail: "2 errors", errors: [{ pointer: "/applicant", rule: "too short" }, { pointer: "/amount", rule: "must be positive" }] }),
+    json(422, { status: 422, code: "record_invalid", title: "invalid", detail: "2 errors", errors: [{ pointer: "/data/applicant", rule: "too short" }, { pointer: "/data/amount", rule: "must be positive" }] }),
   );
   await settle();
   control(el, "Applicant").value = "A";
@@ -195,7 +195,7 @@ test("create: a field hidden by a rule is absent from the POST data", async () =
 
 test("create: a 422 error on a hidden field is unmatched and shown in the banner", async () => {
   const { el } = mountRuled(() =>
-    json(422, { status: 422, code: "record_invalid", title: "invalid", detail: "extra is wrong", errors: [{ pointer: "/extra", rule: "bad" }] }),
+    json(422, { status: 422, code: "record_invalid", title: "invalid", detail: "extra is wrong", errors: [{ pointer: "/data/extra", rule: "bad" }] }),
   );
   await settle();
   control(el, "Kind").value = "0";

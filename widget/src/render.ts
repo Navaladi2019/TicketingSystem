@@ -190,6 +190,12 @@ function readGroup(group: Group): Record<string, unknown> {
 
 const INPUT_TYPE: Partial<Record<Kind, string>> = { text: "text", email: "email", date: "date", "date-time": "datetime-local", number: "number", integer: "number" };
 
+/** nava-core reports record field errors under /data (api/paths/records.yaml); fields are keyed by schema pointer. Also accepts #/... and bare /... */
+function schemaPointer(pointer: string): string {
+  const p = pointer.replace(/^#/, "");
+  return p === "/data" ? "" : p.startsWith("/data/") ? p.slice("/data".length) : p;
+}
+
 function buildField(name: string, schema: JsonSchema, kind: Kind, required: boolean, pointer: string, onChange: () => void): Field {
   const id = `nava-f${++seq}`;
   const wrapper = el("div", "field");
@@ -335,7 +341,7 @@ export function renderCreateForm(schema: JsonSchema): RenderResult {
         }
         const unmatched: FieldError[] = [];
         for (const fe of fields ?? []) {
-          const f = byPointer.get(fe.pointer.replace(/^#/, ""));
+          const f = byPointer.get(schemaPointer(fe.pointer));
           if (!f) {
             unmatched.push(fe);
             continue;

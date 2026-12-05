@@ -123,7 +123,15 @@ async function stubApi(req, res, url) {
       // I7: the same key replays the first response; nothing new is written.
       const seen = stub.keys.get(k);
       if (seen) return json(res, 201, seen, { "Idempotent-Replayed": "true" });
-      const r = record(JSON.parse(body.toString("utf8") || "{}").data ?? {});
+      const data = JSON.parse(body.toString("utf8") || "{}").data ?? {};
+      // The API's contract: record field errors sit under /data (api/paths/records.yaml).
+      const errors = [];
+      if (typeof data.applicant !== "string" || data.applicant.length < 2) errors.push({ pointer: "/data/applicant", rule: "minLength" });
+      if (!(Number(data.amount) >= 1)) errors.push({ pointer: "/data/amount", rule: "minimum" });
+      if (errors.length > 0) {
+        return send(res, 422, "application/problem+json", JSON.stringify({ type: "about:blank", status: 422, code: "record_invalid", title: "record_invalid", detail: "The record is not accepted. See errors for the failing fields.", errors }));
+      }
+      const r = record(data);
       stub.records.push(r);
       stub.keys.set(k, r);
       return json(res, 201, r);
