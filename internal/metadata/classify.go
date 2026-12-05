@@ -7,10 +7,11 @@ import (
 )
 
 // annotation reports whether a keyword only annotates and never changes what
-// validates, so a change to it is Compatible.
+// validates, so a change to it is Compatible. The widget form hints are
+// annotations too (ADR-007 D8, contract C8).
 func annotation(kw string) bool {
 	switch kw {
-	case "title", "description", "$comment", "examples":
+	case "title", "description", "$comment", "examples", WidgetKeyword, RuleKeyword:
 		return true
 	default:
 		return false
@@ -51,7 +52,8 @@ func (c *classifier) result() (Compat, []string) {
 //
 // Compatible: adding an optional property (with or without a default),
 // widening an enum, adding a state or transition, changing an annotation
-// (title, description, $comment, examples).
+// (title, description, $comment, examples, x-nava-widget, x-nava-rule), also
+// inside a subschema such as a nested object's properties.
 //
 // NeedsBackfill: adding a required property that has a default; adding a
 // default to an existing property; making an existing property required when
@@ -119,7 +121,7 @@ func classifySchema(prev, next map[string]any, c *classifier) {
 		if kw == "properties" || kw == "required" || annotation(kw) {
 			continue
 		}
-		if !reflect.DeepEqual(prev[kw], next[kw]) {
+		if !reflect.DeepEqual(withoutHints(kw, prev[kw]), withoutHints(kw, next[kw])) {
 			c.breaks("schema", kw)
 		}
 	}
@@ -211,7 +213,7 @@ func classifyProperty(name string, prev, next map[string]any, c *classifier) {
 				c.breaks(at(kw)...)
 			}
 		default:
-			if !reflect.DeepEqual(pv, nv) {
+			if !reflect.DeepEqual(withoutHints(kw, pv), withoutHints(kw, nv)) {
 				c.breaks(at(kw)...)
 			}
 		}

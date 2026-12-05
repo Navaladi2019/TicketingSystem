@@ -1,0 +1,10 @@
+# S26 acceptance (TICK-838): the one compose change the kit needs. nava-core
+# admits an http://localhost origin in a tenant's embedding_client row only
+# with NAVA_ENV=dev (ADR-007 D13, WithDevOrigins), and compose.yaml does not
+# set it. The sample host runs on http://localhost:5174, so the kit layers
+# this file on top: COMPOSE_FILE=compose.yaml:docs/acceptance/S26/tools/compose.dev-origins.yaml
+# with COMPOSE_PATH_SEPARATOR=: (run-kit.sh sets both). Dev stacks only.
+services:
+  nava-core:
+    environment:
+      NAVA_ENV: dev

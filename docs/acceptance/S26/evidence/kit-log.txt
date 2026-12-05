@@ -1,0 +1,35 @@
+chromium | criterion 1 | list: 2 rows; filter legends ["Priority"]; flagged ["Priority"]
+chromium | criterion 1 | record INC0000001: API data.description=undefined; on screen without the plaintext
+chromium | criterion 1 | loan LOAN0000001: tags shown as JSON: "[\n  \"first-home\",\n  \"fixed-rate\"\n]"
+chromium | criterion 2 | 422 errors [{"pointer":"/data/amount","rule":"minimum"},{"pointer":"/data/applicant","rule":"minLength"}]; shown against fields: ["minLength","minimum"]; page alert: ""
+chromium | criterion 2 | double-click: 1 record with applicant "S26 chromium mxaboakg" (LOAN0000002); nava-created fired 1x
+chromium | criterion 3 | CSP header "script-src 'self' http://localhost:18080; style-src 'self'" (exact; no unsafe-*, nonce or hash); securitypolicyviolation events: 0
+chromium | criterion 4 | after 65 s: getToken 2 -> 5, refreshes 0 -> 1, navigations off the host: 0
+chromium | criterion 5 | Kit B: nava-error [{"status":403,"code":"client_not_enabled","detail":"The application this token was issued to is not enabled for this tenant."}]; bundle http://localhost:18080/embed/v1/nava-records.1.0.0-alpha.1.js integrity sha384-V6MJGIrmFU25qL1lo8sjFtG1gubDWv68XRNwhdAvW9OFnGikRumWg9rx3s1PBzPT = manifest
+chromium | criterion 5 FAIL-UX | FAIL-UX: Keycloak's username form at /realms/nava/protocol/openid-connect/auth
+chromium | criterion 5 FAIL-UX | FAIL-UX: after the username Keycloak offered 'Sign in with Kit A'; the user went on to kit-idp-a and back to the host; the list loaded
+firefox | criterion 1 | list: 2 rows; filter legends ["Priority"]; flagged ["Priority"]
+firefox | criterion 1 | record INC0000001: API data.description=undefined; on screen without the plaintext
+firefox | criterion 1 | loan LOAN0000001: tags shown as JSON: "[\n  \"first-home\",\n  \"fixed-rate\"\n]"
+firefox | criterion 2 | 422 errors [{"pointer":"/data/amount","rule":"minimum"},{"pointer":"/data/applicant","rule":"minLength"}]; shown against fields: ["minLength","minimum"]; page alert: ""
+firefox | criterion 2 | double-click: 1 record with applicant "S26 firefox mxabq42a" (LOAN0000003); nava-created fired 1x
+firefox | criterion 3 | CSP header "script-src 'self' http://localhost:18080; style-src 'self'" (exact; no unsafe-*, nonce or hash); securitypolicyviolation events: 0
+firefox | criterion 4 | after 65 s: getToken 2 -> 5, refreshes 0 -> 1, navigations off the host: 0
+firefox | criterion 5 | Kit B: nava-error [{"status":403,"code":"client_not_enabled","detail":"The application this token was issued to is not enabled for this tenant."}]; bundle http://localhost:18080/embed/v1/nava-records.1.0.0-alpha.1.js integrity sha384-V6MJGIrmFU25qL1lo8sjFtG1gubDWv68XRNwhdAvW9OFnGikRumWg9rx3s1PBzPT = manifest
+webkit | criterion 1 | screenshot c1-list: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 1 | list: 2 rows; filter legends ["Priority"]; flagged ["Priority"]
+webkit | criterion 1 | screenshot c1-record-masked: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 1 | record INC0000001: API data.description=undefined; on screen without the plaintext
+webkit | criterion 1 | screenshot c1-record-array: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 1 | loan LOAN0000001: tags shown as JSON: "[\n  \"first-home\",\n  \"fixed-rate\"\n]"
+webkit | criterion 2 | screenshot c2-form-rule: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 2 | screenshot c2-field-errors: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 2 | 422 errors [{"pointer":"/data/amount","rule":"minimum"},{"pointer":"/data/applicant","rule":"minLength"}]; shown against fields: ["minLength","minimum"]; page alert: ""
+webkit | criterion 2 | screenshot c2-created: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 2 | double-click: 1 record with applicant "S26 webkit mxabrw67" (LOAN0000004); nava-created fired 1x
+webkit | criterion 3 | screenshot c3-themed-form: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 3 | CSP header "script-src 'self' http://localhost:18080; style-src 'self'" (exact; no unsafe-*, nonce or hash); securitypolicyviolation events: 0
+webkit | criterion 4 | screenshot c4-after-expiry: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 4 | after 65 s: getToken 2 -> 5, refreshes 0 -> 1, navigations off the host: 0
+webkit | criterion 5 | screenshot c5-kit-b-not-enabled: 1 inline-style report(s) and 2 console line(s) from Playwright's own screenshot style, not counted
+webkit | criterion 5 | Kit B: nava-error [{"status":403,"code":"client_not_enabled","detail":"The application this token was issued to is not enabled for this tenant."}]; bundle http://localhost:18080/embed/v1/nava-records.1.0.0-alpha.1.js integrity sha384-V6MJGIrmFU25qL1lo8sjFtG1gubDWv68XRNwhdAvW9OFnGikRumWg9rx3s1PBzPT = manifest
