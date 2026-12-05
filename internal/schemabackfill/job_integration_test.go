@@ -328,6 +328,14 @@ func TestBackfillRetriedPageAuditsOnce(t *testing.T) {
 // types, admitted at the same moment (both UPDATEs released together):
 // exactly one reaches filling, the other stays pending, waits, and is
 // admitted after the first ends.
+//
+// Overlap is checked on committed job states, sampled after every record of
+// either job: at that moment the sampling job is running, so the tenant must
+// have exactly one filling or running row. started_at and finished_at are
+// not compared: both are now(), the start of their own transactions, and the
+// loser's admit transaction may begin before the winner's end transaction
+// and then wait on schema_backfills_one_active_per_tenant until it commits
+// (TICK-1280), so started_at < finished_at without any overlap.
 func TestBackfillOneJobPerTenant(t *testing.T) {
 	e := migrated(t)
 	f := newFixture(t, e)
@@ -345,6 +353,11 @@ func TestBackfillOneJobPerTenant(t *testing.T) {
 		f.tenant).Scan(&def2); err != nil {
 		t.Fatal(err)
 	}
+	// Records on the second type too, lacking its default, so whichever job
+	// wins, the winner's hook samples while the loser is still pending.
+	f2 := f
+	f2.def = def2
+	f2.insertRecords(t, e, 30, func(i int) map[string]any { return map[string]any{"title": fmt.Sprintf("p%d", i)} })
 	cause := f.publish(t, e, schemaV2)
 	j1 := f.queueJob(t, e, 2, &cause, "channel", "priority")
 	j2 := schemabackfill.Job{Tenant: f.tenant, Definition: def2, Version: 1}
@@ -369,10 +382,40 @@ func TestBackfillOneJobPerTenant(t *testing.T) {
 	schemabackfill.SetBeforeAdmit(r2.acts, gate(&once2))
 	go func() { ready.Wait(); close(release) }()
 	// The first winner holds the slot through a slow page, so the loser
-	// waits at least once.
-	slow := func(context.Context, uuid.UUID) error { time.Sleep(5 * time.Millisecond); return nil }
-	schemabackfill.SetAfterRecord(r1.acts, slow)
-	schemabackfill.SetAfterRecord(r2.acts, slow)
+	// waits at least once. After each record the hook samples the tenant's
+	// committed job states in one statement.
+	var overlaps, loserSeenPending atomic.Int32
+	sampleErr := make(chan error, 1)
+	sample := func(ctx context.Context, other schemabackfill.Job) error {
+		var active int
+		var otherState string
+		if err := e.super.QueryRow(ctx, `SELECT
+			count(*) FILTER (WHERE state IN ('filling', 'running')),
+			max(state) FILTER (WHERE entity_definition_id = $2 AND target_version = $3)
+			FROM schema_backfills WHERE tenant_id = $1`,
+			f.tenant, other.Definition, other.Version).Scan(&active, &otherState); err != nil {
+			select {
+			case sampleErr <- err:
+			default:
+			}
+			return nil
+		}
+		if active != 1 {
+			overlaps.Add(1)
+		}
+		if otherState == "pending" {
+			loserSeenPending.Add(1)
+		}
+		return nil
+	}
+	hook := func(other schemabackfill.Job) func(context.Context, uuid.UUID) error {
+		return func(ctx context.Context, _ uuid.UUID) error {
+			time.Sleep(5 * time.Millisecond)
+			return sample(ctx, other)
+		}
+	}
+	schemabackfill.SetAfterRecord(r1.acts, hook(j2))
+	schemabackfill.SetAfterRecord(r2.acts, hook(j1))
 
 	errs := make(chan error, 2)
 	go func() { errs <- r1.start(j1) }()
@@ -386,12 +429,16 @@ func TestBackfillOneJobPerTenant(t *testing.T) {
 	if s1.state != "done" || s2.state != "done" {
 		t.Fatalf("jobs = %+v, %+v; want both done", s1, s2)
 	}
-	first, second := s1, s2
-	if s2.started.Before(*s1.started) {
-		first, second = s2, s1
+	select {
+	case err := <-sampleErr:
+		t.Fatalf("sample job states: %v", err)
+	default:
 	}
-	if second.started.Before(*first.finished) {
-		t.Errorf("the jobs overlapped: second started %v before the first finished %v", second.started, first.finished)
+	if n := overlaps.Load(); n != 0 {
+		t.Errorf("the jobs overlapped: %d samples saw a tenant without exactly one filling or running job", n)
+	}
+	if loserSeenPending.Load() == 0 {
+		t.Error("no sample saw the other job pending while one ran: the admission race was not exercised")
 	}
 	if r1.started[schemabackfill.SlotActivity]+r2.started[schemabackfill.SlotActivity] < 3 {
 		t.Errorf("admissions = %d + %d, want the loser to ask again", r1.started[schemabackfill.SlotActivity],

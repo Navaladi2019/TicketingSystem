@@ -1,0 +1,44 @@
+{
+  "platform_url": "http://localhost:18080",
+  "issuer": "http://localhost:18081/realms/nava",
+  "client_id": "kit-host",
+  "redirect_uri": "http://localhost:5174/",
+  "entity": "incident",
+  "create_entity": "loan_application",
+  "tenants": [
+    {
+      "id": "a",
+      "label": "Kit A",
+      "pair": {
+        "client_id": "kit-host",
+        "state": "enabled",
+        "allowed_origins": [
+          "http://localhost:5174"
+        ],
+        "rate_limit_share": 0.5,
+        "version": 1,
+        "organization_alias": "t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+        "idp_hint": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+        "created_at": "2026-12-05T11:21:05.15579Z",
+        "updated_at": "2026-12-05T11:21:05.15579Z"
+      }
+    },
+    {
+      "id": "b",
+      "label": "Kit B",
+      "pair": {
+        "client_id": "kit-host",
+        "state": "disabled",
+        "allowed_origins": [
+          "http://localhost:5174"
+        ],
+        "rate_limit_share": 0.5,
+        "version": 1,
+        "organization_alias": "t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b",
+        "idp_hint": "idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b",
+        "created_at": "2026-12-05T11:21:05.323423Z",
+        "updated_at": "2026-12-05T11:21:05.323423Z"
+      }
+    }
+  ]
+}

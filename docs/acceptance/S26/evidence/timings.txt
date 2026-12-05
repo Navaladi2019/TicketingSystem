@@ -1,0 +1,5 @@
+s26: 1. fresh stack (project nava-s26, images nava/*:3d341aa0016a-dirty-a0df8e32) at 2026-12-05T11:19:08Z (+0 s)
+s26: 2. kit fixture tenants (embedding-tenants.sh --check) at 2026-12-05T11:20:43Z (+95 s)
+s26: 3. kit-host registered and enabled for Kit A, disabled for Kit B (kit.mjs setup) at 2026-12-05T11:21:04Z (+116 s)
+s26: 4. Playwright in Chromium, Firefox and WebKit through the sample host at 2026-12-05T11:21:05Z (+117 s)
+s26: done at 2026-12-05T11:25:45Z (+397 s)

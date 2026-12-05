@@ -77,6 +77,9 @@ func TestWidgetChanged(t *testing.T) {
 		}},
 		{"a change under widget/", appendTo("widget/src/element.ts"), []check{{nil, yes}, {push, yes}, {lintOnly, no}}},
 		{"the widget's e2e tests", appendTo("widget/e2e/server.mjs"), pr(yes)},
+		// TICK-838: the cross-origin Playwright run serves the sample host app.
+		{"the sample host app", appendTo("examples/host-app/host.js"), pr(yes)},
+		{"another example", appendTo("examples/sdk-node/README.md"), pr(no)},
 		{"a change under sdk/ts/", appendTo("sdk/ts/src/client.ts"), []check{{nil, yes}, {push, yes}, {lintOnly, no}}},
 		{"make/widget.mk", appendTo("make/widget.mk"), pr(yes)},
 		{"the script", appendTo("scripts/ci/widget-changed.sh"), pr(yes)},

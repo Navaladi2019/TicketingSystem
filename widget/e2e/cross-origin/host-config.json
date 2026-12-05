@@ -1,0 +1,11 @@
+{
+  "platform_url": "http://127.0.0.1:4180",
+  "issuer": "http://127.0.0.1:4180/realms/nava",
+  "client_id": "kit-host",
+  "redirect_uri": "http://localhost:5174/",
+  "entity": "loan_application",
+  "tenants": [
+    { "id": "a", "label": "Kit A", "pair": { "client_id": "kit-host", "state": "enabled", "organization_alias": "t-kit-a", "idp_hint": "idp-kit-a" } },
+    { "id": "b", "label": "Kit B", "pair": { "client_id": "kit-host", "state": "disabled", "organization_alias": "t-kit-b", "idp_hint": "idp-kit-b" } }
+  ]
+}
