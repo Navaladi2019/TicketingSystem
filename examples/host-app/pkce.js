@@ -132,13 +132,28 @@ export async function completeSignIn(cfg) {
   const raw = sessionStorage.getItem(PENDING);
   if (!code && !q.get("error")) return null;
   sessionStorage.removeItem(PENDING);
+  // A reload of a used callback URL has no pending sign-in: drop the stale code and show the picker.
+  if (!raw && code && !q.get("error")) {
+    await cleanCallbackUrl();
+    return null;
+  }
+  try {
+    if (q.get("error")) throw new Error(`sign-in failed: ${q.get("error")} ${q.get("error_description") ?? ""}`.trim());
+    if (!raw) throw new Error("sign-in failed: no sign-in was started from this tab");
+    const pending = JSON.parse(raw);
+    if (q.get("state") !== pending.state) throw new Error("sign-in failed: state does not match");
+    const session = await tokenRequest(cfg, { grant_type: "authorization_code", code: /** @type {string} */ (code), code_verifier: pending.verifier, redirect_uri: cfg.redirect_uri });
+    return { session, tenant: pending.tenant };
+  } finally {
+    // Before the caller reports "signed in": a fragment link clicked right after must not find ?code= in the history entry.
+    await cleanCallbackUrl();
+  }
+}
+
+/** Removes ?code=/?state= from the address once the document has finished loading (Firefox reloads the old URL otherwise). */
+async function cleanCallbackUrl() {
+  if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));
   history.replaceState(null, "", location.pathname + location.hash);
-  if (q.get("error")) throw new Error(`sign-in failed: ${q.get("error")} ${q.get("error_description") ?? ""}`.trim());
-  if (!raw) throw new Error("sign-in failed: no sign-in was started from this tab");
-  const pending = JSON.parse(raw);
-  if (q.get("state") !== pending.state) throw new Error("sign-in failed: state does not match");
-  const session = await tokenRequest(cfg, { grant_type: "authorization_code", code: /** @type {string} */ (code), code_verifier: pending.verifier, redirect_uri: cfg.redirect_uri });
-  return { session, tenant: pending.tenant };
 }
 
 /**

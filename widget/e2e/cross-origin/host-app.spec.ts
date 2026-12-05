@@ -76,6 +76,15 @@ test("Kit A: the pair goes to the authorization request, the SRI-pinned bundle r
   expect((await armed(page)).navaErrors).toEqual([]);
 });
 
+// TICK-1288: Firefox reloaded the used ?code= URL when a fragment link was clicked right after sign-in.
+test("a fragment link clicked as soon as the host is signed in stays on the page and never returns to ?code=", async ({ page }) => {
+  await signIn(page, "Kit A");
+  await page.getByRole("link", { name: "New loan application" }).click();
+  await expect(page.getByLabel("Applicant")).toBeVisible();
+  expect(page.url()).toMatch(/#view=create$/);
+  expect(page.url()).not.toMatch(/[?&](code|state)=/);
+});
+
 test("Kit A: record and create across origins; a double-click creates one record; the host's --nava-* and ::part() apply", async ({ page, request }) => {
   await signIn(page, "Kit A");
   await page.getByRole("link", { name: "New loan application" }).click();

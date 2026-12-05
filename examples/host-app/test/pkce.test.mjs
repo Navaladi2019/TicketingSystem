@@ -58,3 +58,37 @@ test("tokenSource hands out the current token, renews one about to expire once f
     globalThis.fetch = realFetch;
   }
 });
+
+test("completeSignIn: a reload of a used callback URL (no pending sign-in) is ignored, URL cleaned, no error", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  const saved = { location: globalThis.location, history: globalThis.history, sessionStorage: globalThis.sessionStorage, document: globalThis.document };
+  const replaced = [];
+  Object.assign(globalThis, {
+    location: { search: "?code=abc&state=xyz", pathname: "/", hash: "#view=create" },
+    history: { replaceState: (_s, _t, u) => replaced.push(u) },
+    sessionStorage: { getItem: () => null, removeItem() {} },
+    document: { readyState: "complete" },
+  });
+  try {
+    assert.equal(await completeSignIn({}), null);
+    assert.deepEqual(replaced, ["/#view=create"]);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  }
+});
+
+test("completeSignIn: an error= callback with no pending sign-in still reports the error", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  const saved = { location: globalThis.location, history: globalThis.history, sessionStorage: globalThis.sessionStorage, document: globalThis.document };
+  Object.assign(globalThis, {
+    location: { search: "?error=access_denied", pathname: "/", hash: "" },
+    history: { replaceState() {} },
+    sessionStorage: { getItem: () => null, removeItem() {} },
+    document: { readyState: "complete" },
+  });
+  try {
+    await assert.rejects(completeSignIn({}), /sign-in failed: access_denied/);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  }
+});
