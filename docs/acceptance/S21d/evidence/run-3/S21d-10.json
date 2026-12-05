@@ -1,0 +1,63 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987654&limit=1",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-02T17:31:19.20769Z",
+          "data": {
+            "priority": 4,
+            "requester": "01a237b4-e032-7cd4-b01d-bccb8aa3bd64",
+            "s21d_score": 987654,
+            "short_description": "S21d 8f8b6d1a written while promoting 2",
+            "state": "new"
+          },
+          "id": "01a237cf-8f25-7379-878b-da1c1770535a",
+          "number": "INC0400002",
+          "schema_version": 3,
+          "state": "new",
+          "updated_at": "2026-12-02T17:31:19.20769Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": "dev1.eyJzIjoidXBkYXRlZF9hdCIsImQiOnRydWUsInYiOiIyMDI2LTEyLTAyIDE3OjMxOjE5LjIwNzY5KzAwIiwiaSI6IjAxYTIzN2NmLThmMjUtNzM3OS04NzhiLWRhMWMxNzcwNTM1YSJ9.opIWH8d8Vt1LTxA0LQfOGenh-PnYPoEeqymR3KPOyOM",
+      "total": 5,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the registry row was promoting before and after the writes",
+      "status": "pass"
+    },
+    {
+      "test": "3 edits 200 (each was priority 1), 2 creates 201",
+      "status": "pass"
+    },
+    {
+      "test": "during promoting: the new value finds exactly the 5 writes",
+      "status": "pass"
+    },
+    {
+      "test": "during promoting: the old value finds none of them",
+      "status": "pass"
+    }
+  ]
+}

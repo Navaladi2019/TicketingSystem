@@ -1,0 +1,716 @@
+checked_at: 2026-12-02T05:24:15Z
+containers: 
+go_jobs: go run ./tools/ci/racelock -- go run ./tools/ci/suiteran -- go test -json -race -trimpath -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...;C:\Users\vknav\go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.4.windows-amd64\bin\go run ./tools/ci/racelock -- go run ./tools/ci/suiteran -- go test -json -race;C:\Users\vknav\AppData\Local\go-build\94\940687d8632d7d370664b90e4ead89cd8ab1ffe90faac2b28704bd1214490dec-d\racelock.exe -- go run ./tools/ci/suiteran -- go tes;go run ./tools/ci/suiteran -- go test -json -race -trimpath -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...;C:\Users\vknav\AppData\Local\go-build\53\53d41ec0b46bbf44ac7da1c1b81420ad922099069d3304d5ec3e2ff655ade824-d\suiteran.exe -- go test -json -race -trimpath -cover;go test -json -race -trimpath -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...;"C:\Program Files\Git\bin\bash.exe" -c "source /c/Users/vknav/.claude-Naval/shell-snapshots/snapshot-bash-1796185401186-2fb208.sh 2>/dev/null || true && export ;"C:\Program Files\Git\bin\..\usr\bin\bash.exe" -c "source /c/Users/vknav/.claude-Naval/shell-snapshots/snapshot-bash-1796185401186-2fb208.sh 2>/dev/null || true;"C:\Program Files\Git\usr\bin\timeout.exe" 580 go test -race -count=1 ./internal/tenancy/isolation/;"C:\Program Files\Git\usr\bin\timeout.exe" 580 go test -race -count=1 ./internal/tenancy/isolation/;"C:\Program Files\Go\bin\go.exe" test -race -count=1 ./internal/tenancy/isolation/;C:\Users\vknav\go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.4.windows-amd64\bin\go test -race -count=1 ./internal/tenancy/isolation/
+other_compose_projects: 
+host: busy
+s21d: 1. fresh stack from 9045a283d76009e99ce5335da9b44458992a3f2d (2026-12-02T05:25:10Z)
+deploy/compose/certs already holds a dev CA (FORCE=1 to reissue)
+ Network nava-s21d_default Removing 
+ Network nava-s21d_operator Removing 
+ Network nava-s21d_internal Removing 
+ Network nava-s21d_default Removed 
+ Network nava-s21d_operator Removed 
+ Network nava-s21d_internal Removed 
+ Image nava/keycloak:s21d Building 
+ Image nava/otel-collector:s21d Building 
+ Image nava/nava-core:s21d Building 
+ Image nava/nava-db:s21d Building 
+ Image nava/nava-worker:s21d Building 
+ Image nava/nava-purge:s21d Building 
+ Image nava/nava-db:s21d Building 
+ Image nava/nava-groupsync:s21d Building 
+ Image nava/nava-onboard:s21d Building 
+ Image nava/nava-relay:s21d Building 
+ Image nava/temporal-server:s21d Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 7.08kB 0.0s done
+#1 DONE 0.0s
+
+#2 [db-roles internal] load build definition from Dockerfile
+#2 ...
+
+#3 [nava-relay internal] load build definition from Dockerfile
+#3 transferring dockerfile: 470B 0.1s done
+#3 DONE 4.2s
+
+#4 [temporal-server internal] load build definition from Dockerfile
+#4 transferring dockerfile: 1.89kB 0.1s done
+#4 DONE 4.3s
+
+#5 [nava-relay internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#5 ...
+
+#6 [otel-collector internal] load build definition from Dockerfile
+#6 transferring dockerfile: 463B 0.1s done
+#6 DONE 4.4s
+
+#7 [temporal-server internal] load metadata for docker.io/library/debian:bookworm-20261005-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+#7 DONE 0.9s
+
+#2 [db-roles internal] load build definition from Dockerfile
+#2 transferring dockerfile: 551B 0.7s done
+#2 transferring dockerfile: 551B 0.7s done
+#2 ...
+
+#8 [keycloak internal] load build definition from Dockerfile
+#8 transferring dockerfile: 659B 0.6s done
+#8 DONE 6.5s
+
+#9 [nava-purge internal] load build definition from Dockerfile
+#9 transferring dockerfile: 470B 0.4s done
+#9 ...
+
+#10 [keycloak internal] load metadata for quay.io/keycloak/keycloak:26.8.1
+#10 ...
+
+#11 [nava-onboard internal] load build definition from Dockerfile
+#11 transferring dockerfile: 492B 0.6s done
+#11 ...
+
+#2 [db-roles internal] load build definition from Dockerfile
+#2 DONE 10.1s
+
+#12 [nava-core internal] load build definition from Dockerfile
+#12 transferring dockerfile: 477B 0.4s done
+#12 ...
+
+#13 [nava-groupsync internal] load build definition from Dockerfile
+#13 transferring dockerfile: 490B 0.7s done
+#13 ...
+
+#14 [otel-collector internal] load metadata for docker.io/otel/opentelemetry-collector-contrib:0.139.0
+#14 ...
+
+#13 [nava-groupsync internal] load build definition from Dockerfile
+#13 DONE 11.1s
+
+#11 [nava-onboard internal] load build definition from Dockerfile
+#11 DONE 12.0s
+
+#12 [nava-core internal] load build definition from Dockerfile
+#12 DONE 12.3s
+
+#9 [nava-purge internal] load build definition from Dockerfile
+#9 DONE 13.1s
+
+#15 [nava-worker internal] load build definition from Dockerfile
+#15 transferring dockerfile: 765B 0.2s done
+#15 DONE 14.0s
+
+#16 [nava-worker internal] load metadata for docker.io/library/alpine:3.22.1
+#16 ...
+
+#17 [temporal-server internal] load metadata for docker.io/library/golang:1.27.4-bookworm
+#17 ...
+
+#5 [nava-worker internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#5 ...
+
+#16 [nava-purge internal] load metadata for docker.io/library/alpine:3.22.1
+#16 DONE 10.9s
+
+#10 [keycloak internal] load metadata for quay.io/keycloak/keycloak:26.8.1
+#10 ...
+
+#14 [otel-collector internal] load metadata for docker.io/otel/opentelemetry-collector-contrib:0.139.0
+#14 DONE 11.0s
+
+#17 [temporal-server internal] load metadata for docker.io/library/golang:1.27.4-bookworm
+#17 DONE 11.1s
+
+#18 [otel-collector internal] load .dockerignore
+#18 transferring context:
+#18 ...
+
+#5 [nava-worker internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#5 DONE 11.3s
+
+#10 [keycloak internal] load metadata for quay.io/keycloak/keycloak:26.8.1
+#10 DONE 6.9s
+
+#18 [otel-collector internal] load .dockerignore
+#18 transferring context: 2B 0.1s done
+#18 DONE 0.4s
+
+#18 [otel-collector internal] load .dockerignore
+#18 DONE 0.4s
+
+#19 [keycloak internal] load .dockerignore
+#19 ...
+
+#20 [temporal-server internal] load .dockerignore
+#20 transferring context: 88B 0.1s done
+#20 DONE 0.5s
+
+#19 [keycloak internal] load .dockerignore
+#19 ...
+
+#21 [otel-collector stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#21 DONE 0.0s
+
+#19 [keycloak internal] load .dockerignore
+#19 ...
+
+#22 [temporal-server build 1/7] FROM docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+#22 DONE 0.0s
+
+#23 [otel-collector collector 1/1] FROM docker.io/otel/opentelemetry-collector-contrib:0.139.0@sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd
+#23 DONE 0.0s
+
+#24 [temporal-server stage-1 1/7] FROM docker.io/library/debian:bookworm-20261005-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+#24 DONE 0.0s
+
+#19 [keycloak internal] load .dockerignore
+#19 transferring context: 101B 0.2s done
+#19 DONE 1.0s
+
+#25 [temporal-server internal] load build context
+#25 ...
+
+#26 [otel-collector internal] load build context
+#26 transferring context: 4.94kB 0.2s done
+#26 DONE 0.4s
+
+#25 [temporal-server internal] load build context
+#25 ...
+
+#27 [nava-onboard build 1/8] FROM docker.io/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+#27 DONE 0.0s
+
+#21 [nava-onboard stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#21 DONE 0.0s
+
+#27 [nava-core build 1/8] FROM docker.io/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+#27 DONE 0.0s
+
+#21 [nava-core stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#21 DONE 0.0s
+
+#25 [temporal-server internal] load build context
+#25 ...
+
+#27 [migrate build 1/8] FROM docker.io/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+#27 DONE 0.0s
+
+#21 [migrate stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#21 DONE 0.0s
+
+#28 [otel-collector stage-1 2/3] COPY --from=collector /otelcol-contrib /otelcol-contrib
+#28 CACHED
+
+#29 [keycloak 1/3] FROM quay.io/keycloak/keycloak:26.8.1@sha256:3f3c5f8e03c614774b4bd9173b88391fefa4153bfc010d8012d59ad825377332
+#29 DONE 0.0s
+
+#30 [otel-collector stage-1 3/3] COPY config.yaml /etc/otelcol/config.yaml
+#30 CACHED
+
+#25 [temporal-server internal] load build context
+#25 transferring context: 696.11kB 1.3s done
+#25 ...
+
+#31 [keycloak internal] load build context
+#31 transferring context: 866B 0.5s done
+#31 DONE 0.9s
+
+#25 [temporal-server internal] load build context
+#25 DONE 1.7s
+
+#32 [otel-collector] exporting to image
+#32 exporting layers done
+#32 writing image sha256:e9fc5757b8e73d5af72d63002c7d5fe9762cb86f87c9fae1bceb9ef184915c5c 0.0s done
+#32 naming to docker.io/nava/otel-collector:s21d
+#32 ...
+
+#33 [keycloak 2/3] COPY deploy/compose/keycloak/quarkus.properties /opt/keycloak/conf/quarkus.properties
+#33 CACHED
+
+#32 [otel-collector] exporting to image
+#32 naming to docker.io/nava/otel-collector:s21d 0.1s done
+#32 DONE 0.4s
+
+#34 [nava-relay internal] load build context
+#34 ...
+
+#35 [keycloak 3/3] RUN /opt/keycloak/bin/kc.sh build
+#35 CACHED
+
+#34 [nava-relay internal] load build context
+#34 ...
+
+#36 [temporal-server stage-1 5/7] COPY --from=build /out/schema /etc/temporal/schema
+#36 CACHED
+
+#37 [temporal-server build 2/7] WORKDIR /src
+#37 CACHED
+
+#38 [temporal-server stage-1 6/7] COPY scripts/setup-schema.sh /usr/local/bin/setup-schema.sh
+#38 CACHED
+
+#39 [temporal-server build 4/7] RUN go mod download
+#39 CACHED
+
+#40 [temporal-server stage-1 2/7] RUN useradd --system --uid 10001 --no-create-home temporal
+#40 CACHED
+
+#41 [temporal-server build 5/7] RUN go build -trimpath       go.temporal.io/server/temporal       go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql       go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite       go.temporal.io/server/cmd/tools/sql
+#41 CACHED
+
+#42 [temporal-server build 6/7] COPY . .
+#42 CACHED
+
+#43 [temporal-server build 7/7] RUN go build -trimpath -o /out/temporal-server ./cmd/server  && go build -trimpath -o /out/temporal-sql-tool go.temporal.io/server/cmd/tools/sql  && cp -r "$(go list -m -f '{{.Dir}}' go.temporal.io/server)/schema/postgresql/v12" /out/schema  && chmod -R a+rX /out/schema
+#43 CACHED
+
+#44 [temporal-server build 3/7] COPY go.mod go.sum ./
+#44 CACHED
+
+#45 [temporal-server stage-1 3/7] COPY --from=build /out/temporal-server /usr/local/bin/temporal-server
+#45 CACHED
+
+#46 [temporal-server stage-1 4/7] COPY --from=build /out/temporal-sql-tool /usr/local/bin/temporal-sql-tool
+#46 CACHED
+
+#47 [temporal-server stage-1 7/7] COPY config /etc/temporal/config
+#47 CACHED
+
+#34 [nava-relay internal] load build context
+#34 ...
+
+#48 [keycloak] exporting to image
+#48 exporting layers done
+#48 writing image sha256:b4ca3a776d45f84ba4b761bbe6127ba726a83c9c63a15646d538d945bdbf343b 0.0s done
+#48 naming to docker.io/nava/keycloak:s21d 0.0s done
+#48 DONE 0.9s
+
+#49 [temporal-server] exporting to image
+#49 exporting layers done
+#49 writing image sha256:6bbe7e86a9828d1fcedf71cd327e66f3a91f9facae34f0bea84c805772bf3525 0.0s done
+#49 naming to docker.io/nava/temporal-server:s21d 0.0s done
+#49 DONE 0.7s
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 437.59kB 4.4s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 809.04kB 9.6s
+#34 ...
+
+#51 [otel-collector] resolving provenance for metadata file
+#51 ...
+
+#52 [keycloak] resolving provenance for metadata file
+#52 ...
+
+#53 [temporal-server] resolving provenance for metadata file
+#53 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 1.15MB 14.7s
+#34 ...
+
+#52 [keycloak] resolving provenance for metadata file
+#52 DONE 12.0s
+
+#51 [otel-collector] resolving provenance for metadata file
+#51 DONE 12.0s
+
+#53 [temporal-server] resolving provenance for metadata file
+#53 DONE 12.0s
+
+#34 [nava-relay internal] load build context
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 1.51MB 21.9s
+#34 transferring context: 1.66MB 26.9s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 1.84MB 31.9s
+#34 transferring context: 1.94MB 37.2s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 2.00MB 42.6s
+#34 transferring context: 2.13MB 47.7s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 2.19MB 52.8s
+#34 transferring context: 2.34MB 58.1s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 2.46MB 63.1s
+#34 transferring context: 2.60MB 68.3s
+#34 transferring context: 2.74MB 73.4s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 2.92MB 78.4s
+#34 transferring context: 3.10MB 83.7s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 3.29MB 88.8s
+#34 transferring context: 3.57MB 93.9s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 3.78MB 99.0s
+#34 transferring context: 3.95MB 104.4s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 4.23MB 109.5s
+#34 transferring context: 4.46MB 114.7s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 4.77MB 119.8s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 transferring context: 4.92MB 125.0s
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 5.08MB 130.1s
+#34 transferring context: 5.33MB 135.1s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 5.54MB 140.2s
+#34 transferring context: 5.72MB 145.4s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 6.05MB 150.4s
+#34 transferring context: 6.51MB 155.5s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 6.82MB 160.6s
+#34 transferring context: 7.08MB 165.9s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 7.23MB 171.0s
+#34 transferring context: 7.38MB 176.2s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 7.57MB 181.2s
+#34 transferring context: 7.65MB 186.4s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 7.75MB 191.5s
+#34 ...
+
+#54 [db-roles stage-1 2/3] RUN adduser -D -u 10001 nava
+#54 CACHED
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 8.67MB 196.7s
+#34 ...
+
+#50 [migrate internal] load build context
+#50 ...
+
+#34 [nava-relay internal] load build context
+#34 transferring context: 10.13MB 201.9s
+#34 transferring context: 11.58MB 206.2s done
+#34 DONE 207.6s
+
+#50 [migrate internal] load build context
+#50 transferring context: 11.58MB 206.1s done
+#50 DONE 207.5s
+
+#55 [migrate build 3/8] COPY go.mod go.sum ./
+#55 CACHED
+
+#56 [migrate build 4/8] RUN go mod download
+#56 CACHED
+
+#57 [migrate build 5/8] COPY cmd ./cmd
+#57 CACHED
+
+#58 [migrate build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-db ./cmd/nava-db
+#58 CACHED
+
+#59 [migrate build 6/8] COPY db ./db
+#59 CACHED
+
+#60 [migrate build 7/8] COPY internal ./internal
+#60 CACHED
+
+#61 [migrate stage-1 3/3] COPY --from=build /out/nava-db /usr/local/bin/nava-db
+#61 CACHED
+
+#62 [nava-purge build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-purge ./cmd/nava-purge
+#62 CACHED
+
+#63 [nava-purge stage-1 3/3] COPY --from=build /out/nava-purge /usr/local/bin/nava-purge
+#63 CACHED
+
+#64 [nava-core build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-core ./cmd/nava-core
+#64 CACHED
+
+#65 [nava-core stage-1 3/3] COPY --from=build /out/nava-core /usr/local/bin/nava-core
+#65 CACHED
+
+#66 [nava-onboard build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-onboard ./cmd/nava-onboard
+#66 CACHED
+
+#67 [nava-onboard stage-1 3/3] COPY --from=build /out/nava-onboard /usr/local/bin/nava-onboard
+#67 CACHED
+
+#68 [nava-groupsync build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-groupsync ./cmd/nava-groupsync
+#68 CACHED
+
+#69 [nava-groupsync stage-1 3/3] COPY --from=build /out/nava-groupsync /usr/local/bin/nava-groupsync
+#69 CACHED
+
+#70 [nava-relay build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-relay ./cmd/nava-relay
+#70 CACHED
+
+#71 [nava-onboard build 5/8] COPY cmd ./cmd
+#71 CACHED
+
+#72 [nava-onboard build 6/8] COPY internal ./internal
+#72 CACHED
+
+#73 [nava-worker build 8/8] RUN CGO_ENABLED=0 go build -trimpath -tags "" -o /out/nava-worker ./cmd/nava-worker
+#73 CACHED
+
+#74 [nava-onboard build 2/8] WORKDIR /src
+#74 CACHED
+
+#75 [nava-onboard build 4/8] RUN go mod download
+#75 CACHED
+
+#76 [nava-onboard build 7/8] COPY api ./api
+#76 CACHED
+
+#77 [nava-onboard build 3/8] COPY go.mod go.sum ./
+#77 CACHED
+
+#78 [nava-relay stage-1 3/3] COPY --from=build /out/nava-relay /usr/local/bin/nava-relay
+#78 CACHED
+
+#79 [nava-worker stage-1 3/3] COPY --from=build /out/nava-worker /usr/local/bin/nava-worker
+#79 CACHED
+
+#80 [nava-core] exporting to image
+#80 exporting layers done
+#80 writing image sha256:a3612202173ef04f05b09b902a9a9af6ed7ff1052f987ba322df86ddbfeb347a 0.0s done
+#80 naming to docker.io/nava/nava-core:s21d
+#80 ...
+
+#81 [migrate] exporting to image
+#81 exporting layers done
+#81 writing image sha256:24535045773da2ac9ef3442d426799bba7f2dc8f205244e99d8f0ecf34ab465c 0.0s done
+#81 naming to docker.io/nava/nava-db:s21d 0.0s done
+#81 DONE 0.1s
+
+#80 [nava-core] exporting to image
+#80 naming to docker.io/nava/nava-core:s21d 0.1s done
+#80 DONE 0.2s
+
+#82 [db-roles] exporting to image
+#82 exporting layers done
+#82 writing image sha256:0a814f512ccfd40cc14ad5bc7b6422bad6a08e02c42014cecd9ee5299129e904 0.0s done
+#82 naming to docker.io/nava/nava-db:s21d 0.1s done
+#82 DONE 0.2s
+
+#83 [nava-groupsync] exporting to image
+#83 exporting layers done
+#83 writing image sha256:fd81a274c072247f70be52c8e0c9b9e572f14f94cc1849ef917f12cf34a1ef8e 0.1s done
+#83 naming to docker.io/nava/nava-groupsync:s21d 0.0s done
+#83 DONE 0.3s
+
+#84 [nava-purge] exporting to image
+#84 exporting layers done
+#84 writing image sha256:93ca12e1a29f033f4b68cecc5b0f93de3f4331c8e41de4748da122d278c65a61 0.1s done
+#84 naming to docker.io/nava/nava-purge:s21d 0.1s done
+#84 DONE 0.3s
+
+#85 [nava-worker] exporting to image
+#85 exporting layers done
+#85 writing image sha256:5210199d02f43a8347795910bb958108b03c3dd6610ce063f0c17756e8a21181 0.1s done
+#85 naming to docker.io/nava/nava-worker:s21d 0.0s done
+#85 DONE 0.3s
+
+#86 [nava-onboard] exporting to image
+#86 exporting layers done
+#86 writing image sha256:0ef3229cc12759d117b0bcf94132c3e295d458cce88b40f2c2f48ea8e187a0f5 0.1s done
+#86 naming to docker.io/nava/nava-onboard:s21d 0.1s done
+#86 DONE 0.3s
+
+#87 [nava-relay] exporting to image
+#87 exporting layers done
+#87 writing image sha256:388f801c6795b15144cd8ca49b62ce3deb0dccd7f92ae5ee7a592ec9875dfb54 0.1s done
+#87 naming to docker.io/nava/nava-relay:s21d 0.1s done
+#87 DONE 0.3s
+
+#88 [migrate] resolving provenance for metadata file
+#88 DONE 0.6s
+
+#89 [nava-core] resolving provenance for metadata file
+#89 DONE 0.4s
+
+#90 [db-roles] resolving provenance for metadata file
+#90 DONE 0.5s
+
+#91 [nava-groupsync] resolving provenance for metadata file
+#91 DONE 0.3s
+
+#92 [nava-relay] resolving provenance for metadata file
+#92 DONE 0.1s
+
+#93 [nava-onboard] resolving provenance for metadata file
+#93 DONE 0.4s
+
+#94 [nava-worker] resolving provenance for metadata file
+#94 DONE 0.2s
+
+#95 [nava-purge] resolving provenance for metadata file
+#95 DONE 0.1s
+ Image nava/nava-purge:s21d Built 
+ Image nava/keycloak:s21d Built 
+ Image nava/otel-collector:s21d Built 
+ Image nava/temporal-server:s21d Built 
+ Image nava/nava-onboard:s21d Built 
+ Image nava/nava-relay:s21d Built 
+ Image nava/nava-db:s21d Built 
+ Image nava/nava-db:s21d Built 
+ Image nava/nava-groupsync:s21d Built 
+ Image nava/nava-core:s21d Built 
+ Image nava/nava-worker:s21d Built 
+ Network nava-s21d_default Creating 
+ Network nava-s21d_internal Creating 
+ Network nava-s21d_operator Creating 
+ Network nava-s21d_temporal-backplane Creating 
+ Volume nava-s21d_openobserve-data Creating 
+ Volume nava-s21d_pgdata Creating 
+ Volume nava-s21d_pgsocket Creating 
+ Volume nava-s21d_pgsocket Created 
+ Network nava-s21d_operator Created 
+ Network nava-s21d_internal Created 
+ Container nava-s21d-otel-collector-1 Creating 
+ Container nava-s21d-prometheus-1 Creating 
+ Volume nava-s21d_pgdata Created 
+ Volume nava-s21d_openobserve-data Created 
+ Container nava-s21d-openobserve-1 Creating 
+ Network nava-s21d_temporal-backplane Created 
+ Container nava-s21d-postgres-1 Creating 
+ Network nava-s21d_default Created 
+ Container nava-s21d-otel-collector-1 Created 
+ Container nava-s21d-openobserve-1 Created 
+ Container nava-s21d-prometheus-1 Created 
+ Container nava-s21d-postgres-1 Created 
+ Container nava-s21d-db-roles-1 Creating 
+ Container nava-s21d-db-roles-1 Created 
+ Container nava-s21d-migrate-1 Creating 
+ Container nava-s21d-keycloak-1 Creating 
+ Container nava-s21d-temporal-schema-1 Creating 
+ Container nava-s21d-migrate-1 Created 
+ Container nava-s21d-pgbouncer-1 Creating 
+ Container nava-s21d-temporal-schema-1 Created 
+ Container nava-s21d-temporal-server-1 Creating 
+ Container nava-s21d-keycloak-1 Created 
+ Container nava-s21d-temporal-server-1 Created 
+ Container nava-s21d-temporal-1 Creating 
+ Container nava-s21d-temporal-1 Created 
+ Container nava-s21d-temporal-ui-1 Creating 
+ Container nava-s21d-pgbouncer-1 Created 
+ Container nava-s21d-nava-relay-1 Creating 
+ Container nava-s21d-nava-groupsync-1 Creating 
+ Container nava-s21d-nava-onboard-1 Creating 
+ Container nava-s21d-nava-worker-1 Creating 
+ Container nava-s21d-nava-purge-1 Creating 
+ Container nava-s21d-nava-core-1 Creating 
+ Container nava-s21d-nava-onboard-1 Created 
+ Container nava-s21d-nava-groupsync-1 Created 
+ Container nava-s21d-nava-purge-1 Created 
+ Container nava-s21d-temporal-ui-1 Created 
+ Container nava-s21d-nava-core-1 Created 
+ Container nava-s21d-nava-relay-1 Created 
+ Container nava-s21d-nava-worker-1 Created 
+ Container nava-s21d-openobserve-1 Starting 
+ Container nava-s21d-otel-collector-1 Starting 
+ Container nava-s21d-postgres-1 Starting 
+ Container nava-s21d-prometheus-1 Starting 
+ Container nava-s21d-openobserve-1 Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint nava-s21d-openobserve-1 (70607acbb34e3c29b40cd93537f576a3a37e4e6c7488db6f4584d0e12e58473a): Bind for 127.0.0.1:5080 failed: port is already allocated 
+ Container nava-s21d-otel-collector-1 interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-prometheus-1 interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-nava-worker-1 not started: condition "service_healthy" of service "otel-collector" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-nava-relay-1 not started: condition "service_healthy" of service "otel-collector" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-nava-core-1 not started: condition "service_healthy" of service "otel-collector" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-temporal-1 not started: condition "service_healthy" of service "temporal-server" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-temporal-server-1 not started: condition "service_completed_successfully" of service "temporal-schema" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-temporal-schema-1 not started: condition "service_completed_successfully" of service "db-roles" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-nava-purge-1 not started: condition "service_healthy" of service "otel-collector" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-nava-onboard-1 not started: condition "service_healthy" of service "keycloak" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-nava-groupsync-1 not started: condition "service_healthy" of service "keycloak" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-pgbouncer-1 not started: condition "service_completed_successfully" of service "migrate" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-migrate-1 not started: condition "service_completed_successfully" of service "db-roles" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-keycloak-1 not started: condition "service_completed_successfully" of service "db-roles" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-db-roles-1 not started: condition "service_healthy" of service "postgres" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-temporal-ui-1 not started: condition "service_healthy" of service "temporal" not reached: interrupted by the failure of Container nava-s21d-openobserve-1 
+ Container nava-s21d-postgres-1 interrupted by the failure of Container nava-s21d-openobserve-1 
+Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint nava-s21d-openobserve-1 (70607acbb34e3c29b40cd93537f576a3a37e4e6c7488db6f4584d0e12e58473a): Bind for 127.0.0.1:5080 failed: port is already allocated
+EXIT 1

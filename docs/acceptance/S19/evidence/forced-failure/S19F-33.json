@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa/01a23ca0-9a67-7957-b5f5-f33912974072",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null,
+      "Cookie": "********"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "created_at": "2026-12-03T15:58:07.976099Z",
+      "data": {
+        "branch": "bangalore",
+        "short_description": "S19 08a83d5a blr1",
+        "state": "new"
+      },
+      "id": "01a23ca0-9a67-7957-b5f5-f33912974072",
+      "number": "VISA/BLR/26/02/12",
+      "schema_version": 2,
+      "state": "new",
+      "updated_at": "2026-12-03T15:58:07.976099Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "still VISA/BLR/26/02/12",
+      "status": "pass"
+    }
+  ]
+}

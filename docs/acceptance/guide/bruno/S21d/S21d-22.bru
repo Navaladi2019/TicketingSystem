@@ -1,0 +1,32 @@
+meta {
+  name: S21d.22 AC4: an 11th promoted field in the tenant: 422 index_quota_exceeded, nothing written
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/{{s21d_q2}}/fields/t2/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-over-tenant
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit refused: 11th promoted field in tenant A (S21d.22)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('index_quota_exceeded', 422);
+}
+
+docs {
+  `t2` of q2 would be that type's second text slot, inside the per-type quota, so the refusal is the tenant cap of 10 (A3-3). Nothing is written: verify.sql finds no `refused` audit entry, and the end count of tenant A's promoted fields is 9 (see the README's end state).
+}

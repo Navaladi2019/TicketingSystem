@@ -1,0 +1,52 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/number-formats",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "1702",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-card",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"key\": \"s19_card_e44f5d4c\",\n  \"document\": {\n    \"template\": \"{prefix}-{field:aa}-{field:bb}-{seq:3}\",\n    \"overflow\": \"refuse\",\n    \"fields\": {\n      \"aa\": {\n        \"a0\": \"A0\",\n        \"a1\": \"A1\",\n        \"a2\": \"A2\",\n        \"a3\": \"A3\",\n        \"a4\": \"A4\",\n        \"a5\": \"A5\",\n        \"a6\": \"A6\",\n        \"a7\": \"A7\",\n        \"a8\": \"A8\",\n        \"a9\": \"A9\",\n        \"a10\": \"A10\",\n        \"a11\": \"A11\",\n        \"a12\": \"A12\",\n        \"a13\": \"A13\",\n        \"a14\": \"A14\",\n        \"a15\": \"A15\",\n        \"a16\": \"A16\",\n        \"a17\": \"A17\",\n        \"a18\": \"A18\",\n        \"a19\": \"A19\",\n        \"a20\": \"A20\",\n        \"a21\": \"A21\",\n        \"a22\": \"A22\",\n        \"a23\": \"A23\",\n        \"a24\": \"A24\",\n        \"a25\": \"A25\",\n        \"a26\": \"A26\",\n        \"a27\": \"A27\",\n        \"a28\": \"A28\",\n        \"a29\": \"A29\",\n        \"a30\": \"A30\",\n        \"a31\": \"A31\",\n        \"a32\": \"A32\",\n        \"a33\": \"A33\",\n        \"a34\": \"A34\",\n        \"a35\": \"A35\",\n        \"a36\": \"A36\",\n        \"a37\": \"A37\",\n        \"a38\": \"A38\",\n        \"a39\": \"A39\"\n      },\n      \"bb\": {\n        \"b0\": \"B0\",\n        \"b1\": \"B1\",\n        \"b2\": \"B2\",\n        \"b3\": \"B3\",\n        \"b4\": \"B4\",\n        \"b5\": \"B5\",\n        \"b6\": \"B6\",\n        \"b7\": \"B7\",\n        \"b8\": \"B8\",\n        \"b9\": \"B9\",\n        \"b10\": \"B10\",\n        \"b11\": \"B11\",\n        \"b12\": \"B12\",\n        \"b13\": \"B13\",\n        \"b14\": \"B14\",\n        \"b15\": \"B15\",\n        \"b16\": \"B16\",\n        \"b17\": \"B17\",\n        \"b18\": \"B18\",\n        \"b19\": \"B19\",\n        \"b20\": \"B20\",\n        \"b21\": \"B21\",\n        \"b22\": \"B22\",\n        \"b23\": \"B23\",\n        \"b24\": \"B24\",\n        \"b25\": \"B25\",\n        \"b26\": \"B26\",\n        \"b27\": \"B27\",\n        \"b28\": \"B28\",\n        \"b29\": \"B29\"\n      }\n    }\n  }\n}"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "type": "urn:nava:problem:number_format_invalid",
+      "title": "Invalid number format",
+      "status": 422,
+      "code": "number_format_invalid",
+      "detail": "The number format is not accepted. Nothing was published. See errors for the field and position.",
+      "instance": "urn:nava:request:d926e1bbf33abe94b2ae35f19d58c3eb",
+      "errors": [
+        {
+          "pointer": "/document/fields",
+          "rule": "cardinality"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 422",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code number_format_invalid",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    },
+    {
+      "test": "one error at /document/fields, rule cardinality",
+      "status": "pass"
+    }
+  ]
+}

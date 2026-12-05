@@ -1,0 +1,32 @@
+meta {
+  name: S4.22 Negative: a tenant admin promotes a field
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{onb_key}}-promote-admin
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "self-service"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  Only an operator token reaches `promoteField` (ADR-006-A3 A3-3): a tenant admin's token is 403 and nothing is written.
+}

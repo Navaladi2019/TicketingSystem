@@ -1,0 +1,54 @@
+meta {
+  name: S21d.25 AC4: the admin unflags the promoted s21d_level: 201, filters 400 at once, then the registry row is gone
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-unflag-level
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": "set by the pre-request script"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const d = JSON.parse(bru.getVar('s21d_def'));
+  delete d.schema.properties.s21d_level['x-nava-filterable'];
+  req.setBody({ definition: d });
+}
+
+script:post-response {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const now = await T.list('admin_a_token', 'incident', 'filter[s21d_level]=1&limit=1');
+  const ss = await T.watch('a', 'incident', 's21d_level', s => s.status === 404, { every: 5000, limit: 1800000 });
+  bru.setVar('s21d_unflag', JSON.stringify({ now: { status: now.status, code: now.data && now.data.code }, ss: ss.map(s => [s.at_s, s.status, s.state, s.storage, s.slot]) }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s21d_prev', String(N.json().version));
+  const d = JSON.parse(bru.getVar('s21d_def')); delete d.schema.properties.s21d_level['x-nava-filterable']; bru.setVar('s21d_def', JSON.stringify(d));
+  const o = JSON.parse(bru.getVar('s21d_unflag'));
+  test('at once: 400 field_not_filterable', () => expect([o.now.status, o.now.code]).to.eql([400, 'field_not_filterable']));
+  test('the registry row is deleted in the end (404)', () => expect(o.ss[o.ss.length - 1][1]).to.eql(404));
+  test('while it existed, it held slot 2 and was never ready on the slot again', () => o.ss.slice(0, -1).forEach(s => expect(s[2]).to.not.eql('ready')));
+  console.log('S21d.25 samples', JSON.stringify(o.ss));
+}
+
+docs {
+  S22's unflag on a promoted field, as reworked by T6 (TICK-1222, D-7A3-5): the publish sets `removing`, so filters answer 400 `field_not_filterable` at once. `FieldIndexRemove` sets `storage = side`, runs the barrier, sweeps `px_num_2` to NULL for every incident, checks that none is left, and only then clears `slot` and deletes the registry row. The request polls the row every 5 s until it is gone (404). run-kit.sh's `registry-samples.txt` has `px_num_2`'s non-NULL count next to the slot at each sample.
+}

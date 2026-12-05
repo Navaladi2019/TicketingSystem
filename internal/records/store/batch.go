@@ -430,16 +430,18 @@ func QueueInsertNumbered(b *pgx.Batch, r *Record, prefix string, format numberin
 	base := []any{
 		r.TenantID, r.ID, r.Version, r.EntityDefinitionID, r.SchemaVersion, r.State,
 		r.RequesterID, r.AssigneeID, r.AssignmentGroupID, r.CreatedBy, jsonParam(data),
-		r.CausationOriginID, r.CausationDepth, prefix, scope.KeyPrefix,
+		r.CausationOriginID, r.CausationDepth, prefix, scope.KeyPrefix + scope.KeySuffix,
 	}
 	// The counter row, read back by its key: $15 for a scope with no date
-	// part, else $15 completed with the date part of local, the transaction's
-	// now() in the numbering time zone, exactly as the upsert computed it.
+	// part, else the key's prefix completed with the date part of local, the
+	// transaction's now() in the numbering time zone, exactly as the upsert
+	// computed it, then the key's field part.
 	key, local := "$15::text", ""
 	if scope.Dated() {
-		base = append(base, scope.TimeZone, scope.Patterns)
+		base[len(base)-1] = scope.KeyPrefix
+		base = append(base, scope.TimeZone, scope.Patterns, scope.KeySuffix)
 		local = `(now() AT TIME ZONE coalesce(nullif($16::text, ''), (SELECT t.time_zone FROM tenants t WHERE t.id = $1)))`
-		key = `$15::text || (SELECT string_agg(to_char(` + local + `, p.f), '' ORDER BY p.i) FROM unnest($17::text[]) WITH ORDINALITY AS p(f, i))`
+		key = `$15::text || (SELECT string_agg(to_char(` + local + `, p.f), '' ORDER BY p.i) FROM unnest($17::text[]) WITH ORDINALITY AS p(f, i)) || $18::text`
 	}
 	// The number, rendered from the counter value the upsert left. The
 	// format's literal text is bound as parameters after base, never pasted

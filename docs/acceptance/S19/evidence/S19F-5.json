@@ -1,0 +1,71 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/number-formats",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "267",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-fmt",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"key\": \"s19_branch_e44f5d4c\",\n  \"document\": {\n    \"template\": \"{prefix}/{field:branch}/{yy}/{seq:2}/{MM}\",\n    \"overflow\": \"refuse\",\n    \"fields\": {\n      \"branch\": {\n        \"bangalore\": \"BLR\",\n        \"delhi\": \"DEL\",\n        \"chennai\": \"MAA\"\n      }\n    }\n  }\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "01a23c9e-27a2-778b-9674-f6fd544b5749",
+      "key": "s19_branch_e44f5d4c",
+      "version": 1,
+      "current_version": 1,
+      "document": {
+        "fields": {
+          "branch": {
+            "delhi": "DEL",
+            "chennai": "MAA",
+            "bangalore": "BLR"
+          }
+        },
+        "overflow": "refuse",
+        "template": "{prefix}/{field:branch}/{yy}/{seq:2}/{MM}"
+      },
+      "compiled": {
+        "Head": "{prefix}/{field:branch}/{yy}/",
+        "Tail": "/{MM}",
+        "Epoch": -1,
+        "Width": 2,
+        "Fields": {
+          "branch": {
+            "delhi": "DEL",
+            "chennai": "MAA",
+            "bangalore": "BLR"
+          }
+        },
+        "Overflow": "refuse",
+        "TimeZone": "",
+        "ScopeParts": [
+          "{field:branch}",
+          "{yy}",
+          "{MM}"
+        ],
+        "CompiledSHA256": "208576a1fb94b465225e73dfc968c4ecf814bcc92b1b71533591aa222a91d620"
+      },
+      "compiled_sha256": "208576a1fb94b465225e73dfc968c4ecf814bcc92b1b71533591aa222a91d620",
+      "created_at": "2026-12-03T15:55:27.520422Z",
+      "created_by": "01a23c9d-7c7b-7e90-be32-5cda0ed24824"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "version 1, the template and the codes",
+      "status": "pass"
+    }
+  ]
+}

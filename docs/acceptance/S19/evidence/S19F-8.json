@@ -1,0 +1,48 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "87",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-del1",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"data\": {\n    \"short_description\": \"S19 e44f5d4c del1\",\n    \"branch\": \"delhi\"\n  }\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "created_at": "2026-12-03T15:55:27.592564Z",
+      "data": {
+        "branch": "delhi",
+        "short_description": "S19 e44f5d4c del1",
+        "state": "new"
+      },
+      "id": "01a23c9e-27e8-7136-8d59-57fc385d7798",
+      "number": "VISA/DEL/26/01/12",
+      "schema_version": 2,
+      "state": "new",
+      "updated_at": "2026-12-03T15:55:27.592564Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "number is VISA/DEL/26/01/12",
+      "status": "pass"
+    },
+    {
+      "test": "branch delhi",
+      "status": "pass"
+    }
+  ]
+}

@@ -128,9 +128,11 @@ func wantRCGuard(t *testing.T, what string, err error) {
 
 // rcTriggerViolations reports, from the catalogue, how the records triggers
 // break the E1-2 precondition: the D4 sync trigger (the one calling
-// record_field_values_sync) must be exactly one AFTER ROW trigger, and no
-// other trigger function on records may read record_index_fields. It returns
-// "" when they hold, and the names of the triggers it inspected.
+// record_field_values_sync) must be exactly one AFTER ROW trigger, and any
+// other trigger function on records that reads record_index_fields must open
+// with the E1-5 guard (since TICK-1219, the A3-4 BEFORE trigger
+// record_px_slots_sync reads it, and must be exactly one BEFORE ROW trigger).
+// It returns "" when they hold, and the names of the triggers it inspected.
 //
 // pg_trigger.tgtype bits (src/include/catalog/pg_trigger.h): 1 ROW,
 // 2 BEFORE, 64 INSTEAD; AFTER is neither 2 nor 64.
@@ -146,8 +148,12 @@ WITH t AS (
     SELECT 'want exactly one sync trigger, found ' || count(*)
     FROM t WHERE proname = 'record_field_values_sync' HAVING count(*) <> 1
     UNION ALL
-    SELECT 'trigger ' || tgname || ' (' || proname || ') reads record_index_fields'
+    SELECT 'trigger ' || tgname || ' (' || proname || ') reads record_index_fields without the E1-5 guard'
     FROM t WHERE proname <> 'record_field_values_sync' AND prosrc ILIKE '%record_index_fields%'
+      AND prosrc NOT LIKE '%BEGIN%IF current_setting(''transaction_isolation'') <> ''read committed'' THEN%RAISE EXCEPTION%'
+    UNION ALL
+    SELECT 'want exactly one BEFORE ROW px slots trigger, found ' || count(*)
+    FROM t WHERE proname = 'record_px_slots_sync' AND tgtype & 3 = 3 HAVING count(*) <> 1
 )
 SELECT coalesce((SELECT string_agg(msg, '; ' ORDER BY msg) FROM v), ''),
        (SELECT string_agg(tgname || ':' || proname, ',' ORDER BY tgname) FROM t)`
@@ -164,10 +170,11 @@ func checkRCTriggers(t *testing.T, q interface {
 }
 
 // Acceptance (ADR-006-E1 rev 2, E1-5): after migrations, the D4 sync trigger
-// on records is AFTER ROW, and no other trigger on records reads
-// record_index_fields. The check bites: in a rolled-back transaction it
-// fails when the sync trigger is redefined BEFORE ROW, and when a second
-// records trigger function reads the registry.
+// on records is AFTER ROW, and every other trigger on records that reads
+// record_index_fields carries the E1-5 guard. The check bites: in a
+// rolled-back transaction it fails when the sync trigger is redefined BEFORE
+// ROW, when a second records trigger function reads the registry without the
+// guard, and when the px slots trigger is gone.
 func TestP705cRecordsTriggerCatalog(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -176,7 +183,8 @@ func TestP705cRecordsTriggerCatalog(t *testing.T) {
 		t.Errorf("records triggers break the E1-2 precondition: %s", violations)
 	}
 	t.Logf("inspected records triggers: %s", inspected)
-	for _, want := range []string{"records_field_values_sync:record_field_values_sync", "records_field_values_purge:record_field_values_purge"} {
+	for _, want := range []string{"records_field_values_sync:record_field_values_sync", "records_field_values_purge:record_field_values_purge",
+		"records_px_slots_sync:record_px_slots_sync"} {
 		if !strings.Contains(","+inspected+",", ","+want+",") {
 			t.Errorf("inspected %q, want it to include %s", inspected, want)
 		}
@@ -199,7 +207,10 @@ func TestP705cRecordsTriggerCatalog(t *testing.T) {
 			`CREATE FUNCTION e15_mutant() RETURNS trigger LANGUAGE plpgsql AS $f$
 			 BEGIN PERFORM 1 FROM record_index_fields WHERE tenant_id = NEW.tenant_id; RETURN NEW; END $f$;
 			 CREATE TRIGGER records_e15_mutant BEFORE INSERT ON records FOR EACH ROW EXECUTE FUNCTION e15_mutant()`,
-			"trigger records_e15_mutant (e15_mutant) reads record_index_fields"},
+			"trigger records_e15_mutant (e15_mutant) reads record_index_fields without the E1-5 guard"},
+		{"px slots trigger dropped",
+			`DROP TRIGGER records_px_slots_sync ON records`,
+			"want exactly one BEFORE ROW px slots trigger, found 0"},
 	}
 	ctx := context.Background()
 	for _, m := range mutations {

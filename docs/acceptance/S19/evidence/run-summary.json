@@ -1,0 +1,661 @@
+{
+  "requests": 35,
+  "tests": 111,
+  "failed": 0,
+  "results": [
+    {
+      "request": "S19F-1",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-2",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-3",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-4",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "UTC",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-5",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "version 1, the template and the codes",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-6",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "version 2 pins the format, version 1",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-7",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/BLR/26/01/12",
+          "status": "pass"
+        },
+        {
+          "test": "branch bangalore",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-8",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/DEL/26/01/12",
+          "status": "pass"
+        },
+        {
+          "test": "branch delhi",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-9",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/BLR/26/02/12",
+          "status": "pass"
+        },
+        {
+          "test": "branch bangalore",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-10",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/DEL/26/02/12",
+          "status": "pass"
+        },
+        {
+          "test": "branch delhi",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-11",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/BLR/26/01/12",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-12",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code number_format_invalid",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "one error, at the branch property, rule required",
+          "status": "pass"
+        },
+        {
+          "test": "nothing written: the type is still at version 1 on the default numbering",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-13",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code number_format_invalid",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "one error, at the branch property, rule immutable",
+          "status": "pass"
+        },
+        {
+          "test": "nothing written: the type is still at version 1 on the default numbering",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-14",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code number_format_invalid",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "one error, at the branch property, rule enum",
+          "status": "pass"
+        },
+        {
+          "test": "nothing written: the type is still at version 1 on the default numbering",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-15",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code number_format_invalid",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "one error, at the branch property, rule masked",
+          "status": "pass"
+        },
+        {
+          "test": "nothing written: the type is still at version 1 on the default numbering",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-16",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code number_format_invalid",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "one error at /document/fields, rule cardinality",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-17",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "version 1",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-18",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_immutable",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "one error at /data/branch, rule immutable",
+          "status": "pass"
+        },
+        {
+          "test": "the body names no branch value",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-19",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_immutable",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "rule immutable at /data/branch",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-20",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_immutable",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-21",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "version 1, branch bangalore, number unchanged",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-22",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "current",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-23",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/BLR/26/03/12",
+          "status": "pass"
+        },
+        {
+          "test": "branch bangalore",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-24",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "note written by the workflow (the run reached the record)",
+          "status": "pass"
+        },
+        {
+          "test": "branch still bangalore, number unchanged",
+          "status": "pass"
+        },
+        {
+          "test": "version 2: the create and the note write only",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-25",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "two rows: the note write (workflow), then the create",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-26",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "at least one of tenant A's runs failed",
+          "status": "pass"
+        },
+        {
+          "test": "its failure is the update_record validation rejection",
+          "status": "pass"
+        },
+        {
+          "test": "the failure names no branch value",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-27",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-28",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the publish: 201, needs_backfill, the format still pinned",
+          "status": "pass"
+        },
+        {
+          "test": "the job is done: nothing rewritten, nothing failed",
+          "status": "pass"
+        },
+        {
+          "test": "s19_blr1: branch and number unchanged (VISA/BLR/26/01/12)",
+          "status": "pass"
+        },
+        {
+          "test": "s19_del1: branch and number unchanged (VISA/DEL/26/01/12)",
+          "status": "pass"
+        },
+        {
+          "test": "s19_blr2: branch and number unchanged (VISA/BLR/26/02/12)",
+          "status": "pass"
+        },
+        {
+          "test": "s19_del2: branch and number unchanged (VISA/DEL/26/02/12)",
+          "status": "pass"
+        },
+        {
+          "test": "s19_blr3: branch and number unchanged (VISA/BLR/26/03/12)",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-29",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code mask_conflicts_number_format",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "errors at /masks, rule field:branch",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-30",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "same version, no mask",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-31",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "ACL version + 1 with the branch mask",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-32",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "number_format null",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-33",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "still VISA/BLR/26/01/12",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-34",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "VISA and seven digits, no BLR",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S19F-35",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "number is VISA/DEL/26/01/12",
+          "status": "pass"
+        },
+        {
+          "test": "admin@tenant-a reading tenant B's ticket: 404 not_found",
+          "status": "pass"
+        },
+        {
+          "test": "the 404 names nothing of tenant B",
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}

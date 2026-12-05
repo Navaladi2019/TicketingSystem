@@ -70,10 +70,13 @@ func parseChildID(workflowID, wt string) (child, error) {
 	return child{tenant: tenant, field: field, version: version}, nil
 }
 
-// parseAnyChildID parses the id of a backfill or a removal child.
+// parseAnyChildID parses the id of a backfill, removal, promotion or
+// demotion child.
 func parseAnyChildID(workflowID string) (child, error) {
-	if c, err := parseChildID(workflowID, fieldindex.BackfillWorkflowType); err == nil {
-		return c, nil
+	for _, wt := range []string{fieldindex.BackfillWorkflowType, fieldindex.RemoveWorkflowType, fieldindex.PromoteWorkflowType} {
+		if c, err := parseChildID(workflowID, wt); err == nil {
+			return c, nil
+		}
 	}
-	return parseChildID(workflowID, fieldindex.RemoveWorkflowType)
+	return parseChildID(workflowID, fieldindex.DemoteWorkflowType)
 }

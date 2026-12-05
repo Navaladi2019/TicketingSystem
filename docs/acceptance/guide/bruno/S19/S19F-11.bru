@@ -1,0 +1,52 @@
+meta {
+  name: S19F.11 Isolation: tenant B's own Bangalore counter starts at 1
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{core_url}}/api/v1/records/visa
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: s19-{{s19_run}}-b-blr1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S19 {{s19_run}} tenant B",
+      "branch": "bangalore"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  const f = await T.call('admin_b_token', 'POST', '/api/v1/number-formats', { key: 's19_branch_b_' + T.run(), document: {"template": "{prefix}/{field:branch}/{yy}/{seq:2}/{MM}", "overflow": "refuse", "fields": {"branch": {"bangalore": "BLR", "delhi": "DEL", "chennai": "MAA"}}} });
+  if (f.status !== 201) throw new Error('tenant B format: HTTP ' + f.status + ' ' + JSON.stringify(f.data));
+  bru.setVar('s19_fmt_b', f.data.id);
+  const l = await T.call('admin_b_token', 'POST', '/api/v1/entity-types/visa/versions', { definition: {"schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["short_description", "state", "branch"], "properties": {"short_description": {"type": "string", "minLength": 1, "maxLength": 160}, "state": {"type": "string", "enum": ["new", "closed"], "default": "new"}, "branch": {"type": "string", "enum": ["bangalore", "delhi", "chennai"], "x-nava-immutable": true}, "note": {"type": "string", "maxLength": 200}}}, "fixed_columns": {"state": "state"}, "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}}, number_format: { id: f.data.id, version: 1 } });
+  if (l.status !== 201) throw new Error('tenant B link: HTTP ' + l.status + ' ' + JSON.stringify(l.data));
+  const z = await T.call('admin_b_token', 'PUT', '/api/v1/tenant/settings/time-zone', { time_zone: 'UTC' });
+  if (z.status !== 200) throw new Error('tenant B time zone: HTTP ' + z.status);
+  bru.setVar('s19_t0', String(Date.now()));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const T = require('./lib/s19')(N, bru);
+  const want = T.wants('BLR', 1, Number(bru.getVar('s19_t0')));
+  test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  bru.setVar('s19_b_blr1', N.json().id);
+}
+
+docs {
+  admin@tenant-b writes the same format in its own tenant and links it to its own `visa` type (pre-request), then creates a Bangalore ticket. Tenant A has issued two Bangalore numbers; tenant B's counter is its own and starts at 01.
+}

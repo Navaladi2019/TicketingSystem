@@ -1,0 +1,40 @@
+meta {
+  name: S19F.34 AC4: the next ticket's number carries no branch code
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{core_url}}/api/v1/records/visa
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s19-{{s19_run}}-after-mask
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S19 {{s19_run}} after the mask",
+      "branch": "bangalore"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('VISA and seven digits, no BLR', () => {
+    expect(N.json().number).to.match(/^VISA[0-9]{7}$/);
+    expect(N.json().number).to.not.include('BLR');
+  });
+  console.log('S19F.34', N.json().number);
+}
+
+docs {
+  admin@tenant-a (who may read `branch`) creates a Bangalore ticket: the default numbering gives `VISA` and seven digits.
+}

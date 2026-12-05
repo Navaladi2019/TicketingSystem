@@ -1,0 +1,48 @@
+meta {
+  name: S19F.8 AC1: Alice creates a Delhi ticket: VISA/DEL/<yy>/01/<MM>
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{core_url}}/api/v1/records/visa
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s19-{{s19_run}}-del1
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S19 {{s19_run}} del1",
+      "branch": "delhi"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s19')(N, bru);
+  bru.setVar('s19_t0', String(Date.now()));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const T = require('./lib/s19')(N, bru);
+  const want = T.wants('DEL', 1, Number(bru.getVar('s19_t0')));
+  test(`number is ${want[0]}`, () => expect(want).to.include(N.json().number));
+  test('branch delhi', () => expect(N.json().data.branch).to.eql('delhi'));
+  bru.setVar('s19_del1', N.json().id);
+  bru.setVar('s19_del1_number', N.json().number);
+  console.log('S19F.8', N.json().number);
+}
+
+docs {
+  Delhi has its own counter, also at 01.
+}

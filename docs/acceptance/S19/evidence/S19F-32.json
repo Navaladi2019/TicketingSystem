@@ -1,0 +1,106 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/visa",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null,
+      "Cookie": "********"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "key": "visa",
+      "name": "Visa application",
+      "number_prefix": "VISA",
+      "numbering_mode": "gaps",
+      "version": 4,
+      "current": true,
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description",
+          "state",
+          "branch"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          },
+          "branch": {
+            "type": "string",
+            "enum": [
+              "bangalore",
+              "delhi",
+              "chennai"
+            ],
+            "x-nava-immutable": true,
+            "default": "chennai"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "schema_sha256": "b94036120b590e4bd00489e4f50c9ce924deef8d43cf196a44ea7ec2232865d3",
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      },
+      "compat": "compatible",
+      "number_format": null,
+      "published_at": "2026-12-03T15:55:48.739449Z",
+      "backfill": {
+        "failed": 0,
+        "finished_at": "2026-12-03T15:55:46.894241Z",
+        "remaining": 0,
+        "rewritten": 0,
+        "skipped": 5,
+        "started_at": "2026-12-03T15:55:44.759911Z",
+        "state": "done",
+        "target_version": 3
+      }
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "number_format null",
+      "status": "pass"
+    }
+  ]
+}

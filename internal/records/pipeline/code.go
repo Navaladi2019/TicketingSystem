@@ -15,6 +15,7 @@ const (
 	CodeNotFound               = "not_found"
 	CodeVersionConflict        = "version_conflict"
 	CodeValidationFailed       = "validation_failed"
+	CodeFieldImmutable         = "field_immutable"
 	CodeUniqueViolation        = "unique_violation"
 	CodeIllegalTransition      = "illegal_transition"
 	CodeAssignmentGroupRemoved = "assignment_group_removed"
@@ -32,6 +33,7 @@ const (
 func ErrorCode(err error) string {
 	var (
 		ve *ErrValidation
+		fi *ErrFieldImmutable
 		uv *ErrUniqueViolation
 		it *ErrIllegalTransition
 		fw *authz.ErrFieldNotWritable
@@ -49,6 +51,8 @@ func ErrorCode(err error) string {
 		return CodeNotFound
 	case errors.As(err, &ve):
 		return CodeValidationFailed
+	case errors.As(err, &fi):
+		return CodeFieldImmutable
 	case errors.As(err, &uv):
 		return CodeUniqueViolation
 	case errors.As(err, &it):

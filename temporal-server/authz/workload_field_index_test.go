@@ -10,6 +10,7 @@ package authz
 // backfill around the coordinator (D10.5).
 
 import (
+	"slices"
 	"testing"
 
 	commandpb "go.temporal.io/api/command/v1"
@@ -21,6 +22,11 @@ import (
 const (
 	fieldIndexCoordinatorType = "field_index.coordinator"
 	fieldIndexBackfillType    = "field_index.backfill.run"
+	fieldIndexPromoteType     = "field_index.promote.run"
+	fieldIndexDemoteType      = "field_index.demote.run"
+	// promoteRunA and demoteRunA are transition children of coordinatorA.
+	promoteRunA = "t:tenantA:field_index.promote.run:3f0c4a52-7d6e-4b8a-9a51-2c1f0e9d8b7a:2"
+	demoteRunA  = "t:tenantA:field_index.demote.run:3f0c4a52-7d6e-4b8a-9a51-2c1f0e9d8b7a:2"
 	// coordinatorA is tenantA's coordinator (one id per tenant).
 	coordinatorA = "t:tenantA:field_index.coordinator"
 	// backfillRunA is a backfill child of coordinatorA for one field and
@@ -33,12 +39,13 @@ func fieldIndexSignalWithStart(wfID, wt string) *workflowservice.SignalWithStart
 		SignalName: "field_index.enqueue", WorkflowType: &commonpb.WorkflowType{Name: wt}, TaskQueue: interpreterQueue()}
 }
 
-// The child-only set is exactly the backfill and the removal (TICK-750), a
-// subset of the platform types, and disjoint from the start-only set: a type
-// in both could never run.
+// The child-only set is exactly the backfill, the removal (TICK-750), the
+// promotion and the demotion (TICK-1220), a subset of the platform types, and
+// disjoint from the start-only set: a type in both could never run.
 func TestChildOnlyWorkflowTypes(t *testing.T) {
-	if got := sortedKeys(childOnlyWorkflowTypes()); len(got) != 2 || got[0] != fieldIndexBackfillType || got[1] != fieldIndexRemoveType {
-		t.Fatalf("childOnlyWorkflowTypes = %v, want exactly [%s %s]", got, fieldIndexBackfillType, fieldIndexRemoveType)
+	want := []string{fieldIndexBackfillType, fieldIndexDemoteType, fieldIndexPromoteType, fieldIndexRemoveType}
+	if got := sortedKeys(childOnlyWorkflowTypes()); !slices.Equal(got, want) {
+		t.Fatalf("childOnlyWorkflowTypes = %v, want exactly %v", got, want)
 	}
 	for _, wt := range sortedKeys(childOnlyWorkflowTypes()) {
 		if !inSet(platformWorkflowTypes(), wt) {
@@ -251,4 +258,39 @@ func TestReservedIDsStayBoundAcrossContinueAsNew(t *testing.T) {
 	requireCommandAllow(t, respond(taskToken(t, coordinatorA), canAs(fieldIndexCoordinatorType)))
 	requireCommandAllow(t, respond(taskToken(t, removeRunA), canAs(fieldIndexRemoveType)))
 	requireCommandAllow(t, respond(taskToken(t, wfA), canAs(interpreterType)))
+}
+
+// TICK-1220: the promotion and the demotion run as children of the tenant's
+// coordinator only. The relay may not start or signal-with-start either, by
+// any id; the coordinator starts them in its own tenant only, and a run of
+// each schedules its activities and continues as itself.
+func TestTransitionsAreChildOnly(t *testing.T) {
+	for wt, id := range map[string]string{fieldIndexPromoteType: promoteRunA, fieldIndexDemoteType: demoteRunA} {
+		t.Run(wt, func(t *testing.T) {
+			for _, target := range []string{id, coordinatorA} {
+				requireWorkloadDeny(t, Relay, wf+"StartWorkflowExecution", interpreterStart(target, wt), ReasonWorkflowType)
+				requireWorkloadDeny(t, Relay, wf+"SignalWithStartWorkflowExecution", fieldIndexSignalWithStart(target, wt), ReasonWorkflowType)
+			}
+			_, _, logs := authorizeAs(t, Relay, wf+"StartWorkflowExecution", interpreterStart(id, wt))
+			if len(logs) != 1 || logs[0]["detail"] != `workflow type "`+wt+`" is child-only` {
+				t.Fatalf("log detail = %v, want the child-only detail", logs)
+			}
+
+			tok := taskToken(t, coordinatorA)
+			child := interpreterChild(id, jsonString("tenantA"))
+			child.GetStartChildWorkflowExecutionCommandAttributes().WorkflowType.Name = wt
+			requireCommandAllow(t, respond(tok, child))
+
+			bID := "t:tenantB:" + wt + ":3f0c4a52-7d6e-4b8a-9a51-2c1f0e9d8b7a:2"
+			bChild := interpreterChild(bID, jsonString("tenantB"))
+			bChild.GetStartChildWorkflowExecutionCommandAttributes().WorkflowType.Name = wt
+			requireCommandDeny(t, denyCase{name: "child in tenant B", req: respond(tok, bChild), reason: ReasonCrossTenant,
+				command: "StartChildWorkflowExecution", workflowID: coordinatorA, target: bID, commandIdx: "0"})
+
+			can := interpreterContinueAsNew(jsonString("tenantA"))
+			can.GetContinueAsNewWorkflowExecutionCommandAttributes().WorkflowType.Name = wt
+			requireCommandAllow(t, respond(taskToken(t, id), can))
+			requireCommandAllow(t, respond(taskToken(t, id), scheduleActivity(jsonString("tenantA"))))
+		})
+	}
 }

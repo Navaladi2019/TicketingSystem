@@ -1,0 +1,67 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/visa/01a23c9e-2a5b-734c-ae59-ffbd1923d32a/history",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "action": "update",
+          "after": {
+            "branch": "bangalore",
+            "note": "S19 workflow ran",
+            "short_description": "S19 e44f5d4c blr3",
+            "state": "new"
+          },
+          "at": "2026-12-03T15:55:28.664898Z",
+          "before": {
+            "branch": "bangalore",
+            "short_description": "S19 e44f5d4c blr3",
+            "state": "new"
+          },
+          "changed": [
+            "/data/note"
+          ],
+          "source": "workflow"
+        },
+        {
+          "action": "create",
+          "actor_id": "01a23c9d-7c7b-7ecd-88c7-f42370ee14ac",
+          "after": {
+            "branch": "bangalore",
+            "short_description": "S19 e44f5d4c blr3",
+            "state": "new"
+          },
+          "at": "2026-12-03T15:55:28.217742Z",
+          "changed": [
+            "/data/branch",
+            "/data/short_description",
+            "/data/state"
+          ],
+          "source": "user"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "two rows: the note write (workflow), then the create",
+      "status": "pass"
+    }
+  ]
+}

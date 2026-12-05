@@ -1,0 +1,1 @@
+s21d: FAILED: S21d verify at 207b6be48fc5ad7ec14653fdddde6eff85a0c9ce, run validity VOID; evidence in docs/acceptance/S21d/evidence (2026-12-02T05:09:28Z)

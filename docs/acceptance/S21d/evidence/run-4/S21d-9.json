@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18082/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "56",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s21d-de8d8d55-promote-priority",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"reason\": \"S21d kit ok: promote priority (S21d.8)\"\n}"
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "field": "priority",
+      "slot": 1,
+      "state": "promoting",
+      "storage": "side",
+      "value_type": "num"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 202",
+      "status": "pass"
+    },
+    {
+      "test": "the stored answer: slot 1",
+      "status": "pass"
+    }
+  ]
+}

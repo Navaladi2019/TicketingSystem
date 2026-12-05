@@ -1,5 +1,6 @@
-# Record list alerts (ADR-006-A2 A2-7, TICK-1051). Local dev only, like the
-# scrape config; prometheus.yml loads every file in this directory.
+# Record list alerts (ADR-006-A2 A2-7, TICK-1051; ADR-006-A1 A1-4,
+# TICK-1008). Local dev only, like the scrape config; prometheus.yml loads
+# every file in this directory.
 #
 # nava_records_list_indexed_duration_seconds is, per nava-core
 # (nava.records.list.indexed.duration), a histogram of how long a record list
@@ -12,6 +13,18 @@
 # (CountBudget in internal/records/store/list.go)
 # and the list returned total null. The page itself was complete.
 # Zero traffic is guarded: no lists, no alert.
+#
+# nava_records_list_data_filter_seconds is, per nava-core
+# (nava.records.list.data_filter, internal/server/records_list_watch.go), a
+# histogram of record lists with at least one data-field filter, labelled
+# row_acl (true | false), with 0.35 as a bucket edge. No tenant, entity, field
+# or value label (ADR-006-A1 A1-4). RecordsDataFilterListSlow (TICK-1008)
+# fires when more than 1 % of those lists over the last hour, summed over
+# row_acl and every instance, took longer than 350 ms (1 - the le="0.35"
+# share). A ratio, not p95: fast traffic must not hide one slow band. for: 5m
+# only smooths scrape gaps; the [1h] window already is the hour. Zero traffic
+# is guarded. The tenant is on the nava-core "records list slow" log line; the
+# alert is one half of the R-a revisit trigger (A1-4, A1-6).
 # Tests: ../tests/records_test.yml (lineage.TestAlertRules).
 groups:
   - name: records
@@ -38,3 +51,22 @@ groups:
             persists more than 24 h after autovacuum has run, open the R-a /
             A1-6 follow-up (owner: Technical Lead, PLAN-007-A1 D-7A1-6). The
             series carries no tenant, field or value.
+      - alert: RecordsDataFilterListSlow
+        expr: >-
+          (
+            1 - sum(rate(nava_records_list_data_filter_seconds_bucket{le="0.35"}[1h]))
+              / sum(rate(nava_records_list_data_filter_seconds_count[1h]))
+          ) > 0.01
+          and sum(rate(nava_records_list_data_filter_seconds_count[1h])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 1 % of data-filter record lists in the last hour took longer than 350 ms (ADR-006-A1 A1-4).
+          description: >-
+            Half of the R-a revisit trigger, not an outage. The series has no
+            tenant label: find the tenant from the nava-core "records list slow"
+            log lines (tenant_id, entity_definition_id). R-a triggers when this
+            alert fires and one tenant's own p95 in those lines is over 350 ms
+            for 1 h; then run the A1-6 spike (owner: Technical Lead). See
+            docs/adr/ADR-006-A1-d13-fanout-bands-350ms.md A1-4 and A1-6.

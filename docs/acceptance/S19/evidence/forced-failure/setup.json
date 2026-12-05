@@ -1,0 +1,73 @@
+{
+  "step": "kit.mjs setup: type visa (prefix VISA, branch required + x-nava-immutable + enum) and its ACL in tenants A and B",
+  "definition": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "short_description",
+        "state",
+        "branch"
+      ],
+      "properties": {
+        "short_description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "new",
+            "closed"
+          ],
+          "default": "new"
+        },
+        "branch": {
+          "type": "string",
+          "enum": [
+            "bangalore",
+            "delhi",
+            "chennai"
+          ],
+          "x-nava-immutable": true
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "fixed_columns": {
+      "state": "state"
+    },
+    "states": {
+      "initial": "new",
+      "states": [
+        "new",
+        "closed"
+      ],
+      "transitions": [
+        {
+          "from": "new",
+          "to": "closed"
+        }
+      ]
+    }
+  },
+  "tenant_a": {
+    "groups": {
+      "admins": "01a23c9f-e7ac-7120-bbfc-76f0f17a22fa",
+      "service_desk": "01a23c9f-e7ac-714a-aa1e-3e2f326877db"
+    },
+    "acl_version": 1
+  },
+  "tenant_b": {
+    "groups": {
+      "admins": "01a23c9f-e90a-74b1-92a6-035175e42a2e",
+      "service_desk": "01a23c9f-e90a-74d6-a589-8a810a15993c"
+    },
+    "acl_version": 1
+  }
+}
