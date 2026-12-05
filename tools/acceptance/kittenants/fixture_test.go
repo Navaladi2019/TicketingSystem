@@ -308,7 +308,8 @@ func (f *fixture) prepare(op, operatorSub string, s Spec) Tenant {
 	return ten
 }
 
-func (f *fixture) onboard(op string, s Spec, tenantID string) {
+// onboard returns the status: 201, or 200 for a replay.
+func (f *fixture) onboard(op string, s Spec, tenantID string) int {
 	body, _ := json.Marshal(map[string]any{
 		"admin_email":   s.AdminUser(),
 		"email_domains": []string{s.Domain},
@@ -337,6 +338,7 @@ func (f *fixture) onboard(op string, s Spec, tenantID string) {
 		what = "already onboarded (replay 200)"
 	}
 	f.logf("%s: %s, tenant %s", s.Name, what, tenantID)
+	return code
 }
 
 var statusLine = regexp.MustCompile(`HTTP/1\.[01] (\d{3})`)
@@ -595,6 +597,14 @@ var (
 // check signs the agent in with PKCE through nava-web, the D1-A1.3 pair and
 // the IdP's login form, then checks the organization claim and /me.
 func (f *fixture) check(s Spec, ten Tenant) {
+	f.signIn(s, ten, ten.AgentUser)
+	f.logf("check %s: PASS", s.Name)
+}
+
+// signIn signs user (a user of s.Realm with s.Password) in with PKCE through
+// nava-web, the D1-A1.3 pair and the IdP's login form, checks the
+// organization claim and GET /api/v1/me, and returns the access token.
+func (f *fixture) signIn(s Spec, ten Tenant, user string) string {
 	c := f.client()
 	var final *url.URL
 	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
@@ -628,9 +638,9 @@ func (f *fixture) check(s Spec, ten Tenant) {
 	if !strings.Contains(action, "/realms/"+s.Realm+"/") {
 		f.t.Fatalf("check %s: the hint did not broker to %s; login form posts to %s", s.Name, s.Realm, action)
 	}
-	f.logf("check %s: brokered to %s's login form; signing in as %s", s.Name, s.Realm, ten.AgentUser)
+	f.logf("check %s: brokered to %s's login form; signing in as %s", s.Name, s.Realm, user)
 	post, _ := http.NewRequestWithContext(f.t.Context(), http.MethodPost, action,
-		strings.NewReader(url.Values{"username": {ten.AgentUser}, "password": {ten.Password}}.Encode()))
+		strings.NewReader(url.Values{"username": {user}, "password": {ten.Password}}.Encode()))
 	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	_, page, _ := f.do(c, post)
 	if final == nil || final.Query().Get("code") == "" {
@@ -664,7 +674,7 @@ func (f *fixture) check(s Spec, ten Tenant) {
 	if code != http.StatusOK || me.TenantID != ten.TenantID || me.IdPAlias != ten.IdPHint {
 		f.t.Fatalf("check %s: /me = %d %.300s, want 200 for tenant %s via %s", s.Name, code, b, ten.TenantID, ten.IdPHint)
 	}
-	f.logf("check %s: PASS", s.Name)
+	return tok
 }
 
 func claims(t *testing.T, jwt string) map[string]any {
