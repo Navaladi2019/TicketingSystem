@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006-E2 erratum E1 explained: how the serial-count check tells a quiet machine from a busy one</title>
+<style>
+  :root { --fg:#1f2933; --muted:#52606d; --bg:#ffffff; --card:#f5f7fa; --line:#d9e2ec; --ok:#2f7d4f; --bad:#b42318; --warn:#9a6700; --accent:#3b5bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e4e7eb; --muted:#9aa5b1; --bg:#14181d; --card:#1f252c; --line:#323f4b; --ok:#5fc48a; --bad:#f97066; --warn:#e3b341; --accent:#8da2fb; } }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); max-width: 880px; margin: 2rem auto; padding: 0 1.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; padding:.15rem .6rem; border-radius: 999px; background: var(--card); border:1px solid var(--line); color: var(--warn); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; width:100%; margin: .8rem 0; font-size: .95rem; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align: top; }
+  th { background: var(--card); }
+  .ok { color: var(--ok); font-weight:600; } .bad { color: var(--bad); font-weight:600; } .warn { color: var(--warn); font-weight:600; }
+  code { font-size: .9em; background: var(--card); padding: 0 .25rem; border-radius: 4px; }
+  dt { font-weight: 600; margin-top: .5rem; } dd { margin-left: 1.2rem; color: var(--muted); }
+  blockquote { border-left: 4px solid var(--line); margin: 1rem 0; padding: .3rem 1rem; color: var(--muted); }
+  svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+  svg .axis { stroke: var(--line); } svg .box { fill: var(--card); stroke: var(--line); } svg .arr { stroke: var(--muted); fill: none; marker-end: url(#a); }
+  svg .lim { stroke: var(--bad); stroke-dasharray: 4 3; } svg .pt { fill: var(--accent); } svg .ptb { fill: #e8590c; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>ADR-006-E2 erratum E1: how the serial-count check tells a quiet machine from a busy one</h1>
+<p><span class="status">DRAFT, rev 0</span> &nbsp; 2026-12-05 &nbsp;·&nbsp; issue TICK-1279 &nbsp;·&nbsp; amends ADR-006-E2 decision E2-4 (the check called (3e))</p>
+
+<div class="card">
+<strong>The decision in one paragraph.</strong> Erratum E2 made a list's ticket count run on one database process with a 170&nbsp;ms budget, on condition that a timed A/B test, called <dfn>(3e)</dfn>, showed this was no worse than the fallback. That test kept failing for a reason unrelated to the code: its check that the machine was quiet used a fixed number that no longer matched the system, and one of its two test queries never gave a stable reading even on an idle machine. The Technical Architect ruled two changes during the run on TICK-1098. Each test query now measures its own "quiet" baseline first. For the query whose baseline never settles, only the absolute load check is kept. Under these rules (3e) <span class="ok">passed</span>. This erratum writes those rules into the record, so the decision matches the evidence it rests on. No product code changes.
+</div>
+
+<h2>1. The problem in plain words</h2>
+<p>A timing test is only fair if the machine is quiet while it runs. Other programs on the same computer slow everything down, and then a slow result says nothing about the code. So (3e) runs a <dfn>host gate</dfn> before and after each 15-second block of measurements. If a gate fails, the block is thrown away and rerun.</p>
+<p>The gate had two parts:</p>
+<ul>
+<li>The <dfn>floor</dfn>: the simplest possible query (<code>SELECT 1</code>) must answer in a median of 3&nbsp;ms or less. This is an absolute check of machine load.</li>
+<li>The <dfn>control</dfn>: an ordinary unfiltered ticket list, run by 8 simulated users, must have its 95th-percentile time (<dfn>p95</dfn>: 95 of 100 requests are at least this fast) at or below 80.3&nbsp;ms. That number was measured weeks earlier, on older code and test data.</li>
+</ul>
+<p>Two things went wrong:</p>
+<ol>
+<li><strong>The 80.3&nbsp;ms line was stale.</strong> In window 5, on an idle machine where every floor check passed, the control read 78.1, 80.5, 85.6, 79.9 and 80.6&nbsp;ms. A gate that an idle machine fails half the time is measuring the code, not the machine.</li>
+<li><strong>One test query's control never settled.</strong> (3e) measures two queries, called <dfn>cells</dfn>: <em>band (ii)</em> (a filter matching about half the tickets, seen through an access rule) and <em>a50</em> (a heavier count). In window 7, with the database completely idle, band (ii)'s control kept drifting from a median of 30&nbsp;ms to 47&ndash;56&nbsp;ms. No fixed or measured line could gate it.</li>
+</ol>
+
+<h2>2. How the run went</h2>
+<svg viewBox="0 0 860 150" width="100%" role="img" aria-label="Timeline of the eight (3e) windows: 1 to 4 lost or host-failed, 5 failed the fixed gate, 6 void on a busy host, 7 a50 passed and band (ii) void, ruling (c), 8 band (ii) passed so (3e) passed">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker></defs>
+  <rect class="box" x="5" y="20" width="120" height="60" rx="6"/><text x="15" y="42">Windows 1&ndash;4</text><text x="15" y="62">lost / host failed</text>
+  <rect class="box" x="145" y="20" width="120" height="60" rx="6"/><text x="155" y="42">Window 5</text><text x="155" y="62">fixed 80.3 ms fails</text>
+  <rect class="box" x="285" y="20" width="120" height="60" rx="6"/><text x="295" y="42">Ruling 12-03</text><text x="295" y="62">per-cell calibration</text>
+  <rect class="box" x="425" y="20" width="120" height="60" rx="6"/><text x="435" y="42">Windows 6, 7</text><text x="435" y="62">a50 PASS; band (ii)</text><text x="435" y="76">void at calibration</text>
+  <rect class="box" x="565" y="20" width="120" height="60" rx="6"/><text x="575" y="42">Ruling (c) 12-04</text><text x="575" y="62">band (ii): floor only</text>
+  <rect class="box" x="705" y="20" width="145" height="60" rx="6" style="stroke:var(--ok)"/><text x="715" y="42">Window 8, 12-05</text><text x="715" y="62">band (ii) PASS</text><text x="715" y="76">&rArr; (3e) PASS</text>
+  <line class="arr" x1="125" y1="50" x2="143" y2="50"/><line class="arr" x1="265" y1="50" x2="283" y2="50"/><line class="arr" x1="405" y1="50" x2="423" y2="50"/><line class="arr" x1="545" y1="50" x2="563" y2="50"/><line class="arr" x1="685" y1="50" x2="703" y2="50"/>
+  <text x="5" y="115" class="muted">Window 6 voided because other agents' builds were running on the machine (the floor failed on 11 of 12 readings): the floor gate doing its job.</text>
+  <text x="5" y="135" class="muted">a50's window 7 result was carried into window 8 rather than rerun, under three conditions that the Technical Architect checked.</text>
+</svg>
+
+<h2>3. Options considered</h2>
+<dl>
+<dt>Keep the fixed 80.3&nbsp;ms gate</dt><dd>Rejected. An idle machine failed it half the time.</dd>
+<dt>Measure one new baseline for both cells</dt><dd>Rejected. The test setup changes what the control does between the two cells (median 43&ndash;111&nbsp;ms against 31&ndash;39&nbsp;ms), so one baseline cannot cover both.</dd>
+<dt>Wait a fixed 60&nbsp;s before measuring</dt><dd>Rejected. A guess. A stability rule tests "has it settled?" directly.</dd>
+<dt>For band (ii), take up to 12 calibration readings instead of 6</dt><dd>Rejected. The database was idle in window 7 and the control still drifted, so waiting longer had no shown reason to help; it would most likely have spent the slot and fallen back anyway.</dd>
+<dt>Drop the floor check as well</dt><dd>Rejected. It is the only guard against a busy machine making the code look too slow.</dd>
+<dt>Drop the control gate for a50 too</dt><dd>Rejected. a50 is the cell where the two arms differ (see section 5), so drift between arms there could change the verdict.</dd>
+</dl>
+
+<h2>4. The decision</h2>
+<table>
+<tr><th>#</th><th>Rule</th><th>Applies to</th></tr>
+<tr><td>E1-1</td><td><strong>Each cell measures its own gate first.</strong> Take control-only readings until 3 in a row are within 15% of each other (max/min &le; 1.15), with at most 6 readings. The gate is 1.1 &times; the median of those 3. If no stable 3 appear, or the median is over 150&nbsp;ms, the cell is <dfn>void</dfn> (no score; the test is inconclusive). The floor check judges every reading.</td><td>Every (3e) cell; band (ii) is then exempted by E1-2</td></tr>
+<tr><td>E1-2</td><td><strong>Band (ii) uses the floor check only.</strong> Its control readings are printed but not gated. Arm A's band (ii) p95 must still be &le; 350&nbsp;ms.</td><td>Band (ii) in (3e) only</td></tr>
+<tr><td>E1-3</td><td><strong>A cell's result may carry over</strong> to the next window if the code under test, the test data recipe and that cell's test path are all unchanged.</td><td>a50, window 7 &rarr; 8</td></tr>
+</table>
+<p>The Technical Architect's ruling (c), quoted word for word:</p>
+<blockquote>(3e) band (ii), window 8 on: the (2a) control gate is not applied. The control readings are printed, not gated. Basis: window 7, on a quiet host with PostgreSQL idle in all 6 readings (no autovacuum, checkpoint or disk reads), showed the control drifting from p50 30 to 47–56 ms. Host load can only raise arm A's latency, so a p95 ≤ 350 ms cannot be a false PASS, and the floor gate (p50 ≤ 3 ms) still guards against a false FAIL. Band (ii) has read 0% <code>unknown</code> in both arms in every window, so it does not contribute to the share comparison. <code>a50, pk = 3</code> keeps the calibrated control gate (window 7: 98.9 ms). Ruled by the Technical Architect, 2026-12-04.</blockquote>
+<p><strong>Why dropping band (ii)'s control gate cannot hide a failure:</strong> a busy machine only makes requests slower, never faster. So if arm A's band (ii) stays under 350&nbsp;ms even on a noisy machine, it would certainly stay under on a quiet one. The remaining risk, a busy machine making a good result look bad, is exactly what the floor check catches.</p>
+
+<h2>5. The fix and the result</h2>
+<p>Nothing to build: both rules are already in the merged test harness (PR #863). Under them, (3e) passed:</p>
+<table>
+<tr><th>Cell</th><th>Arm A (shipped: 170 ms, one process) <code>unknown</code></th><th>Arm B (fallback: 140 ms, parallel) <code>unknown</code></th><th>Arm A p95</th><th>Result</th></tr>
+<tr><td>band (ii), window 8, floor only</td><td>0 of 2,540</td><td>0 of 2,311</td><td>132.3 ms (limit 350)</td><td class="ok">PASS</td></tr>
+<tr><td>a50, window 7, gate 98.9 ms</td><td>83.2% (n 989)</td><td>93.6% (n 1,009)</td><td>285.2 ms (not gated)</td><td class="ok">PASS</td></tr>
+</table>
+<p class="muted"><code>unknown</code> means the count ran out of budget and the list showed "N+" instead of an exact number. Arm A may not be worse than arm B by more than a small margin; on a50 it is better.</p>
+<svg viewBox="0 0 640 120" width="100%" role="img" aria-label="Band (ii) arm A p95 132.3 ms against the 350 ms limit">
+  <line class="axis" x1="40" y1="60" x2="620" y2="60"/>
+  <text x="30" y="85">0</text><text x="190" y="85">150</text><text x="350" y="85">300</text><text x="550" y="85">500 ms</text>
+  <rect x="40" y="40" width="126" height="40" class="pt" opacity="0.8"/><text x="45" y="32">band (ii) arm A p95: 132.3 ms</text>
+  <line class="lim" x1="390" y1="20" x2="390" y2="100"/><text x="396" y="32">limit 350 ms</text>
+</svg>
+<p>So erratum E2's choice stands: the budgeted count runs on one process with a 170&nbsp;ms budget, and the story S21c can go ahead with its final acceptance runs (TICK-1099).</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Size</th><th>Watched by</th></tr>
+<tr><td>R15: band (ii) was scored without a control gate, and the 150&nbsp;ms void cap is a sanity line with no measurement behind it. Why band (ii)'s control drifts on a quiet machine is not explained. If band (ii) ever showed "N+" answers, its comparison would have no drift protection.</td><td>Test method only; no product or tenant effect</td><td>AR-TICK-1279-01. Revisit if band (ii) shows any "N+" share, if the S21c acceptance runs read band (ii) above 300&nbsp;ms p95, or if a future test wants to reuse E1-2 for another query.</td></tr>
+</table>
+<p class="muted">The rules apply to (3e) only. Other timing checks keep the fixed gate from amendment A2. No tenant data, query, access rule or database role is touched.</p>
+
+<h2>7. Evidence</h2>
+<ul>
+<li>Rulings and acceptances: TICK-1098, 2026-12-03 ("RULED: accept, with three changes") and 2026-12-04 ("RULED: (c)").</li>
+<li>Gate record: <code>docs/adr/ADR-006/spikes/e2-3e/gate-3e-section.md</code> (copy of the (3e) section of <code>docs/data/adr-006-a2-gate.md</code> on <code>TICK-1159/s21c-e2</code>).</li>
+<li>Raw output of windows 7 and 8: <code>docs/adr/ADR-006/spikes/e2-3e/window-7/</code>, <code>window-8/</code>. All eight windows: <code>docs/data/adr-006-a2-gate/run-e2-3e/</code> on the story branch.</li>
+<li>Pull requests: #863 (test harness, merge <code>924f2c78</code>) and #1094 (sync, merge <code>0c076fd1</code>), both into <code>TICK-1159/s21c-e2</code>.</li>
+<li>Normative text: <code>docs/adr/ADR-006-E2-E1-3e-per-cell-calibration-band-ii-floor-only.md</code>.</li>
+</ul>
+</body>
+</html>
