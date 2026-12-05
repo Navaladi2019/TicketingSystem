@@ -295,7 +295,14 @@ stories:
   - id: S24
     issue: TICK-804
     title: A host backend reads and writes as its own integration principal
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-05
+    verdict_comment: "TICK-804 VERDICT: ACCEPTED; story PR #1124 into main"
+    evidence:
+      - docs/acceptance/S24/README.md
+      - docs/acceptance/S24/evidence/result.txt
+      - docs/acceptance/S24/evidence/run-summary.json
   - id: S26
     issue: TICK-803
     title: Another company's page shows our records through <nava-records>

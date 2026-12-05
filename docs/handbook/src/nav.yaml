@@ -349,7 +349,7 @@
           - page: stories/s23.md
             label: "Host apps call the API"
           - page: stories/s24.md
-            label: "Host backends as integration principals (in progress)"
+            label: "Host backends as integration principals"
           - page: stories/s26.md
             label: "Records on another company's page"
           - page: stories/s29.md
