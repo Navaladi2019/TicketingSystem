@@ -194,8 +194,10 @@ func readableImage(at, image string, golang bool, stages map[string]bool) []stri
 func builderImages() []string { return []string{"node"} }
 
 // goUseRe matches a command that builds, fetches or installs Go: a go tool
-// subcommand, a Go package install, or a copy of a Go root.
-var goUseRe = regexp.MustCompile(`(?i)(^|[\s;&|(` + "`" + `])go\s+(build|run|install|test|get|generate|mod|vet|tool|work|env|list|version)\b|(apk|apt|apt-get|yum|dnf)\s+(add|install)\b[^\n]*\b(go|golang)\b|/usr/local/go\b|\bgolang\b`)
+// subcommand (also when called by its path, /opt/go/bin/go build), a Go
+// package install, a Go release tarball (go1.27.4.linux-amd64.tar.gz) or a
+// copy of a Go root.
+var goUseRe = regexp.MustCompile(`(?i)(^|[\s;&|(` + "`" + `/])go\s+(build|run|install|test|get|generate|mod|vet|tool|work|env|list|version)\b|(apk|apt|apt-get|yum|dnf)\s+(add|install)\b[^\n]*\b(go|golang)\b|/usr/local/go\b|\bgo\d[\d.]*\.linux|\bgolang\b`)
 
 // builderStagesRunNoGo reports every stage of a mapped Dockerfile whose image
 // is in builderImages and that runs Go, so a node stage cannot build the Go
