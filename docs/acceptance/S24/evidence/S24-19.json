@@ -9,10 +9,10 @@
       "Accept-Encoding": "gzip, compress, deflate, br",
       "Host": "127.0.0.1:18080",
       "Connection": "keep-alive",
-      "Idempotency-Key": "s24-952c2210-rec-hidden",
+      "Idempotency-Key": "s24-31dd0150-rec-hidden",
       "Content-Type": "application/json"
     },
-    "body": "{\"data\":{\"short_description\":\"S24 952c2210 not for kit-backend\",\"assignment_group\":\"b9993b89-2868-54bd-9df9-2f57f0a5290f\"}}"
+    "body": "{\"data\":{\"short_description\":\"S24 31dd0150 not for kit-backend\",\"assignment_group\":\"b9993b89-2868-54bd-9df9-2f57f0a5290f\"}}"
   },
   "response": {
     "status": 201,
@@ -21,19 +21,19 @@
         "id": "b9993b89-2868-54bd-9df9-2f57f0a5290f",
         "removed": false
       },
-      "created_at": "2026-12-05T18:30:34.839213Z",
+      "created_at": "2026-12-05T21:09:05.160172Z",
       "data": {
         "assignment_group": "b9993b89-2868-54bd-9df9-2f57f0a5290f",
         "priority": 3,
-        "requester": "01a24778-60af-7552-ac99-f4c9333d4e48",
-        "short_description": "S24 952c2210 not for kit-backend",
+        "requester": "01a24808-8994-7b88-ad59-7cf52cb8c1a7",
+        "short_description": "S24 31dd0150 not for kit-backend",
         "state": "new"
       },
-      "id": "01a24778-e455-7d47-b73c-292c1e89a72f",
+      "id": "01a2480a-0205-7dfa-a3af-6643274f8981",
       "number": "INC0000003",
       "schema_version": 1,
       "state": "new",
-      "updated_at": "2026-12-05T18:30:34.839213Z",
+      "updated_at": "2026-12-05T21:09:05.160172Z",
       "version": 1
     }
   },

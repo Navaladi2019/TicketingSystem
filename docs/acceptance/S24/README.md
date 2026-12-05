@@ -2,7 +2,9 @@
 
 Kit task TICK-824 (PLAN-008 P8-19). Design: ADR-007 D4 (machine-to-machine sign-in) and D13 (the one-time secret). The test list is RFC-017 §8 (CI-E5 for isolation). Story branch: `TICK-804/integration-principal`.
 
-**Status (2026-12-05): S24 PASSES on a fresh stack: all 5 criteria.** Fresh stack `nava-s24`, 18:27Z to 18:31Z (212 s, with images already built from an earlier run of the same tree), from `e51bd5ec`, which is `TICK-804/integration-principal` at `2cc7a7f0` (TICK-821, TICK-822 and TICK-823 merged) plus this kit. Bruno S24: 35/35 requests, 88/88 tests. Every database check in `run-kit.sh` passed. Evidence: `evidence/` (`result.txt`, `build.txt`, `timings.txt`, one JSON file per request). The evidence holds no credential: no token, and not kit-backend's secret (`run-kit.sh` fails if the secret appears in it). The image tag reads `-dirty` only because `evidence/` was untracked during the run.
+**Status (2026-12-05): S24 PASSES on a fresh stack: all 5 criteria.** Fresh stack `nava-s24`, 20:58Z to 21:09Z (631 s, images built from scratch), from `d3dd5d26`, which is `TICK-804/integration-principal` after `main` was merged into it (PR #1122). Bruno S24: 35/35 requests, 88/88 tests. Every database check in `run-kit.sh` passed, including the Kit B checks (no `embedding_client` row and no audit row via kit-backend in Kit B). Evidence: `evidence/` (`result.txt`, `build.txt`, `timings.txt`, one JSON file per request). The evidence holds no credential: no token, and not kit-backend's secret (`run-kit.sh` fails if the secret appears in it). The image tag reads `-dirty` only because `evidence/` was cleared during the run.
+
+The previous run on `e51bd5ec` (the story branch before the `main` merge, plus the kit) also passed: 35/35 requests, 88/88 tests.
 
 An earlier run on its own fresh stack (`ac6b47e1`) passed every criterion too. It failed 6 kit assertions: S24.20, S24.24 and S24.28 expected an `instance` member on the record 404. That 404 is the platform's single 404 body, which has no `instance` (D-8-16, as S23.7 asserts). The kit was wrong, not the product, and it was fixed in `e51bd5ec`.
 

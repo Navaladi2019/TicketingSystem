@@ -20,7 +20,7 @@
       "status": 403,
       "code": "client_not_enabled",
       "detail": "The application this token was issued to is not enabled for this tenant.",
-      "instance": "urn:nava:request:c39e848ff455172303fa622dd3e92510"
+      "instance": "urn:nava:request:ed3e9e8f0180632424be377e7567a56b"
     }
   },
   "tests": [

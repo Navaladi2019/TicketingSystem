@@ -9,26 +9,26 @@
       "Accept-Encoding": "gzip, compress, deflate, br",
       "Host": "127.0.0.1:18080",
       "Connection": "keep-alive",
-      "Idempotency-Key": "s24-952c2210-b-rec",
+      "Idempotency-Key": "s24-31dd0150-b-rec",
       "Content-Type": "application/json"
     },
-    "body": "{\n  \"data\": {\n    \"short_description\": \"S24 952c2210 Kit B's own incident\"\n  }\n}"
+    "body": "{\n  \"data\": {\n    \"short_description\": \"S24 31dd0150 Kit B's own incident\"\n  }\n}"
   },
   "response": {
     "status": 201,
     "body": {
-      "created_at": "2026-12-05T18:30:33.969903Z",
+      "created_at": "2026-12-05T21:09:04.339195Z",
       "data": {
         "priority": 3,
-        "requester": "01a24778-5f8c-78e4-a9bd-a10e336baa3a",
-        "short_description": "S24 952c2210 Kit B's own incident",
+        "requester": "01a24808-885f-7c94-88cd-6c7f61ce0dc9",
+        "short_description": "S24 31dd0150 Kit B's own incident",
         "state": "new"
       },
-      "id": "01a24778-e0ee-7dbc-bf66-5b041729f0a6",
+      "id": "01a24809-fed0-7eb4-8966-0d119d84f1f2",
       "number": "INC0000001",
       "schema_version": 1,
       "state": "new",
-      "updated_at": "2026-12-05T18:30:33.969903Z",
+      "updated_at": "2026-12-05T21:09:04.339195Z",
       "version": 1
     }
   },

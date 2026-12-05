@@ -9,7 +9,7 @@
       "Accept-Encoding": "gzip, compress, deflate, br",
       "Host": "127.0.0.1:18080",
       "Connection": "keep-alive",
-      "Idempotency-Key": "s24-952c2210-a-enable",
+      "Idempotency-Key": "s24-31dd0150-a-enable",
       "Content-Type": "application/json"
     },
     "body": "{\n  \"state\": \"enabled\",\n  \"allowed_origins\": []\n}"
@@ -24,8 +24,8 @@
       "version": 1,
       "organization_alias": "t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
       "idp_hint": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
-      "created_at": "2026-12-05T18:30:34.277727Z",
-      "updated_at": "2026-12-05T18:30:34.277727Z"
+      "created_at": "2026-12-05T21:09:04.661483Z",
+      "updated_at": "2026-12-05T21:09:04.661483Z"
     }
   },
   "tests": [

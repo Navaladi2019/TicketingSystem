@@ -18,35 +18,35 @@
       "items": [
         {
           "action": "create",
-          "actor_principal_id": "01a24778-8ab3-71af-983c-b3f71f6b6848",
+          "actor_principal_id": "01a24808-ba6b-70dd-9187-6bb94359b796",
           "backfilled": false,
           "causation_depth": 0,
-          "causation_id": "01a24778-e3b3-7440-86bc-1768c0c524f6",
+          "causation_id": "01a2480a-016e-7b4d-bb0a-61ebbe62f8e8",
           "diff": [
             {
               "op": "add",
               "path": "",
               "value": {
-                "assignment_group": "01a24778-70df-7b57-a471-c409a5301f1c",
+                "assignment_group": "01a24808-9d42-7d10-b26a-4a12d8c63b7c",
                 "priority": 3,
-                "requester": "01a24778-8ab3-71af-983c-b3f71f6b6848",
-                "short_description": "S24 952c2210 created by kit-backend",
+                "requester": "01a24808-ba6b-70dd-9187-6bb94359b796",
+                "short_description": "S24 31dd0150 created by kit-backend",
                 "state": "new"
               }
             }
           ],
           "diff_nul_escaped": false,
           "diff_redacted": false,
-          "diff_salt": "4677eb842f2b57a636c97438fbe47e6d",
-          "diff_sha256": "aee6f5a9fc3eaca66791942df43f167f5a47b7b0673240299ec7a68d83f6d6db",
+          "diff_salt": "642c7ee0051323f9b0eeda3f60bef4c5",
+          "diff_sha256": "e316c4663d9720de3ff529e4641b0c0b01fd450226c02d6bb333528cf8a803d7",
           "diff_truncated": false,
           "domain": "record",
           "entity_definition_id": "7ca8f184-f23f-5e4d-a969-501318cbbb3d",
-          "id": "01a24778-e3b6-78cd-8ded-932db364c873",
-          "occurred_at": "2026-12-05T18:30:34.671619Z",
-          "request_id": "994264d8fe11b0e05d2399768cd58fdf",
+          "id": "01a2480a-0171-7160-b820-b3b993d5bff2",
+          "occurred_at": "2026-12-05T21:09:05.004114Z",
+          "request_id": "d3884bbeab3295aa719100132bda6776",
           "source": "user",
-          "subject_id": "01a24778-e3b3-7567-ab38-cf5c18c3bb40",
+          "subject_id": "01a2480a-016e-7c53-a4e3-25ea9d4448fe",
           "subject_type": "record",
           "version_after": 1
         }
