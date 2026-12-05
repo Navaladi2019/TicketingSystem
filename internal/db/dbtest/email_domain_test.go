@@ -215,13 +215,10 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 		if err := platformtest.Tenant(t.Context(), tx, platformtest.StateChange, tenantY); err != nil {
 			return err
 		}
-		if err := platformtest.Tenant(t.Context(), tx, platformtest.Update, tenantY); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(t.Context(), "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil {
 			return err
 		}
-		// platform-entry: entry above (platformtest.Tenant Update at the top of this tx)
+		// platform-entry: entry above (the state_change entry at the top of this tx; the DELETE matches no row, so it needs none, A3-14)
 		tag, err := tx.Exec(t.Context(), releaseDomains, tenantY)
 		if err == nil && tag.RowsAffected() != 0 {
 			t.Errorf("Y after activation releases %d domains, want 0", tag.RowsAffected())

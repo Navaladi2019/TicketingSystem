@@ -183,7 +183,8 @@ func TestPGStoreBindBranches(t *testing.T) {
 		t.Parallel()
 		answers := func(ins scripted) map[string]scripted {
 			// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
-			return map[string]scripted{"SELECT state FROM tenants": state("provisioning"), "INSERT INTO tenant_identity_binding": ins}
+			return map[string]scripted{"SELECT state FROM tenants": state("provisioning"), "INSERT INTO tenant_identity_binding": ins,
+				"actor_system": {}}
 		}
 		if err := scriptedStore(t, answers(scripted{err: "dup", code: "23505"}), unbound{}).Bind(t.Context(), tenant, "iss", "org", "idp-x"); !errors.Is(err, ErrConflict) {
 			t.Fatalf("unique violation: %v", err)
@@ -200,25 +201,43 @@ func TestPGStoreBindBranches(t *testing.T) {
 func TestPGStoreRecordAdminGroupBranches(t *testing.T) {
 	t.Parallel()
 	tenant := uuid.New()
-	exists := func(v string) scripted { return scripted{cols: []uint32{oidBool}, rows: [][]*string{{new(v)}}} }
+	// The groups row read: the id of the live group, or no row.
+	live := scripted{cols: []uint32{oidUUID}, rows: [][]*string{{new(uuid.New().String())}}}
+	none := scripted{cols: []uint32{oidUUID}}
 	run := func(t *testing.T, answers map[string]scripted) error {
 		t.Helper()
 		return scriptedStore(t, answers, noBindings{}).RecordAdminGroup(t.Context(), tenant, "kc-g")
 	}
+	const read = "SELECT id FROM groups"
 	if err := run(t, map[string]scripted{"INSERT INTO groups": {err: "boom"}}); err == nil || errors.Is(err, ErrAdminGroupMissing) {
 		t.Fatalf("groups insert: %v", err)
 	}
-	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": {err: "boom"}}); err == nil || errors.Is(err, ErrAdminGroupMissing) {
-		t.Fatalf("exists read: %v", err)
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, read: {err: "boom"}}); err == nil || errors.Is(err, ErrAdminGroupMissing) {
+		t.Fatalf("group read: %v", err)
 	}
 	// The stale-row case the runbook describes: no groups row carries the id,
 	// and the tenant is not given an admin group that points nowhere.
-	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("f")}); !errors.Is(err, ErrAdminGroupMissing) {
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, read: none}); !errors.Is(err, ErrAdminGroupMissing) {
 		t.Fatalf("missing: %v", err)
 	}
+	// The pointer insert changed no row (a replay): no entry is written, so
+	// the fake has no answer for one and the step still succeeds.
 	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
-	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, "SELECT EXISTS": exists("t"), "INSERT INTO tenant_admin_group": {}}); err != nil {
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, read: live, "INSERT INTO tenant_admin_group": {}}); err != nil {
+		t.Fatalf("recorded, pointer already there: %v", err)
+	}
+	// A pointer row inserted by this call writes the update entry; a failing
+	// entry insert fails the step, so the pointer never commits without it.
+	inserted := scripted{tag: "INSERT 0 1"}
+	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, read: live, "INSERT INTO tenant_admin_group": inserted,
+		"actor_system": {}}); err != nil {
 		t.Fatalf("recorded: %v", err)
+	}
+	// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
+	if err := run(t, map[string]scripted{"INSERT INTO groups": {}, read: live, "INSERT INTO tenant_admin_group": inserted,
+		"actor_system": {err: "boom"}}); err == nil {
+		t.Fatal("a failed entry insert must fail the step")
 	}
 }
 
