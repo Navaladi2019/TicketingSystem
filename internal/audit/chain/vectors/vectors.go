@@ -133,9 +133,11 @@ func build() (File, error) {
 	}
 
 	prev := chain.Genesis
-	// The E10 cases come last, so every earlier seq, prev_hash and hash is
-	// unchanged (ADR-004-E10 E10-4).
-	for i, in := range append(chainInputs(), e10ChainInputs()...) {
+	// The E10 cases come after the R1 ones and the envelope v2 cases after
+	// those, so every earlier seq, prev_hash and hash is unchanged
+	// (ADR-004-E10 E10-4, ADR-007 D5: v1 bytes are frozen).
+	inputs := append(append(chainInputs(), e10ChainInputs()...), v2ChainInputs()...)
+	for i, in := range inputs {
 		env := in.env
 		var diff, salt *string
 		if in.diff != nil {
@@ -166,18 +168,23 @@ func build() (File, error) {
 	}
 
 	f.Tampered = tamperedCases(f.Chain)
-	f.Invalid = invalidCases(f.Chain[0])
-	// The pre-E10 export vectors cover the pre-E10 chain only, so they are
-	// byte-for-byte what they were.
+	f.Invalid = append(invalidCases(f.Chain[0]), v2InvalidCases(f.Chain[0], byName(f.Chain, v2ViaClientCase))...)
+	// Each generation of export vectors covers the chain as it stood when
+	// it was written, so the earlier ones are byte-for-byte what they were.
+	nE10 := len(chainInputs()) + len(e10ChainInputs())
 	exports, err := exportCases(f.Chain[:len(chainInputs())])
 	if err != nil {
 		return File{}, err
 	}
-	e10, err := e10ExportCases(f.Chain)
+	e10, err := e10ExportCases(f.Chain[:nE10])
 	if err != nil {
 		return File{}, err
 	}
-	f.Exports = append(exports, e10...)
+	v2, err := v2ExportCases(f.Chain)
+	if err != nil {
+		return File{}, err
+	}
+	f.Exports = append(append(exports, e10...), v2...)
 	return f, nil
 }
 
@@ -374,6 +381,52 @@ func e10ChainInputs() []chainInput {
 	}}
 }
 
+// Names of the envelope v2 chain cases (ADR-007 D5).
+const (
+	v2ViaClientCase  = "record-create-via-embedding-client"
+	v2FirstPartyCase = "record-update-v2-first-party"
+)
+
+// v2ChainInputs are the envelope v2 chain cases (ADR-007 D5, PLAN-008 C5),
+// after every v1 case, so the chain mixes v1 and v2: user Y creates a record
+// through host app X (actor_principal_id = Y, via_client_id = X), then
+// updates it first-party (via_client_id null, still emitted).
+func v2ChainInputs() []chainInput {
+	tenant := mustUUID("0190f3a0-0000-7000-8000-000000000001")
+	principal := mustUUID("0190f3a0-0000-7000-8000-0000000000a1")
+	defID := mustUUID("0190f3a0-0000-7000-8000-0000000000d1")
+	record := mustUUID("0190f3a0-0000-7000-8000-0000000000e2")
+	salt := [16]byte{0x5a, 0x17, 0x00, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+	diffCreate := `[{"op":"add","path":"","value":{"title":"Printer on fire"}}]`
+	diffUpdate := `[{"op":"replace","path":"/title","value":"Printer fixed"}]`
+	return []chainInput{
+		{
+			name: v2ViaClientCase,
+			env: chain.Envelope{
+				TenantID: tenant, ID: mustUUID("0190f3a0-0000-7000-8000-000000000109"),
+				OccurredAt: mustTime("2026-11-02T12:00:00.000000Z"),
+				Domain:     "record", Action: "create", SubjectType: "record", SubjectID: record,
+				EntityDefinitionID: &defID, VersionAfter: new(int64(1)),
+				ActorPrincipalID: &principal, Source: "user", RequestID: new("req-embed-01"),
+				EnvelopeVersion: chain.EnvelopeV2, ViaClientID: new("host-app-x"),
+			},
+			diff: &diffCreate, salt: salt,
+		},
+		{
+			name: v2FirstPartyCase,
+			env: chain.Envelope{
+				TenantID: tenant, ID: mustUUID("0190f3a0-0000-7000-8000-00000000010a"),
+				OccurredAt: mustTime("2026-11-02T12:00:01.000000Z"),
+				Domain:     "record", Action: "update", SubjectType: "record", SubjectID: record,
+				EntityDefinitionID: &defID, VersionBefore: new(int64(1)), VersionAfter: new(int64(2)),
+				ActorPrincipalID: &principal, Source: "user",
+				EnvelopeVersion: chain.EnvelopeV2,
+			},
+			diff: &diffUpdate, salt: salt,
+		},
+	}
+}
+
 func byName(cs []ChainCase, name string) ChainCase {
 	for _, c := range cs {
 		if c.Name == name {
@@ -427,6 +480,15 @@ func tamperedCases(cs []ChainCase) []Tampered {
 			func(t *Tampered) { t.Envelope.DiffNULEscaped = false }),
 		from("diff-nul-escaped-flag-set", "record-update-all-fields", ExpectEnvelopeMismatch,
 			func(t *Tampered) { t.Envelope.DiffNULEscaped = true }),
+		// ADR-007 D5: the host app is hashed. Changing it, claiming one on a
+		// first-party v2 entry, or relabelling a v2 entry as v1 (both members
+		// gone) breaks the envelope hash.
+		from("via-client-id-flipped", v2ViaClientCase, ExpectEnvelopeMismatch,
+			func(t *Tampered) { t.Envelope.ViaClientID = new("host-app-z") }),
+		from("via-client-id-set", v2FirstPartyCase, ExpectEnvelopeMismatch,
+			func(t *Tampered) { t.Envelope.ViaClientID = new("host-app-x") }),
+		from("v2-relabelled-v1", v2ViaClientCase, ExpectEnvelopeMismatch,
+			func(t *Tampered) { t.Envelope.EnvelopeVersion, t.Envelope.ViaClientID = 0, nil }),
 	}
 }
 
@@ -462,5 +524,27 @@ func invalidCases(c ChainCase) []Invalid {
 		text("lone-low-surrogate", `"source":"user"`, `"source":"us\udc00er"`),
 		raw("invalid-utf8-byte", `"source":"user"`, `"source":"us`+string([]byte{0xff})+`er"`),
 		text("non-canonical-escape", `"source":"user"`, `"source":"\u0075ser"`),
+	}
+}
+
+// v2InvalidCases are the envelope v2 rejections (PLAN-008 C5), built from a
+// v1 case and a v2 case: a v1 envelope carrying either v2 member (no
+// downgrade forgery), and a v2 envelope missing either member.
+func v2InvalidCases(v1, v2 ChainCase) []Invalid {
+	edit := func(name string, c ChainCase, old, repl string) Invalid {
+		if !bytes.Contains([]byte(c.Canonical), []byte(old)) {
+			panic("vectors: " + c.Name + " has no " + old)
+		}
+		s := string(bytes.Replace([]byte(c.Canonical), []byte(old), []byte(repl), 1))
+		return Invalid{Name: name, Envelope: &s}
+	}
+	return []Invalid{
+		edit("v1-carries-via-client-id", v1, `{`, `{"via_client_id":"host-app-x",`),
+		edit("v1-carries-via-client-id-null", v1, `{`, `{"via_client_id":null,`),
+		edit("v1-carries-envelope-version-1", v1, `{`, `{"envelope_version":1,`),
+		edit("v2-envelope-version-removed", v2, `"envelope_version":2,`, ``),
+		edit("v2-via-client-id-removed", v2, `,"via_client_id":"host-app-x"`, ``),
+		edit("v2-envelope-version-as-string", v2, `"envelope_version":2`, `"envelope_version":"2"`),
+		edit("v2-via-client-id-empty", v2, `"via_client_id":"host-app-x"`, `"via_client_id":""`),
 	}
 }

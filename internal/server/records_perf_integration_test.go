@@ -234,7 +234,7 @@ const perfBatchPrefix = "BATCH: "
 
 type perfAllow struct{}
 
-func (perfAllow) Allow(context.Context, uuid.UUID) (ratelimit.Decision, error) {
+func (perfAllow) Allow(context.Context, ratelimit.Key) (ratelimit.Decision, error) {
 	return ratelimit.Decision{Allowed: true}, nil
 }
 
@@ -279,7 +279,7 @@ type perfEnv struct {
 // and telemetry.
 func (e *perfEnv) handlerWith(t *testing.T, extra ...server.Option) http.Handler {
 	t.Helper()
-	h, err := server.NewHandler(e.log, e.tel, e.tokens, stubPaths{}, append(slices.Clone(e.opts), extra...)...)
+	h, err := newTestHandler(e.log, e.tel, e.tokens, stubPaths{}, append(slices.Clone(e.opts), extra...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func newPerfEnv(t *testing.T, clients int) *perfEnv {
 	reader := etAuditReader(t, pool)
 	opts := []server.Option{server.WithLimiter(perfAllow{}), server.WithPool(pool), server.WithAllocatorPool(alloc), server.WithAuditReader(reader), server.WithCursors(kr)}
 	log := slog.New(slog.NewTextHandler(testLogWriter{t, nil}, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	h, err := server.NewHandler(log, tel, tokens, stubPaths{}, opts...)
+	h, err := newTestHandler(log, tel, tokens, stubPaths{}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

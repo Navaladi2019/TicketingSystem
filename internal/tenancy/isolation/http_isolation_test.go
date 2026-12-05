@@ -87,7 +87,8 @@ func newAPIRunner(t *testing.T) *apiRunner {
 	resolver := realm.Resolver(t, pgstore.New(pool), OperatorSubject)
 	// WithPool turns the records routes and the Idempotency-Key store on, so
 	// a StoredUnderA call reaches the real create (P3-18).
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, resolver, pgstore.New(pool),
+	fpResolver, fpOpt := firstParty(resolver)
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, fpResolver, pgstore.New(pool), fpOpt,
 		server.WithOperator(resolver, refusingOnboarder{}), server.WithPool(pool),
 		// The operator limits route writes on nava_onboard, as nava-core
 		// wires it (TICK-751); S22 attack 3b drives it.
@@ -134,7 +135,8 @@ func (r *apiRunner) Do(ctx context.Context, method, path, token, body string, he
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	for k, vs := range header {
+	// CI-E4: every request carries the registry's forged headers.
+	for k, vs := range withForgedHeaders(header) {
 		for _, v := range vs {
 			req.Header.Add(k, v)
 		}
@@ -154,7 +156,8 @@ func (r *apiRunner) ResolveOperator(ctx context.Context, token string) error {
 func (r *apiRunner) do(t *testing.T, c *HTTPCall) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), c.Method, c.Path, strings.NewReader(c.Body))
-	for k, vs := range c.Header {
+	// CI-E4: every request carries the registry's forged headers.
+	for k, vs := range withForgedHeaders(c.Header) {
 		for _, v := range vs {
 			req.Header.Add(k, v)
 		}

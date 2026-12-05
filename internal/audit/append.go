@@ -14,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/chain"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -34,8 +35,9 @@ const insertSQL = `INSERT INTO audit_log (
 	tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id,
 	version_before, version_after, actor_principal_id, actor_system, source, source_ref,
 	change_set_id, causation_id, causation_depth, request_id, content_sha256, diff_sha256,
-	diff_truncated, diff, diff_salt, diff_nul_escaped)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::json, $22, $23)`
+	diff_truncated, diff, diff_salt, diff_nul_escaped, envelope_version, via_client_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::json, $22, $23,
+	$24, $25)`
 
 // Append writes e as one audit_log entry inside tx, the caller's transaction
 // (ADR-004 decision 1, PLAN-005 C2), and returns its id. The entry commits or
@@ -54,6 +56,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 //     bytes (R13);
 //   - the tenant is read from tx's app.tenant_id (I2); with none set,
 //     ErrInvalidEntry, and nothing is inserted.
+//
+// Every entry is written as envelope v2 (ADR-007 D5): envelope_version 2
+// and via_client_id, the embedding client ctx carries (contract C1,
+// embedding.FromContext, set by the client gate from the verified token's
+// azp), else NULL. The caller never supplies it.
 //
 // A second entry for the same subject and version_after in one transaction
 // returns ErrDuplicateEntry. Append never sets occurred_at, txid,
@@ -93,7 +100,8 @@ func QueueAppend(ctx context.Context, tx pgx.Tx, b *pgx.Batch, e Entry) (uuid.UU
 // prepare makes every check of Append before the INSERT, in Append's order,
 // and returns the entry's id and the INSERT's arguments.
 func prepare(ctx context.Context, tx pgx.Tx, e Entry) (uuid.UUID, []any, error) {
-	if err := e.validate(); err != nil {
+	via := viaClientID(ctx)
+	if err := e.validate(via); err != nil {
 		return uuid.Nil, nil, err
 	}
 	stored, truncated, err := prepareDiff(e)
@@ -135,8 +143,18 @@ func prepare(ctx context.Context, tx pgx.Tx, e Entry) (uuid.UUID, []any, error) 
 		tenant, e.ID, string(e.Domain), string(e.Action), string(e.SubjectType), e.SubjectID, e.EntityDefinitionID,
 		e.VersionBefore, e.VersionAfter, e.Actor.PrincipalID, e.Actor.System, string(e.Source), e.SourceRef,
 		e.ChangeSetID, e.CausationID, e.CausationDepth, e.RequestID, content, diffSHA,
-		truncated, diffText, salt, e.DiffNULEscaped,
+		truncated, diffText, salt, e.DiffNULEscaped, chain.EnvelopeV2, via,
 	}, nil
+}
+
+// viaClientID is the request's embedding client id (ADR-007 D5), nil for a
+// first-party request or one with no client in ctx.
+func viaClientID(ctx context.Context) *string {
+	c, ok := embedding.FromContext(ctx)
+	if !ok {
+		return nil
+	}
+	return &c.ClientID
 }
 
 // insertError maps a failed INSERT.

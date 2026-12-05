@@ -1,0 +1,35 @@
+meta {
+  name: S23E.5 Put a host app that is not registered: 404
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/s23-never-registered
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick815-ec-{{s23ec_run}}-nr
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "enabled",
+    "allowed_origins": [
+      "https://host.example.test"
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('embedding_client_not_registered', 404);
+}
+
+docs {
+  Unknown and retired clients answer alike.
+}

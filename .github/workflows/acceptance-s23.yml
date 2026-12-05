@@ -1,0 +1,74 @@
+# Story S23 acceptance kit (TICK-819, TICK-1277) on a fresh stack in GitHub
+# Actions: one make target, `make acceptance-s23`
+# (docs/acceptance/S23/tools/run-kit.sh), which a human runs the same way on a
+# laptop. Not part of the ci workflow: the kit brings up a fresh stack on the
+# pre-S23 build (PRE_REF, a sibling git worktree, so the checkout needs full
+# history), seeds the kit tenants, upgrades the same stack in place, runs the
+# shipped realm upgrade step (tools/realm-upgrade/realm-upgrade.mjs) and the
+# Bruno S23 folder. Two image builds, about 25 minutes on a laptop.
+#
+# Triggers: a pull request into the S23 story branch that touches the kit, its
+# Bruno folders, the realm upgrade step or this file (the run is of the PR's
+# merge result), and a manual run (workflow_dispatch, once this file is on the
+# default branch).
+#
+# The evidence folder (no tokens: run-kit.sh deletes the raw Bruno reports on
+# exit) is uploaded as artifact s23-acceptance-evidence.
+name: acceptance-s23
+
+on:
+  pull_request:
+    branches: ['TICK-802/embedding-gate']
+    paths:
+      - 'docs/acceptance/S23/tools/**'
+      - 'docs/acceptance/guide/bruno/S23/**'
+      - 'docs/acceptance/guide/bruno/S23-EC/**'
+      - 'docs/acceptance/guide/bruno/lib/s23.js'
+      - 'tools/realm-upgrade/**'
+      - 'deploy/compose/keycloak/import/realm-nava.json'
+      - '.github/workflows/acceptance-s23.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-s23-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  s23-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      S23_EVIDENCE: docs/acceptance/S23/evidence/gha-${{ github.run_id }}
+      COMPOSE_PROJECT_NAME: nava-s23
+      COMPOSE_PROFILES: operator
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: sdk/ts/.nvmrc
+          cache: npm
+          cache-dependency-path: tools/bruno/package-lock.json
+      - name: S23 kit on a fresh stack
+        run: make acceptance-s23
+      - name: Stack state on failure
+        if: failure()
+        run: docker compose ps -a || true
+      - name: S23 evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s23-acceptance-evidence
+          path: ${{ env.S23_EVIDENCE }}
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v || true

@@ -57,7 +57,7 @@ func operatorHandler(t *testing.T, o ...server.Option) http.Handler {
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
 	opts := o
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, stubResolver{}, stubPaths{}, opts...)
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, stubResolver{}, stubPaths{}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,10 +274,10 @@ func TestNewHandlerRejectsNilPaths(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
 	log := slog.New(slog.DiscardHandler)
-	if _, err := server.NewHandler(log, tel, stubResolver{}, nil); err == nil {
+	if _, err := newTestHandler(log, tel, stubResolver{}, nil); err == nil {
 		t.Error("NewHandler with nil paths succeeded, want an error")
 	}
-	if _, err := server.NewHandler(log, tel, stubResolver{}, nil, server.OperatorOnly()); err != nil {
+	if _, err := newTestHandler(log, tel, stubResolver{}, nil, server.OperatorOnly()); err != nil {
 		t.Errorf("OperatorOnly with nil paths: %v", err)
 	}
 }

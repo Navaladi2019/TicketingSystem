@@ -779,6 +779,58 @@ test('the registry row', () => { const b = N.json(); expect(b.field).to.eql('pri
             problem_req("S4.39 Negative: the promotion state on the tenant ingress (nava-core)", "GET",
                         f"{{{{core_url}}}}/api/v1/operator/tenants/{A}/entity-types/incident/fields/priority", "not_implemented", 501, auth="operator_token",
                         desc="nava-core is not wired for operator routes: it answers 501."),
+            # TICK-814 (S23 P8-09, ADR-007 D13): the operator registers a host
+            # app. The client id carries the run key, so a rerun registers a
+            # new one; a Keycloak client and a registry row stay behind.
+            req("S4.40 The operator registers a host app", "POST",
+                "{{onboard_url}}/api/v1/operator/embedding-clients", auth="operator_token",
+                desc="TICK-814: `registerEmbeddingClient` creates the host app's Keycloak client (public, PKCE, `organization` an optional scope) and its registry row. 201.",
+                headers={"Idempotency-Key": "{{onb_key}}-host"},
+                body={"client_id": "s4-host-{{onb_key}}", "display_name": "S4 sample host app", "kind": "browser",
+                      "redirect_uris": ["https://host.example/cb"], "web_origins": ["https://host.example"]},
+                tests="""N.status(201);
+test('the registration is echoed', () => expect(N.json().client_id).to.eql('s4-host-' + bru.getVar('onb_key')));"""),
+            req("S4.41 The same registration again (same key) is a replay", "POST",
+                "{{onboard_url}}/api/v1/operator/embedding-clients", auth="operator_token",
+                desc="The same Idempotency-Key and body answer 201 again; one Keycloak client and one row.",
+                headers={"Idempotency-Key": "{{onb_key}}-host"},
+                body={"client_id": "s4-host-{{onb_key}}", "display_name": "S4 sample host app", "kind": "browser",
+                      "redirect_uris": ["https://host.example/cb"], "web_origins": ["https://host.example"]},
+                tests="N.status(201);"),
+            problem_req("S4.42 Negative: the same client_id under another key", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "embedding_client_exists", 409, auth="operator_token",
+                        desc="A registered `client_id` is 409 `embedding_client_exists`; nothing changes.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-other"},
+                        body={"client_id": "s4-host-{{onb_key}}", "display_name": "S4 sample host app", "kind": "browser",
+                              "redirect_uris": ["https://host.example/cb"], "web_origins": ["https://host.example"]}),
+            problem_req("S4.43 Negative: a tenant admin registers a host app", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "forbidden", 403, auth="admin_a_token",
+                        desc="Only an operator token reaches `registerEmbeddingClient`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-admin"},
+                        body={"client_id": "s4-host-forbidden", "display_name": "x", "kind": "browser",
+                              "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
+            problem_req("S4.44 Negative: registering a host app with no token", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "invalid_token", 401,
+                        desc="401 before anything else; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-none"},
+                        body={"client_id": "s4-host-none", "display_name": "x", "kind": "browser",
+                              "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
+            problem_req("S4.45 Negative: a display_name that names a tenant", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "invalid_embedding_client", 422, auth="operator_token",
+                        desc="`display_name` is readable by every tenant: a value holding `t-<uuid>` is 422 `invalid_embedding_client` and nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-name"},
+                        body={"client_id": "s4-host-named", "display_name": "Portal t-" + A, "kind": "browser",
+                              "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
+            problem_req("S4.46 Negative: a duplicate member name in the registration body", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "invalid_embedding_client", 422, auth="operator_token",
+                        desc="Strict JSON: a body that names `client_id` twice is 422 `invalid_embedding_client`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-dup"},
+                        body='{"client_id": "s4-a", "client_id": "s4-b", "display_name": "x", "kind": "browser", "redirect_uris": ["https://host.example/cb"], "web_origins": []}'),
+            problem_req("S4.47 Negative: a registration with no client_id", "POST",
+                        "{{onboard_url}}/api/v1/operator/embedding-clients", "validation_failed", 400, auth="operator_token",
+                        desc="A malformed body (here, `client_id` missing) is 400 `validation_failed`; nothing is written.",
+                        headers={"Idempotency-Key": "{{onb_key}}-host-bad"},
+                        body={"display_name": "x", "kind": "browser", "redirect_uris": ["https://host.example/cb"], "web_origins": []}),
         ],
     }
 
@@ -4759,6 +4811,48 @@ N.status(200);"""),
     }
 
 
+# --------------------------------------------------------------------------- S23 embedding clients
+# The tenant routes of a host app's opt-in (TICK-815, P8-10; ADR-007 D13,
+# ADR-007-A1 D1-A1.7). This folder asserts the statuses that need no
+# registered host app; the 200, 412 and 428 answers need one: folder S23
+# (kits_s23.py, TICK-819) asserts them.
+def s23_embedding():
+    ec = "{{core_url}}/api/v1/embedding-clients/"
+    one = ec + "s23-never-registered"
+    key = lambda k: {"Idempotency-Key": "tick815-ec-{{s23ec_run}}-" + k}
+    ok = {"state": "enabled", "allowed_origins": ["https://host.example.test"]}
+    no404 = """
+test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});
+N.status(404);"""
+    return {
+        "dir": "S23-EC", "name": "S23 embedding clients (tenant opt-in)",
+        "desc": "TICK-815 (P8-10): the tenant-admin routes that enable a registered host app for the tenant and read the tenant's row. Each request asserts one documented status that needs no registered host app. Nothing is written.",
+        "items": [
+            token("S23E.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s23ec_run', Math.random().toString(16).slice(2, 10));"),
+            token("S23E.2 Sign in as Alice (not an admin)", "alice_username", "alice_password", "alice_token"),
+            problem_req("S23E.3 Put without a token: 401", "PUT", one, "invalid_token", 401, headers=key("anon"), body=ok),
+            problem_req("S23E.4 Alice puts: 403", "PUT", one, "forbidden", 403, auth="alice_token", headers=key("alice"), body=ok,
+                        desc="The admin check runs first."),
+            problem_req("S23E.5 Put a host app that is not registered: 404", "PUT", one, "embedding_client_not_registered", 404,
+                        auth="admin_a_token", headers=key("nr"), body=ok, desc="Unknown and retired clients answer alike."),
+            problem_req("S23E.6 Put the read-only pair: 400 unknown_field", "PUT", one, "unknown_field", 400, auth="admin_a_token",
+                        headers=key("pair"), body={**ok, "organization_alias": "t-x", "idp_hint": "idp-x"},
+                        desc="`organization_alias` and `idp_hint` are read-only; nothing is written."),
+            problem_req("S23E.7 Get without a token: 401", "GET", one, "invalid_token", 401),
+            problem_req("S23E.8 Alice gets: 403", "GET", one, "forbidden", 403, auth="alice_token",
+                        desc="The admin check runs before any lookup, so a known and an unknown client answer alike."),
+            req("S23E.9 Get a host app the tenant did not enable: 404", "GET", one, auth="admin_a_token", tests=no404,
+                desc="Unknown, retired and registered-but-not-enabled clients answer one body, with no tenant fields."),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S18 story
 # Story S18 (TICK-669, release R2 of ADR-005), kit TICK-677:
 # docs/acceptance/S18/README.md. docs/acceptance/S18/tools/run-kit.sh brings
@@ -5969,7 +6063,15 @@ def s19():
     return kits_s19.s19(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+# S23 (TICK-819): docs/acceptance/guide/build/kits_s23.py.
+import kits_s23  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s23():
+    return kits_s23.s23(req, token, problem_req)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -6032,6 +6134,17 @@ ENV = [
     ("s19_admins", ""),
     ("s19_service_desk", ""),
     ("s19_force_fail", "0"),
+    # S23 kit (TICK-819): docs/acceptance/S23/tools/run-kit.sh passes the kit
+    # fixture's two tenants (scripts/acceptance/embedding-tenants.sh) and the
+    # evidence folder the AC4 export is written to.
+    ("s23_a_tenant", ""), ("s23_a_admin", ""), ("s23_a_agent", ""), ("s23_a_password", ""),
+    ("s23_a_alias", ""), ("s23_a_hint", ""),
+    ("s23_b_tenant", ""), ("s23_b_admin", ""), ("s23_b_agent", ""), ("s23_b_password", ""),
+    ("s23_b_alias", ""), ("s23_b_hint", ""),
+    ("s23_flood", "150"),
+    ("s23_tenant_burst", "100"),
+    ("s23_seal_limit_s", "360"),
+    ("s23_evidence", ""),
 ]
 
 COLLECTION_DOC = """One folder per delivered story (S1–S9), then the API suite (X1–X3) and the expired-token checks (Z). Run top to bottom. Before a full run: stack up, `tools/seed.sh`, `tools/tunnels.sh up`, and `make demo-outbox DEDUPE_KEY=accept` twice. Select the `local` environment. Only the documented dev-only seed credentials appear in the environment; tokens are fetched at run time and kept in runtime variables. Headless: `sh docs/acceptance/guide/tools/api-test.sh` from the repository root."""
@@ -6108,6 +6221,7 @@ def write(out):
     _write(os.path.join(out, "lib", "kit.js"), kits_s22_s29.LIB_KIT)
     _write(os.path.join(out, "lib", "s21d.js"), kits_s21d.LIB_S21D)
     _write(os.path.join(out, "lib", "s19.js"), kits_s19.LIB_S19)
+    _write(os.path.join(out, "lib", "s23.js"), kits_s23.LIB_S23)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):

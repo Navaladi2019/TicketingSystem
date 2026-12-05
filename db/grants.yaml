@@ -85,7 +85,7 @@ roles:
         SELECT: [tenant_id, id, occurred_at, txid, domain, action, subject_type, subject_id, entity_definition_id,
                  version_before, version_after, actor_principal_id, actor_system, source, source_ref,
                  change_set_id, causation_id, causation_depth, request_id, backfilled, content_sha256,
-                 diff_sha256, diff_truncated, diff_nul_escaped, seq, sealed_at, erased_at]
+                 diff_sha256, diff_truncated, diff_nul_escaped, envelope_version, via_client_id, seq, sealed_at, erased_at]
       # R14: the export lease and chain:reseed's repoint. Never seq,
       # entry_hash or version. SELECT is table-level: the R19 lease take
       # (WHERE export_lease_until IS NULL OR < now()) and its RETURNING seq,
@@ -184,6 +184,18 @@ roles:
       # insert-only (D-3-25: no edit, no delete, no unlink).
       comments: { SELECT: [], INSERT: [] }
       record_links: { SELECT: [], INSERT: [] }
+      # Embedding clients (S23 P8-05, TICK-810, 20261203233700; ADR-007 D2):
+      # the client gate reads the tenant's row on every embedded request, the
+      # tenant admin PUT (TICK-815) writes it. No DELETE (disable is a state);
+      # UPDATE leaves the key, id and the set-once columns alone. The registry
+      # is platform data: its public columns only, for the PUT's "registered
+      # and active" check; nava_onboard alone writes it (RFC-017 Q2). Never
+      # registration_hash (TICK-1263): the operator's replay record.
+      embedding_client:
+        SELECT: []
+        INSERT: [tenant_id, client_id, allowed_origins, state, rate_limit_share, created_by]
+        UPDATE: [allowed_origins, state, rate_limit_share, version, updated_at]
+      embedding_client_registry: { SELECT: [client_id, display_name, kind, state] }
     # TICK-629: acl_versions' rules and masks CHECKs call these, as the
     # inserting role. TICK-940: the format-2 rules CHECK calls the acl2_*
     # ones, and the tenant-id trigger (as the inserting role) acl2_id_pointers.
@@ -237,7 +249,7 @@ roles:
         SELECT: [tenant_id, id, occurred_at, domain, action, subject_type, subject_id, entity_definition_id,
                  version_before, version_after, actor_principal_id, actor_system, source, source_ref,
                  change_set_id, causation_id, causation_depth, request_id, backfilled, content_sha256,
-                 diff_sha256, diff_truncated, diff_nul_escaped, diff, diff_salt, seq, prev_hash, entry_hash, sealed_at, erased_at, erasure_ref]
+                 diff_sha256, diff_truncated, diff_nul_escaped, envelope_version, via_client_id, diff, diff_salt, seq, prev_hash, entry_hash, sealed_at, erased_at, erasure_ref]
       # tenant_id as well as the masker's two columns: CI-2 (ADR-001) needs every
       # role that reads a tenant table's rows to read its tenant_id, so a row of
       # another tenant can be told apart.
@@ -297,7 +309,7 @@ roles:
         SELECT: [tenant_id, id, occurred_at, txid, domain, action, subject_type, subject_id, entity_definition_id,
                  version_before, version_after, actor_principal_id, actor_system, source, source_ref,
                  change_set_id, causation_id, causation_depth, request_id, backfilled, content_sha256,
-                 diff_sha256, diff_truncated, diff_nul_escaped, seq, prev_hash, entry_hash, sealed_at, erased_at, erasure_ref]
+                 diff_sha256, diff_truncated, diff_nul_escaped, envelope_version, via_client_id, seq, prev_hash, entry_hash, sealed_at, erased_at, erasure_ref]
         UPDATE: [seq, prev_hash, entry_hash, sealed_at]
       # R14: the sealer's columns. Never export_lease_until.
       audit_chain_head:
@@ -408,6 +420,22 @@ roles:
       # operator route's write, in the target tenant's transaction. Never
       # DELETE, never a tenant_id change.
       tenant_limits: { SELECT: [], INSERT: [], UPDATE: [filterable_fields_per_type, updated_at, updated_by] }
+      # Host-app registry (S23 P8-05, TICK-810, 20261203233700; RFC-017 Q2):
+      # the operator route POST /api/v1/operator/embedding-clients (TICK-814)
+      # registers a client. A platform table (db/global-tables.yaml), no RLS:
+      # this grant is the whole guard. Insert and read back only; no UPDATE,
+      # no DELETE, so a registered client_id is never rewritten or removed.
+      # TICK-1263 (20261204130000): the INSERT writes registration_hash, and
+      # the table-level SELECT reads it back after a 23505 to tell a replay
+      # (equal hash) from a conflict. nava_app never reads it (above).
+      embedding_client_registry: { SELECT: [], INSERT: [client_id, display_name, kind, state, created_by, registration_hash] }
+      # Platform audit sink (TICK-1266, ADR-004-A3 A3-5, A3-6,
+      # 20261204120000): the only role with any privilege on it. INSERT on the
+      # writer columns (never occurred_at or txid, which the database sets and
+      # the insert assert pins) and SELECT for the commit-check probe. No
+      # UPDATE, DELETE or TRUNCATE for any role; FORCE RLS with the two
+      # allow-listed TO nava_onboard policies.
+      platform_audit_log: { SELECT: [], INSERT: [id, action, subject_type, subject_key, actor_system, source, request_id, detail] }
       tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash], UPDATE: [state] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a
@@ -455,7 +483,7 @@ roles:
         INSERT: [tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id,
                  version_before, version_after, actor_principal_id, actor_system, source, source_ref,
                  change_set_id, causation_id, causation_depth, request_id, content_sha256, diff_sha256,
-                 diff_truncated, diff_nul_escaped, diff, diff_salt]
+                 diff_truncated, diff_nul_escaped, envelope_version, via_client_id, diff, diff_salt]
         UPDATE: [diff, diff_salt, erased_at, erasure_ref]
 
   # Writes the identity tables (T16), one transaction per tenant. UPDATE

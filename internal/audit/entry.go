@@ -51,6 +51,10 @@ const (
 	// named-policy reference was refused: the policy is missing, voided or
 	// of the wrong type (TICK-1025, ADR-010 D9). It is not a policy update.
 	ActionPolicyRefRefused Action = "policy_ref_refused"
+	// ActionRead records one read of a configuration row that is audited like
+	// a write: a 200 GET /api/v1/embedding-clients/{client_id} (TICK-815,
+	// ADR-007-A1 D1-A1.7). Version before and after are the version read.
+	ActionRead Action = "read"
 )
 
 // Source is audit_log.source, the closed R2 channel list.
@@ -76,6 +80,7 @@ func Actions() []Action {
 		ActionCreate, ActionUpdate, ActionPublish, ActionEnable, ActionDisable, ActionDelete,
 		ActionPromote, ActionRollback, ActionStateChange, ActionExport, ActionErase, ActionReseed,
 		ActionCascadeCycle, ActionCascadeTooDeep, ActionNumberSpaceExhausted, ActionPolicyRefRefused,
+		ActionRead,
 	}
 }
 
@@ -161,9 +166,10 @@ func invalid(field, rule string) error {
 	return fmt.Errorf("%w: %s: %s", ErrInvalidEntry, field, rule)
 }
 
-// validate checks everything about e that needs no database. It runs before
-// Append reads the tenant or touches the transaction.
-func (e Entry) validate() error {
+// validate checks everything about e that needs no database, as the v2
+// envelope with via_client_id via. It runs before Append reads the tenant or
+// touches the transaction.
+func (e Entry) validate(via *string) error {
 	if !e.Domain.Valid() {
 		return invalid("domain", "not one of record, config, audit")
 	}
@@ -215,16 +221,16 @@ func (e Entry) validate() error {
 	// refused here. The envelope's tenant_id, occurred_at and diff columns
 	// are zero placeholders: Append does not know them yet, and they always
 	// encode.
-	if _, err := chain.CanonicalEnvelope(e.envelope()); err != nil {
+	if _, err := chain.CanonicalEnvelope(e.envelope(via)); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidEntry, err)
 	}
 	return nil
 }
 
-// envelope is e's part of the hashed envelope. tenant_id, occurred_at,
-// backfilled, diff_sha256 and diff_truncated are left zero; Append and the
-// database supply them.
-func (e Entry) envelope() chain.Envelope {
+// envelope is e's part of the hashed envelope, as envelope v2 with
+// via_client_id via. tenant_id, occurred_at, backfilled, diff_sha256 and
+// diff_truncated are left zero; Append and the database supply them.
+func (e Entry) envelope(via *string) chain.Envelope {
 	return chain.Envelope{
 		ID:                 e.ID,
 		Domain:             string(e.Domain),
@@ -243,5 +249,7 @@ func (e Entry) envelope() chain.Envelope {
 		CausationDepth:     e.CausationDepth,
 		RequestID:          e.RequestID,
 		ContentSHA256:      e.ContentSHA256,
+		EnvelopeVersion:    chain.EnvelopeV2,
+		ViaClientID:        via,
 	}
 }

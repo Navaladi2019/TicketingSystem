@@ -176,7 +176,7 @@ func limitsHandler(t *testing.T, v *idEnv, opts ...server.Option) http.Handler {
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
 	adapter := v.realm.Resolver(t, pgstore.New(v.e.pool), operatorSub)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, adapter, pgstore.New(v.e.pool),
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, adapter, pgstore.New(v.e.pool),
 		append([]server.Option{server.WithOperator(adapter, nil), server.OperatorOnly()}, opts...)...)
 	if err != nil {
 		t.Fatal(err)

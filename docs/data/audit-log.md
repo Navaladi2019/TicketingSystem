@@ -1,7 +1,7 @@
 # Audit log tables (P5-10b, TICK-450)
 
 This document covers the [ADR-004](../adr/ADR-004-audit-log.md) data layer, with [E1](../adr/ADR-004-E1-cascade-entries-and-diff-truncated.md), [ADR-001-A6.1](../adr/ADR-001-A6-audit-roles-and-non-record-starts.md) and PLAN-005 D-5-3.
-- Migration: `db/migrations/20261102233600_audit_log.sql`; `diff_nul_escaped` in `db/migrations/20261126150000_audit_log_diff_nul_escaped.sql` (TICK-1170).
+- Migration: `db/migrations/20261102233600_audit_log.sql`; `diff_nul_escaped` in `db/migrations/20261126150000_audit_log_diff_nul_escaped.sql` (TICK-1170). `envelope_version`, `via_client_id` in `db/migrations/20261204100000_audit_log_envelope_v2.sql` (TICK-817).
 - Grants: `db/grants.yaml`.
 - Tests: `internal/db/dbtest/audit_log_test.go`.
 - Subject-type registry: `internal/audit/subjects.go`.
@@ -29,6 +29,8 @@ erDiagram
         bigint version_after "R2 key, NULLS NOT DISTINCT"
         boolean diff_truncated "E1, in the envelope"
         boolean diff_nul_escaped "E10, in the envelope only when true"
+        smallint envelope_version "ADR-007 D5: 1 (v1) or 2 (v2)"
+        text via_client_id "ADR-007 D5: embedding client, v2 only"
         json diff "never jsonb; <= 65,536 bytes"
         bytea diff_salt "16 bytes; NULL after erase"
         bigint seq "seal: worker only"
@@ -250,3 +252,40 @@ step 2 (`20261127100000_audit_log_nul_escaped_gate_drop.sql`) drops the gate in
 the same change that adds the member to `internal/audit/chain`, the sealer's
 read, the verifier, the export (JSONL member, CSV column) and the audit read
 API. The export format is documented in `docs/api/audit-export-v1.md`.
+
+## envelope_version and via_client_id (TICK-817)
+
+ADR-007 D5 (amends ADR-004 R1), PLAN-008 contract C5: the audit envelope gains
+a second form. `envelope_version smallint NOT NULL DEFAULT 1` and
+`via_client_id text NULL`, last in column order.
+
+- **v1** (`envelope_version = 1`, `via_client_id` NULL): every row written
+  before TICK-817. Its canonical bytes are the 23-member envelope, unchanged,
+  so its seal still verifies.
+- **v2** (`envelope_version = 2`): every row `audit.Append` writes from now on.
+  `via_client_id` is the embedding client (host app, the verified token's
+  `azp`) from `embedding.FromContext` (C1, written by the client gate), NULL
+  for a first-party request. Both members are inside the bytes hashed into
+  `envelope_sha256`. "User Y via host app X" is `actor_principal_id = Y`,
+  `via_client_id = X`. The writer's `Entry` has no field for it: no caller can
+  supply or forge it.
+
+```mermaid
+flowchart LR
+    T[verified token azp] --> G[client gate] -->|embedding.WithClient| C[(request context)]
+    C -->|embedding.FromContext| A[audit.Append]
+    A -->|envelope_version 2, via_client_id| L[(audit_log)]
+    L --> S[sealer: chain.Envelope v1 or v2] --> H[envelope_sha256]
+    L --> X[export JSONL / CSV] --> V[nava audit verify: v1 and v2]
+```
+
+`audit_log_envelope_v2_check` (added `NOT VALID`, validated by
+`20261204100100`) refuses a row the sealer could not hash: a version other
+than 1 or 2, a client id on a v1 row (the downgrade C5 forbids) or an empty
+client id. The R11 guard freezes both columns like every envelope column. The
+`ADD COLUMN`s have a constant default, so they are metadata-only:
+`TestTICK817EnvelopeV2Columns` checks the partition is not rewritten and every
+existing row reads v1. Grants: INSERT for every R10 writer, SELECT wherever
+`diff_nul_escaped` is readable. The audit read API does not return the two
+columns yet. The export format is `docs/api/audit-export-v1.md` section 2
+note 7 and section 5.

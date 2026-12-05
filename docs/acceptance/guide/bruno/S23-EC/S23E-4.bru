@@ -1,0 +1,35 @@
+meta {
+  name: S23E.4 Alice puts: 403
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/s23-never-registered
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick815-ec-{{s23ec_run}}-alice
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "enabled",
+    "allowed_origins": [
+      "https://host.example.test"
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  The admin check runs first.
+}

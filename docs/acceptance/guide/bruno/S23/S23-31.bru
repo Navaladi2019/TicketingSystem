@@ -1,0 +1,43 @@
+meta {
+  name: S23.31 B's admin updates B's row with a stale If-Match: 412
+  type: http
+  seq: 31
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_admin_web}}
+  Idempotency-Key: s23-{{s23_run}}-b-412
+  If-Match: W/"7"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "disabled",
+    "allowed_origins": [
+      "https://evil.example"
+    ]
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+  test('the current ETag comes with the 412', () => expect(N.header('ETag')).to.eql('W/"1"'));
+}
+
+docs {
+  `W/"7"` is not B's version (1): 412 with B's current ETag. Nothing is written.
+}

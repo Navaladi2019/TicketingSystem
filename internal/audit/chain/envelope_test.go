@@ -87,14 +87,19 @@ var mutators = map[string]func(*Envelope){
 	"DiffSHA256":         func(e *Envelope) { e.DiffSHA256 = &[32]byte{} },
 	"DiffTruncated":      func(e *Envelope) { e.DiffTruncated = true },
 	"DiffNULEscaped":     func(e *Envelope) { e.DiffNULEscaped = true },
+	"EnvelopeVersion":    func(e *Envelope) { e.EnvelopeVersion = EnvelopeV2 },
+	// A client id needs v2 (the v1 form refuses it); TestEnvelopeV2MembersAreHashed
+	// flips it inside v2.
+	"ViaClientID": func(e *Envelope) { e.EnvelopeVersion, e.ViaClientID = EnvelopeV2, new("host-app") },
 }
 
-// optionalMembers are the envelope members CanonicalEnvelope may omit: only
-// diff_nul_escaped, emitted only when true (ADR-004-E10 E10-2). A second
-// optional member fails TestCanonicalKeysAreSortedAndComplete.
+// optionalMembers are the envelope members CanonicalEnvelope may omit:
+// diff_nul_escaped, emitted only when true (ADR-004-E10 E10-2), and the two
+// v2 members, emitted only in envelope v2 (ADR-007 D5). Any other optional
+// member fails TestCanonicalKeysAreSortedAndComplete.
 //
 //nolint:gochecknoglobals // read-only test table
-var optionalMembers = []string{"diff_nul_escaped"}
+var optionalMembers = []string{"diff_nul_escaped", "envelope_version", "via_client_id"}
 
 // TestEveryFieldIsHashed: changing any envelope field, including NULL to a
 // zero value, changes envelope_sha256, and every struct field is in the
@@ -147,8 +152,9 @@ func TestCanonicalKeysAreSortedAndComplete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Every member but the one optional member (E10-2), whose base value is
-	// false, so it is omitted; with it true it is emitted as the literal true.
+	// Every member but the optional ones: the base envelope is v1 with the
+	// E10-2 flag false, so all three are omitted; with the flag true it is
+	// emitted as the literal true (the v2 members: envelope_v2_test.go).
 	var optional []string
 	for _, f := range envelopeFields {
 		if f.optional {

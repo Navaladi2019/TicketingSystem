@@ -198,7 +198,7 @@ func migrateTo(t *testing.T, m *grants.Manifest, fsys fs.FS) (migrate.Result, er
 	gm, am := beforeACLTables(fsys, &withV0, &a)
 	log, _ := newLog()
 	return migrate.Run(context.Background(), roleConfig(t, gm.Owner(), gm.PlatformDatabase),
-		fsys, gm, am, globalTables(t), log, migrate.Options{LockRetrySeconds: 1})
+		fsys, gm, am, embeddingGlobalTables(fsys, globalTables(t)), log, migrate.Options{LockRetrySeconds: 1})
 }
 
 // auditReaderPoliciesMigration is ADR-004-A1 A1-3's policy migration (TICK-558).
