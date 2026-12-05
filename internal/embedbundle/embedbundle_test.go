@@ -5,7 +5,9 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -130,5 +132,32 @@ func TestMethods(t *testing.T) {
 	}
 	if rec := do(h, http.MethodPost, "/embed/v1/nava-records.1.0.0.js"); rec.Code != 405 {
 		t.Errorf("POST = %d, want 405", rec.Code)
+	}
+}
+
+// failFS fails ReadDir (dir) or ReadFile of the one bundle it lists (file).
+type failFS struct{ dir, file bool }
+
+func (f failFS) Open(name string) (fs.File, error) {
+	if name == "." && f.dir || name != "." && f.file {
+		return nil, errors.New("disk on fire")
+	}
+	return fstest.MapFS{"nava-records.1.0.0.js": {Data: []byte("x")}}.Open(name)
+}
+
+func (f failFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if f.dir {
+		return nil, errors.New("disk on fire")
+	}
+	return fstest.MapFS{"nava-records.1.0.0.js": {Data: []byte("x")}}.ReadDir(name)
+}
+
+func TestHandlerReportsUnreadableBundle(t *testing.T) {
+	t.Parallel()
+	if _, err := embedbundle.Handler(failFS{dir: true}); err == nil {
+		t.Error("ReadDir failure: no error")
+	}
+	if _, err := embedbundle.Handler(failFS{file: true}); err == nil {
+		t.Error("ReadFile failure: no error")
 	}
 }

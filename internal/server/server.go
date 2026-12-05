@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/embedbundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -38,10 +39,16 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 	if o.embedBundle != nil && !o.operatorOnly {
 		// The widget bundle is a public static file (ADR-007 D7): it never
 		// enters /api/v1, authn, the client gate or the rate limiter.
-		root := http.NewServeMux()
-		root.Handle(embedbundle.Prefix, o.embedBundle)
-		root.Handle("/", h)
-		h = root
+		// Dispatch on the escaped path, not a ServeMux: a mux would clean and
+		// redirect /api/v1//me before CORS and authn see it (contract C2).
+		api, bundle := h, o.embedBundle
+		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.EscapedPath(), embedbundle.Prefix) {
+				bundle.ServeHTTP(w, r)
+				return
+			}
+			api.ServeHTTP(w, r)
+		})
 	}
 	return httpobs.Middleware(log, tel, h), nil
 }

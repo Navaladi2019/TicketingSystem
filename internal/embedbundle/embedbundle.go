@@ -26,10 +26,7 @@ var assets embed.FS
 // Embedded is the CDN build copied into assets/ at build time (task widget:embed).
 // It holds no bundle until that step has run, and then serves an empty manifest.
 func Embedded() fs.FS {
-	sub, err := fs.Sub(assets, "assets")
-	if err != nil { // the directory is embedded above; unreachable
-		panic(err)
-	}
+	sub, _ := fs.Sub(assets, "assets") // only fails on an invalid name; this one is a constant
 	return sub
 }
 
@@ -69,12 +66,10 @@ func Handler(fsys fs.FS) (http.Handler, error) {
 		versions = append(versions, Version{Version: m[1], File: e.Name(), Integrity: "sha384-" + base64.StdEncoding.EncodeToString(sum[:])})
 	}
 	sort.Slice(versions, func(i, j int) bool { return versions[i].Version < versions[j].Version })
-	manifest, err := json.Marshal(struct {
+	// Marshalling a slice of plain strings cannot fail.
+	manifest, _ := json.Marshal(struct {
 		Versions []Version `json:"versions"`
 	}{versions})
-	if err != nil {
-		return nil, err
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, ok := strings.CutPrefix(r.URL.Path, Prefix)
 		var body []byte
