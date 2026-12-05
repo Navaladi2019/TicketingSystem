@@ -37,6 +37,7 @@ type fakeHostAdmin struct {
 	// loseReplyOnce makes the next create succeed in the IdP and return an
 	// error, as a process that died right after the Keycloak create would.
 	loseReplyOnce bool
+	is            *fakeIntegrationState
 }
 
 func newFakeHostAdmin() *fakeHostAdmin { return &fakeHostAdmin{clients: map[string]fakeClient{}} }

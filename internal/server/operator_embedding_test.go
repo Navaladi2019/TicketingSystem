@@ -57,7 +57,7 @@ func lazyPool(t *testing.T) *pgxpool.Pool {
 // invalid_embedding_client (a display_name that names a tenant, a kind not
 // served yet); every other case below is a malformed body, 400.
 var refusedNotMalformed = map[string]bool{ //nolint:gochecknoglobals // read-only test table
-	"integration kind": true, "tenant id as name": true, "org alias in name": true,
+	"tenant id as name": true, "org alias in name": true,
 	"idp alias in name": true, "upper alias in name": true,
 }
 
@@ -81,13 +81,18 @@ func TestRegisterEmbeddingClientRefusesBeforeAnyWrite(t *testing.T) {
 		"origin with path": embeddingBody(func(s string) string {
 			return strings.Replace(s, `"https://host.example"]`, `"https://host.example/x"]`, 1)
 		}),
-		"wildcard origin":    embeddingBody(func(s string) string { return strings.Replace(s, `"https://host.example"]`, `"*"]`, 1) }),
-		"integration kind":   embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"integration"`, 1) }),
-		"unknown kind":       embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"other"`, 1) }),
-		"blank display_name": embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `   `, 1) }),
-		"tenant id as name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, uuid1, 1) }),
-		"org alias in name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `Portal for T-`+uuid1, 1) }),
-		"idp alias in name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `idp-`+uuid1+` app`, 1) }),
+		"wildcard origin":  embeddingBody(func(s string) string { return strings.Replace(s, `"https://host.example"]`, `"*"]`, 1) }),
+		"integration kind": embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"integration"`, 1) }),
+		"integration with redirects": embeddingBody(func(s string) string {
+			return strings.Replace(s, `"browser"`, `"integration","tenant_id":"`+uuid1+`"`, 1)
+		}),
+		"integration no tenant": `{"client_id":"host-1","display_name":"x","kind":"integration","redirect_uris":[],"web_origins":[]}`,
+		"browser with groups":   embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, `"groups":[],"kind"`, 1) }),
+		"unknown kind":          embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"other"`, 1) }),
+		"blank display_name":    embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `   `, 1) }),
+		"tenant id as name":     embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, uuid1, 1) }),
+		"org alias in name":     embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `Portal for T-`+uuid1, 1) }),
+		"idp alias in name":     embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `idp-`+uuid1+` app`, 1) }),
 		"upper alias in name": embeddingBody(func(s string) string {
 			return strings.Replace(s, `Sample host app`, `(IDP-`+strings.ToUpper(uuid1)+`)`, 1)
 		}),

@@ -74,6 +74,9 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 	if len(refused) > 0 {
 		return nil, &problemError{problem.InvalidEmbeddingClient, refused, errors.New("embedding client refused")}
 	}
+	if string(b.Kind) == embedding.KindIntegration {
+		return h.registerIntegrationClient(ctx, call, req.Params.IdempotencyKey, b)
+	}
 	spec := identity.HostClientSpec{ClientID: b.ClientId, DisplayName: b.DisplayName, RedirectURIs: b.RedirectUris, WebOrigins: b.WebOrigins}
 	if err := h.hostClients.EnsureHostClient(ctx, spec); err != nil {
 		if errors.Is(err, identity.ErrClientConflict) {
@@ -89,7 +92,7 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 	// request that wrote it. A client that exists without a row (a crash
 	// between the two writes) is adopted by whichever request inserts the row
 	// first; the other, whatever its key, finds the row and is 409.
-	if err := h.insertRegistration(ctx, entry); err != nil {
+	if _, err := h.insertRegistration(ctx, entry); err != nil {
 		return nil, err
 	}
 	return api.RegisterEmbeddingClient201JSONResponse(api.EmbeddingClientRegistration{
@@ -102,10 +105,11 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 // operator's audit record in one transaction. When the row already exists
 // (23505) it reads the row's hash: the same hash is this request's replay and
 // nothing more is written; any other (or none) is 409 embedding_client_exists.
-func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistration) error {
+// inserted is true only when this call wrote the row.
+func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistration) (inserted bool, _ error) {
 	tx, err := h.embeddingPool.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	_, err = tx.Exec(ctx, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by, registration_hash) VALUES ($1, $2, $3, $4, $5)`,
@@ -114,26 +118,31 @@ func (h *handlers) insertRegistration(ctx context.Context, e operatorRegistratio
 		_ = tx.Rollback(context.WithoutCancel(ctx))
 		var have *string
 		if err := h.embeddingPool.QueryRow(ctx, `SELECT registration_hash FROM embedding_client_registry WHERE client_id = $1`, e.ClientID).Scan(&have); err != nil {
-			return err
+			return false, err
 		}
 		if have != nil && *have == e.Hash {
-			return nil
+			return false, nil
 		}
-		return &problemError{problem.EmbeddingClientExists, nil, errors.New("client_id already registered")}
+		return false, &problemError{problem.EmbeddingClientExists, nil, errors.New("client_id already registered")}
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := h.recordOperatorRegistration(ctx, tx, e); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // operatorRegistration is what the audit record of a registration carries.
 type operatorRegistration struct {
 	Operator                          identity.Operator
 	ClientID, DisplayName, Kind, Hash string
+	// TenantID is set for an integration client only.
+	TenantID string
 }
 
 // recordOperatorRegistration writes the registration's platform audit entry
@@ -153,7 +162,7 @@ func (h *handlers) recordOperatorRegistration(ctx context.Context, tx pgx.Tx, e 
 		Actor: actor, Action: platform.ActionCreate, SubjectType: subjects.PlatformEmbeddingClientRegistry,
 		SubjectKey: e.ClientID, Source: platform.SourceSystem, RequestID: requestid.FromContext(ctx),
 		Detail: platform.Change{After: platform.RegistryDetail{
-			ClientID: e.ClientID, DisplayName: e.DisplayName, Kind: e.Kind, State: embedding.RegistryStateActive,
+			ClientID: e.ClientID, DisplayName: e.DisplayName, Kind: e.Kind, State: embedding.RegistryStateActive, TenantID: e.TenantID,
 		}},
 	}); err != nil {
 		return err
@@ -182,9 +191,21 @@ func validateRegistration(b api.RegisterEmbeddingClientRequest) (bad, refused []
 	} else if tenantNameLike.MatchString(b.DisplayName) {
 		refused = append(refused, invalid("/display_name", "tenant_name"))
 	}
-	if string(b.Kind) != embedding.KindBrowser {
-		// KindIntegration is S24 (P8-17).
-		refused = append(refused, invalid("/kind", "unsupported"))
+	integration := string(b.Kind) == embedding.KindIntegration
+	if integration {
+		if b.TenantId == nil {
+			bad = append(bad, invalid("/tenant_id", "required"))
+		}
+		if len(b.RedirectUris) != 0 || len(b.WebOrigins) != 0 {
+			bad = append(bad, invalid("/redirect_uris", "must_be_empty"))
+		}
+		if b.Groups != nil && len(*b.Groups) > maxHostURIs {
+			bad = append(bad, invalid("/groups", "count"))
+		}
+		return bad, refused
+	}
+	if b.TenantId != nil || b.Groups != nil {
+		bad = append(bad, invalid("/tenant_id", "integration_only"))
 	}
 	if len(b.RedirectUris) == 0 || len(b.RedirectUris) > maxHostURIs {
 		bad = append(bad, invalid("/redirect_uris", "count"))
