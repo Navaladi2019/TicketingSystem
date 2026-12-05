@@ -1230,8 +1230,12 @@ jobs:
     # page served with "script-src 'self'; style-src 'self'", same-origin with
     # a stub API through the dev proxy (widget/e2e/server.mjs); any
     # securitypolicyviolation fails it. The widget's CI-E8 replay against
-    # nava-core is the widget_e2e stack case. TICK-838 adds the cross-origin
-    # page as another Playwright project in this same step.
+    # nava-core is the widget_e2e stack case. TICK-838 (CI-E9 cross-origin,
+    # D-8-14): the same step also runs the sample host app (examples/host-app/)
+    # on http://localhost:5174 against a stub platform on another origin (CORS,
+    # the SRI-pinned bundle from /embed/v1/, a stub OIDC provider that refuses
+    # a sign-in without the pair) in all three engines, under the host's
+    # "script-src 'self' <platform>; style-src 'self'".
     needs: [runner, changes]
     if: needs.changes.outputs.widget == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
