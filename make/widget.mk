@@ -53,3 +53,10 @@ widget-e2e-stack:
 	@test -n "$(NAVA_CORE_URL)" -a -n "$(NAVA_KEYCLOAK_URL)" || { echo "widget-e2e-stack: set NAVA_CORE_URL and NAVA_KEYCLOAK_URL (a running stack)" >&2; exit 2; }
 	$(MAKE) --no-print-directory widget-browsers WIDGET_BROWSERS=chromium
 	cd $(WIDGET_DIR) && npm run build --silent && WIDGET_E2E=stack UPSTREAM="$(NAVA_CORE_URL)" KEYCLOAK_URL="$(NAVA_KEYCLOAK_URL)" npx playwright test
+
+# TICK-837 (ADR-007 D7, D-8-8): nava-core serves the CDN file, embedded at build time. Run
+# after widget-build and before building nava-core; the copies are git-ignored.
+.PHONY: widget-embed
+widget-embed:
+	rm -f internal/embedbundle/assets/nava-records.*.js
+	cp $(WIDGET_DIR)/dist/cdn/nava-records.*.js internal/embedbundle/assets/

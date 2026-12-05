@@ -56,3 +56,7 @@ Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `contro
 `npm test` (typecheck, unit tests, build, CI-E13) and `npm run lint`. `npm test` first builds `../sdk/ts`.
 
 Browser tests (CI-E9): `npm run build && npx playwright test` runs `e2e/tests/` in Chromium, Firefox and WebKit on a host page served with `script-src 'self'; style-src 'self'`, same-origin with a stub API (`e2e/server.mjs`); any CSP violation fails the test. `npx playwright install chromium firefox webkit` once first. See `docs/quality/widget-browser-tests.md`.
+
+## Platform-served bundle (TICK-837)
+
+nava-core serves the CDN build at `/embed/v1/nava-records.<version>.js` (immutable, CORS `*`, no auth) and the SRI hashes at `/embed/v1/manifest.json`. `make widget-embed` copies `dist/cdn` into `internal/embedbundle/assets/` before the Go build embeds it.
