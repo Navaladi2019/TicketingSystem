@@ -27,7 +27,7 @@
 <body>
 
 <h1>ADR-006-E2 erratum E1: how the serial-count check tells a quiet machine from a busy one</h1>
-<p><span class="status">DRAFT, rev 0</span> &nbsp; 2026-12-05 &nbsp;·&nbsp; issue TICK-1279 &nbsp;·&nbsp; amends ADR-006-E2 decision E2-4 (the check called (3e))</p>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-05 &nbsp;·&nbsp; issue TICK-1279 &nbsp;·&nbsp; amends ADR-006-E2 decision E2-4 (the check called (3e))</p>
 
 <div class="card">
 <strong>The decision in one paragraph.</strong> Erratum E2 made a list's ticket count run on one database process with a 170&nbsp;ms budget, on condition that a timed A/B test, called <dfn>(3e)</dfn>, showed this was no worse than the fallback. That test kept failing for a reason unrelated to the code: its check that the machine was quiet used a fixed number that no longer matched the system, and one of its two test queries never gave a stable reading even on an idle machine. The Technical Architect ruled two changes during the run on TICK-1098. Each test query now measures its own "quiet" baseline first. For the query whose baseline never settles, only the absolute load check is kept. Under these rules (3e) <span class="ok">passed</span>. This erratum writes those rules into the record, so the decision matches the evidence it rests on. No product code changes.
@@ -73,9 +73,9 @@
 <h2>4. The decision</h2>
 <table>
 <tr><th>#</th><th>Rule</th><th>Applies to</th></tr>
-<tr><td>E1-1</td><td><strong>Each cell measures its own gate first.</strong> Take control-only readings until 3 in a row are within 15% of each other (max/min &le; 1.15), with at most 6 readings. The gate is 1.1 &times; the median of those 3. If no stable 3 appear, or the median is over 150&nbsp;ms, the cell is <dfn>void</dfn> (no score; the test is inconclusive). The floor check judges every reading.</td><td>Every (3e) cell; band (ii) is then exempted by E1-2</td></tr>
+<tr><td>E1-1</td><td><strong>Each cell measures its own gate first.</strong> Take control-only readings until 3 in a row have p95s within 15% of each other (max/min &le; 1.15), with at most 6 readings. The gate is 1.1 &times; the median of those 3 p95s (a50 in window 7: 89.2, 91.6 and 89.9&nbsp;ms, so the gate was 98.9&nbsp;ms). If no stable 3 appear, or the median is over 150&nbsp;ms, the cell is <dfn>void</dfn> (no score; the test is inconclusive). The floor check judges every reading.</td><td>Every (3e) cell; band (ii) is then exempted by E1-2</td></tr>
 <tr><td>E1-2</td><td><strong>Band (ii) uses the floor check only.</strong> Its control readings are printed but not gated. Arm A's band (ii) p95 must still be &le; 350&nbsp;ms.</td><td>Band (ii) in (3e) only</td></tr>
-<tr><td>E1-3</td><td><strong>A cell's result may carry over</strong> to the next window if the code under test, the test data recipe and that cell's test path are all unchanged.</td><td>a50, window 7 &rarr; 8</td></tr>
+<tr><td>E1-3</td><td><strong>Window 7's a50 result carries over to window 8</strong>, because the code under test, the test data recipe and a50's test path were all unchanged. This is a one-off: any other carry-over needs its own ruling.</td><td>a50, window 7 &rarr; 8 only</td></tr>
 </table>
 <p>The Technical Architect's ruling (c), quoted word for word:</p>
 <blockquote>(3e) band (ii), window 8 on: the (2a) control gate is not applied. The control readings are printed, not gated. Basis: window 7, on a quiet host with PostgreSQL idle in all 6 readings (no autovacuum, checkpoint or disk reads), showed the control drifting from p50 30 to 47–56 ms. Host load can only raise arm A's latency, so a p95 ≤ 350 ms cannot be a false PASS, and the floor gate (p50 ≤ 3 ms) still guards against a false FAIL. Band (ii) has read 0% <code>unknown</code> in both arms in every window, so it does not contribute to the share comparison. <code>a50, pk = 3</code> keeps the calibrated control gate (window 7: 98.9 ms). Ruled by the Technical Architect, 2026-12-04.</blockquote>
@@ -102,9 +102,13 @@
 <tr><th>Risk</th><th>Size</th><th>Watched by</th></tr>
 <tr><td>R15: band (ii) was scored without a control gate, and the 150&nbsp;ms void cap is a sanity line with no measurement behind it. Why band (ii)'s control drifts on a quiet machine is not explained. If band (ii) ever showed "N+" answers, its comparison would have no drift protection.</td><td>Test method only; no product or tenant effect</td><td>AR-TICK-1279-01. Revisit if band (ii) shows any "N+" share, if the S21c acceptance runs read band (ii) above 300&nbsp;ms p95, or if a future test wants to reuse E1-2 for another query.</td></tr>
 </table>
-<p class="muted">The rules apply to (3e) only. Other timing checks keep the fixed gate from amendment A2. No tenant data, query, access rule or database role is touched.</p>
+<p class="muted">The rules apply to (3e) only. Dropping the control gate for any other test needs its own Technical Architect ruling, and that test must be judged on a one-sided time limit and have shown 0% "N+" answers in both arms every time it was scored.</p>
+<p class="muted"> Other timing checks keep the fixed gate from amendment A2. No tenant data, query, access rule or database role is touched.</p>
 
-<h2>7. Evidence</h2>
+<h2>7. Review</h2>
+<p>The Technical Architect checked rev 0 against the rulings, the raw output and the harness diffs, and found nothing blocking. Rev 1 takes the two text changes asked for: the carry-over in E1-3 is limited to window 7 &rarr; 8, and reusing E1-2 elsewhere now needs a fresh ruling. It also takes two wording fixes: the source of the carry-over confirmation, and the fact that calibration uses the control p95. Nothing was contested, so the Solution Architect accepted rev 1 without a CTO tie-break.</p>
+
+<h2>8. Evidence</h2>
 <ul>
 <li>Rulings and acceptances: TICK-1098, 2026-12-03 ("RULED: accept, with three changes") and 2026-12-04 ("RULED: (c)").</li>
 <li>Gate record: <code>docs/adr/ADR-006/spikes/e2-3e/gate-3e-section.md</code> (copy of the (3e) section of <code>docs/data/adr-006-a2-gate.md</code> on <code>TICK-1159/s21c-e2</code>).</li>

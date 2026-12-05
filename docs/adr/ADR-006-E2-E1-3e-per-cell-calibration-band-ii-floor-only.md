@@ -2,19 +2,25 @@
 type: adr-erratum
 id: ADR-006-E2-E1
 title: "Erratum E1 to ADR-006-E2: the (3e) serial-count check uses a per-cell calibrated control gate, and band (ii) is scored with the floor gate only"
-status: DRAFT
+status: ACCEPTED
 date: 2026-12-05
 issue: TICK-1279
 rfc: none (erratum recording the Technical Architect's gate rulings on TICK-1098)
 supersedes: none
 amends: "[[ADR-006-E2-count-budget-170-serial-count]] E2-4 ((3e)'s host gate); [[ADR-006-A2-count-time-budget]] A2-8 (2a), for (3e) only"
 source: "TICK-1098 rulings: 2026-12-03 (comment 01a23d08-0b9a, 'RULED: accept, with three changes') and 2026-12-04 (comment 01a24217-8e3e, 'RULED: (c)'); (3e) windows 5-8, PR #863 (squash 924f2c78) and PR #1094 (merge 0c076fd1), both into TICK-1159/s21c-e2; archived in docs/adr/ADR-006/spikes/e2-3e/"
-deciders: Solution Architect (author; verdict pending); Technical Architect (author of both rulings; critique pending); CTO (tie-break only if contested)
+deciders: Solution Architect (author; verdict ACCEPTED 2026-12-05); Technical Architect (author of both rulings; rev 0 critique, TICK-1279 comment 01a24487-f60d: no blocking findings, two text changes and two nits, all taken in rev 1, 'I don't need another round'); CTO (no tie-break needed: nothing contested)
 ---
 
 # ADR-006-E2 erratum E1: how the (3e) check gates the host
 
-> **Status: DRAFT, rev 0** (2026-12-05). Awaiting the Technical Architect's critique on TICK-1279, then the Solution Architect's verdict. Name `ADR-006-E2-E1` is the first erratum to E2: no `ADR-006-E2-E*` file exists in `docs/adr/` on `main` or on `TICK-1159/s21c-e2`, and no PR uses the name.
+> **Status: ACCEPTED, rev 1** (2026-12-05). The Solution Architect gave the verdict on TICK-1279 after the Technical Architect's rev 0 critique, which had no blocking findings. Every change it asked for is taken, so nothing was contested and no CTO tie-break was needed. Name `ADR-006-E2-E1` is the first erratum to E2: no `ADR-006-E2-E*` file exists in `docs/adr/` on `main` or on `TICK-1159/s21c-e2`, and no PR uses the name.
+>
+> **Rev 1 changelog (TA critique, comment 01a24487-f60d).**
+> - **Q1:** E1-3 now covers window 7 → 8 only, in the Technical Architect's text. Any other carry-over needs its own ruling.
+> - **Q2:** the reuse rule in "Consequences" is now necessary, not sufficient: dropping the control gate for another cell needs a Technical Architect ruling, and the cell must have read 0% `unknown` in both arms in every window that scored it.
+> - **Nit 1:** E1-3 cites TICK-1098 comment `01a242d1`, not PR #863, for the confirmation of the carry-over conditions.
+> - **Nit 2:** E1-1 names the metric: the stability check and the 1.1 × median are both on the **control p95**. The p50 figures in E1-2's quote are a separate drift observation.
 >
 > **What this erratum is.** It writes down two gate deviations the Technical Architect ruled during the (3e) run on TICK-1098, so E2-4's text matches what produced the (3e) PASS. Both rulings were already accepted on TICK-1098 by the Solution Architect and are in force in the merged harness. E2-1 to E2-3 and E2-5 are not touched, and neither are (3e)'s pass line, ABBA order, verdict rule or plan checks.
 >
@@ -31,9 +37,9 @@ deciders: Solution Architect (author; verdict pending); Technical Architect (aut
 
 | # | Decision |
 |---|---|
-| **E1-1** | **(3e) calibrates its control gate per cell** (Technical Architect, TICK-1098, 2026-12-03). It replaces A2-8 (2a)'s fixed 80.3 ms control gate for (3e) only; the (2) budget check is not rerun and keeps (2a). Before block 1 of each cell, the harness takes control-only readings (the same `host()` control, 8 clients, 15 s). **(1)** It stops when 3 readings in a row have max/min ≤ 1.15 and all three floors pass, with at most 6 readings. **(2)** The cell's control gate is 1.1 × the median of those 3. **(3)** The cell is void (INCONCLUSIVE, host) if no stable 3 come up, or if the median is over 150 ms. The 150 ms cap is a sanity check with no measurement behind it. **(4)** The floor gate (`SELECT 1` p50 ≤ 3 ms) is unchanged and applies to every reading, calibration included; a failed floor breaks a run of three. Each cell is calibrated separately, because the S-A2-cancel fixture shrinks the agents' view between the two cells. Before band (ii)'s readings the harness settles: `CHECKPOINT`, wait until no autovacuum worker runs on the database (at most 5 min), then 60 s. At every gate reading it records autovacuum workers, the checkpointer and bgwriter deltas (from `pg_stat_bgwriter`: PostgreSQL 16 has no `pg_stat_checkpointer`), and `pg_stat_io` deltas for client backends. `raw.md` prints every reading, the chosen three and the gate. |
+| **E1-1** | **(3e) calibrates its control gate per cell** (Technical Architect, TICK-1098, 2026-12-03). It replaces A2-8 (2a)'s fixed 80.3 ms control gate for (3e) only; the (2) budget check is not rerun and keeps (2a). Before block 1 of each cell, the harness takes control-only readings (the same `host()` control, 8 clients, 15 s). **(1)** It stops when 3 readings in a row have a control p95 max/min ≤ 1.15 and all three floors pass, with at most 6 readings. **(2)** The cell's control gate is 1.1 × the median of those 3 control p95s (window 7, `a50`: 89.2 / 91.6 / 89.9 ms, max/min 1.027, gate 98.9 ms). The p50 figures in E1-2's quote are a separate drift observation, not the gated metric. **(3)** The cell is void (INCONCLUSIVE, host) if no stable 3 come up, or if the median is over 150 ms. The 150 ms cap is a sanity check with no measurement behind it. **(4)** The floor gate (`SELECT 1` p50 ≤ 3 ms) is unchanged and applies to every reading, calibration included; a failed floor breaks a run of three. Each cell is calibrated separately, because the S-A2-cancel fixture shrinks the agents' view between the two cells. Before band (ii)'s readings the harness settles: `CHECKPOINT`, wait until no autovacuum worker runs on the database (at most 5 min), then 60 s. At every gate reading it records autovacuum workers, the checkpointer and bgwriter deltas (from `pg_stat_bgwriter`: PostgreSQL 16 has no `pg_stat_checkpointer`), and `pg_stat_io` deltas for client backends. `raw.md` prints every reading, the chosen three and the gate. |
 | **E1-2** | **Band (ii) drops the control gate** (Technical Architect, TICK-1098, 2026-12-04, ruling (c)). The deviation note, word for word: *"(3e) band (ii), window 8 on: the (2a) control gate is not applied. The control readings are printed, not gated. Basis: window 7, on a quiet host with PostgreSQL idle in all 6 readings (no autovacuum, checkpoint or disk reads), showed the control drifting from p50 30 to 47–56 ms. Host load can only raise arm A's latency, so a p95 ≤ 350 ms cannot be a false PASS, and the floor gate (p50 ≤ 3 ms) still guards against a false FAIL. Band (ii) has read 0% `unknown` in both arms in every window, so it does not contribute to the share comparison. `a50, pk = 3` keeps the calibrated control gate (window 7: 98.9 ms). Ruled by the Technical Architect, 2026-12-04."* In practice: band (ii) has no calibration loop; every block is gated on the floor only, before and after, with up to 2 reruns; a block that fails the floor three times makes the cell INCONCLUSIVE (host), the only way left for it to void. Arm A p95 > 350 ms on floor-clean blocks is a FAIL; otherwise E2-4's share line decides, as before. |
-| **E1-3** | **A cell's result may carry over between windows** under fixed conditions (part of ruling (c)). Window 8 ran band (ii) alone (`NAVA_E3_CELLS=band2`) and fed `e3Verdict` window 7's `a50` inputs unchanged. The carry-over holds only while all three hold; breaking any one voids it: the code under test stays T-E2-1 on `bdbf14e7`; the seed recipe stays the same; the harness diff since `b7bd6ad8` is band (ii)'s gate path only. The Technical Architect confirmed these on PR #863 at `78995ef5`. |
+| **E1-3** | **Window 7's `a50` result carries over to window 8** (part of ruling (c); window 7 → 8 only). Window 8 ran band (ii) alone (`NAVA_E3_CELLS=band2`) and fed `e3Verdict` window 7's `a50` inputs unchanged. The carry-over was valid because all three conditions held, and breaking any one would have voided it: the code under test stayed T-E2-1 on `bdbf14e7`; the seed recipe stayed the same; the harness diff since `b7bd6ad8` was band (ii)'s gate path only. Any other carry-over needs its own ruling. The Technical Architect confirmed the conditions on `78995ef5` (TICK-1098, comment `01a242d1`). |
 
 **Unchanged:** E2-4's pass line (arm A `unknown` share ≤ arm B's + max(1 point, 2 × SE)), arm A's band (ii) p95 ≤ 350 ms, the ABBA order, 8 clients × 15 s blocks, the plan check on `a50, pk = 3`, the verdict rule (`e3Verdict`, `TestE3Verdict`), ties to arm A, and E2-1, E2-2, E2-3, E2-5.
 
@@ -61,7 +67,7 @@ deciders: Solution Architect (author; verdict pending); Technical Architect (aut
 
 - **Code:** none. Both rulings are already in the merged harness (`internal/server/records_e2_serial_perf_integration_test.go`, `scratch/tick-1098-e2-3e/run.sh`; PR #863 squash `924f2c78` into `TICK-1159/s21c-e2`).
 - **E2-2 stands.** (3e) passed, so "If E2-2 falls away" does not apply and `CountBudget` = 170 ms with workers off ships with S21c. TICK-1099 (T-E2-3, the kit rerun) is unblocked.
-- **Scope of the deviation:** (3e) only. A2-8 (2a)'s fixed gate still governs the (2) budget check and any other cell that cites it. A future (3e)-style A/B run should start from E1-1's calibrated gate, and drop the control gate only for a cell that (i) is judged on a one-sided latency limit and (ii) does not contribute to a share comparison.
+- **Scope of the deviation:** (3e) only. A2-8 (2a)'s fixed gate still governs the (2) budget check and any other cell that cites it. A future (3e)-style A/B run should start from E1-1's calibrated gate. Dropping the control gate for another cell needs a Technical Architect ruling, and the cell must at least (i) be judged on a one-sided latency limit and (ii) have read 0% `unknown` in both arms in every window that scored it.
 - **Register:** new row AR-TICK-1279-01 (R15 below).
 - **Handbook:** the A2 gate benchmark page and the ADR-006-E2 page change subject (Technical Lead).
 
@@ -89,8 +95,9 @@ deciders: Solution Architect (author; verdict pending); Technical Architect (aut
 | Band (ii): drop the floor gate too | The floor is the only guard against a false FAIL from host load. |
 | Drop the control gate for `a50` too | `a50`'s share comparison carries the verdict (83.2% vs 93.6%); drift between arms there could change it. |
 | Rerun `a50` in window 8 instead of carrying it over | It spends a CPU slot to re-measure a cell whose code, seed and harness path did not change; the carry-over conditions make that checkable. |
+| Make the carry-over a general rule (rev 0's E1-3) | Ruling (c) was a one-off for one slot; nobody reviewed a general rule (TA critique, Q1). |
 
-**Dissent:** none recorded. Both rulings were accepted on TICK-1098 without objection.
+**Dissent:** none. Both rulings were accepted on TICK-1098 without objection, and the rev 0 critique had no blocking findings.
 
 ## Competitive Gate (ADR-008)
 
@@ -98,6 +105,7 @@ deciders: Solution Architect (author; verdict pending); Technical Architect (aut
 
 ## Evidence
 
+- Critique: TICK-1279 comment 01a24487-f60d (rev 0, no blocking findings).
 - Rulings: TICK-1098 comments 01a23d08-0b9a (2026-12-03) and 01a24217-8e3e (2026-12-04); Solution Architect acceptances 01a23d08-45ce and 01a24217-fef2.
 - Gate record: `docs/data/adr-006-a2-gate.md`, (3e) section, on `TICK-1159/s21c-e2`; copied to `docs/adr/ADR-006/spikes/e2-3e/gate-3e-section.md`.
 - Raw output: `docs/data/adr-006-a2-gate/run-e2-3e/window-{1..8}/` on `TICK-1159/s21c-e2`; windows 7 and 8 (`raw.md`, `plans.md`, `host.txt`) copied to `docs/adr/ADR-006/spikes/e2-3e/`.
