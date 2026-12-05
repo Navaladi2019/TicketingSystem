@@ -24,6 +24,8 @@ type fakeIntegrationKC struct {
 	saUser    string              // service-account-user answer; "" is an empty body
 	noSecret  bool
 	denyOrgs  bool
+	reg400    bool
+	fail      map[string]int      // "METHOD suffix" -> status, for a fault at one step
 	orgs      map[string]string   // alias -> id
 	userOrgs  map[string][]string // user -> org ids
 	userPaths map[string][]string // user -> group paths
@@ -44,6 +46,15 @@ func newFakeIntegrationKC(t *testing.T) (*fakeIntegrationKC, *Directory) {
 	mux.HandleFunc("/realms/nava/clients-registrations/default", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if st, ok := f.fail["POST clients-registrations"]; ok {
+			w.WriteHeader(st)
+			return
+		}
+		if f.reg400 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_client_metadata","error_description":"Client scope not allowed"}`)
+			return
+		}
 		var c kcClient
 		if json.NewDecoder(r.Body).Decode(&c) != nil {
 			http.Error(w, "bad", http.StatusBadRequest)
@@ -67,6 +78,12 @@ func newFakeIntegrationKC(t *testing.T) (*fakeIntegrationKC, *Directory) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		p := strings.TrimPrefix(r.URL.Path, "/admin/realms/nava")
+		for k, st := range f.fail {
+			if m, suffix, _ := strings.Cut(k, " "); m == r.Method && strings.HasSuffix(p, suffix) {
+				w.WriteHeader(st)
+				return
+			}
+		}
 		switch {
 		case p == "/clients":
 			out := []kcClient{}
@@ -278,5 +295,39 @@ func TestHasForeignMembershipRefusesWhenItCannotRead(t *testing.T) {
 	nd, _ := directoryFor(t, srv.URL)
 	if _, err := nd.HasForeignMembership(t.Context(), uuid.New(), "org-1", "u1"); !errors.Is(err, ErrOnboardingDisabled) {
 		t.Errorf("no onboarding account = %v", err)
+	}
+}
+
+// Every failure step returns an error, never a partial success.
+func TestIntegrationClientEveryFailureStepIsAnError(t *testing.T) {
+	spec := identity.IntegrationClientSpec{ClientID: "backend-f", DisplayName: "B"}
+	tn := uuid.New()
+	for name, tc := range map[string]struct {
+		fail   map[string]int
+		reg400 bool
+		adopt  bool // the client exists first
+		call   func(d *Directory) error
+	}{
+		"registration 500":            {fail: map[string]int{"POST clients-registrations": 500}, call: func(d *Directory) error { _, err := d.EnsureIntegrationClient(t.Context(), spec); return err }},
+		"registration 400 not in use": {reg400: true, call: func(d *Directory) error { _, err := d.EnsureIntegrationClient(t.Context(), spec); return err }},
+		"adopt lookup 500":            {adopt: true, fail: map[string]int{"GET /clients": 500}, call: func(d *Directory) error { _, err := d.EnsureIntegrationClient(t.Context(), spec); return err }},
+		"service account read 500":    {fail: map[string]int{"GET /service-account-user": 500}, call: func(d *Directory) error { _, err := d.EnsureIntegrationClient(t.Context(), spec); return err }},
+		"organization search 500":     {fail: map[string]int{"GET /organizations": 500}, call: func(d *Directory) error { _, err := d.TenantOrgID(t.Context(), tn); return err }},
+		"user groups 500":             {fail: map[string]int{"GET /groups": 500}, call: func(d *Directory) error { _, err := d.HasForeignMembership(t.Context(), tn, "o", "u1"); return err }},
+		"org member add 500":          {fail: map[string]int{"POST /members": 500}, call: func(d *Directory) error { return d.BindServiceAccount(t.Context(), "u1", "org-1", nil) }},
+		"group PUT 500":               {fail: map[string]int{"PUT /groups/g1": 500}, call: func(d *Directory) error { return d.BindServiceAccount(t.Context(), "u1", "org-1", []string{"g1"}) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, d := newFakeIntegrationKC(t)
+			if tc.adopt {
+				if _, err := d.EnsureIntegrationClient(t.Context(), spec); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.fail, f.reg400 = tc.fail, tc.reg400
+			if err := tc.call(d); err == nil {
+				t.Error("the failure was swallowed")
+			}
+		})
 	}
 }
