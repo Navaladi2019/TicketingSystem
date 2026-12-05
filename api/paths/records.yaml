@@ -79,6 +79,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "401":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "422":
@@ -275,6 +277,8 @@ paths:
                 $ref: "#/components/schemas/Record"
         "401":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "429":
@@ -461,6 +465,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "401":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "422":
@@ -592,6 +598,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "401":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
         "429":
@@ -700,6 +708,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/RecordLinkList"
         "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"

@@ -1,0 +1,40 @@
+meta {
+  name: S4.42 Negative: the same client_id under another key
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-host-other
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "s4-host-{{onb_key}}",
+    "display_name": "S4 sample host app",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": [
+      "https://host.example"
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('embedding_client_exists', 409);
+}
+
+docs {
+  A registered `client_id` is 409 `embedding_client_exists`; nothing changes.
+}

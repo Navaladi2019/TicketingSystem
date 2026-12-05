@@ -36,6 +36,20 @@
 #
 # exempt: <table>: { reason: "..." }  A non-empty reason is required.
 #
+# platform: <table>:   (ADR-004-A3 A3-9 to A3-11; a platform table, not a
+#                      tenant table: the entry goes to platform_audit_log)
+#   subject_type:      the entry's subject_type (subjects.Platform).
+#   key_column:        the column whose value, as text, is the subject_key.
+#   attached:          true once a migration has attached the triggers.
+#   triggers:          one per platform_audit_commit_check trigger; CI-A3
+#                      reads each one's shape from here, never from the
+#                      grants (N4), and allows several on one table:
+#     events:          INSERT, UPDATE and/or DELETE.
+#     update_of:       optional UPDATE OF column list.
+#     when:            optional WHEN, as pg_get_triggerdef deparses it.
+#   mirror_exempt:     [{role, privilege, reason}] write privileges that fire
+#                      no check (A3-10 rule (ii), enforced from T-A3-4).
+#
 # Adding, removing or exempting a table is a security-review change (D-P10).
 
 audited:
@@ -155,6 +169,18 @@ audited:
     subject_type: record_link
     subject_id_column: id
     attached: true
+  # S23 P8-05 (TICK-810, ADR-007 D13): a tenant admin's enable, origins,
+  # share or state change of one host app, one config entry per write under
+  # embedding_client (subject_id the row's id, versions the row's version).
+  # Attached by TICK-815 with the PUT route that writes the entry. The
+  # registry is a platform table, not in this manifest; the operator POST (TICK-814)
+  # owns its audit record.
+  embedding_client:
+    writer_roles: [nava_app]
+    audited_columns: [allowed_origins, state, rate_limit_share, version, updated_at]
+    subject_type: embedding_client
+    subject_id_column: id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -237,3 +263,14 @@ exempt:
     reason: "Derived from org_units by group sync's rebuild (TICK-1032, ADR-010-A2); holds no fact of its own. R2 has no subject type for it (I8)."
   entity_record_estimates:
     reason: "Derived data: the refresh job's count of each entity type's records (TICK-1070, ADR-010-A2 A2-9); holds no fact of its own and is not configuration. R2 has no subject type for it (I8)."
+
+platform:
+  # TICK-1266 (ADR-004-A3 A3-11, 20261204120000): every registry write needs a
+  # platform_audit_log entry in its transaction (ADR-007 D13 "audited"). The
+  # operator route (TICK-814) writes it; nava_onboard is the only writer.
+  embedding_client_registry:
+    subject_type: embedding_client_registry
+    key_column: client_id
+    attached: true
+    triggers:
+      - events: [INSERT, UPDATE, DELETE]

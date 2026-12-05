@@ -1,0 +1,27 @@
+meta {
+  name: S23.27 AC3: the mismatched token reads /me: 401 tenant_unresolved
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_mismatch}}
+  Origin: https://host-b.example
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_mismatch');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('tenant_unresolved', 401);
+}

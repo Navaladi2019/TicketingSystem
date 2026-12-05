@@ -1,0 +1,38 @@
+meta {
+  name: S23.26 AC3: the mismatched token lists records: 401 tenant_unresolved
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_mismatch}}
+  Origin: https://host-a.example
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_mismatch');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('tenant_unresolved', 401);
+
+  test('CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed', () => {
+    expect(N.header('Access-Control-Allow-Origin')).to.eql('https://host-a.example');
+    expect((N.header('Vary') || '').split(/,\s*/)).to.include('Origin');
+    expect(N.header('Access-Control-Expose-Headers') || '').to.include('ETag');
+    expect(N.header('Access-Control-Allow-Credentials')).to.be.undefined;
+  });
+}
+
+docs {
+  No organization claim, no tenant: neither A nor B.
+}

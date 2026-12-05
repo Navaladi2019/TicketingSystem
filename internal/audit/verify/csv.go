@@ -30,8 +30,8 @@ var CSVColumns = []string{
 	"tenant_id", "id", "occurred_at", "domain", "action", "subject_type", "subject_id", "entity_definition_id",
 	"version_before", "version_after", "actor_principal_id", "actor_system", "source", "source_ref",
 	"change_set_id", "causation_id", "causation_depth", "request_id", "backfilled", "content_sha256",
-	"diff_sha256", "diff_truncated", "diff_nul_escaped", "diff", "diff_salt", "diff_redacted", "erased_at",
-	"erasure_ref", "meta",
+	"diff_sha256", "diff_truncated", "diff_nul_escaped", "envelope_version", "via_client_id",
+	"diff", "diff_salt", "diff_redacted", "erased_at", "erasure_ref", "meta",
 }
 
 // nulEscapedColumn is ADR-004-E10's envelope member. Its cell is empty when
@@ -39,23 +39,57 @@ var CSVColumns = []string{
 // exception to "empty is null". It is not in csvBools, which accepts false.
 const nulEscapedColumn = "diff_nul_escaped"
 
-// CSVColumnsPreE10 is the column row before ADR-004-E10: CSVColumns without
-// diff_nul_escaped. The verifier accepts it; every row then has the flag
-// false (E10-4).
+// The envelope v2 members (ADR-007 D5). An empty envelope_version cell is a
+// v1 envelope: neither member is emitted, so the via_client_id cell must be
+// empty too (a client id on a v1 row is the downgrade PLAN-008 C5 refuses,
+// and the envelope parser reports it). envelope_version 2 emits both, an
+// empty via_client_id cell as null.
+const (
+	envelopeVersionColumn = "envelope_version"
+	viaClientIDColumn     = "via_client_id"
+)
+
+// CSVColumnsPreV2 is the column row before envelope v2: CSVColumns without
+// envelope_version and via_client_id. The verifier accepts it; every row is
+// then a v1 envelope.
 //
 //nolint:gochecknoglobals // read-only column table (audit-export-v1.md §5)
-var CSVColumnsPreE10 = slices.DeleteFunc(slices.Clone(CSVColumns), func(c string) bool { return c == nulEscapedColumn })
+var CSVColumnsPreV2 = slices.DeleteFunc(slices.Clone(CSVColumns), func(c string) bool {
+	return c == envelopeVersionColumn || c == viaClientIDColumn
+})
+
+// CSVColumnsPreE10 is the column row before ADR-004-E10: CSVColumnsPreV2
+// without diff_nul_escaped. The verifier accepts it; every row then has the
+// flag false (E10-4) and a v1 envelope.
+//
+//nolint:gochecknoglobals // read-only column table (audit-export-v1.md §5)
+var CSVColumnsPreE10 = slices.DeleteFunc(slices.Clone(CSVColumnsPreV2), func(c string) bool { return c == nulEscapedColumn })
+
+// csvLayout is one accepted column row and the columns of CSVColumns its
+// rows lack, which read as empty cells.
+type csvLayout struct {
+	name    string
+	columns []string
+	absent  []string
+}
+
+//nolint:gochecknoglobals // read-only layout table (audit-export-v1.md §5)
+var csvLayouts = []csvLayout{
+	{"current", CSVColumns, nil},
+	{"pre-v2", CSVColumnsPreV2, []string{envelopeVersionColumn, viaClientIDColumn}},
+	{"pre-E10", CSVColumnsPreE10, []string{nulEscapedColumn, envelopeVersionColumn, viaClientIDColumn}},
+}
 
 // csvSniff is how Verify tells a CSV file from a JSONL one: a JSONL line
 // starts with '{'.
 const csvSniff = "kind,"
 
-// The envelope members are the CSV columns tenant_id..diff_nul_escaped.
-const envFirst, envLast = 9, 31
+// The envelope members are the CSV columns tenant_id..via_client_id.
+const envFirst, envLast = 9, 33
 
 //nolint:gochecknoglobals // read-only column tables (audit-export-v1.md §3, §5)
 var (
-	csvInts  = []string{"seq", "version_before", "version_after", "causation_depth"}
+	csvInts  = []string{"seq", "version_before", "version_after", "causation_depth", envelopeVersionColumn}
 	csvBools = []string{"genesis", "sealed", "in_verified_range", "backfilled", "diff_truncated", "diff_redacted"}
 	// csvKindColumns lists, by kind, the columns a row of that kind uses,
 	// in the member order of its JSONL line. Every other column is empty.
@@ -79,7 +113,7 @@ func columnIndex(name string) int { return slices.Index(CSVColumns, name) }
 func verifyCSV(r *bufio.Reader) (*Report, error) {
 	v := newVerifier(EncodingCSV)
 	cr := &csvReader{r: r}
-	preE10 := false
+	layout := csvLayouts[0]
 	for !v.done() {
 		cells, err := cr.next()
 		if errors.Is(err, io.EOF) {
@@ -99,21 +133,26 @@ func verifyCSV(r *bufio.Reader) (*Report, error) {
 		}
 		v.lineNo++
 		if v.lineNo == 1 {
-			preE10 = slices.Equal(cells, CSVColumnsPreE10)
-			if !preE10 && !slices.Equal(cells, CSVColumns) {
+			i := slices.IndexFunc(csvLayouts, func(l csvLayout) bool { return slices.Equal(cells, l.columns) })
+			if i < 0 {
 				v.fail(nil, ReasonHeaderInvalid, "the first row is not the v1 column row")
+				continue
 			}
+			layout = csvLayouts[i]
 			continue
 		}
-		if preE10 {
-			// One file, one layout: under the pre-E10 column row every row
-			// has its 37 cells, and the flag is false, so its cell is empty.
-			if len(cells) != len(CSVColumnsPreE10) {
-				v.fail(nil, ReasonMalformedLine, fmt.Sprintf("row has %d cells, the pre-E10 column row has %d",
-					len(cells), len(CSVColumnsPreE10)))
+		if layout.absent != nil {
+			// One file, one layout: under an earlier column row every row
+			// has that row's cells, and the columns it lacks are empty (the
+			// E10 flag false, a v1 envelope).
+			if len(cells) != len(layout.columns) {
+				v.fail(nil, ReasonMalformedLine, fmt.Sprintf("row has %d cells, the %s column row has %d",
+					len(cells), layout.name, len(layout.columns)))
 				return v.rep, nil
 			}
-			cells = slices.Insert(cells, columnIndex(nulEscapedColumn), "")
+			for _, c := range layout.absent { // in CSVColumns order
+				cells = slices.Insert(cells, columnIndex(c), "")
+			}
 		}
 		v.row(cells)
 	}
@@ -186,7 +225,18 @@ func rowLine(cells []string) ([]byte, error) {
 		b.WriteByte(':')
 		if name == "envelope" {
 			b.WriteByte('{')
+			v1 := cells[columnIndex(envelopeVersionColumn)] == ""
 			for j := envFirst; j <= envLast; j++ {
+				switch CSVColumns[j] {
+				case envelopeVersionColumn:
+					if v1 {
+						continue // a v1 envelope has no envelope_version member
+					}
+				case viaClientIDColumn:
+					if v1 && cells[j] == "" {
+						continue // nor via_client_id; a non-empty cell is emitted and refused
+					}
+				}
 				if CSVColumns[j] == nulEscapedColumn {
 					// E10-4: empty omits the member, true is the member;
 					// anything else, false included, is malformed.

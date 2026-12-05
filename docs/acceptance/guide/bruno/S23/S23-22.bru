@@ -1,0 +1,27 @@
+meta {
+  name: S23.22 AC3: B's kit-host token reads /me: 403 client_not_enabled
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_host}}
+  Origin: https://host-b.example
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+}

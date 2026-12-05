@@ -1,0 +1,41 @@
+meta {
+  name: S4.40 The operator registers a host app
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-host
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "s4-host-{{onb_key}}",
+    "display_name": "S4 sample host app",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": [
+      "https://host.example"
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('the registration is echoed', () => expect(N.json().client_id).to.eql('s4-host-' + bru.getVar('onb_key')));
+}
+
+docs {
+  TICK-814: `registerEmbeddingClient` creates the host app's Keycloak client (public, PKCE, `organization` an optional scope) and its registry row. 201.
+}

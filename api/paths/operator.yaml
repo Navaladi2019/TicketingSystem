@@ -57,6 +57,60 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/embedding-clients:
+    post:
+      operationId: registerEmbeddingClient
+      summary: Register a host app (operator token only)
+      description: >
+        Creates the host app's Keycloak client (public, PKCE S256, `nava-api`
+        audience; `organization` is an optional client scope, so the host
+        requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry
+        row, and audits the registration as an operator action. The client is
+        created or adopted in Keycloak first, then the row is inserted; a
+        client the platform did not register is never adopted and no client is
+        ever deleted. A retry with the same Idempotency-Key and body after a
+        failure part way completes the registration and answers 201; an
+        already registered `client_id` is 409 `embedding_client_exists`.
+        `kind: integration` is 422 invalid_embedding_client until the server-side integration kind
+        ships. Requires an operator token (realm role nava-operator, audience
+        nava-operator-api); a tenant token is refused.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterEmbeddingClientRequest"
+      responses:
+        "201":
+          description: The host app is registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingClientRegistration"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/operator/tenants/{tenant}/limits:
     put:
       operationId: setTenantLimits
@@ -326,6 +380,60 @@ components:
           minimum: 1
           maximum: 5
           description: The promoted slot (1-2 num, 3-4 text, 5 ts), or null.
+    RegisterEmbeddingClientRequest:
+      type: object
+      additionalProperties: false
+      required: [client_id, display_name, kind, redirect_uris, web_origins]
+      properties:
+        client_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          description: The Keycloak clientId of the host app.
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: >
+            A neutral product label for the host app. Every tenant can read it,
+            so it must not name a customer or a tenant: a value that is a UUID
+            or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client.
+            Free-text tenant names are not checked; the ban on them is this
+            rule.
+        kind:
+          type: string
+          enum: [browser, integration]
+          description: "`integration` is 422 invalid_embedding_client until the server-side integration kind ships."
+        redirect_uris:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            description: An absolute http(s) URI without a fragment or wildcard.
+        web_origins:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            description: An http(s) origin (scheme, host, optional port), no path or wildcard.
+    EmbeddingClientRegistration:
+      type: object
+      required: [client_id, display_name, kind, state]
+      properties:
+        client_id:
+          type: string
+        display_name:
+          type: string
+        kind:
+          type: string
+          enum: [browser, integration]
+        state:
+          type: string
+          enum: [active, retired]
     SetTenantLimitsRequest:
       type: object
       required: [filterable_fields_per_type, reason]

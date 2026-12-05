@@ -23,6 +23,7 @@ const (
 	SubjectTenantLimits       = subjects.TenantLimits
 	SubjectComment            = subjects.Comment
 	SubjectRecordLink         = subjects.RecordLink
+	SubjectEmbeddingClient    = subjects.EmbeddingClient
 	SubjectAuditExport        = subjects.AuditExport
 	SubjectAuditChain         = subjects.AuditChain
 	SubjectErasureRequest     = subjects.ErasureRequest

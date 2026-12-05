@@ -53,6 +53,10 @@ func AllowList() map[string]Policy {
 		// P6-10 (TICK-675, ADR-005 §4.3): period counters past the 2-day grace.
 		"public.record_counters.record_counters_purge":        {"DELETE", "nava_purge", periodExpired, ""},
 		"public.record_counters.record_counters_purge_select": {"SELECT", "nava_purge", periodExpired, ""},
+		// TICK-1266 (ADR-004-A3 A3-6, A3-7 C1): the platform audit sink has no
+		// tenant; only nava_onboard reads and appends (PlatformAuditPolicies).
+		PlatformAuditTable + "." + PlatformAuditSelectPolicy: {"SELECT", PlatformAuditRole, "true", ""},
+		PlatformAuditTable + "." + PlatformAuditInsertPolicy: {"INSERT", PlatformAuditRole, "", "true"},
 	}
 }
 

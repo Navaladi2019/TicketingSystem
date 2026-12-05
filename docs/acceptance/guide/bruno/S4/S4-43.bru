@@ -1,0 +1,38 @@
+meta {
+  name: S4.43 Negative: a tenant admin registers a host app
+  type: http
+  seq: 43
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{onb_key}}-host-admin
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "s4-host-forbidden",
+    "display_name": "x",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": []
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  Only an operator token reaches `registerEmbeddingClient`; nothing is written.
+}

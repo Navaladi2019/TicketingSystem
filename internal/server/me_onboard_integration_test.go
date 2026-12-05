@@ -122,6 +122,7 @@ type idEnv struct {
 	realm *keycloaktest.Realm
 	dir   *fakeDir
 	lim   *spyLimiter
+	hosts *fakeHostAdmin
 }
 
 func roleLoginPool(t *testing.T, role string, maxConns int32) *pgxpool.Pool {
@@ -183,13 +184,15 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
 	lim := &spyLimiter{}
 	lim.reset(true)
-	h, err := server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, nil}, &slog.HandlerOptions{Level: slog.LevelError})),
+	hosts := newFakeHostAdmin()
+	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, nil}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, adapter, pgstore.New(appPool), server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithOperator(adapter, svc),
-		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool))
+		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool),
+		server.WithOperatorEmbeddingClients(onboardPool, hosts))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &idEnv{h: h, e: e, realm: realm, dir: dir, lim: lim}
+	return &idEnv{h: h, e: e, realm: realm, dir: dir, lim: lim, hosts: hosts}
 }
 
 func (v *idEnv) call(t *testing.T, method, path, token, key, body string) *httptest.ResponseRecorder {
@@ -770,7 +773,7 @@ func TestOnboardNotConfiguredIs501(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
 	adapter := v.realm.Resolver(t, pgstore.New(v.e.pool), operatorSub)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, adapter, pgstore.New(v.e.pool), server.WithPool(v.e.pool),
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), tel, adapter, pgstore.New(v.e.pool), server.WithPool(v.e.pool),
 		server.WithAllocatorPool(etAllocPool(t, v.e.pool)))
 	if err != nil {
 		t.Fatal(err)

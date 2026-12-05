@@ -16,6 +16,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/chain"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 )
 
 // fakeTx records every statement. tenant is what app.tenant_id reads as ("" for
@@ -393,11 +394,56 @@ func TestAppendDiffNULEscaped(t *testing.T) {
 			t.Fatal(err)
 		}
 		ins := tx.sql[1]
-		if !strings.Contains(ins, "diff_salt, diff_nul_escaped)") || !strings.Contains(ins, "$22, $23)") {
+		if !strings.Contains(ins, "diff_salt, diff_nul_escaped,") || !strings.Contains(ins, "$22, $23,") {
 			t.Errorf("insert does not name diff_nul_escaped as $23:\n%s", ins)
 		}
-		if len(tx.args) != 23 || tx.args[22] != want {
+		if len(tx.args) != 25 || tx.args[22] != want {
 			t.Errorf("DiffNULEscaped = %v: %d args, last %v", want, len(tx.args), tx.args[len(tx.args)-1])
 		}
+	}
+}
+
+// ADR-007 D5, PLAN-008 C5: every entry is written as envelope v2, $24 = 2,
+// and $25 is the embedding client the context carries (C1), else NULL. The
+// Entry has no field for it: the caller cannot supply or forge it.
+func TestAppendEnvelopeV2(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		want *string
+	}{
+		{"first party", context.Background(), nil},
+		{"embedding client", embedding.WithClient(context.Background(), embedding.Client{ClientID: "host-app-x", Share: 0.5}), new("host-app-x")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tx := &fakeTx{tenant: testTenant().String()}
+			if _, err := Append(c.ctx, tx, validEntry()); err != nil {
+				t.Fatal(err)
+			}
+			ins := tx.sql[1]
+			if !strings.Contains(ins, "diff_nul_escaped, envelope_version, via_client_id)") || !strings.Contains(ins, "$24, $25)") {
+				t.Fatalf("insert does not name envelope_version, via_client_id as $24, $25:\n%s", ins)
+			}
+			if len(tx.args) != 25 || tx.args[23] != chain.EnvelopeV2 {
+				t.Fatalf("%d args, envelope_version %v; want 25 args and 2", len(tx.args), tx.args[23])
+			}
+			got, _ := tx.args[24].(*string)
+			if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+				t.Errorf("via_client_id = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// A client id the canonical form refuses (empty) is refused before any
+// INSERT, so it can never stall the tenant's sealer.
+func TestAppendRefusesEmptyClientID(t *testing.T) {
+	tx := &fakeTx{tenant: testTenant().String()}
+	ctx := embedding.WithClient(context.Background(), embedding.Client{ClientID: ""})
+	if _, err := Append(ctx, tx, validEntry()); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("err = %v, want ErrInvalidEntry", err)
+	}
+	if len(tx.sql) != 0 {
+		t.Errorf("%d statements sent, want none", len(tx.sql))
 	}
 }

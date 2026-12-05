@@ -3,12 +3,12 @@ title: "Core: tenant transactions (InTenantTx, batching, allocator pool)"
 section: system
 status: delivered
 normative: docs/architecture/tenant-transactions.md
-sources: [docs/architecture/tenant-transactions.md, docs/architecture/tenant-tx-batching.md, docs/architecture/tenant-resolution.md, internal/tenancy/tenancy.go, internal/tenancy/firstbatch.go, internal/tenancy/alloc.go, internal/tenancy/locktimeout.go, internal/tenancy/tenancytest/guard.go, internal/platform/auth]
-packages: [internal/tenancy, internal/tenancy/tenancytest, internal/tenancy/isolation, internal/platform/auth]
-adrs: [ADR-001, ADR-005]
+sources: [docs/architecture/tenant-transactions.md, docs/architecture/tenant-tx-batching.md, docs/architecture/tenant-resolution.md, internal/tenancy/tenancy.go, internal/tenancy/firstbatch.go, internal/tenancy/alloc.go, internal/tenancy/locktimeout.go, internal/tenancy/tenancytest/guard.go, internal/platform/auth, internal/identity/identity.go, internal/platform/embedding/embedding.go]
+packages: [internal/tenancy, internal/tenancy/tenancytest, internal/tenancy/isolation, internal/platform/auth, internal/platform/embedding]
+adrs: [ADR-001, ADR-005, ADR-007]
 invariants: [I1, I2, I3]
 tables: [tenants, record_counters, idempotency_keys]
-tests: [TestBeginSetsTheTenantInOneRoundTrip, TestTenantIsTransactionLocal, TestTenantNotVisibleThroughPgBouncer, TestBatchCannotReachAnotherTenant, TestFirstBatchRunsUnderTheTenant, TestFirstBatchCannotReachAnotherTenant, TestFirstBatchFailureKeepsNothing, TestSavepointRollbackUndoesItsMemo, TestExecAtCommit, TestPanicRollsBackAndReraises, TestNoTenant, TestAllocTxIsOneSendAndLeavesNoSetting, TestAllocTxFailureLeaksNothing, TestAllocatorPoolRefusesOtherRoles, TestQueueUnderLockTimeout, TestTracedTxExportsNoValues, TestCreateRecordFailureInFirstOrLastTripLeavesNothing]
+tests: [TestBeginSetsTheTenantInOneRoundTrip, TestTenantIsTransactionLocal, TestTenantNotVisibleThroughPgBouncer, TestBatchCannotReachAnotherTenant, TestFirstBatchRunsUnderTheTenant, TestFirstBatchCannotReachAnotherTenant, TestFirstBatchFailureKeepsNothing, TestSavepointRollbackUndoesItsMemo, TestExecAtCommit, TestPanicRollsBackAndReraises, TestNoTenant, TestAllocTxIsOneSendAndLeavesNoSetting, TestAllocTxFailureLeaksNothing, TestAllocatorPoolRefusesOtherRoles, TestQueueUnderLockTimeout, TestTracedTxExportsNoValues, TestCreateRecordFailureInFirstOrLastTripLeavesNothing, TestClientIDComesFromVerifiedAzp, TestOnlyTheGateSetsTheClient]
 ---
 
 ## Purpose
@@ -52,6 +52,20 @@ sequenceDiagram
         T->>P: commit batch: ExecAtCommit / QueueAtCommit statements; COMMIT
     end
 ```
+
+**`identity.Principal`'s fields.** `TenantID` (from the binding),
+`PrincipalID` (the `principals` row), `Groups`, `IdPAlias` (the token's `idp`,
+when present) and, since S23, **`ClientID`**: the verified
+access token's `azp`, the Keycloak client the request came through (ADR-007
+D2). Only the resolver sets it, from the signed token, never from a header;
+it plays no part in choosing the tenant (`TestClientIDComesFromVerifiedAzp`).
+The client gate reads it to refuse a host app the tenant has not enabled
+([host apps](../security/11-host-apps.md)). When the gate lets an enabled host app through, it puts an
+`embedding.Client{ClientID, Share}` in the request context
+(`internal/platform/embedding`, PLAN-008 contract C1). The gate is its only
+writer; the rate limiter and `audit.Append` read it. A first-party request
+carries none, so `embedding.FromContext` returning false means "not a host
+app", never "refused".
 
 ## Steps
 

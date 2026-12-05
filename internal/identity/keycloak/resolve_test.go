@@ -114,7 +114,7 @@ func TestResolveHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}}
+	want := identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{groupA}, ClientID: "nava-web"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("local login: %+v, want %+v", got, want)
 	}
@@ -129,21 +129,24 @@ func TestResolveHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{}, IdPAlias: "idp-a"}
+	want = identity.Principal{TenantID: tenantA, PrincipalID: principalA, Groups: []uuid.UUID{}, IdPAlias: "idp-a", ClientID: "nava-web"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("brokered login: %+v, want %+v", got, want)
 	}
 }
 
-// TestResolveRefusals is the A.1 steps 2-4 matrix: each case is the happy
-// path with one thing changed, and each must be 401 tenant_unresolved.
-func TestResolveRefusals(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name   string
-		claims func(c claims)
-		store  func(h *harness)
-	}{
+// refusalCase is one row of the A.1 steps 2-4 matrix: the happy path with one
+// thing changed.
+type refusalCase struct {
+	name   string
+	claims func(c claims)
+	store  func(h *harness)
+}
+
+// refusalCases is the A.1 steps 2-4 matrix. TestResolveRefusals and
+// TestResolveClientIDLeavesTenantDecision both run it.
+func refusalCases() []refusalCase {
+	return []refusalCase{
 		{name: "zero organizations", claims: func(c claims) { delete(c, "organization") }},
 		{name: "empty organization object", claims: func(c claims) { c["organization"] = map[string]any{} }},
 		{name: "two organizations", claims: func(c claims) {
@@ -181,7 +184,13 @@ func TestResolveRefusals(t *testing.T) {
 			h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{ID: principalA, Enabled: false, LinksKnown: true})
 		}},
 	}
-	for _, c := range cases {
+}
+
+// TestResolveRefusals is the A.1 steps 2-4 matrix: each case must be 401
+// tenant_unresolved.
+func TestResolveRefusals(t *testing.T) {
+	t.Parallel()
+	for _, c := range refusalCases() {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t, []string{realmNava})
@@ -274,6 +283,69 @@ func TestResolveTenantNotActive(t *testing.T) {
 			wantUnresolved(t, err)
 			if !strings.HasSuffix(err.Error(), ": tenant not active") || !reflect.DeepEqual(got, identity.Principal{}) {
 				t.Fatalf("state %q: %+v, %v; want reason \"tenant not active\" and no principal", state, got, err)
+			}
+		})
+	}
+}
+
+// TestResolveClientIDLeavesTenantDecision pins ADR-007 D2 (TICK-811): azp is
+// carried into Principal.ClientID and decides nothing else. The happy path
+// (local and brokered) and every refusal give the same result under azp
+// nava-web and azp host-x, except for ClientID itself.
+func TestResolveClientIDLeavesTenantDecision(t *testing.T) {
+	t.Parallel()
+	brokered := func(h *harness) {
+		h.store.addPrincipal(tenantA, defaultSub, identity.PrincipalRecord{
+			ID: principalA, Enabled: true, LinksKnown: true, FederatedIdPs: []string{"idp-a"},
+		})
+	}
+	accepted := []refusalCase{
+		{name: "local login"},
+		{name: "brokered login", claims: func(c claims) { c["idp"] = "idp-a" }, store: brokered},
+	}
+	run := func(t *testing.T, c refusalCase, azp string) (identity.Principal, error) {
+		t.Helper()
+		h := newHarness(t, []string{realmNava})
+		bindDefault(h)
+		if c.store != nil {
+			c.store(h)
+		}
+		cl := h.idp.tenantClaims(realmNava, h.clock.now())
+		if c.claims != nil {
+			c.claims(cl)
+		}
+		cl["azp"] = azp
+		return h.a.Resolve(t.Context(), sign(t, h.idp.signer(realmNava), cl))
+	}
+	for _, c := range accepted {
+		t.Run("accepted/"+c.name, func(t *testing.T) {
+			t.Parallel()
+			first, err := run(t, c, "nava-web")
+			if err != nil {
+				t.Fatal(err)
+			}
+			host, err := run(t, c, "host-x")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first.ClientID != "nava-web" || host.ClientID != "host-x" {
+				t.Fatalf("ClientID = %q and %q, want nava-web and host-x", first.ClientID, host.ClientID)
+			}
+			host.ClientID = first.ClientID
+			if !reflect.DeepEqual(host, first) {
+				t.Fatalf("azp changed more than ClientID: %+v, want %+v", host, first)
+			}
+		})
+	}
+	for _, c := range refusalCases() {
+		t.Run("refused/"+c.name, func(t *testing.T) {
+			t.Parallel()
+			for _, azp := range []string{"nava-web", "host-x"} {
+				got, err := run(t, c, azp)
+				wantUnresolved(t, err)
+				if !reflect.DeepEqual(got, identity.Principal{}) {
+					t.Errorf("azp %s: refused token returned %+v", azp, got)
+				}
 			}
 		})
 	}

@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18082/api/v1/operator/embedding-clients",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "262",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-kit-host",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"client_id\": \"kit-host\",\n  \"display_name\": \"S23 kit host app\",\n  \"kind\": \"browser\",\n  \"redirect_uris\": [\n    \"https://host-a.example/cb\",\n    \"https://host-b.example/cb\"\n  ],\n  \"web_origins\": [\n    \"https://host-a.example\",\n    \"https://host-b.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "client_id": "kit-host",
+      "display_name": "S23 kit host app",
+      "kind": "browser",
+      "state": "active"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "kit-host, browser, active",
+      "status": "pass"
+    }
+  ]
+}

@@ -58,7 +58,27 @@ type Envelope struct {
 	DiffSHA256         *[32]byte
 	DiffTruncated      bool
 	DiffNULEscaped     bool
+	// EnvelopeVersion is the envelope form (ADR-007 D5, PLAN-008 C5). 0 and
+	// EnvelopeV1 are v1, today's bytes: neither envelope_version nor
+	// via_client_id is a member. EnvelopeV2 emits "envelope_version":2 and
+	// via_client_id (null when nil). Any other value has no canonical form.
+	EnvelopeVersion int16
+	// ViaClientID is the embedding client (host app, the token's azp) the
+	// change came through (ADR-007 D5), nil for a first-party request. Only a
+	// v2 envelope may carry it: a v1 envelope with a client id has no
+	// canonical form, so a v2 entry cannot be relabelled as v1.
+	ViaClientID *string
 }
+
+// The envelope versions (ADR-007 D5). The zero value of
+// Envelope.EnvelopeVersion is v1, so every envelope built before v2 keeps
+// its bytes.
+const (
+	EnvelopeV1 int16 = 1
+	EnvelopeV2 int16 = 2
+)
+
+func (e *Envelope) isV2() bool { return e.EnvelopeVersion == EnvelopeV2 }
 
 // CanonicalEnvelope returns the RFC 8785 (JCS) bytes of e: members sorted by
 // UTF-16 code units, no insignificant whitespace, every column present.
@@ -144,6 +164,9 @@ func (e *Envelope) UnmarshalJSON(b []byte) error {
 	var out Envelope
 	for _, f := range envelopeFields {
 		v, ok := raw[f.name]
+		if !ok && f.requiredInV2 && out.isV2() {
+			return fmt.Errorf("%w: missing member %q (envelope v2 always emits it)", ErrInvalidEnvelope, f.name)
+		}
 		if !ok && f.optional {
 			continue
 		}
@@ -169,9 +192,12 @@ func (e *Envelope) UnmarshalJSON(b []byte) error {
 // envelopeField maps one column to its canonical value and back.
 type envelopeField struct {
 	optional bool
-	name     string
-	enc      func(*Envelope) ([]byte, error)
-	dec      func(*Envelope, json.RawMessage) error
+	// requiredInV2 marks an optional member a v2 envelope must carry. Its
+	// dec runs after envelope_version's, which comes first in envelopeFields.
+	requiredInV2 bool
+	name         string
+	enc          func(*Envelope) ([]byte, error)
+	dec          func(*Envelope, json.RawMessage) error
 }
 
 // envelopeFields lists every envelope column. TestEveryFieldIsHashed fails if
@@ -224,7 +250,63 @@ var envelopeFields = []envelopeField{
 	nullHashField("diff_sha256", func(e *Envelope) **[32]byte { return &e.DiffSHA256 }),
 	boolField("diff_truncated", func(e *Envelope) *bool { return &e.DiffTruncated }),
 	trueOnlyField("diff_nul_escaped", func(e *Envelope) *bool { return &e.DiffNULEscaped }),
+	// ADR-007 D5: the v2 members. envelope_version must stay before
+	// via_client_id; via_client_id's dec reads the version.
+	{
+		name:     "envelope_version",
+		optional: true,
+		enc: func(e *Envelope) ([]byte, error) {
+			switch e.EnvelopeVersion {
+			case 0, EnvelopeV1:
+				return nil, nil
+			case EnvelopeV2:
+				return []byte("2"), nil
+			default:
+				return nil, errors.New("want 1 or 2")
+			}
+		},
+		dec: func(e *Envelope, v json.RawMessage) error {
+			if string(v) != "2" {
+				return errors.New("want 2 (a v1 envelope has no envelope_version member)")
+			}
+			e.EnvelopeVersion = EnvelopeV2
+			return nil
+		},
+	},
+	{
+		name:         "via_client_id",
+		optional:     true,
+		requiredInV2: true,
+		enc: func(e *Envelope) ([]byte, error) {
+			switch {
+			case !e.isV2() && e.ViaClientID != nil:
+				return nil, errV2Only
+			case !e.isV2():
+				return nil, nil
+			case e.ViaClientID == nil:
+				return null, nil
+			default:
+				return encText(*e.ViaClientID)
+			}
+		},
+		dec: func(e *Envelope, v json.RawMessage) error {
+			if !e.isV2() {
+				return errV2Only
+			}
+			if isNull(v) {
+				e.ViaClientID = nil
+				return nil
+			}
+			s, err := decText(v)
+			e.ViaClientID = &s
+			return err
+		},
+	},
 }
+
+// errV2Only is a v2 member on a v1 envelope: the downgrade PLAN-008 C5
+// forbids.
+var errV2Only = errors.New("present only in envelope v2")
 
 // trueOnlyField is an envelope member emitted only when true (ADR-004-E10).
 // enc returns nil for false, and CanonicalEnvelope then omits the member, so

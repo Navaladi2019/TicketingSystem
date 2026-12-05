@@ -35,6 +35,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/roles"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -211,6 +212,8 @@ func readRow(t *testing.T, e itEnv, id uuid.UUID) storedRow {
 		reqID               *string
 		backfilled, trunc   bool
 		nulEscaped          bool
+		envVersion          int16
+		viaClient           *string
 		depth               int16
 		txid                *string
 		seq                 *int64
@@ -221,13 +224,13 @@ func readRow(t *testing.T, e itEnv, id uuid.UUID) storedRow {
 		subject_id, entity_definition_id, version_before, version_after, actor_principal_id, actor_system, source,
 		source_ref, change_set_id, causation_id, causation_depth, request_id, backfilled, content_sha256,
 		diff_sha256, diff_truncated, diff::text, diff_salt, txid::text, seq, prev_hash, entry_hash, sealed_at, erased_at,
-		diff_nul_escaped
+		diff_nul_escaped, envelope_version, via_client_id
 		FROM audit_log WHERE id = $1`, id).Scan(
 		&r.env.TenantID, &r.env.ID, &r.occurred, &domain, &action, &st,
 		&r.env.SubjectID, &r.env.EntityDefinitionID, &r.env.VersionBefore, &r.env.VersionAfter,
 		&r.env.ActorPrincipalID, &actorSys, &source, &srcRef, &r.env.ChangeSetID, &r.env.CausationID,
 		&depth, &reqID, &backfilled, &content, &diffSHA, &trunc, &r.diff, &r.salt,
-		&txid, &seq, &prevHash, &entryHash, &sealedAt, &erasedAt, &nulEscaped)
+		&txid, &seq, &prevHash, &entryHash, &sealedAt, &erasedAt, &nulEscaped, &envVersion, &viaClient)
 	if err != nil {
 		t.Fatalf("read entry %s: %v", id, err)
 	}
@@ -239,6 +242,7 @@ func readRow(t *testing.T, e itEnv, id uuid.UUID) storedRow {
 	r.env.ActorSystem, r.env.SourceRef, r.env.RequestID = actorSys, srcRef, reqID
 	r.env.CausationDepth, r.env.Backfilled, r.env.DiffTruncated = depth, backfilled, trunc
 	r.env.DiffNULEscaped = nulEscaped
+	r.env.EnvelopeVersion, r.env.ViaClientID = envVersion, viaClient
 	if content != nil {
 		h := [32]byte(content)
 		r.env.ContentSHA256 = &h
@@ -316,8 +320,14 @@ func TestAppendGoldenVectors(t *testing.T) {
 					in.Diff = append(bytes.TrimSuffix(in.Diff, []byte("]")),
 						[]byte(","+op("/attachments/2", MaxDiffBytes)+"]")...)
 				}
-				err := tenancy.InTenantTx(context.Background(), pool, env.TenantID, func(tx pgx.Tx) error {
-					_, err := Append(context.Background(), tx, in)
+				ctx := context.Background()
+				if env.ViaClientID != nil {
+					// Contract C1: the client gate puts the embedding client in
+					// the context; Append reads it there.
+					ctx = embedding.WithClient(ctx, embedding.Client{ClientID: *env.ViaClientID, Share: 0.5})
+				}
+				err := tenancy.InTenantTx(ctx, pool, env.TenantID, func(tx pgx.Tx) error {
+					_, err := Append(ctx, tx, in)
 					return err
 				})
 				if err != nil {
@@ -332,6 +342,18 @@ func TestAppendGoldenVectors(t *testing.T) {
 					t.Errorf("stored salt %x, want %s", got.salt, *v.DiffSalt)
 				}
 				got.env.OccurredAt = env.OccurredAt
+				// ADR-007 D5: Append writes envelope v2 only. A v1 vector's
+				// other 23 members are still what Append stores, so it is
+				// checked as v2 with a NULL client id, then hashed as v1.
+				if got.env.EnvelopeVersion != chain.EnvelopeV2 {
+					t.Fatalf("stored envelope_version %d, want 2", got.env.EnvelopeVersion)
+				}
+				if env.EnvelopeVersion != chain.EnvelopeV2 {
+					if got.env.ViaClientID != nil {
+						t.Fatalf("first-party entry stored via_client_id %q", *got.env.ViaClientID)
+					}
+					got.env.EnvelopeVersion = 0
+				}
 				sum, err := chain.EnvelopeSHA256(got.env)
 				if err != nil {
 					t.Fatal(err)
@@ -647,5 +669,66 @@ func TestAppendDiffNULEscapedStored(t *testing.T) {
 		if got != want {
 			t.Errorf("diff_nul_escaped = %v, want %v", got, want)
 		}
+	}
+}
+
+// CI-E6 (ADR-007 D5, PLAN-008 C5): a create through an enabled embedding
+// client (the client gate's C1 context) stores actor_principal_id = Y,
+// via_client_id = X, envelope_version 2; a first-party create stores
+// via_client_id NULL, envelope_version 2. Both seal-ready envelopes hash
+// with the v2 members, through nava_app's R10 INSERT grant.
+func TestAppendViaClientID(t *testing.T) {
+	e := migrated(t)
+	tenant := newTenant(t, e)
+	principal := testPrincipal()
+	for _, c := range []struct {
+		name string
+		via  *string
+	}{
+		{"embedding client", new("host-app-x")},
+		{"first party", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			if c.via != nil {
+				ctx = embedding.WithClient(ctx, embedding.Client{ClientID: *c.via, Share: 0.5})
+			}
+			var id uuid.UUID
+			if err := tenancy.InTenantTx(ctx, e.app, tenant, func(tx pgx.Tx) error {
+				var err error
+				id, err = Append(ctx, tx, Entry{
+					Domain: DomainRecord, Action: ActionCreate, SubjectType: SubjectRecord, SubjectID: uuid.New(),
+					VersionAfter: new(int64(1)), Actor: Actor{PrincipalID: &principal}, Source: SourceUser,
+					Diff: []byte(`[{"op":"add","path":"","value":{"title":"x"}}]`),
+				})
+				return err
+			}); err != nil {
+				t.Fatalf("append: %v", err)
+			}
+			got := readRow(t, e, id)
+			if got.env.ActorPrincipalID == nil || *got.env.ActorPrincipalID != principal {
+				t.Errorf("actor_principal_id = %v, want %s", got.env.ActorPrincipalID, principal)
+			}
+			if got.env.EnvelopeVersion != chain.EnvelopeV2 {
+				t.Errorf("envelope_version = %d, want 2", got.env.EnvelopeVersion)
+			}
+			switch {
+			case c.via == nil && got.env.ViaClientID != nil:
+				t.Errorf("via_client_id = %q, want NULL", *got.env.ViaClientID)
+			case c.via != nil && (got.env.ViaClientID == nil || *got.env.ViaClientID != *c.via):
+				t.Errorf("via_client_id = %v, want %s", got.env.ViaClientID, *c.via)
+			}
+			canon, err := chain.CanonicalEnvelope(got.env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `"via_client_id":null`
+			if c.via != nil {
+				want = `"via_client_id":"` + *c.via + `"`
+			}
+			if !strings.Contains(string(canon), `"envelope_version":2`) || !strings.Contains(string(canon), want) {
+				t.Errorf("canonical envelope %s lacks the v2 members", canon)
+			}
+		})
 	}
 }

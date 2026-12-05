@@ -1,0 +1,53 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Origin": "https://host-a.example",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 429,
+    "body": {
+      "type": "urn:nava:problem:rate_limited",
+      "title": "Rate limited",
+      "status": 429,
+      "code": "rate_limited",
+      "detail": "Too many requests. Retry after the interval in Retry-After.",
+      "instance": "urn:nava:request:4cab51f5436c4db1e9d76167c2fe88ee"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 429",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code rate_limited",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    },
+    {
+      "test": "CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed",
+      "status": "pass"
+    },
+    {
+      "test": "Retry-After is set",
+      "status": "pass"
+    },
+    {
+      "test": "the flood was refused after its share",
+      "status": "pass"
+    }
+  ]
+}

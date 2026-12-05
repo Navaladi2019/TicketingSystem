@@ -1,0 +1,50 @@
+meta {
+  name: S23.18 AC4: Kit A's agent creates an incident through kit-host: 201
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_host}}
+  Idempotency-Key: s23-{{s23_run}}-rec-host
+  Origin: https://host-a.example
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S23 {{s23_run}} created through kit-host"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s23_rec_host', N.json().id);
+  console.log('S23.18 record', N.json().number, N.json().id);
+
+  test('CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed', () => {
+    expect(N.header('Access-Control-Allow-Origin')).to.eql('https://host-a.example');
+    expect((N.header('Vary') || '').split(/,\s*/)).to.include('Origin');
+    expect(N.header('Access-Control-Expose-Headers') || '').to.include('ETag');
+    expect(N.header('Access-Control-Allow-Credentials')).to.be.undefined;
+  });
+}
+
+docs {
+  The agent is the requester (the default), so the onboarded incident ACL lets them create it.
+}

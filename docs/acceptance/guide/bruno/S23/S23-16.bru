@@ -1,0 +1,38 @@
+meta {
+  name: S23.16 AC2: a preflight from https://host-a.example: 204 with the ADR's methods, headers and Max-Age 7200
+  type: http
+  seq: 16
+}
+
+options {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: https://host-a.example
+  Access-Control-Request-Method: PUT
+  Access-Control-Request-Headers: authorization, content-type, idempotency-key, if-match
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 204', () => expect(res.getStatus()).to.eql(204));
+  test('Allow-Methods, Allow-Headers and Max-Age as ADR-007 D3 lists them', () => {
+    expect(N.header('Access-Control-Allow-Methods')).to.eql('GET, POST, PUT, PATCH, DELETE');
+    expect(N.header('Access-Control-Allow-Headers')).to.eql('Authorization, Content-Type, Idempotency-Key, If-Match, Nava-SDK');
+    expect(N.header('Access-Control-Max-Age')).to.eql('7200');
+  });
+
+  test('CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed', () => {
+    expect(N.header('Access-Control-Allow-Origin')).to.eql('https://host-a.example');
+    expect((N.header('Vary') || '').split(/,\s*/)).to.include('Origin');
+    expect(N.header('Access-Control-Expose-Headers') || '').to.include('ETag');
+    expect(N.header('Access-Control-Allow-Credentials')).to.be.undefined;
+  });
+}
+
+docs {
+  No token: a preflight never carries one and never reaches the database.
+}

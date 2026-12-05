@@ -1,13 +1,13 @@
 ---
-title: "API errors and strict JSON bodies"
+title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go]
-adrs: [ADR-001]
-stories: [S6, GO127, S12, S19]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink]
-packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1]
+stories: [S6, GO127, S12, S19, S23]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient]
+packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -66,13 +66,34 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 
 ```mermaid
 flowchart LR
-  A["authn, rate limit, idempotency"] --> S["StrictBody (strictjson.Check)"]
+  A["cors, authn, client gate, rate limit, idempotency"] --> S["StrictBody (strictjson.Check)"]
   S -- "duplicate / invalid_utf8" --> R["422, the route's code"]
   S -- "clean, bytes unchanged" --> V["OpenAPI validator"]
   V --> H["handler parser (strictjson.Unmarshal, encoding/json/v2)"]
 ```
 
 `StrictBody` (`internal/platform/apihttp`) runs before the OpenAPI validator and passes a clean body on byte for byte. The handler parsers also decode with `encoding/json/v2`, so they refuse the same bodies if ever reached without the middleware. An entity schema with invalid UTF-8 is refused too. `TestStrictBodyRefusalsCoverTheContract` fails when an operation with a body has no code in the table; `TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing` sends three bad bodies to every tenant write against real PostgreSQL and checks nothing was stored. The normative note is `docs/api/strict-json-bodies.md`.
+
+## Request chain: CORS and the client gate
+
+**S23 (ADR-007 D2, D3, D6).** Every `/api/v1` request goes
+through one fixed chain (`internal/server/api.go`):
+
+| Order | Middleware | Can answer | Notes |
+|---|---|---|---|
+| 1 | `cors` (`internal/platform/cors`) | 204 to a preflight | Outermost. With an `Origin`, every response, 401, 403 and 429 included, echoes it in `Access-Control-Allow-Origin` with `Vary: Origin` and exposes `ETag, Location, Retry-After`. A preflight answers `GET, POST, PUT, PATCH, DELETE`, `Authorization, Content-Type, Idempotency-Key, If-Match, Nava-SDK` and `Max-Age: 7200` with no lookup. Never `Allow-Credentials`. No `Origin`: no CORS headers. The echo is not an access decision. |
+| 2 | `authn` (`internal/platform/auth`) | 401 | Resolves the tenant and sets `Principal.ClientID` from the token's `azp`. |
+| 3 | `clientgate` (`internal/platform/clientgate`) | 403 `client_not_enabled`, 403 `origin_not_allowed` | First-party clients (`NAVA_FIRST_PARTY_CLIENTS`) pass with no lookup; any other client needs an enabled row of its tenant, and a listed origin when it sends one. Operator routes and the operator-only process skip it. See [host apps](../security/11-host-apps.md). |
+| 4 | `ratelimit` | 429 `rate_limited` with `Retry-After` | Tenant bucket, plus the host app's `(tenant, client)` sub-bucket of `rate_limit_share`; both tokens or neither. |
+| 5 | `idempotency`, then `StrictBody` | 400, 409, 422 | As below. |
+
+The gate runs before the limiter, so a disabled host app gets 403, never 429.
+`NAVA_ENV=dev` is the one switch that lets a tenant list an `http://localhost`
+origin; every other value is production. The new error codes are in
+`api/errors.yaml`: `client_not_enabled`, `origin_not_allowed`, and for the
+host-app routes `embedding_client_exists`, `invalid_embedding_client`,
+`embedding_client_not_registered`, `unknown_field` and
+`embedding_client_invalid`.
 
 ## Access-policy `under` codes (S31)
 

@@ -6,10 +6,16 @@ baggage), TICK-69 security review (NULL links, missing row), T17a TICK-189
 
 Every `/api/v1` operation runs behind `internal/platform/auth`. It reads the
 bearer token, calls `identity.IdentityResolver.Resolve`, and puts the
-returned `identity.Principal` (tenant, principal, groups, IdP alias) in the
-request context. Handlers read it with `identity.FromContext` and pass
-`TenantID` to `tenancy.InTenantTx`. Nothing reads a tenant from a header, the
-query, the body or baggage.
+returned `identity.Principal` (tenant, principal, groups, IdP alias, client
+id) in the request context. Handlers read it with `identity.FromContext` and
+pass `TenantID` to `tenancy.InTenantTx`. Nothing reads a tenant from a header,
+the query, the body or baggage.
+
+`ClientID` is the verified token's `azp` (ADR-007 D2, TICK-811). `Resolve`
+copies it after validation and never uses it in the tenant decision. No
+header sets it. The client gate uses it only to refuse a request, and when it
+lets an embedding client through it puts an `embedding.Client` in the context
+(`internal/platform/embedding`, contract C1 of PLAN-008).
 
 ```mermaid
 flowchart TD
@@ -48,6 +54,7 @@ flowchart TD
 | `GET /api/v1/me` | `internal/server/api.go` |
 | Wiring, `NAVA_OIDC_ISSUERS` | `cmd/nava-core/identity.go` |
 | Fake realm for tests outside the adapter | `internal/identity/keycloak/keycloaktest` |
+| `embedding.Client`, `WithClient` / `FromContext` (C1) | `internal/platform/embedding` |
 
 ## Rules
 
@@ -96,3 +103,5 @@ flowchart TD
 | Error mapping, `WWW-Authenticate`, no echo | `server.TestMeRefusals` |
 | Exported server span has `nava.tenant_id` after a 200, none after a 401, never a principal id | `auth.TestServerSpanCarriesTenantOnlyAfterAuth` |
 | No tenant or principal on `nava.auth.requests` | `auth.TestMetricHasNoTenantAttribute` |
+| `ClientID` is the token's `azp`; a forged `X-Client-Id` or `Nava-SDK` header does not change it | `auth.TestClientIDComesFromVerifiedAzp` |
+| `azp` changes only `ClientID`: the same tenant and the same refusals for `nava-web` and `host-x` | `keycloak.TestResolveClientIDLeavesTenantDecision` |

@@ -73,8 +73,8 @@ func (r *auditRows) Scan(dest ...any) error {
 	*(dest[4].(*string)) = "record"
 	*(dest[6].(**uuid.UUID)) = row.def
 	d := row.diff
-	*(dest[25].(**string)) = &d
-	*(dest[26].(*[]byte)) = row.salt
+	*(dest[27].(**string)) = &d
+	*(dest[28].(*[]byte)) = row.salt
 	return nil
 }
 
