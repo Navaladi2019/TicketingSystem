@@ -113,8 +113,22 @@ func runWith(env map[string]string) func(context.Context, *syncBuffer) error {
 	if _, ok := env[config.AuditReaderDatabaseURLKey]; !ok {
 		env[config.AuditReaderDatabaseURLKey] = readerDSN
 	}
+	if _, ok := env["NAVA_FIRST_PARTY_CLIENTS"]; !ok {
+		env["NAVA_FIRST_PARTY_CLIENTS"] = "nava-web"
+	}
 	var lookup config.LookupFunc = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
 	return func(ctx context.Context, out *syncBuffer) error { return run(ctx, lookup, out) }
+}
+
+// ADR-007 D2 (TICK-813): with no first-party client every request would be
+// refused, so nava-core does not start without NAVA_FIRST_PARTY_CLIENTS.
+func TestRunRefusesWithoutFirstPartyClients(t *testing.T) {
+	start := runWith(map[string]string{"NAVA_HTTP_ADDR": freeAddr(t), "NAVA_ADMIN_ADDR": freeAddr(t), "NAVA_FIRST_PARTY_CLIENTS": ""})
+	var out syncBuffer
+	err := start(t.Context(), &out)
+	if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS: required") {
+		t.Fatalf("run = %v, want the missing first-party clients config error", err)
+	}
 }
 
 // TestRunSignalDrainsBothServers starts run for real: /metrics answers only on

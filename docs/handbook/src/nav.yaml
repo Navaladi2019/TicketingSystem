@@ -54,6 +54,8 @@
       label: "Workflows"
     - page: database/audit.md
       label: "Audit"
+    - page: database/embedding.md
+      label: "Host apps"
     - page: database/numbering.md
       label: "Record numbers"
 - group: "How it works"
@@ -130,6 +132,8 @@
             label: "ACL and field masks on the read side"
           - page: security/10-audit-chain.md
             label: "Audit chain and offline verify"
+          - page: security/11-host-apps.md
+            label: "Host apps: client gate and origins"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -212,6 +216,8 @@
         children:
           - page: adr/adr-004-a1.md
             label: "A1: only nava_audit_reader reads the raw diff"
+          - page: adr/adr-004-a3.md
+            label: "A3: a platform audit log tenants can never read"
           - page: adr/adr-004-e1.md
             label: "E1: cascade audit entries and diff_truncated"
           - page: adr/adr-004-e2.md
@@ -232,6 +238,8 @@
             label: "E9: the audit row for a number_space_exhausted refusal"
           - page: adr/adr-004-e10.md
             label: "E10: diff_nul_escaped joins the hash envelope"
+          - page: adr/adr-004-e11.md
+            label: "E11: PA-6 is 403; the A3-8 lint allows dbtest tests"
       - page: adr/adr-005.md
         label: "ADR-005 Record numbering"
         children:
@@ -334,6 +342,8 @@
             label: "Watch slow filtered lists (in progress)"
           - page: stories/s22.md
             label: "Unflag fields, raise the limit"
+          - page: stories/s23.md
+            label: "Host apps call the API (in progress)"
           - page: stories/s29.md
             label: "Old records get a new default"
           - page: stories/s21d.md
@@ -370,6 +380,8 @@
       label: "Go toolchain and setup"
     - page: operations/sdk.md
       label: "Using the TypeScript SDK"
+    - page: operations/host-apps.md
+      label: "Registering a host app"
     - page: operations/observability.md
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md

@@ -16,6 +16,8 @@ paths:
     $ref: "paths/me.yaml#/paths/~1api~1v1~1me"
   /api/v1/operator/tenants:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
+  /api/v1/operator/embedding-clients:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1embedding-clients"
   /api/v1/operator/tenants/{tenant}/limits:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1limits"
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
@@ -42,6 +44,8 @@ paths:
     $ref: "paths/number-formats.yaml#/paths/~1api~1v1~1number-formats~1{id}"
   /api/v1/number-formats/{id}/republish-linked:
     $ref: "paths/number-formats.yaml#/paths/~1api~1v1~1number-formats~1{id}~1republish-linked"
+  /api/v1/embedding-clients/{client_id}:
+    $ref: "paths/embedding-clients.yaml#/paths/~1api~1v1~1embedding-clients~1{client_id}"
   /api/v1/tenant/settings/time-zone:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1time-zone"
   /api/v1/workflow-definitions/{key}:

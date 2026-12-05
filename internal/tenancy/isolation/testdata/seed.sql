@@ -454,3 +454,34 @@ INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, 
         '0a000000-0000-4000-8000-00000000000a', 'operator:seed-operator', 'system', sha256('{}'::bytea)),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000016b1', 'config', 'update', 'tenant_limits',
         '0b000000-0000-4000-8000-00000000000b', 'operator:seed-operator', 'system', sha256('{}'::bytea));
+
+-- Embedding clients (S23 P8-05, TICK-810). The registry is platform data: two
+-- host apps. Both tenants enable host-shared, so a lookup by client_id alone
+-- would reach tenant B's row; only tenant B enables host-b-only.
+-- Each registry row needs its platform_audit_log entry in this transaction
+-- (ADR-004-A3 A3-9, TICK-1266), written as nava_onboard, its only writer;
+-- the commit check reads it as the superuser at COMMIT. An explicit block, so
+-- SET LOCAL holds and the entries and the rows commit together.
+BEGIN;
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) VALUES
+    (gen_random_uuid(), 'create', 'embedding_client_registry', 'host-shared', 'operator:seed-operator', 'system'),
+    (gen_random_uuid(), 'create', 'embedding_client_registry', 'host-b-only', 'operator:seed-operator', 'system');
+RESET ROLE;
+INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
+    ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
+    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
+COMMIT;
+-- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
+-- in their own transaction, and back on before it commits.
+BEGIN;
+ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check;
+INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, rate_limit_share, created_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'host-shared', '0a000000-0000-4000-8000-0000000019a1', '{https://a.example.test}',
+        'enabled', 0.50, '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'host-shared', '0b000000-0000-4000-8000-0000000019b1', '{https://b.example.test}',
+        'enabled', 0.75, '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'host-b-only', '0b000000-0000-4000-8000-0000000019b2', '{https://b2.example.test}',
+        'disabled', 0.25, '0b000000-0000-4000-8000-0000000003b1');
+ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
+COMMIT;

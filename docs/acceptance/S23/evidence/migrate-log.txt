@@ -1,0 +1,1 @@
+{"time":"2026-12-04T20:33:41.932036001Z","level":"INFO","msg":"migrate done","migrations_applied":10,"policies_created":0,"policies_dropped":0,"grants_granted":46,"grants_revoked":0}

@@ -1,0 +1,45 @@
+meta {
+  name: S23.34 AC5: the first-party client in the same tenant still gets its full burst
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?limit=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_agent_web}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_agent_web');
+
+  // The tenant's full burst less what kit-host really spent, all at once,
+  // through the first-party client of the same tenant.
+  const burst = Number(N.v('s23_tenant_burst') || 100);
+  const n = Math.max(1, burst - Number(bru.getVar('s23_flood_ok') || 0) - 1);
+  const rs = await Promise.all(Array.from({ length: n }, () => S.call('GET', '/api/v1/records/incident?limit=1', 's23_a_agent_web')));
+  const codes = {};
+  rs.forEach((r) => { codes[r.status] = (codes[r.status] || 0) + 1; });
+  bru.setVar('s23_burst_n', String(n));
+  bru.setVar('s23_burst_codes', JSON.stringify(codes));
+  console.log('S23 AC5 first-party burst', n + 1, JSON.stringify(codes));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('every request of the burst answered 200', () => {
+    const codes = JSON.parse(bru.getVar('s23_burst_codes'));
+    expect(codes).to.eql({ 200: Number(bru.getVar('s23_burst_n')) });
+  });
+}
+
+docs {
+  Right after the flood, Kit A's agent through `nava-web` sends the tenant's burst (`s23_tenant_burst`, NAVA_RATE_LIMIT_BURST, 100) less the requests kit-host really spent, all at once; this request is the last. Every one answers 200: the refused kit-host requests spent no tenant token (both buckets are reserved together and both cancelled, TICK-816). Had each refused request spent one, the tenant bucket would be about 150 short.
+}

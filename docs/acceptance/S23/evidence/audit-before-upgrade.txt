@@ -1,0 +1,6 @@
+== audit_log rows per kit tenant on the pre-S23 build (all envelope v1)
+              tenant_id               | rows 
+--------------------------------------+------
+ 5f174b93-b001-5fbb-8c14-3bbbbb555e8b |    4
+ feeaad30-ff00-5fff-8b22-5ccb6f9519d4 |    4
+

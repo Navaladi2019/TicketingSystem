@@ -1,0 +1,30 @@
+stack: keycloak http://127.0.0.1:18081 (issuer base http://localhost:18081), nava-core http://127.0.0.1:18080
+Kit A: onboarded, tenant feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: created IdP realm kit-idp-a
+created admin@kit-a.test in kit-idp-a
+created agent@kit-a.test in kit-idp-a
+pointed idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4 at realm kit-idp-a
+Kit A: created nava user admin@kit-a.test
+Kit A: linked admin@kit-a.test to idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: added admin@kit-a.test to organization t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: put admin@kit-a.test in group e5a14b37-9647-4a86-b88a-29f8aea79e26
+Kit A: put admin@kit-a.test in group 7f5894fa-0cc8-4d8f-be95-c0f01596da02
+Kit A: created nava user agent@kit-a.test
+Kit A: linked agent@kit-a.test to idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: added agent@kit-a.test to organization t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4
+Kit A: put agent@kit-a.test in group e5a14b37-9647-4a86-b88a-29f8aea79e26
+Kit B: onboarded, tenant 5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: created IdP realm kit-idp-b
+created admin@kit-b.test in kit-idp-b
+created agent@kit-b.test in kit-idp-b
+pointed idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b at realm kit-idp-b
+Kit B: created nava user admin@kit-b.test
+Kit B: linked admin@kit-b.test to idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: added admin@kit-b.test to organization t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: put admin@kit-b.test in group 3b9acd11-f3cf-47fd-b084-4f91e721e6dd
+Kit B: put admin@kit-b.test in group 1b0b3131-df68-4723-82b8-e95f263d94b3
+Kit B: created nava user agent@kit-b.test
+Kit B: linked agent@kit-b.test to idp-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: added agent@kit-b.test to organization t-5f174b93-b001-5fbb-8c14-3bbbbb555e8b
+Kit B: put agent@kit-b.test in group 3b9acd11-f3cf-47fd-b084-4f91e721e6dd
+groupsync: one --once cycle (round 1) placed every kit user

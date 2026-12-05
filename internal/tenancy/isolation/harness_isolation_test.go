@@ -169,6 +169,7 @@ func setup(ctx context.Context) (*env, error) {
 		{"workflow_definition_versions", "workflow_definition_versions_audit_commit_check"},
 		{"comments", "comments_audit_commit_check"},
 		{"record_links", "record_links_audit_commit_check"},
+		{"embedding_client", "embedding_client_audit_commit_check"},
 	} {
 		var enabled string
 		if err := sc.QueryRow(ctx, `SELECT coalesce((SELECT tgenabled::text FROM pg_trigger

@@ -42,6 +42,10 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	if err != nil {
 		return err
 	}
+	// ADR-007 D2: with no first-party client every request would be refused.
+	if len(cfg.FirstPartyClients) == 0 {
+		return errors.New("config: NAVA_FIRST_PARTY_CLIENTS: required")
+	}
 	// ADR-004-A1 A1-6 (PLAN-005-A1 D-A1-6): only nava-core loads the audit
 	// reader's DSN, and it does not start without it.
 	readerCfg, err := config.LoadAuditReader(lookup)
@@ -98,7 +102,8 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	defer auditPool.Close()
 	public, err := server.NewHandler(log, tel, resolver, paths, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
-		server.WithAllocatorPool(allocPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes))
+		server.WithAllocatorPool(allocPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithDevOrigins(cfg.Dev),
+		server.WithFirstPartyClients(cfg.FirstPartyClients))
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err

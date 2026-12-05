@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/cors"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/httpobs"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
@@ -642,4 +643,36 @@ func attrMap(kvs []attribute.KeyValue) map[attribute.Key]string {
 		m[kv.Key] = kv.Value.String()
 	}
 	return m
+}
+
+// A handler panic is a 500 that keeps the CORS headers the outer-most
+// middleware set, so a browser can read it (ADR-007 D3).
+func TestPanicKeepsCORSHeaders(t *testing.T) {
+	t.Parallel()
+	tel, err := telemetry.New(t.Context(), config.Telemetry{})
+	if err != nil {
+		t.Fatalf("telemetry.New: %v", err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
+	h := httpobs.Middleware(slog.New(slog.DiscardHandler), tel,
+		cors.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Set-Cookie", "a=b")
+			panic("boom")
+		})))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
+	req.Header.Set("Origin", "https://host.example")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status %d, want 500", rec.Code)
+	}
+	hd := rec.Header()
+	if hd.Get("Access-Control-Allow-Origin") != "https://host.example" ||
+		hd.Get("Access-Control-Expose-Headers") != "ETag, Location, Retry-After" ||
+		hd.Get("Vary") != "Origin" {
+		t.Errorf("CORS headers lost on the panic 500: %v", hd)
+	}
+	if hd.Get("Set-Cookie") != "" || hd.Get(requestid.Header) == "" {
+		t.Errorf("stale header kept or request id lost: %v", hd)
+	}
 }

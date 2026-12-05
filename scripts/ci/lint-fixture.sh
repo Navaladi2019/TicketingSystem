@@ -22,6 +22,9 @@
 #              workerguard.ErrTypeAuditSealHeadNotFound outside
 #              internal/workerguard and internal/audit/seal (TICK-594),
 #              seen by both passes.
+#   navalint platformaudit: 1 platform_audit_log outside internal/audit/platform,
+#              cmd/nava-onboard and internal/db/catalog (ADR-004-A3 A3-8,
+#              TICK-1267), seen by both passes.
 #   workflowcheck: 1 range over a map in a workflow function (D-3-23).
 set -u
 cd "$(dirname "$0")/../.."
@@ -71,6 +74,11 @@ test "$n" -eq "$want" || { echo "lint-fixture: expected $want guarderrtype audit
 echo "$out" | grep -q "seal.ErrTypeUnsealable used outside" || { echo "lint-fixture: the seal.ErrTypeUnsealable reference was not reported"; exit 1; }
 echo "$out" | grep -q "workerguard.ErrTypeAuditSealHeadNotFound used outside" || { echo "lint-fixture: the ErrTypeAuditSealHeadNotFound reference was not reported"; exit 1; }
 echo "lint-fixture: ok, $n guarderrtype audit.seal findings"
+
+want=2
+n=$(echo "$out" | grep -c "platformaudit.go:.*platform_audit_log outside internal/audit/platform, cmd/nava-onboard and internal/db/catalog (ADR-004-A3 A3-8): write entries with platform.AppendPlatform$" || true)
+test "$n" -eq "$want" || { echo "lint-fixture: expected $want platformaudit findings, got $n"; exit 1; }
+echo "lint-fixture: ok, $n platformaudit findings"
 
 # workflowcheck (D-3-23): exactly the 1 planted map range in workflow code.
 code=0; out=$(GOFLAGS=-tags=lintfixture sh scripts/ci/workflowcheck.sh ./internal/platform/lintfixture/ 2>&1) || code=$?

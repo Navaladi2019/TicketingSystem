@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-004 erratum E11 explained: two wording fixes to the platform audit log decision</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--good:#1a7f37;--goodbg:#dafbe1;--bad:#cf222e;--badbg:#ffebe9}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--good:#3fb950;--goodbg:#12261a;--bad:#f85149;--badbg:#2d1214}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+</style></head><body><main>
+
+<span class="pill" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-04</span> <span class="src">ADR-004-E11 · issue TICK-1273 · from TICK-1267 (PR #1083) · corrects ADR-004-A3 A3-8 and test PA-6 · no code change</span>
+
+<h1>Two wording fixes to the platform audit log decision</h1>
+
+<blockquote><strong>In one sentence.</strong> The decision record for the platform audit log (ADR-004-A3) said two things slightly differently from how the system is, and should be, built; this erratum fixes the words to match the code, and changes no code.</blockquote>
+
+<h2>Background in plain words</h2>
+<p>ADR-004-A3 added the <strong>platform audit log</strong>, a table named <code>platform_audit_log</code>. It records what platform operators (our own staff) do, such as registering an embedding client or onboarding a tenant. A <strong>tenant</strong> is one customer organisation. Tenants must never be able to read this table.</p>
+<p>When the first code for it was built (TICK-1267, pull request #1083), the engineer found two sentences in the ADR that did not match reality. The Technical Lead decided to keep the code on both; QA agreed. An <strong>erratum</strong> is the record that corrects the text of an accepted decision without reopening it.</p>
+
+<h2>Fix 1: which error a tenant gets on an operator route</h2>
+<p>Operator routes live under <code>/api/v1/operator/</code>. The ADR said a tenant's login token sent there gets <strong>401</strong>. HTTP has two "no" answers:</p>
+<table>
+<tr><th>Code</th><th>Meaning</th><th>When we send it</th></tr>
+<tr><td><strong>401</strong> Unauthorized</td><td>"I don't know who you are."</td><td>The token is forged, expired, or names a tenant that does not exist.</td></tr>
+<tr><td><strong>403</strong> Forbidden</td><td>"I know who you are, and you are not allowed."</td><td>A real tenant's valid token, which lacks the operator role.</td></tr>
+</table>
+<p>The operator boundary built earlier (TICK-298) and our published API contract already answer <strong>403</strong> for a real tenant token. The ADR's "401" was imprecise, not a deliberate change. Both answers refuse the request before any operator code runs, so security is identical; only the label differs, and 403 tells operators "wrong kind of user" rather than "fake token".</p>
+
+<figure>
+<svg viewBox="0 0 860 230" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<rect x="10" y="85" width="170" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/>
+<text x="24" y="110" font-weight="700">Request to</text>
+<text x="24" y="130">/api/v1/operator/*</text>
+<rect x="240" y="85" width="190" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/>
+<text x="254" y="110" font-weight="700">Does the token</text>
+<text x="254" y="130">validate and resolve?</text>
+<line x1="180" y1="115" x2="238" y2="115" stroke="#59636e" marker-end="url(#a)"/>
+<rect x="500" y="10" width="160" height="50" rx="8" fill="#ffebe9" stroke="#cf222e"/>
+<text x="514" y="40" font-weight="700" fill="#cf222e">401 invalid_token</text>
+<rect x="500" y="90" width="160" height="50" rx="8" fill="#ffebe9" stroke="#cf222e"/>
+<text x="514" y="120" font-weight="700" fill="#cf222e">403 forbidden</text>
+<rect x="500" y="170" width="160" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="514" y="200" font-weight="700" fill="#1a7f37">served</text>
+<line x1="430" y1="105" x2="498" y2="40" stroke="#59636e" marker-end="url(#a)"/>
+<text x="436" y="62" fill="#59636e">no</text>
+<line x1="430" y1="115" x2="498" y2="115" stroke="#59636e" marker-end="url(#a)"/>
+<text x="436" y="110" fill="#59636e">tenant token</text>
+<line x1="430" y1="125" x2="498" y2="192" stroke="#59636e" marker-end="url(#a)"/>
+<text x="436" y="178" fill="#59636e">operator token</text>
+<text x="680" y="40" fill="#59636e">forged, expired, unknown tenant</text>
+<text x="680" y="120" fill="#59636e">real tenant, no operator role</text>
+<text x="680" y="200" fill="#59636e">the only path to any handler</text>
+</svg>
+<figcaption>Both red boxes refuse the request before any operator code runs. The ADR now names the 403 case correctly.</figcaption>
+</figure>
+
+<h2>Fix 2: which code may mention the table's name</h2>
+<p>A <strong>lint</strong> is an automatic code check that runs in CI (our build pipeline). A3 added one that fails the build if Go code outside a short list of packages mentions <code>platform_audit_log</code>. It keeps tenant-facing code from ever writing a query against the table. The list was:</p>
+<ul>
+<li><code>internal/audit/platform</code> (the one writer);</li>
+<li><code>cmd/nava-onboard</code> (the operator service);</li>
+<li><code>internal/db/catalog</code> (the checks that pin the table's security rules).</li>
+</ul>
+<p>Two things were missing:</p>
+<table>
+<tr><th>Gap</th><th>Correction</th></tr>
+<tr><td>The database tests that <em>prove</em> tenants cannot read the table (tests PA-1 to PA-3 and PA-10) live in <code>internal/db/dbtest</code>, beside every other database security test. They must name the table to test it.</td><td>The test files (<code>_test.go</code>) of <code>internal/db/dbtest</code> are allowed. Its non-test files are not, and no other package called <code>dbtest</code> is. An older lint, <code>setconfig</code>, already makes exactly this exception.</td></tr>
+<tr><td>The ADR did not say whether packages <em>inside</em> <code>internal/audit/platform</code> count.</td><td>Only one does: the test-data helper <code>internal/audit/platform/platformtest</code>. Any other folder inside it, such as <code>internal/audit/platform/other</code>, is reported, so a future reader cannot be added there without a decision. A look-alike sibling such as <code>internal/audit/platformx</code> is also reported.</td></tr>
+</table>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Outcome</th></tr>
+<tr><td class="good">Correct the ADR text to match the code (chosen)</td><td>No code change; the published API contract stands; tests already pin both behaviours.</td></tr>
+<tr><td>Change the code to answer 401 for every non-operator token</td><td class="bad">Rejected. Breaks the published API contract for one sentence, with no security gain.</td></tr>
+<tr><td>Move the database tests into <code>internal/db/catalog</code></td><td class="bad">Rejected. Splits the security tests across two packages only to satisfy a lint.</td></tr>
+<tr><td>Allow every folder inside <code>internal/audit/platform</code> (the first draft)</td><td class="bad">Rejected in revision 1. A future feature could add a reader there without anyone deciding it.</td></tr>
+<tr><td>Allow all of <code>internal/db/dbtest</code>, not just its tests</td><td class="bad">Rejected. Its shared helpers are imported by other tests, which would gain an indirect path to the table.</td></tr>
+</table>
+
+<h2>What is being accepted</h2>
+<table>
+<tr><th>#</th><th>Residual</th><th>Owner</th></tr>
+<tr><td>RS-E11-1 (AR-TICK-1273-01, Info)</td><td>The lint only reads fixed text in the code. If someone builds the table name while the program runs (for example by joining two strings from settings), the lint does not notice. Nor does it notice code that uses a named constant from an allowed package that holds the name, such as <code>catalog.PlatformAuditTable</code>, unless the constant is glued to other fixed text (the Technical Architect proved this with a small test). This is acceptable because the lint is a second layer: the database itself grants no tenant-facing account any access to the table and, even if one were granted by mistake, returns zero rows to it. Tests PA-1, PA-2 and PA-9 prove that on every CI run.</td><td>Security &amp; Multi-Tenancy Reviewer</td></tr>
+</table>
+<p>No new security risk. Tenant isolation is unchanged.</p>
+
+<h2>The evidence</h2>
+<ul>
+<li><strong>Fix 1:</strong> <code>TestTick1267PA6TenantTokenNeverReachesOperatorRoutes</code> in <code>internal/server/operator_platform_test.go</code> sends three kinds of token to every operator route (including one that does not exist), on both services, and checks the exact code: 403 for a real tenant token, 401 for the others, and that no operator code ran.</li>
+<li><strong>Fix 2:</strong> the lint's own tests (<code>TestSchemaTestsAreAllowed</code> and a fixture package also named <code>dbtest</code>) prove that only the right test files pass. A CI gate proves the lint fires in the real build.</li>
+<li>PR #1083's CI run was green on every job (QA review on TICK-1267).</li>
+<li>The API contract, <code>api/paths/operator.yaml</code>, declares 403 for a tenant token on every operator operation.</li>
+</ul>
+
+<h2>Review and changes made</h2>
+<p>The Technical Architect confirmed both fixes and found nothing blocking. Two changes were made on the way:</p>
+<ul>
+<li><strong>Revision 1:</strong> the allowed list names <code>internal/audit/platform/platformtest</code> exactly, instead of every folder inside <code>internal/audit/platform</code>, so adding a new one is a decision (Technical Lead's review of PR #1083).</li>
+<li><strong>Revision 2:</strong> the reviewer showed the lint also misses a named constant used directly (above). The text and the risk register now say so. A 7-line fix to the lint exists and is the step to take if the risk's revisit trigger fires; it was not needed for this correction.</li>
+</ul>
+
+<h2>Competitive Gate</h2>
+<p><strong>Result: N/A.</strong> A wording correction to an internal test and a code check; nothing a customer compares changes.</p>
+
+<h2>Status</h2>
+<p><strong>ACCEPTED</strong> (revision 2), 2026-12-04, by the Solution Architect after the Technical Architect's critique (not contested, no tie-break). The code it describes shipped in PR #1083 (TICK-1267), merged 2026-12-04. No human sign-off is needed for an erratum under the current policy.</p>
+
+</main></body></html>

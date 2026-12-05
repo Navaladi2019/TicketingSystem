@@ -1,0 +1,47 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-host",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "80",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s23-c572ca12-b-412",
+      "If-Match": "W/\"7\"",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"disabled\",\n  \"allowed_origins\": [\n    \"https://evil.example\"\n  ]\n}"
+  },
+  "response": {
+    "status": 412,
+    "body": {
+      "type": "urn:nava:problem:version_conflict",
+      "title": "Version conflict",
+      "status": 412,
+      "code": "version_conflict",
+      "detail": "The record has changed since the ETag in If-Match. The current ETag is in the ETag header. Current ETag: W/\"1\".",
+      "instance": "urn:nava:request:307309d31bc44228ac0c3515f9fd636e"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 412",
+      "status": "pass"
+    },
+    {
+      "test": "problem+json, code version_conflict",
+      "status": "pass"
+    },
+    {
+      "test": "problem instance is this response's X-Request-Id",
+      "status": "pass"
+    },
+    {
+      "test": "the current ETag comes with the 412",
+      "status": "pass"
+    }
+  ]
+}

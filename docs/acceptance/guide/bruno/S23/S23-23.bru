@@ -1,0 +1,37 @@
+meta {
+  name: S23.23 AC3: B's kit-host token creates a record: 403 client_not_enabled
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_host}}
+  Idempotency-Key: s23-{{s23_run}}-rec-b
+  Origin: https://host-b.example
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S23 {{s23_run}} must not exist"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+}

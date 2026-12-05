@@ -2,10 +2,11 @@
 title: "keycloak"
 section: system
 status: delivered
-sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md]
-adrs: [ADR-001]
+sources: [compose.yaml, deploy/compose/keycloak/Dockerfile, deploy/compose/README.md, deploy/compose/keycloak/import/realm-nava.json, internal/identity/keycloak/hostclient.go, internal/identitystack/embedding_org_scope_test.go, scripts/ci/identity-attacks.sh, .github/workflows/ci.yml, docs/acceptance/S23/README.md]
+adrs: [ADR-001, ADR-007, ADR-007-A1]
+stories: [S23]
 invariants: [I2]
-tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer]
+tests: [TestComposeKeycloakIssuerPinned, TestEveryTokenValidatorTrustsPinnedIssuer, TestE14, TestE14InvariantHelper, TestEnsureHostClientAgainstKeycloak, TestEnsureHostClientNeverAdoptsAnUnmarkedKeycloakClient, TestOnboardingAccountRegistersOnlyTheHostShape]
 ---
 
 The identity provider. Realm `nava` is imported at first boot from `deploy/compose/keycloak/import`.
@@ -23,7 +24,8 @@ The identity provider. Realm `nava` is imported at first boot from `deploy/compo
 
 - Browsers and API clients log in on the published port.
 - **nava-core**: discovery and JWKS on `keycloak:8080`, and its health check on `:9000` and the token endpoint.
-- **nava-onboard**: creates the tenant organisation and its admin group (Admin API).
+- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), and, since S23, the Keycloak client of a host app the operator registers.
+- **Host apps** (S23): browsers sign users in through a host app's own public client, asking for `organization:<alias>`.
 - **nava-groupsync**: reads users, groups and memberships (Admin API), and the org-unit groups under `/t/<tenant_id>/ou/`.
 
 ## The `nava_primary_org_unit` attribute (S31)
@@ -36,6 +38,69 @@ Filling it from a tenant's own identity provider through a mapper is
 deferred to a follow-up issue. Since S31 the realm fixture also seeds tenant
 A's `EMEA`, `EMEA/Germany` and `APAC` units, the `/requesters` group and five
 users for the S31 kit.
+
+## Host-app clients (S23)
+
+ADR-007 D1 and ADR-007-A1. A host app is a **public** Keycloak client with
+PKCE (S256), the standard flow only, the `organization` scope optional and the
+redirect URIs and web origins exactly as the operator sent them.
+`POST /api/v1/operator/embedding-clients` creates it through
+`identity.HostClientAdmin.EnsureHostClient` (`internal/identity/keycloak/hostclient.go`):
+create, or adopt a client an earlier attempt created with the platform's
+marker and the same configuration. A client without the marker, or with
+another configuration, is never adopted or changed (409). Nothing is ever
+deleted.
+
+The realm file grants `service-account-nava-onboarding` `create-client` and
+`view-clients` (never `manage-clients`), and pins the authenticated
+client-registration policy "Allowed Client Scopes" to `basic, nava-idp,
+nava-api-audience, organization`, so the onboarding account can register only
+the host shape (`TestOnboardingAccountRegistersOnlyTheHostShape`).
+
+**Signing in through a host app.** The host sends
+`scope=openid organization:<organization_alias>` and
+`kc_idp_hint=<idp_hint>`, both from `GET`/`PUT
+/api/v1/embedding-clients/{client_id}` (`t-<tenant uuid>`, `idp-<tenant
+uuid>`). The alias is a hint, never a trust input: the tenant still comes
+from the signed `organization` claim through the binding. Keycloak's answers
+are pinned by CI-E14a to d and CI-E15: an alias the user cannot use gives a
+sign-in form, `invalid_scope`, or a token with no `organization` claim (then
+401); **no issued token ever names an organization the user is not in** (the
+E14 invariant). `nava-web` keeps the bare `organization` scope. The seed
+tenants `tenant-a` and `tenant-b` do not follow the derived pair
+(AR-TICK-843-05), so the S23 kit onboards its own tenants.
+
+**`TestE14` runs only on full CI.** It is in the CI-5 stream of
+`scripts/ci/identity-attacks.sh` (`-run '^(TestCI5|TestE14)$'`, build tags
+`identitystack,ci5`), which needs the stack's Keycloak and runs only on a
+full run: a pull request labelled **`ci:full`**, the daily run on `main`, or
+a manual run. A task PR into a story branch is a fast run and does not run
+it. **Any pull request that touches `internal/identity/`, `internal/identitystack/`, `deploy/compose/keycloak/` or `scripts/ci/identity-attacks.sh` must carry the
+`ci:full` label**: the adapter, the realm, the Keycloak image and the script
+that selects the tests are checked against a real Keycloak only there (review
+standard: `docs/delivery/review-standard-identity.md`; the same paths are in
+the `security` list of `docs/delivery/review-paths.yaml`).
+
+## Upgrading the realm
+
+Keycloak imports `realm-nava.json` only into a realm that does not exist yet
+(`deploy/compose/README.md`). A fresh stack gets every realm change; a stack
+upgraded from before S23 keeps the old realm, and there the operator
+registration answers 500 (Keycloak refuses nava-onboard's client registration
+with `403 insufficient_scope`). Run the upgrade step once after upgrading
+(TICK-1277, PR #1089):
+
+```
+KEYCLOAK_URL=<keycloak admin URL> KEYCLOAK_ADMIN_PASSWORD=<master admin password>   node tools/realm-upgrade/realm-upgrade.mjs
+```
+
+It reads the delta from the shipped realm file: it gives
+`service-account-nava-onboarding` the `create-client` and `view-clients` roles
+and creates or aligns the client-registration policies. It only adds and
+aligns, never removes. A second run, or a run on a fresh realm, prints
+`no changes`. The S23 kit runs the same step; `TestRealmUpgrade*` in
+`internal/identitystack/realm_upgrade_test.go` checks it against a real
+Keycloak, starting from the pre-S23 realm. Runbook: `docs/operator/onboarding.md`.
 
 ## Boundary it enforces
 

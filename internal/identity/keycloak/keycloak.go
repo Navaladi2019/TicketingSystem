@@ -210,6 +210,9 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 	}
 	iss, _ := tok.Issuer()
 	sub, _ := tok.Subject()
+	// verify has refused an empty azp; it is read here only to carry it
+	// (ADR-007 D2). It plays no part in the tenant decision below.
+	azp, _ := stringClaim(tok, "azp")
 
 	b, err := a.store.Binding(ctx, iss, orgID)
 	switch {
@@ -247,7 +250,7 @@ func (a *Adapter) Resolve(ctx context.Context, raw string) (identity.Principal, 
 	if groups == nil {
 		groups = []uuid.UUID{}
 	}
-	return identity.Principal{TenantID: b.TenantID, PrincipalID: p.ID, Groups: groups, IdPAlias: idp}, nil
+	return identity.Principal{TenantID: b.TenantID, PrincipalID: p.ID, Groups: groups, IdPAlias: idp, ClientID: azp}, nil
 }
 
 // ResolveOperator validates an operator access token: audience

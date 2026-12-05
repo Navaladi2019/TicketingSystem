@@ -1,0 +1,9 @@
+# TICK-1256, local developer tooling only. The shared Prometheus on the main
+# box scrapes nothing: the local Collector scrapes the nava services and remote
+# writes here (--web.enable-remote-write-receiver). Scraping from here would
+# publish a second, failing `up` series for every target.
+global:
+  scrape_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml

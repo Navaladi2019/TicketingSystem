@@ -1,0 +1,204 @@
+# Path group /api/v1/embedding-clients (TICK-815, S23 P8-10; ADR-007 D2, D13;
+# ADR-007-A1 D1-A1.3, D1-A1.7). Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/embedding-clients/{client_id}:
+    get:
+      operationId: getEmbeddingClient
+      summary: The tenant's opt-in to one host app (tenant admin)
+      description: >
+        Tenant admins only. The role check runs before any lookup, so a caller
+        who is not an admin gets the same 403 for a known and an unknown
+        `client_id`. A `client_id` that is unknown, retired, or registered but
+        not enabled by the caller's tenant answers one 404 `not_found`, byte
+        for byte, with no `instance` and no tenant fields. A 200 writes one
+        audit entry (config, action `read`, the row's version before and
+        after, the hash of that version's content); a 403 or 404 writes none.
+        The 200 body carries `organization_alias` and `idp_hint`, the pair a
+        host app signs in with, computed from the caller's tenant id (no table
+        is read).
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The tenant's row for the host app.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the row's version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingClient"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putEmbeddingClient
+      summary: Enable, change or disable a host app for the tenant (tenant admin)
+      description: >
+        Creates or updates the caller's tenant's row for a registered host app:
+        `{state, allowed_origins[], rate_limit_share?}`. Tenant admins only
+        (the right that publishes an entity definition); the tenant is the
+        token's and nothing in the body or path changes it. Check order:
+        authentication, admin (403), the body (400), the registry (404
+        `embedding_client_not_registered` for an unknown or retired client),
+        then `If-Match`. A body member that is not one of the three, a
+        `created_by`, `organization_alias` and `idp_hint` among them, answers
+        400 `unknown_field` and writes nothing. An origin is exactly
+        `scheme://host[:port]`, lowercase, with no path, query, fragment or
+        wildcard; the scheme is `https`, except `http://localhost[:port]` when
+        the service runs with `NAVA_ENV=dev`; a bad entry answers 400
+        `validation_failed` with `errors[].pointer` `/allowed_origins/<index>`.
+        `rate_limit_share` is above 0 and at most 1, with at most two decimals;
+        without it a new row takes 0.50 and an existing row keeps its share.
+        `If-Match` (`W/"<version>"`) is required to update an existing row
+        (428 `if_match_required`, 412 `version_conflict` with the current
+        `ETag`) and not to create one. Each write writes one audit entry in
+        its transaction; `created_by` is the token's principal. The 200 body
+        carries the read-only `organization_alias` and `idp_hint`.
+        A body that is not strict JSON (a duplicate member name, invalid UTF-8)
+        answers 422 `embedding_client_invalid`. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` of the row version the update is based on. Optional in
+            the contract only so that its absence is the registered 428.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutEmbeddingClientRequest"
+      responses:
+        "200":
+          description: The tenant's row after the write.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the new version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingClient"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The `If-Match` version is not the row's current one; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  parameters:
+    ClientId:
+      name: client_id
+      in: path
+      required: true
+      description: The host app's Keycloak client id, as the operator registered it.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+  schemas:
+    PutEmbeddingClientRequest:
+      type: object
+      description: >
+        `{state, allowed_origins, rate_limit_share?}`. Kept as the request
+        bytes (`json.RawMessage`): the server checks it after the admin check.
+      x-go-type: json.RawMessage
+      properties:
+        state:
+          type: string
+          enum: [enabled, disabled]
+        allowed_origins:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        rate_limit_share:
+          type: number
+    EmbeddingClient:
+      type: object
+      required: [client_id, state, allowed_origins, rate_limit_share, version, organization_alias, idp_hint, created_at, updated_at]
+      properties:
+        client_id:
+          type: string
+        state:
+          type: string
+          enum: [enabled, disabled]
+        allowed_origins:
+          type: array
+          items:
+            type: string
+        rate_limit_share:
+          type: number
+          description: The client's fraction of the tenant's rate, above 0 and at most 1.
+        version:
+          type: integer
+          format: int64
+        organization_alias:
+          type: string
+          readOnly: true
+          description: >
+            The Keycloak organization alias of the caller's tenant (`t-<tenant
+            id>`) a host app requests as `organization:<alias>`. Read-only: a
+            PUT body that carries it is refused.
+        idp_hint:
+          type: string
+          readOnly: true
+          description: >
+            The identity provider alias of the caller's tenant (`idp-<tenant
+            id>`), the `kc_idp_hint` a host app sends. Read-only: a PUT body
+            that carries it is refused.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time

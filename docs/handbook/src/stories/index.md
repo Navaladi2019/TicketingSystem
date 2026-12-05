@@ -39,6 +39,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S17: Record numbers keep counting while the counter table moves](s17.md)
 - [S21: Filter a large ticket type on a flagged field in milliseconds](s21.md)
 - [S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan](s22.md)
+- [S23: A tenant admin lets a registered host app call the API from its own web origin (in progress)](s23.md)
 - [S29: Old tickets pick up a new default value, and filters find them before the job ends](s29.md)
 - [S21d: An operator promotes a heavy custom field to a fast filter slot](s21d.md)
 - [HB2: A first-time reader learns the product from the handbook](hb2.md)

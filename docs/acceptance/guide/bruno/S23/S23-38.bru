@@ -1,0 +1,81 @@
+meta {
+  name: S23.38 AC4: export tenant A's audit log: v1 and v2 entries, via_client_id kit-host and null
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{core_url}}/api/v1/audit/entries:export
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const S = require('./lib/s23')(N, bru);
+  const text = N.text();
+  const lines = text.split('\n').filter((l) => l.length > 0).map((l) => JSON.parse(l));
+  const entries = lines.filter((l) => l.kind === 'entry');
+  const env = (l) => l.envelope || {};
+  const v2 = entries.filter((l) => env(l).envelope_version === 2);
+  const v1 = entries.filter((l) => !('envelope_version' in env(l)));
+  const host = entries.filter((l) => env(l).subject_id === bru.getVar('s23_rec_host'));
+  const web = entries.filter((l) => env(l).subject_id === bru.getVar('s23_rec_web'));
+  const agent = bru.getVar('s23_a_agent_id');
+  console.log('S23 AC4 export', JSON.stringify({ lines: lines.length, entries: entries.length, v1: v1.length, v2: v2.length, host: host.length, web: web.length, trailer: lines[lines.length - 1] }));
+  test('header first, trailer last', () => {
+    expect(lines[0].kind).to.eql('header');
+    expect(lines[lines.length - 1].kind).to.eql('trailer');
+  });
+  test('the chain mixes v1 entries (before the upgrade) and v2 entries', () => {
+    expect(v1.length, 'v1 envelopes').to.be.above(0);
+    expect(v2.length, 'v2 envelopes').to.be.above(0);
+    v1.forEach((l) => expect(env(l)).to.not.have.property('via_client_id'));
+  });
+  test('the record created through kit-host: actor the agent, via_client_id kit-host, sealed', () => {
+    expect(host.length).to.be.above(0);
+    host.forEach((l) => {
+      expect(env(l).envelope_version).to.eql(2);
+      expect(env(l).actor_principal_id).to.eql(agent);
+      expect(env(l).via_client_id).to.eql('kit-host');
+      expect(l.sealed).to.eql(true);
+    });
+  });
+  test('the record created with the first-party client: actor the agent, via_client_id null, sealed', () => {
+    expect(web.length).to.be.above(0);
+    web.forEach((l) => {
+      expect(env(l).envelope_version).to.eql(2);
+      expect(env(l).actor_principal_id).to.eql(agent);
+      expect(env(l)).to.have.property('via_client_id');
+      expect(env(l).via_client_id).to.eql(null);
+      expect(l.sealed).to.eql(true);
+    });
+  });
+  test('the export names only tenant A', () => {
+    expect(lines[0].tenant_id).to.eql(S.tenant('a').tenant_id);
+    expect(text).to.not.include(S.tenant('b').tenant_id);
+  });
+  // run-kit.sh runs the offline verifier (nava audit verify) on this file.
+  const dir = N.v('s23_evidence');
+  if (dir) {
+    const fs = require('fs'), path = require('path');
+    const out = path.join(bru.cwd(), '..', '..', '..', '..', dir, 'kit-a-audit-export.jsonl');
+    fs.writeFileSync(out, text.endsWith('\n') ? text : text + '\n');
+    console.log('S23 AC4 export written to', out);
+  }
+}
+
+docs {
+  The whole chain (`nava.audit.export/v1`, stubs on). Entries written before the kit's upgrade are envelope v1 (no `envelope_version`, no `via_client_id`), later ones v2. The kit-host record's entries carry `via_client_id: "kit-host"`, the first-party record's `null`, both with the agent as `actor_principal_id`. With `s23_evidence` set the file is written there, and run-kit.sh runs the offline verifier on it.
+}
