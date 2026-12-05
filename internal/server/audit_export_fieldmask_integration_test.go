@@ -357,6 +357,9 @@ func TestOverlappingExportsKeepTheirOwnMasks(t *testing.T) {
 		}
 		inB.Store(true)
 		defer inB.Store(false)
+		// A policy change between two of A's pages: masks are read once, before
+		// the lease, so the rest of A's file keeps the masks it started with.
+		publishMjob(t, m, nil)
 		rec := x.export(t, "admin-b", "")
 		bCode, bBody = rec.Code, rec.Body.String()
 	}
@@ -371,8 +374,8 @@ func TestOverlappingExportsKeepTheirOwnMasks(t *testing.T) {
 	if a.Code != http.StatusOK || bCode != http.StatusOK {
 		t.Fatalf("A = %d, B = %d: %.300s", a.Code, bCode, bBody)
 	}
-	if strings.Contains(a.Body.String(), "48613") {
-		t.Error("A's file shows the masked cost")
+	for _, l := range diffLeaks(a.Body.String(), "48613") {
+		t.Errorf("A's file shows the masked cost: %.400s", l)
 	}
 	if !strings.Contains(strings.ReplaceAll(bBody, `\"`, `"`), "77123") {
 		t.Error("B's file lacks its own cost")

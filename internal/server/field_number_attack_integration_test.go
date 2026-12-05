@@ -233,10 +233,10 @@ func TestFieldNumberAttackFieldTokenAddedAfterTheMaskIsRefusedOnEveryLinkRoute(t
 	v0, c0 := e.pinOf(t, "visa").version, *e.pinOf(t, "visa").compiled
 
 	got := decodeRepublish(t, e.republish(t, "admin-a", f, 2))
-	// Finding F1 (TICK-1253, Low): the line's code should be
-	// number_format_invalid with rule masked; today it is internal_error.
 	if len(got.Results) != 1 || got.Results[0].EntityType != "visa" || got.Results[0].Status != "refused" {
 		t.Errorf("republish results = %+v, want visa refused", got.Results)
+	} else if r := got.Results[0]; r.Code != string(problem.NumberFormatInvalid) || len(r.Errors) != 1 || r.Errors[0].Rule != "masked" {
+		t.Errorf("republish line = code %q errors %+v, want number_format_invalid with rule masked", r.Code, r.Errors)
 	}
 	direct := fmt.Sprintf(`{"definition": {"schema": %s, %s}, "number_format": %s}`, schema, etDefTail, ref(f, 2))
 	if rec := e.publish(t, "admin-a", "visa", "", direct); rec.Code != http.StatusUnprocessableEntity {
