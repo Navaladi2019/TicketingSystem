@@ -1,7 +1,7 @@
 ---
 title: "Embedding records in your app"
 section: operations
-status: in-progress
+status: delivered
 sources: [widget/README.md, widget/package.json, widget/src, make/widget.mk, scripts/ci/widget-changed.sh, internal/embedbundle/embedbundle.go, examples/host-app/README.md, examples/host-app/pkce.js, examples/host-app/server.mjs, tools/ci/cisteps/required.yaml, .github/workflows/ci.yml, deploy/compose/test/cases/widget_e2e.sh, docs/quality/widget-browser-tests.md, docs/acceptance/S26/README.md]
 adrs: [ADR-007, ADR-007-A1]
 stories: [S26, S23, S25]
@@ -10,7 +10,7 @@ packages: [widget, examples/host-app, internal/embedbundle]
 evidence: [docs/acceptance/S26/README.md, docs/acceptance/S26/evidence/result.txt]
 ---
 
-How a **host app** (your own web page on your own origin) shows a tenant's records with the `<nava-records>` web component. The host app must already be registered by the operator and switched on by the tenant admin: see [Registering a host app](host-apps.md). This page is on the S26 story branch `TICK-803/records-widget` until [S26](../stories/s26.md) merges into `main`.
+How a **host app** (your own web page on your own origin) shows a tenant's records with the `<nava-records>` web component. The host app must already be registered by the operator and switched on by the tenant admin: see [Registering a host app](host-apps.md). Delivered by [S26](../stories/s26.md).
 
 ## The snippet
 

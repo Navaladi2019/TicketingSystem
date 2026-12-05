@@ -347,7 +347,7 @@
           - page: stories/s23.md
             label: "Host apps call the API"
           - page: stories/s26.md
-            label: "Records on another company's page (in progress)"
+            label: "Records on another company's page"
           - page: stories/s29.md
             label: "Old records get a new default"
           - page: stories/s21d.md
@@ -387,7 +387,7 @@
     - page: operations/host-apps.md
       label: "Registering a host app"
     - page: operations/embedding.md
-      label: "Embedding records in your app (S26 branch)"
+      label: "Embedding records in your app"
     - page: operations/observability.md
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md
