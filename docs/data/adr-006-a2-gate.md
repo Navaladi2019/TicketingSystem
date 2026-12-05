@@ -10,6 +10,17 @@ spill-then-cancel and parallel-plan cells: see
 
 ## (3e) serial-count check (TICK-1098, ADR-006-E2 E2-4)
 
+## (3e) verdict: PASS (window 8, 2026-12-05, with `a50` carried over from window 7)
+
+| Cell | Window, harness head | Arm A `unknown` (pA) | Arm B `unknown` (pB) | Margin, limit pB + margin | Arm A whole-request p95 | Plan check | Cell |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| band (ii) `kp = 3`, agents | 8 (2026-12-05 02:56–03:09Z), `78995ef5`, `NAVA_E3_CELLS=band2` | 0 of 2,540 (0.0000) | 0 of 2,311 (0.0000) | 0.0100, 0.0100 | **132.3 ms** (limit 350) | (reported only) no `Gather` in either arm | **PASS** |
+| `a50, pk = 3` | 7 (2026-12-04 17:06–17:21Z), `b7bd6ad8`, carried over | 823 of 989 (0.8322) | 944 of 1,009 (0.9356) | 0.0284, 0.9639 | 285.2 ms (not gated) | no `Gather` under A; under B a `Gather` that launched workers, peak 7 | **PASS** |
+
+- **Overall:** `e3Verdict` gave **(3e) PASS**, on the carried `a50` line plus window 8's band (ii) line. Neither cell has an arm-A failure or an INCONCLUSIVE reason.
+- **Code under test in both windows:** T-E2-1 on `bdbf14e7` (S21c), with the same seed recipe. Window 8's harness differs from window 7's only in band (ii)'s gate path (ruling (c); the Technical Architect approved `78995ef5` on the carry-over).
+- **(3a) leak check:** PASS in window 8. `pg_ls_tmpdir()` listed 0 files after the run and 60 s later. Band (ii) doesn't spill (`temp_files` +0), so the spill reading is window 7's: 1,530 temp files (3.96 GB) over the blocks, with 0 files left afterwards.
+
 **(3e) INCONCLUSIVE, window 7 (2026-12-04 17:06–17:21Z, quiet host).**
 - **`a50, pk = 3` passes:** arm A answered `unknown` 83.2% of the time (n 989)
   against arm B's 93.6% (n 1,009). Arm A has no `Gather`; arm B has a
@@ -154,6 +165,46 @@ tenant) plus the kit's `kp`.
 | 5 (12-03 17:35, owner's CPU slot) | Ran to the end in 13.5 min. **INCONCLUSIVE (host gates):** block 1 (arm A) of both cells failed on all 3 tries. Band (ii) control p95 94.2–182.3 ms; `a50` control p95 78.1–85.6 ms (2 of 5 readings pass). No arm-A check failed |
 | 6 (12-04 16:21, owner's CPU slot; calibrated gate, `b7bd6ad8`) | Ran to the end in 17 min, after a clean smoke run. **INCONCLUSIVE (host): both cells void at calibration**, with no stable three in 6 readings. The floor failed on 11 of 12 readings (p50 up to 17.19 ms). Other agents' `go` (up to 24 processes) and `golangci-lint` ran on the host. No block ran |
 | 7 (12-04 17:06, owner's CPU slot, other sessions idle; `b7bd6ad8`) | Ran to the end in 15 min. **INCONCLUSIVE: band (ii) void at calibration** (control 82.7–99.8 ms, not stationary). **`a50` PASS:** calibrated at 98.9 ms; all 4 blocks pooled (block 4 after one rerun); pA 0.8322 against pB 0.9356 |
+| 8 (12-05 02:56, owner's CPU slot; `78995ef5`, `NAVA_E3_CELLS=band2`) | Ran to the end in 12.5 min, after a clean `band2` smoke run. **(3e) PASS.** Band (ii) was floor-gated only, and all 4 blocks pooled (block 1 after one floor rerun): 0% `unknown` in both arms, arm A p95 132.3 ms. `a50` was carried over from window 7 |
+
+### Window 8 (2026-12-05, band (ii) only, floor-gated)
+
+**Host:** at the start (02:56Z) host CPU was 29%, with no other `go`,
+`golangci-lint`, `task` or test process and only the `multica-*` containers
+(`snapshot-0256.txt`). `contention.txt` shows only this run's own `go` and
+`server.test` throughout, and the Docker VM's load stayed at 0.47–3.62. The
+smoke run before it (02:46–02:56Z, `NAVA_E3_SMOKE=1 NAVA_E3_CELLS=band2`,
+in `window-8/smoke/`) exited 0 with no verdict words.
+
+**Run mode:** `NAVA_E3_CELLS=band2`. `host.txt` shows only
+`NAVA_PERF_SPIKE_CELLS=serial`, because `run.sh` does not yet echo
+`NAVA_E3_CELLS`; that is deferred to the PR #863 review. The S-A2-cancel
+fixture still ran in this mode (also deferred); band (ii) runs before it,
+so it doesn't affect the cell. The seed took 3 min 4 s. Band (ii) settled
+with CHECKPOINT 49 ms, no autovacuum to wait for, then 60 s.
+
+Gate readings: the floor is gated (p50 <= 3 ms); the control is printed and
+not gated.
+
+| Block (arm) | Try | Floor p50 before / after, ms | Control p95 / p50 after, ms | Gates |
+| --- | --- | --- | --- | --- |
+| 1 (A) | 1 | **3.19** / 1.08 | 98.7 / 56.9 (before: 110.5 / 58.8) | floor FAIL before, rerun |
+| 1 (A) | 2 | 1.08 / 1.61 | 100.0 / 55.8 | pass |
+| 2 (B) | 1 | 1.61 / 1.59 | 91.5 / 52.9 | pass |
+| 3 (B) | 1 | 1.59 / 1.63 | 92.4 / 53.8 | pass |
+| 4 (A) | 1 | 1.63 / 0.59 | 95.6 / 53.1 | pass |
+
+Each block's before-reading is the previous reading (the shared gate).
+Block 1 used one rerun, the other blocks none.
+
+| Arm | n (200) | non-200 | `unknown` | Count phase p95 / p99, ms | Whole request p50 / p95, ms | Peak parallel workers |
+| --- | --- | --- | --- | --- | --- | --- |
+| A (170 ms, workers off) | 2,540 | 0 | 0 | 49.0 / 61.5 | 89.2 / **132.3** | 0 |
+| B (140 ms, server settings) | 2,311 | 0 | 0 | 50.7 / 69.9 | 95.6 / 149.0 | 0 |
+
+- **Band (ii) line:** pA 0.0000 <= pB 0.0000 + max(1 point, 2 x SE 0) =
+  0.0100, and arm A's p95 is 132.3 ms against 350 ms. **PASS.**
+- **The `agent-1` plan (reported only):** no `Gather` in either arm.
 
 ### Window 7 (2026-12-04, quiet host)
 
