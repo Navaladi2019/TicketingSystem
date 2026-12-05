@@ -279,20 +279,36 @@ func TestTick1270PA9WritePrivilegeRules(t *testing.T) {
 			"CI-A3: platform table "+tbl+": runtime role nava_onboard holds TRUNCATE")
 	}
 	want("TRUNCATE through PUBLIC", problems(a, "GRANT TRUNCATE ON tenants TO PUBLIC"),
-		"CI-A3: platform table tenants: runtime role ")
+		"CI-A3: platform table tenants: runtime role nava_app holds TRUNCATE")
+	// A mirror_exempt UPDATE entry covers only the columns it names: nava_app is
+	// exempt for time_zone alone, so UPDATE (onboarding_request_hash) fails until it is listed.
+	const grantHash = "GRANT UPDATE (onboarding_request_hash) ON tenants TO nava_app"
+	want("rule (ii): nava_app UPDATE of onboarding_request_hash, exempt for time_zone only", problems(a, grantHash),
+		"CI-A3: platform table tenants: role nava_app holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash,")
+	named := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
+		for i := range e {
+			if e[i].Role == "nava_app" {
+				e[i].Columns = append(slices.Clone(e[i].Columns), "onboarding_request_hash")
+			}
+		}
+		return e
+	})
+	if p := problems(named, grantHash); len(p) != 0 {
+		t.Errorf("onboarding_request_hash listed in columns: problems = %q, want none", p)
+	}
 	// Per-column UPDATE: a column outside every UPDATE OF list is unchecked
 	// even when the role also holds UPDATE on a checked column.
 	const extra = "GRANT UPDATE (onboarding_request_hash) ON tenants TO nava_onboard"
 	want("rule (ii): nava_onboard UPDATE of an uncovered column", problems(a, extra),
 		"CI-A3: platform table tenants: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash")
 	exempt := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
-		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Reason: "idempotency record, not a state change"})
+		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Columns: []string{"onboarding_request_hash"}, Reason: "idempotency record, not a state change"})
 	})
 	if p := problems(exempt, extra); len(p) != 0 {
 		t.Errorf("uncovered column with a mirror_exempt reason: problems = %q, want none", p)
 	}
 	blank := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
-		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Reason: " "})
+		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Columns: []string{"onboarding_request_hash"}, Reason: " "})
 	})
 	want("rule (ii): uncovered column, empty reason", problems(blank, extra),
 		"CI-A3: platform table tenants: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash")

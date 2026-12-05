@@ -697,7 +697,10 @@ func (a *Manifest) checkPlatform(ctx context.Context, q catalog.Querier, runtime
 // Rule (i): a checked privilege held by a role other than PlatformWriter
 // fails. Rule (ii): an unchecked privilege needs a mirror_exempt entry for
 // that role and privilege with a reason (the manifest load requires a
-// reason, and the entry here also refuses an empty one).
+// reason, and the entry here also refuses an empty one). An UPDATE entry
+// covers only the columns in its required columns: list, so a later UPDATE
+// grant on another unchecked column fails until the manifest names it. TRUNCATE fires no row trigger, so any runtime role
+// holding it is refused and no mirror_exempt entry can excuse it.
 func (a *Manifest) checkPlatformWrites(ctx context.Context, q catalog.Querier, name string, runtime []string) ([]string, error) {
 	t := a.Platform[name]
 	full := qualify(name)
@@ -754,9 +757,9 @@ func (a *Manifest) checkPlatformWrites(ctx context.Context, q catalog.Querier, n
 					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which a %s trigger checks; only %s may (A3-10 rule (i))",
 						name, role, PlatformTriggerFunction, PlatformWriter))
 				}
-				if len(uncheckedCols) > 0 && !t.mirrorExempt(role, priv) {
+				if bare := t.unexemptedUpdateCols(role, uncheckedCols); len(bare) > 0 {
 					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which no %s trigger checks on column(s) %s, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
-						name, role, PlatformTriggerFunction, strings.Join(uncheckedCols, ", ")))
+						name, role, PlatformTriggerFunction, strings.Join(bare, ", ")))
 				}
 			}
 		}
@@ -792,6 +795,21 @@ func (t PlatformTable) mirrorExempt(role, priv string) bool {
 	return slices.ContainsFunc(t.MirrorExempt, func(e MirrorExemption) bool {
 		return e.Role == role && e.Privilege == priv && strings.TrimSpace(e.Reason) != ""
 	})
+}
+
+// unexemptedUpdateCols returns the columns of cols that no reasoned UPDATE
+// mirror_exempt entry for role lists in columns:.
+func (t PlatformTable) unexemptedUpdateCols(role string, cols []string) []string {
+	var bare []string
+	for _, c := range cols {
+		if !slices.ContainsFunc(t.MirrorExempt, func(e MirrorExemption) bool {
+			return e.Role == role && e.Privilege == "UPDATE" && strings.TrimSpace(e.Reason) != "" &&
+				slices.Contains(e.Columns, c)
+		}) {
+			bare = append(bare, c)
+		}
+	}
+	return bare
 }
 
 // signature is the catalogue trigger's shape in PlatformTrigger.signature's
