@@ -70,6 +70,17 @@ test("create view: a record is created and nava-created fires", async ({ page })
   expect(w.navaErrors).toEqual([]);
 });
 
+test("create view: a 422 with /data/... pointers shows each error on its field", async ({ page }) => {
+  await page.goto("/?view=create");
+  await page.getByLabel("Applicant").fill("X");
+  await page.getByLabel("Amount").fill("0");
+  await page.getByRole("button", { name: "Create" }).click();
+  const errs = page.locator('[part="field-error"]:not([hidden])');
+  await expect(errs).toHaveCount(2);
+  await expect(errs.nth(0)).toHaveText("minLength");
+  await expect(errs.nth(1)).toHaveText("minimum");
+});
+
 // The browser half of CI-E8: the first create reaches the API but its response is lost; the
 // retry of the same data sends the same Idempotency-Key and gets the same record back.
 // (The widget_e2e stack case proves one record and one audit entry against nava-core.)
