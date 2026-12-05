@@ -310,6 +310,75 @@ func TestRegistryChangeAppliesWithUnchangedSnapshot(t *testing.T) {
 	}
 }
 
+// A refusal tombstones a recorded integration principal; when the refusal
+// ends, the next clean cycle revives the same row (same id, kind
+// integration, enabled, memberships back) through the people's revive path.
+// So losing view-organizations for one cycle is not a permanent outage
+// (TICK-1287 M1). A kind-mismatch row does not revive: see
+// TestServiceAccountKindMismatchIsTombstoned.
+func TestRefusedIntegrationPrincipalRevives(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		refused identity.DirectoryUser
+	}{
+		{"keycloak denied the facts for one cycle", func() identity.DirectoryUser {
+			u := serviceAccount("sa1")
+			u.ServiceAccountFactsDenied = true
+			return u
+		}()},
+		{"a second organization, then back to one", serviceAccount("sa1", "org-1", "org-2")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			super, pool := cluster(t)
+			tid := uuid.New()
+			seedTenant(t, super, tid, 1)
+			dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+			s, reader, _ := meteredSyncer(t, pool, dir)
+			register(t, super, "host-sa1", "integration", "active")
+			step := func(sa identity.DirectoryUser) {
+				t.Helper()
+				dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{sa}, Groups: []identity.DirectoryGroup{agents(tid, "sa1")}})
+				if r := once(t, s); r.Err != nil || r.Unchanged {
+					t.Fatalf("sync = %+v, want an apply", r)
+				}
+			}
+			idOf := func() uuid.UUID {
+				t.Helper()
+				var id uuid.UUID
+				if err := super.QueryRow(context.Background(), "SELECT id FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'", tid).Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				return id
+			}
+
+			step(serviceAccount("sa1", "org-1"))
+			before := idOf()
+			step(tc.refused)
+			if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1' AND deleted_at IS NOT NULL AND NOT enabled", tid); n != 1 {
+				t.Fatalf("setup: the refusal must tombstone the row; tombstoned rows = %d", n)
+			}
+			step(serviceAccount("sa1", "org-1"))
+
+			if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'", tid); n != 1 {
+				t.Fatalf("rows for sa1 = %d, want exactly 1", n)
+			}
+			if after := idOf(); after != before {
+				t.Fatalf("revived under id %s, want the same id %s", after, before)
+			}
+			if n := count(t, super, `SELECT count(*) FROM principals WHERE tenant_id = $1 AND id = $2
+				AND kind = 'integration' AND enabled AND deleted_at IS NULL`, tid, before); n != 1 {
+				t.Fatalf("the revived row must be a live integration principal")
+			}
+			if n := count(t, super, "SELECT count(*) FROM group_members WHERE tenant_id = $1 AND principal_id = $2", tid, before); n != 1 {
+				t.Errorf("memberships of the revived principal = %d, want 1", n)
+			}
+			if got := refusedSATotal(t, reader); got != 1 {
+				t.Errorf("%s = %d, want 1 (the refusal cycle only)", refusedSAMetric, got)
+			}
+		})
+	}
+}
+
 // nava_groupsync may write kind only on INSERT, and the CHECK admits only the
 // two kinds: no sync bug can turn a person into an integration principal.
 func TestPrincipalKindIsInsertOnly(t *testing.T) {

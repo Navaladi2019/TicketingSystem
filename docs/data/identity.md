@@ -688,6 +688,13 @@ Keycloak role. The directory cursor does not cover the registry, so a
 changed registry (a client registered or retired) forces an apply on the
 next cycle even when Keycloak is unchanged.
 
+Runbook: losing `view-organizations` (or `view-users`) on `nava-groupsync`
+refuses every tenant's integration principals until the role is restored;
+`groupsync_integration_principals_refused` rises by one per integration per
+cycle. Each refused row revives by itself on the next clean cycle (same id,
+kind, memberships). A kind-mismatch row does not: it stays tombstoned until
+an operator acts.
+
 ```mermaid
 flowchart LR
   SNAP["directory snapshot<br/>(member of /t/&lt;tenant&gt;/…)"] --> SA{"username service-account-&lt;id&gt;<br/>and &lt;id&gt; in the registry?"}
