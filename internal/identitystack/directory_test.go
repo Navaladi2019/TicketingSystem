@@ -740,24 +740,20 @@ func TestKeycloakRejectsNonCanonicalOrgPaths(t *testing.T) {
 	}
 }
 
-func TestOnboardingAccountHasNoUserReach(t *testing.T) {
+// TestOnboardingAccountFloor pins the onboarding account (TICK-822): exactly
+// five roles. manage-users joined the four of S23 because Keycloak 26.8.1
+// needs it beside manage-realm to add a member to an organization (AR-030).
+// manage-clients stays out: the account cannot read another client's secret.
+func TestOnboardingAccountFloor(t *testing.T) {
 	tok := accountToken(t, onboardingCreds)
-	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/users?max=1"},
-		{http.MethodGet, "/users/count"},
-		{http.MethodGet, "/groups?max=1"},
-		{http.MethodPost, "/users"},
-		{http.MethodGet, "/organizations/" + orgID(t, masterToken(t), "tenant-a") + "/members"},
-	} {
-		var body any
-		if c.method == http.MethodPost {
-			body = map[string]any{"username": "should-not-exist"}
-		}
-		if code := asAccount(t, tok, c.method, c.path, body); code != http.StatusForbidden {
-			t.Errorf("onboarding account %s %s = %d, want 403", c.method, c.path, code)
-		}
+	cs := hostClientByID(t, "nava-onboarding")
+	if len(cs) != 1 {
+		t.Fatalf("nava-onboarding clients = %d, want 1", len(cs))
 	}
-	checkAccountRoles(t, "service-account-nava-onboarding", []string{"create-client", "manage-identity-providers", "manage-realm", "view-clients"})
+	if code := asAccount(t, tok, http.MethodGet, "/clients/"+cs[0].ID+"/client-secret", nil); code != http.StatusForbidden {
+		t.Errorf("onboarding account GET client-secret = %d, want 403 (no manage-clients)", code)
+	}
+	checkAccountRoles(t, "service-account-nava-onboarding", []string{"create-client", "manage-identity-providers", "manage-realm", "manage-users", "view-clients"})
 }
 
 func checkAccountRoles(t *testing.T, username string, want []string) {

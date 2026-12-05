@@ -116,7 +116,7 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 // registered client may ask for (realm-nava.json, allowed client scopes).
 //
 // TODO(TODO-TICK-814-02): the production realm's nava-onboarding account needs
-// create-client and view-clients (never manage-clients) and the Allowed Client
+// create-client, view-clients and manage-users (TICK-822) (never manage-clients) and the Allowed Client
 // Scopes registration policy; only the compose realm names them today.
 const registrationRoute = "/realms/{realm}/clients-registrations/default"
 
