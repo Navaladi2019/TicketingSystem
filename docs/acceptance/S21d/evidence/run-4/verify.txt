@@ -1,0 +1,74 @@
+Output format is unaligned.
+SELECT 400004
+SELECT 16
+registry|00000000-0000-4000-8000-0000000000a1|change|risk|text|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|incident|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|incident|s21d_score|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|request|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_de8d8d55|d1|ts|ready|slot|5
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_de8d8d55|n1|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_de8d8d55|n2|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_de8d8d55|t1|text|ready|slot|3
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q1_de8d8d55|t2|text|ready|slot|4
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_de8d8d55|n1|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_de8d8d55|n2|num|ready|slot|2
+registry|00000000-0000-4000-8000-0000000000a1|s21d_q2_de8d8d55|t1|text|ready|slot|3
+registry|00000000-0000-4000-8000-0000000000b1|change|risk|text|ready|side|-
+registry|00000000-0000-4000-8000-0000000000b1|incident|priority|num|ready|side|-
+registry|00000000-0000-4000-8000-0000000000b1|incident|s21d_weight|num|ready|slot|1
+registry|00000000-0000-4000-8000-0000000000b1|request|priority|num|ready|side|-
+check|A incident priority: demoted back to side, ready, slot freed|1|ok
+check|A incident s21d_level: unflagged, no registry row|0|ok
+check|A incident s21d_score: in the freed slot 2, ready|1|ok
+check|tenant A promoted fields at the end (10 cap reached, one unflagged, one demoted, score added: 9)|9|ok
+check|B incident s21d_weight: slot 1, ready|1|ok
+check|no field of either tenant left in promoting or demoting|0|ok
+check|A incidents with px_num_1 set after the demote (0)|0|ok
+check|A incidents whose px_num_2 differs from s21d_score (0)|0|ok
+check|A incidents with a px_num_2 below 1000 (a stale s21d_level value) (0)|0|ok
+check|A incidents with a text or ts slot set (0)|0|ok
+check|A incidents whose px_list_at is not updated_at-if-any-slot (0)|0|ok
+SELECT 1
+check|priority side rows missing against the JSON scan (0)|0|ok
+check|priority side rows surplus or wrong against the JSON scan (0)|0|ok
+check|criterion 2 records: 10 written, all priority 4 in data|10|ok
+check|B incidents whose px_num_1 differs from s21d_weight (0)|0|ok
+check|B side rows under a tenant A field id (0)|0|ok
+check|audit entries of refused promotions (0)|0|ok
+check|tenant A audit entries of accepted promotions and demotions (12)|12|ok
+check|tenant B audit entries of accepted promotions (1)|1|ok
+check|promotion audit entries that carry a px_ column or slot value (0)|0|ok
+check|record audit entries naming a px_ column (0)|0|ok
+audit|2026-12-03 02:17:31.459246+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:31:29.781235+00|00000000-0000-4000-8000-0000000000b1|config|update|tenant_limits
+audit|2026-12-03 02:31:32.170246+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:14.883537+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:17.974224+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:19.015763+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:20.055162+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:21.097081+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:22.140505+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:23.191336+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:49:24.316746+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 02:58:51.399222+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+audit|2026-12-03 03:07:47.839308+00|00000000-0000-4000-8000-0000000000a1|config|update|tenant_limits
+check|seeded A incidents not written by the folder but no longer at version 1 or their seeded updated_at (0)|0|ok
+Output format is aligned.
+ relname | n_live_tup | n_dead_tup |        last_autovacuum        |       last_autoanalyze        
+---------+------------+------------+-------------------------------+-------------------------------
+ records |     400054 |      17897 | 2026-12-03 03:30:38.65806+00  | 2026-12-03 03:30:39.812285+00
+ rfv_num |     401054 |          0 | 2026-12-03 03:22:09.525501+00 | 2026-12-03 03:22:09.690523+00
+
+      indexrelname       |    size    | idx_scan 
+-------------------------+------------+----------
+ records_px_num_1_grp    | 88 MB      |     5436
+ records_px_num_1_plain  | 79 MB      |     4024
+ records_px_num_2_grp    | 77 MB      |        2
+ records_px_num_2_plain  | 70 MB      |       88
+ records_px_text_1_grp   | 8192 bytes |        0
+ records_px_text_1_plain | 8192 bytes |        0
+ records_px_text_2_grp   | 8192 bytes |        0
+ records_px_text_2_plain | 8192 bytes |        0
+ records_px_ts_1_grp     | 8192 bytes |        0
+ records_px_ts_1_plain   | 8192 bytes |        0
+

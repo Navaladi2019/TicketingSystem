@@ -60,7 +60,8 @@ func TestCompileFilterableTopLevelTypes(t *testing.T) {
 			tt.schema[flag] = true
 			props(s)["f"] = tt.schema
 			c := mustCompile(t, baseDefinition(t, s))
-			want := []metadata.FilterableField{{Key: "f", ValueType: tt.want}}
+			_, array := tt.schema["items"]
+			want := []metadata.FilterableField{{Key: "f", ValueType: tt.want, Array: array}}
 			if got := c.Filterable(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("Filterable() = %v, want %v", got, want)
 			}

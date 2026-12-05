@@ -37,6 +37,10 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S15: Each tenant's audit entries are sealed into a hash chain](s15.md)
 - [S16: An auditor exports a filtered audit log and proves it complete](s16.md)
 - [S17: Record numbers keep counting while the counter table moves](s17.md)
+- [S21: Filter a large ticket type on a flagged field in milliseconds](s21.md)
+- [S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan](s22.md)
+- [S29: Old tickets pick up a new default value, and filters find them before the job ends](s29.md)
+- [S21d: An operator promotes a heavy custom field to a fast filter slot](s21d.md)
 - [HB2: A first-time reader learns the product from the handbook](hb2.md)
 - [S25: A developer installs the TypeScript SDK and lists, reads and creates records](s25.md)
 - [S27: CI refuses a design record without its Competitive Gate, and a change that removes a step type or keyword](s27.md)
@@ -47,5 +51,6 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
+- [S19: A record number can carry a branch or other enum code](s19.md) (in progress, story branch)
 
-S19 and S20 (planned) have no page: they are not on `main`. The table above lists them apart from the delivered stories.
+S20 (planned) has no page: it is not on `main`. The table above lists it apart from the delivered stories.

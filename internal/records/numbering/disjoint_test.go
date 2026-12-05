@@ -37,6 +37,16 @@ func TestDisjointTable(t *testing.T) {
 		{"", "{prefix}{seq:7}/refuse", false},
 		{"", "", false},
 		{"{prefix}-{yyyy}{seq:4}/refuse", "{prefix}-{yy}{MM}{seq:6}/refuse", false},
+		// N1 (P6-03 review): after a field token the shorter head continues
+		// with A-Z or 0-9, so a longer head's letter clashes too. br = X…
+		// renders INC-X… in both.
+		{"{prefix}-{field:br}{seq:3}/refuse", "{prefix}-X{seq:4}/grow", false},
+		{"{prefix}-{field:br}{seq:3}/refuse", "{prefix}-2{seq:4}/refuse", false},
+		{"{prefix}-{field:br}-{seq:3}/grow", "{prefix}-{yyyy}{seq:4}/refuse", false},
+		// … but not a separator.
+		{"{prefix}-{field:br}{seq:3}/refuse", "{prefix}-/{seq:4}/grow", true},
+		{"{prefix}/{field:br}/{yy}/{seq:2}/{MM}/refuse", "{prefix}-{field:br}-{seq:3}/grow", true},
+		{"", "{prefix}-{field:br}-{seq:3}/grow", true},
 	} {
 		a, b := epoch0, epoch0
 		if tc.a != "" {
@@ -60,6 +70,7 @@ func TestLiteralHead(t *testing.T) {
 		"{prefix}-{yyyy}{MM}{seq:4}/refuse": "VISA-",
 		"{prefix}-X/{seq:4}/grow":           "VISA-X/",
 		"{prefix}2{yy}-{seq:4}/grow":        "VISA2",
+		"{prefix}/{field:br}/{seq:4}/grow":  "VISA/",
 	} {
 		if got, err := compileSpec(t, spec).LiteralHead("VISA"); err != nil || got != want {
 			t.Errorf("LiteralHead(%s) = %q, %v; want %q", spec, got, err, want)
@@ -67,15 +78,61 @@ func TestLiteralHead(t *testing.T) {
 	}
 }
 
-// compileSpec compiles "template/overflow".
+// compileSpec compiles "template/overflow", with propertyFields' mappings
+// for its field tokens.
 func compileSpec(t testing.TB, spec string) numbering.Compiled {
 	t.Helper()
 	i := strings.LastIndex(spec, "/")
-	c, err := numbering.Compile(spec[:i], numbering.Overflow(spec[i+1:]))
+	c, err := compileWithFields(spec[:i], numbering.Overflow(spec[i+1:]))
 	if err != nil {
 		t.Fatalf("Compile(%s): %v", spec, err)
 	}
 	return c
+}
+
+// propertyFields are the field tokens the tests draw, with codes that
+// collide with the literals, date parts and counters: letters, digits and
+// both, of several lengths.
+func propertyFields() map[string]map[string]string {
+	return map[string]map[string]string{
+		"br": {"a": "X", "b": "X1", "c": "26", "d": "2X", "e": "BLR"},
+		"dp": {"p": "A", "q": "0", "r": "A1"},
+	}
+}
+
+// compileWithFields compiles template with the mappings of the field tokens
+// it has.
+func compileWithFields(template string, overflow numbering.Overflow) (numbering.Compiled, error) {
+	var fields map[string]map[string]string
+	for k, m := range propertyFields() {
+		if strings.Contains(template, "{field:"+k+"}") {
+			if fields == nil {
+				fields = map[string]map[string]string{}
+			}
+			fields[k] = m
+		}
+	}
+	return numbering.CompileFormat(numbering.Format{Template: template, Overflow: overflow, Fields: fields})
+}
+
+// bindings are every combination of c's field values (one empty binding
+// for a format without field tokens).
+func bindings(c numbering.Compiled) []map[string]any {
+	out := []map[string]any{{}}
+	for key, m := range c.Fields {
+		var next []map[string]any
+		for _, d := range out {
+			for v := range m {
+				e := map[string]any{key: v}
+				for k, x := range d {
+					e[k] = x
+				}
+				next = append(next, e)
+			}
+		}
+		out = next
+	}
+	return out
 }
 
 // propertyPrefix is the type prefix of the property test.
@@ -96,11 +153,12 @@ func counters() []int64 {
 	return []int64{1, 2, 5, 9, 10, 11, 26, 99, 100, 101, 260, 999, 1000, 1001, 2026, 6001, 9999, 10000, 26001, 123456}
 }
 
-// item is one piece of a pattern: literal text, or a run of digits of
-// length min to max (max < 0: no bound).
+// item is one piece of a pattern: literal text, or a run of digits (or,
+// with code, of A-Z and 0-9) of length min to max (max < 0: no bound).
 type item struct {
 	lit      string
 	min, max int
+	code     bool
 }
 
 // pattern is every string a template could render, with every date part
@@ -130,6 +188,9 @@ func newPattern(c numbering.Compiled) pattern {
 			case strings.HasPrefix(text, "{yy}"), strings.HasPrefix(text, "{MM}"), strings.HasPrefix(text, "{dd}"):
 				p = append(p, item{min: 2, max: 2})
 				text = text[4:]
+			case strings.HasPrefix(text, "{field:"):
+				p = append(p, item{min: 1, max: numbering.MaxCode, code: true})
+				text = text[strings.IndexByte(text, '}')+1:]
 			default:
 				lit(text[:1])
 				text = text[1:]
@@ -155,7 +216,7 @@ func (p pattern) match(s string) bool {
 		return strings.HasPrefix(s, it.lit) && p[1:].match(s[len(it.lit):])
 	}
 	n := 0
-	for n < len(s) && s[n] >= '0' && s[n] <= '9' {
+	for n < len(s) && (s[n] >= '0' && s[n] <= '9' || it.code && s[n] >= 'A' && s[n] <= 'Z') {
 		n++
 	}
 	if it.max >= 0 && n > it.max {
@@ -180,16 +241,22 @@ type sampled struct {
 func sample(t testing.TB, spec string, c numbering.Compiled) sampled {
 	t.Helper()
 	s := sampled{spec: spec, c: c, re: newPattern(c)}
-	for _, at := range instants() {
-		for _, n := range counters() {
-			r, err := c.RenderAt(propertyPrefix, at, n)
-			if err != nil {
-				continue // past a refuse width
+	for _, data := range bindings(c) {
+		b, err := c.Bind(data)
+		if err != nil {
+			t.Fatalf("%s: Bind(%v): %v", spec, data, err)
+		}
+		for _, at := range instants() {
+			for _, n := range counters() {
+				r, err := b.RenderAt(propertyPrefix, at, n)
+				if err != nil {
+					continue // past a refuse width
+				}
+				if !s.re.match(r) {
+					t.Fatalf("%s: rendering %q does not match its own pattern %v", spec, r, s.re)
+				}
+				s.renders = append(s.renders, r)
 			}
-			if !s.re.match(r) {
-				t.Fatalf("%s: rendering %q does not match its own pattern %v", spec, r, s.re)
-			}
-			s.renders = append(s.renders, r)
 		}
 	}
 	return s
@@ -216,7 +283,9 @@ func literals() []string {
 	return []string{"-", "/", "_", ".", "0", "1", "2", "26", "20", "-2", "X", "A1", "-X", "2X"}
 }
 
-func variables() []string { return []string{"{yyyy}", "{yy}", "{MM}", "{dd}"} }
+func variables() []string {
+	return []string{"{yyyy}", "{yy}", "{MM}", "{dd}", "{field:br}", "{field:dp}"}
+}
 
 // genTemplate draws a template of up to three pieces before {seq:N} and up
 // to two after it, and an overflow. Many draws do not compile; the caller
@@ -256,7 +325,7 @@ func TestDisjointProperty(t *testing.T) {
 	for len(pool) < 300 {
 		template, overflow := genTemplate(r)
 		spec := template + "/" + string(overflow)
-		c, err := numbering.Compile(template, overflow)
+		c, err := compileWithFields(template, overflow)
 		if err != nil || seen[spec] {
 			continue
 		}
@@ -298,15 +367,18 @@ func FuzzDisjoint(f *testing.F) {
 		{"{prefix}.{dd}{seq:1}", "refuse", "{prefix}.{MM}{dd}{seq:2}", "refuse"},
 		{"{prefix}0{seq:3}", "refuse", "{prefix}{seq:4}", "grow"},
 		{"{prefix}/{yyyy}/{seq:5}", "grow", "{prefix}/{yy}/{seq:5}", "grow"},
+		{"{prefix}-{field:br}{seq:3}", "refuse", "{prefix}-X{seq:4}", "grow"},
+		{"{prefix}/{field:br}/{yy}/{seq:2}/{MM}", "refuse", "{prefix}/X1{seq:3}", "refuse"},
+		{"{prefix}-{field:br}-{field:dp}{seq:2}", "refuse", "{prefix}-{field:dp}.{seq:2}", "refuse"},
 	} {
 		f.Add(seed[0], seed[1], seed[2], seed[3])
 	}
 	f.Fuzz(func(t *testing.T, ta, oa, tb, ob string) {
-		a, err := numbering.Compile(ta, numbering.Overflow(oa))
+		a, err := compileWithFields(ta, numbering.Overflow(oa))
 		if err != nil {
 			return
 		}
-		b, err := numbering.Compile(tb, numbering.Overflow(ob))
+		b, err := compileWithFields(tb, numbering.Overflow(ob))
 		if err != nil {
 			return
 		}
@@ -326,22 +398,18 @@ func TestDisjointHeadsAgreesWithDisjoint(t *testing.T) {
 	templates := []string{
 		"{prefix}{seq:7}/grow", "{prefix}-{yyyy}{MM}{seq:4}/refuse", "{prefix}{yy}{seq:3}/refuse",
 		"{prefix}2{seq:4}/refuse", "{prefix}-{seq:4}/grow", "{prefix}/{seq:4}/grow", "{prefix}-X{seq:4}/grow", "{prefix}.{yy}{seq:5}/refuse",
+		"{prefix}-{field:br}{seq:3}/refuse", "{prefix}/{field:br}/{seq:3}/grow",
 	}
 	var compiled []numbering.Compiled
 	for _, tpl := range templates {
-		i := strings.LastIndex(tpl, "/")
-		c, err := numbering.Compile(tpl[:i], numbering.Overflow(tpl[i+1:]))
-		if err != nil {
-			t.Fatalf("%s: %v", tpl, err)
-		}
-		compiled = append(compiled, c)
+		compiled = append(compiled, compileSpec(t, tpl))
 	}
 	for _, a := range compiled {
 		for _, b := range compiled {
-			ha, _ := a.LiteralHead(prefix)
-			hb, _ := b.LiteralHead(prefix)
+			ha, _ := a.HeadOf(prefix)
+			hb, _ := b.HeadOf(prefix)
 			if got, want := numbering.DisjointHeads(ha, hb), numbering.Disjoint(a, b, prefix); got != want {
-				t.Errorf("DisjointHeads(%q, %q) = %v, Disjoint = %v", ha, hb, got, want)
+				t.Errorf("DisjointHeads(%+v, %+v) = %v, Disjoint = %v", ha, hb, got, want)
 			}
 		}
 	}

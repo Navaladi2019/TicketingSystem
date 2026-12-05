@@ -1,0 +1,60 @@
+meta {
+  name: S21d.10 AC2: writes while promoting are found with the new value, never the old
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?filter[priority]=4&filter[s21d_score]=987654&limit=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const T = require('./lib/s21d')(N, bru);
+  const run = bru.getVar('s21d_run');
+  const out = { before: await T.index('a', 'incident', 'priority'), writes: [] };
+  const ids = N.v('s21d_edit_ids').split(',').slice(0, 3);
+  for (const id of ids) {
+    const cur = await T.read('admin_a_token', 'incident', id);
+    const r = await T.patch('admin_a_token', 'incident', `s21d-${run}-promoting-edit-${id}`, id, cur.data.version, { priority: 4, s21d_score: 987654 });
+    out.writes.push({ kind: 'edit', id, was: cur.data.data.priority, status: r.status, at: new Date().toISOString() });
+  }
+  for (let i = 1; i <= 2; i++) {
+    const r = await T.create('admin_a_token', 'incident', `s21d-${run}-promoting-create-${i}`, { short_description: `S21d ${run} written while promoting ${i}`, priority: 4, s21d_score: 987654 });
+    out.writes.push({ kind: 'create', id: r.data && r.data.id, status: r.status, at: new Date().toISOString() });
+  }
+  out.after = await T.index('a', 'incident', 'priority');
+  const fresh = await T.all('admin_a_token', 'incident', 'filter[priority]=4&filter[s21d_score]=987654');
+  const stale = await T.all('admin_a_token', 'incident', 'filter[priority]=1&filter[s21d_score]=987654');
+  out.during = { fresh: { status: fresh.status, ids: fresh.ids }, stale: { status: stale.status, ids: stale.ids }, index: await T.index('a', 'incident', 'priority') };
+  bru.setVar('s21d_writes_promoting', JSON.stringify(out));
+  await T.fresh('admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const o = JSON.parse(bru.getVar('s21d_writes_promoting'));
+  test('the registry row was promoting before and after the writes', () => {
+    expect(o.before.state).to.eql('promoting');
+    expect(o.after.state).to.eql('promoting');
+  });
+  test('3 edits 200 (each was priority 1), 2 creates 201', () => {
+    expect(o.writes.filter(w => w.kind === 'edit').map(w => [w.status, w.was])).to.eql([[200, 1], [200, 1], [200, 1]]);
+    expect(o.writes.filter(w => w.kind === 'create').map(w => w.status)).to.eql([201, 201]);
+  });
+  const want = o.writes.map(w => w.id).sort();
+  test('during promoting: the new value finds exactly the 5 writes', () => { expect(o.during.fresh.status).to.eql(200); expect([...o.during.fresh.ids].sort()).to.eql(want); });
+  test('during promoting: the old value finds none of them', () => { expect(o.during.stale.status).to.eql(200); expect(o.during.stale.ids).to.eql([]); });
+  console.log('S21d promoting writes', JSON.stringify(o.writes), 'index', JSON.stringify([o.before, o.after, o.during.index]));
+}
+
+docs {
+  While the field is `promoting` (asserted before and after the writes): 3 seeded records move from priority 1 to 4 and 2 records are created with priority 4, all with `s21d_score` 987654 (a value no seeded record has). The writes land in both storages (A3-4). The filter with the new value finds exactly these 5; the old value, with the same marker, finds none. run-kit.sh's `registry-samples.txt` shows the sweep's progress (`px_num_1` filled) around the write times, so the writes are mid-sweep. S21d.11 repeats both filters once reads are on the slot.
+}

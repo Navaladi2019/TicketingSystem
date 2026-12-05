@@ -18,6 +18,12 @@ paths:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
   /api/v1/operator/tenants/{tenant}/limits:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1limits"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1entity-types~1{type}~1fields~1{field}"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1entity-types~1{type}~1fields~1{field}~1promote"
+  /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote:
+    $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants~1{tenant}~1entity-types~1{type}~1fields~1{field}~1demote"
   /api/v1/entity-types:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types"
   /api/v1/entity-types/{key}:

@@ -1,0 +1,76 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:28080/api/v1/entity-types?limit=200",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:28080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "current_version": 1,
+          "key": "change",
+          "name": "Change",
+          "number_prefix": "CHG",
+          "numbering_mode": "gaps",
+          "updated_at": "2026-12-02T05:41:45.335779Z"
+        },
+        {
+          "current_version": 3,
+          "key": "incident",
+          "name": "Incident",
+          "number_prefix": "INC",
+          "numbering_mode": "gaps",
+          "updated_at": "2026-12-02T05:44:45.138968Z"
+        },
+        {
+          "current_version": 1,
+          "key": "request",
+          "name": "Request",
+          "number_prefix": "REQ",
+          "numbering_mode": "gaps",
+          "updated_at": "2026-12-02T05:41:45.335779Z"
+        },
+        {
+          "current_version": 1,
+          "key": "s21d_q1_eb8f641a",
+          "name": "s21d_q1_eb8f641a",
+          "number_prefix": "SQEBB",
+          "numbering_mode": "gaps",
+          "updated_at": "2026-12-02T06:53:20.331434Z"
+        },
+        {
+          "current_version": 1,
+          "key": "s21d_q2_eb8f641a",
+          "name": "s21d_q2_eb8f641a",
+          "number_prefix": "SQEBC",
+          "numbering_mode": "gaps",
+          "updated_at": "2026-12-02T06:53:20.483163Z"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "both types created: 201",
+      "status": "pass"
+    },
+    {
+      "test": "8 promotions: 202 each, slots 1-5 then 1-3, each ready on its slot",
+      "status": "pass"
+    }
+  ]
+}

@@ -265,3 +265,76 @@ func TestMergeGrantsAbsentLogColumns(t *testing.T) {
 		}
 	}
 }
+
+// TICK-1216 (ADR-006-A3 U4, I3; E4-1 (a)): the derived class. A derived
+// column is rebuilt from another column of its table, so a role may UPDATE it
+// with no audit entry; it must therefore never be an audited column (it would
+// enter the commit check's UPDATE OF list and the audit diff) nor a column the
+// record payload reads (it would enter every entry's content and diff).
+func TestParseDerived(t *testing.T) {
+	const good = `
+audited:
+  records:
+    writer_roles: [nava_worker]
+    audited_columns: [data]
+    subject_type: record
+    subject_id_column: id
+    attached: false
+derived:
+  records:
+    columns: [px_num_1]
+    reason: "rebuilt from data"
+exempt:
+  outbox: { reason: "transport" }
+`
+	a, err := audited.Parse([]byte(good), grantManifest(t))
+	if err != nil {
+		t.Fatalf("good manifest: %v", err)
+	}
+	if got := a.DerivedColumns("records"); !slices.Equal(got, []string{"px_num_1"}) {
+		t.Errorf("DerivedColumns(records) = %v, want [px_num_1]", got)
+	}
+	if got := a.DerivedColumns("outbox"); len(got) != 0 {
+		t.Errorf("DerivedColumns(outbox) = %v, want none", got)
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"in audit diff":   {strings.Replace(good, "audited_columns: [data]", "audited_columns: [data, px_num_1]", 1), "derived column px_num_1 is in audited_columns"},
+		"in payload":      {strings.Replace(good, "columns: [px_num_1]", "columns: [px_num_1, state]", 1), "derived column state is a record payload column"},
+		"data in payload": {strings.Replace(good, "columns: [px_num_1]", "columns: [data]", 1), "derived column data"},
+		"no reason":       {strings.Replace(good, `"rebuilt from data"`, `" "`, 1), "derived.records: reason is required"},
+		"no columns":      {strings.Replace(good, "columns: [px_num_1]", "columns: []", 1), "derived.records: columns is empty"},
+		"repeat":          {strings.Replace(good, "columns: [px_num_1]", "columns: [px_num_1, px_num_1]", 1), "derived.records: columns repeat"},
+		"bad column":      {strings.Replace(good, "columns: [px_num_1]", "columns: [Px]", 1), `derived column "Px" is not a lower-case identifier`},
+		"not audited":     {strings.Replace(good, "derived:\n  records:", "derived:\n  outbox:", 1), "derived.outbox: not an audited table"},
+		"unknown key":     {strings.Replace(good, `reason: "rebuilt from data"`, "reason: \"rebuilt from data\"\n    why: x", 1), "why"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := audited.Parse([]byte(tc.yaml), grantManifest(t))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TICK-1216: the real manifest's derived class is exactly records' promoted
+// slots and their sort column (ADR-006-E4 E4-1 (a)), and db/grants.yaml lets
+// only nava_worker UPDATE them (A3 U4).
+func TestRealDerivedIsThePromotedSlots(t *testing.T) {
+	m, a, err := audited.Load(db.Grants(), db.AuditedTables())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"px_list_at", "px_num_1", "px_num_2", "px_text_1", "px_text_2", "px_ts_1"}
+	if got := slices.Sorted(slices.Values(a.DerivedColumns("records"))); !slices.Equal(got, want) {
+		t.Errorf("derived columns of records = %v, want %v", got, want)
+	}
+	for _, name := range m.RoleNames() {
+		upd := m.Roles[name].Tables["records"]["UPDATE"]
+		for _, c := range want {
+			if has := slices.Contains(upd, c); has != (name == "nava_worker") {
+				t.Errorf("%s UPDATE (%s) on records = %v, want %v", name, c, has, name == "nava_worker")
+			}
+		}
+	}
+}

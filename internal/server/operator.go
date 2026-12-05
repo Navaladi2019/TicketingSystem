@@ -47,6 +47,9 @@ type options struct {
 	// limitsPool is the nava_onboard pool of the operator's tenant limits route
 	// (WithOperatorLimits).
 	limitsPool *pgxpool.Pool
+	// fieldIndexPool is the nava_app pool of the operator's promote and
+	// demote routes (WithOperatorFieldIndex).
+	fieldIndexPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
@@ -69,10 +72,16 @@ type options struct {
 	// countBudgetOverride and countParallel: see handlers.
 	countBudgetOverride time.Duration
 	countParallel       bool
+	// slowListAfter overrides slowDataFilterList; only WithSlowListThreshold
+	// (export_test.go) sets it.
+	slowListAfter *time.Duration
 	// historyCap and historyRows set the record-history cap and its row-count
 	// hook of the audit reader. Only tests set them (export_test.go).
 	historyCap  int
 	historyRows func(int)
+	// linkCap overrides the links read cap (WithLinkCap); tests only.
+	linkCap      int
+	linkPageSize int
 	// auditMasker replaces the production read.DefinitionMasker; set by tests only.
 	auditMasker read.Masker
 	// exportPageSize and exportOnPage override the export's R21 page size and

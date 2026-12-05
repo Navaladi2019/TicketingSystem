@@ -51,7 +51,7 @@ type Link = store.Link
 // CommentPos is a comment page's keyset position.
 type CommentPos = store.CommentPos
 
-// MaxLinks bounds ListLinks.
+// MaxLinks is the most visible links a links read returns.
 const MaxLinks = store.MaxLinks
 
 // ErrLinkTargetNotFound means the link's target is missing, unreadable to the
@@ -310,10 +310,13 @@ func ListComments(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID, 
 	return store.ListComments(ctx, tx, tenantID, recordID, includeInternal, after, limit)
 }
 
-// ListLinks reads the links with the record at either end. The caller drops
-// those whose other end it may not read (D-3-23).
-func ListLinks(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID) ([]Link, error) {
-	return store.ListLinks(ctx, tx, tenantID, recordID)
+// LinkPos is a link page's keyset position.
+type LinkPos = store.LinkPos
+
+// ListLinks reads a page of the links with the record at either end. The
+// caller drops those whose other end it may not read (D-3-23).
+func ListLinks(ctx context.Context, tx pgx.Tx, tenantID, recordID uuid.UUID, after *LinkPos, limit int) ([]Link, error) {
+	return store.ListLinks(ctx, tx, tenantID, recordID, after, limit)
 }
 
 // CommentIDs is the ids of the record's comments the caller may see, capped.

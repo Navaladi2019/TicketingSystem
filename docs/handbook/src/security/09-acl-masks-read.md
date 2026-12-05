@@ -143,8 +143,8 @@ database: FORCE RLS on `org_units`, `org_unit_members` and
 | Read or write tenant B's closure rows as any runtime role | Only A's rows are read; every write is refused or reaches 0 rows, and a row that mixes A and B fails a tenant foreign key (23503) | the `org_unit_closure:` paths in `internal/tenancy/isolation/registry.go` and `closure_paths.go` |
 | Read or write tenant B's record estimates | `nava_app` and `nava_worker` read only A's rows; the app's write and every cross-tenant worker write are refused or reach 0 rows | the `entity_record_estimates:` paths in `internal/tenancy/isolation/registry.go`, kept by `TestTICK1070EstimatesRegistered` |
 | `nava_worker` uses `binding_lookup` to read tenant B's identity binding | It reads the `tenant_id` column only; its read of B's issuer and org is denied (42501) | `TestTICK1070WorkerReadsBindingTenantOnly` |
-| Tenant B holds closure rows with A's unit ids and records under them, to move A's probe count or list | A's probe, C3, W0 and CC see none of them; the probe count does not change | `TestUnderListShapesStayInTheTenant` |
-| Read the shape, K\*, N̂_e or the probe count from a list response or an application log line | None appears under C3, W0 or the rare-type W0 | `TestListResponseNamesNoShapeEstimateOrProbe` |
+| Tenant B holds closure rows with A's unit ids and records under them, to move A's probe count or list | A's probe, C3, W0, CC and R see none of them; neither the probe count, the folded probe's closure count n nor A's shape choice changes, and B's `entity_record_estimates` row is never read for A (ADR-010-A3 A3-7) | `TestUnderListShapesStayInTheTenant` |
+| Read the shape, K\*, N̂_e, α, U_cert, R's cap or a probe count from a list response or an application log line | None appears under C3, W0, R or the rare-type W0 | `TestListResponseNamesNoShapeEstimateOrProbe` |
 
 An orphaned unit (its parent missing, which only a forged row can produce)
 has no closure row, so `under` is false and `not under` is true for it. The
@@ -154,7 +154,15 @@ count of such units is the metric `groupsync_org_closure_unrooted_units`, and
 **Within one tenant.** The list shape the probe picks can show in latency
 whether more than K\* records sit under a policy's units: one coarse bit,
 counting records the caller cannot read, inherent to ADR-010-A2 and accepted
-as `AR-TICK-1040-01`. A slow probe's SQL
+as `AR-TICK-1040-01`. ADR-010-A3's shape R adds three more such bits, all
+inside the tenant: whether N̂_e exceeds α·U_cert (about 33,400), whether S
+has at least ⌈N̂_e/α⌉ units, and whether S has at least 20,222 units.
+**Across tenants,** a list count that PostgreSQL answers with a Seq Scan of
+`records` takes time over other tenants' rows too, so it can hint at their
+total volume; no row, total or shape crosses (`AR-TICK-1143-01`).
+ADR-010-A4's covering `records_list_updated` removes this for R's
+unfiltered count; it remains under a filter the index does not hold, in a
+negated R arm, in small tables and in counts that are not R. A slow probe's SQL
 text includes `LIMIT K*+1`, so keep `log_min_duration_statement` and
 `auto_explain` off for the app role and never ship the PostgreSQL server log
 anywhere a tenant can read it. A cancelled or failed probe is logged whatever
@@ -227,7 +235,7 @@ at the default byte limit, about 340 ms at the 128 KiB ceiling), on the
 [ADR-010-A1 page](../adr/adr-010-a1.md#residuals) and in
 [accepted-risks.md](../../../security/accepted-risks.md).
 
-<!-- gen:accepted-risks ids=AR-006,AR-010,AR-TICK-653-01,AR-TICK-653-02,AR-TICK-1040-01,AR-TICK-1118-01,AR-S31-01,AR-S31-04,AR-S31-05 -->
+<!-- gen:accepted-risks ids=AR-006,AR-010,AR-TICK-653-01,AR-TICK-653-02,AR-TICK-1040-01,AR-TICK-1143-01,AR-TICK-1118-01,AR-S31-01,AR-S31-04,AR-S31-05 -->
 
 ## Related
 

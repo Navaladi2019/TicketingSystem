@@ -1,0 +1,32 @@
+meta {
+  name: S21d.17 AC3: a tenant admin on the operator route: 403 forbidden
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/s21d_score/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s21d-{{s21d_run}}-tenant-token
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "reason": "S21d kit refused: tenant admin token (S21d.17)"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  Promotion is an operator decision (A3-3, D25 governance). A tenant token is refused and nothing is written.
+}

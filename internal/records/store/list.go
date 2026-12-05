@@ -25,7 +25,12 @@ type ListQuery struct {
 	Args                   []any
 	// SortColumn is a column listable accepts.
 	SortColumn string
-	Desc       bool
+	// OrderColumn, when set, is the column a walked page orders by and the keyset
+	// compares in place of SortColumn, which is still selected as the sort key:
+	// px_list_at for the updated_at sort of a list with a promoted-field filter
+	// (ADR-006-A3 P-1). Only "px_list_at" with the updated_at sort is accepted.
+	OrderColumn string
+	Desc        bool
 	// Keyset is a predicate over r placed after Where for the page only, with
 	// placeholders numbered after Args; KeysetArgs are its arguments.
 	Keyset     string
@@ -270,6 +275,13 @@ func (r rowWithExtra) Scan(dest ...any) error { return r.rows.Scan(append(dest, 
 // PageStatement is the SQL and arguments of the page statement of q. The
 // tests EXPLAIN it, so what they check is what List runs.
 func PageStatement(q ListQuery) (string, []any, error) {
+	if q.OrderColumn != "" && (q.OrderColumn != OrderPxListAt || q.SortColumn != "updated_at") {
+		return "", nil, fmt.Errorf("records/store: order column %q is not allowed", q.OrderColumn)
+	}
+	ob := q.SortColumn
+	if q.OrderColumn != "" {
+		ob = q.OrderColumn
+	}
 	if !listable(q.SortColumn) {
 		return "", nil, fmt.Errorf("records/store: sort column %q is not listable", q.SortColumn)
 	}
@@ -291,7 +303,7 @@ func PageStatement(q ListQuery) (string, []any, error) {
 	}
 	order += ", r.id " + dir
 	if branched(q) || q.UnionWhere != "" {
-		return branchedPage(q, args, keyset, order), args, nil
+		return branchedPage(q, args, keyset, order, ob), args, nil
 	}
 	if q.materialize(0) {
 		// C3: the term's rows, then sorted; acl_m keeps the alias r so the
@@ -313,7 +325,7 @@ ORDER BY r.` + q.SortColumn + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), 
 JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
 LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + q.Where + keyset +
-		` ORDER BY r.` + q.SortColumn + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
+		` ORDER BY r.` + ob + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
 }
 
 // branched reports whether q is answered branch by branch.
@@ -392,7 +404,7 @@ func (q ListQuery) materialize(i int) bool { return i < len(q.Materialize) && q.
 // branchedPage is the page statement of a branched q: one arm per branch, each
 // ordered and limited by the index it can use, merged by the outer ORDER BY
 // and LIMIT, then joined to the definition and group of the at most Limit rows.
-func branchedPage(q ListQuery, args []any, keyset, order string) string {
+func branchedPage(q ListQuery, args []any, keyset, order, ob string) string {
 	limit := `LIMIT $` + fmt.Sprint(len(args))
 	cols := `r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,
   r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
@@ -419,10 +431,11 @@ func branchedPage(q ListQuery, args []any, keyset, order string) string {
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + pred + keyset
 			if q.materialize(i) {
 				// C3: the branch's rows, then sorted, never walked.
+				// It sorts by SortColumn, not ob: a P-1 page's rows all have px_list_at = updated_at.
 				arms = append(arms, `(WITH acl_m AS MATERIALIZED (`+term+`) SELECT * FROM acl_m r ORDER BY r.`+q.SortColumn+` `+order+` `+limit+`)`)
 				continue
 			}
-			arms = append(arms, `(`+term+` ORDER BY r.`+q.SortColumn+` `+order+` `+limit+`)`)
+			arms = append(arms, `(`+term+` ORDER BY r.`+ob+` `+order+` `+limit+`)`)
 		}
 	}
 	outer := strings.NewReplacer("r.updated_at", "updated_at", "r.id", "id").Replace(order)
@@ -438,3 +451,9 @@ JOIN entity_definitions d ON d.tenant_id = x.tenant_id AND d.id = x.entity_defin
 LEFT JOIN groups g ON g.tenant_id = x.tenant_id AND g.id = x.assignment_group_id
 ORDER BY x.sort_key ` + strings.NewReplacer("updated_at", "x.updated_at", "id", "x.id").Replace(outer)
 }
+
+// OrderPxListAt is the one OrderColumn a list accepts: px_list_at, the list sort
+// key of a record that holds a promoted slot (ADR-006-A3 A3-1, P-1). It equals
+// updated_at wherever a slot is set, so the page orders by the slot indexes'
+// own (px_list_at, id) and still selects updated_at as the sort key.
+const OrderPxListAt = "px_list_at"

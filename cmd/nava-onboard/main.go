@@ -129,6 +129,8 @@ func warnDevIdPHosts(ctx context.Context, log *slog.Logger, hosts []string) {
 // backends are the database stores and Keycloak adapters both the operator
 // API and the upgrade reconcile use.
 type backends struct {
+	// appPool (nava_app) also serves the operator's promote and demote
+	// routes (TICK-1218): db/grants.yaml gives nava_app UPDATE (slot).
 	appPool *pgxpool.Pool
 	// onboardPool (nava_onboard) also serves the operator's tenant limits
 	// route, tenant_limits' only writer (AR-TICK-916-01).
@@ -222,7 +224,7 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		b.close()
 		return nil, nil, nil, err
 	}
-	h, err := server.NewHandler(log, tel, b.adapter, nil, server.WithOperator(b.adapter, svc), server.WithOperatorLimits(b.onboardPool), server.OperatorOnly())
+	h, err := server.NewHandler(log, tel, b.adapter, nil, server.WithOperator(b.adapter, svc), server.WithOperatorLimits(b.onboardPool), server.WithOperatorFieldIndex(b.appPool), server.OperatorOnly())
 	if err != nil {
 		b.close()
 		return nil, nil, nil, err

@@ -132,10 +132,27 @@ const SchemaBackfillKind = "schema.backfill"
 // EnqueueFieldIndexRemove only.
 const FieldIndexRemoveKind = "field_index.remove"
 
-// IsFieldIndexKind reports whether kind is one of the two field-index
-// kinds, which the relay delivers to the tenant's coordinator.
+// FieldIndexPromoteKind is the outbox kind of a field promotion
+// (ADR-006-A3 A3-3, A3-5, TICK-1218): the operator's promote request writes
+// it with the slot assignment and state promoting, and the T4 workflow
+// FieldIndexPromote runs the sweep. Its rows go through
+// EnqueueFieldIndexTransition only.
+const FieldIndexPromoteKind = "field_index.promote"
+
+// FieldIndexDemoteKind is the outbox kind of a field demotion (A3-5,
+// TICK-1218), written with state demoting; T4's FieldIndexDemote runs it.
+// Its rows go through EnqueueFieldIndexTransition only.
+const FieldIndexDemoteKind = "field_index.demote"
+
+// IsFieldIndexKind reports whether kind is one of the four field-index
+// kinds (backfill, remove, promote, demote), which the relay delivers to the
+// tenant's coordinator.
 func IsFieldIndexKind(kind string) bool {
-	return kind == FieldIndexBackfillKind || kind == FieldIndexRemoveKind
+	switch kind {
+	case FieldIndexBackfillKind, FieldIndexRemoveKind, FieldIndexPromoteKind, FieldIndexDemoteKind:
+		return true
+	}
+	return false
 }
 
 // Delivery is the single argument the relay passes to Temporal for one row:
@@ -675,6 +692,8 @@ func validate(e Entry) (json.RawMessage, error) {
 		return nil, invalid("a %s start goes through EnqueueFieldIndexBackfill", FieldIndexBackfillKind)
 	case FieldIndexRemoveKind:
 		return nil, invalid("a %s row goes through EnqueueFieldIndexRemove", FieldIndexRemoveKind)
+	case FieldIndexPromoteKind, FieldIndexDemoteKind:
+		return nil, invalid("a %s row goes through EnqueueFieldIndexTransition", e.Kind)
 	}
 	if e.RecordID == uuid.Nil {
 		return nil, invalid("no record id")
@@ -718,6 +737,8 @@ var kindPayloadKeys = map[string][]string{
 	FieldIndexBackfillKind: {"tenant_id", "field_id"},
 	SchemaBackfillKind:     {"entity_definition_id"},
 	FieldIndexRemoveKind:   {"tenant_id", "field_id"},
+	FieldIndexPromoteKind:  {"tenant_id", "field_id"},
+	FieldIndexDemoteKind:   {"tenant_id", "field_id"},
 }
 
 // ValidateKindPayload is ValidatePayload plus the per-kind allow-list
@@ -863,7 +884,39 @@ func EnqueueFieldIndexRemove(ctx context.Context, tx pgx.Tx, fieldID uuid.UUID, 
 	return enqueueFieldIndex(ctx, tx, FieldIndexRemoveKind, fieldID, requestedVersion)
 }
 
+// FieldIndexTransitionDedupeKey is the dedupe_key of a promote or demote row
+// for field fieldID: <kind>:<field id>:<transition id>. A field may be
+// promoted, demoted and promoted again at one definition version, so the
+// version cannot tell the transitions apart; transitionID does.
+func FieldIndexTransitionDedupeKey(kind string, fieldID, transitionID uuid.UUID) string {
+	return kind + ":" + fieldID.String() + ":" + transitionID.String()
+}
+
+// EnqueueFieldIndexTransition writes the row of a promotion or demotion of
+// the registry row fieldID in tx's tenant and returns its id (ADR-006-A3
+// A3-3, A3-5, TICK-1218). kind is FieldIndexPromoteKind or
+// FieldIndexDemoteKind. The row has the shape of EnqueueFieldIndexBackfill's:
+// payload {tenant_id, field_id}, target_seq = requestedVersion (the registry
+// row's). transitionID names the request in the dedupe_key, so a retry of the
+// same request returns the row it wrote and writes nothing more; the operator
+// route derives it from the operator and the Idempotency-Key.
+//
+// tx must come from tenancy.InTenantTx. On any error the caller rolls tx back.
+func EnqueueFieldIndexTransition(ctx context.Context, tx pgx.Tx, kind string, fieldID, transitionID uuid.UUID, requestedVersion int) (uuid.UUID, error) {
+	if kind != FieldIndexPromoteKind && kind != FieldIndexDemoteKind {
+		return uuid.Nil, fmt.Errorf("%w: %s is not a field-index transition kind", ErrInvalidEntry, kind)
+	}
+	if transitionID == uuid.Nil {
+		return uuid.Nil, fmt.Errorf("%w: no transition id", ErrInvalidEntry)
+	}
+	return enqueueFieldIndexKeyed(ctx, tx, kind, fieldID, requestedVersion, FieldIndexTransitionDedupeKey(kind, fieldID, transitionID))
+}
+
 func enqueueFieldIndex(ctx context.Context, tx pgx.Tx, kind string, fieldID uuid.UUID, requestedVersion int) (uuid.UUID, error) {
+	return enqueueFieldIndexKeyed(ctx, tx, kind, fieldID, requestedVersion, fieldIndexDedupeKey(kind, fieldID, requestedVersion))
+}
+
+func enqueueFieldIndexKeyed(ctx context.Context, tx pgx.Tx, kind string, fieldID uuid.UUID, requestedVersion int, dedupe string) (uuid.UUID, error) {
 	if fieldID == uuid.Nil {
 		return uuid.Nil, fmt.Errorf("%w: no field id", ErrInvalidEntry)
 	}
@@ -885,7 +938,6 @@ func enqueueFieldIndex(ctx context.Context, tx pgx.Tx, kind string, fieldID uuid
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("outbox: new id: %w", err)
 	}
-	dedupe := fieldIndexDedupeKey(kind, fieldID, requestedVersion)
 	var got uuid.UUID
 	err = tx.QueryRow(ctx, insertSQL, id, tenant, kind, 1, dedupe,
 		kind+":"+id.String(), int64(requestedVersion), id, 0, string(payload), traceparent(ctx)).Scan(&got)

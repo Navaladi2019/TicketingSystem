@@ -54,6 +54,10 @@ type policyQueuer interface {
 // maskRule is the rule of the field error of a 422 field_not_writable.
 const maskRule = "mask"
 
+// immutableRule is the rule of the field error of a 422 field_immutable
+// (P6-13).
+const immutableRule = "immutable"
+
 // pgForeignKeyViolation is SQLSTATE 23503.
 const pgForeignKeyViolation = "23503"
 
@@ -453,6 +457,7 @@ func (h *handlers) recordError(ctx context.Context, err error, fixed map[string]
 	var (
 		nw *authz.ErrFieldNotWritable
 		ve *pipeline.ErrValidation
+		fi *pipeline.ErrFieldImmutable
 		it *pipeline.ErrIllegalTransition
 		uv *pipeline.ErrUniqueViolation
 		ex *pipeline.ErrNumberSpaceExhausted
@@ -494,6 +499,13 @@ func (h *handlers) recordError(ctx context.Context, err error, fixed map[string]
 		return err
 	case errors.As(err, &uv):
 		return &problemError{problem.UniqueViolation, []problem.FieldError{invalid("/data/"+escapePointer(uv.Field), "unique")}, err}
+	case errors.As(err, &fi):
+		// One entry per field, rule immutable, never a value (P6-13).
+		fields := make([]problem.FieldError, len(fi.Fields))
+		for i, f := range fi.Fields {
+			fields[i] = invalid("/data"+f, immutableRule)
+		}
+		return &problemError{problem.FieldImmutable, fields, err}
 	case errors.As(err, &ve):
 		fields := make([]problem.FieldError, len(ve.Fields))
 		for i, f := range ve.Fields {

@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/tenant/settings/time-zone",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "24",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s19-e44f5d4c-tz",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"time_zone\": \"UTC\"\n}"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "time_zone": "UTC"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "UTC",
+      "status": "pass"
+    }
+  ]
+}

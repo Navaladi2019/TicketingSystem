@@ -6,6 +6,8 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-04: PLAN-005-A3, ADR-004-A3 delivered as two S23 tasks and a new story S33](decisions/2026-12-04-plan-005-a3-platform-audit-sink.md)
+- [2026-12-02: TICK-1242, a workflow type already on `main` whose command sequence changes needs a `workflow.GetVersion` gate and a test of the old branch](decisions/2026-12-02-tick-1242-workflow-versioning-rule.md)
 - [2026-12-02: TICK-1002, the 0.25% `in` no-ACL miss (156.9 ms) is recorded, not re-budgeted; the request path is tuned under TICK-1245](decisions/2026-12-02-tick-1002-025pct-in-miss.md)
 - [2026-12-02: D-3-30 to D-3-33, S12 contract: work notes are the ACL op `internal`; comments and links never change the record](decisions/2026-12-02-d-3-30-s12-interface-contract.md)
 - [2026-11-28: PLAN-007-A3 drafted: ADR-006-A3 lands as new story S21d after spikes SP-4 and T9 and one erratum; S22/S29 reworks move into S21d; TICK-1203 cancelled](decisions/2026-11-28-plan-007-a3-adr-006-a3.md)
@@ -20,6 +22,7 @@ Delivery decisions that change a task's contract, newest first.
 - [2026-11-25: TICK-1128, CI pulls OpenObserve by one digest from ECR Public, then Docker Hub; our own copy is deferred (`AR-TICK-1128-01`)](decisions/2026-11-25-tick-1128-openobserve-two-registries.md)
 - [2026-11-25: TICK-1113, group sync leaves out a user only after two 404s; a 404 that is not from Keycloak is a follow-up (`AR-TICK-1113-01`)](decisions/2026-11-25-tick-1113-group-sync-404.md)
 - [2026-11-25: S31, the probe load of one list is deferred with a trigger (`AR-S31-05`)](decisions/2026-11-25-s31-probe-load-deferred.md)
+- [2026-11-25: S19 starts after S21 and S12 merge into `main` (order S21, then S12, then S19)](decisions/2026-11-25-s19-after-s21-and-s12.md)
 - [2026-11-22: S31, `groupsync_org_subtree_max` has no tenant label; the tenant is named in the 8,000+ warning log line](decisions/2026-11-22-s31-subtree-metric-no-tenant-label.md)
 - [2026-11-22: S31, region-list latency inside one tenant shows the page shape (accepted, `AR-TICK-1040-01`)](decisions/2026-11-22-s31-region-list-latency-bit.md)
 - [2026-11-22: PLAN-011-A3 drafted: ADR-010-A3 lands after S31 as standalone task PRs into main; one core-dev task, the TICK-1037 rerun as a new issue, and its own handbook task](decisions/2026-11-22-plan-011-a3-adr-010-a3.md)

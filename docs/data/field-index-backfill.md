@@ -83,7 +83,14 @@ sequenceDiagram
     participant DB as PostgreSQL (nava_worker)
     P->>DB: registry row = removing + field_index.remove outbox row (one tx)
     C->>X: child, after any backfill ahead of it
+    X->>DB: RemoveStorage: storage = side (no-op unless promoted)
     X->>DB: Barrier
+    opt the row still holds a slot (A3-5, TICK-1222)
+        loop until FreeSlot finds no px_<s> left
+            X->>DB: ClearSlot: px_<s> = NULL, up to 1,000 (D10 pause)
+            X->>DB: FreeSlot: slot = NULL WHERE NOT EXISTS px_<s> of the type
+        end
+    end
     loop until a batch deletes fewer than 1,000
         X->>DB: RemoveBatch: InTenantTx, DELETE up to 1,000 side rows
     end
@@ -99,6 +106,32 @@ row did get through, the side tables' FKs refuse Retire's DELETE, and the
 retried steps delete it. `TestR3WriterAcrossTheFlip` proves both ways: with
 the barrier replaced by a no-op, Retire fails on the FK (a guard deny that
 pages) before the retry cleans up.
+
+**Unflag of a promoted field (ADR-006-A3 A3-5, PLAN-007-A3 D-7A3-5,
+TICK-1222).** The removal first sets `storage = 'side'`, then runs the
+barrier. From then on the records BEFORE trigger, whose predicate is
+`storage = 'slot' OR state IN ('promoting', 'demoting')`, no longer fills
+`px_<s>`. T4's `ClearSlot` and `FreeSlot` activities (`slot_batch.go`) then
+run as for a demotion, with the row expected in `removing` instead of
+`ready`. `FreeSlot` clears `slot` only if no record of the type holds a
+value in `px_<s>`: the assertion and the release are one statement. A value
+found sends the run back to `ClearSlot`, so the next field given the slot
+never matches a stale value. Only then do the side rows go and the row
+retire, and `Retire` also refuses a row that still holds a slot.
+`TestUnflagPromotedNullsEverySlotValueBeforeTheSlotIsFreed` reads every
+`px_<s>` in the transaction that frees the slot while writers run.
+
+**Versioning (TICK-1222 review).** `FieldIndexRemove` shipped with S22, so
+the new steps sit behind `workflow.GetVersion(ctx, "tick-1222-unflag-slot",
+DefaultVersion, 1)`. A removal recorded before the upgrade replays on
+`DefaultVersion` and keeps S22's sequence (barrier, batches, Retire). That
+sequence is right for it, because no field held a slot before S21d. New runs
+and runs continued as new take version 1. On version 1 only, a `Retire` that
+finds work left is followed by a one-second pause, not an immediate batch.
+The pause is a timer, which is a new command, so it sits behind the gate.
+`Retire` logs a `Warn` if the row still holds a slot.
+(`TestRemoveVersionGateCoversEveryNewCommand`,
+`TestRemoveOnTheDefaultVersionStillRemovesAnUnpromotedField`.)
 
 Results are `Pending{pending: <field id>}` while work is left and `{}` once
 done: the worker guard admits UUIDs only, so no count or boolean. A run

@@ -19,8 +19,8 @@ import (
 //     audited nor exempt, and a manifest entry that is not a tenant table;
 //   - an audited table whose writer_roles differ from the roles the
 //     catalogue lets INSERT, UPDATE or DELETE it, a column some role may
-//     UPDATE that audited_columns leaves out, or a missing audited, subject
-//     or tenant column;
+//     UPDATE that neither audited_columns nor the table's derived class
+//     lists, or a missing audited, derived, subject or tenant column;
 //   - a runtime role holding TRUNCATE on an audited table: the row trigger
 //     does not fire on TRUNCATE, so it would bypass the commit check;
 //   - R29 (ADR-004-E5 D3): a foreign key on an audited table whose ON DELETE
@@ -203,8 +203,14 @@ func (a *Manifest) checkTable(ctx context.Context, q catalog.Querier, name strin
 	if err != nil {
 		return nil, err
 	}
+	derived := a.DerivedColumns(name)
+	for _, c := range derived {
+		if _, ok := cols[c]; !ok {
+			out = append(out, fmt.Sprintf("audited table %s: derived column %s does not exist", name, c))
+		}
+	}
 	for _, c := range updatable {
-		if !slices.Contains(t.AuditedColumns, c) {
+		if !slices.Contains(t.AuditedColumns, c) && !slices.Contains(derived, c) {
 			out = append(out, fmt.Sprintf("audited table %s: column %s may be updated but is not in audited_columns", name, c))
 		}
 	}

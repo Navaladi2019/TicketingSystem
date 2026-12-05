@@ -1,0 +1,30 @@
+meta {
+  name: S4.25 Negative: a duplicate member name in the promote body
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/tenants/00000000-0000-4000-8000-0000000000a1/entity-types/incident/fields/priority/promote
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Idempotency-Key: {{onb_key}}-promote-dup
+  Content-Type: application/json
+}
+
+body:json {
+  {"reason": "one", "reason": "two"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_field_index_change', 422);
+}
+
+docs {
+  Strict JSON (TICK-964): a body that names `reason` twice is 422 `invalid_field_index_change`; nothing is written.
+}
