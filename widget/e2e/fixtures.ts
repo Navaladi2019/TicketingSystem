@@ -32,7 +32,16 @@ export async function armed(page: Page): Promise<Watched> {
 
 const CSP_CONSOLE = /content[- ]security[- ]policy|securitypolicyviolation|refused to (apply|execute|load)/i;
 
-export const test = base.extend<{ cspConsole: string[]; documents: Array<Promise<{ url: string; csp: string | undefined }>>; strictCsp: void }>({
+/**
+ * The cross-origin host's CSP (TICK-838): the sample host (examples/host-app/server.mjs) loads the
+ * widget from the platform URL, so script-src names that one origin besides 'self'. Still no
+ * 'unsafe-inline', 'unsafe-eval' or nonce: an inline script or style is still a violation.
+ */
+export const hostCsp = (platformOrigin: string) => `script-src 'self' ${platformOrigin}; style-src 'self'`;
+
+export const test = base.extend<{ expectedCsp: string; cspConsole: string[]; documents: Array<Promise<{ url: string; csp: string | undefined }>>; strictCsp: void }>({
+  // The exact CSP every document must be served with; the cross-origin specs override it.
+  expectedCsp: [CI_E9_CSP, { option: true }],
   cspConsole: async ({ page }, use) => {
     const seen: string[] = [];
     page.on("console", (m) => {
@@ -51,16 +60,21 @@ export const test = base.extend<{ cspConsole: string[]; documents: Array<Promise
     await use(docs);
   },
   strictCsp: [
-    async ({ page, cspConsole, documents }, use, info) => {
+    async ({ page, cspConsole, documents, expectedCsp }, use, info) => {
       await use();
       const docs = await Promise.all(documents);
       expect(docs.length, "CI-E9: the test loaded no document").toBeGreaterThan(0);
-      for (const d of docs) expect(d.csp, `CI-E9: CSP of ${d.url}`).toBe(CI_E9_CSP);
+      // Only the host's own documents (the project's baseURL origin): a sign-in through the
+      // identity provider's pages is not the host page.
+      const origin = new URL(String(info.project.use.baseURL)).origin;
+      const host = docs.filter((d) => new URL(d.url).origin === origin);
+      expect(host.length, "CI-E9: the test loaded no host document").toBeGreaterThan(0);
+      for (const d of host) expect(d.csp, `CI-E9: CSP of ${d.url}`).toBe(expectedCsp);
       const w = await watched(page);
       expect(w, "CI-E9: CSP watcher not armed").toBeDefined();
       // The canary expects its own violation and asserts it in its body.
       if (info.annotations.some((a) => a.type === "csp-canary")) return;
-      expect(w!.csp, "CI-E9: securitypolicyviolation events under script-src 'self'; style-src 'self'").toEqual([]);
+      expect(w!.csp, `CI-E9: securitypolicyviolation events under ${expectedCsp}`).toEqual([]);
       expect(cspConsole, "CI-E9: CSP messages on the console").toEqual([]);
     },
     { auto: true },

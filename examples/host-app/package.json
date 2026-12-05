@@ -1,0 +1,6 @@
+{
+  "name": "nava-sample-host-app",
+  "private": true,
+  "type": "module",
+  "description": "The S26 sample host app (TICK-838): static files and a dependency-free server. No npm install needed."
+}

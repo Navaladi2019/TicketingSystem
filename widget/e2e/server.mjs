@@ -11,6 +11,16 @@
 //                    and /__token returns a password-grant token from KEYCLOAK_URL for the
 //                    dev-only seeded user WIDGET_USER / WIDGET_PASSWORD.
 //   PORT             listen port (default 4178).
+//   CORS_ORIGIN=<o>  platform mode for the cross-origin run (TICK-838, CI-E9): this server is the
+//                    platform on its own origin and <o> is the sample host's (examples/host-app/).
+//                    /api/ answers CORS for <o> as nava-core does (S23: preflight, echo, Vary,
+//                    403 origin_not_allowed for another origin), /embed/v1/ serves the CDN bundle
+//                    and its sha384 manifest, and /realms/nava/protocol/openid-connect/ is a stub
+//                    OIDC provider that refuses an authorization request without the pair
+//                    (scope organization:<alias> and kc_idp_hint, ADR-007-A1). Its tokens are
+//                    opaque, expire after TOKEN_TTL seconds (default 300), and a token for tenant
+//                    B's alias gets 403 client_not_enabled, as a tenant that never enabled the
+//                    host app does. Hooks: /__oidc (the authorization requests seen).
 //
 // Pages: /?view=list|record|create&entity=<key>[&record-id=<id>] and /canary.html (an inline style
 // attribute: the detector's own control, it must report a violation).
@@ -19,7 +29,7 @@
 
 import { createServer, request as httpRequest } from "node:http";
 import { readFileSync, readdirSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -31,6 +41,8 @@ const cdnDir = join(here, "..", "dist", "cdn");
 const PORT = Number(process.env.PORT || 4178);
 const UPSTREAM = process.env.UPSTREAM || "";
 export const STUB_TOKEN = "stub-token";
+const CORS_ORIGIN = process.env.CORS_ORIGIN || "";
+const TOKEN_TTL = Number(process.env.TOKEN_TTL || 300);
 
 function cdnBundle() {
   const files = readdirSync(cdnDir).filter((f) => f.endsWith(".js"));
@@ -91,8 +103,9 @@ function readBody(req) {
 
 async function stubApi(req, res, url) {
   const body = await readBody(req);
-  stub.log.push({ method: req.method, path: url.pathname, authorization: req.headers.authorization ?? null, idempotencyKey: req.headers["idempotency-key"] ?? null });
-  if (req.headers.authorization !== `Bearer ${STUB_TOKEN}`) return problem(res, 401, "unauthenticated", "no or wrong bearer token");
+  stub.log.push({ method: req.method, path: url.pathname, authorization: req.headers.authorization ?? null, idempotencyKey: req.headers["idempotency-key"] ?? null, origin: req.headers.origin ?? null });
+  const denied = CORS_ORIGIN ? platformAuth(req) : req.headers.authorization === `Bearer ${STUB_TOKEN}` ? null : [401, "unauthenticated", "no or wrong bearer token"];
+  if (denied) return problem(res, ...denied);
   const parts = url.pathname.split("/").filter(Boolean); // api v1 <kind> <key> [id]
   const [, , kind, key, id] = parts;
   if (kind === "entity-types" && req.method === "GET" && key && !id) {
@@ -117,6 +130,147 @@ async function stubApi(req, res, url) {
     }
   }
   return problem(res, 404, "not_found", `stub: no route for ${req.method} ${url.pathname}`);
+}
+
+// ---- Platform mode (CORS_ORIGIN set, TICK-838): CORS, the bundle, and a stub OIDC provider.
+
+// The two kit tenants' pairs, as GET /api/v1/embedding-clients/kit-host would return them.
+// e2e/cross-origin/host-config.json holds the same values.
+export const PAIRS = {
+  a: { organization_alias: "t-kit-a", idp_hint: "idp-kit-a" },
+  b: { organization_alias: "t-kit-b", idp_hint: "idp-kit-b" },
+};
+const oidc = { codes: new Map(), tokens: new Map(), log: [] };
+
+function platformAuth(req) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || "");
+  const t = m && oidc.tokens.get(m[1]);
+  if (!t) return [401, "unauthenticated", "no or unknown bearer token"];
+  if (Date.now() >= t.expiresAt) return [401, "unauthenticated", "the access token has expired"];
+  if (t.alias !== PAIRS.a.organization_alias) return [403, "client_not_enabled", "this host app is not enabled for your tenant"];
+  return null;
+}
+
+const ALLOW_HEADERS = "Authorization, Content-Type, Idempotency-Key, If-Match, Nava-SDK";
+
+// As nava-core answers a browser host app (S23 criterion 2): the allowed origin echoed with
+// Vary: Origin on every answer, a preflight with the ADR's methods and headers, never credentials.
+// Returns true when it answered the request itself.
+function cors(req, res, url) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Expose-Headers", "ETag, Idempotent-Replayed, Retry-After, X-Request-Id");
+  if (origin !== CORS_ORIGIN) {
+    problem(res, 403, "origin_not_allowed", `origin ${origin} is not allowed for this host app`);
+    return true;
+  }
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE",
+      "Access-Control-Allow-Headers": ALLOW_HEADERS,
+      "Access-Control-Max-Age": "7200",
+    });
+    res.end();
+    return true;
+  }
+  void url;
+  return false;
+}
+
+function cdnFile() {
+  const files = readdirSync(cdnDir).filter((f) => f.endsWith(".js"));
+  if (files.length !== 1) throw new Error(`dist/cdn holds ${files.length} .js files, want 1: run npm run build first`);
+  const body = readFileSync(join(cdnDir, files[0]));
+  const version = /^nava-records\.(.+)\.js$/.exec(files[0])?.[1] ?? "unknown";
+  return { file: files[0], version, body, integrity: "sha384-" + createHash("sha384").update(body).digest("base64") };
+}
+
+// GET /embed/v1/manifest.json and /embed/v1/<file>, as internal/embedbundle serves them.
+function embed(res, url) {
+  const b = cdnFile();
+  const name = url.pathname.slice("/embed/v1/".length);
+  const headers = { "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff" };
+  if (name === "manifest.json") return send(res, 200, "application/json", JSON.stringify({ versions: [{ version: b.version, file: b.file, integrity: b.integrity }] }), headers);
+  if (name === b.file) return send(res, 200, "text/javascript", b.body, headers);
+  return send(res, 404, "text/plain", "not found", headers);
+}
+
+const pkceChallenge = (verifier) => createHash("sha256").update(verifier).digest("base64url");
+
+function issue(alias) {
+  const access = `stub-${randomUUID()}`;
+  oidc.tokens.set(access, { alias, expiresAt: Date.now() + TOKEN_TTL * 1000 });
+  const refresh = `refresh-${randomUUID()}`;
+  oidc.tokens.set(refresh, { alias, refresh: true, expiresAt: Infinity });
+  // A readable (unsigned) id-token-shaped access token is not needed: the host reads expires_in.
+  return { access_token: access, refresh_token: refresh, token_type: "Bearer", expires_in: TOKEN_TTL };
+}
+
+// The stub's authorization endpoint: refuses what Keycloak would not answer with a code for this
+// host app, and what ADR-007-A1 forbids the host to send (no pair, a bare organization scope).
+function authorize(res, url) {
+  const q = url.searchParams;
+  const entry = { client_id: q.get("client_id"), scope: q.get("scope"), kc_idp_hint: q.get("kc_idp_hint"), code_challenge_method: q.get("code_challenge_method"), redirect_uri: q.get("redirect_uri") };
+  oidc.log.push(entry);
+  const scope = (q.get("scope") || "").split(" ");
+  const org = scope.filter((s) => s.startsWith("organization"));
+  const pair = Object.values(PAIRS).find((p) => org.length === 1 && org[0] === `organization:${p.organization_alias}`);
+  const why =
+    q.get("response_type") !== "code" ? "response_type must be code"
+    : q.get("code_challenge_method") !== "S256" || !q.get("code_challenge") ? "PKCE S256 is required"
+    : !scope.includes("openid") ? "scope must include openid"
+    : !pair ? `scope must name exactly one known organization:<alias>, got "${q.get("scope")}"`
+    : q.get("kc_idp_hint") !== pair.idp_hint ? `kc_idp_hint must be the pair's idp_hint ${pair.idp_hint}, got "${q.get("kc_idp_hint") ?? ""}"`
+    : !q.get("redirect_uri") || new URL(q.get("redirect_uri")).origin !== CORS_ORIGIN ? "redirect_uri is not registered"
+    : "";
+  if (why) return send(res, 400, "text/plain; charset=utf-8", `stub OIDC refused the authorization request: ${why}`);
+  const code = randomUUID();
+  oidc.codes.set(code, { alias: pair.organization_alias, challenge: q.get("code_challenge"), redirect: q.get("redirect_uri") });
+  const back = new URL(q.get("redirect_uri"));
+  back.searchParams.set("code", code);
+  if (q.get("state")) back.searchParams.set("state", q.get("state"));
+  res.writeHead(302, { Location: back.toString(), "Cache-Control": "no-store" });
+  res.end();
+}
+
+async function token(req, res) {
+  const form = new URLSearchParams((await readBody(req)).toString("utf8"));
+  const bad = (d) => json(res, 400, { error: "invalid_grant", error_description: d });
+  if (form.get("grant_type") === "authorization_code") {
+    const c = oidc.codes.get(form.get("code") || "");
+    oidc.codes.delete(form.get("code") || "");
+    if (!c) return bad("unknown or used code");
+    if (pkceChallenge(form.get("code_verifier") || "") !== c.challenge) return bad("PKCE verification failed");
+    if (form.get("redirect_uri") !== c.redirect) return bad("redirect_uri does not match");
+    return json(res, 200, issue(c.alias));
+  }
+  if (form.get("grant_type") === "refresh_token") {
+    const t = oidc.tokens.get(form.get("refresh_token") || "");
+    if (!t || !t.refresh) return bad("unknown refresh token");
+    return json(res, 200, issue(t.alias));
+  }
+  return bad("unsupported grant_type");
+}
+
+async function platform(req, res, url) {
+  if (url.pathname.startsWith("/embed/v1/")) return embed(res, url);
+  const oidcPrefix = "/realms/nava/protocol/openid-connect/";
+  if (url.pathname.startsWith("/api/") || url.pathname === `${oidcPrefix}token`) {
+    if (cors(req, res, url)) return;
+  }
+  if (url.pathname === `${oidcPrefix}auth`) return authorize(res, url);
+  if (url.pathname === `${oidcPrefix}token` && req.method === "POST") return token(req, res);
+  if (url.pathname.startsWith("/api/")) return stubApi(req, res, url);
+  if (url.pathname === "/__oidc") return json(res, 200, oidc.log);
+  if (url.pathname === "/__requests") return json(res, 200, stub.log);
+  if (url.pathname === "/__reset") {
+    seedStub();
+    oidc.log = [];
+    return json(res, 200, { ok: true });
+  }
+  return send(res, 404, "text/plain", "not found");
 }
 
 // ---- The proxy (UPSTREAM set): /api/ to nava-core, unchanged.
@@ -154,6 +308,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? "/", "http://localhost");
     const origin = `http://${req.headers.host}`;
+    if (CORS_ORIGIN) return await platform(req, res, url);
     if (url.pathname.startsWith("/api/")) return UPSTREAM ? proxy(req, res, url) : await stubApi(req, res, url);
     switch (url.pathname) {
       case "/":
@@ -181,4 +336,4 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => console.log(`widget e2e server on http://127.0.0.1:${PORT} (${UPSTREAM ? `proxy to ${UPSTREAM}` : "stub API"})`));
+server.listen(PORT, "127.0.0.1", () => console.log(`widget e2e server on http://127.0.0.1:${PORT} (${CORS_ORIGIN ? `platform for ${CORS_ORIGIN}` : UPSTREAM ? `proxy to ${UPSTREAM}` : "stub API"})`));

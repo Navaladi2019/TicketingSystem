@@ -32,3 +32,6 @@ __pycache__/
 
 # TICK-837: the widget CDN build copied in for go:embed (make widget-embed)
 /internal/embedbundle/assets/nava-records.*.js
+
+# S26 acceptance kit work folder (TICK-838): fixture lines with dev-only passwords.
+.s26-kit/
