@@ -973,9 +973,6 @@
               "saml-user-property-mapper",
               "saml-user-attribute-mapper",
               "saml-role-list-mapper"
-            ],
-            "consent-required-for-all-mappers": [
-              "true"
             ]
           }
         },
@@ -1004,9 +1001,6 @@
               "saml-user-property-mapper",
               "saml-user-attribute-mapper",
               "saml-role-list-mapper"
-            ],
-            "consent-required-for-all-mappers": [
-              "true"
             ]
           }
         },
