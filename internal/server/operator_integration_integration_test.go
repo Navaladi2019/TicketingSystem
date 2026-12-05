@@ -301,7 +301,7 @@ func TestRegisterIntegrationClientRefusesTenantToken(t *testing.T) {
 	v := newIDEnv(t, nil)
 	a := v.e.a
 	wantStatus(t, v.call(t, http.MethodPost, embeddingClientsPath, "", "k0", integrationBody("host-nope", a.id)), http.StatusUnauthorized, problem.InvalidToken)
-	tok := v.tenantToken(t, "someone", "a", "org-a")
+	tok := v.tenantToken(t, "a-admin", "tenant-a", "org-a")
 	wantStatus(t, v.call(t, http.MethodPost, embeddingClientsPath, tok, "k1", integrationBody("host-nope", a.id)), http.StatusForbidden, problem.Forbidden)
 	if v.registryRows(t, "host-nope") != 0 || len(v.hosts.integ().clients) != 0 {
 		t.Errorf("something was written")
