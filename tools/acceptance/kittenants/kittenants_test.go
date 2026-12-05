@@ -86,3 +86,21 @@ func TestTenantJSON(t *testing.T) {
 		t.Errorf("JSON = %s, want %s", b, want)
 	}
 }
+
+// Kit P is its own tenant: not an embedding kit tenant, not a seed tenant.
+func TestPlatformAuditSpec(t *testing.T) {
+	p := PlatformAuditSpec()
+	for _, s := range Specs() {
+		if p.Key == s.Key || p.Domain == s.Domain || p.Realm == s.Realm || p.Password() == s.Password() {
+			t.Errorf("Kit P shares a key, domain, realm or password with %s: %+v %+v", s.Name, p, s)
+		}
+	}
+	if p.Name != "Kit P" || p.AuditorUser() != "auditor@kit-p.test" || p.Password() != "dev-only-kit-p" {
+		t.Errorf("Kit P = %+v, auditor %q", p, p.AuditorUser())
+	}
+	id := Derive(operatorSub, p).TenantID
+	// Pinned: the kit's recorded transcript names this id.
+	if want := "f7ff993e-7260-5923-a55e-e93ead9662c8"; id != want || uuid.MustParse(id).Version() != 5 {
+		t.Errorf("Kit P tenant id = %s, want the UUIDv5 %s", id, want)
+	}
+}

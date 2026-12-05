@@ -19,6 +19,23 @@ export NAVA_IMAGE_TAG
 case $NAVA_IMAGE_TAG in
     dev) echo "fresh-stack: NAVA_IMAGE_TAG=dev is shared by every checkout; unset it or use image-tag.sh" >&2; exit 2 ;;
 esac
+# The stack mounts the dev installation CA (make dev-ca, git-ignored). With no
+# ca.pem, docker creates a directory at the mount source and Temporal and the
+# platform services fail to start much later (QA note on the S33 kit run;
+# TICK-1289): issue the CA first, or stop when the path is not a file.
+ca=deploy/compose/certs/ca.pem
+if [ ! -f "$ca" ]; then
+    if [ -e "$ca" ]; then
+        echo "fresh-stack: $ca is not a regular file (docker creates a directory there when the stack starts without a dev CA); remove it, run make dev-ca and run this again" >&2
+        exit 2
+    fi
+    if ! command -v make >/dev/null 2>&1; then
+        echo "fresh-stack: no dev CA at $ca; run make dev-ca and run this again" >&2
+        exit 2
+    fi
+    echo "fresh-stack: no dev CA at $ca; running make dev-ca"
+    make dev-ca
+fi
 echo "fresh-stack: project ${COMPOSE_PROJECT_NAME:-nava}, images nava/*:$NAVA_IMAGE_TAG"
 if ! docker compose build; then
     echo "fresh-stack: docker compose build failed; the stack was not touched" >&2

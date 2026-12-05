@@ -18,6 +18,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/embedbundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
@@ -101,7 +102,12 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		return err
 	}
 	defer auditPool.Close()
-	public, err := server.NewHandler(log, tel, resolver, paths, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
+	bundle, err := embedbundle.Handler(embedbundle.Embedded())
+	if err != nil {
+		_ = tel.Shutdown(context.WithoutCancel(ctx))
+		return err
+	}
+	public, err := server.NewHandler(log, tel, resolver, paths, server.WithEmbedBundle(bundle), server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
 		server.WithAllocatorPool(allocPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithDevOrigins(cfg.Dev),
 		server.WithFirstPartyClients(cfg.FirstPartyClients))
 	if err != nil {

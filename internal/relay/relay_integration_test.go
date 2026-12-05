@@ -28,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -133,6 +134,15 @@ func mustExec(t testing.TB, conn *pgx.Conn, sql string, args ...any) {
 	}
 }
 
+// execTenant runs sql on db in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t testing.TB, db *pgx.Conn, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(context.Background(), db, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 func count(t testing.TB, conn *pgx.Conn, sql string, args ...any) int {
 	t.Helper()
 	var n int
@@ -175,7 +185,7 @@ func (p probe) histogram(t *testing.T) metricdata.HistogramDataPoint[int64] {
 // apart, oldest first. It returns the ids in that order.
 func seed(t *testing.T, conn *pgx.Conn, tenant uuid.UUID, n, perTarget int) []uuid.UUID {
 	t.Helper()
-	mustExec(t, conn, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+	execTenant(t, conn, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
 	ids := make([]uuid.UUID, n)
 	rows := make([][]any, n)
 	base := time.Now().Add(-time.Hour)
@@ -513,7 +523,7 @@ func TestClaimedFromProducer(t *testing.T) {
 	e := migrated(t)
 	ctx := context.Background()
 	tenant, record := uuid.New(), uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `WITH r AS (INSERT INTO records (tenant_id, id) VALUES ($1, $2) RETURNING tenant_id, id, version)
 		`+recordEntrySQL("create"), tenant, record)
 	origin := uuid.New()
@@ -713,7 +723,7 @@ func TestClaimStrandedStaysInTenant(t *testing.T) {
 	a, b := uuid.New(), uuid.New()
 	shared := "ticket.approval:shared-" + uuid.NewString()
 	deep := func(tenant uuid.UUID, key string) uuid.UUID {
-		mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+		execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
 		head := uuid.Must(uuid.NewV7())
 		// The head is leased (another relay holds it); ScanCap successors fill the window.
 		mustExec(t, e.super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq,
@@ -761,7 +771,7 @@ func TestClaimHeadTestStaysInTenant(t *testing.T) {
 	a, b := uuid.New(), uuid.New()
 	shared := "ticket.approval:shared-" + uuid.NewString()
 	for _, tenant := range []uuid.UUID{a, b} {
-		mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+		execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
 	}
 	victim, aHead := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	mustExec(t, e.super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq,

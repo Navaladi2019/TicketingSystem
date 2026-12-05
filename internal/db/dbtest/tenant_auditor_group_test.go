@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
@@ -37,9 +38,9 @@ func TestP518RequireAuditPermission(t *testing.T) {
 		exec(t, super, "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2::uuid, 'kc-'||$2::uuid::text, $3)", g.tenant, g.id, g.path)
 	}
 	// Tenant A has admin and auditor rows. Tenant B has only an auditors row.
-	exec(t, super, insertAdminGroupRow, tenantA, tenantA)
-	exec(t, super, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", tenantA, auditors)
-	exec(t, super, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", tenantB, bAuditors)
+	execTenant(t, super, platformtest.Update, tenantA, insertAdminGroupRow, tenantA, tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", tenantA, auditors)
+	execTenant(t, super, platformtest.Update, tenantB, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", tenantB, bAuditors)
 	app := asRole(t, "nava_app")
 
 	check := func(ctxTenant string, p identity.Principal, perm string) error {
@@ -92,17 +93,20 @@ func TestP518AuditorRowIsOnboardOnlyAndSameTenant(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantB}, []string{tenantA})
 	seedIdentity(t, super, tenantA, tenantB)
+	// The one committing use goes through onboardExecTenant (with its platform entry); the others are refused.
 	const ins = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
 	onboard := asRole(t, "nava_onboard")
+	// platform-entry: refused (23503)
 	_, err := execIn(onboard, tenantA, ins, tenantA, tenantB)
 	wantSQLState(t, "A's row naming B's group", err, "23503")
 	// Tenant B is active: onboarding may not write it.
+	// platform-entry: refused (42501)
 	_, err = execIn(onboard, tenantB, ins, tenantB, tenantB)
 	wantSQLState(t, "active tenant", err, "42501")
-	if _, err = execIn(onboard, tenantA, ins, tenantA, tenantA); err != nil {
+	if _, err = onboardExecTenant(onboard, tenantA, platformtest.Update, tenantA, ins, tenantA, tenantA); err != nil {
 		t.Fatalf("A's row naming A's group: %v", err)
 	}
-	exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
+	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
 	const update = "UPDATE tenant_auditor_group SET group_id = $2 WHERE tenant_id = $1"
 	const del = "DELETE FROM tenant_auditor_group WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
 	for _, role := range []string{"nava_app", "nava_worker", "nava_groupsync", "nava_onboard"} {
@@ -127,8 +131,9 @@ func TestP518AuditorRowIsOnboardOnlyAndSameTenant(t *testing.T) {
 		t.Errorf("nava_groupsync DELETE of a tombstoned group's pointer: %d rows, %v; want 1, nil", n, err)
 	}
 	exec(t, super, "UPDATE groups SET deleted_at = NULL WHERE tenant_id = $1 AND id = $1", tenantA)
-	exec(t, super, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $1)", tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $1)", tenantA)
 	for _, role := range []string{"nava_app", "nava_worker", "nava_groupsync"} {
+		// platform-entry: refused (42501)
 		_, err := execIn(asRole(t, role), tenantA, ins, tenantB, tenantB)
 		wantSQLState(t, role+" INSERT", err, "42501")
 	}

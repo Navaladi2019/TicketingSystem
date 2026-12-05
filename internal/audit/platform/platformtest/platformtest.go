@@ -17,6 +17,8 @@ package platformtest
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -87,6 +89,120 @@ func Exec(ctx context.Context, db Beginner, subjectType subjects.PlatformType, s
 	}
 	tag, err := tx.Exec(ctx, sql, args...)
 	if err != nil {
+		return tag, err
+	}
+	return tag, tx.Commit(ctx)
+}
+
+// Tenant writes the tenant entry (subject tenant, source onboarding) for
+// each key in tx, as nava_onboard, and restores tx's previous role. A key is
+// the tenant id (a string, uuid.UUID or any fmt.Stringer). The action
+// follows A3-15, one rule for every fixture:
+//
+//   - Create for a tenants INSERT. It also covers the tenant's email-domain
+//     INSERTs in the same transaction, and nothing else.
+//   - Update for a binding, admin-pointer or auditor-pointer INSERT, always,
+//     even in the transaction that creates the tenant (which then holds both
+//     a Create and an Update entry); Update also for an email-domain INSERT
+//     outside the create transaction, and for a domain release (DELETE).
+//   - StateChange for an UPDATE of tenants.state.
+//
+// Write the entry only when the statement changed a row (A3-14).
+//
+// It is idempotent inside one transaction: a second call with the same key
+// and action writes nothing (platform_audit_log_commit_key), so a fixture
+// helper may be called twice in one tx and never writes two identical
+// entries. tx must be able to SET ROLE nava_onboard: the bootstrap superuser,
+// or a session logged in as nava_onboard.
+func Tenant(ctx context.Context, tx pgx.Tx, action string, keys ...any) error {
+	if len(keys) == 0 {
+		return fmt.Errorf("platformtest: tenant %s entry with no tenant key", action)
+	}
+	for _, k := range keys {
+		if !tenantKey.MatchString(fmt.Sprint(k)) {
+			return fmt.Errorf("platformtest: tenant key %q is not a uuid", fmt.Sprint(k))
+		}
+	}
+	// A test that migrates only part of the way (an upgrade or backfill test
+	// stopped before 20261204120000_platform_audit_log) has no log and so no
+	// commit check to satisfy: the entry is skipped, not an error.
+	var prev string
+	var present bool
+	if err := tx.QueryRow(ctx, "SELECT current_user::text, to_regclass('public.platform_audit_log') IS NOT NULL").Scan(&prev, &present); err != nil {
+		return fmt.Errorf("platformtest: current role: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+writerRole); err != nil {
+		return fmt.Errorf("platformtest: SET ROLE %s: %w", writerRole, err)
+	}
+	for _, k := range keys {
+		key := fmt.Sprint(k)
+		if _, err := tx.Exec(ctx, `INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, 'onboarding')
+			ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING`,
+			action, string(subjects.PlatformTenant), key, Actor); err != nil {
+			return fmt.Errorf("platformtest: tenant entry %s %s: %w", action, key, err)
+		}
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{prev}.Sanitize()); err != nil {
+		return fmt.Errorf("platformtest: restore role %s: %w", prev, err)
+	}
+	return nil
+}
+
+// TenantSQL is Tenant as SQL text, for a fixture that writes through psql
+// and has no pgx transaction (docker exec psql in the stack suites). Run it
+// as a superuser inside the transaction that writes the rows (psql -1 or an
+// explicit BEGIN ... COMMIT). It leaves the session role as RESET ROLE
+// finds it. It panics on a key that is not a tenant id, which is a fixture bug.
+func TenantSQL(action string, keys ...any) string {
+	var b strings.Builder
+	b.WriteString("SET LOCAL ROLE " + writerRole + "; ")
+	for _, k := range keys {
+		key := fmt.Sprint(k)
+		if !tenantKey.MatchString(key) {
+			panic(fmt.Sprintf("platformtest: tenant key %q is not a uuid", key))
+		}
+		if !actionWord.MatchString(action) {
+			panic(fmt.Sprintf("platformtest: action %q", action))
+		}
+		fmt.Fprintf(&b, "INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) "+
+			"VALUES (gen_random_uuid(), '%s', '%s', '%s', '%s', 'onboarding') "+
+			"ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING; ",
+			action, string(subjects.PlatformTenant), key, Actor)
+	}
+	b.WriteString("RESET ROLE;")
+	return b.String()
+}
+
+// actionWord keeps TenantSQL's action a plain word (it is interpolated).
+var actionWord = regexp.MustCompile(`^[a-z_]+$`)
+
+// tenantKey is the text form of a tenant id: subject_key is id::text.
+var tenantKey = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// ExecTenant runs sql in its own transaction on db with the tenant entry for
+// key, and commits: the one-statement form for a fixture that writes one
+// tenant's rows. sql may hold several statements when it has no args.
+func ExecTenant(ctx context.Context, db Beginner, action string, key any, sql string, args ...any) (pgconn.CommandTag, error) {
+	return ExecTenants(ctx, db, action, []any{key}, sql, args...)
+}
+
+// ExecTenants is ExecTenant for a statement that writes several tenants'
+// rows: one entry per key.
+func ExecTenants(ctx context.Context, db Beginner, action string, keys []any, sql string, args ...any) (pgconn.CommandTag, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, sql, args...)
+	if err != nil {
+		return tag, err
+	}
+	if err := Tenant(ctx, tx, action, keys...); err != nil {
 		return tag, err
 	}
 	return tag, tx.Commit(ctx)

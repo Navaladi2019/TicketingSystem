@@ -1,0 +1,78 @@
+# S33 fresh-stack run: sh scripts/acceptance/platform-audit.sh
+# 2026-12-05T11:48Z, branch TICK-1271/platform-audit-acceptance-kit at e0f4c090, images nava/*:e0f4c0903519 (scripts/acceptance/fresh-stack.sh), default project and ports. Exit status 0.
+
+stack: keycloak http://127.0.0.1:18081 (issuer base http://localhost:18081), nava-core http://127.0.0.1:18080
+Kit P: tenant f7ff993e-7260-5923-a55e-e93ead9662c8, domain kit-p.test, key kit-platform-audit-p
+
+== precondition: Kit P was never onboarded on this stack
+platform_audit_log rows for Kit P: 0
+
+== AC1: onboard Kit P through nava-onboard (POST /api/v1/operator/tenants)
+Kit P: onboarded, tenant f7ff993e-7260-5923-a55e-e93ead9662c8
+platform_audit_log for Kit P, read as nava_onboard:
+  action       | type   | subject_key                          | actor      | source     | detail
+  create       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/email_domains","value":["kit-p.test"]},{"op":"add","path":"/state","value":"provisioning"}]
+  update       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/idp_aliases","value":["idp-f7ff993e-7260-5923-a55e-e93ead9662c8"]},{"op":"add","path":"/issuer","value":"http://localhost:18081/realms/nava"},{"op":"add","path":"/org_id","value":"330dc434-a3d3-4e1a-a413-d5172727efa6"}]
+  update       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/admin_group_id","value":"a713777d-1113-53e6-9953-d0883400fe04"}]
+  update       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/auditor_group_id","value":"c5c1960b-6fdf-5b5e-8bf0-03b2b4c1dc58"}]
+  state_change | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"replace","path":"/state","value":"active"}]
+  (5 rows)
+AC1: PASS (5 entries create,update,update,update,state_change, all subject tenant/f7ff993e-7260-5923-a55e-e93ead9662c8, actor and source onboarding)
+
+== AC2: replay the onboarding (same key and body), then the auditors reconcile twice
+Kit P: already onboarded (replay 200), tenant f7ff993e-7260-5923-a55e-e93ead9662c8
+replay answered 200; platform_audit_log rows for Kit P: 5 -> 5
+reconcile-auditors #1: created=0 unchanged=1 failed=0
+reconcile-auditors #2: created=0 unchanged=1 failed=0
+platform_audit_log rows for Kit P after the reconciles: 5
+AC2: PASS (replay 200, rows 5 -> 5 -> 5)
+
+== AC3: SELECT on platform_audit_log as tenant-facing roles
+as nava_app: ERROR:  42501: permission denied for table platform_audit_log
+as nava_audit_reader: ERROR:  42501: permission denied for table platform_audit_log
+
+== AC3: Kit P's auditor reads and exports the tenant audit log
+Kit P: created IdP realm kit-idp-p
+created auditor@kit-p.test in kit-idp-p
+pointed idp-f7ff993e-7260-5923-a55e-e93ead9662c8 at realm kit-idp-p
+Kit P: created nava user auditor@kit-p.test
+Kit P: linked auditor@kit-p.test to idp-f7ff993e-7260-5923-a55e-e93ead9662c8
+Kit P: added auditor@kit-p.test to organization t-f7ff993e-7260-5923-a55e-e93ead9662c8
+Kit P: put auditor@kit-p.test in group 45612f56-5f35-414a-8426-f0af2f1ad19f
+Kit P: put auditor@kit-p.test in group 5e26295d-2ffa-4699-925f-6229eeb18c75
+groupsync: the auditor is a principal in Kit P's auditors group (after 1 --once cycles)
+check Kit P: GET http://localhost:18081/realms/nava/protocol/openid-connect/auth client_id=nava-web scope="openid organization:t-f7ff993e-7260-5923-a55e-e93ead9662c8" kc_idp_hint=idp-f7ff993e-7260-5923-a55e-e93ead9662c8 code_challenge_method=S256
+check Kit P: brokered to kit-idp-p's login form; signing in as auditor@kit-p.test
+check Kit P: token iss=http://localhost:18081/realms/nava azp=nava-web organization=[t-f7ff993e-7260-5923-a55e-e93ead9662c8]
+check Kit P: GET /api/v1/me -> 200 tenant_id=f7ff993e-7260-5923-a55e-e93ead9662c8 idp_alias=idp-f7ff993e-7260-5923-a55e-e93ead9662c8
+GET /api/v1/audit/entries as the auditor: 200, 4 entries in 1 page(s)
+GET /api/v1/audit/entries:export as the auditor: 200, lines by kind map[anchor:1 entry:5 header:1 trailer:1]
+read: 4 entries (subject_type/action: map[acl_policy/publish:1 entity_definition/create:3]); 4 of them are Kit P's audit_log rows; platform ids present: false
+export: 5 entries (subject_type/action: map[acl_policy/publish:1 audit_export/export:1 entity_definition/create:3]); 5 of them are Kit P's audit_log rows; platform ids present: false
+AC3: PASS (tenant roles refused true; auditor read 4 entries, export 5 entries, none a platform entry)
+
+== AC4: delete Kit P's admins group in Keycloak, then group sync
+tenant_admin_group rows for Kit P: 1; platform_audit_log rows: 5
+deleted Keycloak group /t/f7ff993e-7260-5923-a55e-e93ead9662c8/admins (7ac66448-6d47-49df-bd70-39d9901f2ae2)
+groupsync: Kit P's admins pointer is gone (after 1 --once cycles)
+tenant_admin_group rows for Kit P: 0; tombstoned groups: 1; platform_audit_log rows: 5 -> 5
+AC4: PASS (pointer deleted by group sync, platform rows 5 -> 5)
+
+== final platform_audit_log for Kit P, read as nava_onboard
+  action       | type   | subject_key                          | actor      | source     | detail
+  create       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/email_domains","value":["kit-p.test"]},{"op":"add","path":"/state","value":"provisioning"}]
+  update       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/idp_aliases","value":["idp-f7ff993e-7260-5923-a55e-e93ead9662c8"]},{"op":"add","path":"/issuer","value":"http://localhost:18081/realms/nava"},{"op":"add","path":"/org_id","value":"330dc434-a3d3-4e1a-a413-d5172727efa6"}]
+  update       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/admin_group_id","value":"a713777d-1113-53e6-9953-d0883400fe04"}]
+  update       | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"add","path":"/auditor_group_id","value":"c5c1960b-6fdf-5b5e-8bf0-03b2b4c1dc58"}]
+  state_change | tenant | f7ff993e-7260-5923-a55e-e93ead9662c8 | onboarding | onboarding | [{"op":"replace","path":"/state","value":"active"}]
+  (5 rows)
+
+platform-audit: PASS (AC1 AC2 AC3 AC4)
+
+# Second run on the same stack (exit status 1, by design: Kit P is already onboarded):
+Kit P: tenant f7ff993e-7260-5923-a55e-e93ead9662c8, domain kit-p.test, key kit-platform-audit-p
+
+== precondition: Kit P was never onboarded on this stack
+    platformaudit_test.go:99: Kit P already has 5 platform_audit_log rows: run on a fresh stack (scripts/acceptance/fresh-stack.sh)
+--- FAIL: TestPlatformAudit (1.71s)
+platform-audit: FAIL

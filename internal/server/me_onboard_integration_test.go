@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
@@ -152,11 +153,9 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 		tn         etTenant
 		org, alias string
 	}{{a, "org-a", "idp-a"}, {b, "org-b", "idp-b"}} {
-		if _, err := super.Exec(t.Context(),
+		execTenant(t, super, platformtest.Update, bind.tn.id,
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
-			bind.tn.id, realm.Issuer(), bind.org, []string{bind.alias}); err != nil {
-			t.Fatal(err)
-		}
+			bind.tn.id, realm.Issuer(), bind.org, []string{bind.alias})
 	}
 	appPool := pool
 	if appPoolOverride != nil {
@@ -412,9 +411,7 @@ func TestGetMeTombstonedAndDisabledPrincipals(t *testing.T) {
 	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", v.tenantToken(t, "a-admin", "tenant-a", "org-a"), "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
 
 	// A tenant that is not active resolves to nobody.
-	if _, err := v.e.super.Exec(t.Context(), "UPDATE tenants SET state = 'provisioning' WHERE id = $1", v.e.b.id); err != nil {
-		t.Fatal(err)
-	}
+	execTenant(t, v.e.super, platformtest.StateChange, v.e.b.id, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", v.e.b.id)
 	wantStatus(t, v.call(t, http.MethodGet, "/api/v1/me", v.tenantToken(t, "b-admin", "tenant-b", "org-b"), "", ""), http.StatusUnauthorized, problem.TenantUnresolved)
 }
 

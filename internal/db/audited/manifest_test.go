@@ -360,7 +360,7 @@ platform:
         update_of: [state]
         when: "(old.state IS DISTINCT FROM new.state)"
     mirror_exempt:
-      - { role: nava_app, privilege: UPDATE, reason: "time_zone is not a lifecycle column" }
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone], reason: "time_zone is not a lifecycle column" }
 `
 	a, err := audited.Parse([]byte(good), grantManifest(t))
 	if err != nil {
@@ -370,23 +370,27 @@ platform:
 		t.Errorf("second trigger = %+v", got)
 	}
 	for name, tc := range map[string]struct{ yaml, want string }{
-		"subject type":     {strings.Replace(good, "subject_type: tenant", "subject_type: record", 1), "not a platform subject type"},
-		"key column":       {strings.Replace(good, "key_column: id", "key_column: Id", 1), `key_column "Id"`},
-		"no triggers":      {good[:strings.Index(good, "    triggers:")] + "    triggers: []\n", "triggers is empty"},
-		"no events":        {strings.Replace(good, "events: [INSERT]", "events: []", 1), "events is empty"},
-		"bad event":        {strings.Replace(good, "events: [INSERT]", "events: [TRUNCATE]", 1), `event "TRUNCATE"`},
-		"repeated event":   {strings.Replace(good, "events: [INSERT]", "events: [INSERT, INSERT]", 1), "events repeat"},
-		"update_of alone":  {strings.Replace(good, "events: [UPDATE]", "events: [DELETE]", 1), "update_of without an UPDATE"},
-		"update_of ident":  {strings.Replace(good, "[state]", "[State]", 1), `update_of column "State"`},
-		"update_of repeat": {strings.Replace(good, "[state]", "[state, state]", 1), "update_of repeats"},
-		"when space":       {strings.Replace(good, `when: "(old`, `when: " (old`, 1), "surrounding space"},
-		"same trigger":     {strings.Replace(good, "      - events: [INSERT]\n", "      - events: [INSERT]\n      - events: [INSERT]\n", 1), "repeats another trigger"},
-		"exempt role":      {strings.Replace(good, "role: nava_app", "role: nava_nobody", 1), `role "nava_nobody"`},
-		"exempt priv":      {strings.Replace(good, "privilege: UPDATE", "privilege: SELECT", 1), `privilege "SELECT"`},
-		"exempt reason":    {strings.Replace(good, `"time_zone is not a lifecycle column"`, `" "`, 1), "reason is required"},
-		"also audited":     {strings.Replace(good, "  tenants:", "  records:", 1), "also listed under audited"},
-		"bad name":         {strings.Replace(good, "  tenants:", "  a.b.c:", 1), "platform: "},
-		"unknown key":      {strings.Replace(good, "attached: true", "attached: true\n    attach: true", 1), "attach"},
+		"subject type":             {strings.Replace(good, "subject_type: tenant", "subject_type: record", 1), "not a platform subject type"},
+		"key column":               {strings.Replace(good, "key_column: id", "key_column: Id", 1), `key_column "Id"`},
+		"no triggers":              {good[:strings.Index(good, "    triggers:")] + "    triggers: []\n", "triggers is empty"},
+		"no events":                {strings.Replace(good, "events: [INSERT]", "events: []", 1), "events is empty"},
+		"bad event":                {strings.Replace(good, "events: [INSERT]", "events: [TRUNCATE]", 1), `event "TRUNCATE"`},
+		"repeated event":           {strings.Replace(good, "events: [INSERT]", "events: [INSERT, INSERT]", 1), "events repeat"},
+		"update_of alone":          {strings.Replace(good, "events: [UPDATE]", "events: [DELETE]", 1), "update_of without an UPDATE"},
+		"update_of ident":          {strings.Replace(good, "[state]", "[State]", 1), `update_of column "State"`},
+		"update_of repeat":         {strings.Replace(good, "[state]", "[state, state]", 1), "update_of repeats"},
+		"when space":               {strings.Replace(good, `when: "(old`, `when: " (old`, 1), "surrounding space"},
+		"same trigger":             {strings.Replace(good, "      - events: [INSERT]\n", "      - events: [INSERT]\n      - events: [INSERT]\n", 1), "repeats another trigger"},
+		"exempt role":              {strings.Replace(good, "role: nava_app", "role: nava_nobody", 1), `role "nava_nobody"`},
+		"exempt priv":              {strings.Replace(good, "privilege: UPDATE", "privilege: SELECT", 1), `privilege "SELECT"`},
+		"exempt reason":            {strings.Replace(good, `"time_zone is not a lifecycle column"`, `" "`, 1), "reason is required"},
+		"exempt no columns":        {strings.Replace(good, "columns: [time_zone], ", "", 1), "UPDATE entry needs columns"},
+		"exempt empty columns":     {strings.Replace(good, "columns: [time_zone]", "columns: []", 1), "UPDATE entry needs columns"},
+		"exempt column ident":      {strings.Replace(good, "[time_zone]", "[Time_Zone]", 1), `columns entry "Time_Zone"`},
+		"exempt columns on DELETE": {strings.Replace(good, "privilege: UPDATE", "privilege: DELETE", 1), "columns is only allowed on an UPDATE"},
+		"also audited":             {strings.Replace(good, "  tenants:", "  records:", 1), "also listed under audited"},
+		"bad name":                 {strings.Replace(good, "  tenants:", "  a.b.c:", 1), "platform: "},
+		"unknown key":              {strings.Replace(good, "attached: true", "attached: true\n    attach: true", 1), "attach"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := audited.Parse([]byte(tc.yaml), grantManifest(t))
@@ -406,8 +410,32 @@ func TestRealPlatformIsTheRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := a.PlatformTableNames(); !slices.Equal(got, []string{"embedding_client_registry"}) {
-		t.Fatalf("platform tables = %v, want the registry only (Task A)", got)
+	wantTables := []string{"embedding_client_registry", "tenant_admin_group", "tenant_auditor_group", "tenant_email_domain", "tenant_identity_binding", "tenants"}
+	if got := a.PlatformTableNames(); !slices.Equal(got, wantTables) {
+		t.Fatalf("platform tables = %v, want %v (A3-11)", got, wantTables)
+	}
+	for _, name := range wantTables[1:] {
+		p := a.Platform[name]
+		if p.SubjectType != "tenant" || !p.Attached || len(p.Triggers) == 0 {
+			t.Errorf("%s = %+v, want an attached tenant-subject table with triggers", name, p)
+		}
+		if _, exempt := a.Exempt[name]; exempt {
+			t.Errorf("%s is under platform: and exempt:", name)
+		}
+	}
+	if _, ok := a.Exempt["pending_invite"]; !ok {
+		t.Error("pending_invite must stay exempt (A3-11)")
+	}
+	ten := a.Platform["tenants"]
+	if ten.KeyColumn != "id" || len(ten.Triggers) != 2 || !slices.Equal(ten.Triggers[1].UpdateOf, []string{"state"}) ||
+		ten.Triggers[1].When != "(old.state IS DISTINCT FROM new.state)" || len(ten.MirrorExempt) != 1 ||
+		ten.MirrorExempt[0].Role != "nava_app" || ten.MirrorExempt[0].Privilege != "UPDATE" {
+		t.Errorf("tenants = %+v, want INSERT and UPDATE OF state WHEN changed, keyed by id, nava_app UPDATE exempt", ten)
+	}
+	for _, name := range []string{"tenant_admin_group", "tenant_auditor_group"} {
+		if me := a.Platform[name].MirrorExempt; len(me) != 1 || me[0].Role != "nava_groupsync" || me[0].Privilege != "DELETE" {
+			t.Errorf("%s mirror_exempt = %+v, want nava_groupsync DELETE", name, me)
+		}
 	}
 	p := a.Platform["embedding_client_registry"]
 	if p.SubjectType != "embedding_client_registry" || p.KeyColumn != "client_id" || !p.Attached || len(p.MirrorExempt) != 0 ||

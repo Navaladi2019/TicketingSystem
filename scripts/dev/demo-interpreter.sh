@@ -132,7 +132,16 @@ approve_id() {
 # its start. A seed, as the superuser: cmd/demo-interpreter writes no tenants
 # or record table (PLAN-003 D-3-6). A rerun keeps both rows and the origin.
 seed_record() {
-	printf "INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;\n" "$TENANT_ID" | psql_q
+	# The tenants row commits with its platform entry (ADR-004-A3 A3-11).
+	printf "BEGIN;
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+VALUES (gen_random_uuid(), 'create', 'tenant', '%s', 'operator:fixture', 'onboarding')
+ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
+RESET ROLE;
+INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;
+COMMIT;
+" "$TENANT_ID" "$TENANT_ID" | psql_q
 	# DEFINITION's row (cascade_start's definition foreign key, P3-40) on an
 	# entity type of its own, each row with its config entry in one statement
 	# (the entity_definitions commit check, P5-32, and the workflow_definitions

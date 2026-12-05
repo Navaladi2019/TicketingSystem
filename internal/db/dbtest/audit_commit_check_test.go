@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 )
 
@@ -738,11 +739,15 @@ func youngFixture(t *testing.T) (*pgx.Conn, string) {
 	return super, young
 }
 
-// newTenant inserts an active tenant, absent from audit_log's statistics.
+// newTenant inserts an active tenant, absent from audit_log's statistics,
+// with its platform entry (ADR-004-A3).
 func newTenant(t *testing.T, super *pgx.Conn, prefix string, n int) string {
 	t.Helper()
 	id := fmt.Sprintf("%s-0000-7000-8000-%012x", prefix, n)
-	exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", id)
+	if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Create, id,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active')", id); err != nil {
+		t.Fatalf("insert tenant %s: %v", id, err)
+	}
 	return id
 }
 

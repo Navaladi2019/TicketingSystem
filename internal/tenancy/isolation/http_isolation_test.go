@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
@@ -67,7 +68,7 @@ func newAPIRunnerAs(t *testing.T, actor Actor, opts ...server.Option) *apiRunner
 
 	// Bind the test realm's organization to tenant A for this test only.
 	super := suite.superConn(t)
-	if _, err := super.Exec(t.Context(),
+	if _, err := platformtest.ExecTenant(t.Context(), super, platformtest.Update, TenantA,
 		"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
 		TenantA, realm.Issuer(), isoOrgID, []string{HTTPIdPA}); err != nil {
 		t.Fatal(err)

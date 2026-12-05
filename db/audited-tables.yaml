@@ -47,8 +47,9 @@
 #     events:          INSERT, UPDATE and/or DELETE.
 #     update_of:       optional UPDATE OF column list.
 #     when:            optional WHEN, as pg_get_triggerdef deparses it.
-#   mirror_exempt:     [{role, privilege, reason}] write privileges that fire
+#   mirror_exempt:     [{role, privilege, reason, columns}] write privileges that fire
 #                      no check (A3-10 rule (ii), enforced from T-A3-4).
+#                      An UPDATE entry must list the columns it covers.
 #
 # Adding, removing or exempting a table is a security-review change (D-P10).
 
@@ -237,18 +238,8 @@ exempt:
     reason: "Cascade start key (A5). A suppressed or rejected cascade is audited as a cascade_key entry by the pipeline (ADR-004-E1)."
   idempotency_keys:
     reason: "HTTP replay cache; the write it replays is audited."
-  tenants:
-    reason: "Tenant lifecycle, written by onboarding, and the tenant time zone nava_app sets (TICK-795). R2 has no tenant subject type; the epic that audits onboarding registers one (I8)."
-  tenant_identity_binding:
-    reason: "Onboarding's binding to the identity provider. R2 has no subject type for it (I8)."
-  tenant_email_domain:
-    reason: "Onboarding's email-domain claims. R2 has no subject type for them (I8)."
   pending_invite:
     reason: "Onboarding invites. R2 has no subject type for them (I8)."
-  tenant_admin_group:
-    reason: "Pointer to the tenant's admins group, set once by onboarding. R2 has no subject type for it (I8)."
-  tenant_auditor_group:
-    reason: "Pointer to the tenant's auditors group, set once by onboarding. R2 has no subject type for it (I8)."
   principals:
     reason: "Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8)."
   groups:
@@ -274,3 +265,46 @@ platform:
     attached: true
     triggers:
       - events: [INSERT, UPDATE, DELETE]
+
+  # TICK-1270 (ADR-004-A3 A3-11, 20261205120000): the tenant lifecycle tables.
+  # internal/onboard writes the entry (subject tenant, key the tenant id) in
+  # the transaction of each step that changed a row (A3-14, A3-15).
+  tenants:
+    subject_type: tenant
+    key_column: id
+    attached: true
+    triggers:
+      - events: [INSERT]
+      - events: [UPDATE]
+        update_of: [state]
+        when: "(old.state IS DISTINCT FROM new.state)"
+    mirror_exempt:
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone], reason: "time_zone is not a lifecycle column; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795)" }
+  tenant_identity_binding:
+    subject_type: tenant
+    key_column: tenant_id
+    attached: true
+    triggers:
+      - events: [INSERT]
+  tenant_email_domain:
+    subject_type: tenant
+    key_column: tenant_id
+    attached: true
+    triggers:
+      - events: [INSERT, DELETE]
+  tenant_admin_group:
+    subject_type: tenant
+    key_column: tenant_id
+    attached: true
+    triggers:
+      - events: [INSERT]
+    mirror_exempt:
+      - { role: nava_groupsync, privilege: DELETE, reason: "Mirror of the identity provider: group sync deletes the pointer when Keycloak drops the group, directly or through REFERENCES groups ON DELETE CASCADE; Keycloak is the source and holds its event log (ADR-004-E5 D5)." }
+  tenant_auditor_group:
+    subject_type: tenant
+    key_column: tenant_id
+    attached: true
+    triggers:
+      - events: [INSERT]
+    mirror_exempt:
+      - { role: nava_groupsync, privilege: DELETE, reason: "Mirror of the identity provider: group sync deletes the pointer when Keycloak drops the group, directly or through REFERENCES groups ON DELETE CASCADE; Keycloak is the source and holds its event log (ADR-004-E5 D5)." }

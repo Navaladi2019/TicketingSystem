@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 )
 
@@ -84,15 +85,16 @@ func execIn(conn *pgx.Conn, tenant, sql string, args ...any) (int64, error) {
 }
 
 // seedTenants writes, as the superuser, active tenants with one row in every
-// tenant table each, and provisioning tenants with only their tenants row.
+// tenant table each, and provisioning tenants with only their tenants row,
+// each tenant write with its platform entry (ADR-004-A3).
 func seedTenants(t *testing.T, super *pgx.Conn, active, provisioning []string) {
 	t.Helper()
 	for _, id := range provisioning {
-		exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", id)
+		execTenant(t, super, platformtest.Create, id, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", id)
 	}
 	for i, id := range active {
-		exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", id)
-		exec(t, super, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)",
+		execTenant(t, super, platformtest.Create, id, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", id)
+		execTenant(t, super, platformtest.Update, id, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)",
 			id, fmt.Sprintf("org-%d", i))
 		exec(t, super, recordWrite(t, super, "INSERT INTO records (tenant_id, id) VALUES ($1, $1)"), id)
 		exec(t, super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq)
@@ -257,11 +259,13 @@ func TestT09DuplicateBindingRejected(t *testing.T) {
 	seedTenants(t, super, []string{tenantA}, []string{tenantX})
 	onboard := asRole(t, "nava_onboard")
 	// tenantA holds (https://kc/realms/nava, org-0).
+	// platform-entry: refused (23505)
 	_, err := execIn(onboard, tenantX, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-0')", tenantX)
 	wantSQLState(t, "X binds A's (issuer, org_id)", err, "23505")
-	if _, err := execIn(onboard, tenantX, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-x')", tenantX); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantX, platformtest.Update, tenantX, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-x')", tenantX); err != nil {
 		t.Fatalf("X binds a new org: %v", err)
 	}
+	// platform-entry: refused (23505)
 	_, err = execIn(onboard, tenantX, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, 'https://kc/realms/nava', 'org-x', '{saml}')", tenantX)
 	wantSQLState(t, "X binds its org twice", err, "23505")
 }
@@ -272,8 +276,10 @@ func TestT09OnboardCannotBindActiveTenant(t *testing.T) {
 	migratedPlatform(t)
 	seedTenants(t, superNava(t), []string{tenantA}, nil)
 	onboard := asRole(t, "nava_onboard")
+	// platform-entry: refused (42501)
 	_, err := execIn(onboard, tenantA, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-new')", tenantA)
 	wantSQLState(t, "binding for active tenant A", err, "42501")
+	// platform-entry: refused (42501)
 	_, err = execIn(onboard, "", "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-new')", tenantA)
 	wantSQLState(t, "binding with no tenant set", err, "42501")
 }
@@ -287,24 +293,26 @@ func TestT09OnboardActivation(t *testing.T) {
 	onboard := asRole(t, "nava_onboard")
 
 	// Onboarding creates its tenant inside InTenantTx(newTenantID).
-	if _, err := execIn(onboard, tenantX, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', '\\x01')", tenantX); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantX, platformtest.Create, tenantX, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', '\\x01')", tenantX); err != nil {
 		t.Fatalf("create X: %v", err)
 	}
+	// platform-entry: refused (42501)
 	_, err := execIn(onboard, tenantX, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", "0190a000-0000-7000-8000-0000000000f3")
 	wantSQLState(t, "create a tenant other than app.tenant_id", err, "42501")
+	// platform-entry: refused (42501)
 	_, err = execIn(onboard, "0190a000-0000-7000-8000-0000000000f4", "INSERT INTO tenants (id, state) VALUES ($1, 'active')", "0190a000-0000-7000-8000-0000000000f4")
 	wantSQLState(t, "create a tenant already active", err, "42501")
 
 	state := func(id string) string {
 		return queryString(t, super, "SELECT state FROM tenants WHERE id = $1", id)
 	}
-	if n, err := execIn(onboard, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 || state(tenantX) != "active" {
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 || state(tenantX) != "active" {
 		t.Fatalf("activate X: %d rows, %v, state %s; want 1, nil, active", n, err, state(tenantX))
 	}
-	if n, err := execIn(onboard, tenantX, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX); err != nil || n != 0 || state(tenantX) != "active" {
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX); err != nil || n != 0 || state(tenantX) != "active" {
 		t.Errorf("move X back: %d rows, %v, state %s; want 0, nil, active", n, err, state(tenantX))
 	}
-	if n, err := execIn(onboard, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil || n != 0 || state(tenantY) != "provisioning" {
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantY, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil || n != 0 || state(tenantY) != "provisioning" {
 		t.Errorf("activate Y from X: %d rows, %v, state %s; want 0, nil, provisioning", n, err, state(tenantY))
 	}
 	// Only state is updatable.
@@ -319,9 +327,10 @@ func TestT09OnboardCannotBindOtherProvisioningTenant(t *testing.T) {
 	migratedPlatform(t)
 	seedTenants(t, superNava(t), nil, []string{tenantX, tenantY})
 	onboard := asRole(t, "nava_onboard")
+	// platform-entry: refused (42501)
 	_, err := execIn(onboard, tenantX, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-y')", tenantY)
 	wantSQLState(t, "bind Y from InTenantTx(X)", err, "42501")
-	if _, err := execIn(onboard, tenantY, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-y')", tenantY); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantY, platformtest.Update, tenantY, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-y')", tenantY); err != nil {
 		t.Fatalf("bind Y from InTenantTx(Y): %v", err)
 	}
 }
@@ -359,13 +368,13 @@ func TestT09OnboardReadsOnlyOwnRowInEitherState(t *testing.T) {
 	}
 	const all = "SELECT id::text, state FROM tenants ORDER BY id"
 
-	if _, err := execIn(onboard, tenantX, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', '\\x01')", tenantX); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantX, platformtest.Create, tenantX, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', '\\x01')", tenantX); err != nil {
 		t.Fatalf("create X: %v", err)
 	}
 	if got, want := rowsIn(tenantX, all), []string{tenantX + "/provisioning"}; !slices.Equal(got, want) {
 		t.Errorf("provisioning X sees %v, want %v", got, want)
 	}
-	if n, err := execIn(onboard, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 {
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 {
 		t.Fatalf("activate X: %d rows, %v; want 1, nil", n, err)
 	}
 	if got, want := rowsIn(tenantX, all), []string{tenantX + "/active"}; !slices.Equal(got, want) {
@@ -377,6 +386,7 @@ func TestT09OnboardReadsOnlyOwnRowInEitherState(t *testing.T) {
 	if got := rowsIn("", all); len(got) != 0 {
 		t.Errorf("no tenant set sees %v, want none", got)
 	}
+	// platform-entry: refused (42501)
 	_, err := execIn(onboard, tenantX, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', 'org-x')", tenantX)
 	wantSQLState(t, "bind X after activation", err, "42501")
 }
@@ -392,7 +402,7 @@ func TestT09OnboardSelectIsColumnList(t *testing.T) {
 	onboard := asRole(t, "nava_onboard")
 	ctx := context.Background()
 
-	if _, err := execIn(onboard, tenantX, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', '\\x01')", tenantX); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantX, platformtest.Create, tenantX, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', '\\x01')", tenantX); err != nil {
 		t.Fatalf("create X: %v", err)
 	}
 	_, err := execIn(onboard, tenantX, "SELECT probe FROM tenants")
@@ -405,11 +415,11 @@ func TestT09OnboardSelectIsColumnList(t *testing.T) {
 		t.Fatalf("read granted columns: %s/%s, %v; want %s/provisioning", id, state, err, tenantX)
 	}
 
-	if n, err := execIn(onboard, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1 RETURNING id", tenantX); err != nil || n != 1 {
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1 RETURNING id", tenantX); err != nil || n != 1 {
 		t.Fatalf("activate X with RETURNING id: %d rows, %v; want 1, nil", n, err)
 	}
-	exec(t, super, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX)
-	if n, err := execIn(onboard, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 {
+	execTenant(t, super, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantX)
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.StateChange, tenantX, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil || n != 1 {
 		t.Fatalf("activate X: %d rows, %v; want 1, nil", n, err)
 	}
 }

@@ -482,12 +482,16 @@ func Paths() []Path {
 			"SELECT issuer, org_id FROM tenant_identity_binding WHERE tenant_id = $1", TenantB),
 		sql("tenants: read tenant B", "nava_app", OwnRowsOnly,
 			"SELECT id FROM tenants WHERE id = $1", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenants: onboarding creates a tenant other than its own", "nava_onboard", Denied,
 			"INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", NewID),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenants: onboarding changes tenant B's state", "nava_onboard", Denied,
 			"UPDATE tenants SET state = 'active' WHERE id = $1", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenant_identity_binding: onboarding binds tenant B", "nava_onboard", Denied,
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://idp.example/realms/iso', 'org-iso')", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenant_identity_binding: onboarding rebinds its own active tenant", "nava_onboard", Denied,
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://idp.example/realms/iso', 'org-iso')", TenantA),
 		// pending_invite (T252a, TICK-254): both tenants invited the same
@@ -566,6 +570,7 @@ func Paths() []Path {
 			"UPDATE entity_definition_versions SET compat = 'breaking' WHERE tenant_id = $1", TenantB),
 		sql("tenant_admin_group: read tenant B's admins group", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM tenant_admin_group WHERE tenant_id = $1", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenant_admin_group: name an admins group for tenant B", "nava_onboard", Denied,
 			"INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", TenantB, GroupB1),
 		sql("tenant_admin_group: point tenant B's admins at another group", "nava_app", Denied,
@@ -574,6 +579,7 @@ func Paths() []Path {
 			"SELECT tenant_id FROM tenant_auditor_group WHERE tenant_id = $1", TenantB),
 		sql("tenant_auditor_group: onboarding reads tenant B's auditors row", "nava_onboard", Denied,
 			"SELECT tenant_id FROM tenant_auditor_group WHERE tenant_id = $1", TenantB),
+		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)
 		sql("tenant_auditor_group: name an auditors group for tenant B", "nava_onboard", Denied,
 			"INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", TenantB, GroupB1),
 		sql("tenant_auditor_group: point tenant B's auditors at another group", "nava_app", Denied,

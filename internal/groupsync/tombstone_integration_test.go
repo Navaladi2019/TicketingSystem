@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/groupsync"
 
 	"github.com/google/uuid"
@@ -58,11 +59,20 @@ func exec(t *testing.T, super *pgx.Conn, sql string, args ...any) {
 	}
 }
 
+// execTenant runs sql on super in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t *testing.T, super *pgx.Conn, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(context.Background(), super, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 // seedPointers records gadm / gaud as the tenant's admins / auditors groups.
 func seedPointers(t *testing.T, super *pgx.Conn, tid uuid.UUID) {
 	t.Helper()
-	exec(t, super, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tid, gid(t, super, tid, "gadm"))
-	exec(t, super, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", tid, gid(t, super, tid, "gaud"))
+	execTenant(t, super, platformtest.Update, tid, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tid, gid(t, super, tid, "gadm"))
+	execTenant(t, super, platformtest.Update, tid, "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)", tid, gid(t, super, tid, "gaud"))
 }
 
 // CI-E5-1, CI-E5-4, CI-E5-5b, acceptance 2, and TICK-538's risk check

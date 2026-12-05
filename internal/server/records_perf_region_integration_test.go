@@ -61,6 +61,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/estimates"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -510,7 +511,15 @@ func (e *perfEnv) regionBranchCheck(t *testing.T) {
 // fill, so every perf tenant gets a binding first, as a live tenant has.
 func (e *perfEnv) regionRefresh(t *testing.T) {
 	t.Helper()
-	e.exec(t, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id)
+	var perfTenants []string
+	if err := e.super.QueryRow(t.Context(), "SELECT coalesce(array_agg(tenant_id::text), '{}') FROM perf_tenant").Scan(&perfTenants); err != nil {
+		t.Fatalf("perf tenants: %v", err)
+	}
+	keys := make([]any, len(perfTenants))
+	for i, id := range perfTenants {
+		keys[i] = id
+	}
+	execTenants(t, e.super, platformtest.Update, keys, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id)
 		SELECT tenant_id, 'https://kc.perf.test/realms/nava', 'perf-org-' || tn FROM perf_tenant ON CONFLICT DO NOTHING`)
 	e.estimatesCycle(t)
 	for _, k := range []string{"ticket", "bench_rare", "bench_conc"} {

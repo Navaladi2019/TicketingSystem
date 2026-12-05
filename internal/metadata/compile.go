@@ -345,6 +345,7 @@ func checkShape(doc map[string]any, bad *problems) (map[string]map[string]any, e
 	}
 	w.checkRefs()
 	w.checkMarked(doc)
+	w.checkRules(doc)
 
 	rawProps, ok := doc["properties"].(map[string]any)
 	if !ok {
@@ -394,9 +395,12 @@ type walker struct {
 	// writeOnly (ADR-004 R6). The marker is allowed nowhere else.
 	marked map[string]bool
 	// valueSites are the paths of every const, enum, examples and pattern keyword
-	// (an anchored pattern spells out a literal).
+	// (an anchored pattern spells out a literal), and of the const and enum
+	// in every x-nava-rule's "when" (C8).
 	valueSites [][]string
 	refs       []refSite
+	// rules are the x-nava-rule form hints, checked by checkRules (C8).
+	rules []ruleSite
 	// nestedFilterable and searchable are the paths of an x-nava-filterable
 	// not directly on a top-level property and of every x-nava-searchable.
 	nestedFilterable [][]string
@@ -498,6 +502,8 @@ func (w *walker) walk(node any, path []string) {
 			}
 		case kw == SearchableKeyword:
 			w.searchable = append(w.searchable, at(kw))
+		case kw == RuleKeyword:
+			w.recordRule(v, path)
 		case subschemaKind(kw) == oneSubschema:
 			w.walk(v, at(kw))
 		case subschemaKind(kw) == subschemaArray:

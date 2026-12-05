@@ -26,6 +26,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.temporal.io/api/serviceerror"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -62,7 +63,7 @@ type producer struct {
 func newProducer(t *testing.T, e env) *producer {
 	t.Helper()
 	p := &producer{t: t, e: e, tenant: uuid.New(), record: uuid.New()}
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", p.tenant)
+	execTenant(t, e.super, platformtest.Create, p.tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", p.tenant)
 	mustExec(t, e.super, `WITH r AS (INSERT INTO records (tenant_id, id) VALUES ($1, $2) RETURNING tenant_id, id, version)
 		`+recordEntrySQL("create"), p.tenant, p.record)
 	return p
@@ -289,7 +290,7 @@ func TestInvalidTargetKeyRow(t *testing.T) {
 	ctx := context.Background()
 	fe, addr := startFrontend(t)
 	tenant, id := uuid.New(), uuid.Must(uuid.NewV7())
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq)
 		VALUES ($1, $2, 'approve', 'd', 'ticket.approval:alice@example.com', 1)`, id, tenant)
 	d, _, _ := dispatcherOn(t, e.relay, addr, Options{})
@@ -313,7 +314,7 @@ func TestKindAllowListRowIsDead(t *testing.T) {
 	ctx := context.Background()
 	fe, addr := startFrontend(t)
 	tenant, id, ref := uuid.New(), uuid.Must(uuid.NewV7()), uuid.NewString()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq, payload)
 		VALUES ($1, $2, $3, 'd', $4, 1, $5::jsonb)`, id, tenant, outbox.InterpreterKind,
 		outbox.InterpreterKind+":"+id.String(),

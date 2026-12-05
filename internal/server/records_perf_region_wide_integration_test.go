@@ -38,6 +38,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -328,7 +329,7 @@ func (e *perfEnv) wideSetup(t *testing.T) {
 		"CHECKPOINT"} {
 		e.exec(t, s)
 	}
-	e.exec(t, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc.perf.test/realms/nava', 'perf-org-wide') ON CONFLICT DO NOTHING`, tn.id)
+	execTenant(t, e.super, platformtest.Update, tn.id, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc.perf.test/realms/nava', 'perf-org-wide') ON CONFLICT DO NOTHING`, tn.id)
 	e.estimatesCycle(t)
 	var ne int64
 	if err := e.super.QueryRow(ctx, "SELECT live_records FROM entity_record_estimates WHERE tenant_id = $1 AND entity_definition_id = $2",

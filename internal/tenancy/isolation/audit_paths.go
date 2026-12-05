@@ -18,6 +18,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	platformdb "github.com/Navaladi2019/TicketingSystem/internal/platform/db"
@@ -455,7 +456,8 @@ func auditOnboardPinned(ctx context.Context, cl Cluster) error {
 		return err
 	}
 	defer func() { _ = auditCleanup(context.Background(), super) }()
-	if _, err := super.Exec(ctx, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", auditProvisioningTenant); err != nil {
+	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Create, auditProvisioningTenant,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", auditProvisioningTenant); err != nil {
 		return err
 	}
 	subject := uuid.NewString() // the same subject in P, A and B

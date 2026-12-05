@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // P3-02 (TICK-340): entity_definitions and entity_definition_versions under
@@ -321,7 +323,10 @@ func TestP302OnboardSeedsOnlyProvisioning(t *testing.T) {
 	_, err = execIn(onboard, tenantA, insertVersion, tenantA, tenantA, tenantA, 1, testSchema, schemaSum(testSchema), "initial", nil)
 	wantSQLState(t, "nava_onboard seeds a version into its own active tenant", err, "42501")
 
-	exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX)
+	if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.StateChange, tenantX,
+		"UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil {
+		t.Fatalf("activate tenant X: %v", err)
+	}
 	_, err = execIn(onboard, tenantX, insertTypeNewID, tenantX, "incident", "INC")
 	wantSQLState(t, "nava_onboard seeds a type after activation", err, "42501")
 	if got := queryString(t, super, "SELECT count(*)::text FROM entity_definitions WHERE tenant_id = $1", tenantX); got != "1" {

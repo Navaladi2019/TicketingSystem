@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 )
 
@@ -149,6 +150,10 @@ func TestP533ActivatingInTheAuditedWritesTransactionFailsClosed(t *testing.T) {
 			return err
 		}
 		if _, err := tx.Exec(ctx, insertEntryAs, tenantX, uuid.NewString(), row, 1, "record"); err != nil {
+			return err
+		}
+		// The tenant entry, so only the audit_log commit check can refuse COMMIT.
+		if err := platformtest.Tenant(ctx, tx, platformtest.StateChange, tenantX); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX)

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/groupsync"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -53,9 +54,7 @@ func TestDeletedAdminGroupCascadesAndSyncStillCommits(t *testing.T) {
 	if err := super.QueryRow(context.Background(), "SELECT id FROM groups WHERE tenant_id = $1 AND keycloak_group_id = 'gadm'", tid).Scan(&adminID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := super.Exec(context.Background(), "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tid, adminID); err != nil {
-		t.Fatal(err)
-	}
+	execTenant(t, super, platformtest.Update, tid, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tid, adminID)
 
 	// A cycle that keeps the admins group does not warn.
 	if strings.Contains(logs.String(), "admins group was deleted") {

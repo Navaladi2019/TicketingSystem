@@ -16,6 +16,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/groupsync"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
@@ -210,7 +211,7 @@ func TestClosureUnrootedCountIsTenantScoped(t *testing.T) {
 	super, pool := cluster(t)
 	a, b := uuid.New(), uuid.New()
 	seedTenant(t, super, a, 1)
-	exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", b)
+	execTenant(t, super, platformtest.Create, b, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", b)
 	seedOrphan(t, super, b, "orphan-b")
 	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
 	s, reader, wl := meteredSyncer(t, pool, dir)
