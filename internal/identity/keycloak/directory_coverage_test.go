@@ -590,6 +590,72 @@ func TestChangesSince(t *testing.T) {
 			t.Fatalf("cursor: %+v %v", again, err)
 		}
 	})
+	// TICK-821 (ADR-007 D4): a service-account user carries its client id,
+	// its organizations and whether it is in another tenant's group; a person
+	// costs no extra read.
+	t.Run("service account facts", func(t *testing.T) {
+		t.Parallel()
+		for name, tc := range map[string]struct {
+			groups, orgs string
+			wantOther    bool
+			wantOrgs     []string
+		}{
+			"one tenant": {fmt.Sprintf(`[{"id":"g-root","path":%q}]`, rootA), `[{"id":"org-a"}]`, false, []string{"org-a"}},
+			"two tenants": {fmt.Sprintf(`[{"id":"g-root","path":%q},{"id":"g-b","path":%q}]`, rootA, "/t/"+tB.String()),
+				`[{"id":"org-b"},{"id":"org-a"}]`, true, []string{"org-a", "org-b"}},
+			"no organization": {fmt.Sprintf(`[{"id":"g-root","path":%q}]`, rootA), `[]`, false, nil},
+		} {
+			r := full()
+			r["GET /groups/g-root/members"] = ok(`[{"id":"u1","email":"a@x.test","enabled":true},
+				{"id":"sa1","username":"service-account-host","enabled":true,"serviceAccountClientId":"host"}]`)
+			r["GET /users/sa1/federated-identity"] = ok(`[]`)
+			r["GET /users/sa1/groups"] = ok(tc.groups)
+			r["GET /organizations/members/sa1/organizations"] = ok(tc.orgs)
+			kc, url := newRouteKC(t, r)
+			d, _ := directoryFor(t, url)
+			snap, _, err := d.ChangesSince(t.Context(), tA, "")
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			var sa, person identity.DirectoryUser
+			for _, u := range snap.Users {
+				switch u.KeycloakUserID {
+				case "sa1":
+					sa = u
+				case "u1":
+					person = u
+				}
+			}
+			if sa.ServiceAccountClientID != "host" || sa.InOtherTenantGroup != tc.wantOther || len(sa.OrganizationIDs) != len(tc.wantOrgs) {
+				t.Fatalf("%s: service account = %+v", name, sa)
+			}
+			for i, o := range tc.wantOrgs {
+				if sa.OrganizationIDs[i] != o {
+					t.Fatalf("%s: organizations = %v, want %v (sorted)", name, sa.OrganizationIDs, tc.wantOrgs)
+				}
+			}
+			if person.ServiceAccountClientID != "" || person.OrganizationIDs != nil || person.InOtherTenantGroup {
+				t.Fatalf("%s: person carries service-account facts: %+v", name, person)
+			}
+			if n := kc.count("GET /users/u1/groups") + kc.count("GET /organizations/members/u1/organizations"); n != 0 {
+				t.Fatalf("%s: %d extra reads for a person", name, n)
+			}
+		}
+	})
+	t.Run("a failed service-account read fails the snapshot", func(t *testing.T) {
+		t.Parallel()
+		for _, route := range []string{"GET /users/sa1/groups", "GET /organizations/members/sa1/organizations"} {
+			r := full()
+			r["GET /groups/g-root/members"] = ok(`[{"id":"sa1","enabled":true,"serviceAccountClientId":"host"}]`)
+			r["GET /users/sa1/federated-identity"] = ok(`[]`)
+			r["GET /users/sa1/groups"] = ok(`[]`)
+			r["GET /organizations/members/sa1/organizations"] = ok(`[{"id":"org-a"}]`)
+			r[route] = kcAnswer{status: http.StatusInternalServerError, body: `{}`}
+			if _, _, err := dir(t, r).ChangesSince(t.Context(), tA, ""); err == nil {
+				t.Fatalf("%s answering 500: the snapshot must fail", route)
+			}
+		}
+	})
 	t.Run("no tenant", func(t *testing.T) {
 		t.Parallel()
 		if _, _, err := dir(t, full()).ChangesSince(t.Context(), uuid.Nil, ""); !errors.Is(err, identity.ErrInvalidInput) {

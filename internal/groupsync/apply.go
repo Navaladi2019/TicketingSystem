@@ -62,6 +62,9 @@ type stats struct {
 	// Ignored is the number of snapshot groups and org units whose path is
 	// outside the subtree they may be written to.
 	Ignored int
+	// IntegrationsRefused are the service accounts left out of the run
+	// because they do not belong to exactly this one tenant (ADR-007 D4).
+	IntegrationsRefused []refusedIntegration
 }
 
 // ---- path rules ------------------------------------------------------------
@@ -112,6 +115,13 @@ func apply(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, changes identity.
 	if err != nil {
 		return st, err
 	}
+	orgs, err := boundOrgs(ctx, tx, tid)
+	if err != nil {
+		return st, err
+	}
+	var refused map[string]bool
+	changes.Users, refused, st.IntegrationsRefused = filterIntegrations(changes.Users, orgs)
+	groups, units = dropMembers(groups, refused), dropMembers(units, refused)
 	userIDs, err := applyPrincipals(ctx, tx, tid, changes.Users, bound, now, &st)
 	if err != nil {
 		return st, err
@@ -178,6 +188,112 @@ func boundAliases(ctx context.Context, tx pgx.Tx, tid string) (map[string]bool, 
 		return nil, fmt.Errorf("read bound idps: %w", err)
 	}
 	return bound, nil
+}
+
+// boundOrgs is the set of Keycloak organization ids bound to the tenant.
+func boundOrgs(ctx context.Context, tx pgx.Tx, tid string) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, `SELECT org_id FROM tenant_identity_binding WHERE tenant_id = $1::uuid`, tid)
+	if err != nil {
+		return nil, fmt.Errorf("read bound organizations: %w", err)
+	}
+	defer rows.Close()
+	orgs := map[string]bool{}
+	for rows.Next() {
+		var o string
+		if err := rows.Scan(&o); err != nil {
+			return nil, fmt.Errorf("read bound organizations: %w", err)
+		}
+		orgs[o] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read bound organizations: %w", err)
+	}
+	return orgs, nil
+}
+
+// refusedIntegration is a service account sync left out, and why. ClientID is
+// the Keycloak clientId the operator registered: safe to log, never a secret.
+type refusedIntegration struct {
+	ClientID string
+	Reason   string
+}
+
+// Reasons a service account is not recorded (ADR-007 D4, RR2: an integration
+// principal never spans tenants).
+const (
+	refuseOtherTenantGroup = "member of another tenant's group"
+	refuseOrgCount         = "not a member of exactly one organization"
+	refuseOrgNotBound      = "organization not bound to this tenant"
+)
+
+// integrationRefusal says why u, a service account, may not be this tenant's
+// integration principal, or "" when it may: it is a member of exactly one
+// Keycloak organization, that organization is bound to this tenant, and it
+// is in no group under another tenant's subtree. Keycloak enforces none of
+// this (spike S2), so sync does, every cycle.
+func integrationRefusal(u identity.DirectoryUser, orgs map[string]bool) string {
+	switch {
+	case u.InOtherTenantGroup:
+		return refuseOtherTenantGroup
+	case len(u.OrganizationIDs) != 1:
+		return refuseOrgCount
+	case !orgs[u.OrganizationIDs[0]]:
+		return refuseOrgNotBound
+	}
+	return ""
+}
+
+// filterIntegrations drops every service account that integrationRefusal
+// refuses. A refused account gets no principals row; one recorded by an
+// earlier cycle is tombstoned by applyPrincipals like any user who left, so
+// the next token is refused (401). People are never filtered here.
+func filterIntegrations(users []identity.DirectoryUser, orgs map[string]bool) ([]identity.DirectoryUser, map[string]bool, []refusedIntegration) {
+	var refused map[string]bool
+	var why []refusedIntegration
+	kept := users[:0:0]
+	for _, u := range users {
+		if u.ServiceAccountClientID != "" {
+			if r := integrationRefusal(u, orgs); r != "" {
+				if refused == nil {
+					refused = map[string]bool{}
+				}
+				refused[u.KeycloakUserID] = true
+				why = append(why, refusedIntegration{ClientID: u.ServiceAccountClientID, Reason: r})
+				continue
+			}
+		}
+		kept = append(kept, u)
+	}
+	return kept, refused, why
+}
+
+// dropMembers removes the refused users from every member list, so a refused
+// service account joins no group or org unit.
+func dropMembers(gs []identity.DirectoryGroup, refused map[string]bool) []identity.DirectoryGroup {
+	if len(refused) == 0 {
+		return gs
+	}
+	out := make([]identity.DirectoryGroup, len(gs))
+	for i, g := range gs {
+		kept := make([]string, 0, len(g.MemberKeycloakUserIDs))
+		for _, id := range g.MemberKeycloakUserIDs {
+			if !refused[id] {
+				kept = append(kept, id)
+			}
+		}
+		g.MemberKeycloakUserIDs = kept
+		out[i] = g
+	}
+	return out
+}
+
+// principalKind is the kind sync records for u (ADR-007 D4): a Keycloak
+// service account is an integration principal, anyone else a user.
+func principalKind(u identity.DirectoryUser) string {
+	if u.ServiceAccountClientID != "" {
+		return identity.PrincipalKindIntegration
+	}
+	return identity.PrincipalKindUser
 }
 
 // linksJSON is federated_links as the table documents it. A user with none
@@ -263,8 +379,9 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 				return nil, fmt.Errorf("principal id: %w", err)
 			}
 			ids[u.KeycloakUserID] = id
-			b.Queue(`INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
-				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7)`, tid, id.String(), u.KeycloakUserID, email, u.Enabled, string(links), now)
+			// kind is written here only: nava_groupsync has no UPDATE on it.
+			b.Queue(`INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at, kind)
+				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7, $8)`, tid, id.String(), u.KeycloakUserID, email, u.Enabled, string(links), now, principalKind(u))
 			st.PrincipalsWritten++
 		default:
 			ids[u.KeycloakUserID] = cur.id

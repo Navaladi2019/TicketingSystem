@@ -42,6 +42,15 @@ type Principal struct {
 	ClientID string
 }
 
+// Principal kinds (principals.kind, ADR-007 D4), written by group sync. An
+// integration principal is a host backend's Keycloak service account; it has
+// no federated links. The resolver does not read the kind: it applies the
+// same checks to both.
+const (
+	PrincipalKindUser        = "user"
+	PrincipalKindIntegration = "integration"
+)
+
 // IdentityResolver turns a raw access token into a tenant principal. Only the
 // core API's authentication middleware calls it.
 //
@@ -150,6 +159,19 @@ type DirectoryUser struct {
 	// when the attribute is absent. groupsync honours it only when it names a
 	// live unit the user belongs to.
 	PrimaryOrgUnitPath string `json:",omitempty"`
+	// ServiceAccountClientID is set only for a Keycloak service-account
+	// user: the clientId of the client it belongs to, as only Keycloak sets
+	// it. Group sync records such a user as an integration principal
+	// (ADR-007 D4) and only when the two facts below say it belongs to
+	// exactly one tenant.
+	ServiceAccountClientID string `json:",omitempty"`
+	// OrganizationIDs are the Keycloak organizations the service account is
+	// a member of, sorted. Read for service accounts only.
+	OrganizationIDs []string `json:",omitempty"`
+	// InOtherTenantGroup is true when the service account is also a member of
+	// a group under another tenant's /t/<tenant_id> subtree. Read for service
+	// accounts only.
+	InOtherTenantGroup bool `json:",omitempty"`
 }
 
 // FederatedLink is one federated identity of a user.

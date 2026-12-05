@@ -86,6 +86,8 @@ type Syncer struct {
 	// largest live org-unit count over the tenants the cycle visited. It never
 	// gates a sync (ADR-010-A2 A2-7); the alert is the only reaction.
 	unitsLive metric.Int64Gauge
+	// refusedSA is groupsync_integration_principals_refused (TICK-821).
+	refusedSA metric.Int64Counter
 
 	mu      sync.Mutex
 	cursors map[uuid.UUID]string
@@ -163,14 +165,21 @@ func New(pool *pgxpool.Pool, dir identity.DirectoryAdmin, mp metric.MeterProvide
 		"groupsync_org_units_live_max",
 		metric.WithDescription("Largest live org-unit count of any tenant visited in the cycle, set once per cycle. Never labelled by tenant. Alerted above the ADR-010-A2 certified tree (rules/groupsync.yml); it never gates a sync."),
 		metric.WithUnit("{unit}"))
-	if err := errors.Join(unrErr, drErr, liveErr); err != nil {
+	// TICK-821 (ADR-007 D4, RR2): a service account that is not in exactly
+	// one tenant is not recorded. No tenant attribute (T01); the tenant and
+	// the client id are in the log line.
+	rsa, rsaErr := mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/groupsync").Int64Counter(
+		"groupsync_integration_principals_refused",
+		metric.WithDescription("Service accounts group sync did not record as integration principals because they are not in exactly one tenant (organization count, unbound organization, or another tenant's group), summed over applied tenant syncs. Never labelled by tenant; the tenant and client id are named in a log line."),
+		metric.WithUnit("{account}"))
+	if err := errors.Join(unrErr, drErr, liveErr, rsaErr); err != nil {
 		return nil, fmt.Errorf("groupsync: %w", err)
 	}
 	// A series that exists at 0 from the start lets the alert see the first
 	// repair as an increase (TICK-1124).
 	dr.Add(context.Background(), 0)
 	return &Syncer{
-		pool: pool, dir: dir, log: log, opts: opts, lag: h, subtree: sub, unrooted: unr, drift: dr, unitsLive: live,
+		pool: pool, dir: dir, log: log, opts: opts, lag: h, subtree: sub, unrooted: unr, drift: dr, unitsLive: live, refusedSA: rsa,
 		cursors: map[uuid.UUID]string{}, lastOK: map[uuid.UUID]time.Time{}, closureChecked: map[uuid.UUID]time.Time{}, compareClosure: compareAndRepairClosure, liveUnits: map[uuid.UUID]int{}, countLive: countLiveOrgUnits, started: opts.Now(),
 	}, nil
 }
@@ -382,6 +391,7 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 	unrooted := 0
 	driftRepaired := false
 	liveUnits := -1 // -1: not counted this cycle
+	var refusedSAs []refusedIntegration
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var locked bool
 		if err := tx.QueryRow(ctx, lockSQL, LockName(tenantID)).Scan(&locked); err != nil {
@@ -436,6 +446,7 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		}
 		subtreeMax = st.OrgSubtreeMax
 		unrooted = st.ClosureUnrooted
+		refusedSAs = st.IntegrationsRefused
 		driftRepaired = st.ClosureDriftRepaired
 		// A run that touched no unit already compared inside apply.
 		compared = st.ClosureCompared
@@ -481,6 +492,13 @@ func (s *Syncer) syncTenant(ctx context.Context, tenantID uuid.UUID) Result {
 		s.unrooted.Add(ctx, int64(unrooted))
 		s.log.WarnContext(ctx, "group sync: live org units have no closure self row and are outside every region",
 			slog.String("tenant_id", tenantID.String()), slog.Int("org_closure_unrooted", unrooted))
+	}
+	if len(refusedSAs) > 0 {
+		s.refusedSA.Add(ctx, int64(len(refusedSAs)))
+		for _, r := range refusedSAs {
+			s.log.WarnContext(ctx, "group sync: a service account was not recorded as an integration principal; it must belong to exactly one tenant",
+				slog.String("tenant_id", tenantID.String()), slog.String("client_id", r.ClientID), slog.String("reason", r.Reason))
+		}
 	}
 	if subtreeMax >= 0 {
 		s.subtree.Record(ctx, int64(subtreeMax))

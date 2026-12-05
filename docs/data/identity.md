@@ -29,6 +29,7 @@ erDiagram
         boolean enabled
         jsonb federated_links "NULL = unknown; no default"
         timestamptz synced_at
+        text kind "user | integration; INSERT only (TICK-821)"
     }
     groups {
         uuid tenant_id PK,FK
@@ -98,7 +99,7 @@ catalogue gate checks the 15 new ones.
 
 | Table | `nava_app` | `nava_groupsync` |
 | --- | --- | --- |
-| `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`), DELETE |
+| `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`, `deleted_at`; never `kind`) |
 | `groups` | SELECT | SELECT, INSERT, UPDATE (`path`), DELETE |
 | `group_members` | SELECT | SELECT, INSERT, DELETE |
 | `org_units` | SELECT | SELECT, INSERT, UPDATE (`parent_id`, `name`), DELETE |
@@ -630,3 +631,34 @@ its own, because tenants are never deleted at runtime (the same as T18a).
 - The migration is forward-only, like every migration here (`db/README.md`).
   To back it out, a later migration would drop the table, once no code
   reads it.
+
+## Integration principals (TICK-821)
+
+ADR-007 D4: a host backend calls the API with `client_credentials` on a
+confidential client. Its Keycloak service-account user is recorded as a
+`principals` row with `kind = 'integration'`, `federated_links = '[]'` and no
+email, so the resolver's existing checks pass it without a new branch (spike
+S2, `docs/adr/ADR-007/spikes/s2-service-account-org.md`). People get
+`kind = 'user'`, the column default.
+
+Group sync derives the kind from Keycloak's `serviceAccountClientId`, which
+only Keycloak sets, and writes it on INSERT only: `nava_groupsync` has no
+UPDATE on `kind`, and `principals_kind_check` admits only the two values.
+
+Keycloak does not stop a service account joining a second organization or a
+second tenant's group, so sync checks it on every cycle. The account is
+recorded only when it is in exactly one organization, that organization is
+bound to the tenant, and it is in no group under another tenant's `/t/`
+subtree. Otherwise sync records nothing for it (or tombstones the row an
+earlier cycle wrote), logs a warning with the tenant id and client id, and
+adds to `groupsync_integration_principals_refused`, which has no tenant
+label.
+
+```mermaid
+flowchart LR
+  SNAP["directory snapshot<br/>(member of /t/&lt;tenant&gt;/…)"] --> SA{serviceAccountClientId?}
+  SA -->|no| USER["principals row<br/>kind = user"]
+  SA -->|yes| ONE{"one organization,<br/>bound to the tenant,<br/>no other tenant's group?"}
+  ONE -->|yes| INT["principals row<br/>kind = integration<br/>federated_links = []"]
+  ONE -->|no| REF["no row (tombstone if one existed)<br/>warn log + refused counter"]
+```

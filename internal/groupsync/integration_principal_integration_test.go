@@ -1,0 +1,209 @@
+//go:build integration
+
+package groupsync_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
+)
+
+// TICK-821 (ADR-007 D4, spike S2): group sync records a Keycloak service
+// account as a kind = integration principal with known, empty links, only
+// when it belongs to exactly this one tenant. seedTenant(tid, 1) binds the
+// tenant to organization "org-1".
+
+const refusedSAMetric = "groupsync_integration_principals_refused"
+
+// refusedSATotal reads the counter and fails on any attribute (T01).
+func refusedSATotal(t *testing.T, r *sdkmetric.ManualReader) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := r.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != refusedSAMetric {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("%s is %T, want a Sum[int64]", m.Name, m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				if dp.Attributes.Len() != 0 {
+					t.Errorf("%s carries attributes %v; a tenant id is never a metric attribute (T01)", m.Name, dp.Attributes.ToSlice())
+				}
+				n += dp.Value
+			}
+		}
+	}
+	return n
+}
+
+func (w *warnLog) refusedSA() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []string
+	for _, m := range w.msgs {
+		if strings.Contains(m, "not recorded as an integration principal") {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func serviceAccount(kc string, orgs ...string) identity.DirectoryUser {
+	return identity.DirectoryUser{KeycloakUserID: kc, Enabled: true, ServiceAccountClientID: "host-" + kc, OrganizationIDs: orgs}
+}
+
+func agents(tid uuid.UUID, members ...string) identity.DirectoryGroup {
+	return identity.DirectoryGroup{KeycloakGroupID: "g1", Path: path(tid, "/agents"), Name: "agents", MemberKeycloakUserIDs: members}
+}
+
+func TestServiceAccountRecordedAsIntegrationPrincipal(t *testing.T) {
+	super, pool := cluster(t)
+	tid := uuid.New()
+	seedTenant(t, super, tid, 1)
+	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+	s, reader, wl := meteredSyncer(t, pool, dir)
+
+	person := identity.DirectoryUser{KeycloakUserID: "p1", Email: "p1@a.test", Enabled: true}
+	dir.set(tid, identity.DirectoryChanges{
+		Users:  []identity.DirectoryUser{person, serviceAccount("sa1", "org-1")},
+		Groups: []identity.DirectoryGroup{agents(tid, "p1", "sa1")},
+	})
+	if r := once(t, s); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if n := count(t, super, `SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'
+		AND kind = 'integration' AND federated_links = '[]'::jsonb AND email IS NULL AND enabled AND deleted_at IS NULL`, tid); n != 1 {
+		t.Fatalf("integration principal rows for sa1 = %d, want 1 (kind integration, links [], no email)", n)
+	}
+	if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'p1' AND kind = 'user'", tid); n != 1 {
+		t.Errorf("a person must be recorded with kind = user")
+	}
+	if n := count(t, super, `SELECT count(*) FROM group_members gm JOIN principals p ON p.tenant_id = gm.tenant_id AND p.id = gm.principal_id
+		WHERE gm.tenant_id = $1 AND p.keycloak_user_id = 'sa1'`, tid); n != 1 {
+		t.Errorf("the integration principal must join its group")
+	}
+	if got := refusedSATotal(t, reader); got != 0 {
+		t.Errorf("%s = %d after a clean sync, want 0", refusedSAMetric, got)
+	}
+	if w := wl.refusedSA(); len(w) != 0 {
+		t.Errorf("unexpected warnings: %v", w)
+	}
+}
+
+func TestServiceAccountNotInExactlyOneTenantIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		sa   identity.DirectoryUser
+	}{
+		{"two organizations", serviceAccount("sa1", "org-1", "org-2")},
+		{"no organization", serviceAccount("sa1")},
+		{"organization not bound to the tenant", serviceAccount("sa1", "org-2")},
+		{"also in another tenant's group", func() identity.DirectoryUser {
+			u := serviceAccount("sa1", "org-1")
+			u.InOtherTenantGroup = true
+			return u
+		}()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			super, pool := cluster(t)
+			tid := uuid.New()
+			seedTenant(t, super, tid, 1)
+			dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+			s, reader, wl := meteredSyncer(t, pool, dir)
+			person := identity.DirectoryUser{KeycloakUserID: "p1", Email: "p1@a.test", Enabled: true}
+			dir.set(tid, identity.DirectoryChanges{
+				Users:  []identity.DirectoryUser{person, tc.sa},
+				Groups: []identity.DirectoryGroup{agents(tid, "p1", "sa1")},
+			})
+			if r := once(t, s); r.Err != nil {
+				t.Fatalf("a refused service account must not fail the tenant's sync: %v", r.Err)
+			}
+			if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'", tid); n != 0 {
+				t.Fatalf("principals rows for the refused service account = %d, want 0", n)
+			}
+			if n := count(t, super, "SELECT count(*) FROM group_members WHERE tenant_id = $1", tid); n != 1 {
+				t.Errorf("memberships = %d, want 1 (the person only)", n)
+			}
+			if got := refusedSATotal(t, reader); got != 1 {
+				t.Errorf("%s = %d, want 1", refusedSAMetric, got)
+			}
+			w := wl.refusedSA()
+			if len(w) != 1 || !strings.HasPrefix(w[0], tid.String()+": ") {
+				t.Errorf("warnings = %v, want one naming tenant %s", w, tid)
+			}
+		})
+	}
+}
+
+// A service account recorded in one cycle that joins a second organization
+// is tombstoned on the next, so its next token is refused (401).
+func TestServiceAccountJoiningSecondOrganizationIsTombstoned(t *testing.T) {
+	super, pool := cluster(t)
+	tid := uuid.New()
+	seedTenant(t, super, tid, 1)
+	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+	s, reader, _ := meteredSyncer(t, pool, dir)
+	step := func(sa identity.DirectoryUser) {
+		t.Helper()
+		dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{sa}, Groups: []identity.DirectoryGroup{agents(tid, "sa1")}})
+		if r := once(t, s); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	step(serviceAccount("sa1", "org-1"))
+	step(serviceAccount("sa1", "org-1", "org-2"))
+	if n := count(t, super, `SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'
+		AND NOT enabled AND deleted_at IS NOT NULL AND kind = 'integration'`, tid); n != 1 {
+		t.Fatalf("tombstoned integration principal rows = %d, want 1", n)
+	}
+	if n := count(t, super, "SELECT count(*) FROM group_members WHERE tenant_id = $1", tid); n != 0 {
+		t.Errorf("a tombstoned integration principal keeps %d memberships", n)
+	}
+	if got := refusedSATotal(t, reader); got != 1 {
+		t.Errorf("%s = %d, want 1", refusedSAMetric, got)
+	}
+}
+
+// nava_groupsync may write kind only on INSERT, and the CHECK admits only the
+// two kinds: no sync bug can turn a person into an integration principal.
+func TestPrincipalKindIsInsertOnly(t *testing.T) {
+	super, pool := cluster(t)
+	tid := uuid.New()
+	seedTenant(t, super, tid, 1)
+	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+	s := newSyncer(t, pool, dir)
+	dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{{KeycloakUserID: "p1", Enabled: true}}})
+	if r := once(t, s); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	err := tenancy.InTenantTx(context.Background(), pool, tid, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), "UPDATE principals SET kind = 'integration' WHERE tenant_id = $1", tid)
+		return err
+	})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("nava_groupsync UPDATE of kind: err = %v, want insufficient_privilege (42501)", err)
+	}
+	_, err = super.Exec(context.Background(), `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, federated_links, synced_at, kind)
+		VALUES ($1, $2, 'x', true, '[]', now(), 'operator')`, tid, uuid.New())
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != "principals_kind_check" {
+		t.Fatalf("kind 'operator': err = %v, want principals_kind_check violation", err)
+	}
+}

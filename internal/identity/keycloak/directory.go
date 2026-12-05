@@ -224,6 +224,9 @@ type kcUser struct {
 	Email    string `json:"email"`
 	Enabled  bool   `json:"enabled"`
 	Username string `json:"username"`
+	// ServiceAccountClientID is set by Keycloak only on a client's
+	// service-account user (ADR-007 D4); nothing here writes it.
+	ServiceAccountClientID string `json:"serviceAccountClientId,omitempty"`
 	// Attributes are read by PlaceInvitee; nothing here writes them.
 	Attributes map[string][]string `json:"attributes,omitempty"`
 	FirstName  string              `json:"firstName,omitempty"`
@@ -846,6 +849,12 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 			du.FederatedLinks = append(du.FederatedLinks, identity.FederatedLink{IdPAlias: l.IdentityProvider, ExternalUserID: l.UserID})
 		}
 		sort.Slice(du.FederatedLinks, func(i, j int) bool { return du.FederatedLinks[i].IdPAlias < du.FederatedLinks[j].IdPAlias })
+		if u.ServiceAccountClientID != "" {
+			if err := d.serviceAccountFacts(ctx, tenantID, id, &du); err != nil {
+				return snap, err
+			}
+			du.ServiceAccountClientID = u.ServiceAccountClientID
+		}
 		snap.Users = append(snap.Users, du)
 	}
 	sort.Slice(snap.Users, func(i, j int) bool { return snap.Users[i].KeycloakUserID < snap.Users[j].KeycloakUserID })
@@ -872,6 +881,31 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 			slog.String("tenant_id", tenantID.String()), slog.Int("users_gone", len(gone)))
 	}
 	return snap, nil
+}
+
+// serviceAccountFacts reads what group sync needs to decide whether a
+// service-account user belongs to exactly one tenant (ADR-007 D4, spike S2):
+// its organizations and whether it sits in another tenant's /t/ subtree.
+// Keycloak does not stop a service account joining a second organization or
+// a second tenant's group, so the adapter reports both facts and group sync
+// refuses the account. Any read error fails the snapshot.
+func (d *Directory) serviceAccountFacts(ctx context.Context, tenantID uuid.UUID, kcUserID string, du *identity.DirectoryUser) error {
+	groups, err := pages[kcGroup](ctx, d.api, d.runtime, "/users/{id}/groups", "/users/"+url.PathEscape(kcUserID)+"/groups", nil)
+	if err != nil {
+		return err
+	}
+	du.InOtherTenantGroup = slices.ContainsFunc(groups, func(g kcGroup) bool { return inOtherTenant(tenantID, g.Path) })
+	var orgs []kcOrgRef
+	if err := d.api.getJSON(ctx, d.runtime, "/organizations/members/{id}/organizations",
+		"/organizations/members/"+url.PathEscape(kcUserID)+"/organizations", nil, &orgs); err != nil {
+		return err
+	}
+	du.OrganizationIDs = make([]string, 0, len(orgs))
+	for _, o := range orgs {
+		du.OrganizationIDs = append(du.OrganizationIDs, o.ID)
+	}
+	sort.Strings(du.OrganizationIDs)
+	return nil
 }
 
 // digestOf is the opaque cursor: the SHA-256 of the snapshot's JSON.
