@@ -81,7 +81,8 @@ func (a *Manifest) Check(ctx context.Context, q catalog.Querier, m *grants.Manif
 			continue
 		}
 		tenant[full] = true
-		if _, ok := listed[full]; !ok {
+		_, onPlatform := a.Platform[t.Name] // SCRATCH TICK-1269: T-A3-4 counts platform: tables as covered
+		if _, ok := listed[full]; !ok && !onPlatform {
 			bad("tenant table %s is neither audited nor exempt in db/audited-tables.yaml", full)
 		}
 	}
