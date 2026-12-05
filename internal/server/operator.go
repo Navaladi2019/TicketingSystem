@@ -23,6 +23,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 
 // operatorPrefix is the part of the contract served to operators only. Its
@@ -79,6 +80,8 @@ type options struct {
 	skipCount  bool
 	// listStatement: see handlers.
 	listStatement func(sql string, args []any)
+	// listQuery: see handlers.
+	listQuery func(lq pipeline.ListQuery, filter string)
 	// listIndexTerm: the I5 mutants' side-table term seam (WithListIndexTerm).
 	listIndexTerm IndexTerm
 	// slowListAfter overrides slowDataFilterList; only WithSlowListThreshold
