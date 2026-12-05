@@ -1,0 +1,26 @@
+/* The host's own look (TICK-838). The widget's shadow root takes only the --nava-* custom
+   properties and ::part() rules below; the host's other CSS does not reach inside. */
+:root { font-family: Georgia, "Times New Roman", serif; color: #1f2937; background: #f5f3ee; }
+body { margin: 0; }
+header { display: flex; gap: 1rem; align-items: baseline; padding: 1rem 1.5rem; background: #0f3d3e; color: #f5f3ee; }
+header .tag { font-size: .8rem; opacity: .8; }
+#who { margin-left: auto; font-size: .9rem; }
+main { padding: 1rem 1.5rem; max-width: 64rem; }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1rem; }
+nav a[aria-current] { font-weight: bold; }
+#sign-in button, nav button { min-height: 44px; padding: 0 1rem; margin-right: .5rem; border: 0; border-radius: 4px; background: #0f3d3e; color: #fff; font: inherit; cursor: pointer; }
+#host-error { padding: .75rem; background: #fde8e8; color: #9b1c1c; }
+
+nava-records {
+  --nava-font-family: Georgia, "Times New Roman", serif;
+  --nava-color-text: #1f2937;
+  --nava-color-bg: #fffdf8;
+  --nava-color-muted: #6b6457;
+  --nava-color-error: #b42318;
+  --nava-radius: 10px;
+  --nava-spacing: 10px;
+}
+nava-records::part(button) { background: #c2410c; color: #fff; border-color: #c2410c; font-weight: bold; }
+nava-records::part(header) { background: #0f3d3e; color: #f5f3ee; }
+nava-records::part(row) { border-bottom: 1px solid #e7e1d4; }
+nava-records::part(error) { border-left: 4px solid #b42318; }

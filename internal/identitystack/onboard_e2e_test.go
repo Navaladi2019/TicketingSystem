@@ -759,6 +759,7 @@ func TestOnboardKillBeforeBindThenRetryLiveStack(t *testing.T) {
 			"(SELECT count(*) FROM tenant_email_domain WHERE tenant_id = t.id) FROM tenants t WHERE t.id = '%s'", tenant))
 	}
 	// A nava_onboard backend still in its binding INSERT's transaction.
+	// platform-entry: none (a pg_stat_activity filter on nava_onboard's own insert, not a write)
 	const bindingInsert = "FROM pg_stat_activity WHERE usename = 'nava_onboard' AND query LIKE 'INSERT INTO tenant_identity_binding%' AND state <> 'idle'"
 
 	releaseTable := holdBindingInserts(t)
@@ -776,6 +777,7 @@ func TestOnboardKillBeforeBindThenRetryLiveStack(t *testing.T) {
 
 	// nava-onboard is in Bind: its INSERT waits on the test's table lock.
 	within(t, 2*time.Minute, "the binding INSERT waiting on the table lock", func() bool {
+		// platform-entry: none (reads pg_stat_activity, not a write)
 		return psqlSuper(t, "SELECT count(*) "+bindingInsert+" AND wait_event_type = 'Lock'") == "1"
 	})
 	if n := len(orgsByAlias(t, alias)); n != 1 {
@@ -811,6 +813,7 @@ func TestOnboardKillBeforeBindThenRetryLiveStack(t *testing.T) {
 	// idle in its transaction would hold the binding key and block the retry.
 	releaseTable()
 	within(t, lockReleaseBound, "the dead binding INSERT gone", func() bool {
+		// platform-entry: none (reads pg_stat_activity, not a write)
 		return psqlSuper(t, "SELECT count(*) "+bindingInsert) == "0"
 	})
 	if n := len(orgsByAlias(t, alias)); n != 1 {

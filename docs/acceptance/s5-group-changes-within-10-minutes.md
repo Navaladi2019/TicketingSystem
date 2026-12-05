@@ -24,7 +24,7 @@ Needs Docker, Go 1.26 and `jq`, from a fresh clone of the story branch. The seed
    make dev-ca
    docker compose build && docker compose up --wait
    ```
-2. Seed tenants A and B in the platform database. The stack has no onboarding API yet. The ids are the Keycloak organisations' fixed ids, and the issuer is the pinned `KEYCLOAK_PUBLIC_URL`.
+2. Seed tenants A and B in the platform database. **Predates ADR-004-A3 (S33):** since migration `20261205120000` the SQL below fails at COMMIT with `23514` (no platform entry) and no longer runs as written; seed with `sh docs/acceptance/guide/tools/seed.sh` instead. The stack has no onboarding API yet. The ids are the Keycloak organisations' fixed ids, and the issuer is the pinned `KEYCLOAK_PUBLIC_URL`.
    ```sh
    docker compose exec -T postgres sh -c 'PGPASSWORD=$(cat /run/pg_superuser_password) psql -U pgadmin -d nava' <<'SQL'
    INSERT INTO tenants (id, state) VALUES ('00000000-0000-4000-8000-0000000000a1','active'), ('00000000-0000-4000-8000-0000000000b1','active');

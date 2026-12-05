@@ -28,6 +28,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -154,6 +155,15 @@ func mustExec(t testing.TB, p *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
+// execTenant runs sql on db in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t testing.TB, db *pgxpool.Pool, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(context.Background(), db, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 func count(t testing.TB, p *pgxpool.Pool, sql string, args ...any) int {
 	t.Helper()
 	var n int
@@ -201,7 +211,7 @@ type fixture struct {
 func newFixture(t *testing.T, e itEnv) fixture {
 	t.Helper()
 	f := fixture{tenant: uuid.New(), principal: uuid.New()}
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", f.tenant)
+	execTenant(t, e.super, platformtest.Create, f.tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", f.tenant)
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, f.tenant, f.principal, "kc-"+f.principal.String())
 	f.inApp(t, e, func(tx pgx.Tx) error {

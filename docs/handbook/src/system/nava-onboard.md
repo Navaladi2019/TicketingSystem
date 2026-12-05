@@ -2,8 +2,8 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go]
-adrs: [ADR-001, ADR-001-E3, ADR-006, ADR-006-A3]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3]
 packages: [cmd/nava-onboard, internal/onboard]
 invariants: [I2]
 tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState]
@@ -52,6 +52,20 @@ member or invalid UTF-8 `422 invalid_field_index_change`. The same key and
 body replays the stored `202`; the same key with another body is `409
 idempotency_key_reuse`. The workflow side is [Field-index
 workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-branch).
+
+## Platform audit entries (S33 story branch)
+
+Every onboarding step that changes a row writes one
+[`platform_audit_log`](../database/audit.md#onboarding-entries-s33-story-branch)
+entry in its own transaction, as `nava_onboard`, subject `tenant`, key the
+tenant id, actor `onboarding` (ADR-004-A3 A3-15, TICK-1270): `Begin`
+`create`; `Bind` `update`; the admins and auditors pointers (and the
+`reconcile-auditors` P5-23 run) `update`; `Activate` `state_change`;
+`ReleaseDomains` `update`. A step whose guarded statement changed no row, as
+on a replay of `onboardTenant`, writes nothing (A3-14). A COMMIT that changes
+a lifecycle row without its entry fails with `23514 platform_audit_missing`.
+Operators read the entries in the database as `nava_onboard`; there is no
+read route yet (ADR-004-A3 Task C). See [S33](../stories/s33.md).
 
 ## Boundary it enforces
 

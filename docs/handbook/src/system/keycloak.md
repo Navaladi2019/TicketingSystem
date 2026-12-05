@@ -121,13 +121,21 @@ with `403 insufficient_scope`). Run the upgrade step once after upgrading
 (TICK-1277, PR #1089):
 
 ```
-KEYCLOAK_URL=<keycloak admin URL> KEYCLOAK_ADMIN_PASSWORD=<master admin password>   node tools/realm-upgrade/realm-upgrade.mjs
+read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD   # from a prompt or your secret store
+KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs
 ```
+
+- **Keep the admin password out of shell history.** Read it from a secret
+  store or a prompt, as above, never inline on the command line.
+- **Use HTTPS for a remote `KEYCLOAK_URL`.** Plain HTTP is fine only for the
+  local default `http://127.0.0.1:18081`.
 
 It reads the delta from the shipped realm file: it gives
 `service-account-nava-onboarding` the `create-client` and `view-clients` roles
 and creates or aligns the client-registration policies. It only adds and
-aligns, never removes. A second run, or a run on a fresh realm, prints
+aligns, never removes. **Aligning also resets:** a registration policy you
+changed locally goes back to the shipped value. Check the step's output and
+apply your local changes again. A second run, or a run on a fresh realm, prints
 `no changes`. The S23 kit runs the same step; `TestRealmUpgrade*` in
 `internal/identitystack/realm_upgrade_test.go` checks it against a real
 Keycloak, starting from the pre-S23 realm. Runbook: `docs/operator/onboarding.md`.

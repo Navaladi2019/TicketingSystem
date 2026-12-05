@@ -63,4 +63,4 @@ The `GET` and `PUT` responses carry `organization_alias` (`t-<tenant uuid>`) and
 | 429 `rate_limited` | The host app used up its share; the tenant's own users are not affected | Wait `Retry-After`, or raise `rate_limit_share` |
 | 500 on the operator POST, Keycloak `403 insufficient_scope` in the log | The realm lacks S23's changes | Run the realm upgrade step |
 
-The client gate logs each refusal (`client gate refused`, with the code and the client id) and records `embedding_client_gate_seconds` by outcome. The [S23 kit](../../../acceptance/S23/README.md) runs the whole flow end to end.
+The client gate logs each refusal (`client gate refused`, with the code and the client id) and records `embedding_client_gate_seconds` by outcome. The [S23 kit](../../../acceptance/S23/README.md) runs the whole flow end to end. To show records on the host page, see [Embedding records in your app](embedding.md).

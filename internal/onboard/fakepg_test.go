@@ -29,6 +29,7 @@ type scripted struct {
 	err  string      // non-empty: an ERROR response
 	code string      // SQLSTATE of the error, default XX000
 	cons string      // constraint name of the error
+	tag  string      // command tag, default SELECT (which reports 0 rows changed)
 }
 
 // fakePGServer is a PostgreSQL wire-protocol server (simple query protocol) whose
@@ -134,7 +135,7 @@ func (f *fakePGServer) serve(c net.Conn) {
 					}
 					b.Send(&pgproto3.DataRow{Values: vals})
 				}
-				b.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT")}) // INSERT/UPDATE report 0 rows too
+				b.Send(&pgproto3.CommandComplete{CommandTag: []byte(orDefault(r.tag, "SELECT"))})
 			}
 			b.Send(&pgproto3.ReadyForQuery{TxStatus: status})
 			if b.Flush() != nil {

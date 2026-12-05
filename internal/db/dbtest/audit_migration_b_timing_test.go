@@ -40,6 +40,7 @@ func timeMigrationB(t *testing.T, tenants int) {
 		t.Fatal(err)
 	}
 	super := superNava(t)
+	// platform-entry: none (schema migrated only through audit_backfill_s8, before platform_audit_log exists)
 	exec(t, super, "INSERT INTO tenants (id, state) SELECT gen_random_uuid(), 'active' FROM generate_series(1, $1)", tenants)
 	exec(t, super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
 		SELECT id, id, 'kc-' || id, 'u@example.test', true, '[]', now() FROM tenants`)

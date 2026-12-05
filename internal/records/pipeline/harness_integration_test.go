@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
@@ -191,6 +192,15 @@ func mustExec(t *testing.T, conn *pgx.Conn, sql string, args ...any) {
 	}
 }
 
+// execTenant runs sql on db in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t *testing.T, db *pgx.Conn, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(context.Background(), db, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 func count(t *testing.T, conn *pgx.Conn, sql string, args ...any) int {
 	t.Helper()
 	var n int
@@ -288,7 +298,7 @@ func seedTenantWith(t *testing.T, e env, defs ...metadata.Definition) tenantFixt
 	t.Helper()
 	f := tenantFixture{id: uuid.New()}
 	f.principal = identity.Principal{TenantID: f.id, PrincipalID: uuid.New()}
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", f.id)
+	execTenant(t, e.super, platformtest.Create, f.id, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", f.id)
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, f.id, f.principal.PrincipalID, "kc-"+f.principal.PrincipalID.String())
 	for _, d := range defs {

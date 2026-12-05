@@ -167,3 +167,31 @@ test("SDK_VERSION equals the version in package.json", async () => {
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
   assert.equal(SDK_VERSION, pkg.version);
 });
+
+test("listPage returns one page with its cursor; range filters use [gte]/[lt]", async () => {
+  const h = harness([() => json(200, { items: [rec("a")], next_cursor: "c9", total: 5, total_state: "exact" })]);
+  const page = await h.client.records.listPage("loan", { pageSize: 1, cursor: "c8", filter: { amount: { gte: 10, lt: 20 } } });
+  assert.equal(page.next_cursor, "c9");
+  const url = new URL(h.calls[0]!.url);
+  assert.equal(url.searchParams.get("cursor"), "c8");
+  assert.equal(url.searchParams.get("filter[amount][gte]"), "10");
+  assert.equal(url.searchParams.get("filter[amount][lt]"), "20");
+});
+
+test("entityTypes.get reads the current version with its schema", async () => {
+  const h = harness([() => json(200, { key: "loan", schema: { type: "object" }, version: 2 })]);
+  const t = await h.client.entityTypes.get("loan");
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/entity-types/loan");
+  assert.deepEqual(t.schema, { type: "object" });
+});
+
+test("list works detached from records, and a null filter value is skipped", async () => {
+  const h = harness([() => json(200, { items: [rec("a")], next_cursor: null, total: 1 })]);
+  const { list } = h.client.records;
+  const seen: string[] = [];
+  for await (const r of list("loan", { filter: { a: null as never, b: "x" } })) seen.push(r.id);
+  assert.deepEqual(seen, ["a"]);
+  const url = new URL(h.calls[0]!.url);
+  assert.equal(url.searchParams.has("filter[a]"), false);
+  assert.equal(url.searchParams.get("filter[b]"), "x");
+});

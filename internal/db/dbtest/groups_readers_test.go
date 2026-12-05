@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
@@ -60,7 +61,7 @@ func TestE5FormerAdminForbidden(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	seedIdentity(t, super, tenantA)
-	exec(t, super, insertAdminGroupRow, tenantA, tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, insertAdminGroupRow, tenantA, tenantA)
 	tid := uuid.MustParse(tenantA)
 	pool := appPool(t)
 	s := pgstore.New(pool)

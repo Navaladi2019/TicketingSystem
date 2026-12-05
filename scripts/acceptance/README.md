@@ -9,6 +9,7 @@ Helpers for the story acceptance kits in `docs/acceptance/`. Run them from the r
 | `check-images.sh` | Checks that the running stack uses this checkout's images. |
 | `s13.sh` | S13 kit: runs `nava audit verify` on each sample and compares the output with the expected file. |
 | `embedding-tenants.sh` | Embedding kits (S23, S26): prepares two onboarded tenants and prints their sign-in values. See below. |
+| `platform-audit.sh` | S33 kit: onboards tenant Kit P and checks its `platform_audit_log` entries, the tenant roles' `42501`, the auditor's read and export, and a group-sync pointer deletion. One PASS or FAIL per criterion. See `docs/acceptance/S33/README.md`. |
 
 ## embedding-tenants.sh
 
