@@ -1,0 +1,15 @@
+# 16:04 UTC, before the smoke run
+
+Name        Id CpuSec
+----        -- ------
+MsMpEng   5160    8.8
+sqlservr  2784    6.6
+svchost   3148    5.5
+svchost   8908    4.8
+chrome   39624    4.4
+System       4    2.5
+claude   18948    2.5
+svchost   4844    1.7
+
+
+
