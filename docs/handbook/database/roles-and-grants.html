@@ -1564,12 +1564,16 @@ platform commit check sees: on <code>tenants</code> <code>INSERT (id, state, onb
 <code>INSERT (tenant_id, group_id)</code> on both group pointer tables. Each such write
 needs its entry in the same transaction.</p>
 <p><strong><code>mirror_exempt</code>.</strong> A write privilege that no platform trigger checks is
-allowed only with a <code>mirror_exempt</code> entry <code>{role, privilege, reason}</code> in the
-manifest. Today there are two: <code>nava_groupsync</code> <code>DELETE</code> on
-<code>tenant_admin_group</code> and <code>tenant_auditor_group</code> (Keycloak is the source, and
-the delete may also come through <code>REFERENCES groups ON DELETE CASCADE</code>), and
-<code>nava_app</code> <code>UPDATE</code> on <code>tenants</code> (<code>time_zone</code>, audited as <code>tenant_setting</code> in
-the tenant's own log).</p>
+allowed only with a <code>mirror_exempt</code> entry <code>{role, privilege, reason, columns}</code>
+in the manifest. An <code>UPDATE</code> entry must list the columns it covers in
+<code>columns:</code> and covers only those. The manifest fails to load if the list is
+missing or empty, if a name is not a lower-case identifier, or if <code>columns:</code>
+appears on an <code>INSERT</code> or <code>DELETE</code> entry (TICK-1286). Today there are two:
+<code>nava_groupsync</code> <code>DELETE</code> on <code>tenant_admin_group</code> and <code>tenant_auditor_group</code>
+(Keycloak is the source, and the delete may also come through
+<code>REFERENCES groups ON DELETE CASCADE</code>), and <code>nava_app</code> <code>UPDATE</code> on <code>tenants</code>
+with <code>columns: [time_zone]</code> (audited as <code>tenant_setting</code> in the tenant's own
+log).</p>
 <p><strong>CI-A3 (<code>internal/db/audited</code>, <code>checkPlatformWrites</code>)</strong> reads the triggers
 from the manifest and the privileges from the catalogue, per runtime role,
 membership and <code>PUBLIC</code> included, and fails when:</p>
@@ -1581,9 +1585,12 @@ checks (A3-10 rule (i));</li>
 <li>any runtime role, <code>nava_onboard</code> included, holds <code>TRUNCATE</code> on a platform
 table, since <code>TRUNCATE</code> fires no row trigger (TICK-1284);</li>
 <li>a role can <code>UPDATE</code> a column outside every trigger's <code>UPDATE OF</code> list
-without a <code>mirror_exempt</code> entry: <code>UPDATE</code> is judged per column, so
-<code>nava_onboard</code> with <code>UPDATE (state, onboarding_request_hash)</code> would fail on
-the second column (TICK-1284).</li>
+unless a reasoned <code>mirror_exempt</code> <code>UPDATE</code> entry for that role names it in
+<code>columns:</code>. <code>UPDATE</code> is judged per column, so <code>nava_onboard</code> with
+<code>UPDATE (state, onboarding_request_hash)</code> would fail on the second column
+(TICK-1284), and granting <code>nava_app</code> <code>UPDATE</code> on another <code>tenants</code> column
+fails until that column is added to its entry (TICK-1286). The error names
+only the uncovered columns.</li>
 </ul>
 <p><code>TestTick1270PA9WritePrivilegeRules</code> grants each forbidden privilege in turn
 and shows CI-A3 fail, and the real manifest and grants pass.</p>
@@ -1600,7 +1607,7 @@ and shows CI-A3 fail, and the real manifest and grants pass.</p>
 <h3>ADR ADR-006-A3</h3><ul><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
 <h3>ADR ADR-010-A1</h3><ul><li><a href="../adr/adr-010-a1.html">ADR-010-A1: SP-2 caps, a configurable byte limit, publish as nava_app only</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../operations/acl-document-limit.html">Access document size limit (NAVA_ACL_MAX_DOCUMENT_BYTES)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 2990d10dcc43 (2026-12-05)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ e3489c60e1da (2026-12-06)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
