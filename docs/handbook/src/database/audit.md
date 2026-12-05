@@ -4,9 +4,9 @@ section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
 adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3]
-stories: [S18, S21d, S12, S23]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go]
-tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants]
+stories: [S18, S21d, S12, S23, S33]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql]
+tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -158,11 +158,13 @@ offboarded tenant. Design note:
   trigger pins `occurred_at = now()` and `txid = pg_current_xact_id()`; a
   statement trigger refuses UPDATE, DELETE and TRUNCATE with `42501`
   (`TestTick1266PA3AppendOnly`). The catalogue gate pins both triggers enabled.
-- **Commit check.** `platform_audit_commit_check` is attached to
-  `embedding_client_registry` (listed under `platform:` in
-  `db/audited-tables.yaml`): a registry write commits only with an entry of
-  the same transaction, else `23514 platform_audit_missing`
-  (`TestTick1266PA4RegistryCommitCheck`).
+- **Commit check.** `platform_audit_commit_check` is attached to every table
+  under `platform:` in `db/audited-tables.yaml`: `embedding_client_registry`
+  (S23) and, on the S33 story branch, the five tenant lifecycle tables (see
+  below). A checked write commits only with an entry of the same transaction
+  for the same subject and key, else `23514 platform_audit_missing`
+  (`TestTick1266PA4RegistryCommitCheck`, `TestTick1270PA4TenantCommitChecks`).
+  One entry covers every checked row of that subject in the transaction.
 - **One writer.** `platform.AppendPlatform` (`internal/audit/platform`) with a
   sealed actor (`operator:<sub>` or `onboarding`) and a sealed detail type;
   the navalint analyzer `platformaudit` keeps the table name out of tenant
@@ -171,6 +173,48 @@ offboarded tenant. Design note:
 - **Indexes.** The primary key and `platform_audit_log_commit_key (txid,
   subject_type, subject_key, action)`, which serves the commit check. About
   10^4 rows a year: no partitioning.
+
+### Onboarding entries (S33 story branch)
+
+**S33, ADR-004-A3 Task B (A3-11, A3-14, A3-15), TICK-1270.** Migration
+`20261205120000` moves `tenants`, `tenant_identity_binding`,
+`tenant_email_domain`, `tenant_admin_group` and `tenant_auditor_group` from
+`exempt:` to `platform:`. Each onboarding step in `internal/onboard`
+(`store.go`) writes one entry, subject `tenant`, key = the tenant id, actor
+the system constant `onboarding`, source `onboarding`, in the step's own transaction:
+
+| Step | Checked write | Entry | Detail (`TenantDetail`) |
+|---|---|---|---|
+| `Begin` | `tenants` INSERT, its `tenant_email_domain` rows | `create` | state `provisioning`, email domains |
+| `Bind` | `tenant_identity_binding` INSERT | `update` | issuer, org id, IdP aliases |
+| `recordGroup` admins, auditors; the P5-23 auditor reconcile | pointer INSERT | `update` | `admin_group_id` or `auditor_group_id` |
+| `Activate` | `tenants.state` `provisioning` -> `active` | `state_change` | state before and after |
+| `ReleaseDomains` | `tenant_email_domain` DELETE | `update` | none: `nava_onboard` cannot read the deleted domains; the `create` entry holds them |
+
+- **Rows-changed rule (A3-14).** A step writes its entry only when its
+  guarded statement changed a row: the pointer insert reads
+  `RowsAffected()` after `ON CONFLICT DO NOTHING`, `Activate` only when
+  `WHERE state = 'provisioning'` matched, `ReleaseDomains` only when a
+  domain was deleted. A replay, or the reconcile on a tenant that already
+  has its pointer, writes nothing and needs nothing, since no trigger fires.
+  `tenants` has two triggers, INSERT and `UPDATE OF state WHEN (OLD.state IS
+  DISTINCT FROM NEW.state)`, so `SET state = state` commits with no entry
+  (`TestTick1270PA7OnboardingWritesOneEntryPerChangingStep`).
+- **No email address in an entry.** `TenantDetail` has no field for one.
+- **Mirror-exempt writes** commit with no entry (`mirror_exempt` in the
+  manifest, A3-11): `nava_groupsync` DELETE on the two pointer tables,
+  directly or through `REFERENCES groups ON DELETE CASCADE`, because Keycloak
+  is the source and keeps its admin events (R-A3-6); and `nava_app` UPDATE of
+  `tenants.time_zone`, which is audited as `tenant_setting` in the tenant's
+  own `audit_log`. `pending_invite` stays exempt.
+- **No backfill (R-A3-4).** Lifecycle history starts at this migration.
+  Tenants onboarded before it have no entries; `tenants.created_at` and
+  `state` remain.
+- **Fixtures.** Every test fixture that writes the five tables goes through
+  one `platformtest` helper, and a guard test refuses a fixture that writes
+  them directly (TICK-1269). An operator who re-records a group pointer by
+  hand writes the entry in the same transaction
+  (`docs/operator/onboarding.md`).
 
 ## Diagram
 
