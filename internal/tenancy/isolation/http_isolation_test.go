@@ -53,6 +53,16 @@ var _ Server = (*apiRunner)(nil)
 
 func newAPIRunner(t *testing.T) *apiRunner {
 	t.Helper()
+	return newAPIRunnerAs(t, UserActor())
+}
+
+// newAPIRunnerAs is the runner whose HTTP calls carry actor's token (Actors,
+// TICK-823). The suite's first-party actor keeps the first-party wrapper;
+// any other client is checked by the real client gate against the real
+// embedding_client rows, so the caller seeds them first. opts are added
+// after the runner's own options.
+func newAPIRunnerAs(t *testing.T, actor Actor, opts ...server.Option) *apiRunner {
+	t.Helper()
 	realm := keycloaktest.New(t)
 
 	// Bind the test realm's organization to tenant A for this test only.
@@ -87,26 +97,32 @@ func newAPIRunner(t *testing.T) *apiRunner {
 	resolver := realm.Resolver(t, pgstore.New(pool), OperatorSubject)
 	// WithPool turns the records routes and the Idempotency-Key store on, so
 	// a StoredUnderA call reaches the real create (P3-18).
-	fpResolver, fpOpt := firstParty(resolver)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, fpResolver, pgstore.New(pool), fpOpt,
+	var res identity.IdentityResolver = resolver
+	clientOpt := server.WithFirstPartyClients([]string{suiteFirstParty})
+	if actor.ClientID == suiteFirstParty {
+		res, clientOpt = firstParty(resolver)
+	}
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, res, pgstore.New(pool), append([]server.Option{clientOpt,
 		server.WithOperator(resolver, refusingOnboarder{}), server.WithPool(pool),
 		// The operator limits route writes on nava_onboard, as nava-core
 		// wires it (TICK-751); S22 attack 3b drives it.
 		server.WithOperatorLimits(suite.pool(t, "nava_onboard", suite.m.Roles["nava_onboard"].PgBouncerLogin)),
 		// A create takes its number on the allocator pool (ADR-005 L2s); on
 		// pool, one connection the create holds, it would starve.
-		server.WithAllocatorPool(suite.allocPool(t)))
+		server.WithAllocatorPool(suite.allocPool(t))}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := &apiRunner{t: t, h: h, realm: realm, resolver: resolver, untrusted: keycloaktest.New(t)}
-	r.token = r.Mint(Token{Subject: isoSubject})
+	r.token = realm.Mint(t, keycloaktest.Token{Subject: actor.Subject, AuthorizedParty: actor.ClientID,
+		Orgs: map[string]string{"tenant-a": isoOrgID}})
 
 	// Without this baseline every path could pass on a 401: the token must
-	// really resolve to tenant A.
+	// really resolve to tenant A, as the actor's own principal.
 	rec := r.do(t, &HTTPCall{Method: http.MethodGet, Path: "/api/v1/me"})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"tenant_id":"`+TenantA+`"`) {
-		t.Fatalf("baseline GET /api/v1/me with tenant A's token = %d %s; want 200 for tenant A", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"tenant_id":"`+TenantA+`"`) ||
+		!strings.Contains(rec.Body.String(), `"user_id":"`+actor.PrincipalID+`"`) {
+		t.Fatalf("baseline GET /api/v1/me as %s = %d %s; want 200 for tenant A, user %s", actor.Name, rec.Code, rec.Body, actor.PrincipalID)
 	}
 	return r
 }
