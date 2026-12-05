@@ -113,9 +113,8 @@ func TestP532MigrationB(t *testing.T) {
 	// A tenant onboarding before B: its own head and start row.
 	s := onboardStore(t, 4)
 	onboarded := uuid.New()
-	if _, err := s.Begin(t.Context(), onboarded, []byte("h"), nil); err != nil {
-		t.Fatal(err)
-	}
+	// platform-entry: none (migrated to before platform_audit_log: no sink and no commit-check trigger exist yet)
+	exec(t, super, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', 'h')", onboarded)
 	if err := s.SeedAuditChain(t.Context(), onboarded); err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +123,8 @@ func TestP532MigrationB(t *testing.T) {
 	// A tenant still provisioning when B runs: B seeds it, and onboarding's
 	// SeedAuditChain after B writes nothing more (Security, PR #492).
 	provisioning := uuid.New()
-	if _, err := s.Begin(t.Context(), provisioning, []byte("h"), nil); err != nil {
-		t.Fatal(err)
-	}
+	// platform-entry: none (migrated to before platform_audit_log: no sink and no commit-check trigger exist yet)
+	exec(t, super, "INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', 'h')", provisioning)
 
 	migrateAll(t, m)
 
