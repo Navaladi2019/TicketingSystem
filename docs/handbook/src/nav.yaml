@@ -366,6 +366,8 @@
             label: "Go 1.27, UUIDv7 ids and strict JSON"
           - page: stories/s28.md
             label: "Time to the first workflow-routed record (X1a)"
+          - page: stories/s33.md
+            label: "Onboarding leaves a platform-only audit record"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md
