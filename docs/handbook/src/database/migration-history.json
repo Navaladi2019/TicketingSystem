@@ -1676,11 +1676,11 @@
       ]
     },
     {
-      "file": "20261205064000_principal_kind.sql",
+      "file": "20261205172632_principal_kind.sql",
       "on_main": false
     },
     {
-      "file": "20261205064100_principal_kind_validate.sql",
+      "file": "20261205172634_principal_kind_validate.sql",
       "on_main": false
     }
   ]
