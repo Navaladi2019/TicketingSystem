@@ -281,20 +281,20 @@ func TestTick1270PA9WritePrivilegeRules(t *testing.T) {
 	want("TRUNCATE through PUBLIC", problems(a, "GRANT TRUNCATE ON tenants TO PUBLIC"),
 		"CI-A3: platform table tenants: runtime role nava_app holds TRUNCATE")
 	// A mirror_exempt UPDATE entry covers only the columns it names: nava_app is
-	// exempt for time_zone alone, so UPDATE (name) fails until name is listed.
-	const grantName = "GRANT UPDATE (name) ON tenants TO nava_app"
-	want("rule (ii): nava_app UPDATE of name, exempt for time_zone only", problems(a, grantName),
-		"CI-A3: platform table tenants: role nava_app holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) name,")
+	// exempt for time_zone alone, so UPDATE (onboarding_request_hash) fails until it is listed.
+	const grantHash = "GRANT UPDATE (onboarding_request_hash) ON tenants TO nava_app"
+	want("rule (ii): nava_app UPDATE of onboarding_request_hash, exempt for time_zone only", problems(a, grantHash),
+		"CI-A3: platform table tenants: role nava_app holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash,")
 	named := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
 		for i := range e {
 			if e[i].Role == "nava_app" {
-				e[i].Columns = append(slices.Clone(e[i].Columns), "name")
+				e[i].Columns = append(slices.Clone(e[i].Columns), "onboarding_request_hash")
 			}
 		}
 		return e
 	})
-	if p := problems(named, grantName); len(p) != 0 {
-		t.Errorf("name listed in columns: problems = %q, want none", p)
+	if p := problems(named, grantHash); len(p) != 0 {
+		t.Errorf("onboarding_request_hash listed in columns: problems = %q, want none", p)
 	}
 	// Per-column UPDATE: a column outside every UPDATE OF list is unchecked
 	// even when the role also holds UPDATE on a checked column.
