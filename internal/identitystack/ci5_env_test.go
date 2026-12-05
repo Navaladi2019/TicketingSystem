@@ -40,6 +40,7 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -145,9 +146,15 @@ func newCI5Env(t *testing.T) *ci5Env {
 		org    string
 		idps   []string
 	}{{tenantA, e.orgA, []string{"idp-tenant-a"}}, {tenantB, e.orgB, []string{}}} {
-		mustExec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", b.tenant)
-		mustExec(t, super, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
-			b.tenant, e.iss, b.org, b.idps)
+		if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Create, b.tenant,
+			"INSERT INTO tenants (id, state) VALUES ($1, 'active')", b.tenant); err != nil {
+			t.Fatalf("seed tenant %s: %v", b.tenant, err)
+		}
+		if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Update, b.tenant,
+			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
+			b.tenant, e.iss, b.org, b.idps); err != nil {
+			t.Fatalf("bind tenant %s: %v", b.tenant, err)
+		}
 	}
 	e.dir = newDirectory(t, e.reg, false, nil)
 	e.syncer, err = groupsync.New(pool("nava_groupsync"), e.dir, noop.NewMeterProvider(), log, groupsync.Options{})

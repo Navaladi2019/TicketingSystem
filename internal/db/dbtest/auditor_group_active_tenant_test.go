@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -20,7 +21,8 @@ import (
 const (
 	insertAuditorsGroup = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, $3, '/t/' || $1::text || '/auditors')"
 	insertGroupAtPath   = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, $3, $4)"
-	insertAuditorRow    = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
+	// Each committing use writes its platform entry (platformtest.Tenant/ExecTenant); refused uses need none.
+	insertAuditorRow = "INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES ($1, $2)"
 )
 
 func activeAB(t *testing.T) *pgx.Conn {
@@ -96,6 +98,7 @@ func TestP523OnboardActiveTenantRefusals(t *testing.T) {
 	}
 	refused("groups: B's auditors from A", "42501", insertAuditorsGroup, tenantB, onboard.AuditorGroupID(b), "kc-b")
 	// tenant_auditor_group: only a live auditors group of A.
+	// platform-entry: refused (42501)
 	refused("pointer to A's agents group", "42501", insertAuditorRow, tenantA, a)
 	exec(t, super, insertAuditorsGroup, tenantB, onboard.AuditorGroupID(b), "kc-b")
 	refused("pointer to B's auditors group", "42501", insertAuditorRow, tenantA, onboard.AuditorGroupID(b))
@@ -103,16 +106,24 @@ func TestP523OnboardActiveTenantRefusals(t *testing.T) {
 	tomb := uuid.New()
 	exec(t, super, insertAuditorsGroup, tenantA, tomb, "kc-tomb")
 	exec(t, super, tombstoneGroup, tenantA, tomb)
+	// platform-entry: refused (42501)
 	refused("pointer to a tombstoned auditors group", "42501", insertAuditorRow, tenantA, tomb)
 
 	// The allowed pair succeeds.
 	if _, err := execIn(ob, tenantA, insertAuditorsGroup, tenantA, onboard.AuditorGroupID(a), "kc-a"); err != nil {
 		t.Fatalf("A's auditors group: %v", err)
 	}
-	if _, err := execIn(ob, tenantA, insertAuditorRow, tenantA, onboard.AuditorGroupID(a)); err != nil {
+	if err := inTenantTx(ob, tenantA, func(tx pgx.Tx) error {
+		if err := platformtest.Tenant(context.Background(), tx, platformtest.Update, tenantA); err != nil {
+			return err
+		}
+		_, err := tx.Exec(context.Background(), insertAuditorRow, tenantA, onboard.AuditorGroupID(a))
+		return err
+	}); err != nil {
 		t.Fatalf("A's pointer: %v", err)
 	}
 	// Once A has its pointer: no second pointer, no second auditors group.
+	// platform-entry: refused (23505; the ON CONFLICT probe changes 0 rows)
 	refused("second pointer", "23505", insertAuditorRow, tenantA, onboard.AuditorGroupID(a))
 	refused("second pointer, ON CONFLICT", "", insertAuditorRow+" ON CONFLICT DO NOTHING", tenantA, onboard.AuditorGroupID(a))
 	refused("second auditors group", "42501", insertAuditorsGroup, tenantA, uuid.New(), "kc-a2")
@@ -137,7 +148,9 @@ func TestP523OnboardActiveTenantSelectIsolation(t *testing.T) {
 	for _, id := range []string{tenantA, tenantB} {
 		g := onboard.AuditorGroupID(uuid.MustParse(id))
 		exec(t, super, insertAuditorsGroup, id, g, "kc-auditors")
-		exec(t, super, insertAuditorRow, id, g)
+		if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Update, id, insertAuditorRow, id, g); err != nil {
+			t.Fatalf("%s's pointer: %v", id, err)
+		}
 	}
 	ob := asRole(t, "nava_onboard")
 	count := func(ctxTenant, sql string) int {

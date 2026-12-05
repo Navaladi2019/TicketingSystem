@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -77,9 +78,7 @@ func TestReconcileDefaultACLOneTenantFailsTheBatchGoesOn(t *testing.T) {
 	}
 
 	// A rerun after the row is added publishes only the middle tenant.
-	if _, err := e.super.Exec(t.Context(), "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", mid.id, mid.adminGroup); err != nil {
-		t.Fatal(err)
-	}
+	execTenant(t, e.super, platformtest.Update, mid.id, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", mid.id, mid.adminGroup)
 	sum, err = onboard.ReconcileDefaultACLs(t.Context(), pub, log, batch)
 	if err != nil {
 		t.Fatalf("rerun: %v", err)

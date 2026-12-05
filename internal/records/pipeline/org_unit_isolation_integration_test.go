@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/groupsync"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -284,7 +285,7 @@ func TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull(t *testing.T) {
 	p := newPipeline(e, nil)
 	ctx := context.Background()
 	for i, tn := range []tenantFixture{f, g} {
-		mustExec(t, e.super, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)`,
+		execTenant(t, e.super, platformtest.Update, tn.id, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'https://kc/realms/nava', $2)`,
 			tn.id, "org-tick952-"+string(rune('a'+i)))
 	}
 	pathOf := func(tn tenantFixture, rest string) string { return "/t/" + tn.id.String() + rest }

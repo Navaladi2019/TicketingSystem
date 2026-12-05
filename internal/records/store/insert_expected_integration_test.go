@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/store"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -27,7 +28,7 @@ func TestInsertRecordAsExpected(t *testing.T) {
 	e := migrated(t)
 	fixed := assetFixed()
 	tenant, principal := uuid.New(), uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, tenant, principal, "kc-"+principal.String())
 	tx(t, e, tenant, func(ctx context.Context, tx pgx.Tx) error {

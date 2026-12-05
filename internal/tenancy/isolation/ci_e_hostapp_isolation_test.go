@@ -62,7 +62,8 @@ func newHostEnv(t *testing.T) *hostEnv {
 	super := suite.superConn(t)
 	ctx := t.Context()
 	for _, b := range []struct{ tenant, org, idp string }{{TenantA, hostOrgA, hostIdPA}, {TenantB, hostOrgB, hostIdPB}} {
-		if _, err := super.Exec(ctx, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
+		if _, err := platformtest.ExecTenant(ctx, super, platformtest.Update, b.tenant,
+			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES ($1, $2, $3, $4)",
 			b.tenant, realm.Issuer(), b.org, []string{b.idp}); err != nil {
 			t.Fatal(err)
 		}

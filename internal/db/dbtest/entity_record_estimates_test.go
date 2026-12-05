@@ -306,6 +306,7 @@ func TestTICK1070WorkerReadsBindingTenantOnly(t *testing.T) {
 		t.Error("nava_worker holds a table-level grant on tenant_identity_binding")
 	}
 	// It writes nothing there.
+	// platform-entry: refused (42501)
 	_, err := execIn(worker, tenantA, "INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, 'x', 'y')", tenantA)
 	wantSQLState(t, "nava_worker binds a tenant", err, "42501")
 }

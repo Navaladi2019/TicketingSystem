@@ -247,7 +247,7 @@ func TestCIE16ForgedTenantHeaderChangesNothing(t *testing.T) {
 func TestCIE16IdPHintReadsNoBindingTable(t *testing.T) {
 	e := newE16Env(t)
 	aliasA := keycloak.TenantIdPAlias(uuid.MustParse(TenantA))
-	if _, err := e.super.Exec(t.Context(), `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases)
+	if _, err := platformtest.ExecTenant(t.Context(), e.super, platformtest.Update, TenantB, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases)
 		VALUES ($1, 'https://idp.example/realms/ci-e16', 'org-b-e16', $2)`, TenantB, []string{keycloak.TenantIdPAlias(uuid.MustParse(TenantB)), aliasA}); err != nil {
 		t.Fatal(err)
 	}

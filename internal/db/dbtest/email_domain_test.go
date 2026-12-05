@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
 )
 
@@ -19,6 +20,7 @@ import (
 // reads it under the tenant predicate; nava_onboard claims it only for its
 // own provisioning tenant.
 
+// Each caller writes the platform entry (execTenant, onboardExecTenant) or expects a refusal.
 const insertDomain = "INSERT INTO tenant_email_domain (tenant_id, domain) VALUES ($1, $2)"
 
 // Acceptance: the same domain for two tenants fails on the unique
@@ -29,13 +31,16 @@ func TestT18aDomainUniqueAcrossTenants(t *testing.T) {
 	seedTenants(t, super, []string{tenantA}, []string{tenantX, tenantY})
 	onboard := asRole(t, "nava_onboard")
 
-	if _, err := execIn(onboard, tenantX, insertDomain, tenantX, "shared.test"); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantX, platformtest.Update, tenantX, insertDomain, tenantX, "shared.test"); err != nil {
 		t.Fatalf("X claims shared.test: %v", err)
 	}
+	// platform-entry: refused (23505)
 	_, err := execIn(onboard, tenantY, insertDomain, tenantY, "shared.test")
 	wantSQLState(t, "Y claims X's domain", err, "23505")
+	// platform-entry: refused (23505)
 	_, err = super.Exec(t.Context(), insertDomain, tenantA, "shared.test")
 	wantSQLState(t, "the superuser gives X's domain to A", err, "23505")
+	// platform-entry: refused (23505)
 	_, err = execIn(onboard, tenantX, insertDomain, tenantX, "shared.test")
 	wantSQLState(t, "X claims shared.test twice", err, "23505")
 }
@@ -46,8 +51,8 @@ func TestT18aCrossTenantDomainNotOwned(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA, tenantB}, nil)
-	exec(t, super, insertDomain, tenantA, "tenant-a.test")
-	exec(t, super, insertDomain, tenantB, "tenant-b.test")
+	execTenant(t, super, platformtest.Update, tenantA, insertDomain, tenantA, "tenant-a.test")
+	execTenant(t, super, platformtest.Update, tenantB, insertDomain, tenantB, "tenant-b.test")
 
 	s := pgstore.New(appPool(t))
 	a, b := uuid.MustParse(tenantA), uuid.MustParse(tenantB)
@@ -92,7 +97,7 @@ func TestT18aOnlyProvisioningTenantClaimsDomains(t *testing.T) {
 	seedTenants(t, super, []string{tenantA}, []string{tenantX, tenantY})
 	onboard := asRole(t, "nava_onboard")
 
-	if _, err := execIn(onboard, tenantX, insertDomain, tenantX, "x.test"); err != nil {
+	if _, err := onboardExecTenant(onboard, tenantX, platformtest.Update, tenantX, insertDomain, tenantX, "x.test"); err != nil {
 		t.Fatalf("control: X claims x.test: %v", err)
 	}
 	for _, w := range []struct{ ctxTenant, target, domain string }{
@@ -101,9 +106,11 @@ func TestT18aOnlyProvisioningTenantClaimsDomains(t *testing.T) {
 		{tenantX, tenantA, "a.test"}, // an active tenant from X's transaction
 		{"", tenantX, "x2.test"},     // no tenant set
 	} {
+		// platform-entry: refused (42501)
 		_, err := execIn(onboard, w.ctxTenant, insertDomain, w.target, w.domain)
 		wantSQLState(t, "nava_onboard in tenant "+w.ctxTenant+" claims "+w.domain+" for "+w.target, err, "42501")
 	}
+	// platform-entry: refused (42501)
 	_, err := execIn(asRole(t, "nava_app"), tenantA, insertDomain, tenantA, "a.test")
 	wantSQLState(t, "nava_app claims a domain", err, "42501")
 	if n := queryString(t, super, "SELECT count(*)::text FROM tenant_email_domain"); n != "1" {
@@ -118,11 +125,12 @@ func TestT18aDomainCheck(t *testing.T) {
 	seedTenants(t, super, nil, []string{tenantX})
 	onboard := asRole(t, "nava_onboard")
 	for _, d := range []string{"Tenant-X.test", "x@x.test", "localhost", "", " x.test", "x.test.", "-x.test", "x..test"} {
+		// platform-entry: refused (23514)
 		_, err := execIn(onboard, tenantX, insertDomain, tenantX, d)
 		wantSQLState(t, "claim "+d, err, "23514")
 	}
 	for _, d := range []string{"x.test", "mail.x-1.example", "xn--bcher-kva.example"} {
-		if _, err := execIn(onboard, tenantX, insertDomain, tenantX, d); err != nil {
+		if _, err := onboardExecTenant(onboard, tenantX, platformtest.Update, tenantX, insertDomain, tenantX, d); err != nil {
 			t.Errorf("claim %s: %v", d, err)
 		}
 	}
@@ -138,8 +146,9 @@ func TestT18aDuplicateDomainErrorHidesOwner(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantB}, []string{tenantX})
-	exec(t, super, insertDomain, tenantB, "tenant-b.test")
+	execTenant(t, super, platformtest.Update, tenantB, insertDomain, tenantB, "tenant-b.test")
 
+	// platform-entry: refused (23505)
 	_, err := execIn(asRole(t, "nava_onboard"), tenantX, insertDomain, tenantX, "tenant-b.test")
 	wantSQLState(t, "X claims B's domain", err, "23505")
 	var pgErr *pgconn.PgError
@@ -156,6 +165,7 @@ func TestT18aDuplicateDomainErrorHidesOwner(t *testing.T) {
 
 // releaseDomains is the statement a domain release runs (TICK-280, AR-036)
 // in the tenant transaction, with the tenant as $1.
+// Each caller writes the platform entry (onboardExecTenant, platformtest.Tenant) or expects a refusal.
 const releaseDomains = "DELETE FROM tenant_email_domain WHERE tenant_id = $1"
 
 // TICK-280: nava_onboard frees the domains of its own provisioning tenant,
@@ -169,7 +179,7 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 	for _, d := range []struct{ tenant, domain string }{
 		{tenantA, "a.test"}, {tenantB, "b.test"}, {tenantX, "x.test"}, {tenantX, "x2.test"}, {tenantY, "y.test"},
 	} {
-		exec(t, super, insertDomain, d.tenant, d.domain)
+		execTenant(t, super, platformtest.Update, d.tenant, insertDomain, d.tenant, d.domain)
 	}
 	onboard := asRole(t, "nava_onboard")
 	owned := func() string {
@@ -184,7 +194,7 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 		{tenantX, tenantY}, // another provisioning tenant
 		{"", tenantX},      // no tenant set
 	} {
-		if n, err := execIn(onboard, w.ctxTenant, releaseDomains, w.target); err != nil || n != 0 {
+		if n, err := onboardExecTenant(onboard, w.ctxTenant, platformtest.Update, w.target, releaseDomains, w.target); err != nil || n != 0 {
 			t.Errorf("nava_onboard in tenant %q releases %d of %s's domains, %v; want 0, nil", w.ctxTenant, n, w.target, err)
 		}
 	}
@@ -193,7 +203,7 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 	}
 
 	// Control: X releases both of its own, and Y's stays.
-	if n, err := execIn(onboard, tenantX, releaseDomains, tenantX); err != nil || n != 2 {
+	if n, err := onboardExecTenant(onboard, tenantX, platformtest.Update, tenantX, releaseDomains, tenantX); err != nil || n != 2 {
 		t.Fatalf("control: X releases %d domains, %v; want 2, nil", n, err)
 	}
 	if got := owned(); got != "a.test,b.test,y.test" {
@@ -202,9 +212,16 @@ func TestTICK280OnlyProvisioningTenantReleasesDomains(t *testing.T) {
 
 	// Y activated in the same transaction keeps its domain.
 	err := inTenantTx(onboard, tenantY, func(tx pgx.Tx) error {
+		if err := platformtest.Tenant(t.Context(), tx, platformtest.StateChange, tenantY); err != nil {
+			return err
+		}
+		if err := platformtest.Tenant(t.Context(), tx, platformtest.Update, tenantY); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(t.Context(), "UPDATE tenants SET state = 'active' WHERE id = $1", tenantY); err != nil {
 			return err
 		}
+		// platform-entry: entry above (platformtest.Tenant Update at the top of this tx)
 		tag, err := tx.Exec(t.Context(), releaseDomains, tenantY)
 		if err == nil && tag.RowsAffected() != 0 {
 			t.Errorf("Y after activation releases %d domains, want 0", tag.RowsAffected())
@@ -226,8 +243,8 @@ func TestTICK280OnboardReadsOnlyOwnTenantID(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, []string{tenantX})
-	exec(t, super, insertDomain, tenantX, "x.test")
-	exec(t, super, insertDomain, tenantA, "a.test")
+	execTenant(t, super, platformtest.Update, tenantX, insertDomain, tenantX, "x.test")
+	execTenant(t, super, platformtest.Update, tenantA, insertDomain, tenantA, "a.test")
 	onboard := asRole(t, "nava_onboard")
 
 	for _, tenant := range []string{tenantX, tenantA} {
@@ -243,14 +260,17 @@ func TestTICK280OnboardReadsOnlyOwnTenantID(t *testing.T) {
 		q    string
 		args []any
 	}{
+		// platform-entry: refused (42501)
 		{"DELETE FROM tenant_email_domain WHERE domain = 'x.test'", nil},
 		{releaseDomains + " RETURNING domain", []any{tenantX}},
 		{"SELECT domain FROM tenant_email_domain", nil},
 	} {
+		// platform-entry: refused (42501)
 		_, err := execIn(onboard, tenantX, c.q, c.args...)
 		wantSQLState(t, "nava_onboard: "+c.q, err, "42501")
 	}
 	for _, role := range []string{"nava_app", "nava_groupsync"} {
+		// platform-entry: refused (42501)
 		_, err := execIn(asRole(t, role), tenantA, releaseDomains, tenantA)
 		wantSQLState(t, role+" releases A's domains", err, "42501")
 	}

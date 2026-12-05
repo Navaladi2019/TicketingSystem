@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 )
 
@@ -46,7 +47,10 @@ func TestT252RecordInvite(t *testing.T) {
 	}
 
 	// An active tenant takes no new invite.
-	exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantX)
+	if _, err := platformtest.ExecTenant(t.Context(), super, platformtest.StateChange, tenantX,
+		"UPDATE tenants SET state = 'active' WHERE id = $1", tenantX); err != nil {
+		t.Fatalf("activate tenant X: %v", err)
+	}
 	if err := s.RecordInvite(t.Context(), id, "late@tenant.test", exp); err == nil || errors.Is(err, keycloak.ErrInviteConsumed) {
 		t.Errorf("invite in an active tenant: %v, want a policy error", err)
 	}
