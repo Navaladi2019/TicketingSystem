@@ -4,7 +4,8 @@ package identitystack
 
 // TICK-821 (S24, PLAN-008 P8-16, ADR-007 D4) against the compose Keycloak and
 // a real PostgreSQL (the CI-5 environment): a host backend's confidential
-// client authenticates with client_credentials; its service-account user is a
+// client, registered as an integration client in embedding_client_registry,
+// authenticates with client_credentials; its service-account user is a
 // member of one organization and placed in that tenant's root group (spike
 // S2's provisioning step). One real group sync records it as a
 // kind = integration principal with known, empty links, and the production
@@ -63,6 +64,10 @@ func TestIntegrationPrincipalSync(t *testing.T) {
 	e := newCI5Env(t)
 	rootA, rootB := "/t/"+tenantA.String(), "/t/"+tenantB.String()
 	clientID, secret, sa := hostBackend(t)
+	// The operator route (TICK-822) records the client in the registry after
+	// Keycloak created it; sync confirms the service account against it.
+	mustExec(t, e.super, `INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)
+		VALUES ($1, $1, 'integration', 'tick-821-test')`, clientID)
 	token := func(scope string) string {
 		t.Helper()
 		form := url.Values{"grant_type": {"client_credentials"}, "client_id": {clientID}, "client_secret": {secret}}

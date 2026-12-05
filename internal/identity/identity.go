@@ -159,12 +159,16 @@ type DirectoryUser struct {
 	// when the attribute is absent. groupsync honours it only when it names a
 	// live unit the user belongs to.
 	PrimaryOrgUnitPath string `json:",omitempty"`
-	// ServiceAccountClientID is set only for a Keycloak service-account
-	// user: the clientId of the client it belongs to, as only Keycloak sets
-	// it. Group sync records such a user as an integration principal
-	// (ADR-007 D4) and only when the two facts below say it belongs to
-	// exactly one tenant.
-	ServiceAccountClientID string `json:",omitempty"`
+	// ServiceAccountName is set only for a user whose Keycloak username has
+	// the service-account prefix ("service-account-<clientId>"): the clientId
+	// part, lowercased as Keycloak stores usernames. It is a claim, not proof:
+	// Keycloak sends no service-account marker on any user route, and an
+	// admin can create a person with such a username. Group sync records the
+	// user as an integration principal (ADR-007 D4) only when the name is an
+	// active integration client in embedding_client_registry, the user has no
+	// federated links, and the two facts below say it belongs to exactly one
+	// tenant.
+	ServiceAccountName string `json:",omitempty"`
 	// OrganizationIDs are the Keycloak organizations the service account is
 	// a member of, sorted. Read for service accounts only.
 	OrganizationIDs []string `json:",omitempty"`

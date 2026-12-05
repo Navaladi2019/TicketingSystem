@@ -1,7 +1,9 @@
 -- TICK-821 (S24, PLAN-008 P8-16, ADR-007 D4): principals.kind tells a person
 -- ('user') from a host backend's Keycloak service account ('integration').
--- Group sync sets it on INSERT from the user's serviceAccountClientId, which
--- only Keycloak sets (spike S2, docs/adr/ADR-007/spikes/s2-service-account-org.md).
+-- Group sync sets it on INSERT: 'integration' for a service-account user whose
+-- client is an active integration client in embedding_client_registry
+-- (spike S2, docs/adr/ADR-007/spikes/s2-service-account-org.md;
+-- docs/data/identity.md "Integration principals").
 -- The resolver does not read it: both kinds pass the same checks.
 --
 -- NOT NULL DEFAULT 'user': every row written before this migration is a

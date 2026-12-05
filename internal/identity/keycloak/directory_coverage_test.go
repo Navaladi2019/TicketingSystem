@@ -590,9 +590,12 @@ func TestChangesSince(t *testing.T) {
 			t.Fatalf("cursor: %+v %v", again, err)
 		}
 	})
-	// TICK-821 (ADR-007 D4): a service-account user carries its client id,
-	// its organizations and whether it is in another tenant's group; a person
-	// costs no extra read.
+	// TICK-821 (ADR-007 D4): a service-account user carries the clientId
+	// part of its username, its organizations and whether it is in another
+	// tenant's group; a person costs no extra read. The member bodies are
+	// what Keycloak 26.8.1 returned for GET /groups/{id}/members
+	// ?briefRepresentation=false: no serviceAccountClientId, only the
+	// username names a service account.
 	t.Run("service account facts", func(t *testing.T) {
 		t.Parallel()
 		for name, tc := range map[string]struct {
@@ -606,8 +609,10 @@ func TestChangesSince(t *testing.T) {
 			"no organization": {fmt.Sprintf(`[{"id":"g-root","path":%q}]`, rootA), `[]`, false, nil},
 		} {
 			r := full()
-			r["GET /groups/g-root/members"] = ok(`[{"id":"u1","email":"a@x.test","enabled":true},
-				{"id":"sa1","username":"service-account-host","enabled":true,"serviceAccountClientId":"host"}]`)
+			r["GET /groups/g-root/members"] = ok(`[{"id":"u1","username":"a@x.test","email":"a@x.test","enabled":true},
+				{"id":"u3","username":"service-account-","enabled":true},
+				{"id":"sa1","username":"service-account-host","emailVerified":false,"enabled":true,"createdTimestamp":1796461619785,"totp":false,"disableableCredentialTypes":[],"requiredActions":[],"notBefore":0}]`)
+			r["GET /users/u3/federated-identity"] = ok(`[]`)
 			r["GET /users/sa1/federated-identity"] = ok(`[]`)
 			r["GET /users/sa1/groups"] = ok(tc.groups)
 			r["GET /organizations/members/sa1/organizations"] = ok(tc.orgs)
@@ -626,7 +631,7 @@ func TestChangesSince(t *testing.T) {
 					person = u
 				}
 			}
-			if sa.ServiceAccountClientID != "host" || sa.InOtherTenantGroup != tc.wantOther || len(sa.OrganizationIDs) != len(tc.wantOrgs) {
+			if sa.ServiceAccountName != "host" || sa.InOtherTenantGroup != tc.wantOther || len(sa.OrganizationIDs) != len(tc.wantOrgs) {
 				t.Fatalf("%s: service account = %+v", name, sa)
 			}
 			for i, o := range tc.wantOrgs {
@@ -634,10 +639,11 @@ func TestChangesSince(t *testing.T) {
 					t.Fatalf("%s: organizations = %v, want %v (sorted)", name, sa.OrganizationIDs, tc.wantOrgs)
 				}
 			}
-			if person.ServiceAccountClientID != "" || person.OrganizationIDs != nil || person.InOtherTenantGroup {
+			if person.ServiceAccountName != "" || person.OrganizationIDs != nil || person.InOtherTenantGroup {
 				t.Fatalf("%s: person carries service-account facts: %+v", name, person)
 			}
-			if n := kc.count("GET /users/u1/groups") + kc.count("GET /organizations/members/u1/organizations"); n != 0 {
+			if n := kc.count("GET /users/u1/groups") + kc.count("GET /organizations/members/u1/organizations") +
+				kc.count("GET /users/u3/groups") + kc.count("GET /organizations/members/u3/organizations"); n != 0 {
 				t.Fatalf("%s: %d extra reads for a person", name, n)
 			}
 		}
@@ -646,7 +652,7 @@ func TestChangesSince(t *testing.T) {
 		t.Parallel()
 		for _, route := range []string{"GET /users/sa1/groups", "GET /organizations/members/sa1/organizations"} {
 			r := full()
-			r["GET /groups/g-root/members"] = ok(`[{"id":"sa1","enabled":true,"serviceAccountClientId":"host"}]`)
+			r["GET /groups/g-root/members"] = ok(`[{"id":"sa1","username":"service-account-host","enabled":true}]`)
 			r["GET /users/sa1/federated-identity"] = ok(`[]`)
 			r["GET /users/sa1/groups"] = ok(`[]`)
 			r["GET /organizations/members/sa1/organizations"] = ok(`[{"id":"org-a"}]`)

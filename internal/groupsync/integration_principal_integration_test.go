@@ -65,8 +65,17 @@ func (w *warnLog) refusedSA() []string {
 	return out
 }
 
+// serviceAccount is a user whose username is service-account-host-<kc>.
 func serviceAccount(kc string, orgs ...string) identity.DirectoryUser {
-	return identity.DirectoryUser{KeycloakUserID: kc, Enabled: true, ServiceAccountClientID: "host-" + kc, OrganizationIDs: orgs}
+	return identity.DirectoryUser{KeycloakUserID: kc, Enabled: true, ServiceAccountName: "host-" + kc, OrganizationIDs: orgs}
+}
+
+// register writes the operator's registry row for a client (the registry is
+// a platform table; only nava_onboard writes it in production).
+func register(t *testing.T, super *pgx.Conn, clientID, kind, state string) {
+	t.Helper()
+	exec(t, super, `INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by)
+		VALUES ($1, $1, $2, $3, 'operator-test')`, clientID, kind, state)
 }
 
 func agents(tid uuid.UUID, members ...string) identity.DirectoryGroup {
@@ -79,10 +88,15 @@ func TestServiceAccountRecordedAsIntegrationPrincipal(t *testing.T) {
 	seedTenant(t, super, tid, 1)
 	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
 	s, reader, wl := meteredSyncer(t, pool, dir)
+	// The registry keys by the lowercased clientId, as Keycloak lowercases
+	// the service account's username.
+	register(t, super, "Host-SA1", "integration", "active")
 
 	person := identity.DirectoryUser{KeycloakUserID: "p1", Email: "p1@a.test", Enabled: true}
+	// An unregistered service-account-looking username is a person.
+	lookalike := identity.DirectoryUser{KeycloakUserID: "p2", Enabled: true, ServiceAccountName: "not-registered", OrganizationIDs: []string{"org-1", "org-2"}}
 	dir.set(tid, identity.DirectoryChanges{
-		Users:  []identity.DirectoryUser{person, serviceAccount("sa1", "org-1")},
+		Users:  []identity.DirectoryUser{person, lookalike, serviceAccount("sa1", "org-1")},
 		Groups: []identity.DirectoryGroup{agents(tid, "p1", "sa1")},
 	})
 	if r := once(t, s); r.Err != nil {
@@ -92,8 +106,8 @@ func TestServiceAccountRecordedAsIntegrationPrincipal(t *testing.T) {
 		AND kind = 'integration' AND federated_links = '[]'::jsonb AND email IS NULL AND enabled AND deleted_at IS NULL`, tid); n != 1 {
 		t.Fatalf("integration principal rows for sa1 = %d, want 1 (kind integration, links [], no email)", n)
 	}
-	if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'p1' AND kind = 'user'", tid); n != 1 {
-		t.Errorf("a person must be recorded with kind = user")
+	if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id IN ('p1', 'p2') AND kind = 'user'", tid); n != 2 {
+		t.Errorf("a person, and a username that only looks like an unregistered service account, must be recorded with kind = user")
 	}
 	if n := count(t, super, `SELECT count(*) FROM group_members gm JOIN principals p ON p.tenant_id = gm.tenant_id AND p.id = gm.principal_id
 		WHERE gm.tenant_id = $1 AND p.keycloak_user_id = 'sa1'`, tid); n != 1 {
@@ -112,6 +126,13 @@ func TestServiceAccountNotInExactlyOneTenantIsRefused(t *testing.T) {
 		name string
 		sa   identity.DirectoryUser
 	}{
+		{"client retired", serviceAccount("sa1", "org-1")},
+		{"client registered as browser", serviceAccount("sa1", "org-1")},
+		{"federated links", func() identity.DirectoryUser {
+			u := serviceAccount("sa1", "org-1")
+			u.FederatedLinks = []identity.FederatedLink{{IdPAlias: "idp-x", ExternalUserID: "e1"}}
+			return u
+		}()},
 		{"two organizations", serviceAccount("sa1", "org-1", "org-2")},
 		{"no organization", serviceAccount("sa1")},
 		{"organization not bound to the tenant", serviceAccount("sa1", "org-2")},
@@ -127,6 +148,14 @@ func TestServiceAccountNotInExactlyOneTenantIsRefused(t *testing.T) {
 			seedTenant(t, super, tid, 1)
 			dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
 			s, reader, wl := meteredSyncer(t, pool, dir)
+			switch tc.name {
+			case "client retired":
+				register(t, super, "host-sa1", "integration", "retired")
+			case "client registered as browser":
+				register(t, super, "host-sa1", "browser", "active")
+			default:
+				register(t, super, "host-sa1", "integration", "active")
+			}
 			person := identity.DirectoryUser{KeycloakUserID: "p1", Email: "p1@a.test", Enabled: true}
 			dir.set(tid, identity.DirectoryChanges{
 				Users:  []identity.DirectoryUser{person, tc.sa},
@@ -160,6 +189,7 @@ func TestServiceAccountJoiningSecondOrganizationIsTombstoned(t *testing.T) {
 	seedTenant(t, super, tid, 1)
 	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
 	s, reader, _ := meteredSyncer(t, pool, dir)
+	register(t, super, "host-sa1", "integration", "active")
 	step := func(sa identity.DirectoryUser) {
 		t.Helper()
 		dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{sa}, Groups: []identity.DirectoryGroup{agents(tid, "sa1")}})
@@ -178,6 +208,54 @@ func TestServiceAccountJoiningSecondOrganizationIsTombstoned(t *testing.T) {
 	}
 	if got := refusedSATotal(t, reader); got != 1 {
 		t.Errorf("%s = %d, want 1", refusedSAMetric, got)
+	}
+}
+
+// A service account recorded as a person (synced before its client was
+// registered) is never rewritten as an integration principal: kind is
+// INSERT-only, so the next sync tombstones the row, drops its memberships,
+// and reports it. It stays refused until an operator resolves the row.
+func TestServiceAccountKindMismatchIsTombstoned(t *testing.T) {
+	super, pool := cluster(t)
+	tid := uuid.New()
+	seedTenant(t, super, tid, 1)
+	dir := &fakeDir{snaps: map[uuid.UUID]identity.DirectoryChanges{}}
+	s, reader, wl := meteredSyncer(t, pool, dir)
+	step := func() {
+		t.Helper()
+		dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{serviceAccount("sa1", "org-1")},
+			Groups: []identity.DirectoryGroup{agents(tid, "sa1")}})
+		if r := once(t, s); r.Err != nil {
+			t.Fatal(r.Err)
+		}
+	}
+	step() // not registered yet: a person
+	if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1' AND kind = 'user' AND deleted_at IS NULL", tid); n != 1 {
+		t.Fatalf("setup: unregistered service account rows with kind user = %d, want 1", n)
+	}
+	register(t, super, "host-sa1", "integration", "active")
+	step()
+	if n := count(t, super, `SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1'
+		AND kind = 'user' AND NOT enabled AND deleted_at IS NOT NULL`, tid); n != 1 {
+		t.Fatalf("a kind-mismatched row must stay kind user and be tombstoned; rows = %d", n)
+	}
+	if n := count(t, super, "SELECT count(*) FROM group_members WHERE tenant_id = $1", tid); n != 0 {
+		t.Errorf("a kind-mismatched principal keeps %d memberships", n)
+	}
+	if got := refusedSATotal(t, reader); got != 1 {
+		t.Errorf("%s = %d, want 1", refusedSAMetric, got)
+	}
+	if w := wl.refusedSA(); len(w) != 1 {
+		t.Errorf("warnings = %v, want one", w)
+	}
+	// Later cycles leave it tombstoned and never revive it as either kind.
+	dir.set(tid, identity.DirectoryChanges{Users: []identity.DirectoryUser{serviceAccount("sa1", "org-1")},
+		Groups: []identity.DirectoryGroup{agents(tid, "sa1"), {KeycloakGroupID: "g2", Path: path(tid, "/other"), Name: "other"}}})
+	if r := once(t, s); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if n := count(t, super, "SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'sa1' AND deleted_at IS NULL", tid); n != 0 {
+		t.Errorf("a kind-mismatched row was revived")
 	}
 }
 

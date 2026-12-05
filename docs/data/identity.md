@@ -641,24 +641,40 @@ email, so the resolver's existing checks pass it without a new branch (spike
 S2, `docs/adr/ADR-007/spikes/s2-service-account-org.md`). People get
 `kind = 'user'`, the column default.
 
-Group sync derives the kind from Keycloak's `serviceAccountClientId`, which
-only Keycloak sets, and writes it on INSERT only: `nava_groupsync` has no
-UPDATE on `kind`, and `principals_kind_check` admits only the two values.
+Keycloak 26.8.1 sends no service-account marker on the user routes sync
+reads (no `serviceAccountClientId` on group members, `GET /users/{id}` or the
+user search; checked against a real 26.8.1). The only sign is the username,
+`service-account-<clientId>` in lower case, and an admin can create a person
+with such a username. So the username is only a claim. Sync confirms it
+against `embedding_client_registry` (plan contract C4), which only the
+operator route writes after Keycloak created the client. Keycloak refuses to
+create a client whose service-account username a person already holds (409),
+so a registered client's username names its real service account.
+`nava_groupsync` may read the registry's `client_id`, `kind` and `state`.
+
+A user whose name matches no registry row is a person (`kind = 'user'`), as
+before ADR-007. Sync writes `kind` on INSERT only: `nava_groupsync` has no
+UPDATE on it, and `principals_kind_check` admits only the two values. A
+recorded row whose kind differs from the derived one (for example, a service
+account synced before its client was registered) is never rewritten. Sync
+tombstones it, drops its memberships and reports it with the refusals below;
+an operator resolves that row.
 
 Keycloak does not stop a service account joining a second organization or a
-second tenant's group, so sync checks it on every cycle. The account is
-recorded only when it is in exactly one organization, that organization is
-bound to the tenant, and it is in no group under another tenant's `/t/`
-subtree. Otherwise sync records nothing for it (or tombstones the row an
+second tenant's group, so sync checks it on every cycle. A registered
+account is recorded only when its client is an active `integration` client,
+it has no federated links, it is in exactly one organization, that
+organization is bound to the tenant, and it is in no group under another
+tenant's `/t/` subtree. Otherwise sync records nothing for it (or tombstones the row an
 earlier cycle wrote), logs a warning with the tenant id and client id, and
 adds to `groupsync_integration_principals_refused`, which has no tenant
 label.
 
 ```mermaid
 flowchart LR
-  SNAP["directory snapshot<br/>(member of /t/&lt;tenant&gt;/…)"] --> SA{serviceAccountClientId?}
+  SNAP["directory snapshot<br/>(member of /t/&lt;tenant&gt;/…)"] --> SA{"username service-account-&lt;id&gt;<br/>and &lt;id&gt; in the registry?"}
   SA -->|no| USER["principals row<br/>kind = user"]
-  SA -->|yes| ONE{"one organization,<br/>bound to the tenant,<br/>no other tenant's group?"}
+  SA -->|yes| ONE{"active integration client,<br/>no federated links,<br/>one organization bound to the tenant,<br/>no other tenant's group?"}
   ONE -->|yes| INT["principals row<br/>kind = integration<br/>federated_links = []"]
   ONE -->|no| REF["no row (tombstone if one existed)<br/>warn log + refused counter"]
 ```

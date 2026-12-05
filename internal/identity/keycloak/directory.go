@@ -224,9 +224,6 @@ type kcUser struct {
 	Email    string `json:"email"`
 	Enabled  bool   `json:"enabled"`
 	Username string `json:"username"`
-	// ServiceAccountClientID is set by Keycloak only on a client's
-	// service-account user (ADR-007 D4); nothing here writes it.
-	ServiceAccountClientID string `json:"serviceAccountClientId,omitempty"`
 	// Attributes are read by PlaceInvitee; nothing here writes them.
 	Attributes map[string][]string `json:"attributes,omitempty"`
 	FirstName  string              `json:"firstName,omitempty"`
@@ -849,11 +846,11 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 			du.FederatedLinks = append(du.FederatedLinks, identity.FederatedLink{IdPAlias: l.IdentityProvider, ExternalUserID: l.UserID})
 		}
 		sort.Slice(du.FederatedLinks, func(i, j int) bool { return du.FederatedLinks[i].IdPAlias < du.FederatedLinks[j].IdPAlias })
-		if u.ServiceAccountClientID != "" {
+		if name, ok := strings.CutPrefix(u.Username, ServiceAccountUsernamePrefix); ok && name != "" {
 			if err := d.serviceAccountFacts(ctx, tenantID, id, &du); err != nil {
 				return snap, err
 			}
-			du.ServiceAccountClientID = u.ServiceAccountClientID
+			du.ServiceAccountName = name
 		}
 		snap.Users = append(snap.Users, du)
 	}
@@ -882,6 +879,14 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 	}
 	return snap, nil
 }
+
+// ServiceAccountUsernamePrefix is the username prefix Keycloak gives a
+// client's service-account user: "service-account-" + the clientId,
+// lowercased (Keycloak 26.8.1). Keycloak sends no other service-account
+// marker on the user routes the runtime account reads (TICK-821, checked
+// against a real 26.8.1: no serviceAccountClientId on group members,
+// GET /users/{id} or the user search).
+const ServiceAccountUsernamePrefix = "service-account-"
 
 // serviceAccountFacts reads what group sync needs to decide whether a
 // service-account user belongs to exactly one tenant (ADR-007 D4, spike S2):
