@@ -343,7 +343,9 @@
           - page: stories/s22.md
             label: "Unflag fields, raise the limit"
           - page: stories/s23.md
-            label: "Host apps call the API (in progress)"
+            label: "Host apps call the API"
+          - page: stories/s26.md
+            label: "Records on another company's page (in progress)"
           - page: stories/s29.md
             label: "Old records get a new default"
           - page: stories/s21d.md
@@ -382,6 +384,8 @@
       label: "Using the TypeScript SDK"
     - page: operations/host-apps.md
       label: "Registering a host app"
+    - page: operations/embedding.md
+      label: "Embedding records in your app (S26 branch)"
     - page: operations/observability.md
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md
