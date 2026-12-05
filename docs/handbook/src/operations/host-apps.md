@@ -4,7 +4,7 @@ section: operations
 status: delivered
 sources: [api/paths/operator.yaml, api/paths/embedding-clients.yaml, internal/server/operator_embedding.go, internal/server/embeddingclients.go, internal/identity/keycloak/hostclient.go, compose.yaml, .env.example, docs/acceptance/S23/tools/kit.mjs, docs/acceptance/S23/README.md]
 adrs: [ADR-007, ADR-007-A1]
-stories: [S23]
+stories: [S23, S24]
 operations: [registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient]
 tables: [embedding_client_registry, embedding_client, platform_audit_log]
 ---
@@ -34,7 +34,7 @@ How an operator registers a **host app** (another web application that calls the
 - It creates a public PKCE client in Keycloak (or adopts the one a failed earlier attempt created), then inserts the `embedding_client_registry` row and one `platform_audit_log` entry (`create`, actor `operator:<sub>`) in one transaction. No tenant's audit log changes.
 - **Retry safely.** The same key and body after a failure part way completes the registration and answers 201. A different request for a registered `client_id` is 409 `embedding_client_exists`, and so is a Keycloak client the platform did not create. Nothing is ever deleted.
 - **`display_name` is visible to every tenant.** Use a neutral product label. A UUID, `t-<uuid>` or `idp-<uuid>` in it is 422 `invalid_embedding_client`.
-- `kind: integration` (a server-side host) is 422 until S24 ships it.
+- `kind: integration` registers a server-side host backend instead: see [registering a host backend](host-backends.md) (S24).
 
 ## 2. A tenant admin switches it on
 

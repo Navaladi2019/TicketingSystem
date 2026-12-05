@@ -75,4 +75,5 @@ In short: the host page can read the embedded user's token (RR1); a request with
 - [Tenant resolution](02-tenant-resolution.md), the step that sets `Principal.ClientID`.
 - [API errors and the request chain](../system/api-errors.md#request-chain-cors-and-the-client-gate).
 - [Host apps in the database](../database/embedding.md) and [registering a host app](../operations/host-apps.md).
+- [Integration principals](12-integration-principals.md): a server-side host backend passes the same gate as its own principal (S24).
 - [ADR-007](../adr/adr-007.md), [ADR-007-A1](../adr/adr-007-a1.md).

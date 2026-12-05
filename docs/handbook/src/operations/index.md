@@ -17,6 +17,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
 | [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |
+| [Registering a host backend](host-backends.md) | Register a server-side host backend for one tenant, its one-time secret, switching it on, rotating the secret, retiring it |
 
 ## Operator tools
 
