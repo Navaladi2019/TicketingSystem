@@ -336,7 +336,14 @@ func TestBackfillRetriedPageAuditsOnce(t *testing.T) {
 // loser's admit transaction may begin before the winner's end transaction
 // and then wait on schema_backfills_one_active_per_tenant until it commits
 // (TICK-1280), so started_at < finished_at without any overlap.
+// TEMPORARY (TICK-1280 stress run, reverted before merge): 25 runs in CI.
 func TestBackfillOneJobPerTenant(t *testing.T) {
+	for i := range 25 {
+		t.Run(fmt.Sprint(i), oneJobPerTenant)
+	}
+}
+
+func oneJobPerTenant(t *testing.T) {
 	e := migrated(t)
 	f := newFixture(t, e)
 	f.insertRecords(t, e, 30, plain)
