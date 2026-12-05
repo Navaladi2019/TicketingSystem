@@ -24,8 +24,8 @@ The identity provider. Realm `nava` is imported at first boot from `deploy/compo
 
 - Browsers and API clients log in on the published port.
 - **nava-core**: discovery and JWKS on `keycloak:8080`, and its health check on `:9000` and the token endpoint.
-- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), and, on the S23 story branch, the Keycloak client of a host app the operator registers.
-- **Host apps** (S23 story branch): browsers sign users in through a host app's own public client, asking for `organization:<alias>`.
+- **nava-onboard**: creates the tenant organisation and its admin group (Admin API), and, since S23, the Keycloak client of a host app the operator registers.
+- **Host apps** (S23): browsers sign users in through a host app's own public client, asking for `organization:<alias>`.
 - **nava-groupsync**: reads users, groups and memberships (Admin API), and the org-unit groups under `/t/<tenant_id>/ou/`.
 
 ## The `nava_primary_org_unit` attribute (S31)
@@ -39,7 +39,7 @@ deferred to a follow-up issue. Since S31 the realm fixture also seeds tenant
 A's `EMEA`, `EMEA/Germany` and `APAC` units, the `/requesters` group and five
 users for the S31 kit.
 
-## Host-app clients (S23 story branch)
+## Host-app clients (S23)
 
 ADR-007 D1 and ADR-007-A1. A host app is a **public** Keycloak client with
 PKCE (S256), the standard flow only, the `organization` scope optional and the
@@ -87,11 +87,20 @@ Keycloak imports `realm-nava.json` only into a realm that does not exist yet
 (`deploy/compose/README.md`). A fresh stack gets every realm change; a stack
 upgraded from before S23 keeps the old realm, and there the operator
 registration answers 500 (Keycloak refuses nava-onboard's client registration
-with `403 insufficient_scope`). The S23 kit applies the delta itself with
-`docs/acceptance/S23/tools/realm-delta.mjs`, read from this checkout's realm
-file. The idempotent upgrade step for an existing deployment is TICK-1277
-(PR #1089, in review); this section gains its command when it merges, and S23
-is not accepted before then.
+with `403 insufficient_scope`). Run the upgrade step once after upgrading
+(TICK-1277, PR #1089):
+
+```
+KEYCLOAK_URL=<keycloak admin URL> KEYCLOAK_ADMIN_PASSWORD=<master admin password>   node tools/realm-upgrade/realm-upgrade.mjs
+```
+
+It reads the delta from the shipped realm file: it gives
+`service-account-nava-onboarding` the `create-client` and `view-clients` roles
+and creates or aligns the client-registration policies. It only adds and
+aligns, never removes. A second run, or a run on a fresh realm, prints
+`no changes`. The S23 kit runs the same step; `TestRealmUpgrade*` in
+`internal/identitystack/realm_upgrade_test.go` checks it against a real
+Keycloak, starting from the pre-S23 realm. Runbook: `docs/operator/onboarding.md`.
 
 ## Boundary it enforces
 

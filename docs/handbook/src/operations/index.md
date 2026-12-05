@@ -16,7 +16,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
-| [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means (story branch until S23 merges) |
+| [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |
 
 ## Operator tools
 

@@ -41,7 +41,7 @@ token, calls `identity.IdentityResolver.Resolve`, and puts the returned
 
 **`identity.Principal`'s fields.** `TenantID` (from the binding),
 `PrincipalID` (the `principals` row), `Groups`, `IdPAlias` (the token's `idp`,
-when present) and, on the S23 story branch, **`ClientID`**: the verified
+when present) and, since S23, **`ClientID`**: the verified
 access token's `azp`, the Keycloak client the request came through (ADR-007
 D2). Only the resolver sets it, from the signed token, never from a header;
 it plays no part in choosing the tenant (`TestClientIDComesFromVerifiedAzp`).

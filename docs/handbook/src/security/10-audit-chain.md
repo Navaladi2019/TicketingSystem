@@ -44,7 +44,7 @@ gives `envelope_sha256_mismatch`. Proof: `TestDiffNULEscapedMember`,
 `TestDiffNULEscapedEncodings`, and the `diff_nul_escaped` set-and-cleared
 lines in the tampered vectors.
 
-## Envelope v2 (S23 story branch)
+## Envelope v2 (S23)
 
 ADR-007 D5 (TICK-817) adds the first envelope version. A v2 envelope carries
 two more members, `envelope_version: 2` and `via_client_id` (the host app the

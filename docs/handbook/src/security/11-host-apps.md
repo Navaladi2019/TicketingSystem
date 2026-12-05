@@ -1,7 +1,7 @@
 ---
 title: "11. Host apps: client gate and origin check"
 section: security
-status: in-progress
+status: delivered
 sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
 adrs: [ADR-007, ADR-007-A1, ADR-001]
@@ -12,7 +12,7 @@ packages: [internal/platform/clientgate, internal/platform/cors, internal/platfo
 tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14]
 ---
 
-Story branch only until [S23](../stories/s23.md) merges.
+Delivered by [S23](../stories/s23.md).
 
 ## Boundary
 

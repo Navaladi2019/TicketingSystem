@@ -76,7 +76,7 @@ flowchart LR
 
 ## Request chain: CORS and the client gate
 
-**S23 story branch (ADR-007 D2, D3, D6).** Every `/api/v1` request goes
+**S23 (ADR-007 D2, D3, D6).** Every `/api/v1` request goes
 through one fixed chain (`internal/server/api.go`):
 
 | Order | Middleware | Can answer | Notes |

@@ -1,7 +1,7 @@
 ---
 title: "Registering a host app"
 section: operations
-status: in-progress
+status: delivered
 sources: [api/paths/operator.yaml, api/paths/embedding-clients.yaml, internal/server/operator_embedding.go, internal/server/embeddingclients.go, internal/identity/keycloak/hostclient.go, compose.yaml, .env.example, docs/acceptance/S23/tools/kit.mjs, docs/acceptance/S23/README.md]
 adrs: [ADR-007, ADR-007-A1]
 stories: [S23]
@@ -9,7 +9,7 @@ operations: [registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient]
 tables: [embedding_client_registry, embedding_client, platform_audit_log]
 ---
 
-How an operator registers a **host app** (another web application that calls the API from its own pages with the user's token) and how a tenant admin switches it on. Story branch only until [S23](../stories/s23.md) merges. The security model is on the [host apps](../security/11-host-apps.md) page.
+How an operator registers a **host app** (another web application that calls the API from its own pages with the user's token) and how a tenant admin switches it on. The security model is on the [host apps](../security/11-host-apps.md) page.
 
 ## Before you start
 

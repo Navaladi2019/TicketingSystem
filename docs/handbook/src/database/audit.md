@@ -101,7 +101,7 @@ entry as `diff_nul_escaped`, always present, boolean.
 `TestTICK1170DiffNULEscapedColumn` proves the column, its grants and the
 guard.
 
-**Envelope v2 (S23 story branch, ADR-007 D5, TICK-817).** Two columns record
+**Envelope v2 (S23, ADR-007 D5, TICK-817).** Two columns record
 which host app a change came through. `envelope_version` is 1 for every row
 written before S23 (the v1 envelope, its bytes unchanged) and 2 for every row
 `audit.Append` writes after it. `via_client_id` is the host app's Keycloak
@@ -117,7 +117,7 @@ members into a v2 row's envelope, so the chain covers them (see
 The read API does not return `via_client_id` yet; the export does (decision
 2026-12-04, TICK-817). `TestTICK817EnvelopeV2Columns` proves the columns.
 
-**The `read` action (S23 story branch, TICK-815).** `GET
+**The `read` action (S23, TICK-815).** `GET
 /api/v1/embedding-clients/{client_id}` is audited: a 200 writes one `config`
 / `read` entry under subject type `embedding_client`, with `version_before`
 and `version_after` the row version read. `audit_log_action_check` gained
@@ -143,7 +143,7 @@ and the [generated list](roles-and-grants.md#audited-and-exempt-tables).
 
 ## Platform audit log
 
-**S23 story branch; ADR-004-A3 (accepted on `main`, TICK-1260), TICK-1266,
+**S23; ADR-004-A3 (accepted on `main`, TICK-1260), TICK-1266,
 TICK-1267.** A write that belongs to no tenant, such as the operator
 registering a host app in `embedding_client_registry`, cannot go in a
 tenant's chain. It goes in `platform_audit_log`, a global table with no

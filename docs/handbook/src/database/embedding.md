@@ -1,7 +1,7 @@
 ---
 title: "Host apps (embedding clients)"
 section: database
-status: in-progress
+status: delivered
 tables: [embedding_client_registry, embedding_client, platform_audit_log]
 adrs: [ADR-007, ADR-007-A1]
 stories: [S23]
@@ -9,7 +9,7 @@ sources: [docs/data/embedding-clients.md, db/migrations/20261203233700_embedding
 tests: [TestTick810ClientGateLookupUsesTheKey, TestTick1263NavaAppCannotReadRegistrationHash]
 ---
 
-Two tables hold the host apps of [S23](../stories/s23.md) (ADR-007 D2, D13): one row per host app the operator registered, and one row per tenant that switched it on. Story branch only until S23 merges. Design note: [`docs/data/embedding-clients.md`](../../../data/embedding-clients.md).
+Two tables hold the host apps of [S23](../stories/s23.md) (ADR-007 D2, D13): one row per host app the operator registered, and one row per tenant that switched it on. Design note: [`docs/data/embedding-clients.md`](../../../data/embedding-clients.md).
 
 - **`embedding_client_registry`** is a platform table (`db/global-tables.yaml`): no `tenant_id`, no RLS. It holds no tenant data, so `db/grants.yaml` alone decides who reaches it. `nava_onboard` is its only writer (INSERT and SELECT, through the operator route); `nava_app` may read the four public columns `client_id, display_name, kind, state`, never `registration_hash`. `kind` is `browser` or `integration` (integration is S24); `state` is `active` or `retired`. `display_name` is readable by every tenant, so the operator route refuses one that carries a tenant-derived name.
 - **`registration_hash`** (TICK-1263) is the sha-256 of the operator's request. A second POST with the same `client_id` is a replay (201) when the hash matches and 409 `embedding_client_exists` otherwise. NULL (seed rows, rows before the column) never matches.
