@@ -709,30 +709,55 @@ func (a *Manifest) checkPlatformWrites(ctx context.Context, q catalog.Querier, n
 		if err != nil {
 			return nil, err
 		}
-		var ins, del bool
+		var ins, del, trunc bool
 		rows, err := q.Query(ctx, `SELECT pg_catalog.has_any_column_privilege($1, $2, 'INSERT'),
-			pg_catalog.has_table_privilege($1, $2, 'DELETE')`, role, full)
+			pg_catalog.has_table_privilege($1, $2, 'DELETE'),
+			pg_catalog.has_table_privilege($1, $2, 'TRUNCATE')`, role, full)
 		if err != nil {
 			return nil, err
 		}
-		if err := pgxScanOne(rows, &ins, &del); err != nil {
+		if err := pgxScanOne(rows, &ins, &del, &trunc); err != nil {
 			return nil, err
 		}
-		held := map[string]bool{"INSERT": ins, "DELETE": del, "UPDATE": len(updCols) > 0}
+		// TRUNCATE fires no row trigger, so no runtime role may hold it, the
+		// PlatformWriter included.
+		if trunc {
+			out = append(out, fmt.Sprintf("platform table %s: runtime role %s holds TRUNCATE, which no row trigger sees (A3-10)", name, role))
+		}
+		// UPDATE is judged per column: a column is checked only when a trigger
+		// fires on it; the rest fall under rule (ii).
+		var checkedCols, uncheckedCols []string
+		for _, c := range updCols {
+			if t.checks("UPDATE", []string{c}) {
+				checkedCols = append(checkedCols, c)
+			} else {
+				uncheckedCols = append(uncheckedCols, c)
+			}
+		}
 		for _, priv := range platformEvents {
-			if !held[priv] {
-				continue
-			}
-			if t.checks(priv, updCols) {
-				if role != PlatformWriter {
-					out = append(out, fmt.Sprintf("platform table %s: role %s holds %s, which a %s trigger checks; only %s may (A3-10 rule (i))",
-						name, role, priv, PlatformTriggerFunction, PlatformWriter))
+			switch priv {
+			case "INSERT", "DELETE":
+				if (priv == "INSERT" && !ins) || (priv == "DELETE" && !del) {
+					continue
 				}
-				continue
-			}
-			if !t.mirrorExempt(role, priv) {
-				out = append(out, fmt.Sprintf("platform table %s: role %s holds %s, which no %s trigger checks, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
-					name, role, priv, PlatformTriggerFunction))
+				if t.checks(priv, nil) {
+					if role != PlatformWriter {
+						out = append(out, fmt.Sprintf("platform table %s: role %s holds %s, which a %s trigger checks; only %s may (A3-10 rule (i))",
+							name, role, priv, PlatformTriggerFunction, PlatformWriter))
+					}
+				} else if !t.mirrorExempt(role, priv) {
+					out = append(out, fmt.Sprintf("platform table %s: role %s holds %s, which no %s trigger checks, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
+						name, role, priv, PlatformTriggerFunction))
+				}
+			case "UPDATE":
+				if len(checkedCols) > 0 && role != PlatformWriter {
+					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which a %s trigger checks; only %s may (A3-10 rule (i))",
+						name, role, PlatformTriggerFunction, PlatformWriter))
+				}
+				if len(uncheckedCols) > 0 && !t.mirrorExempt(role, priv) {
+					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which no %s trigger checks on column(s) %s, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
+						name, role, PlatformTriggerFunction, strings.Join(uncheckedCols, ", ")))
+				}
 			}
 		}
 	}

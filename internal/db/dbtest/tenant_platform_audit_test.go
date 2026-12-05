@@ -273,4 +273,27 @@ func TestTick1270PA9WritePrivilegeRules(t *testing.T) {
 	})
 	want("rule (ii): an empty reason", problems(noReason),
 		"CI-A3: platform table tenants: role nava_app holds UPDATE, which no platform_audit_commit_check trigger checks")
+	// TRUNCATE fires no row trigger: no runtime role may hold it on a platform table.
+	for _, tbl := range []string{"tenants", "tenant_identity_binding"} {
+		want("TRUNCATE on "+tbl+" to nava_onboard", problems(a, "GRANT TRUNCATE ON "+tbl+" TO nava_onboard"),
+			"CI-A3: platform table "+tbl+": runtime role nava_onboard holds TRUNCATE")
+	}
+	want("TRUNCATE through PUBLIC", problems(a, "GRANT TRUNCATE ON tenants TO PUBLIC"),
+		"CI-A3: platform table tenants: runtime role ")
+	// Per-column UPDATE: a column outside every UPDATE OF list is unchecked
+	// even when the role also holds UPDATE on a checked column.
+	const extra = "GRANT UPDATE (onboarding_request_hash) ON tenants TO nava_onboard"
+	want("rule (ii): nava_onboard UPDATE of an uncovered column", problems(a, extra),
+		"CI-A3: platform table tenants: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash")
+	exempt := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
+		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Reason: "idempotency record, not a state change"})
+	})
+	if p := problems(exempt, extra); len(p) != 0 {
+		t.Errorf("uncovered column with a mirror_exempt reason: problems = %q, want none", p)
+	}
+	blank := without("tenants", func(e []audited.MirrorExemption) []audited.MirrorExemption {
+		return append(e, audited.MirrorExemption{Role: "nava_onboard", Privilege: "UPDATE", Reason: " "})
+	})
+	want("rule (ii): uncovered column, empty reason", problems(blank, extra),
+		"CI-A3: platform table tenants: role nava_onboard holds UPDATE, which no platform_audit_commit_check trigger checks on column(s) onboarding_request_hash")
 }
