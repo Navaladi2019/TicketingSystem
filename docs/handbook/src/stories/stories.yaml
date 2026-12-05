@@ -292,6 +292,10 @@ stories:
       - docs/acceptance/S23/README.md
       - docs/acceptance/S23/evidence/result.txt
       - docs/acceptance/S23/evidence/verify.txt
+  - id: S26
+    issue: TICK-803
+    title: Another company's page shows our records through <nava-records>
+    status: in-progress
   - id: S29
     issue: TICK-915
     title: Old tickets pick up a new default value, and filters find them before the job ends

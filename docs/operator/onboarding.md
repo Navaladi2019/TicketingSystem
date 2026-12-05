@@ -6,7 +6,7 @@ own admin listener. `nava-core`, which parses every tenant's input, never reads 
 onboarding service account's secret or the `nava_onboard` database URL, and answers
 the operator routes `501 not_implemented`.
 
-**Upgrading from before S23:** Keycloak imports `realm-nava.json` only into a new realm, so run `KEYCLOAK_URL=<keycloak admin URL> KEYCLOAK_ADMIN_PASSWORD=<master admin password> node tools/realm-upgrade/realm-upgrade.mjs` once after upgrading; without it `POST /api/v1/operator/embedding-clients` answers 500. It is safe to run again, and on a fresh stack it prints `no changes`.
+**Upgrading from before S23:** Keycloak imports `realm-nava.json` only into a new realm, so run `read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD` (or read it from your secret store; never put the password inline, where it lands in shell history), then `KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs` once after upgrading; without it `POST /api/v1/operator/embedding-clients` answers 500. Use `https://` for any remote `KEYCLOAK_URL`; plain HTTP only for the local default `127.0.0.1`. It is safe to run again, and on a fresh stack it prints `no changes`. It also resets: a client-registration policy changed locally goes back to the shipped value, so check its output and apply your local changes again.
 
 The route takes an operator token only (realm role `nava-operator`, audience
 `nava-operator-api`, and the `(iss, sub)` on `NAVA_OPERATORS`). A tenant token gets
