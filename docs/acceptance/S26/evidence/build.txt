@@ -1,4 +1,41 @@
-commit: 9bd079ce971b1bf3ef05b7049b9e4570958400b9
-images: s26kit-e2e7a0c6
-manifest: {"versions":[{"version":"1.0.0-alpha.1","file":"nava-records.1.0.0-alpha.1.js","integrity":"sha384-yIjiWQpLsyqNjRgfzBFUEmt3Bv33ryT1QRxz8FGpT/9BBqZaAWWnSeTopbUDiceC"}]}
+commit: 6084fb216e9a6b1d22f5ff1ac37a02523090520c
+images: b93b6f08f1d4
+modified:  M docs/acceptance/S26/evidence/build.txt
+modified:  M docs/acceptance/S26/evidence/chromium-c1-list.png
+modified:  M docs/acceptance/S26/evidence/chromium-c1-record-array.png
+modified:  M docs/acceptance/S26/evidence/chromium-c1-record-masked.png
+modified:  M docs/acceptance/S26/evidence/chromium-c2-created.png
+modified:  M docs/acceptance/S26/evidence/chromium-c2-field-errors.png
+modified:  M docs/acceptance/S26/evidence/chromium-c2-form-rule.png
+modified:  M docs/acceptance/S26/evidence/chromium-c3-themed-form.png
+modified:  M docs/acceptance/S26/evidence/chromium-c4-after-expiry.png
+modified:  M docs/acceptance/S26/evidence/chromium-c5-failux-continued.png
+modified:  M docs/acceptance/S26/evidence/chromium-c5-kit-b-not-enabled.png
+modified:  M docs/acceptance/S26/evidence/firefox-c1-list.png
+modified:  M docs/acceptance/S26/evidence/firefox-c1-record-array.png
+modified:  M docs/acceptance/S26/evidence/firefox-c1-record-masked.png
+modified:  M docs/acceptance/S26/evidence/firefox-c2-created.png
+modified:  M docs/acceptance/S26/evidence/firefox-c2-field-errors.png
+modified:  M docs/acceptance/S26/evidence/firefox-c2-form-rule.png
+modified:  M docs/acceptance/S26/evidence/firefox-c3-themed-form.png
+modified:  M docs/acceptance/S26/evidence/firefox-c4-after-expiry.png
+modified:  M docs/acceptance/S26/evidence/firefox-c5-kit-b-not-enabled.png
+modified:  M docs/acceptance/S26/evidence/fixture.log
+modified:  M docs/acceptance/S26/evidence/host-config.json
+modified:  M docs/acceptance/S26/evidence/kit-log.txt
+modified:  D docs/acceptance/S26/evidence/playwright-failux-rerun.txt
+modified:  M docs/acceptance/S26/evidence/playwright.txt
+modified:  D docs/acceptance/S26/evidence/result.txt
+modified:  M docs/acceptance/S26/evidence/setup.json
+modified:  M docs/acceptance/S26/evidence/timings.txt
+modified:  M docs/acceptance/S26/evidence/webkit-c1-list.png
+modified:  M docs/acceptance/S26/evidence/webkit-c1-record-array.png
+modified:  M docs/acceptance/S26/evidence/webkit-c1-record-masked.png
+modified:  M docs/acceptance/S26/evidence/webkit-c2-created.png
+modified:  M docs/acceptance/S26/evidence/webkit-c2-field-errors.png
+modified:  M docs/acceptance/S26/evidence/webkit-c2-form-rule.png
+modified:  M docs/acceptance/S26/evidence/webkit-c3-themed-form.png
+modified:  M docs/acceptance/S26/evidence/webkit-c4-after-expiry.png
+modified:  M docs/acceptance/S26/evidence/webkit-c5-kit-b-not-enabled.png
+manifest: {"versions":[{"version":"1.0.0-alpha.1","file":"nava-records.1.0.0-alpha.1.js","integrity":"sha384-V6MJGIrmFU25qL1lo8sjFtG1gubDWv68XRNwhdAvW9OFnGikRumWg9rx3s1PBzPT"}]}
 playwright: Version 1.65.2

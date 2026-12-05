@@ -2,9 +2,11 @@
 
 Kit task TICK-838 (PLAN-008 P8-33). Design: ADR-007 D7, D8, D9, and D1 as amended by ADR-007-A1 (the pair). The test list is RFC-017 §8, CI-E9. Story branch: `TICK-803/records-widget`.
 
-**Status (2026-12-05): S26 does NOT pass yet. Criterion 2 fails in all three engines; criteria 1, 3, 4 and 5 pass.** On a fresh stack, nava-core returns record field errors with pointers under `/data` (`/data/amount`). The widget matches `/amount`, so it never shows a field error next to its field (**Bug**). Fix task: **TICK-1282**, assigned to the widget's engineer. This kit runs criterion 2 again once that fix merges. The story is not handed over until then.
+**Status (2026-12-05): S26 PASSES on a fresh stack: all five criteria in Chromium, Firefox and WebKit, plus the recorded run without the hint (FAIL-UX, expected).** Playwright: 16 passed, 2 skipped (the FAIL-UX recording runs in Chromium only), 0 failed.
 
-Fresh stack `nava-s26`, 10:18Z to 10:34Z, commit `9bd079ce`. Images were built from `e2e7a0c6` (this branch's base: same nava-core, same embedded widget bundle) and the volumes were deleted (`S26_SKIP_BUILD=1`). Playwright 1.65.2. Evidence is in `evidence/`: one screenshot per step and engine, `kit-log.txt` (what each engine saw), `playwright.txt`, `setup.json` (every API request and answer, no token), `host-config.json`, `kit-tenants.jsonl` (passwords removed), `build.txt` and `timings.txt`.
+Fresh stack `nava-s26`, 11:00Z to 11:07Z, commit `6084fb21`. The images were built from `b93b6f08`, which is this branch with the story branch merged in, including TICK-1282. `6084fb21` only changes the kit's test file, so the images match it. Playwright 1.65.2. The volumes were deleted before the run. Evidence is in `evidence/`: one screenshot per step and engine, `kit-log.txt` (what each engine saw), `playwright.txt`, `setup.json` (every API request and answer, with no token), `host-config.json`, `kit-tenants.jsonl` (passwords removed), `build.txt`, `timings.txt` and `result.txt`.
+
+**History.** The first kit run (images from `e2e7a0c6`) failed criterion 2 in all three engines. nava-core puts field-error pointers under `/data` (`/data/amount`) and the widget matched `/amount`, so no field showed its error (**Bug**). TICK-1282 (PR #1105) fixed the widget. On the fix's first fresh-stack run, criterion 2 failed again, this time because of the kit itself: it still required the page-level alert, which the widget correctly leaves out once every error lands on its field. The kit now checks the field errors strictly and only records the alert. That run is the one above.
 
 ## What you can now do
 
@@ -33,7 +35,7 @@ sh docs/acceptance/S26/tools/run-kit.sh
    - It writes `host-config.json`. Each tenant's pair is its D13 `PUT` answer, unchanged.
 4. **Browsers.** Runs `widget/e2e/kit/s26.spec.ts` (`WIDGET_E2E=kit`) in Chromium, Firefox and WebKit through the sample host `examples/host-app/` on `http://localhost:5174`.
 
-You should see `s26: PASS`. Today you see `s26: FAILED` with criterion 2 red in three engines.
+You should see `s26: PASS`.
 
 The seeded `tenant-a` and `tenant-b` are not used: a host sign-in with them would fail (ADR-007-A1 RR-A1-6).
 
@@ -56,22 +58,22 @@ Every host document is served with `Content-Security-Policy: script-src 'self' h
 | # | Criterion | What is asserted | Chromium | Firefox | WebKit |
 |---|---|---|---|---|---|
 | 1 | `view="list"`: A's incidents, filter inputs only for `x-nava-filterable` fields. `view="record"`: masked fields as the API returns them, arrays as read-only JSON. | Rows = A's 2 incidents. The filter legends equal the schema's flagged fields (`Priority`). The masked plaintext never shows. The record view equals the API's answer to the same token (the API omits `description` for the agent). `tags` (an array) shows as a JSON block with no input. | ✅ | ✅ | ✅ |
-| 2 | `view="create"` renders `loan_application` (one SHOW/HIDE rule, one single-select), shows the server's field errors, and a double-click creates one record. | Purpose is a `<select>`. Company is hidden for `home` and shown for `business`. Invalid input gets nava-core's 422 and one shown field error per `errors[]` entry. A double-click on valid input creates 1 record (checked by filtering on a unique applicant), and `nava-created` fires once. | ❌ field errors | ❌ field errors | ❌ field errors |
+| 2 | `view="create"` renders `loan_application` (one SHOW/HIDE rule, one single-select), shows the server's field errors, and a double-click creates one record. | Purpose is a `<select>`. Company is hidden for `home` and shown for `business`. Invalid input gets nava-core's 422 and one shown field error per `errors[]` entry. A double-click on valid input creates 1 record (checked by filtering on a unique applicant), and `nava-created` fires once. | ✅ | ✅ | ✅ |
 | 3 | Zero CSP violations in three engines; the host's `--nava-*` and `::part()` change the look. | Fixture: exact CSP header, zero `securitypolicyviolation`, no CSP console line. `::part(header)` is the host's teal and `::part(button)` its orange; the font is the host's Georgia. | ✅ 0 | ✅ 0 | ✅ 0 (see note) |
 | 4 | When the token expires the widget calls `getToken()` again and continues; it never redirects to a login page. | 65 s after sign-in (tokens live 60 s): create, then list again. `getToken` went 2 → 5, the host refreshed once, no navigation off the host, no error. | ✅ | ✅ | ✅ |
-| 5 | B's agent, signed in with B's pair, sees `client_not_enabled` and no data. A run without `kc_idp_hint` shows the username form once, then continues. The bundle's SRI matches. | Every `nava-error` is `403 client_not_enabled`, zero rows, and A's tenant id is never shown. The widget `<script>` has the manifest's `src`, `integrity` (`sha384-yIji…iceC`) and `crossorigin="anonymous"`, and the element is defined. | ✅ | ✅ | ✅ |
+| 5 | B's agent, signed in with B's pair, sees `client_not_enabled` and no data. A run without `kc_idp_hint` shows the username form once, then continues. The bundle's SRI matches. | Every `nava-error` is `403 client_not_enabled`, zero rows, and A's tenant id is never shown. The widget `<script>` has the manifest's `src`, `integrity` (`sha384-V6MJ…PBzPT`) and `crossorigin="anonymous"`, and the element is defined. | ✅ | ✅ | ✅ |
 | 5 | FAIL-UX, expected (D1-A1.5), one recording | The hint is stripped from the authorization request. Keycloak shows "Sign in to your account" with only a username field. After the username it offers "Sign in with Kit A"; the user takes it, signs in at `kit-idp-a`, and the list loads. | ✅ recorded | skipped (one recording) | skipped |
 
 Criterion 6 (`describeTotal`) is not in this kit's five. The widget's Playwright and unit tests cover it (TICK-834).
 
-### Criterion 2: what each engine saw (Bug, TICK-1282)
+### Criterion 2: what each engine saw
 
 ```
 422 errors [{"pointer":"/data/amount","rule":"minimum"},{"pointer":"/data/applicant","rule":"minLength"}];
-shown against fields: []; page alert: "The record is not accepted. See errors for the failing fields."
+shown against fields: ["minLength","minimum"]; page alert: ""
 ```
 
-The same in all three engines (`kit-log.txt`, `*-c2-field-errors.png`). The rest of criterion 2 passes everywhere: the rule, the single-select, and one record per double-click (`LOAN0000002`, `LOAN0000003`, `LOAN0000004`, one per engine).
+All three engines saw the same (`kit-log.txt`, `*-c2-field-errors.png`). A double-click created one record per engine: `LOAN0000002`, `LOAN0000003`, `LOAN0000004`.
 
 ### Note on WebKit and screenshots
 
@@ -95,5 +97,4 @@ Kit B's agent, with B's own pair, gets `403 client_not_enabled` on every widget 
 
 - **Runs once per fresh stack.** `kit.mjs setup` writes the `kit-host` rows without `If-Match`.
 - **Dev origins only.** `http://localhost` needs `NAVA_ENV=dev` (the override file). Production origins are https.
-- **The FAIL-UX recording was rerun once.** On the final run the recording failed in the kit's own `shot()`, which read a CSP log Keycloak's page does not have. After the kit fix it passed on the same stack: `playwright-failux-rerun.txt`.
 - **Docker on Windows:** run from Git Bash.

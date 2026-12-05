@@ -2,189 +2,24 @@
 
 Running 18 tests using 1 worker
 
-  ok  1 [kit-chromium] › e2e\kit\s26.spec.ts:108:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (9.1s)
-  x   2 [kit-chromium] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (21.6s)
-  ok  3 [kit-chromium] › e2e\kit\s26.spec.ts:189:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (1.8s)
-  ok  4 [kit-chromium] › e2e\kit\s26.spec.ts:202:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.1m)
-  ok  5 [kit-chromium] › e2e\kit\s26.spec.ts:225:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.0s)
-  x   6 [kit-chromium] › e2e\kit\s26.spec.ts:249:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues (3.5s)
-  ok  7 [kit-firefox] › e2e\kit\s26.spec.ts:108:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (19.2s)
-  x   8 [kit-firefox] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (27.5s)
-  ok  9 [kit-firefox] › e2e\kit\s26.spec.ts:189:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (23.7s)
-  ok 10 [kit-firefox] › e2e\kit\s26.spec.ts:202:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.2m)
-  ok 11 [kit-firefox] › e2e\kit\s26.spec.ts:225:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (8.1s)
-  -  12 [kit-firefox] › e2e\kit\s26.spec.ts:249:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
-  ok 13 [kit-webkit] › e2e\kit\s26.spec.ts:108:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (10.2s)
-  x  14 [kit-webkit] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (22.8s)
-  ok 15 [kit-webkit] › e2e\kit\s26.spec.ts:189:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (14.6s)
-  ok 16 [kit-webkit] › e2e\kit\s26.spec.ts:202:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.4m)
-  ok 17 [kit-webkit] › e2e\kit\s26.spec.ts:225:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (18.3s)
-  -  18 [kit-webkit] › e2e\kit\s26.spec.ts:249:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
+  ok  1 [kit-chromium] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (1.6s)
+  ok  2 [kit-chromium] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (2.0s)
+  ok  3 [kit-chromium] › e2e\kit\s26.spec.ts:194:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (1.3s)
+  ok  4 [kit-chromium] › e2e\kit\s26.spec.ts:207:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.1m)
+  ok  5 [kit-chromium] › e2e\kit\s26.spec.ts:230:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (916ms)
+  ok  6 [kit-chromium] › e2e\kit\s26.spec.ts:254:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues (1.7s)
+  ok  7 [kit-firefox] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (9.9s)
+  ok  8 [kit-firefox] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (5.9s)
+  ok  9 [kit-firefox] › e2e\kit\s26.spec.ts:194:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (4.4s)
+  ok 10 [kit-firefox] › e2e\kit\s26.spec.ts:207:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.2m)
+  ok 11 [kit-firefox] › e2e\kit\s26.spec.ts:230:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.3s)
+  -  12 [kit-firefox] › e2e\kit\s26.spec.ts:254:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
+  ok 13 [kit-webkit] › e2e\kit\s26.spec.ts:112:1 › criterion 1: list with filters only on x-nava-filterable fields; record as the API returns it (4.6s)
+  ok 14 [kit-webkit] › e2e\kit\s26.spec.ts:150:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click (7.6s)
+  ok 15 [kit-webkit] › e2e\kit\s26.spec.ts:194:1 › criterion 3: the host CSP, zero violations, the host's --nava-* and ::part() rules apply (4.8s)
+  ok 16 [kit-webkit] › e2e\kit\s26.spec.ts:207:1 › criterion 4: an expired token: the widget asks getToken again and continues, never leaving the host (1.2m)
+  ok 17 [kit-webkit] › e2e\kit\s26.spec.ts:230:1 › criterion 5: Kit B (not enabled) sees client_not_enabled and no data; the bundle's SRI matches (2.2s)
+  -  18 [kit-webkit] › e2e\kit\s26.spec.ts:254:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues
 
-
-  1) [kit-chromium] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click 
-
-    Error: the server's field errors are not shown against their fields
-
-    expect(locator).toHaveCount(expected) failed
-
-    Locator:  locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ })
-    Expected: 2
-    Received: 0
-    Timeout:  10000ms
-
-    Call log:
-      - the server's field errors are not shown against their fields locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ }) with timeout 10000ms
-      - waiting for locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ })
-        23 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      167 |   await expect(part(page, "error")).toBeVisible();
-      168 |   // Soft: a missing field error fails the criterion, and the rest of it is still walked and recorded.
-    > 169 |   await expect.soft(part(page, "field-error").filter({ hasText: /\S/ }), "the server's field errors are not shown against their fields").toHaveCount(problem.errors.length);
-          |                                                                                                                                          ^
-      170 |   const errors = (await part(page, "field-error").allInnerTexts()).filter((e) => e.trim());
-      171 |   await shot(page, info, "c2-field-errors");
-      172 |   note(info, `422 errors ${JSON.stringify(problem.errors)}; shown against fields: ${JSON.stringify(errors)}; page alert: ${JSON.stringify(await part(page, "error").innerText())}`);
-        at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\kit\s26.spec.ts:169:138
-
-    Error Context: test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-chromium\error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-chromium\trace.zip
-    Usage:
-
-        npx playwright show-trace test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-chromium\trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-  2) [kit-chromium] › e2e\kit\s26.spec.ts:249:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues 
-
-    Error: CI-E9: CSP watcher not armed
-
-    expect(received).toBeDefined()
-
-    Received: undefined
-
-       at fixtures.ts:29
-
-      27 | export async function armed(page: Page): Promise<Watched> {
-      28 |   const w = await watched(page);
-    > 29 |   expect(w, "CI-E9: CSP watcher not armed").toBeDefined();
-         |                                             ^
-      30 |   return w!;
-      31 | }
-      32 |
-        at armed (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\fixtures.ts:29:45)
-        at shot (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\kit\s26.spec.ts:40:19)
-        at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\kit\s26.spec.ts:262:3
-
-    Error: CI-E9: CSP watcher not armed
-
-    expect(received).toBeDefined()
-
-    Received: undefined
-
-       at fixtures.ts:76
-
-      74 |       for (const d of host) expect(d.csp, `CI-E9: CSP of ${d.url}`).toBe(expectedCsp);
-      75 |       const w = await watched(page);
-    > 76 |       expect(w, "CI-E9: CSP watcher not armed").toBeDefined();
-         |                                                 ^
-      77 |       // The canary expects its own violation and asserts it in its body.
-      78 |       if (info.annotations.some((a) => a.type === "csp-canary")) return;
-      79 |       expect(w!.csp, `CI-E9: securitypolicyviolation events under ${expectedCsp}`).toEqual([]);
-        at Object.base.extend.strictCsp.auto (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\fixtures.ts:76:49)
-
-    Error Context: test-results\kit-s26-criterion-5-FAIL-U-98f68-sername-once-then-continues-kit-chromium\error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results\kit-s26-criterion-5-FAIL-U-98f68-sername-once-then-continues-kit-chromium\trace.zip
-    Usage:
-
-        npx playwright show-trace test-results\kit-s26-criterion-5-FAIL-U-98f68-sername-once-then-continues-kit-chromium\trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-  3) [kit-firefox] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click 
-
-    Error: the server's field errors are not shown against their fields
-
-    expect(locator).toHaveCount(expected) failed
-
-    Locator:  locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ })
-    Expected: 2
-    Received: 0
-    Timeout:  10000ms
-
-    Call log:
-      - the server's field errors are not shown against their fields locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ }) with timeout 10000ms
-      - waiting for locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ })
-        23 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      167 |   await expect(part(page, "error")).toBeVisible();
-      168 |   // Soft: a missing field error fails the criterion, and the rest of it is still walked and recorded.
-    > 169 |   await expect.soft(part(page, "field-error").filter({ hasText: /\S/ }), "the server's field errors are not shown against their fields").toHaveCount(problem.errors.length);
-          |                                                                                                                                          ^
-      170 |   const errors = (await part(page, "field-error").allInnerTexts()).filter((e) => e.trim());
-      171 |   await shot(page, info, "c2-field-errors");
-      172 |   note(info, `422 errors ${JSON.stringify(problem.errors)}; shown against fields: ${JSON.stringify(errors)}; page alert: ${JSON.stringify(await part(page, "error").innerText())}`);
-        at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\kit\s26.spec.ts:169:138
-
-    Error Context: test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-firefox\error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-firefox\trace.zip
-    Usage:
-
-        npx playwright show-trace test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-firefox\trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-  4) [kit-webkit] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click 
-
-    Error: the server's field errors are not shown against their fields
-
-    expect(locator).toHaveCount(expected) failed
-
-    Locator:  locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ })
-    Expected: 2
-    Received: 0
-    Timeout:  10000ms
-
-    Call log:
-      - the server's field errors are not shown against their fields locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ }) with timeout 10000ms
-      - waiting for locator('nava-records [part~="field-error"]').filter({ hasText: /\S/ })
-        21 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      167 |   await expect(part(page, "error")).toBeVisible();
-      168 |   // Soft: a missing field error fails the criterion, and the rest of it is still walked and recorded.
-    > 169 |   await expect.soft(part(page, "field-error").filter({ hasText: /\S/ }), "the server's field errors are not shown against their fields").toHaveCount(problem.errors.length);
-          |                                                                                                                                          ^
-      170 |   const errors = (await part(page, "field-error").allInnerTexts()).filter((e) => e.trim());
-      171 |   await shot(page, info, "c2-field-errors");
-      172 |   note(info, `422 errors ${JSON.stringify(problem.errors)}; shown against fields: ${JSON.stringify(errors)}; page alert: ${JSON.stringify(await part(page, "error").innerText())}`);
-        at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-838-8b9319db2ace\workdir\TicketingSystem\widget\e2e\kit\s26.spec.ts:169:138
-
-    Error Context: test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-webkit\error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-webkit\trace.zip
-    Usage:
-
-        npx playwright show-trace test-results\kit-s26-criterion-2-the-lo-da2ed-one-record-per-double-click-kit-webkit\trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-  4 failed
-    [kit-chromium] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click 
-    [kit-chromium] › e2e\kit\s26.spec.ts:249:1 › criterion 5 FAIL-UX: without kc_idp_hint Keycloak asks for the username once, then continues 
-    [kit-firefox] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click 
-    [kit-webkit] › e2e\kit\s26.spec.ts:146:1 › criterion 2: the loan_application form, its rule and single-select, server field errors, one record per double-click 
   2 skipped
-  12 passed (8.8m)
+  16 passed (4.4m)
