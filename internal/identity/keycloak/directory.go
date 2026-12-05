@@ -899,7 +899,16 @@ const ServiceAccountUsernamePrefix = "service-account-"
 // tenant's people keep syncing. Any other read error fails the snapshot,
 // which keeps the last applied state, as every other snapshot read does.
 func (d *Directory) serviceAccountFacts(ctx context.Context, tenantID uuid.UUID, kcUserID string, du *identity.DirectoryUser) error {
-	groups, err := pages[kcGroup](ctx, d.api, d.runtime, "/users/{id}/groups", "/users/"+url.PathEscape(kcUserID)+"/groups", nil)
+	return d.serviceAccountFactsAs(ctx, d.runtime, tenantID, kcUserID, du)
+}
+
+// serviceAccountFactsAs is serviceAccountFacts with the account that reads: group
+// sync reads as the runtime account (nava-groupsync); the operator route's
+// foreign-membership check reads as the onboarding account, which holds
+// manage-users and the organization routes, because nava-platform holds no
+// view-organizations (TICK-822).
+func (d *Directory) serviceAccountFactsAs(ctx context.Context, acct *account, tenantID uuid.UUID, kcUserID string, du *identity.DirectoryUser) error {
+	groups, err := pages[kcGroup](ctx, d.api, acct, "/users/{id}/groups", "/users/"+url.PathEscape(kcUserID)+"/groups", nil)
 	if denied(err) {
 		du.ServiceAccountFactsDenied = true
 		return nil
@@ -909,7 +918,7 @@ func (d *Directory) serviceAccountFacts(ctx context.Context, tenantID uuid.UUID,
 	}
 	du.InOtherTenantGroup = slices.ContainsFunc(groups, func(g kcGroup) bool { return inOtherTenant(tenantID, g.Path) })
 	var orgs []kcOrgRef
-	err = d.api.getJSON(ctx, d.runtime, "/organizations/members/{id}/organizations",
+	err = d.api.getJSON(ctx, acct, "/organizations/members/{id}/organizations",
 		"/organizations/members/"+url.PathEscape(kcUserID)+"/organizations", nil, &orgs)
 	if denied(err) {
 		du.InOtherTenantGroup, du.ServiceAccountFactsDenied = false, true

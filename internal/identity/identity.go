@@ -315,3 +315,44 @@ type HostClientAdmin interface {
 	// (embedding_client_registry.registration_hash), not the client's.
 	EnsureHostClient(ctx context.Context, spec HostClientSpec) error
 }
+
+// IntegrationClientSpec is a host backend's Keycloak client as the operator
+// registers it (ADR-007 D4, D13): confidential, a service account,
+// client_credentials only.
+type IntegrationClientSpec struct {
+	ClientID    string
+	DisplayName string
+}
+
+// IntegrationClient is what EnsureIntegrationClient found or made.
+type IntegrationClient struct {
+	// ServiceAccountUserID is the Keycloak id of the client's service account.
+	ServiceAccountUserID string
+	// Secret is the client secret, set only when this call created the
+	// client; an adopted client's secret is never read.
+	Secret string
+}
+
+// IntegrationClientAdmin creates a host backend's client and binds its service
+// account to one tenant. Only the operator route calls it. The Keycloak
+// adapter implements it next to HostClientAdmin.
+type IntegrationClientAdmin interface {
+	// EnsureIntegrationClient creates the client, or adopts one an earlier
+	// attempt created (marker and requested configuration). Otherwise
+	// ErrClientConflict. It never deletes or changes a client.
+	EnsureIntegrationClient(ctx context.Context, spec IntegrationClientSpec) (IntegrationClient, error)
+	// TenantOrgID returns the Keycloak organization id of the tenant's
+	// organization, or ErrNotFound. It changes nothing.
+	TenantOrgID(ctx context.Context, tenantID uuid.UUID) (string, error)
+	// TenantGroupIDs returns the Keycloak ids of the groups at the given paths,
+	// each of which must be a group under /t/<tenant_id>/; ErrNotFound if any is
+	// missing or outside the tenant. It changes nothing.
+	TenantGroupIDs(ctx context.Context, tenantID uuid.UUID, paths []string) ([]string, error)
+	// HasForeignMembership reports whether the user is a member of an
+	// organization other than orgID, or of a group under another tenant's
+	// /t/<tenant_id> subtree.
+	HasForeignMembership(ctx context.Context, tenantID uuid.UUID, orgID, kcUserID string) (bool, error)
+	// BindServiceAccount adds the user to the organization and to each
+	// Keycloak group. Idempotent: an existing membership is success.
+	BindServiceAccount(ctx context.Context, kcUserID, orgID string, kcGroupIDs []string) error
+}

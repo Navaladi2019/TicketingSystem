@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Register a host app (operator token only)
-         * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` is 422 invalid_embedding_client until the server-side integration kind ships. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
+         * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` registers a host backend: a confidential client with a service account (`client_credentials`), bound to exactly one tenant (`tenant_id`, required) and to `groups`, group paths under `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry row (`kind = integration`), then the service account joins the tenant's organization and groups. This route is the only place those memberships are set: never change an integration service account's organization or groups by hand in Keycloak. A `client_id` whose service account is already a member of another tenant's organization or groups is 409 `embedding_client_exists` and adds nothing; the tenant is recorded in the audit entry. The one-time `client_secret` is returned only by the call that created the Keycloak client, with `Cache-Control: no-store`. If a later step fails (the registry insert, or a membership write answering 5xx) or the process dies after the create, the secret was never delivered: the retry answers 201 with the same body without `client_secret`, and `secret_note` says to rotate the secret in the identity provider. The principal appears after the next directory sync cycle, not right away: the route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client through `PUT /api/v1/embedding-clients/{client_id}` with `allowed_origins = []`; until then its tokens get 403 `client_not_enabled`. This route never creates that tenant row. Retire before delete or rename: set the registry row to `state = retired` before any route or runbook deletes or renames an integration client, because its service-account username is trusted only while Keycloak holds it for that client. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
          */
         post: operations["registerEmbeddingClient"];
         delete?: never;
@@ -1028,10 +1028,18 @@ export interface components {
             /** @description A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule. */
             display_name: string;
             /**
-             * @description `integration` is 422 invalid_embedding_client until the server-side integration kind ships.
+             * @description `integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty.
              * @enum {string}
              */
             kind: "browser" | "integration";
+            /**
+             * Format: uuid
+             * @description Required for `integration`: the one tenant the service account is bound to. Refused for `browser`.
+             */
+            tenant_id?: string;
+            /** @description `integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400. */
+            groups?: string[];
+            /** @description At least one for `browser`; empty for `integration`. */
             redirect_uris: string[];
             web_origins: string[];
         };
@@ -1042,6 +1050,15 @@ export interface components {
             kind: "browser" | "integration";
             /** @enum {string} */
             state: "active" | "retired";
+            /**
+             * Format: uuid
+             * @description The tenant an `integration` client is bound to.
+             */
+            tenant_id?: string;
+            /** @description One-time secret of an `integration` client, present only on the first 201. Never stored or logged. */
+            client_secret?: string;
+            /** @description Present on a replay of an `integration` registration; says the secret is not repeated and must be rotated. */
+            secret_note?: string;
         };
         SetTenantLimitsRequest: {
             /** @description The most filterable fields one entity type of the tenant may flag. */

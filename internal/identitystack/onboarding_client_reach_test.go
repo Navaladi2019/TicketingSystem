@@ -7,8 +7,9 @@ package identitystack
 // clients. Whatever role that is, it must not reach the clients that already
 // exist. manage-clients does: it reads any confidential client's secret, and
 // nava-platform's and nava-groupsync's service accounts hold manage-users, so
-// the onboarding secret becomes user reach, the floor
-// TestOnboardingAccountHasNoUserReach pins. It also edits nava-api and
+// the onboarding secret would become user reach. (TICK-822 later gave the
+// account manage-users on purpose, for the org-member add; see
+// TestOnboardingAccountFloor and AR-030.) It also edits nava-api and
 // nava-operator-api, for example a hardcoded-claim mapper on every API token.
 //
 // Read probes are side-effect free. The write probes are a no-op PUT (the
