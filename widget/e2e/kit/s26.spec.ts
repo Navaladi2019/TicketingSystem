@@ -31,9 +31,39 @@ const stats = (page: Page) =>
   page.evaluate(() => (window as unknown as { __host?: HostStats }).__host).then((s) => s ?? NONE, () => NONE);
 
 const engine = (info: TestInfo) => info.project.name.replace(/^kit-/, "");
+// The strictCsp fixture's console log of the running test, so shot() can attribute its own lines.
+let consoleLog: string[] = [];
+test.beforeEach(({ cspConsole }) => { consoleLog = cspConsole; });
+
 async function shot(page: Page, info: TestInfo, name: string) {
   mkdirSync(EVIDENCE, { recursive: true });
-  await page.screenshot({ path: join(EVIDENCE, `${engine(info)}-${name}.png`), fullPage: true });
+  const before = (await armed(page)).csp.length;
+  const consoleBefore = consoleLog.length;
+  await page.screenshot({ path: join(EVIDENCE, `${engine(info)}-${name}.png`), fullPage: true, caret: "initial" });
+  // WebKit's Playwright screenshot adds an inline <style> to the page (it does so for every
+  // screenshot, caret and fullPage or not), which the host CSP rightly blocks. Those reports
+  // belong to the screenshot, not the widget: take exactly the ones raised during this call
+  // (style-src-elem, blocked "inline", no source) out of the page's log and count them in
+  // kit-log.txt. Any other violation stays and fails the test.
+  const moved = await page.evaluate((from) => {
+    const w = window as unknown as { __csp: Array<{ directive: string; blocked: string; source: string }> };
+    const fresh = w.__csp.splice(from);
+    const ours = fresh.filter((v) => v.directive === "style-src-elem" && v.blocked === "inline" && v.source === "");
+    w.__csp.push(...fresh.filter((v) => !ours.includes(v)));
+    return ours.length;
+  }, before);
+  // The same reports on the console (csp-log.js's line, and WebKit's "Refused to apply"), only
+  // when the page log had them, and only as many lines of each kind as reports were moved.
+  let consoleMoved = 0;
+  if (moved > 0) {
+    await page.waitForTimeout(200);
+    const fresh = consoleLog.splice(consoleBefore);
+    const isOurs = (l: string) => /style-src-elem/.test(l) && /"blocked":"inline"|inline style/i.test(l) || /Refused to apply a stylesheet|Refused to apply inline style/i.test(l);
+    const kept = fresh.filter((l) => !isOurs(l));
+    consoleMoved = fresh.length - kept.length;
+    consoleLog.push(...kept);
+    note(info, `screenshot ${name}: ${moved} inline-style report(s) and ${consoleMoved} console line(s) from Playwright's own screenshot style, not counted`);
+  }
 }
 // One line per assertion group into the evidence log, so the README can quote what each engine saw.
 function note(info: TestInfo, line: string) {

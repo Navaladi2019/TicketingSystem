@@ -62,6 +62,8 @@ export const test = base.extend<{ expectedCsp: string; cspConsole: string[]; doc
   strictCsp: [
     async ({ page, cspConsole, documents, expectedCsp }, use, info) => {
       await use();
+      // A test that skipped itself loaded nothing to check.
+      if (info.status === "skipped") return;
       const docs = await Promise.all(documents);
       expect(docs.length, "CI-E9: the test loaded no document").toBeGreaterThan(0);
       // Only the host's own documents (the project's baseURL origin): a sign-in through the
