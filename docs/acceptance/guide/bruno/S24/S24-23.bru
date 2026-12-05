@@ -1,0 +1,32 @@
+meta {
+  name: S24.23 AC3 control: Kit A's admin reads the same incident with its description
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s24_rec_visible}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('description shows for the admin', () => expect((N.json().data || {}).description).to.include('S24 masked text'));
+}
+
+docs {
+  The mask is per reader: the admins see the field.
+}

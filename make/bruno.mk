@@ -22,3 +22,11 @@ acceptance-s21: bruno-cli
 ## about 25 min). S23_EVIDENCE picks the evidence folder (default docs/acceptance/S23/evidence).
 acceptance-s23: bruno-cli
 	sh docs/acceptance/S23/tools/run-kit.sh
+
+.PHONY: acceptance-s24
+
+## Story S24 acceptance kit (TICK-824) on a fresh stack: docs/acceptance/S24/tools/run-kit.sh
+## (deletes the stack's volumes first, about 15 min). S24_EVIDENCE picks the evidence folder
+## (default docs/acceptance/S24/evidence).
+acceptance-s24: bruno-cli
+	sh docs/acceptance/S24/tools/run-kit.sh

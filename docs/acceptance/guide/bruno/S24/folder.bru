@@ -1,0 +1,8 @@
+meta {
+  name: S24 integration principal
+  seq: 27
+}
+
+docs {
+  Story S24, TICK-804; kit TICK-824 (PLAN-008 P8-19), `docs/acceptance/S24/README.md`. The operator registers the host backend `kit-backend` (`kind: integration`) for Kit A; it signs in with `client_credentials`, and after Kit A's admin enables it (`allowed_origins = []`) it reads and writes incidents as its own integration principal, under its own group, policy and masks, and nowhere else. Needs the fixture tenants Kit A and Kit B (`scripts/acceptance/embedding-tenants.sh`, passed as `s24_a_*` / `s24_b_*`), `tools/tunnels.sh up` for the operator route, and the secret run-kit.sh writes when it registers kit-backend. AC1: S24.2, S24.7-S24.12 (opt-in 403 S24.8-S24.9, 200 S24.12, 403 again S24.30-S24.31). AC2: S24.15-S24.17 (and `via_client_id` in run-kit.sh). AC3: S24.13-S24.14, S24.18-S24.23. AC4: S24.24-S24.28, S24.32-S24.34. AC5: S24.29-S24.31. Runs once per fresh stack: `docs/acceptance/S24/tools/run-kit.sh`.
+}

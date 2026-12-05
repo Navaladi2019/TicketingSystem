@@ -1,0 +1,43 @@
+meta {
+  name: S24.6 Kit B's admin creates an incident in Kit B: 201
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_b_admin}}
+  Idempotency-Key: s24-{{s24_run}}-b-rec
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S24 {{s24_run}} Kit B's own incident"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_b_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s24_b_rec', N.json().id);
+  console.log('S24.6 record', N.json().number, N.json().id);
+}
+
+docs {
+  A tenant B record for the AC4 checks.
+}

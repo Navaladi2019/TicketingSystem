@@ -1,0 +1,44 @@
+meta {
+  name: S24.25 AC4: kit-backend asks Keycloak for Kit B's organization: no token for Kit B
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: client_credentials
+  client_id: kit-backend
+  client_secret: {{s24_secret}}
+  scope: openid organization:{{s24_b_alias}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  K.loadSecret();
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  K.clearSecret();
+  const tok = N.json() || {};
+  bru.setVar('s24_backend_b', tok.access_token || 'none');
+  const c = tok.access_token ? N.jwt(tok.access_token) : null;
+  console.log('S24.25', res.getStatus(), c ? JSON.stringify(c.organization || null) : JSON.stringify(tok));
+  test('no token that names Kit B\'s organization', () => {
+    if (c) expect(Object.keys(c.organization || {})).to.not.include(K.tenant('b').organization_alias);
+    else expect(res.getStatus()).to.be.within(400, 401);
+  });
+}
+
+docs {
+  The service account is not a member of Kit B's organization. Keycloak either refuses the scope or issues a token without Kit B in it; either way no token names tenant B.
+}

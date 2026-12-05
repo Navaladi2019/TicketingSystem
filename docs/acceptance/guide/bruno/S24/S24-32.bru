@@ -1,0 +1,37 @@
+meta {
+  name: S24.32 AC4: a Keycloak admin adds kit-backend's service account to Kit B's organization
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{keycloak_url}}/admin/realms/{{realm}}/organizations/{{s24_b_org}}/members
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{kc_admin_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  "{{s24_sa}}"
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  bru.setVar('s24_b_org', await K.orgId(K.tenant('b').organization_alias));
+  bru.setVar('s24_sa', await K.serviceAccount());
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('201 or 204 from Keycloak', () => expect([201, 204]).to.include(res.getStatus()));
+}
+
+docs {
+  What the operator route forbids by hand: the service account now belongs to two organizations. (Master-realm dev-only admin, as the other kits' Keycloak steps.)
+}

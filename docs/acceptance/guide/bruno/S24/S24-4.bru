@@ -1,0 +1,33 @@
+meta {
+  name: S24.4 Kit A's admin: /me (the admins group id)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  N.me(K.tenant('a').tenant_id);
+  const g = N.json().group_paths.find((x) => x.path === '/admins');
+  test('the admin is in /admins', () => expect(g).to.be.an('object'));
+  bru.setVar('s24_admins', g.id);
+  bru.setVar('s24_a_admin_id', N.json().user_id);
+}

@@ -1,0 +1,27 @@
+meta {
+  name: S24.35 Clean-up: the service account leaves Kit B's organization
+  type: http
+  seq: 35
+}
+
+delete {
+  url: {{keycloak_url}}/admin/realms/{{realm}}/organizations/{{s24_b_org}}/members/{{s24_sa}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{kc_admin_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await N.kcAdmin();
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('204 from Keycloak', () => expect(res.getStatus()).to.eql(204));
+}

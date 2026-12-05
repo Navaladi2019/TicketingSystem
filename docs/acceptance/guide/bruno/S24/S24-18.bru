@@ -1,0 +1,39 @@
+meta {
+  name: S24.18 AC3: Kit A's admin creates an incident assigned to kit-backend's group, with a description: 201
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+  Idempotency-Key: s24-{{s24_run}}-rec-visible
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "(set by the pre-request)"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+  req.setBody({ data: { short_description: 'S24 ' + bru.getVar('s24_run') + ' visible to kit-backend', description: 'S24 masked text ' + bru.getVar('s24_run'), assignment_group: bru.getVar('s24_integ_group') } });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s24_rec_visible', N.json().id);
+}
