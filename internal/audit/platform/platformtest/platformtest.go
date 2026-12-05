@@ -17,6 +17,7 @@ package platformtest
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -87,6 +88,81 @@ func Exec(ctx context.Context, db Beginner, subjectType subjects.PlatformType, s
 	}
 	tag, err := tx.Exec(ctx, sql, args...)
 	if err != nil {
+		return tag, err
+	}
+	return tag, tx.Commit(ctx)
+}
+
+// TenantTables are the tables whose writes need a tenant platform entry in
+// the same transaction once ADR-004-A3 Task B attaches its commit checks
+// (A3-11, T-A3-4). Fixtures write them only through Tenant, ExecTenant or
+// ExecTenants; TestFixturesWriteTenantTablesThroughHelper guards it.
+var TenantTables = []string{"tenants", "tenant_identity_binding", "tenant_email_domain", "tenant_admin_group", "tenant_auditor_group"}
+
+// Tenant writes the tenant entry (subject tenant, source onboarding) for
+// each key in tx, as nava_onboard, and restores tx's previous role. The
+// action follows A3-15: Create for a tenants INSERT (domains in the same
+// transaction are covered by it), Update for a binding, domain or group
+// pointer write, StateChange for a real state change, Delete for a domain
+// release. A key is the tenant id (a string, uuid.UUID or any fmt.Stringer).
+//
+// It is idempotent inside one transaction: a second call with the same key
+// and action writes nothing (platform_audit_log_commit_key), so a fixture
+// helper may be called twice in one tx and never writes two identical
+// entries. tx must be able to SET ROLE nava_onboard: the bootstrap superuser,
+// or a session logged in as nava_onboard.
+func Tenant(ctx context.Context, tx pgx.Tx, action string, keys ...any) error {
+	if len(keys) == 0 {
+		return fmt.Errorf("platformtest: tenant %s entry with no tenant key", action)
+	}
+	var prev string
+	if err := tx.QueryRow(ctx, "SELECT current_user::text").Scan(&prev); err != nil {
+		return fmt.Errorf("platformtest: current role: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+writerRole); err != nil {
+		return fmt.Errorf("platformtest: SET ROLE %s: %w", writerRole, err)
+	}
+	for _, k := range keys {
+		key := fmt.Sprint(k)
+		if !tenantKey.MatchString(key) {
+			return fmt.Errorf("platformtest: tenant key %q is not a uuid", key)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, 'onboarding')
+			ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING`,
+			action, string(subjects.PlatformTenant), key, Actor); err != nil {
+			return fmt.Errorf("platformtest: tenant entry %s %s: %w", action, key, err)
+		}
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{prev}.Sanitize()); err != nil {
+		return fmt.Errorf("platformtest: restore role %s: %w", prev, err)
+	}
+	return nil
+}
+
+// tenantKey is the text form of a tenant id: subject_key is id::text.
+var tenantKey = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// ExecTenant runs sql in its own transaction on db with the tenant entry for
+// key, and commits: the one-statement form for a fixture that writes one
+// tenant's rows. sql may hold several statements when it has no args.
+func ExecTenant(ctx context.Context, db Beginner, action string, key any, sql string, args ...any) (pgconn.CommandTag, error) {
+	return ExecTenants(ctx, db, action, []any{key}, sql, args...)
+}
+
+// ExecTenants is ExecTenant for a statement that writes several tenants'
+// rows: one entry per key.
+func ExecTenants(ctx context.Context, db Beginner, action string, keys []any, sql string, args ...any) (pgconn.CommandTag, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, sql, args...)
+	if err != nil {
+		return tag, err
+	}
+	if err := Tenant(ctx, tx, action, keys...); err != nil {
 		return tag, err
 	}
 	return tag, tx.Commit(ctx)
