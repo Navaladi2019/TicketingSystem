@@ -128,6 +128,7 @@ def seed():
     seeded users synced as principals with their Keycloak groups. This is
     what onboarding (T15) and group sync (T25) write; neither runs as a
     compose service yet, so the fixture writes it as the bootstrap superuser."""
+    # Predates ADR-004-A3 (S33): since migration 20261205120000 these direct writes fail at COMMIT with 23514 (no platform entry); this kit no longer runs as written. Seed with docs/acceptance/guide/tools/seed.sh instead.
     rows = []
     for t in (TENANT_A, TENANT_B):
         rows.append("INSERT INTO tenants (id, state) VALUES ('%s', 'active') ON CONFLICT DO NOTHING;" % t)

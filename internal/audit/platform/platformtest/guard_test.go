@@ -221,7 +221,8 @@ func violations(files []fixture) []string {
 // fixture the guard covers: every _test.go, every SQL file under a testdata
 // directory, every Go file of a test-support package (a directory named
 // *test, such as dbtest or acltest), the isolation harness, and the dev demo
-// (compose-case) scripts.
+// (compose-case) scripts, and the acceptance guide's tools, which ten compose
+// cases source (docs/acceptance/guide/tools/seed.sh; TICK-1289).
 func fixtureFile(rel string) bool {
 	switch {
 	case rel == "internal/audit/platform/platformtest/guard_test.go",
@@ -237,12 +238,31 @@ func fixtureFile(rel string) bool {
 		return true
 	case strings.HasPrefix(rel, "scripts/dev/") && strings.HasSuffix(rel, ".sh"):
 		return true
+	case path.Dir(rel) == guideTools && strings.HasSuffix(rel, ".sh"):
+		return true
 	}
 	return false
 }
 
-// skipDir is the trees the guard never reads: docs and spikes, migrations
-// (schema, not fixtures), and tool caches.
+// guideTools holds the acceptance guide's scripts: the one tree under docs
+// that compose cases run (TICK-1289), so the walk enters it.
+const guideTools = "docs/acceptance/guide/tools"
+
+// skipTree reports whether the walk skips the directory rel (slash-separated,
+// from the repo root): a skipDir name, except the path down to guideTools.
+func skipTree(rel string) bool {
+	if rel == guideTools || strings.HasPrefix(guideTools, rel+"/") {
+		return false
+	}
+	if strings.HasPrefix(rel, "docs/") {
+		return true // a docs tree off the path to guideTools
+	}
+	return skipDir(path.Base(rel))
+}
+
+// skipDir is the trees the guard never reads: docs and spikes (except
+// guideTools, see skipTree), migrations (schema, not fixtures), and tool
+// caches.
 func skipDir(name string) bool {
 	switch name {
 	case ".git", "docs", "scratch", "node_modules", "vendor", "migrations", "bin":
@@ -283,17 +303,17 @@ func TestFixturesWriteTenantTablesThroughHelper(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			if skipDir(d.Name()) && p != root {
-				return filepath.SkipDir
-			}
-			return nil
-		}
 		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if p != root && skipTree(rel) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if !fixtureFile(rel) {
 			return nil
 		}
@@ -312,6 +332,9 @@ func TestFixturesWriteTenantTablesThroughHelper(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := pkgs[guideTools+"/seed.sh"]; !ok {
+		t.Errorf("the walk did not read %s/seed.sh", guideTools)
 	}
 	checked := 0
 	for _, files := range pkgs {
@@ -376,6 +399,49 @@ func TestGuardCatchesDirectWrite(t *testing.T) {
 		if got := violations(tc.files); len(got) != tc.want {
 			t.Errorf("%s: %d violations %q, want %d", tc.name, len(got), got, tc.want)
 		}
+	}
+}
+
+// TestGuardReadsGuideTools (TICK-1289): the acceptance guide's seed.sh, which
+// ten compose cases source, is a fixture the guard reads, and the copy of it
+// from before the A3 commit checks (testdata/seed-pre-a3.sh.txt: five direct
+// writes to the onboarding tables, no platform entry) fails it once per write.
+func TestGuardReadsGuideTools(t *testing.T) {
+	for rel, want := range map[string]bool{
+		guideTools + "/seed.sh":         true,
+		guideTools + "/api-test.sh":     true,
+		guideTools + "/sub/x.sh":        false,
+		"docs/acceptance/s3/accept.sh":  false,
+		guideTools + "/../build/b.sh":   false,
+		"docs/acceptance/guide/seed.sh": false,
+	} {
+		if got := fixtureFile(path.Clean(rel)); got != want {
+			t.Errorf("fixtureFile(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	for rel, want := range map[string]bool{
+		"docs": false, "docs/acceptance": false, "docs/acceptance/guide": false, guideTools: false,
+		"docs/adr": true, "docs/acceptance/s3-tenant-signin": true, "docs/acceptance/guide/build": true,
+		"internal/x/node_modules": true, "internal/audit": false,
+	} {
+		if got := skipTree(rel); got != want {
+			t.Errorf("skipTree(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	old, err := os.ReadFile(filepath.Join("testdata", "seed-pre-a3.sh.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := violations([]fixture{{guideTools + "/seed.sh", string(old)}})
+	if len(got) != 5 {
+		t.Errorf("pre-A3 seed.sh: %d violations %q, want 5 (tenants, binding, domain, admin and auditor pointers)", len(got), got)
+	}
+	now, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(guideTools), "seed.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := violations([]fixture{{guideTools + "/seed.sh", string(now)}}); len(v) != 0 {
+		t.Errorf("seed.sh: %q", v)
 	}
 }
 
