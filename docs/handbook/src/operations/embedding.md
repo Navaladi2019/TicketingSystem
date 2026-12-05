@@ -68,7 +68,9 @@ What the user sees:
 | Both values from the same pair | The user goes straight to their company's login page and back. The token names the tenant |
 | The alias, no `kc_idp_hint` | Keycloak first shows its own page asking for a username, then offers "Sign in with <company>". It works, but it is an extra step on a page that does not look like yours (D1-A1.5, accepted risk **RR-A1-4**). The S26 kit records this once |
 | An alias the user cannot use, and no hint | The user is left on Keycloak's sign-in form with no token and no way back to your app (accepted risk **RR-A1-1**). Always send the hint, and always the one from the same pair as the alias |
-| A bare `organization` scope | Not supported for host apps: the token names no tenant and the API answers `401 tenant_unresolved` |
+| The hint, and an alias of an organization the user is not a member of | Keycloak issues a token that names no tenant; the API answers `401 tenant_unresolved`, which your page can handle (sign the user in again with the right pair) |
+| An alias that names no organization | Keycloak redirects to your `redirect_uri` with `error=invalid_scope` and no code. Check the pair you stored for that tenant |
+| A bare `organization` scope | Not supported for host apps: a user who is a member of more than one organization gets `401 tenant_unresolved` (D1-A1.6) |
 | A tenant that has not enabled your app | Every widget call is `403 client_not_enabled`; the widget shows the server's message and no data |
 
 `examples/host-app/pkce.js` is a working helper: `requirePair` refuses to build the request without both values. The dev seed tenants `tenant-a` and `tenant-b` do not follow the derived names, so test with an onboarded tenant (RR-A1-6).

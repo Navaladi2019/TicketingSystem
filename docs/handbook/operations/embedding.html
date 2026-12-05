@@ -95,8 +95,16 @@ el.addEventListener(&quot;nava-error&quot;, (e) =&gt; console.warn(e.detail.code
 <td>The user is left on Keycloak's sign-in form with no token and no way back to your app (accepted risk <strong>RR-A1-1</strong>). Always send the hint, and always the one from the same pair as the alias</td>
 </tr>
 <tr>
+<td>The hint, and an alias of an organization the user is not a member of</td>
+<td>Keycloak issues a token that names no tenant; the API answers <code>401 tenant_unresolved</code>, which your page can handle (sign the user in again with the right pair)</td>
+</tr>
+<tr>
+<td>An alias that names no organization</td>
+<td>Keycloak redirects to your <code>redirect_uri</code> with <code>error=invalid_scope</code> and no code. Check the pair you stored for that tenant</td>
+</tr>
+<tr>
 <td>A bare <code>organization</code> scope</td>
-<td>Not supported for host apps: the token names no tenant and the API answers <code>401 tenant_unresolved</code></td>
+<td>Not supported for host apps: a user who is a member of more than one organization gets <code>401 tenant_unresolved</code> (D1-A1.6)</td>
 </tr>
 <tr>
 <td>A tenant that has not enabled your app</td>
