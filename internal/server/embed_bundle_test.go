@@ -1,10 +1,12 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -79,5 +81,40 @@ func TestEmbedBundleAbsentIs404(t *testing.T) {
 	public, _, _ := newServers(t)
 	if code, _, _ := request(t, http.MethodGet, public.URL+"/embed/v1/manifest.json", ""); code != http.StatusNotFound {
 		t.Errorf("without WithEmbedBundle = %d, want 404", code)
+	}
+}
+
+// TestEmbedBundleAccessLogRoutes: the access log names the bundle route, and an
+// unknown path stays "unmatched", not the mount's own pattern.
+func TestEmbedBundleAccessLogRoutes(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Load(func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	tel, err := telemetry.New(t.Context(), cfg.Telemetry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
+	bundle, err := embedbundle.Handler(fstest.MapFS{"nava-records.1.0.0.js": {Data: []byte("x")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	h, err := newTestHandler(log, tel, stubResolver{}, stubPaths{}, server.WithEmbedBundle(bundle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"/embed/v1/nava-records.1.0.0.js": "route=/embed/v1/",
+		"/nope":                           "route=unmatched",
+	} {
+		buf.Reset()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if line := buf.String(); !strings.Contains(line, want) {
+			t.Errorf("GET %s: access log %q lacks %s", path, line, want)
+		}
 	}
 }

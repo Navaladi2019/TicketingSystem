@@ -4,10 +4,16 @@
 # CDN output is not one file (CI-E13, npm run check:chunks).
 FROM node:22.12.0-alpine AS widget
 WORKDIR /src
+# Dependencies first, so a source edit does not reinstall them. widget depends on file:../sdk/ts,
+# so the SDK is built before the widget's npm ci.
+COPY sdk/ts/package.json sdk/ts/package-lock.json ./sdk/ts/
+RUN cd sdk/ts && npm ci
 COPY sdk/ts ./sdk/ts
+RUN cd sdk/ts && npm run build
+COPY widget/package.json widget/package-lock.json ./widget/
+RUN cd widget && npm ci
 COPY widget ./widget
-RUN cd sdk/ts && npm ci && npm run build
-RUN cd widget && npm ci && npm run build && npm run check:chunks
+RUN cd widget && npm run build && npm run check:chunks
 
 FROM golang:1.27.4-alpine AS build
 WORKDIR /src

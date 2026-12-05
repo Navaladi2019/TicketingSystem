@@ -44,6 +44,7 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 		api, bundle := h, o.embedBundle
 		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.EscapedPath(), embedbundle.Prefix) {
+				r.Pattern = embedbundle.Prefix // the access log's route (httpobs)
 				bundle.ServeHTTP(w, r)
 				return
 			}

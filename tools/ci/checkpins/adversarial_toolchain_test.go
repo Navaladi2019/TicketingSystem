@@ -74,7 +74,7 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 	t.Run("image from a bare $VAR", func(t *testing.T) {
 		dir := goCopy(t)
 		lower(t, dir, "deploy/compose/nava-core/Dockerfile", "$GO_IMAGE")
-		mustSameGo(t, dir, "nava-core/Dockerfile:12: FROM image $GO_IMAGE comes from a variable")
+		mustSameGo(t, dir, "nava-core/Dockerfile:18: FROM image $GO_IMAGE comes from a variable")
 	})
 	t.Run("runtime image from a variable", func(t *testing.T) {
 		dir := goCopy(t)

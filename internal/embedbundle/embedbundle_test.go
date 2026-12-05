@@ -86,12 +86,12 @@ func TestManifestHashEqualsServedBytes(t *testing.T) {
 
 func TestEmptyBundleHasEmptyManifest(t *testing.T) {
 	t.Parallel()
-	h, err := embedbundle.Handler(embedbundle.Embedded())
+	h, err := embedbundle.Handler(fstest.MapFS{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := do(h, http.MethodGet, "/embed/v1/manifest.json").Body.String(); len(got) == 0 {
-		t.Fatal("empty manifest body")
+	if got := do(h, http.MethodGet, "/embed/v1/manifest.json").Body.String(); got != `{"versions":[]}` {
+		t.Fatalf("manifest = %q", got)
 	}
 }
 
