@@ -421,4 +421,3 @@ func reconcileSummary(out string) string {
 	}
 	return last
 }
-
