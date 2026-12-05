@@ -174,7 +174,9 @@ echo "seed: admin@tenant-a.test is in /t/$A/admins"
 # both seeded tenants need the row. B has no admin user in the realm.
 parentb=$(kc "$KC/admin/realms/nava/group-by-path/t/$B" | first_id)
 [ -n "$parentb" ] || { echo "seed: no group /t/$B in realm nava" >&2; exit 1; }
-code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $kc_token"   -H 'Content-Type: application/json' -d '{"name":"admins"}' "$KC/admin/realms/nava/groups/$parentb/children")
+code=$(curl -sS -w '
+%{http_code}' -X POST -H "Authorization: Bearer $kc_token"   -H 'Content-Type: application/json' -d '{"name":"admins"}' "$KC/admin/realms/nava/groups/$parentb/children" |
+  tail -n 1)
 case $code in 201|409) ;; *) echo "seed: creating /t/$B/admins answered HTTP $code" >&2; exit 1 ;; esac
 echo "seed: /t/$B/admins exists"
 
