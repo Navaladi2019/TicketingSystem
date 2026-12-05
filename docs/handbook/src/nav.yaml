@@ -134,6 +134,8 @@
             label: "Audit chain and offline verify"
           - page: security/11-host-apps.md
             label: "Host apps: client gate and origins"
+          - page: security/12-integration-principals.md
+            label: "Integration principals"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -346,6 +348,8 @@
             label: "Unflag fields, raise the limit"
           - page: stories/s23.md
             label: "Host apps call the API"
+          - page: stories/s24.md
+            label: "Host backends as integration principals"
           - page: stories/s26.md
             label: "Records on another company's page"
           - page: stories/s29.md
@@ -388,6 +392,8 @@
       label: "Using the TypeScript SDK"
     - page: operations/host-apps.md
       label: "Registering a host app"
+    - page: operations/host-backends.md
+      label: "Registering a host backend"
     - page: operations/embedding.md
       label: "Embedding records in your app"
     - page: operations/observability.md

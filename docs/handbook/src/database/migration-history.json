@@ -1677,6 +1677,22 @@
     },
     {
       "file": "20261205120000_tenant_platform_audit_commit_checks.sql",
+      "on_main": true,
+      "commit": "a20c0918",
+      "date": "2026-12-05",
+      "pr": "1114",
+      "story": "S33",
+      "tickets": [
+        "TICK-1268",
+        "TICK-1270"
+      ]
+    },
+    {
+      "file": "20261205172632_principal_kind.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261205172634_principal_kind_validate.sql",
       "on_main": false
     }
   ]

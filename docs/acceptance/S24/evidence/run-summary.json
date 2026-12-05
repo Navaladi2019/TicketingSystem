@@ -1,0 +1,569 @@
+{
+  "requests": 35,
+  "tests": 88,
+  "failed": 0,
+  "results": [
+    {
+      "request": "S24-1",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-2",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "kit-backend, integration, active, bound to Kit A",
+          "status": "pass"
+        },
+        {
+          "test": "the replay never repeats the secret: no client_secret, a secret_note",
+          "status": "pass"
+        },
+        {
+          "test": "Cache-Control: no-store",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-3",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "the token names exactly tenant A's organization",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-4",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "tenant_id is feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "status": "pass"
+        },
+        {
+          "test": "Me has the contract fields",
+          "status": "pass"
+        },
+        {
+          "test": "the admin is in /admins",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-5",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "the token names exactly tenant B's organization",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-6",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-7",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        },
+        {
+          "test": "azp is kit-backend",
+          "status": "pass"
+        },
+        {
+          "test": "no refresh token: a program asks again",
+          "status": "pass"
+        },
+        {
+          "test": "the token lists exactly one organization: Kit A's",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-8",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code client_not_enabled",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-9",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code client_not_enabled",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-10",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "code not_found",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-11",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "enabled, no origins, version 1",
+          "status": "pass"
+        },
+        {
+          "test": "ETag is W/\"1\"",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-12",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "tenant_id is feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+          "status": "pass"
+        },
+        {
+          "test": "Me has the contract fields",
+          "status": "pass"
+        },
+        {
+          "test": "in the group the operator named, /s24-integration",
+          "status": "pass"
+        },
+        {
+          "test": "a principal of its own, not the admin",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-13",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "format 2",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-14",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the policy s24_integration is published",
+          "status": "pass"
+        },
+        {
+          "test": "description is masked to the admins",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-15",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "a list",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-16",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-17",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the record has a create entry",
+          "status": "pass"
+        },
+        {
+          "test": "actor is the integration principal",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-18",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-19",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-20",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-21",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "short_description shows",
+          "status": "pass"
+        },
+        {
+          "test": "description is masked: left out",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-22",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "includes its own and its group's incident",
+          "status": "pass"
+        },
+        {
+          "test": "leaves out the admins' incident",
+          "status": "pass"
+        },
+        {
+          "test": "no item shows description",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-23",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "description shows for the admin",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-24",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-25",
+      "status": 200,
+      "tests": [
+        {
+          "test": "no token that names Kit B's organization",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-26",
+      "status": 401,
+      "tests": [
+        {
+          "test": "200 for Kit A or 401, never Kit B",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-27",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "code not_found",
+          "status": "pass"
+        },
+        {
+          "test": "names nothing of Kit A",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-28",
+      "status": 404,
+      "tests": [
+        {
+          "test": "HTTP 404",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code not_found, no instance",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-29",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "disabled, version 2",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-30",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code client_not_enabled",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-31",
+      "status": 403,
+      "tests": [
+        {
+          "test": "HTTP 403",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code client_not_enabled",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-32",
+      "status": 201,
+      "tests": [
+        {
+          "test": "201 or 204 from Keycloak",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-33",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "not exactly one organization",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-34",
+      "status": 401,
+      "tests": [
+        {
+          "test": "HTTP 401",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code tenant_unresolved",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S24-35",
+      "status": 204,
+      "tests": [
+        {
+          "test": "204 from Keycloak",
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}

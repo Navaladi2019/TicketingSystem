@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18082/api/v1/operator/embedding-clients",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "279",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18082",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s24-kit-backend",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"client_id\": \"kit-backend\",\n  \"display_name\": \"S24 kit host backend\",\n  \"kind\": \"integration\",\n  \"tenant_id\": \"feeaad30-ff00-5fff-8b22-5ccb6f9519d4\",\n  \"groups\": [\n    \"/t/feeaad30-ff00-5fff-8b22-5ccb6f9519d4/s24-integration\"\n  ],\n  \"redirect_uris\": [],\n  \"web_origins\": []\n}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "client_id": "kit-backend",
+      "display_name": "S24 kit host backend",
+      "kind": "integration",
+      "secret_note": "The client secret is returned only once and is not repeated. Rotate it in the identity provider.",
+      "state": "active",
+      "tenant_id": "feeaad30-ff00-5fff-8b22-5ccb6f9519d4"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    },
+    {
+      "test": "kit-backend, integration, active, bound to Kit A",
+      "status": "pass"
+    },
+    {
+      "test": "the replay never repeats the secret: no client_secret, a secret_note",
+      "status": "pass"
+    },
+    {
+      "test": "Cache-Control: no-store",
+      "status": "pass"
+    }
+  ]
+}

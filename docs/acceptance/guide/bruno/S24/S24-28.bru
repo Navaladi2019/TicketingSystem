@@ -1,0 +1,36 @@
+meta {
+  name: S24.28 AC4: Kit B's admin reads kit-backend's incident: 404
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s24_rec_backend}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_b_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_b_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+}
+
+docs {
+  The record kit-backend wrote in tenant A does not exist in tenant B.
+}

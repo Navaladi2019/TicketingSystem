@@ -6071,7 +6071,15 @@ def s23():
     return kits_s23.s23(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+# S24 (TICK-824): docs/acceptance/guide/build/kits_s24.py.
+import kits_s24  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s24():
+    return kits_s24.s24(req, token, problem_req)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -6145,6 +6153,12 @@ ENV = [
     ("s23_tenant_burst", "100"),
     ("s23_seal_limit_s", "360"),
     ("s23_evidence", ""),
+    # S24 kit (TICK-824): docs/acceptance/S24/tools/run-kit.sh passes the kit
+    # fixture's two tenants. kit-backend's secret is not in this file:
+    # lib/s24.js reads it from the file run-kit.sh writes under reports/ into
+    # a runtime variable for each token request only.
+    ("s24_a_tenant", ""), ("s24_a_admin", ""), ("s24_a_password", ""), ("s24_a_alias", ""), ("s24_a_hint", ""),
+    ("s24_b_tenant", ""), ("s24_b_admin", ""), ("s24_b_password", ""), ("s24_b_alias", ""), ("s24_b_hint", ""),
 ]
 
 COLLECTION_DOC = """One folder per delivered story (S1–S9), then the API suite (X1–X3) and the expired-token checks (Z). Run top to bottom. Before a full run: stack up, `tools/seed.sh`, `tools/tunnels.sh up`, and `make demo-outbox DEDUPE_KEY=accept` twice. Select the `local` environment. Only the documented dev-only seed credentials appear in the environment; tokens are fetched at run time and kept in runtime variables. Headless: `sh docs/acceptance/guide/tools/api-test.sh` from the repository root."""
@@ -6222,6 +6236,7 @@ def write(out):
     _write(os.path.join(out, "lib", "s21d.js"), kits_s21d.LIB_S21D)
     _write(os.path.join(out, "lib", "s19.js"), kits_s19.LIB_S19)
     _write(os.path.join(out, "lib", "s23.js"), kits_s23.LIB_S23)
+    _write(os.path.join(out, "lib", "s24.js"), kits_s24.LIB_S24)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):

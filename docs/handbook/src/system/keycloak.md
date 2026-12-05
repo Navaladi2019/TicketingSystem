@@ -81,6 +81,36 @@ that selects the tests are checked against a real Keycloak only there (review
 standard: `docs/delivery/review-standard-identity.md`; the same paths are in
 the `security` list of `docs/delivery/review-paths.yaml`).
 
+## Integration clients (S24)
+
+ADR-007 D4. A host backend is a **confidential** Keycloak client with a
+service account (`client_credentials` only, no standard flow, no redirect
+URIs or web origins). `POST /api/v1/operator/embedding-clients` with
+`kind: integration` creates or adopts it through
+`internal/identity/keycloak/integrationclient.go` (same marker rule as host
+clients: an unmarked or browser client is never adopted), then adds its
+service account `service-account-<clientId>` to the tenant's organization
+`t-<tenant_id>` and to the requested groups under `/t/<tenant_id>/`. Before
+any write it checks, read-only, that the account is in no other tenant's
+organization or `/t/` group.
+
+S24 gives `service-account-nava-onboarding` `manage-users` beside its other
+roles: Keycloak 26.8.1 needs it to add an organization member (AR-030,
+`TestOnboardingAccountFloor` pins the exact role list). The realm upgrade
+step below reads the list from the realm file, so an upgraded stack gets it
+too.
+
+Keycloak puts the `organization` claim in a `client_credentials` token only
+when the service account is in exactly one organization; in two, the claim
+is missing and the API answers 401. Keycloak does not stop a second
+membership being added by hand, so group sync checks it every cycle
+([integration principals](../security/12-integration-principals.md)). The
+secret is rotated in the admin console (Clients, Credentials, Regenerate),
+never by a platform account: [rotate the secret](../operations/host-backends.md#3-rotate-the-secret).
+`TestIntegrationClientBindingAgainstKeycloak` and
+`TestEnsureIntegrationClientAgainstKeycloak` (`internal/identitystack`, full CI
+only) check this against a real Keycloak.
+
 ## Upgrading the realm
 
 Keycloak imports `realm-nava.json` only into a realm that does not exist yet

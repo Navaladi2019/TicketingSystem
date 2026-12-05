@@ -114,8 +114,10 @@ func TestRuntimeRealmReadIsPublicDocumentOnly(t *testing.T) {
 	}
 }
 
-// The runtime account's manage-users can map nava-operator (AR-030). The
-// adapter must never be the code that does it: no role-mapping route in it.
+// The runtime account's manage-users, and since TICK-822 the onboarding
+// account's, can map nava-operator (AR-030). The adapter must never be the
+// code that does it: no role-mapping or credential route in it, for either
+// account.
 func TestAdapterNeverMapsRoles(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "identity", "keycloak", "*.go"))
 	if err != nil || len(files) == 0 {

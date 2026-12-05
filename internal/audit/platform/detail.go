@@ -25,6 +25,9 @@ type RegistryDetail struct {
 	DisplayName string `json:"display_name,omitempty"`
 	Kind        string `json:"kind,omitempty"`
 	State       string `json:"state,omitempty"`
+	// TenantID is the tenant an integration client was bound to at
+	// registration (TICK-822); empty for a browser client.
+	TenantID string `json:"tenant_id,omitempty"`
 }
 
 func (RegistryDetail) subjectType() subjects.PlatformType {

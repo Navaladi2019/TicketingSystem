@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-05: S24, `/me` does not show the principal's kind; AC1 is checked in the database (spec drift, owner Solution Architect)](decisions/2026-12-05-s24-me-has-no-kind.md)
 - [2026-12-04: TICK-817, the audit read API does not return `via_client_id` or `envelope_version` yet; S23 AC4 is checked through the export](decisions/2026-12-04-tick-817-audit-read-api-via-client-id-deferred.md)
 - [2026-12-04: TICK-815, the GET of an embedding client is audited as config / read, on a 200 only](decisions/2026-12-04-tick-815-get-audit-config-read.md)
 - [2026-12-04: PLAN-005-A3, ADR-004-A3 delivered as two S23 tasks and a new story S33](decisions/2026-12-04-plan-005-a3-platform-audit-sink.md)

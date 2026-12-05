@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "PUT",
+    "url": "http://127.0.0.1:18080/api/v1/embedding-clients/kit-backend",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "49",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s24-31dd0150-a-enable",
+      "Content-Type": "application/json"
+    },
+    "body": "{\n  \"state\": \"enabled\",\n  \"allowed_origins\": []\n}"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "client_id": "kit-backend",
+      "state": "enabled",
+      "allowed_origins": [],
+      "rate_limit_share": 0.5,
+      "version": 1,
+      "organization_alias": "t-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "idp_hint": "idp-feeaad30-ff00-5fff-8b22-5ccb6f9519d4",
+      "created_at": "2026-12-05T21:09:04.661483Z",
+      "updated_at": "2026-12-05T21:09:04.661483Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "enabled, no origins, version 1",
+      "status": "pass"
+    },
+    {
+      "test": "ETag is W/\"1\"",
+      "status": "pass"
+    }
+  ]
+}

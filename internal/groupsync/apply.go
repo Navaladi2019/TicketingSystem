@@ -62,6 +62,9 @@ type stats struct {
 	// Ignored is the number of snapshot groups and org units whose path is
 	// outside the subtree they may be written to.
 	Ignored int
+	// IntegrationsRefused are the service accounts left out of the run
+	// because they do not belong to exactly this one tenant (ADR-007 D4).
+	IntegrationsRefused []refusedIntegration
 }
 
 // ---- path rules ------------------------------------------------------------
@@ -112,7 +115,19 @@ func apply(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, changes identity.
 	if err != nil {
 		return st, err
 	}
-	userIDs, err := applyPrincipals(ctx, tx, tid, changes.Users, bound, now, &st)
+	orgs, err := boundOrgs(ctx, tx, tid)
+	if err != nil {
+		return st, err
+	}
+	reg, err := registeredClients(ctx, tx)
+	if err != nil {
+		return st, err
+	}
+	var refused map[string]bool
+	var kinds map[string]string
+	changes.Users, refused, kinds, st.IntegrationsRefused = filterIntegrations(changes.Users, orgs, reg)
+	groups, units = dropMembers(groups, refused), dropMembers(units, refused)
+	userIDs, err := applyPrincipals(ctx, tx, tid, changes.Users, kinds, bound, now, &st)
 	if err != nil {
 		return st, err
 	}
@@ -180,6 +195,168 @@ func boundAliases(ctx context.Context, tx pgx.Tx, tid string) (map[string]bool, 
 	return bound, nil
 }
 
+// boundOrgs is the set of Keycloak organization ids bound to the tenant.
+func boundOrgs(ctx context.Context, tx pgx.Tx, tid string) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, `SELECT org_id FROM tenant_identity_binding WHERE tenant_id = $1::uuid`, tid)
+	if err != nil {
+		return nil, fmt.Errorf("read bound organizations: %w", err)
+	}
+	defer rows.Close()
+	orgs := map[string]bool{}
+	for rows.Next() {
+		var o string
+		if err := rows.Scan(&o); err != nil {
+			return nil, fmt.Errorf("read bound organizations: %w", err)
+		}
+		orgs[o] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read bound organizations: %w", err)
+	}
+	return orgs, nil
+}
+
+// registryEntry is one embedding_client_registry row's kind and state.
+// collided is set when two or more rows share the lowercased clientId: the
+// registry's key is case-sensitive, Keycloak usernames are not, so sync
+// cannot tell which row the service account belongs to and refuses it.
+type registryEntry struct {
+	kind, state string
+	collided    bool
+}
+
+// registeredClients reads embedding_client_registry (a platform table: no
+// tenant data, no RLS; db/grants.yaml lets nava_groupsync read client_id,
+// kind and state only), keyed by the lowercased clientId, the form Keycloak
+// puts in a service account's username. Only the operator route writes it,
+// after Keycloak created the client; Keycloak refuses to create a client
+// whose service-account username a person already holds (409), so a
+// registered integration client's username names its real service account.
+func registeredClients(ctx context.Context, tx pgx.Tx) (map[string]registryEntry, error) {
+	rows, err := tx.Query(ctx, `SELECT client_id, kind, state FROM embedding_client_registry`)
+	if err != nil {
+		return nil, fmt.Errorf("read client registry: %w", err)
+	}
+	defer rows.Close()
+	reg := map[string]registryEntry{}
+	for rows.Next() {
+		var id string
+		var e registryEntry
+		if err := rows.Scan(&id, &e.kind, &e.state); err != nil {
+			return nil, fmt.Errorf("read client registry: %w", err)
+		}
+		key := strings.ToLower(id)
+		if _, dup := reg[key]; dup {
+			e = registryEntry{collided: true}
+		}
+		reg[key] = e
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read client registry: %w", err)
+	}
+	return reg, nil
+}
+
+// refusedIntegration is a service account sync left out, and why. ClientID is
+// the clientId part of its username (operator-registered, never a secret):
+// safe to log.
+type refusedIntegration struct {
+	ClientID string
+	Reason   string
+}
+
+// Reasons a service account is not recorded (ADR-007 D4, RR2: an integration
+// principal never spans tenants).
+const (
+	refuseCaseCollision        = "client id registered more than once ignoring case"
+	refuseFactsDenied          = "keycloak denied group sync's read of the service account's groups or organizations"
+	refuseNotActiveIntegration = "client is not an active integration client"
+	refuseFederatedLinks       = "service account has federated links"
+	refuseOtherTenantGroup     = "member of another tenant's group"
+	refuseOrgCount             = "not a member of exactly one organization"
+	refuseOrgNotBound          = "organization not bound to this tenant"
+	refuseKindChanged          = "principal kind differs from the recorded row"
+)
+
+// integrationRefusal says why u, a registered service account, may not be
+// this tenant's integration principal, or "" when it may: its clientId is
+// registered once ignoring case (TICK-821 review: a collision fails closed),
+// its client is an
+// active integration client, it has no federated links (Keycloak never links
+// a service account), it is a member of exactly one Keycloak organization,
+// that organization is bound to this tenant, and it is in no group under
+// another tenant's subtree. Keycloak enforces none of the tenancy rules
+// (spike S2), so sync checks them every cycle.
+func integrationRefusal(u identity.DirectoryUser, e registryEntry, orgs map[string]bool) string {
+	switch {
+	case e.collided:
+		return refuseCaseCollision
+	case e.kind != "integration" || e.state != "active":
+		return refuseNotActiveIntegration
+	case u.ServiceAccountFactsDenied:
+		return refuseFactsDenied
+	case len(u.FederatedLinks) > 0:
+		return refuseFederatedLinks
+	case u.InOtherTenantGroup:
+		return refuseOtherTenantGroup
+	case len(u.OrganizationIDs) != 1:
+		return refuseOrgCount
+	case !orgs[u.OrganizationIDs[0]]:
+		return refuseOrgNotBound
+	}
+	return ""
+}
+
+// filterIntegrations decides each user's kind and drops the service
+// accounts integrationRefusal refuses. A user whose username only looks like
+// a service account (ServiceAccountName not in the registry) is a person,
+// as before ADR-007. A refused account gets no principals row; one recorded
+// by an earlier cycle is tombstoned by applyPrincipals like any user who
+// left, so the next token is refused (401). kinds maps every kept user's
+// Keycloak id to the kind sync records.
+func filterIntegrations(users []identity.DirectoryUser, orgs map[string]bool, reg map[string]registryEntry) (
+	kept []identity.DirectoryUser, refused map[string]bool, kinds map[string]string, why []refusedIntegration) {
+	kept = make([]identity.DirectoryUser, 0, len(users))
+	kinds = make(map[string]string, len(users))
+	for _, u := range users {
+		kind := identity.PrincipalKindUser
+		if e, ok := reg[u.ServiceAccountName]; ok && u.ServiceAccountName != "" {
+			if r := integrationRefusal(u, e, orgs); r != "" {
+				if refused == nil {
+					refused = map[string]bool{}
+				}
+				refused[u.KeycloakUserID] = true
+				why = append(why, refusedIntegration{ClientID: u.ServiceAccountName, Reason: r})
+				continue
+			}
+			kind = identity.PrincipalKindIntegration
+		}
+		kinds[u.KeycloakUserID] = kind
+		kept = append(kept, u)
+	}
+	return kept, refused, kinds, why
+}
+
+// dropMembers removes the refused users from every member list, so a refused
+// service account joins no group or org unit.
+func dropMembers(gs []identity.DirectoryGroup, refused map[string]bool) []identity.DirectoryGroup {
+	if len(refused) == 0 {
+		return gs
+	}
+	out := make([]identity.DirectoryGroup, len(gs))
+	for i, g := range gs {
+		kept := make([]string, 0, len(g.MemberKeycloakUserIDs))
+		for _, id := range g.MemberKeycloakUserIDs {
+			if !refused[id] {
+				kept = append(kept, id)
+			}
+		}
+		g.MemberKeycloakUserIDs = kept
+		out[i] = g
+	}
+	return out
+}
+
 // linksJSON is federated_links as the table documents it. A user with none
 // gets '[]', never NULL: NULL means "never synced" and the resolver refuses it.
 // A link to an IdP the tenant does not bind is kept as a marker: the alias
@@ -213,11 +390,18 @@ type principalRow struct {
 	enabled bool
 	links   []byte
 	deleted bool // tombstoned: deleted_at is set
+	kind    string
 }
 
 // applyPrincipals returns the Keycloak user id -> principal id map.
-func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identity.DirectoryUser, bound map[string]bool, now time.Time, st *stats) (map[string]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT id, keycloak_user_id, email, enabled, federated_links, deleted_at IS NOT NULL FROM principals WHERE tenant_id = $1::uuid`, tid)
+//
+// kinds is each user's kind (filterIntegrations). kind is written on INSERT
+// only (nava_groupsync has no UPDATE on it): a user whose recorded row has
+// the other kind is not written, its row is tombstoned (or stays
+// tombstoned), and it is reported in st.IntegrationsRefused. Sync never
+// turns a person into an integration principal or back.
+func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identity.DirectoryUser, kinds map[string]string, bound map[string]bool, now time.Time, st *stats) (map[string]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT id, keycloak_user_id, email, enabled, federated_links, deleted_at IS NOT NULL, kind FROM principals WHERE tenant_id = $1::uuid`, tid)
 	if err != nil {
 		return nil, fmt.Errorf("read principals: %w", err)
 	}
@@ -225,7 +409,7 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 	for rows.Next() {
 		var kc string
 		var r principalRow
-		if err := rows.Scan(&r.id, &kc, &r.email, &r.enabled, &r.links, &r.deleted); err != nil {
+		if err := rows.Scan(&r.id, &kc, &r.email, &r.enabled, &r.links, &r.deleted, &r.kind); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("read principals: %w", err)
 		}
@@ -238,6 +422,7 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 
 	ids := make(map[string]uuid.UUID, len(users))
 	want := make(map[string]bool, len(users))
+	mismatched := map[string]bool{}
 	b := &pgx.Batch{}
 	for _, u := range users {
 		if u.KeycloakUserID == "" {
@@ -256,6 +441,17 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 			email = &u.Email
 		}
 		cur, ok := have[u.KeycloakUserID]
+		kind := kinds[u.KeycloakUserID]
+		if kind == "" {
+			kind = identity.PrincipalKindUser
+		}
+		if ok && cur.kind != kind {
+			// Not in ids: applyGroups and the org-unit plan drop its
+			// memberships. In mismatched: tombstoned below if live.
+			mismatched[u.KeycloakUserID] = true
+			st.IntegrationsRefused = append(st.IntegrationsRefused, refusedIntegration{ClientID: u.ServiceAccountName, Reason: refuseKindChanged})
+			continue
+		}
 		switch {
 		case !ok:
 			id, err := uuid.NewV7()
@@ -263,8 +459,9 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 				return nil, fmt.Errorf("principal id: %w", err)
 			}
 			ids[u.KeycloakUserID] = id
-			b.Queue(`INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
-				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7)`, tid, id.String(), u.KeycloakUserID, email, u.Enabled, string(links), now)
+			// kind is written here only: nava_groupsync has no UPDATE on it.
+			b.Queue(`INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at, kind)
+				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7, $8)`, tid, id.String(), u.KeycloakUserID, email, u.Enabled, string(links), now, kind)
 			st.PrincipalsWritten++
 		default:
 			ids[u.KeycloakUserID] = cur.id
@@ -289,7 +486,7 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 	// applyGroups removes its memberships. Tombstoned rows are left alone.
 	var gone []string
 	for kc, r := range have {
-		if !want[kc] && !r.deleted {
+		if (!want[kc] || mismatched[kc]) && !r.deleted {
 			gone = append(gone, r.id.String())
 		}
 	}

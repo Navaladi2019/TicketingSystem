@@ -1,0 +1,46 @@
+meta {
+  name: S24.7 AC1: kit-backend gets a token with client_credentials: one organization
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: client_credentials
+  client_id: kit-backend
+  client_secret: {{s24_secret}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  K.loadSecret();
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  K.clearSecret();
+  const tok = N.json() || {};
+  bru.setVar('s24_backend', tok.access_token || 'none');
+  test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
+  test('access token issued', () => expect(tok.access_token).to.be.a('string'));
+  const c = N.jwt(tok.access_token);
+  test('issuer is the pinned realm URL', () => expect(c.iss).to.eql(N.url('{{keycloak_issuer_url}}/realms/{{realm}}')));
+  test('azp is kit-backend', () => expect(c.azp).to.eql('kit-backend'));
+  test('no refresh token: a program asks again', () => expect(tok.refresh_token).to.be.undefined);
+  test('the token lists exactly one organization: Kit A\'s', () => {
+    expect(Object.keys(c.organization || {})).to.eql([K.tenant('a').organization_alias]);
+  });
+}
+
+docs {
+  No user is present: the host backend signs in as its own client. The token lists exactly one organization, Kit A's `t-<tenant_id>`. The secret is filled in by the pre-request from the file run-kit.sh wrote; token requests are left out of the evidence.
+}
