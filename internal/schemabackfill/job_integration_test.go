@@ -360,6 +360,11 @@ func oneJobPerTenant(t *testing.T) {
 		f.tenant).Scan(&def2); err != nil {
 		t.Fatal(err)
 	}
+	// Records on the second type too, lacking its default, so whichever job
+	// wins, the winner's hook samples while the loser is still pending.
+	f2 := f
+	f2.def = def2
+	f2.insertRecords(t, e, 30, func(i int) map[string]any { return map[string]any{"title": fmt.Sprintf("p%d", i)} })
 	cause := f.publish(t, e, schemaV2)
 	j1 := f.queueJob(t, e, 2, &cause, "channel", "priority")
 	j2 := schemabackfill.Job{Tenant: f.tenant, Definition: def2, Version: 1}
