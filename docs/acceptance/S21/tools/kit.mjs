@@ -143,6 +143,54 @@ export function cells(tests) {
   return [...out.values()];
 }
 
+// The mid-run host check (TICK-1099): run-kit.sh appends
+// "<iso>|<test containers>|<toolchain processes>|<other CPU %>|<top three>" to
+// host-during.txt about every 10 s while the Bruno folder runs. The window is
+// S21.19's cells, from 30 s before the first starts to the end of the last
+// (each runs `seconds`). The run is void if a sample in the window shows a
+// test container or a Go toolchain process; if other stacks' CPU (summed
+// container CPU %, 100 = one core, outside this project) has a median above
+// OTHER_CPU_MEDIAN or any sample above OTHER_CPU_MAX; if a sample has no CPU
+// figure; if no sample falls in the 30 s before the first cell; or if the
+// file is missing.
+// The thresholds: idle, the other stacks on the reference host (nava-s24, an
+// acceptance stack nobody used, plus multica) summed 21-25% with one 60% spike
+// in five 2 s samples; right after run 8 went void, with nava-s24 in use, the
+// same containers summed about 50-60%. A median over 50% is a stack in use;
+// one sample over 150% (1.5 cores) is a burst no median hides.
+export const OTHER_CPU_MEDIAN = 50;
+export const OTHER_CPU_MAX = 150;
+export function hostDuring(text, cs, seconds) {
+  const starts = cs.map((c) => Date.parse(c.started_at)).filter((t) => !Number.isNaN(t));
+  if (!starts.length) return { text: 'no S21.19 cell times', void: null };
+  if (text === null) return { text: 'not sampled', void: 'no host-during.txt' };
+  const first = Math.min(...starts);
+  const from = first - 30000;
+  const to = Math.max(...starts) + seconds * 1000;
+  const samples = text.split('\n').slice(1).map((l) => l.split('|'))
+    .filter((f) => f.length >= 3 && Date.parse(f[0]) >= from && Date.parse(f[0]) <= to);
+  const busy = samples.filter((f) => f[1].trim() || f[2].trim());
+  const before = samples.filter((f) => Date.parse(f[0]) < first);
+  const span = samples.length ? `${samples.length} samples ${samples[0][0]} to ${samples[samples.length - 1][0]}` : 'no samples';
+  if (busy.length) {
+    const b = busy[0];
+    return { text: `busy (${busy.length} of ${span}; first at ${b[0]}: ${(b[1].trim() + ' ' + b[2].trim()).trim()})`, void: `host busy during S21.19 at ${b[0]} (host-during.txt)` };
+  }
+  if (!before.length) return { text: `no sample in the 30 s before S21.19 (${span})`, void: 'no host check right before S21.19 (host-during.txt)' };
+  const cpu = samples.map((f) => (f.length >= 4 && /^\d+(\.\d+)?$/.test(f[3].trim()) ? Number(f[3]) : null));
+  const missing = samples.filter((f, i) => cpu[i] === null);
+  if (missing.length) return { text: `other stacks' CPU not sampled at ${missing[0][0]} (${span})`, void: `other stacks' CPU not sampled during S21.19 (host-during.txt)` };
+  const sorted = [...cpu].sort((a, b) => a - b);
+  const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+  const maxAt = cpu.indexOf(sorted[sorted.length - 1]);
+  const max = cpu[maxAt];
+  const top = (samples[maxAt][4] || '').trim();
+  const load = `other stacks' CPU median ${median}%, max ${max}% at ${samples[maxAt][0]}${top ? ` (${top})` : ''}`;
+  if (median > OTHER_CPU_MEDIAN) return { text: `busy (${load}; ${span})`, void: `other stacks' CPU median ${median}% > ${OTHER_CPU_MEDIAN}% during S21.19 (host-during.txt)` };
+  if (max > OTHER_CPU_MAX) return { text: `busy (${load}; ${span})`, void: `other stacks' CPU ${max}% > ${OTHER_CPU_MAX}% at ${samples[maxAt][0]} during S21.19 (host-during.txt)` };
+  return { text: `quiet (${load}; ${span})`, void: null };
+}
+
 function report() {
   const read = (n) => {
     const f = join(dir, n + '.json');
@@ -196,15 +244,20 @@ function report() {
   if (ctl) lines.push(`no-filter control (admin): p50 ${ctl.p50} p95 ${ctl.p95} ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)`);
   const alc = cs.find((c) => c.who === 'Alice' && c.filter === '(none)');
   if (alc) lines.push(`no-filter control (Alice): p50 ${alc.p50} p95 ${alc.p95} ms`);
-  // Run validity (acceptance criterion 1): a quiet host at start and the admin
-  // no-filter control <= 80 ms p95. A void run neither counts nor resets.
+  // Run validity (acceptance criterion 1): a quiet host at start, a quiet host
+  // from just before S21.19 to its end (TICK-1099), and the admin no-filter
+  // control <= 80 ms p95. A void run neither counts nor resets.
   const hf = join(dir, 'host-check.txt');
   const host = existsSync(hf) ? (/^host_at_start: (\S+)/m.exec(readFileSync(hf, 'utf8')) || [])[1] : undefined;
   const why = [];
   if (host !== 'quiet') why.push(host ? `host ${host} at start (host-check.txt)` : 'no host-check.txt');
+  const df = join(dir, 'host-during.txt');
+  const mid = hostDuring(existsSync(df) ? readFileSync(df, 'utf8') : null, cs, Number(process.env.S21_P95_SECONDS || 15));
+  lines.push(`host during S21.19: ${mid.text}`);
+  if (mid.void) why.push(mid.void);
   if (!ctl) why.push('admin no-filter control not measured');
   else if (!(ctl.p95 <= 80)) why.push(`admin no-filter control p95 ${ctl.p95} ms > 80 ms`);
-  lines.push('', why.length ? `run validity: VOID (${why.join('; ')})` : 'run validity: VALID (quiet host at start, control <= 80 ms)');
+  lines.push('', why.length ? `run validity: VOID (${why.join('; ')})` : 'run validity: VALID (quiet host at start and during S21.19, control <= 80 ms)');
   lines.push('', fail.length ? 'kit report: FAIL\n  ' + fail.join('\n  ') : 'kit report: PASS');
   const text = lines.join('\n') + '\n';
   writeFileSync(join(dir, 'p95.txt'), text);
