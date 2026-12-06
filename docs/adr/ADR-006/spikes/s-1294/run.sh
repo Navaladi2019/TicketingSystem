@@ -8,7 +8,7 @@
 #      verdict does not matter here; its side-table check (verify) must pass.
 #      S1294_KEEP_STACK=1 reuses a stack the kit already seeded.
 #   1. Workers off: nava-worker stopped, so no backfill or outbox work runs.
-#   2. scratch/s-1294 built for linux and copied into the postgres container:
+#   2. docs/adr/ADR-006/spikes/s-1294/replay built for linux and copied into the postgres container:
 #      every loop is statement level, nava_app over the Unix socket.
 #   3. Capture: PostgreSQL logs every statement while capture.mjs sends one
 #      list request per cell; the page and count SQL nava-core ran, with its
@@ -104,10 +104,16 @@ echo "nava-worker stopped: $(stamp)" >> "$OUT/host.txt"
 sampler=$!
 
 # 2. The replayer.
-echo "s-1294: 2. build scratch/s-1294 ($(stamp))"
+echo "s-1294: 2. build docs/adr/ADR-006/spikes/s-1294/replay ($(stamp))"
 arch=$(docker info --format '{{.Architecture}}')
 case "$arch" in x86_64|amd64) goarch=amd64 ;; aarch64|arm64) goarch=arm64 ;; *) echo "unknown arch $arch" >&2; exit 1 ;; esac
-GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -tags bench -o bin/s1294-replay ./scratch/s-1294
+# replay/ has no go.mod of its own (a tracked go.mod outside the module set
+# fails check-pins, ADR-001-A7 V-7) and docs/ is fenced off from the root
+# module: build a copy in bin/ (git-ignored), inside the root module, with
+# its pinned pgx and go.sum.
+src=bin/s1294-replay-src
+rm -rf "$src" && mkdir -p "$src" && cp "$S"/replay/*.go "$src"/
+GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -tags bench -o bin/s1294-replay "./$src"
 docker compose exec -T postgres sh -c 'rm -rf /tmp/s1294 && mkdir -p /tmp/s1294'
 docker compose cp bin/s1294-replay postgres:/tmp/s1294/replay
 docker compose exec -T -u root postgres chmod 755 /tmp/s1294/replay
@@ -122,7 +128,7 @@ node "$S/capture.mjs" admin_p1 alice_p1 admin_p3 alice_p3 | tee "$OUT/capture.tx
 sleep 2
 logging_off
 docker compose logs --no-log-prefix --since "$since" postgres > "$OUT/pg-capture.log"
-go run -tags bench ./scratch/s-1294 capture -log "$OUT/pg-capture.log" -names "$NAMES" -out "$OUT/cells.json"
+go run -tags bench "./$src" capture -log "$OUT/pg-capture.log" -names "$NAMES" -out "$OUT/cells.json"
 rm -f "$OUT/pg-capture.log"
 docker compose cp "$OUT/cells.json" postgres:/tmp/s1294/cells.json
 FIELD=$(node -e 'const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[0]; process.stdout.write(c.page.args[c.field_arg - 1])' "$OUT/cells.json")

@@ -4,9 +4,9 @@
 
 ## Setup
 
-- **Stack:** the S21 kit's fresh stack (`run-kit.sh`, PASS), 400,000 incidents in tenant A, priority and due_at backfilled. Build `924f2c78` store code; the harness commits only touch `scratch/` and `docs/`. `nava-worker` was stopped.
+- **Stack:** the S21 kit's fresh stack (`run-kit.sh`, PASS), 400,000 incidents in tenant A, priority and due_at backfilled. Build `924f2c78` store code; the harness commits only touch `docs/adr/ADR-006/spikes/s-1294/` (the replayer is `replay/`, built by `run.sh` from a copy inside the root module). `nava-worker` was stopped.
 - **Host:** PostgreSQL 16.10 in the Docker VM: 16 CPUs, 26 GB, WSL2. `shared_buffers=128MB`, `work_mem=4MB`, `fsync=off` (the kit's compose).
-- **Idle host:** `nava-s24` was stopped (see `out/slot.txt`). No `nava-it-*` container and no `go test` or lint job ran during A or B, which ran 13:50–14:12Z.
+- **Idle host:** `nava-s24` was stopped (see `out/slot.txt`). A and B ran 13:50–14:12Z. `out/contention.txt` lists every running container every 10 s in that window, and none is `nava-it-*`. That no `go test` or lint process ran on the Windows host during A and B is my statement as operator: I checked the process list before the run started (13:50Z), and no artifact records it for the window.
 - **How it was measured:** statement level. The SQL nava-core ran was captured from the statement log and replayed as `nava_app` over the Unix socket, in `QueryExecModeExec`.
 - **Loops:** 8 clients, unpaced, 20 s per cell after a 2 s warm-up. Each request runs the page, then the count under `SAVEPOINT; SET LOCAL statement_timeout='170'; max_parallel_workers_per_gather=0`.
 
@@ -62,4 +62,4 @@ Request p95 is the range over the 3 cycles. With P1–P3 it includes the probe.
 
 ## Files
 
-`out/raw.md` holds every plan and table. `out/summary.tsv` has one line per measurement. `out/cells.json` is the captured SQL. `out/host.txt`, `out/contention.txt` and `out/slot.txt` record the host and the slot (what was stopped and restored).
+`out/raw.md` holds every plan and table. `out/summary.tsv` has one line per measurement. Its `shape` column is a heuristic from the replayer: `hash` means the outermost join is a hash join, whatever relation drives it; otherwise it names the first relation on the outer side (`rfv_num` gives `driven`, `records` gives `walked`; `other` covers neither, for example a CTE scan). It names the outermost join, not the driving relation, so read the plans in `raw.md` for that. Admin's count, tagged `hash`, is a Hash Semi Join whose probe side is a seq scan of `records`. `out/cells.json` is the captured SQL. `out/host.txt`, `out/contention.txt` and `out/slot.txt` record the host and the slot (what was stopped and restored).

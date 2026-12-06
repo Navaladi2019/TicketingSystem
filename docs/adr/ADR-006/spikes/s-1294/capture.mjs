@@ -1,6 +1,6 @@
 // Design spike S-1294 (TICK-1295): one list request per cell through
 // nava-core, one after another, while run.sh has PostgreSQL logging every
-// statement. scratch/s-1294 capture then keeps each request's page and count
+// statement. docs/adr/ADR-006/spikes/s-1294/replay capture then keeps each request's page and count
 // SQL with their parameters, so the spike replays what the server runs.
 //
 //   node capture.mjs <cell>...     cells: admin_p1 alice_p1 admin_p3 alice_p3
