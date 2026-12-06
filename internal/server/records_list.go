@@ -544,6 +544,9 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		}
 		lq.BudgetCount = pl.hasIndexFilter()
 		lq.CountDelay, lq.SkipCount = h.countDelay, h.skipCount
+		if h.listQuery != nil {
+			h.listQuery(lq, filt)
+		}
 		if h.listStatement != nil {
 			if stmt, stmtArgs, err := pipeline.PageStatement(lq); err == nil {
 				h.listStatement(stmt, stmtArgs)
