@@ -266,6 +266,8 @@
             label: "E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope"
           - page: adr/adr-006-e5.md
             label: "E5: (3e) per-cell calibrated gate; band (ii) floor only"
+          - page: adr/adr-006-e6.md
+            label: "E6: hidden-value page is a residual; promotion is the remedy"
           - page: adr/adr-006-a3.md
             label: "A3: a heavy filterable field may be promoted to a typed slot column"
       - page: adr/adr-007.md
