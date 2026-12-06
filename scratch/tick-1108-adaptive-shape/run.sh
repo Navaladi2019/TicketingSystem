@@ -31,9 +31,15 @@ cleanup() {
 trap cleanup EXIT
 
 # P3-01's server: defaults except memory, warm cache, fsync on.
-docker run -d --name "$pg" --shm-size=3g -p 127.0.0.1::5432 \
+# BENCH_PGDATA (a host directory) holds the data directory off the Docker
+# root, and PG_MAX_WAL_SIZE (8GB) caps the WAL: both for a small-disk host
+# such as a 20 GiB InstaBox. Neither changes a read plan.
+vol=""
+if [ -n "${BENCH_PGDATA:-}" ]; then mkdir -p "$BENCH_PGDATA"; vol="-v $BENCH_PGDATA:/var/lib/postgresql/data"; fi
+# shellcheck disable=SC2086
+docker run -d --name "$pg" --shm-size=3g -p 127.0.0.1::5432 $vol \
     -e POSTGRES_USER=pgadmin -e POSTGRES_PASSWORD=bench "postgres:$pgtag" \
-    -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size=8GB \
+    -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size="${PG_MAX_WAL_SIZE:-8GB}" \
     -c track_io_timing=on >/dev/null
 until docker exec "$pg" pg_isready -h 127.0.0.1 -U pgadmin -d postgres >/dev/null 2>&1; do sleep 1; done
 port=$(docker port "$pg" 5432/tcp | head -n 1 | sed 's/.*://')
@@ -43,7 +49,8 @@ NAVA_PERF_PG_CONTAINER=$pg
 export NAVA_PERF_PG_CONTAINER
 mkdir -p "$(dirname "$NAVA_PERF_OUT")"
 {
-    echo "### $(date -u +%Y-%m-%dT%H:%M:%SZ) postgres:$pgtag, commit $(git rev-parse --short HEAD)"
+    echo "### $(date -u +%Y-%m-%dT%H:%M:%SZ) postgres:$pgtag, commit ${BENCH_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null)}"
+    echo "### cpu: $(lscpu 2>/dev/null | sed -n 's/^Model name: *//p' | head -n 1); max_wal_size ${PG_MAX_WAL_SIZE:-8GB}; data ${BENCH_PGDATA:-container}"
     echo "### host: $(uname -s); docker $(docker version --format '{{.Server.Version}}')"
     docker info --format '### docker VM: {{.NCPU}} CPUs, {{.MemTotal}} bytes, kernel {{.KernelVersion}}'
     echo "### other containers at start: $(docker ps --format '{{.Names}}' | grep -v "^$pg\$" | tr '\n' ' ')"
