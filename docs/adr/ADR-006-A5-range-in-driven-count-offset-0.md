@@ -20,7 +20,7 @@ deciders: "Solution Architect (author; verdict ACCEPTED 2026-12-07, rev 1); Tech
 > - **A5-2:** the Bound counts index tuples, not surviving rows. With `OFFSET 0` the dedupe is a SubPlan in the driver's Filter, so every tuple the driver reads is probed, including later matching array elements the dedupe drops. Scalar: exactly 1,001. Array: up to 1,001 × the largest number of matching elements per record, bounded by `CountBudget`.
 > - **A5-4:** "a constant worst case" becomes "a constant worst case for scalar fields".
 > - **Rejected options:** the `ORDER BY` for `in` row cites PG 16 `indxpath.c` (`found_lower_saop_clause`); new residual R-A5-2 revisits it on PostgreSQL 17.
-> - **Evidence:** the `rfv_text` collation caveat is Known and closed (`COLLATE "C"` on the column and in D7). The near-100% `in` row now names the plan-test case PR #1138 adds before merge.
+> - **Evidence:** the `rfv_text` collation caveat is Known and closed (`COLLATE "C"` on the column and in D7). The near-100% `in` row now records the result of the plan case PR #1138 added (`382b5bde`: the plan flips between a Seq Scan and the value index, so R-A4-3 (a) says "may be").
 >
 > **What this amendment is.** It changes the SQL text of A4-1's statement for range and `in`, and restores the 1,001-row bound and the plan-shape test that E7 had narrowed to `eq`. `eq` is unchanged byte for byte. No schema, index, API, setting or permission changes. The code is PR #1138, which waits for this amendment.
 >
@@ -57,7 +57,7 @@ deciders: "Solution Architect (author; verdict ACCEPTED 2026-12-07, rev 1); Tech
 | Without `ORDER BY`, a range over all of the field was a Seq Scan | PR #1138 author's runs | Known (reported) |
 | Totals unchanged | S6 (d), `TestDrivenCountArrays` with the shape set, below and above the cap | Known |
 | Buffers and time | PR #1138 table: range 1% 8,136 → 4,023 buf, 18.7 → 10.6 ms; range 33% 128 → 3,123, 10.4 → 11.6 ms; `in (1,99)` 8,142 → 4,023, 17.9 → 11.8 ms; dense `in` 190 → 3,123, 7.8 → 8.4 ms. CTE buffers, whole-statement time, single runs | Known, not a benchmark |
-| `in` over nearly all of a field stays bounded | A 100% range without `ORDER BY` was a Seq Scan, and `in` has no `ORDER BY`. PR #1138 adds a `TestDrivenCountPlan` case with `in` over every fixture value (`1,3,5,6,7,8,9,10,11`) before merge; if it fails it is an expected-fail subtest citing R-A4-3, not a skip | Inferred until that case runs (R-A4-3 (a)) |
+| `in` over every value of a field | PR #1138 `382b5bde`, `TestDrivenCountPlan` subtest `in every value (R-A4-3)` (`1,3,5,6,7,8,9,10,11`, 400k fixture, PG 16.10): the plan is **not stable**. Across runs of the same fixture the driver is sometimes a Seq Scan on `rfv_num`, sometimes an `rfv_num_value` index scan, in each state where it flipped. The subtest accepts either driver and still asserts the CTE `Limit`, no Bitmap scan and at most 1,001 returned driver rows (6 consecutive local runs green). On this one-field fixture that bounds rows returned, not how far a Seq Scan reads when other fields share `rfv_num` | Known: may be a Seq Scan (R-A4-3 (a)) |
 | No `ORDER BY` for `in` on PG16 | PG `REL_16_10` `indxpath.c` `build_index_paths` (`:920-928`, `:962-963`): a ScalarArrayOp on a non-leading index column sets `found_lower_saop_clause`, so the path is unordered and `ORDER BY` adds a Sort of every match. The flag is gone in `REL_17_0` | Known (16); Inferred for 17 (R-A5-2) |
 | A range `ORDER BY` on `rfv_text` follows the index | `rfv_text.value` is `text COLLATE "C"` (migration `:112`) and D7 renders text comparisons with `COLLATE "C"` (`internal/server/records_list_index.go:181-183`) | Known |
 | `rfv_text`, `rfv_ts` plans behave like `rfv_num` | Same index layout `(tenant_id, field_id, value, record_id)` and pkey in `db/migrations/20261127110000_field_index_tables.sql`; not plan-checked | Inferred (R-A4-3 (b)) |
@@ -94,7 +94,7 @@ deciders: "Solution Architect (author; verdict ACCEPTED 2026-12-07, rev 1); Tech
 
 ## Delivery
 
-PR #1138 (`TICK-1299/range-driver` → `TICK-1159/s21c-e2`) is the whole delivery: code, unit test and plan test. Before it merges it adds the near-100% `in` plan case (Evidence table) and aligns its description's `in (5,6)` label with the committed `in 1,3` case; neither touches the statement. Then it merges on its review (VERDICT: APPROVE) and green CI. The handbook page that quotes A4-1's statement needs the two clauses (PR #1138 says so). The QA suggestion to point `drivenShape` at `fieldCmps` in a comment is optional: a mismatch costs performance only.
+PR #1138 (`TICK-1299/range-driver` → `TICK-1159/s21c-e2`) is the whole delivery: code, unit test and plan test. It has added the near-100% `in` plan case (`382b5bde`, Evidence table) and aligned its description's `in (5,6)` label with the committed `in (1,3)` case; neither touches the statement. Then it merges on its review (VERDICT: APPROVE) and green CI. The handbook page that quotes A4-1's statement needs the two clauses (PR #1138 says so). The QA suggestion to point `drivenShape` at `fieldCmps` in a comment is optional: a mismatch costs performance only.
 
 ## Competitive Gate (ADR-008)
 
