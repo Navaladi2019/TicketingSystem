@@ -323,7 +323,7 @@ func TestPutAccessRefusalsWriteNothing(t *testing.T) {
 		// ambiguous. The other members are re-encoded by encoding/json, which
 		// writes hex digits and dashes as plain ASCII, so an id the handler
 		// escaped as \u00XX would still be found.
-		body := withoutInstance(t, rec) + strings.ToUpper(strings.ReplaceAll(missingGroup, "-", "")) // FORCED FAILURE (TICK-895), reverted next commit
+		body := withoutInstance(t, rec)
 		for _, id := range []string{e.b.adminGroup.String(), e.b.user.PrincipalID.String(), e.b.admin.PrincipalID.String(), missingGroup} {
 			for _, leak := range idEncodings(id) {
 				if strings.Contains(body, leak) {
