@@ -76,6 +76,16 @@ type CountDriver = store.CountDriver
 // DrivenCount is the store's driven count of an all-rows caller (ADR-006-A4).
 type DrivenCount = store.DrivenCount
 
+// DrivenShape is the store's kind of driven comparison.
+type DrivenShape = store.DrivenShape
+
+// The shapes, as the store names them.
+const (
+	DrivenEq    = store.DrivenEq
+	DrivenIn    = store.DrivenIn
+	DrivenRange = store.DrivenRange
+)
+
 // ListPage is one page of a list and its total (capped at store.TotalCap).
 type ListPage = store.ListPage
 

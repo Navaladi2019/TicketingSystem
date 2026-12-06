@@ -10,7 +10,6 @@ package store_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -74,6 +73,11 @@ func explain(t *testing.T, e *budgetEnv, tenant uuid.UUID, q store.ListQuery) pl
 	return out[0].Plan
 }
 
+const (
+	rangeCmp = "v.value >= $4::double precision AND v.value < $5::double precision"
+	inCmp    = "v.value = ANY($4::double precision[])"
+)
+
 func TestDrivenCountPlan(t *testing.T) {
 	e := newBudgetEnv(t)
 	const n = 400000
@@ -98,33 +102,35 @@ func TestDrivenCountPlan(t *testing.T) {
 		}},
 	}
 	cases := []struct {
-		name string
-		cmp  string
-		args []any
-		keys string
+		name  string
+		cmp   string
+		args  []any
+		shape store.DrivenShape
+		// seqScanOK is ADR-006-A5 R-A4-3 (a): the driver may be a Seq Scan.
+		seqScanOK bool
 	}{
-		{"priority=1 (band i)", eqCmp, []any{1.0}, "($5::timestamptz)"},
-		{"priority=3 (band ii)", eqCmp, []any{3.0}, "($5::timestamptz)"},
-		// A selective range, the shape a range filter has. A range over a third of
-		// the field walks the primary key instead (see the PR description).
-		{"range 1..<3", "v.value >= $4::double precision AND v.value < $5::double precision", []any{1.0, 3.0}, "($6::timestamptz)"},
+		{"priority=1 (band i)", eqCmp, []any{1.0}, store.DrivenEq, false},
+		{"priority=3 (band ii)", eqCmp, []any{3.0}, store.DrivenEq, false},
+		// TICK-1299: a selective range, a range over a third of the field (which
+		// walked rfv_num_pkey before) and one over all of it; in over two values,
+		// one dense, and over a selective one.
+		{"range 1..<3", rangeCmp, []any{1.0, 3.0}, store.DrivenRange, false},
+		{"range 5..<8", rangeCmp, []any{5.0, 8.0}, store.DrivenRange, false},
+		{"range >=0", "v.value >= $4::double precision", []any{0.0}, store.DrivenRange, false},
+		{"in 1,3", inCmp, []any{[]float64{1, 3}}, store.DrivenIn, false},
+		{"in 1,99", inCmp, []any{[]float64{1, 99}}, store.DrivenIn, false},
+		// ADR-006-A5 R-A4-3 (a): in over every value of the field. The planner
+		// picks a Seq Scan or rfv_num_value from one ANALYZE sample to the next,
+		// so neither is asserted; the Limit and the row bound hold for both.
+		{"in every value (R-A4-3)", inCmp, []any{[]float64{1, 3, 5, 6, 7, 8, 9, 10, 11}}, store.DrivenIn, true},
 	}
 	for _, st := range states {
 		st.prep()
 		for _, c := range cases {
 			t.Run(st.name+"/"+c.name, func(t *testing.T) {
-				if strings.HasPrefix(c.name, "range") {
-					// FINDING (TICK-1298, for the Technical Architect): on this 400k
-					// fixture a range over ~1% of the field is planned as a Hash
-					// Join of two Bitmap Index Scans (a Seq Scan with statistics
-					// target 1), reading every match before the first row. A4-6 (2)
-					// requires an index scan on rfv_num_value for a range. The
-					// statement is the ADR's, so this is not decided here.
-					t.Skip("range plan shape deferred, ADR-006-A4 erratum pending (Technical Lead decision, TICK-1298 comment 01a24c9f-d6f8-72d3-8785-8a4689a8bf62: A4-6 (2) narrowed to eq for this task)")
-				}
 				q := drivenQuery(tenant, def, field, c.cmp, "", c.args[0], true)
 				q.Args = append([]any{field}, c.args...)
-				q.Keyset, q.KeysetArgs = fmt.Sprintf("(r.created_at) < %s", c.keys), nil
+				q.CountDriven.Shape = c.shape
 				q.CountWhere = q.Where
 				root := explain(t, e, tenant, q)
 				cte, ok := cteOf(root, "d")
@@ -139,7 +145,7 @@ func TestDrivenCountPlan(t *testing.T) {
 				var bad []string
 				cte.walk(func(p planNode) {
 					switch {
-					case strings.Contains(p.NodeType, "Bitmap") || p.NodeType == "Seq Scan":
+					case strings.Contains(p.NodeType, "Bitmap") || p.NodeType == "Seq Scan" && !c.seqScanOK:
 						bad = append(bad, p.NodeType+" on "+p.Relation)
 					case strings.HasPrefix(p.Alias, "v") && p.Relation == "rfv_num":
 						driver = p
@@ -148,7 +154,8 @@ func TestDrivenCountPlan(t *testing.T) {
 				if len(bad) > 0 {
 					t.Errorf("under the CTE: %v", bad)
 				}
-				if driver.NodeType != "Index Scan" && driver.NodeType != "Index Only Scan" || driver.IndexName != "rfv_num_value" {
+				onIndex := (driver.NodeType == "Index Scan" || driver.NodeType == "Index Only Scan") && driver.IndexName == "rfv_num_value"
+				if !onIndex && (!c.seqScanOK || driver.NodeType != "Seq Scan") {
 					t.Errorf("driver is %q using %q, want an index scan using rfv_num_value", driver.NodeType, driver.IndexName)
 				}
 				if rows := driver.ActualRows * driver.ActualLoops; rows > store.TotalCap+1 {

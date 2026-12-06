@@ -249,10 +249,11 @@ func TestDrivenCountArrays(t *testing.T) {
 		for _, tc := range []struct {
 			name, cmp string
 			arg       any
+			shape     store.DrivenShape
 		}{
-			{"eq", eqCmp, 1.0},
-			{"in", "v.value = ANY($4::double precision[])", []float64{1, 2}},
-			{"range", "v.value >= $4::double precision AND v.value < $5::double precision", 1.0},
+			{"eq", eqCmp, 1.0, store.DrivenEq},
+			{"in", inCmp, []float64{1, 2}, store.DrivenIn},
+			{"range", rangeCmp, 1.0, store.DrivenRange},
 		} {
 			t.Run(fmt.Sprintf("%d %s", size, tc.name), func(t *testing.T) {
 				mk := func(driven bool) store.ListQuery {
@@ -260,6 +261,9 @@ func TestDrivenCountArrays(t *testing.T) {
 					if tc.name == "range" {
 						q.Args = append(q.Args, 3.0)
 						q.Keyset, q.KeysetArgs = "(r.created_at) < ($6::timestamptz)", []any{time.Now().Add(time.Hour)}
+					}
+					if driven {
+						q.CountDriven.Shape = tc.shape
 					}
 					return q
 				}
