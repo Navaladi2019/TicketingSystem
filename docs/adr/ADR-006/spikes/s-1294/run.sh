@@ -110,9 +110,13 @@ case "$arch" in x86_64|amd64) goarch=amd64 ;; aarch64|arm64) goarch=arm64 ;; *) 
 # replay/ has no go.mod of its own (a tracked go.mod outside the module set
 # fails check-pins, ADR-001-A7 V-7) and docs/ is fenced off from the root
 # module: build a copy in bin/ (git-ignored), inside the root module, with
-# its pinned pgx and go.sum.
+# its pinned pgx and go.sum. The tracked files are //go:build ignore, so
+# tools/ci/buildtags makes no docs tag set for them (CI lint); the copy
+# rewrites the tag to bench. Never build with -tags ignore: it pulls in the
+# stdlib's and x/text's own ignore-tagged generators.
 src=bin/s1294-replay-src
-rm -rf "$src" && mkdir -p "$src" && cp "$S"/replay/*.go "$src"/
+rm -rf "$src" && mkdir -p "$src"
+for f in "$S"/replay/*.go; do sed '1s|^//go:build ignore$|//go:build bench|' "$f" > "$src/$(basename "$f")"; done
 GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -tags bench -o bin/s1294-replay "./$src"
 docker compose exec -T postgres sh -c 'rm -rf /tmp/s1294 && mkdir -p /tmp/s1294'
 docker compose cp bin/s1294-replay postgres:/tmp/s1294/replay

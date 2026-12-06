@@ -1,4 +1,4 @@
-//go:build bench
+//go:build ignore
 
 // Design spike S-1294 (TICK-1295, RFC-027 §6): the statement-level half of the
 // harness. docs/adr/ADR-006/spikes/s-1294/run.sh drives it; it is built for
