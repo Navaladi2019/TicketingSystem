@@ -98,27 +98,74 @@ func (e *etEnv) withThreshold(t *testing.T, d time.Duration, extra ...server.Opt
 	return &c
 }
 
-// observations is the series count of the data-filter histogram by row_acl.
+// observations is the count of whole-request observations (phase="request")
+// of the data-filter histogram by row_acl.
 func observations(t *testing.T, e *etEnv) map[string]uint64 {
+	t.Helper()
+	return phaseObservations(t, e)["request"]
+}
+
+// phaseObservations is the observation count by phase, then by row_acl.
+func phaseObservations(t *testing.T, e *etEnv) map[string]map[string]uint64 {
 	t.Helper()
 	mfs, err := e.tel.Registry.Gather()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]uint64{}
+	out := map[string]map[string]uint64{}
 	for _, mf := range mfs {
 		if mf.GetName() != dataFilterName {
 			continue
 		}
 		for _, m := range mf.GetMetric() {
+			var phase, acl string
 			for _, l := range m.GetLabel() {
-				if l.GetName() == "row_acl" {
-					out[l.GetValue()] += m.GetHistogram().GetSampleCount()
+				switch l.GetName() {
+				case "phase":
+					phase = l.GetValue()
+				case "row_acl":
+					acl = l.GetValue()
+				case "otel_scope_name", "otel_scope_version", "otel_scope_schema_url":
+				default:
+					t.Errorf("label %q on the histogram, want phase and row_acl only", l.GetName())
 				}
 			}
+			if out[phase] == nil {
+				out[phase] = map[string]uint64{}
+			}
+			out[phase][acl] += m.GetHistogram().GetSampleCount()
 		}
 	}
 	return out
+}
+
+// ADR-006-A4 A4-5: a counted data-filter list is observed once as a request,
+// once as a page and once as a count; a list that needs no count has no count
+// observation.
+func TestDataFilterWatchPhases(t *testing.T) {
+	e := newWatchEnv(t)
+	for _, tc := range []struct {
+		name, query string
+		want        map[string]uint64
+	}{
+		// Three matches, one per page: the page holds two rows, so the count runs.
+		{"counted", filterQuery(canaryNumField, "gte", "1") + "&limit=1", map[string]uint64{"request": 1, "page": 1, "count": 1}},
+		// One match, one per page fetch of two: the first-page shortcut, no count.
+		{"first page shortcut", filterQuery(canaryField, "eq", canaryValue) + "&limit=5", map[string]uint64{"request": 1, "page": 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := phaseObservations(t, e)
+			if rec, _ := e.list(t, "admin-a", "asset", tc.query); rec.Code != http.StatusOK {
+				t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+			}
+			after := phaseObservations(t, e)
+			for _, phase := range []string{"request", "page", "count"} {
+				if d := after[phase]["false"] - before[phase]["false"]; d != tc.want[phase] {
+					t.Errorf("phase %q: %d new observations, want %d", phase, d, tc.want[phase])
+				}
+			}
+		})
+	}
 }
 
 // metricsBody is the whole /metrics body of e's registry.

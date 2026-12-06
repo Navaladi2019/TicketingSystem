@@ -54,10 +54,10 @@ groups:
       - alert: RecordsDataFilterListSlow
         expr: >-
           (
-            1 - sum(rate(nava_records_list_data_filter_seconds_bucket{le="0.35"}[1h]))
-              / sum(rate(nava_records_list_data_filter_seconds_count[1h]))
+            1 - sum(rate(nava_records_list_data_filter_seconds_bucket{le="0.35",phase="request"}[1h]))
+              / sum(rate(nava_records_list_data_filter_seconds_count{phase="request"}[1h]))
           ) > 0.01
-          and sum(rate(nava_records_list_data_filter_seconds_count[1h])) > 0
+          and sum(rate(nava_records_list_data_filter_seconds_count{phase="request"}[1h])) > 0
         for: 5m
         labels:
           severity: warning
