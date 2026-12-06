@@ -88,8 +88,13 @@ func asWithTerm(lq pipeline.ListQuery, filt, term string) (pipeline.ListQuery, e
 // (each arm would read the side rows and probe records_pkey again), with the
 // ACL as the OR of the exclusive branches.
 func asSideQuery(lq pipeline.ListQuery, filt, side string) (pipeline.ListQuery, error) {
-	if lq.UnionWhere != "" || len(lq.CountDrivers) > 0 {
-		return lq, fmt.Errorf("side shape: union or driven count not in the spike's scope")
+	if lq.UnionWhere != "" {
+		return lq, fmt.Errorf("side shape: union not in the spike's scope")
+	}
+	for _, d := range lq.CountDrivers {
+		if d.From != "" {
+			return lq, fmt.Errorf("side shape: driven count not in the spike's scope")
+		}
 	}
 	for _, m := range lq.Materialize {
 		if m {
@@ -109,6 +114,6 @@ func asSideQuery(lq pipeline.ListQuery, filt, side string) (pipeline.ListQuery, 
 	}
 	out := lq
 	out.Where = "(" + strings.Join(lq.Branches, ") OR (") + ") AND " + side
-	out.Branches, out.CountBranches, out.Materialize, out.CountWhere = nil, nil, nil, ""
+	out.Branches, out.CountBranches, out.Materialize, out.CountWhere, out.CountDrivers = nil, nil, nil, "", nil
 	return out, nil
 }

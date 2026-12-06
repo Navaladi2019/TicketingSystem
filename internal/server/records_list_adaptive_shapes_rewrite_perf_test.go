@@ -60,10 +60,16 @@ func TestAdaptiveShapeRewrite(t *testing.T) {
 	tenant, def := uuid.New(), uuid.New()
 	flat := pipeline.ListQuery{TenantID: tenant, DefinitionID: def, SortColumn: "updated_at", Desc: true, Limit: 51,
 		Where: "r.assignment_group_id = ANY($3::uuid[]) AND " + filt, CountWhere: "r.assignment_group_id = ANY($3::uuid[]) AND " + filt,
-		Args: []any{[]uuid.UUID{uuid.New()}, field.String(), 10.0}}
+		Args: []any{[]uuid.UUID{uuid.New()}, field.String(), 10.0}, CountDrivers: []pipeline.CountDriver{{}}}
 	branched := flat
 	branched.Where, branched.CountWhere = filt, ""
+	branched.CountDrivers = []pipeline.CountDriver{{}, {}}
 	branched.Branches = []string{"r.assignment_group_id = ANY($3::uuid[])", "r.requester_id = $3::uuid AND r.assignment_group_id IS DISTINCT FROM ALL($3::uuid[])"}
+	driven := flat
+	driven.CountDrivers = []pipeline.CountDriver{{From: "x", Key: "y"}}
+	if _, err := asSideQuery(driven, filt, tr.side); err == nil {
+		t.Error("side shape accepted a driven count")
+	}
 	for name, lq := range map[string]pipeline.ListQuery{"flat": flat, "branched": branched} {
 		walk, err := asWithTerm(lq, filt, tr.probe)
 		if err != nil {
