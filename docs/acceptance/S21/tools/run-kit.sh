@@ -86,10 +86,12 @@ toolchain_procs() {
 {
   echo "checked_at: $(stamp)"
   echo "containers: $(test_containers)"
-  # golangci-lin[t]: the grep's own command line is in the list too, and must
-  # not match itself.
+  # golangci-lint only as the program run (after a path separator, a quote or
+  # the line start, then a space, a quote or the end), so a shell or grep
+  # whose arguments merely mention the name does not match; lin[t] keeps this
+  # grep's own command line from matching itself.
   if command -v powershell.exe >/dev/null 2>&1; then
-    jobs=$(powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { \$_.CommandLine }" 2>/dev/null | tr -d '\r' | grep -E '(^|[\\/ "])go(\.exe)?"? +(test|vet|list|build|run|install)( |$)|golangci-lin[t]' | grep -v 'nava-a2gate-' | cut -c1-160 || true)
+    jobs=$(powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { \$_.CommandLine }" 2>/dev/null | tr -d '\r' | grep -E '(^|[\\/ "])go(\.exe)?"? +(test|vet|list|build|run|install)( |$)|(^|[\\/"])golangci-lin[t](\.exe)?"?( |$)' | grep -v 'nava-a2gate-' | cut -c1-160 || true)
   else
     jobs=$(ps -eo args 2>/dev/null | grep -E '^(\S*/)?go (test|vet|list|build|run|install)( |$)|^(\S*/)?golangci-lint( |$)' | cut -c1-160 || true)
   fi
