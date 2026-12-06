@@ -91,7 +91,8 @@ type asCell struct{ name, token, query, fixture string }
 type asShapes struct {
 	pages, counts map[string]asStmt // today, walk|probe, side
 	estimate      asStmt
-	limit         int // the page's fetch size, limit+1
+	trueS         float64 // the value's side rows, counted as the superuser
+	limit         int     // the page's fetch size, limit+1
 }
 
 var (
@@ -213,17 +214,22 @@ func asChoice(est float64, threshold int) (page, count string) {
 }
 
 // asRequest is one list request's database work: [estimate,] page, and the
-// budgeted count when the page is full. It returns whether the count ran
-// and timed out.
-func asRequest(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, sh *asShapes, adaptive bool, threshold int) (counted, timedOut bool, err error) {
+// budgeted count when the page is full. mode is "today", "adaptive" (the
+// pre-stated chooser on the planner's estimate) or "true-s" (the same rule on
+// the true side-row count, given as trueS: an oracle for the estimate, not a
+// shape that could ship as is). It returns whether the count ran and timed out.
+func asRequest(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, sh *asShapes, mode string, threshold int, trueS float64) (counted, timedOut bool, err error) {
 	err = tenancy.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
 		page, count := "today", "today"
-		if adaptive {
+		switch mode {
+		case "adaptive":
 			est, err := asEstimate(ctx, tx, sh.estimate)
 			if err != nil {
 				return err
 			}
 			page, count = asChoice(est, threshold)
+		case "true-s":
+			page, count = asChoice(trueS, threshold)
 		}
 		ids, err := asPage(ctx, tx, sh.pages[page])
 		if err != nil {
@@ -408,6 +414,11 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 			est.args = append(est.args, full[p-1])
 		}
 		sh.estimate = est
+		var n int64
+		if err := e.super.QueryRow(ctx, "SELECT count(*) FROM ("+strings.TrimPrefix(est.sql, "EXPLAIN (FORMAT JSON) ")+") x", est.args...).Scan(&n); err != nil {
+			t.Fatalf("%s: side rows: %v", c.name, err)
+		}
+		sh.trueS = float64(n)
 		shapes[c.name] = sh
 	}
 	w("- branched pages: %s", func() string {
@@ -438,7 +449,7 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 		w("")
 		w("Single-client server time (planning + execution, EXPLAIN ANALYZE) / median client time of %d runs, ms. Matches = today's capped count.", reps)
 		w("")
-		w("| Cell | Fixture | Matches | S est | Page today | Page walk | Page side | Count today | Count probe | Count side | Choice | Oracle page + count | Adaptive 1c |")
+		w("| Cell | Fixture | Matches | S est / true | Page today | Page walk | Page side | Count today | Count probe | Count side | Choice est / true S | Oracle page + count | Adaptive 1c est / true S |")
 		w("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 		type timing struct{ server, client float64 }
 		for _, c := range cells {
@@ -509,11 +520,13 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 				t.Fatal(err)
 			}
 			pc, cc := asChoice(est, threshold)
+			tpc, tcc := asChoice(sh.trueS, threshold)
 			oracle := min(pt["walk"].client, pt["side"].client, pt["today"].client)
-			adapt := pt[pc].client
+			adapt, adaptTrue := pt[pc].client, pt[tpc].client
 			if full {
 				oracle += min(ct["today"].client, ct["probe"].client, ct["side"].client)
 				adapt += ct[cc].client
+				adaptTrue += ct[tcc].client
 			}
 			f := func(m map[string]timing, s string) string {
 				return fmt.Sprintf("%.1f / %.1f", m[s].server, m[s].client)
@@ -524,21 +537,21 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 				}
 				return f(ct, s)
 			}
-			w("| %s | %s | %d | %.0f | %s | %s | %s | %s | %s | %s | %s+%s | %.1f | %.1f |", c.name, c.fixture, refCount, est,
-				f(pt, "today"), f(pt, "walk"), f(pt, "side"), countCol("today"), countCol("probe"), countCol("side"), pc, cc, oracle, adapt)
+			w("| %s | %s | %d | %.0f / %.0f | %s | %s | %s | %s | %s | %s | %s+%s / %s+%s | %.1f | %.1f / %.1f |", c.name, c.fixture, refCount, est, sh.trueS,
+				f(pt, "today"), f(pt, "walk"), f(pt, "side"), countCol("today"), countCol("probe"), countCol("side"), pc, cc, tpc, tcc, oracle, adapt, adaptTrue)
 		}
 		w("")
 		w("Counts in parentheses do not run in a request: the page is not full (first-page shortcut).")
 		w("")
 		w("### %d-client request latency, %s per arm (ms)", clients, d)
 		w("")
-		w("| Cell | today p50 / p95 (count timeouts) | adaptive p50 / p95 (count timeouts) | adaptive ≤ 150 |")
-		w("| --- | --- | --- | --- |")
+		w("| Cell | today p50 / p95 (count timeouts) | adaptive p50 / p95 (count timeouts) | adaptive ≤ 150 | true-S p50 / p95 (count timeouts) | true-S ≤ 150 |")
+		w("| --- | --- | --- | --- | --- | --- |")
 		for _, c := range cells {
 			sh := shapes[c.name]
 			var cols []string
-			var p95 float64
-			for _, adaptive := range []bool{false, true} {
+			p95 := map[string]float64{}
+			for _, mode := range []string{"today", "adaptive", "true-s"} {
 				var (
 					mu       sync.Mutex
 					lat      []time.Duration
@@ -553,7 +566,7 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 						defer wg.Done()
 						for time.Now().Before(deadline) {
 							t0 := time.Now()
-							counted, timedOut, err := asRequest(ctx, e.pool, large, sh, adaptive, threshold)
+							counted, timedOut, err := asRequest(ctx, e.pool, large, sh, mode, threshold, sh.trueS)
 							el := time.Since(t0)
 							mu.Lock()
 							if err != nil && firstErr == nil {
@@ -575,16 +588,18 @@ func TestAdaptiveShapeSpike(t *testing.T) {
 				}
 				wg.Wait()
 				if firstErr != nil {
-					t.Fatalf("%s %s adaptive=%v: %v", st, c.name, adaptive, firstErr)
+					t.Fatalf("%s %s %s: %v", st, c.name, mode, firstErr)
 				}
 				cols = append(cols, fmt.Sprintf("%.1f / %.1f (%d of %d)", pct(lat, .5), pct(lat, .95), to, n))
-				p95 = pct(lat, .95)
+				p95[mode] = pct(lat, .95)
 			}
-			verdict := "yes"
-			if p95 > 150 {
-				verdict = fmt.Sprintf("**no, +%.1f**", p95-150)
+			verdict := func(p float64) string {
+				if p > 150 {
+					return fmt.Sprintf("**no, +%.1f**", p-150)
+				}
+				return "yes"
 			}
-			w("| %s | %s | %s | %s |", c.name, cols[0], cols[1], verdict)
+			w("| %s | %s | %s | %s | %s | %s |", c.name, cols[0], cols[1], verdict(p95["adaptive"]), cols[2], verdict(p95["true-s"]))
 		}
 	}
 	p := strings.TrimSuffix(out, ".md") + "-explain.md"

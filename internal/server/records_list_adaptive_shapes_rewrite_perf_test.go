@@ -93,6 +93,9 @@ func TestAdaptiveShapeRewrite(t *testing.T) {
 					t.Errorf("%s %s lost the ACL: %s", name, shape, s)
 				}
 			}
+			if shape == "side" && name == "branched" && !strings.Contains(page, "((r.assignment_group_id = ANY($3::uuid[])) OR (") {
+				t.Errorf("branched side page does not group the OR of the branches before the AND: %s", page)
+			}
 			if shape == "side" && strings.Contains(page, "UNION ALL") {
 				t.Errorf("%s side page is branched: %s", name, page)
 			}

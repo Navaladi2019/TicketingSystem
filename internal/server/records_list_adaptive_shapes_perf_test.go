@@ -113,7 +113,7 @@ func asSideQuery(lq pipeline.ListQuery, filt, side string) (pipeline.ListQuery, 
 		return lq, fmt.Errorf("side shape: count branches differ from the page's")
 	}
 	out := lq
-	out.Where = "(" + strings.Join(lq.Branches, ") OR (") + ") AND " + side
+	out.Where = "((" + strings.Join(lq.Branches, ") OR (") + ")) AND " + side
 	out.Branches, out.CountBranches, out.Materialize, out.CountWhere, out.CountDrivers = nil, nil, nil, "", nil
 	return out, nil
 }
