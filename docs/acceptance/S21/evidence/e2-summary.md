@@ -95,3 +95,35 @@ The report voids the run on either of these, over S21.19's window:
 - **Any single sample above 150% (1.5 cores).**
 
 A sample with no CPU figure also voids the run. The per-sample docker stats call takes about 2.5 s.
+
+## Slot 4 (local host, whole host given, 11:05 UTC): valid green, then valid red
+
+**Setup:**
+- **`nava-s24` stopped** with `docker compose -p nava-s24 stop`. Its 8 `nava-s24-accept-*` containers were outside that command, so I stopped them with `docker stop` (names in `e2-green-2/nava-s24-stopped.txt`). No `down`, no `-v`.
+- **Build:** `924f2c78` code with the kit from `1cf8873d`, so the container-CPU probe was active.
+- **Host:** other stacks' CPU was 4–5% at both starts (only multica was up), with no Go toolchain process.
+
+| Run | Folder | Start (UTC) | Validity | Kit | Host during S21.19 | Admin / Alice no-filter p95 |
+|---|---|---|---|---|---|---|
+| 9 | `e2-green-2/` | 11:16 | VALID | PASS | quiet: other CPU median 0.5%, max 17% | 50 / 51 ms |
+| 10 | `e2-red-5/` | 11:41 | VALID | **FAILED**: admin `priority=1` p95 **406 > 350** | quiet: other CPU median 1%, max 3% | 43 / 48 ms |
+
+**S21-19, the ≥ 40% cell (Alice `priority=3`):**
+
+| Run | n | p95 | `unknown` | `capped` |
+|---|---|---|---|---|
+| 9 | 574 | 158 ms | 0% | 100% |
+| 10 | 577 | 94 ms | 0% | 100% |
+
+**Admin `priority=1` breaks on a quiet host:**
+
+| Run | p50 | p95 | `unknown` |
+|---|---|---|---|
+| 9 | 105 | 192 | 0% |
+| 10 | 243 | 406 | 3.1% (14 of 453) |
+
+- In run 10 the host was quiet by every check: controls at 43 and 48 ms, no Go process, other CPU at most 3%. The visibility map was 99.7% all-visible.
+- It is the run 3 pattern again (377 ms, 2.8% `unknown`). When this cell's count runs near the 170 ms serial budget, a request costs list time plus up to 170 ms, and the p95 passes 350.
+- Contention does not explain it. It is a question about the budget arithmetic in ADR-006-E2's E2-1, not a host problem.
+
+**After the slot:** I tore down the S21 stack. The `nava-s24` service containers turned out to have been removed during the slot, with their volumes (`pgdata`, `openobserve-data`) left intact. Only `stop` was run here, and Docker's event log doesn't show what removed them. The `accept` containers are still there, stopped.
