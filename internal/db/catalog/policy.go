@@ -271,7 +271,16 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 			withPolicies[tbl] = true
 		}
 	}
-	for _, m := range []map[string]Policy{allow, pinned} {
+	// An expected RESTRICTIVE policy that is dropped removes the AND it put
+	// on its table's PERMISSIVE policies: it is missing like a listed one
+	// (security finding 1 on PR #1128).
+	expectedRestrictive := make(map[string]Policy, len(restrictive))
+	for key, r := range restrictive {
+		if r {
+			expectedRestrictive[key] = Policy{}
+		}
+	}
+	for _, m := range []map[string]Policy{allow, pinned, expectedRestrictive} {
 		for key := range m {
 			parts := strings.SplitN(key, ".", 3)
 			table := ""

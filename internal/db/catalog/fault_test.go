@@ -310,12 +310,17 @@ func TestPolicyProblemsComparesPermissive(t *testing.T) {
 		modeRow("public.records.records_kept", "RESTRICTIVE", tenant, "nava_app"),
 		modeRow("public.records.records_other", "PERMISSIVE", tenant, "nava_app"),
 	}}
-	restrictive := map[string]bool{"public.records.records_narrow": true, "public.records.records_kept": true}
+	// records_gone is expected RESTRICTIVE but dropped: losing an ANDed
+	// guard widens access as a flip does (security finding 1 on PR #1128).
+	restrictive := map[string]bool{
+		"public.records.records_narrow": true, "public.records.records_kept": true, "public.records.records_gone": true,
+	}
 	problems, _, err := PolicyProblemsExpecting(context.Background(), q, restrictive)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
+		"public.records.records_gone is missing",
 		"records_narrow on records is PERMISSIVE, want RESTRICTIVE",
 		"records_select on records is RESTRICTIVE, want PERMISSIVE",
 	}
