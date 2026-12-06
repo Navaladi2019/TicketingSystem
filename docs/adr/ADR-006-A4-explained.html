@@ -9,7 +9,7 @@
   body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 860px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.55; }
   h1 { font-size: 1.6rem; margin-bottom: .2rem; }
   h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
-  .status { display:inline-block; background:#fff4e5; border:1px solid #f0b429; color:#8d5b00; padding:.15rem .6rem; border-radius: 999px; font-size:.85rem; font-weight:600; }
+  .status { display:inline-block; background:#e6fffa; border:1px solid #2f855a; color:#22543d; padding:.15rem .6rem; border-radius: 999px; font-size:.85rem; font-weight:600; }
   .lede { background: var(--bg); border-left: 4px solid var(--acc); padding: .8rem 1rem; }
   table { border-collapse: collapse; width: 100%; font-size: .92rem; margin: .6rem 0; }
   th, td { border: 1px solid var(--line); padding: .45rem .6rem; text-align: left; vertical-align: top; }
@@ -24,7 +24,7 @@
 <body>
 
 <h1>ADR-006-A4: counting from the index, not from the shelf</h1>
-<p><span class="status">PROPOSED &middot; 2026-12-06</span> <span class="small">Issue TICK-1294 &middot; RFC-028 &middot; spike S-1294 (TICK-1295)</span></p>
+<p><span class="status">ACCEPTED (rev 1) &middot; 2026-12-06</span> <span class="small">Issue TICK-1294 &middot; RFC-028 &middot; spike S-1294 (TICK-1295)</span></p>
 
 <p class="lede"><strong>In one sentence:</strong> when the person asking can read every ticket of a type, and the list filters on one indexed field, the system counts the matches by starting from that field's index and stopping at 1,001. It no longer reads tickets off the table in storage order until it has found enough.</p>
 
@@ -70,9 +70,18 @@
 <ul>
   <li><strong>Where:</strong> one change in the store's count statement (<code>internal/records/store/list.go</code>), chosen when the caller's read rules admit every row (<code>read.AllRows</code>).</li>
   <li><strong>What does not change:</strong> the page, the 170 ms budget, the 1,001 cap, and the access check. That check is still applied to every counted ticket, so nobody sees a different total.</li>
-  <li><strong>No size check is needed:</strong> the database reads the index only as far as the count asks, so it stops by itself at 1,001.</li>
+  <li><strong>No size check is needed:</strong> the index read itself is capped at 1,001 entries. That cap also tells the database to plan for reading only a few rows, so it uses the index directly even on a freshly loaded table.</li>
+  <li><strong>Each ticket counts once:</strong> a field can hold a list of values (for example <code>[7, 8]</code>). Each value has its own index entry, so the count keeps only the first matching value of each ticket.</li>
   <li><strong>A new measurement:</strong> the server records page time and count time separately. The next slow run then shows by itself where the time went.</li>
 </ul>
+
+<h2>4a. What review changed (rev 1)</h2>
+<p>The Technical Architect checked the first draft on a real PostgreSQL 16.10 and found two flaws, each with a fix. Both fixes are taken as written:</p>
+<ul>
+  <li><strong>Double counting.</strong> A ticket holding <code>[7, 8]</code>, filtered on 7–8, was counted twice: 6,000 instead of 3,000 on the test data. Fixed by keeping one index entry per ticket.</li>
+  <li><strong>Reading everything first.</strong> Without an explicit cap, on a freshly loaded table, the database read every match before counting: up to 396,000 index entries for a broad filter. Fixed by putting the 1,001 cap inside the index read. With it, the read stops at 1,001 in every state tested.</li>
+</ul>
+<p>The automated plan test in the build task checks both fixes. It needs no performance slot.</p>
 
 <h2>5. Security</h2>
 <ul>
@@ -81,7 +90,8 @@
     <ul>
       <li>a restricted user never gets the new count;</li>
       <li>a filter value that exists only in another tenant counts 0;</li>
-      <li>the same field id in another tenant adds nothing.</li>
+      <li>the same field id in another tenant adds nothing;</li>
+      <li>tickets holding several matching values count once.</li>
     </ul>
   </li>
   <li><strong>Risk register:</strong> no new accepted risk.</li>
