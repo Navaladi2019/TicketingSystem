@@ -2,19 +2,19 @@
 type: adr-erratum
 id: ADR-006-E6
 title: "Erratum E6 to ADR-006 (amends R-a as rewritten by A3): the hidden-value page on side tables is an accepted residual, promotion is its remedy, and the narrower D7 candidate from TICK-1108 is not built"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-06
 issue: TICK-1296
 rfc: "RFC-028 rev 1 (TICK-1296); Technical Architect critique round 1 (no blocking findings) and Security & Multi-Tenancy critique round 1 (APPROVE, S-1, S-2). Archived in docs/adr/ADR-006/E6/"
 supersedes: none
 amends: "[[ADR-006-A3-promoted-filter-slots]] R-a row and A3-8; [[ADR-006-A1-d13-fanout-bands-350ms]] A1-6 (record only)"
 source: "TICK-1108 spike, PR #1125 (docs/data/tick-1108-adaptive-shape.md, raw tables and plans.md.gz); TICK-1039 arms (docs/adr/ADR-006/spikes/a3-promoted-slots/tick1039-arms.md); T9 / TICK-1214 (docs/adr/ADR-006/spikes/a3-promoted-slots/t9/raw.md)"
-deciders: Solution Architect (author; verdict); Technical Architect (critique); Security & Multi-Tenancy Reviewer (critique); CTO (tie-break only if contested); Technical Lead (requester)
+deciders: Solution Architect (author; verdict ACCEPTED 2026-12-06); Technical Architect (critique); Security & Multi-Tenancy Reviewer (critique); CTO (tie-break only if contested); Technical Lead (requester)
 ---
 
 # ADR-006 erratum E6: the hidden-value residual
 
-> **Status: PROPOSED** (rev 1, 2026-12-06). RFC-028 rev 0 was critiqued on TICK-1296 by the Technical Architect (no blocking findings; text fixes taken) and by Security (APPROVE; S-1 and S-2 taken). Nothing was contested, so no CTO tie-break is needed.
+> **Status: ACCEPTED** (rev 1, 2026-12-06), the Solution Architect's verdict on TICK-1296 after the comprehension Goldfish on this text. RFC-028 rev 0 was critiqued on TICK-1296 by the Technical Architect (no blocking findings; text fixes taken) and by Security (APPROVE; S-1 and S-2 taken). Nothing was contested, so no CTO tie-break is needed.
 >
 > **What this erratum is.** It records evidence and a "no". Nothing is built: no code, no migration, no plan. Number E6 is assumed: E5 is the highest ADR-006 erratum on `main`, and RFC-027 (TICK-1294) has reserved A4.
 >

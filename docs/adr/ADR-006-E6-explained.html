@@ -27,7 +27,7 @@
 <body>
 
 <h1>ADR-006 erratum E6: the slow list for values the agent cannot see</h1>
-<p><span class="status">PROPOSED, rev 1</span> &nbsp; 2026-12-06 &nbsp;·&nbsp; issue TICK-1296 &nbsp;·&nbsp; amends residual R-a (as A3 rewrote it) &nbsp;·&nbsp; evidence: spike TICK-1108</p>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-06 &nbsp;·&nbsp; issue TICK-1296 &nbsp;·&nbsp; amends residual R-a (as A3 rewrote it) &nbsp;·&nbsp; evidence: spike TICK-1108</p>
 
 <div class="card">
 <strong>The decision in one paragraph.</strong> When an agent filters a ticket list on a value that sits almost only on tickets the agent may not see, the list gets slower the more such tickets exist: about 3.5 microseconds each. We <strong>accept</strong> this as a known, performance-only risk on the default storage, because the fix already exists and is measured: an operator <dfn>promotes</dfn> the field (amendment A3), after which the same list takes 1–2&nbsp;ms inside the database. We <strong>do not build</strong> the cleverer query shape the spike tried, because its one good result came from a lucky wrong estimate. Nothing is built by this erratum: no code, no migration.
