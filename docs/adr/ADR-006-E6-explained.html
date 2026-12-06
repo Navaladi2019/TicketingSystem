@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006 erratum E6 explained: the slow list for values the agent cannot see</title>
+<style>
+  :root { --fg:#1f2933; --muted:#52606d; --bg:#ffffff; --card:#f5f7fa; --line:#d9e2ec; --ok:#2f7d4f; --bad:#b42318; --warn:#9a6700; --accent:#3b5bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e4e7eb; --muted:#9aa5b1; --bg:#14181d; --card:#1f252c; --line:#323f4b; --ok:#5fc48a; --bad:#f97066; --warn:#e3b341; --accent:#8da2fb; } }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); max-width: 880px; margin: 2rem auto; padding: 0 1.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; padding:.15rem .6rem; border-radius: 999px; background: var(--card); border:1px solid var(--line); color: var(--warn); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; width:100%; margin: .8rem 0; font-size: .95rem; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align: top; }
+  th { background: var(--card); }
+  .ok { color: var(--ok); font-weight:600; } .bad { color: var(--bad); font-weight:600; } .warn { color: var(--warn); font-weight:600; }
+  code { font-size: .9em; background: var(--card); padding: 0 .25rem; border-radius: 4px; }
+  dt { font-weight: 600; margin-top: .5rem; } dd { margin-left: 1.2rem; color: var(--muted); }
+  blockquote { border-left: 4px solid var(--line); margin: 1rem 0; padding: .3rem 1rem; color: var(--muted); }
+  svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+  svg .axis { stroke: var(--line); } svg .box { fill: var(--card); stroke: var(--line); } svg .arr { stroke: var(--muted); fill: none; marker-end: url(#a); }
+  svg .lim { stroke: var(--bad); stroke-dasharray: 4 3; } svg .pt { fill: var(--accent); } svg .ptb { fill: #e8590c; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>ADR-006 erratum E6: the slow list for values the agent cannot see</h1>
+<p><span class="status">PROPOSED, rev 1</span> &nbsp; 2026-12-06 &nbsp;·&nbsp; issue TICK-1296 &nbsp;·&nbsp; amends residual R-a (as A3 rewrote it) &nbsp;·&nbsp; evidence: spike TICK-1108</p>
+
+<div class="card">
+<strong>The decision in one paragraph.</strong> When an agent filters a ticket list on a value that sits almost only on tickets the agent may not see, the list gets slower the more such tickets exist: about 3.5 microseconds each. We <strong>accept</strong> this as a known, performance-only risk on the default storage, because the fix already exists and is measured: an operator <dfn>promotes</dfn> the field (amendment A3), after which the same list takes 1–2&nbsp;ms inside the database. We <strong>do not build</strong> the cleverer query shape the spike tried, because its one good result came from a lucky wrong estimate. Nothing is built by this erratum: no code, no migration.
+</div>
+
+<h2>1. The problem in plain words</h2>
+<p>Custom fields (for example "priority" on a ticket type) are searchable through small helper tables, called <dfn>side tables</dfn>: one row per ticket per field value. To list "tickets with priority&nbsp;10 that I may see", the database finds every ticket with priority&nbsp;10 in the side table, then looks each one up to check whether this agent may see it. That check is the <dfn>row ACL</dfn> (access-control list: by default, the agent sees tickets of their assignment groups).</p>
+<p>If priority&nbsp;10 sits on 26,000 tickets and the agent may see none of them, the database still reads all 26,000 and throws them away. The spike measured this at about <strong>3.5&nbsp;µs per ticket</strong>, whatever the agent's access:</p>
+
+<svg viewBox="0 0 800 340" width="100%" role="img" aria-label="Page time grows linearly with hidden side rows on side tables; promoted slot stays near zero">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="currentColor"/></marker></defs>
+  <line class="axis" x1="60" y1="300" x2="770" y2="300"/><line class="axis" x1="60" y1="20" x2="60" y2="300"/>
+  <text x="400" y="332" text-anchor="middle">side rows of the value (tickets holding it), mostly invisible to the agent</text>
+  <text x="14" y="160" transform="rotate(-90 14 160)" text-anchor="middle">ms, one request, inside the database</text>
+  <text x="60" y="316" text-anchor="middle">0</text><text x="235" y="316" text-anchor="middle">50k</text><text x="410" y="316" text-anchor="middle">100k</text><text x="585" y="316" text-anchor="middle">150k</text><text x="760" y="316" text-anchor="middle">200k</text>
+  <text x="52" y="304" text-anchor="end">0</text><text x="52" y="224" text-anchor="end">200</text><text x="52" y="144" text-anchor="end">400</text><text x="52" y="64" text-anchor="end">600</text>
+  <line class="lim" x1="60" y1="278" x2="770" y2="278"/><text x="765" y="273" text-anchor="end">≈ 55 ms here ≈ 150 ms p95 at 8 users (≈ 15k rows)</text>
+  <line x1="60" y1="300" x2="760" y2="20" stroke="#e8590c" stroke-width="2"/>
+  <circle class="ptb" cx="152" cy="263" r="5"/><text x="160" y="255">26k rows: 92 ms (the TICK-1022 page)</text>
+  <circle class="ptb" cx="759" cy="30" r="5"/><text x="750" y="45" text-anchor="end">200k rows: 675 ms</text>
+  <circle class="pt" cx="153" cy="299" r="5"/><text x="250" y="296">promoted slot, same value: 1–2 ms</text>
+  <text x="420" y="150" fill="#e8590c">side table: ≈ 3.5 µs per hidden row</text>
+</svg>
+<p class="muted">Line: the spike's per-row cost (TICK-1108, a 4-CPU machine, all data in memory, so this is a floor). Orange dots: measured. Blue dot: promoted slot on the reference machine (T9).</p>
+
+<h2>2. Options considered</h2>
+<table>
+<tr><th>Option</th><th>What it is</th><th>Evidence</th><th>Call</th></tr>
+<tr><td>A. The "adaptive" query shape (A1-6 a)</td><td>Guess from the planner's statistics how many tickets hold the value, and pick one of two query shapes</td><td>Within 150 ms in 8 of 21 cases (today's query: 9). The planner's guess is 2–15× off, because the side tables mix every field of a tenant</td><td class="bad">Not built (already rejected by A3; confirmed)</td></tr>
+<tr><td>B. The narrower candidate</td><td>Same idea with a 30k cut-off, a separate choice for the count, and a new database statistic for the guess</td><td>Its 244 ms win came from a guess 2× too low. With the true number, its own rule takes 1,537 ms. The statistic was never measured. Above 30k it is slow anyway</td><td class="bad">Not built</td></tr>
+<tr><td>C. Promote the field (A3, already shipped)</td><td>Copy the field into a real column on the ticket table, indexed by value <em>then by assignment group</em>, so the database goes straight to the agent's groups</td><td>Same case: 27–31 ms (TICK-1039), 49–107 ms p95 and 1–2 ms in the database on the reference machine (T9)</td><td class="ok">The remedy</td></tr>
+<tr><td>D. Accept on side tables</td><td>Record the cost as a known residual; operators promote when the slow-list log shows it</td><td>—</td><td class="ok">Accepted, with C</td></tr>
+</table>
+
+<h2>3. The decision</h2>
+<ul>
+<li><strong>E6-1:</strong> residual R-a gains a "hidden value" clause with the measured cost.</li>
+<li><strong>E6-2:</strong> the remedy is promotion, for equality filters ("priority = 10"). The spike's claim that promotion would not help was based on an index without the group column; the shipped index has it.</li>
+<li><strong>E6-3, E6-4:</strong> neither query shape is built.</li>
+<li><strong>E6-5:</strong> we look again if a tenant shows the slow-list pattern and promotion cannot help (list or yes/no fields, no free slot, range filters), or if the exact-count probe proposed in RFC-027 gets built (it would remove the need for the statistic).</li>
+<li><strong>E6-6:</strong> any future shape chooser must count inside the tenant, never use shared database statistics (Security).</li>
+</ul>
+
+<h2>4. The fix or migration</h2>
+<p>None. Promotion already exists (<code>POST …/fields/{field}/promote</code>, A3) and is an audited operator action. The slow-list log (A1-4) shows the pattern: one tenant and type, side storage, row ACL on, an equality filter, fewer than 51 results and over 350 ms. The log deliberately carries no field name or value, so the operator asks the tenant which filter they used.</p>
+
+<h2>5. What we are accepting</h2>
+<dl>
+<dt>Slow lists before promotion</dt><dd>A tenant hits the slow page (up to about 2 s at 200k hidden tickets) before an operator promotes the field. Performance only.</dd>
+<dt>Cases promotion does not cover</dt><dd>Range and "in list" filters (residual R-e), the region access branch (R-h), and fields that cannot be promoted (list or yes/no fields, or a type whose slots are full). These keep the side-table cost.</dd>
+<dt>A timing hint inside the tenant (Low)</dt><dd>Because the time grows with hidden tickets, an agent who repeats a request can estimate roughly how many tickets they cannot see hold a value of a field they may filter on. Never which tickets, never across tenants: every index starts with the tenant and row-level security is forced. Today's system already has this; the existing accepted-risk row AR-TICK-1022-01 is extended to say so.</dd>
+</dl>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Run</th><th>What it showed</th></tr>
+<tr><td>TICK-1108 (PR #1125)</td><td>3.4–3.9 µs per side row, 0 disk reads; adaptive shape 8/21; planner estimate 2–15× off; nothing bounds 200k hidden rows on side tables</td></tr>
+<tr><td>TICK-1039</td><td>Promoted column with group key: "none visible" 27.2 / 30.5 ms p95, agents with 3 and 25 groups; side tables 124.8 / 2,223 ms</td></tr>
+<tr><td>T9 (TICK-1214)</td><td>Shipped partial index, reference machine: 48.6–107.0 ms p95, 1.1–2.4 ms in the database</td></tr>
+<tr><td>Reviews</td><td>Technical Architect: no blocking findings, no spike needed. Security: no cross-tenant path, APPROVE</td></tr>
+</table>
+
+<h2>Glossary</h2>
+<dl>
+<dt>p95</dt><dd>The time 95% of requests finish within.</dd>
+<dt>Side table</dt><dd>Helper table holding one row per ticket per searchable custom-field value.</dd>
+<dt>Promoted slot</dt><dd>One of five spare columns on the ticket table that an operator can assign a heavy field to (A3).</dd>
+<dt>Row ACL</dt><dd>The rule deciding which tickets an agent may see.</dd>
+</dl>
+
+</body>
+</html>
