@@ -86,6 +86,8 @@ deciders: "Solution Architect (author; verdict ACCEPTED 2026-12-06, rev 1); Tech
 
 **I don't have the data to say whether A4 alone makes run 10's pattern pass.** If run 10's gap recurs and lies outside the database, A4-5 shows it, and it becomes a new issue against the nava-core / PgBouncer path, not against this ADR.
 
+**Relation to [[ADR-006-E6-r-a-hidden-value-residual]]:** not changed. E6-3 (A1-6 option (a) not built) and E6-4 still stand. A4 builds no page shape and no selector. It is a count shape chosen only by `read.AllRows`, a server-side fact, so E6-6's selector condition has nothing to apply to. E6-7 already keeps the two issues apart.
+
 ## Consequences
 
 - **Code (one store task, story S21c):**

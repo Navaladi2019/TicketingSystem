@@ -270,6 +270,8 @@
             label: "E6: hidden-value page is a residual; promotion is the remedy"
           - page: adr/adr-006-a3.md
             label: "A3: a heavy filterable field may be promoted to a typed slot column"
+          - page: adr/adr-006-a4.md
+            label: "A4: all-rows callers count a single side-table filter from the value index"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
