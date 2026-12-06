@@ -143,6 +143,32 @@ export function cells(tests) {
   return [...out.values()];
 }
 
+// The mid-run host check (TICK-1099): run-kit.sh appends
+// "<iso>|<test containers>|<toolchain processes>" to host-during.txt every
+// 10 s while the Bruno folder runs. The window is S21.19's cells, from 30 s
+// before the first starts to the end of the last (each runs `seconds`). The
+// run is void if a sample in the window is busy, if no sample falls in the
+// 30 s before the first cell, or if the file is missing.
+export function hostDuring(text, cs, seconds) {
+  const starts = cs.map((c) => Date.parse(c.started_at)).filter((t) => !Number.isNaN(t));
+  if (!starts.length) return { text: 'no S21.19 cell times', void: null };
+  if (text === null) return { text: 'not sampled', void: 'no host-during.txt' };
+  const first = Math.min(...starts);
+  const from = first - 30000;
+  const to = Math.max(...starts) + seconds * 1000;
+  const samples = text.split('\n').slice(1).map((l) => l.split('|'))
+    .filter((f) => f.length >= 3 && Date.parse(f[0]) >= from && Date.parse(f[0]) <= to);
+  const busy = samples.filter((f) => f[1].trim() || f[2].trim());
+  const before = samples.filter((f) => Date.parse(f[0]) < first);
+  const span = samples.length ? `${samples.length} samples ${samples[0][0]} to ${samples[samples.length - 1][0]}` : 'no samples';
+  if (busy.length) {
+    const b = busy[0];
+    return { text: `busy (${busy.length} of ${span}; first at ${b[0]}: ${(b[1].trim() + ' ' + b[2].trim()).trim()})`, void: `host busy during S21.19 at ${b[0]} (host-during.txt)` };
+  }
+  if (!before.length) return { text: `no sample in the 30 s before S21.19 (${span})`, void: 'no host check right before S21.19 (host-during.txt)' };
+  return { text: `quiet (${span})`, void: null };
+}
+
 function report() {
   const read = (n) => {
     const f = join(dir, n + '.json');
@@ -196,15 +222,20 @@ function report() {
   if (ctl) lines.push(`no-filter control (admin): p50 ${ctl.p50} p95 ${ctl.p95} ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)`);
   const alc = cs.find((c) => c.who === 'Alice' && c.filter === '(none)');
   if (alc) lines.push(`no-filter control (Alice): p50 ${alc.p50} p95 ${alc.p95} ms`);
-  // Run validity (acceptance criterion 1): a quiet host at start and the admin
-  // no-filter control <= 80 ms p95. A void run neither counts nor resets.
+  // Run validity (acceptance criterion 1): a quiet host at start, a quiet host
+  // from just before S21.19 to its end (TICK-1099), and the admin no-filter
+  // control <= 80 ms p95. A void run neither counts nor resets.
   const hf = join(dir, 'host-check.txt');
   const host = existsSync(hf) ? (/^host_at_start: (\S+)/m.exec(readFileSync(hf, 'utf8')) || [])[1] : undefined;
   const why = [];
   if (host !== 'quiet') why.push(host ? `host ${host} at start (host-check.txt)` : 'no host-check.txt');
+  const df = join(dir, 'host-during.txt');
+  const mid = hostDuring(existsSync(df) ? readFileSync(df, 'utf8') : null, cs, Number(process.env.S21_P95_SECONDS || 15));
+  lines.push(`host during S21.19: ${mid.text}`);
+  if (mid.void) why.push(mid.void);
   if (!ctl) why.push('admin no-filter control not measured');
   else if (!(ctl.p95 <= 80)) why.push(`admin no-filter control p95 ${ctl.p95} ms > 80 ms`);
-  lines.push('', why.length ? `run validity: VOID (${why.join('; ')})` : 'run validity: VALID (quiet host at start, control <= 80 ms)');
+  lines.push('', why.length ? `run validity: VOID (${why.join('; ')})` : 'run validity: VALID (quiet host at start and during S21.19, control <= 80 ms)');
   lines.push('', fail.length ? 'kit report: FAIL\n  ' + fail.join('\n  ') : 'kit report: PASS');
   const text = lines.join('\n') + '\n';
   writeFileSync(join(dir, 'p95.txt'), text);

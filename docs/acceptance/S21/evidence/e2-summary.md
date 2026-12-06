@@ -46,3 +46,23 @@ The cell itself was within 350 ms in all five runs, and its `unknown` share was 
 - **The AND filter (`priority>=2` and `due_at<…`, 150 ms limit) is the cell that keeps failing.** Alice's missed in 4 of 5 runs: 201, 88, 234, 184 and 173. Admin's missed in run 4 at 188. On `49c3ab50` and `fadf9f60` (a2-stack1/2, a2-fix-green-1), Alice's was 71–112.
 - **Admin `priority=1`** recorded 0.2% `unknown` in run 5 (294 ms) and 2.8% in run 3 (377 ms).
 - **Run 3 overall:** every filtered cell was 2–3x slower than in run 2, while both no-filter controls stayed normal (46 and 56 ms).
+
+## Cause: host contention (TICK-1291)
+
+TICK-1291 (Postgres & Data Modeling Specialist, accepted by the Technical Lead) attributes the AND-cell misses to **host contention, not code**:
+
+- **Serial count:** cleared. Alice's AND cell runs no count. Admin's count runs the same plan with workers on or off.
+- **The `main` merge in #1094:** cleared. `924f2c78` and `fadf9f60` run the same plans with the same buffers.
+- **On a quiet host,** `924f2c78` ran the AND cell at p95 61–71 ms (Alice) and 51–68 ms (admin).
+- **When another task's `golangci-lint` started,** the same loop went to 189–197 and 152–164 ms. Alice's page walks about 20k group rows, about 20 ms of CPU per request, which makes it the most exposed cell.
+
+Runs 1–5 are therefore inconclusive, not evidence of a regression. The start-only host check could not see contention that began mid-run.
+
+**Kit change (this PR):**
+- `run-kit.sh` repeats the host check every ~10 s while the Bruno folder runs, into `host-during.txt`. The check covers test containers and Go toolchain processes (`go`, `golangci-lint`, `compile`, `link`, `vet`, `*.test`).
+- The start check now also catches `go build` / `run` / `install` and `golangci-lint`.
+- `kit.mjs report` voids the run if any sample from 30 s before S21.19's first cell to the end of its last cell is busy, or if there is no sample right before S21.19.
+- A void run prints `s21: VOID ...` and exits 3. It is neither green nor red: it does not count and does not reset the count.
+- No `.bru` file changed.
+
+The optional tuning of Alice's page plan is TICK-1292 (`Performance pending`, not a gate item).
