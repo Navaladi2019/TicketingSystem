@@ -66,3 +66,26 @@ Runs 1–5 are therefore inconclusive, not evidence of a regression. The start-o
 - No `.bru` file changed.
 
 The optional tuning of Alice's page plan is TICK-1292 (`Performance pending`, not a gate item).
+
+## Slot 3 (local host, 10:00 UTC): two void runs, count still 0
+
+**InstaBox** (first choice in the owner's order) did not pass the spec check, so these runs are on the local host:
+- **CPU:** 4 vCPU, against the 16 this host has, where the D13 limits and controls were calibrated.
+- **Memory:** this compose stack idles at 6.3 GiB here (4.6 GiB of it Keycloak's JVM), before the 400k-row seed, the backfills and the image build. That leaves no clear headroom in 8 GiB.
+- **Access:** the CLI is not signed in and no `INSTABOX_API_KEY` is set.
+
+**Build:** `924f2c78` code with the kit from this branch.
+- Two runs before run 7 were stopped in their first minute, before any stack was up. In both, the start check had matched its own `grep` or my launching shell.
+- Fixed in `c88177b2` and `3b1dc1cb`: `golangci-lint` now matches only as the program being run. Neither stopped run produced evidence.
+
+| Run | Folder | Start (UTC) | Validity | Host during S21.19 | Admin / Alice no-filter p95 | S21-19 (Alice `priority=3`) p95, `unknown` |
+|---|---|---|---|---|---|---|
+| 7 | `e2-void-1/` | 10:03 | VOID (admin control 97 ms > 80) | quiet (a `go` process at 10:23:01, just before the window) | 97 / 168 ms | 100 ms, 0% |
+| 8 | `e2-void-2/` | 10:27 | VOID (admin control 304 ms > 80) | quiet (another task's `golangci-lint` at 10:40, during the backfill) | 304 / 516 ms | 774 ms, 0.3% |
+
+**Why both runs are void:**
+- In run 8 every cell was 2–8x slower, and admin `priority=1` reached 5% `unknown` (counts hitting the 170 ms budget).
+- The toolchain probe saw no Go process inside the window. The load came from things it cannot see: by 10:57 the idle `nava-s24` stack was active (nava-core, pgbouncer and onboard at 7–10% CPU each).
+- The control check voided both runs, as designed. Neither counts as red.
+
+**Gap in the probe:** it only sees Go toolchain processes. Container load from another stack shows up only through the controls.
