@@ -24,7 +24,7 @@
 <body>
 
 <h1>ADR-006 erratum E7: the fast admin count is guaranteed for exact-value filters only</h1>
-<p><span class="status">DRAFT</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1298 &nbsp;·&nbsp; corrects amendment A4 (A4-2, A4-6 (2)) &nbsp;·&nbsp; evidence: plan test in PR #1136 &nbsp;·&nbsp; follow-up: TICK-1299</p>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1298 &nbsp;·&nbsp; corrects amendment A4 (A4-2, A4-6 (2)) &nbsp;·&nbsp; evidence: plan test in PR #1136 &nbsp;·&nbsp; follow-up: TICK-1299</p>
 
 <div class="card">
 <strong>The decision in one paragraph.</strong> Amendment A4 made an admin's filtered ticket count fast by starting from the field's value index and stopping after 1,001 matches. It promised this for three kinds of filter: an exact value (<code>priority = 1</code>), a list of values (<code>in</code>) and a range (<code>priority between 1 and 3</code>). The test that checks the database's plan shows the promise holds only for the exact value. We <strong>keep</strong> the new count for all three, because it gives correct numbers and is still capped by the existing 170&nbsp;ms time limit. We <strong>correct the promise</strong> to exact values, and we <strong>defer</strong> a better query for ranges to TICK-1299. No code changes.
@@ -32,7 +32,7 @@
 
 <h2>1. The problem in plain words</h2>
 <p>A <dfn>side table</dfn> stores one row per ticket per custom-field value, with an index sorted by field, then value, then ticket. To count "tickets with priority 1", the database reads that index from the first priority-1 entry and stops after 1,001. Array fields can hold the same value twice on one ticket, so A4 adds a <dfn>dedupe</dfn> step that keeps one row per ticket.</p>
-<p>For an exact value the index already lists the matching tickets in ticket order, so the database can dedupe as it reads and stop early. For a range, the matches come out sorted by <em>value</em>, not by ticket. The database then decides to collect all matches first (a <dfn>bitmap scan</dfn> plus a <dfn>hash join</dfn>), or to walk the table in ticket order. Either way the "stop after 1,001" guarantee is gone. A4 had rejected one dedupe method for exactly this reason. The method it chose instead has the same weakness once the database rewrites it.</p>
+<p>For an exact value the index already lists the matching tickets in ticket order, so the database can dedupe as it reads and stop early. For a range, the matches come out sorted by <em>value</em>, not by ticket. The database then decides to collect all matches first (a <dfn>bitmap scan</dfn> plus a <dfn>hash join</dfn>), or to walk the table in ticket order. Either way the "stop after 1,001" guarantee is gone. A4 had rejected one dedupe method for exactly this reason. The method it chose instead has the same weakness once the database rewrites it. (The database could in principle check each match one by one and still stop early, but it judges that more expensive and does not choose it. This explanation is our best reading of the plans, not yet proven. TICK-1299 tests it.)</p>
 
 <svg viewBox="0 0 800 210" width="100%" role="img" aria-label="Exact value: index read stops at 1,001. Range: all matches read first">
   <rect class="box" x="20" y="20" width="360" height="170" rx="8"/><rect class="okb" x="20" y="20" width="360" height="170" rx="8"/>
@@ -68,10 +68,13 @@
 
 <h2>4. What we are accepting</h2>
 <div class="card">
-<strong>New residual R-A4-3 (performance only).</strong> An admin list filtered by a range or list of values on a custom field can use its whole 170&nbsp;ms count budget and show "N+" instead of an exact number, where an exact-value filter would not. Tenant isolation and access control are unaffected. <strong>Revisit when:</strong> a story's acceptance test uses such a filter at 400k tickets or more, or the slow-list log shows one over 350 ms. TICK-1299 then runs before that story.
+<strong>New residual R-A4-3 (performance only).</strong> An admin list filtered by a range or list of values on a custom field can use its whole 170&nbsp;ms count budget and show "N+" instead of an exact number, where an exact-value filter would not. Tenant isolation and access control are unaffected. <strong>Revisit when:</strong> a story's acceptance test uses such a filter at 400k tickets or more, or the server's count timing (the new <code>phase="count"</code> measurement) shows p95 at 150 ms or more for these lists, or the slow-list log shows such a list with no count. TICK-1299 then runs before that story.
 </div>
 
-<h2>5. Evidence</h2>
+<h2>5. Review</h2>
+<p>The Technical Architect reviewed the draft and found nothing blocking. Their three wording fixes are taken as written: the dedupe for exact values is a merge, not one lookup per row; "no worse than the old count" for ranges is marked as not measured; the revisit trigger now watches the count timing, because the slow-list log can miss a slow count behind a fast page. Nothing was contested, so no tie-break was needed.</p>
+
+<h2>6. Evidence</h2>
 <table>
 <tr><th>Check</th><th>Result</th></tr>
 <tr><td>Exact value, 1% and 20% of tickets, 3 table states</td><td class="ok">Index scan, at most 1,002 rows, no bitmap or full scan</td></tr>
