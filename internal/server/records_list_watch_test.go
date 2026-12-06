@@ -332,6 +332,9 @@ func TestDrivenCountSelector(t *testing.T) {
 	lo := listFilter{prop: "p", op: "gte", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSide)}
 	hi := listFilter{prop: "p", op: "lt", values: []any{5.0}, idx: idx(f1, fieldindex.StorageSide)}
 	in := listFilter{prop: "p", op: "in", values: []any{1.0, 2.0}, idx: idx(f1, fieldindex.StorageSide)}
+	in1 := listFilter{prop: "p", op: "in", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSide)}
+	// TICK-1299: the shape of the dedupe and the driver's order, by operator.
+	shapes := map[string]pipeline.DrivenShape{"in": pipeline.DrivenIn, "range": pipeline.DrivenRange}
 	other := listFilter{prop: "q", op: "eq", values: []any{1.0}, idx: idx(f2, fieldindex.StorageSide)}
 	fixed := listFilter{prop: "state", col: "state", op: "eq", values: []any{"new"}}
 	slot := listFilter{prop: "p", op: "eq", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSlot)}
@@ -345,6 +348,8 @@ func TestDrivenCountSelector(t *testing.T) {
 		win     *filterWindow
 		want    bool
 	}{
+		{"in of one value", []listFilter{in1}, base, true, nil, true},
+		{"eq and a range", []listFilter{lo, eq}, base, true, nil, true},
 		{"eq", []listFilter{eq}, base, true, nil, true},
 		{"in", []listFilter{in}, base, true, nil, true},
 		{"range", []listFilter{lo, hi}, base, true, nil, true},
@@ -368,6 +373,9 @@ func TestDrivenCountSelector(t *testing.T) {
 			}
 			if got == nil {
 				return
+			}
+			if got.Shape != shapes[tc.name] {
+				t.Errorf("shape %d, want %d", got.Shape, shapes[tc.name])
 			}
 			// S3, S5: the driver reuses the EXISTS's own placeholders and operators.
 			if got.Table != "rfv_num" || got.FieldArg != "$5::uuid" {

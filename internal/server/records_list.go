@@ -684,5 +684,22 @@ func (pl *listPlan) drivenCount(lq pipeline.ListQuery, allRows bool, base int) *
 	return &pipeline.DrivenCount{
 		Table: table, FieldArg: "$" + strconv.Itoa(base+1) + "::uuid",
 		Cmp: cmp, DedupeCmp: fieldCmps(pl.filters, "w.value", reuse),
+		Shape: drivenShape(pl.filters),
 	}
+}
+
+// drivenShape is the kind of comparison fieldCmps renders for one field's
+// filters: an equality (eq, or in of one value) pins the value whatever else is
+// ANDed to it, then a longer in, then a range.
+func drivenShape(fs []listFilter) pipeline.DrivenShape {
+	shape := pipeline.DrivenRange
+	for _, f := range fs {
+		switch {
+		case f.op == "in" && len(f.values) > 1:
+			shape = pipeline.DrivenIn
+		case sqlOp(f.op) == "=":
+			return pipeline.DrivenEq
+		}
+	}
+	return shape
 }

@@ -111,7 +111,21 @@ type DrivenCount struct {
 	// Cmp is the D7 comparison over v.value; DedupeCmp is the same text over
 	// w.value, the dedupe probe's alias.
 	Cmp, DedupeCmp string
+	// Shape is the kind of comparison Cmp is; it picks the statement's text.
+	Shape DrivenShape
 }
+
+// DrivenShape is the kind of comparison a driven count starts from.
+type DrivenShape int
+
+const (
+	// DrivenEq pins the value: the index returns matches in record order.
+	DrivenEq DrivenShape = iota
+	// DrivenIn is = ANY over several values.
+	DrivenIn
+	// DrivenRange is one or two bounds with no equality.
+	DrivenRange
+)
 
 // CountDriver drives one count term (authz.RegionDriver): From is a FROM
 // item, Key the column of it that each driven record's org_unit_id equals.
@@ -447,10 +461,24 @@ func CountStatement(q ListQuery) string {
 // value index, one per record (the first matching array element: the NOT EXISTS
 // on a lower ord), each checked against the full count predicate on records.
 // The inner LIMIT gives the planner a row goal, so the CTE is an index scan.
+//
+// For in and a range the value index does not return record order, and the
+// planner turns the NOT EXISTS into an anti-join that reads every match first
+// (ADR-006-E7). OFFSET 0 stops that pull-up (PostgreSQL 16
+// simplify_EXISTS_query), so the dedupe is one probe per driver row. A range is
+// also ordered as rfv_<t>_value, which keeps a broad one on that index; in is
+// not, because PostgreSQL 16 would sort every match to order = ANY (TICK-1299).
 func drivenCountStatement(d *DrivenCount, countWhere, cap1 string) string {
+	var pin, order string
+	if d.Shape != DrivenEq {
+		pin = ` OFFSET 0`
+	}
+	if d.Shape == DrivenRange {
+		order = ` ORDER BY v.value, v.record_id`
+	}
 	return `WITH d AS MATERIALIZED (SELECT v.record_id FROM ` + d.Table + ` v WHERE v.tenant_id = $1 AND v.field_id = ` + d.FieldArg +
 		` AND ` + d.Cmp + ` AND NOT EXISTS (SELECT 1 FROM ` + d.Table + ` w WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id AND w.field_id = v.field_id AND w.ord < v.ord AND ` + d.DedupeCmp +
-		`) LIMIT ` + cap1 + `) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND ` +
+		pin + `)` + order + ` LIMIT ` + cap1 + `) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND ` +
 		countWhere + `) x`
 }
 

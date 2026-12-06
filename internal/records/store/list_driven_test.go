@@ -19,6 +19,25 @@ func TestCountStatementDriven(t *testing.T) {
 	}
 }
 
+// TICK-1299: for in and a range the dedupe stays correlated (OFFSET 0), and a
+// range is also read in the value index's order. eq is the statement above.
+func TestCountStatementDrivenByShape(t *testing.T) {
+	for _, tc := range []struct {
+		shape DrivenShape
+		tail  string
+	}{
+		{DrivenEq, `AND w.value = $5::double precision) LIMIT 1001)`},
+		{DrivenIn, `AND w.value = $5::double precision OFFSET 0) LIMIT 1001)`},
+		{DrivenRange, `AND w.value = $5::double precision OFFSET 0) ORDER BY v.value, v.record_id LIMIT 1001)`},
+	} {
+		d := drivenFixture()
+		d.Shape = tc.shape
+		if got := CountStatement(ListQuery{Where: "true", CountDriven: d}); !strings.Contains(got, tc.tail) {
+			t.Errorf("shape %d: got %s, want it to contain %s", tc.shape, got, tc.tail)
+		}
+	}
+}
+
 // Without CountDriven the statement is today's, byte for byte.
 func TestCountStatementUnchangedWithoutDriven(t *testing.T) {
 	q := ListQuery{Where: "r.a = $3"}
