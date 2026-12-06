@@ -83,6 +83,15 @@ toolchain_procs() {
     ps -eo comm= 2>/dev/null
   fi | grep -iE '^(go|golangci-lint|compile|link|vet|asm|cgo)(\.exe)?$|\.test(\.exe)?$' | sort | uniq -c | awk '{ printf "%s x%s ", $2, $1 }'
 }
+# Other stacks' load, which the process list cannot see (another task's
+# acceptance stack in use, run 8 of TICK-1099): the summed CPU % (100 = one
+# core) of every container outside this project, then the top three. About 2 s
+# a call. An empty total means docker stats failed, and kit.mjs voids on it.
+other_cpu() {
+  out=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' 2>/dev/null) || { printf '|docker stats failed'; return 0; }
+  printf '%s\n' "$out" | grep -v "^$COMPOSE_PROJECT_NAME-" | tr -d '%' | sort -k2 -rn |
+    awk 'NF == 2 { t += $2; if (++n <= 3) top = top $1 "=" $2 " " } END { printf "%.0f|%s", t, top }'
+}
 {
   echo "checked_at: $(stamp)"
   echo "containers: $(test_containers)"
@@ -97,6 +106,9 @@ toolchain_procs() {
   fi
   echo "go_jobs: $(printf '%s' "$jobs" | tr '\n' ';')"
   echo "toolchain: $(toolchain_procs)"
+  # Recorded, not judged: one sample at start is too noisy (kit.mjs judges
+  # the median over S21.19's window).
+  echo "other_cpu: $(other_cpu)"
 } > "$EV/host-check.txt"
 if grep -qE '^(containers|go_jobs|toolchain): .*[^ ]' "$EV/host-check.txt"; then echo "host_at_start: busy" >> "$EV/host-check.txt"; else echo "host_at_start: quiet" >> "$EV/host-check.txt"; fi
 cat "$EV/host-check.txt"
@@ -142,11 +154,13 @@ echo "sampled_at|relname|relpages|relallvisible|n_live_tup|last_autovacuum|last_
     sleep 10
   done ) &
 SAMPLER=$!
-# The host check again every 10 s (TICK-1099): kit.mjs report voids the run
-# when a sample from just before S21.19 to its end is busy, or there is none.
-echo "sampled_at|containers|toolchain" > "$EV/host-during.txt"
+# The host check again every ~10 s (TICK-1099): kit.mjs report voids the run
+# when a sample from just before S21.19 to its end is busy (test container,
+# Go toolchain process, or other stacks' CPU over its thresholds), or there is
+# none.
+echo "sampled_at|containers|toolchain|other_cpu|other_top" > "$EV/host-during.txt"
 ( while :; do
-    echo "$(stamp)|$(test_containers)|$(toolchain_procs)" >> "$EV/host-during.txt"
+    echo "$(stamp)|$(test_containers)|$(toolchain_procs)|$(other_cpu)" >> "$EV/host-during.txt"
     sleep 10
   done ) &
 HOSTSAMPLER=$!

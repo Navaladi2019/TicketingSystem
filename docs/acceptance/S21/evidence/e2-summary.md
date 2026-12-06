@@ -88,4 +88,10 @@ The optional tuning of Alice's page plan is TICK-1292 (`Performance pending`, no
 - The toolchain probe saw no Go process inside the window. The load came from things it cannot see: by 10:57 the idle `nava-s24` stack was active (nava-core, pgbouncer and onboard at 7–10% CPU each).
 - The control check voided both runs, as designed. Neither counts as red.
 
-**Gap in the probe:** it only sees Go toolchain processes. Container load from another stack shows up only through the controls.
+**Gap in the probe, now closed:** before this change the probe saw only Go toolchain processes, so container load from another stack showed up only through the controls. Each sample now also records other stacks' CPU: every container outside the S21 project, summed, 100 = one core, plus the top three containers.
+
+The report voids the run on either of these, over S21.19's window:
+- **Median above 50%.** At idle, `nava-s24` + multica sum 21–25%, with one 60% spike in five samples. Right after run 8, with `nava-s24` in use, they summed about 50–60%.
+- **Any single sample above 150% (1.5 cores).**
+
+A sample with no CPU figure also voids the run. The per-sample docker stats call takes about 2.5 s.
