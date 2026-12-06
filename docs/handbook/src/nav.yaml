@@ -274,6 +274,8 @@
             label: "A4: all-rows callers count a single side-table filter from the value index"
           - page: adr/adr-006-e7.md
             label: "E7: A4's driven-count bound and plan test hold for eq only"
+          - page: adr/adr-006-a5.md
+            label: "A5: OFFSET 0 keeps the 1,001-row driven count for range and in"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
