@@ -16,11 +16,11 @@ const sampleLog = `2026-12-06 12:00:00.001 UTC [41] nava_app@nava LOG:  duration
 FROM records r
 JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $3::uuid AND v.value = $4::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $5
-2026-12-06 12:00:00.002 UTC [41] nava_app@nava DETAIL:  Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'it''s', $3 = 'f0000000-0000-4000-8000-000000000001', $4 = '1', $5 = '51'
+2026-12-06 12:00:00.002 UTC [41] nava_app@nava DETAIL:  parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'it''s', $3 = 'f0000000-0000-4000-8000-000000000001', $4 = '1', $5 = '51'
 2026-12-06 12:00:00.003 UTC [77] keycloak@keycloak LOG:  duration: 0.010 ms  execute <unnamed>: SELECT 1
 2026-12-06 12:00:00.004 UTC [41] nava_app@nava LOG:  duration: 0.020 ms  statement: SAVEPOINT list_count; SET LOCAL statement_timeout = '170'; SET LOCAL max_parallel_workers_per_gather = 0
 2026-12-06 12:00:00.005 UTC [41] nava_app@nava LOG:  duration: 9.000 ms  execute <unnamed>: SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $3::uuid AND v.value = $4::double precision) LIMIT 1001) c
-2026-12-06 12:00:00.005 UTC [41] nava_app@nava DETAIL:  Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'it''s', $3 = 'f0000000-0000-4000-8000-000000000001', $4 = '1'
+2026-12-06 12:00:00.005 UTC [41] nava_app@nava DETAIL:  parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'it''s', $3 = 'f0000000-0000-4000-8000-000000000001', $4 = '1'
 `
 
 func TestCapture(t *testing.T) {
@@ -56,13 +56,17 @@ func TestToDrivenKeepsWhere(t *testing.T) {
 	v1, f := "1", "f"
 	c := Cell{FieldArg: 3, ValueArg: 4, Page: Stmt{Args: []*string{nil, nil, &f, &v1}}, Count: Stmt{Args: []*string{nil, nil, &f, &v1}}}
 	s := toDriven(c, Stmt{SQL: "SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND acl LIMIT 1001) c"}, 8000)
-	for _, want := range []string{"v0.field_id = $3::uuid AND v0.value = $4::double precision LIMIT 8000", ") r WHERE r.tenant_id = $1 AND acl LIMIT 1001"} {
+	for _, want := range []string{"v0.field_id = $3::uuid AND v0.value = $4::double precision LIMIT 8000", "FROM s1294_drv r WHERE r.tenant_id = $1 AND acl LIMIT 1001", "WITH s1294_drv AS MATERIALIZED ("} {
 		if !strings.Contains(s.SQL, want) {
 			t.Errorf("driven count lacks %q:\n%s", want, s.SQL)
 		}
 	}
+	// A statement that already has a WITH (C3) gets the CTE first in its list.
+	if got := toDriven(c, Stmt{SQL: "WITH acl_m AS MATERIALIZED (SELECT r.* FROM records r\nWHERE x) SELECT 1"}, 1).SQL; !strings.HasPrefix(got, "WITH s1294_drv AS MATERIALIZED (") || !strings.Contains(got, "), acl_m AS MATERIALIZED (SELECT r.* FROM s1294_drv r\nWHERE x)") {
+		t.Errorf("C3 statement: %s", got)
+	}
 	// A records alias other than r (r1, an ACL subquery's) is left alone.
-	if got := toDriven(c, Stmt{SQL: "FROM records r1 WHERE"}, 1).SQL; got != "FROM records r1 WHERE" {
+	if got := toDriven(c, Stmt{SQL: "FROM records r1 WHERE"}, 1).SQL; !strings.HasSuffix(got, "\nFROM records r1 WHERE") {
 		t.Errorf("rewrote another alias: %s", got)
 	}
 	w := withValue(c, "101")

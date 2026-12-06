@@ -114,7 +114,7 @@ func main() {
 var (
 	logPrefix = regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? \S+ \[(\d+)\] (\S*) `)
 	execRE    = regexp.MustCompile(`(?s)^LOG:  duration: [0-9.]+ ms  execute [^:]*: (.*)$`)
-	paramsRE  = regexp.MustCompile(`(?s)^DETAIL:  Parameters: (.*)$`)
+	paramsRE  = regexp.MustCompile(`(?si)^DETAIL:  parameters: (.*)$`)
 	valueRE   = regexp.MustCompile(`v\.value = \$(\d+)`)
 	fieldRE   = regexp.MustCompile(`v\.field_id = \$(\d+)`)
 	beginRE   = regexp.MustCompile(`set_config\('app\.tenant_id', '([0-9a-f-]{36})', true\)`)
@@ -295,21 +295,25 @@ func capture() error {
 
 var recordsFrom = regexp.MustCompile(`FROM records r(\s)`)
 
-// driven is RFC-027 P2/P3's FROM item: at most k value-index entries of the
-// filter, then each record by primary key (LIMIT 1 keeps the LATERAL from
-// being flattened into a join the planner could reorder). The term's own
-// WHERE, the ACL predicate included, still applies to r on top of it.
+// driven is RFC-027 P2/P3's driven set, a MATERIALIZED CTE: at most k
+// value-index entries of the filter, then each record by primary key (LIMIT 1
+// keeps the LATERAL from being flattened into a join the planner could
+// reorder). Every "FROM records r" of the statement reads it instead, so the
+// term's own WHERE, the ACL predicate included, still applies to r on top.
+// MATERIALIZED, as C3's acl_m (ADR-010-A2 A2-5): computed once. The smoke run
+// showed a plain derived table rescanned once per outer row (3,955 x 3,955).
 func driven(c Cell, k int) string {
-	return fmt.Sprintf(`(SELECT r0.* FROM (SELECT v0.record_id FROM rfv_num v0 WHERE v0.tenant_id = $1 AND v0.field_id = $%d::uuid AND v0.value = $%d::double precision LIMIT %d) d0 CROSS JOIN LATERAL (SELECT * FROM records r1 WHERE r1.tenant_id = $1 AND r1.id = d0.record_id LIMIT 1) r0)`,
+	return fmt.Sprintf(`s1294_drv AS MATERIALIZED (SELECT rr.* FROM (SELECT v0.record_id FROM rfv_num v0 WHERE v0.tenant_id = $1 AND v0.field_id = $%d::uuid AND v0.value = $%d::double precision LIMIT %d) d0 CROSS JOIN LATERAL (SELECT * FROM records r1 WHERE r1.tenant_id = $1 AND r1.id = d0.record_id LIMIT 1) rr)`,
 		c.FieldArg, c.ValueArg, k)
 }
 
 func toDriven(c Cell, s Stmt, k int) Stmt {
-	// A func, not a template: the driven item's own $n are placeholders, not groups.
-	from := driven(c, k)
-	return Stmt{recordsFrom.ReplaceAllStringFunc(s.SQL, func(m string) string {
-		return "FROM " + from + " r" + m[len(m)-1:]
-	}), s.Args}
+	body := recordsFrom.ReplaceAllString(s.SQL, "FROM s1294_drv r$1")
+	cte := driven(c, k)
+	if rest, ok := strings.CutPrefix(body, "WITH "); ok {
+		return Stmt{"WITH " + cte + ", " + rest, s.Args}
+	}
+	return Stmt{"WITH " + cte + "\n" + body, s.Args}
 }
 
 // probe is RFC-027 P1.
