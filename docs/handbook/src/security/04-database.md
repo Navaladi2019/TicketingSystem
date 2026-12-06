@@ -9,7 +9,7 @@ invariants: [I1, I3]
 stories: [S2]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant]
 ---
 
 ## Boundary
@@ -62,6 +62,11 @@ roles):
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the
   onboarding and group-sync policies (for example the tenant is `provisioning`,
   or its group is tombstoned).
+  The policy gate also checks each policy's mode. Every platform policy must
+  be PERMISSIVE unless it is listed in `catalog.RestrictivePolicies()` (empty
+  today; CTO sign-off to change). A RESTRICTIVE policy that turns PERMISSIVE
+  would widen access, because PERMISSIVE policies combine with OR; a listed
+  RESTRICTIVE policy that is dropped is reported missing.
 - Unique keys and foreign keys include `tenant_id`, so a row of tenant A can
   never reference a row of tenant B.
 - `pgbouncer.get_auth(text)` is the one `SECURITY DEFINER` exception: the
@@ -108,7 +113,7 @@ paths](../stories/s21.md#attack-paths).
 |---|---|
 | Every role, every tenant table, every granted statement, in the no-tenant, empty-tenant and after-`SET LOCAL` states, directly and through PgBouncer, reaches 0 rows of B; with tenant A set, only A's rows | `TestCI2EveryRoleEveryTenantTable` (the owner included) |
 | Tenant tables are found fail-closed (every platform table not in `db/global-tables.yaml`), and each needs seed rows for both tenants | `TestT11TenantTablesFailClosed` |
-| Every table forces RLS; the policy allow-list catches a leaking policy | `TestT09EveryTableForcesRLS`, `TestT09PolicyAllowListCatchesLeaks`, `TestExemptionsAreAllowListed` |
+| Every table forces RLS; the policy allow-list catches a leaking policy; a PERMISSIVE/RESTRICTIVE flip is drift | `TestT09EveryTableForcesRLS`, `TestT09PolicyAllowListCatchesLeaks`, `TestTICK759PolicyGateCatchesPermissiveFlip`, `TestExemptionsAreAllowListed` |
 | Foreign keys include the tenant | `TestT09ForeignKeyIncludesTenant`, `TestP302ForeignKeysRejectCrossTenant` |
 | No superuser or `BYPASSRLS` role; the migrator is granted to no one; the app cannot run DDL | `TestD28NoSuperuserOrBypassRLS`, `TestMigratorOwnsDatabaseAndIsGrantedToNoOne`, `TestAppCannotRunDDL` |
 | One `SECURITY DEFINER` exception (`pgbouncer.get_auth`); no views on `main` | `TestT10GateEmptySecurityDefinerExceptions`, `TestT10GatePassesSecurityInvokerView` |
