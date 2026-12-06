@@ -73,6 +73,9 @@ type ListQuery = store.ListQuery
 // CountDriver is the store's count driver of a region term.
 type CountDriver = store.CountDriver
 
+// DrivenCount is the store's driven count of an all-rows caller (ADR-006-A4).
+type DrivenCount = store.DrivenCount
+
 // ListPage is one page of a list and its total (capped at store.TotalCap).
 type ListPage = store.ListPage
 

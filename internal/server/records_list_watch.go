@@ -17,13 +17,22 @@ import (
 )
 
 // The R-a watch (ADR-006-A1 A1-4, TICK-1007): every list with a data filter is
-// timed into one histogram labelled by row_acl only, and one over
+// timed into one histogram labelled by row_acl and phase only, and one over
 // slowDataFilterList writes one log line naming the tenant and the type.
 // Neither carries a field name, a field id or a filter value.
 
 // slowDataFilterList is the A1 band line; a data-filter list slower than this
 // writes "records list slow". Only WithSlowListThreshold (tests) replaces it.
 const slowDataFilterList = 350 * time.Millisecond
+
+// The phase attribute of the histogram (ADR-006-A4 A4-5, plan D-7A4-2).
+// request is the whole list, the observation the R-a alert reads; page and
+// count are the store's two statements.
+const (
+	phaseRequest = "request"
+	phasePage    = "page"
+	phaseCount   = "count"
+)
 
 // dataFilterMetric is exported by the Prometheus exporter, which adds the unit
 // suffix, as nava_records_list_data_filter_seconds.
@@ -57,6 +66,10 @@ type dataFilterList struct {
 	// count is the store's capped total; nil when it has none (a timeout,
 	// another store error, or a count out of budget).
 	count *int64
+	// page and countDur are the store's statement durations (ADR-006-A4 A4-5);
+	// counted is false when no count ran.
+	page, countDur time.Duration
+	counted        bool
 }
 
 // newDataFilterList reads the parts of a list the watch may name. page is nil
@@ -135,8 +148,18 @@ func storageOf(filters []listFilter) string {
 // one "records list slow" line.
 func (h *handlers) observeDataFilterList(ctx context.Context, d time.Duration, l *dataFilterList) {
 	if h.listDataFilter != nil {
-		h.listDataFilter.Record(ctx, d.Seconds(), metric.WithAttributes(
-			attribute.String("row_acl", strconv.FormatBool(l.rowACL))))
+		rec := func(phase string, d time.Duration) {
+			h.listDataFilter.Record(ctx, d.Seconds(), metric.WithAttributes(
+				attribute.String("row_acl", strconv.FormatBool(l.rowACL)), attribute.String("phase", phase)))
+		}
+		rec(phaseRequest, d)
+		// A list the store never ran (a refusal after the watch began) has no page.
+		if l.page > 0 {
+			rec(phasePage, l.page)
+		}
+		if l.counted {
+			rec(phaseCount, l.countDur)
+		}
 	}
 	slow := slowDataFilterList
 	if h.slowListAfter != nil {
