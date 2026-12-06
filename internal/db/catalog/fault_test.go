@@ -287,10 +287,57 @@ func TestNilGlobalTablesHaveNoNames(t *testing.T) {
 	}
 }
 
-// policyRow is a pg_policies row as PolicyProblems scans it.
+// policyRow is a PERMISSIVE pg_policies row as PolicyProblems scans it.
 func policyRow(key string, p Policy, roles ...string) []any {
+	return modeRow(key, "PERMISSIVE", p, roles...)
+}
+
+// modeRow is policyRow with the permissive column given.
+func modeRow(key, mode string, p Policy, roles ...string) []any {
 	parts := strings.SplitN(key, ".", 3)
-	return []any{parts[0], parts[1], parts[2], p.Cmd, roles, p.Qual, p.Check}
+	return []any{parts[0], parts[1], parts[2], mode, p.Cmd, roles, p.Qual, p.Check}
+}
+
+// TICK-759: a policy whose PERMISSIVE/RESTRICTIVE mode differs from the
+// expected one is drift in either direction; one that matches is not.
+func TestPolicyProblemsComparesPermissive(t *testing.T) {
+	t.Parallel()
+	tenant := Policy{Cmd: "SELECT", Roles: "nava_app", Qual: TenantPred("tenant_id")}
+	q := newFakeQ(fault{})
+	q.rows = map[string][][]any{"pg_catalog.pg_policies": {
+		modeRow("public.records.records_select", "RESTRICTIVE", tenant, "nava_app"),
+		modeRow("public.records.records_narrow", "PERMISSIVE", tenant, "nava_app"),
+		modeRow("public.records.records_kept", "RESTRICTIVE", tenant, "nava_app"),
+		modeRow("public.records.records_other", "PERMISSIVE", tenant, "nava_app"),
+	}}
+	restrictive := map[string]bool{"public.records.records_narrow": true, "public.records.records_kept": true}
+	problems, _, err := PolicyProblemsExpecting(context.Background(), q, restrictive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"records_narrow on records is PERMISSIVE, want RESTRICTIVE",
+		"records_select on records is RESTRICTIVE, want PERMISSIVE",
+	}
+	if !slices.Equal(problems, want) {
+		t.Errorf("problems = %q, want %q", problems, want)
+	}
+	// PolicyProblems expects RestrictivePolicies, none today.
+	if len(RestrictivePolicies()) != 0 {
+		t.Errorf("RestrictivePolicies() = %v, want none", RestrictivePolicies())
+	}
+	problems, _, err = PolicyProblems(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{
+		"records_kept on records is RESTRICTIVE, want PERMISSIVE",
+		"records_select on records is RESTRICTIVE, want PERMISSIVE",
+	} {
+		if !slices.Contains(problems, p) {
+			t.Errorf("PolicyProblems: no %q in %q", p, problems)
+		}
+	}
 }
 
 func TestPolicyProblemsComparesPinnedForms(t *testing.T) {
