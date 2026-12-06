@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006 erratum E7 explained: the fast admin count is guaranteed for exact-value filters only</title>
+<style>
+  :root { --fg:#1f2933; --muted:#52606d; --bg:#ffffff; --card:#f5f7fa; --line:#d9e2ec; --ok:#2f7d4f; --bad:#b42318; --warn:#9a6700; --accent:#3b5bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e4e7eb; --muted:#9aa5b1; --bg:#14181d; --card:#1f252c; --line:#323f4b; --ok:#5fc48a; --bad:#f97066; --warn:#e3b341; --accent:#8da2fb; } }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); max-width: 880px; margin: 2rem auto; padding: 0 1.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; padding:.15rem .6rem; border-radius: 999px; background: var(--card); border:1px solid var(--line); color: var(--warn); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; width:100%; margin: .8rem 0; font-size: .95rem; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align: top; }
+  th { background: var(--card); }
+  .ok { color: var(--ok); font-weight:600; } .bad { color: var(--bad); font-weight:600; } .warn { color: var(--warn); font-weight:600; }
+  code { font-size: .9em; background: var(--card); padding: 0 .25rem; border-radius: 4px; }
+  svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+  svg .box { fill: var(--card); stroke: var(--line); } svg .okb { fill: none; stroke: var(--ok); stroke-width: 2; } svg .badb { fill: none; stroke: var(--bad); stroke-width: 2; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>ADR-006 erratum E7: the fast admin count is guaranteed for exact-value filters only</h1>
+<p><span class="status">DRAFT</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1298 &nbsp;·&nbsp; corrects amendment A4 (A4-2, A4-6 (2)) &nbsp;·&nbsp; evidence: plan test in PR #1136 &nbsp;·&nbsp; follow-up: TICK-1299</p>
+
+<div class="card">
+<strong>The decision in one paragraph.</strong> Amendment A4 made an admin's filtered ticket count fast by starting from the field's value index and stopping after 1,001 matches. It promised this for three kinds of filter: an exact value (<code>priority = 1</code>), a list of values (<code>in</code>) and a range (<code>priority between 1 and 3</code>). The test that checks the database's plan shows the promise holds only for the exact value. We <strong>keep</strong> the new count for all three, because it gives correct numbers and is still capped by the existing 170&nbsp;ms time limit. We <strong>correct the promise</strong> to exact values, and we <strong>defer</strong> a better query for ranges to TICK-1299. No code changes.
+</div>
+
+<h2>1. The problem in plain words</h2>
+<p>A <dfn>side table</dfn> stores one row per ticket per custom-field value, with an index sorted by field, then value, then ticket. To count "tickets with priority 1", the database reads that index from the first priority-1 entry and stops after 1,001. Array fields can hold the same value twice on one ticket, so A4 adds a <dfn>dedupe</dfn> step that keeps one row per ticket.</p>
+<p>For an exact value the index already lists the matching tickets in ticket order, so the database can dedupe as it reads and stop early. For a range, the matches come out sorted by <em>value</em>, not by ticket. The database then decides to collect all matches first (a <dfn>bitmap scan</dfn> plus a <dfn>hash join</dfn>), or to walk the table in ticket order. Either way the "stop after 1,001" guarantee is gone. A4 had rejected one dedupe method for exactly this reason. The method it chose instead has the same weakness once the database rewrites it.</p>
+
+<svg viewBox="0 0 800 210" width="100%" role="img" aria-label="Exact value: index read stops at 1,001. Range: all matches read first">
+  <rect class="box" x="20" y="20" width="360" height="170" rx="8"/><rect class="okb" x="20" y="20" width="360" height="170" rx="8"/>
+  <text x="40" y="45" style="font-weight:600">priority = 1 (exact value)</text>
+  <text x="40" y="75">value index, read in ticket order</text>
+  <text x="40" y="100">→ dedupe as it goes (merge join)</text>
+  <text x="40" y="125">→ stop at 1,001 rows</text>
+  <text x="40" y="160" fill="currentColor">Plan test: passes in all 3 table states</text>
+  <rect class="box" x="420" y="20" width="360" height="170" rx="8"/><rect class="badb" x="420" y="20" width="360" height="170" rx="8"/>
+  <text x="440" y="45" style="font-weight:600">priority 1 to 3 (range)</text>
+  <text x="440" y="75">matches come out in value order</text>
+  <text x="440" y="100">→ collect them all, then dedupe (hash join)</text>
+  <text x="440" y="125">  or walk the whole table in ticket order</text>
+  <text x="440" y="160">Plan test: fails; the 1,001 stop is lost</text>
+</svg>
+<p class="muted">Measured on PostgreSQL 16.10 with 400,000 tickets (PR #1136, <code>TestDrivenCountPlan</code>). The three table states are: freshly vacuumed, freshly loaded without vacuum, and with minimal statistics.</p>
+
+<h2>2. Options considered</h2>
+<table>
+<tr><th>Option</th><th>What it means</th><th>Call</th></tr>
+<tr><td>A. Correct the promise to exact values; keep the new count for all filters</td><td>No code change. Ranges stay correct and capped by the 170 ms limit</td><td class="ok">Chosen</td></tr>
+<tr><td>B. Rewrite the range query now</td><td>A candidate exists (stop the database rewriting the dedupe), but nobody has tested it, and no acceptance test uses a range today</td><td class="warn">Deferred to TICK-1299</td></tr>
+<tr><td>C. Send ranges back to the old count</td><td>The old count has the same worst case (it times out when matches sit late on disk) and needs a code change</td><td class="bad">Rejected</td></tr>
+<tr><td>D. Loosen the test until ranges pass</td><td>The test would keep its name but stop checking the guarantee</td><td class="bad">Rejected</td></tr>
+</table>
+
+<h2>3. What changes</h2>
+<ul>
+<li>A4's plan test asserts the fast plan for exact values (<code>priority=1</code>, <code>priority=3</code>) in all three table states. The range case stays skipped, and its message cites this erratum and TICK-1299. It is not a silent skip.</li>
+<li>The correctness tests are unchanged and still block the merge. For exact values, lists and ranges, including array fields with repeated values, the new count must equal the old count.</li>
+<li>No code, migration, setting or permission changes. PR #1136 can merge as it is.</li>
+</ul>
+
+<h2>4. What we are accepting</h2>
+<div class="card">
+<strong>New residual R-A4-3 (performance only).</strong> An admin list filtered by a range or list of values on a custom field can use its whole 170&nbsp;ms count budget and show "N+" instead of an exact number, where an exact-value filter would not. Tenant isolation and access control are unaffected. <strong>Revisit when:</strong> a story's acceptance test uses such a filter at 400k tickets or more, or the slow-list log shows one over 350 ms. TICK-1299 then runs before that story.
+</div>
+
+<h2>5. Evidence</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>Exact value, 1% and 20% of tickets, 3 table states</td><td class="ok">Index scan, at most 1,002 rows, no bitmap or full scan</td></tr>
+<tr><td>Range over about 1% of the field</td><td class="bad">Bitmap scans plus hash join; full table scan with minimal statistics</td></tr>
+<tr><td>Range over about 30%</td><td class="bad">Primary-key walk with a value filter</td></tr>
+<tr><td>Correct totals for exact, list and range on array fields</td><td class="ok">Pass; fail when the dedupe is removed (mutation check)</td></tr>
+</table>
+<p class="muted">Not tested: the list-of-values (<code>in</code>) plan. We assume it behaves like a range, because PostgreSQL 16 returns its matches value by value.</p>
+
+</body>
+</html>
