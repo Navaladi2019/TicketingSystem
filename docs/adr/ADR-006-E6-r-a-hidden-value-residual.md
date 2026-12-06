@@ -72,6 +72,10 @@ Promotion needs an operator and a measured slow list, so the first tenant to hit
 - **Technical Lead (handbook):** the R-a row on `adr-006-a3` and the D13 benchmark page gain the hidden-value clause; a page for E6.
 - No Plan and no Design spike: nothing is built.
 
+## Competitive Gate (ADR-008)
+
+**Result:** PASS (no axis moves backwards). Nothing is built, so no product behaviour changes. X3 (speed): E6 records where the side-table list is slow (a hidden value, about 3.5 µs per side row) and states that promotion is the measured remedy (27–107 ms p95), so CP-FW-01 is not over-claimed for side-table fields.
+
 ## Evidence
 
 | Source | Path |
