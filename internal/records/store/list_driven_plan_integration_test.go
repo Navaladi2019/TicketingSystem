@@ -120,7 +120,7 @@ func TestDrivenCountPlan(t *testing.T) {
 					// target 1), reading every match before the first row. A4-6 (2)
 					// requires an index scan on rfv_num_value for a range. The
 					// statement is the ADR's, so this is not decided here.
-					t.Skip("A4-6 (2) range plan does not hold on the ADR's statement; see the PR and the TICK-1298 comment")
+					t.Skip("range plan shape deferred, ADR-006-A4 erratum pending (Technical Lead decision, TICK-1298 comment 01a24c9f-d6f8-72d3-8785-8a4689a8bf62: A4-6 (2) narrowed to eq for this task)")
 				}
 				q := drivenQuery(tenant, def, field, c.cmp, "", c.args[0], true)
 				q.Args = append([]any{field}, c.args...)
