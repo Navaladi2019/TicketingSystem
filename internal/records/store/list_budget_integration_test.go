@@ -62,6 +62,49 @@ type budgetEnv struct {
 	env
 	pool *pgxpool.Pool
 	log  *stmtLog
+	// countPool is set on withLeg's copy: list then counts on the leg
+	// (ADR-006-A6) and checks it did.
+	countPool *pgxpool.Pool
+}
+
+// heldLog is stmtLog with every page statement held back d, so a list's
+// count leg is in flight before its page is read.
+type heldLog struct {
+	*stmtLog
+	d time.Duration
+}
+
+func (h heldLog) TraceQueryStart(ctx context.Context, c *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, " ORDER BY r.") {
+		time.Sleep(h.d)
+	}
+	return h.stmtLog.TraceQueryStart(ctx, c, d)
+}
+
+// withLeg is e with the count beside the page, as the handler runs it with a
+// count pool: a page pool whose page statements wait 150 ms and a count pool
+// of one connection, both traced by e.log.
+func (e *budgetEnv) withLeg(t *testing.T) *budgetEnv {
+	t.Helper()
+	open := func(tracer pgx.QueryTracer) *pgxpool.Pool {
+		cfg := e.app.Config().Copy()
+		cfg.MaxConns, cfg.ConnConfig.Tracer = 1, tracer
+		p, err := pgxpool.NewWithConfig(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Close)
+		return p
+	}
+	leg := *e
+	leg.pool, leg.countPool = open(heldLog{e.log, 150 * time.Millisecond}), open(e.log)
+	return &leg
+}
+
+// bothPaths runs body on the serial count and on the count leg.
+func bothPaths(t *testing.T, e *budgetEnv, body func(t *testing.T, e *budgetEnv)) {
+	t.Run("serial", func(t *testing.T) { body(t, e) })
+	t.Run("leg", func(t *testing.T) { body(t, e.withLeg(t)) })
 }
 
 func newBudgetEnv(t *testing.T) *budgetEnv {
@@ -124,6 +167,12 @@ func query(tenant, def uuid.UUID, limit int) store.ListQuery {
 
 func (e *budgetEnv) list(t *testing.T, q store.ListQuery) *store.ListPage {
 	t.Helper()
+	if e.countPool != nil && q.CountIn == nil {
+		tenant := q.TenantID // the page transaction's tenant, as the handler passes it
+		q.CountIn = func(ctx, actx context.Context, fn func(pgx.Tx) error) error {
+			return tenancy.InTenantTx(ctx, e.countPool, tenant, fn, tenancy.AcquireContext(actx))
+		}
+	}
 	var page *store.ListPage
 	if err := tenancy.InTenantTx(context.Background(), e.pool, q.TenantID, func(tx pgx.Tx) error {
 		var err error
@@ -131,6 +180,9 @@ func (e *budgetEnv) list(t *testing.T, q store.ListQuery) *store.ListPage {
 		return err
 	}); err != nil {
 		t.Fatalf("list: %v", err)
+	}
+	if e.countPool != nil && (!page.CountRan || page.CountSerial) {
+		t.Errorf("count ran %v, serial %v: want the count on the leg", page.CountRan, page.CountSerial)
 	}
 	return page
 }

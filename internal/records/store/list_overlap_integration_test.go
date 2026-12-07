@@ -158,6 +158,27 @@ func (e *overlapEnv) idle(t *testing.T) {
 	}
 }
 
+// backendGone waits for backend pid to leave pg_stat_activity: its client
+// connection was closed, not returned to a pool.
+func (e *overlapEnv) backendGone(t *testing.T, pid uint32) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var n int
+		if err := e.super.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, int64(pid)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("backend %d is still connected: the cancelled leg's connection went back to the pool", pid)
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestOverlappedCount(t *testing.T) {
 	e := newOverlapEnv(t, 2)
 	ctx := context.Background()
@@ -256,13 +277,12 @@ func TestOverlappedCount(t *testing.T) {
 		e.idle(t)
 	})
 
-	t.Run("a short first page cancels the count and keeps its connection", func(t *testing.T) {
+	t.Run("a short first page cancels the count and closes its connection", func(t *testing.T) {
 		tn, df := e.seed(t, 7)
 		e.tl.reset(100 * time.Millisecond) // the count starts before the page
 		q := query(tn, df, 10)
 		// A 3 s budget, so only the cancel can end the count early.
 		q.CountDelay, q.CountBudgetOverride, q.CountIn = 2*time.Second, 3*time.Second, e.countIn(tn)
-		conns := e.countPool.Stat().TotalConns()
 		start := time.Now()
 		page, err := e.list(ctx, q)
 		if err != nil {
@@ -282,11 +302,9 @@ func TestOverlappedCount(t *testing.T) {
 		if ran := s.countEnd.Sub(s.countStart); ran > time.Second {
 			t.Errorf("the count ran %v: it was not cancelled", ran)
 		}
-		// C2: a cancel request, not a cancelled context, which would have
-		// closed the connection.
-		if after := e.countPool.Stat().TotalConns(); after < conns || after == 0 {
-			t.Errorf("count pool has %d connections after the cancel, %d before: the cancel closed one", after, conns)
-		}
+		// S9 (3) after M1: a leg a cancel was sent to never goes back to the
+		// pool; its backend ends.
+		e.backendGone(t, s.countPID)
 	})
 
 	t.Run("a cancelled request stops both statements", func(t *testing.T) {
@@ -354,4 +372,93 @@ func TestOverlappedCountFullPool(t *testing.T) {
 		t.Errorf("%d lists counted after their page, want exactly 1", serial)
 	}
 	e.idle(t)
+}
+
+// A2-8 (3c) on the count leg (TICK-1099 security test 2): a count connection
+// that goes back to the pool carries nothing into the next transaction on
+// it. Width 1, so every step runs on the same backend: an unknown leg (its
+// count timed out), then a short page whose leg had ended (no cancel sent,
+// so the connection is kept), then a plain transaction and another tenant's.
+func TestOverlappedCountLeavesNothingOnItsConnection(t *testing.T) {
+	e := newOverlapEnv(t, 1)
+	ctx := context.Background()
+	tenantA, defA := e.seed(t, 300)
+	tenantS, defS := e.seed(t, 7)
+	tenantB, _ := e.seed(t, 20)
+
+	type sess struct {
+		timeout, workers string
+		// rows is what the session may read outside any transaction: with no
+		// tenant set RLS lets nothing through.
+		rows int
+		pid  uint32
+	}
+	read := func() sess {
+		var s sess
+		if err := e.countPool.QueryRow(ctx, `SELECT current_setting('statement_timeout'), current_setting('max_parallel_workers_per_gather'),
+			(SELECT count(*) FROM records), pg_backend_pid()`).Scan(&s.timeout, &s.workers, &s.rows, &s.pid); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := read()
+	if before.rows != 0 {
+		t.Fatalf("%d rows readable with no tenant set; the check proves nothing", before.rows)
+	}
+
+	// An unknown leg: the count times out on its own 20 ms budget while the
+	// page is held.
+	e.tl.reset(150 * time.Millisecond)
+	q := query(tenantA, defA, 10)
+	q.CountDelay, q.CountBudgetOverride, q.CountIn = 2*time.Second, 20*time.Millisecond, e.countIn(tenantA)
+	page, err := e.list(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.TotalState != store.TotalUnknown || page.CountSerial {
+		t.Fatalf("total %q, serial %v; want unknown from the leg", page.TotalState, page.CountSerial)
+	}
+	if s := e.tl.snapshot(); s.countPID != before.pid {
+		t.Fatalf("the leg ran on backend %d, want %d", s.countPID, before.pid)
+	}
+
+	// A short page whose leg has ended: no cancel is sent, the connection is
+	// kept.
+	e.tl.reset(300 * time.Millisecond)
+	q = query(tenantS, defS, 10)
+	q.CountIn = e.countIn(tenantS)
+	page, err = e.list(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.TotalState != store.TotalExact || page.Total != 7 || page.CountRan {
+		t.Fatalf("total %d %q, CountRan %v; want exact 7 from the page", page.Total, page.TotalState, page.CountRan)
+	}
+	if s := e.tl.snapshot(); s.counts != 1 || s.countPID != before.pid {
+		t.Fatalf("count statements %d on backend %d; want 1 on %d (the leg ran and ended before the page)", s.counts, s.countPID, before.pid)
+	}
+	e.idle(t)
+
+	// The next plain transaction on that backend: default settings, no tenant.
+	if after := read(); after != before {
+		t.Errorf("session after an unknown leg and a short page = %+v, before = %+v", after, before)
+	}
+	// Tenant B, same backend: the default timeout and its own rows only.
+	err = tenancy.InTenantTx(ctx, e.countPool, tenantB, func(tx pgx.Tx) error {
+		var timeout string
+		var pid uint32
+		var foreign, own int
+		if err := tx.QueryRow(ctx, `SELECT current_setting('statement_timeout'), pg_backend_pid(),
+			(SELECT count(*) FROM records WHERE tenant_id <> $1::uuid), (SELECT count(*) FROM records)`, tenantB.String()).Scan(&timeout, &pid, &foreign, &own); err != nil {
+			return err
+		}
+		if pid != before.pid || timeout != before.timeout || foreign != 0 || own != 20 {
+			t.Errorf("tenant B tx: pid %d (want %d), timeout %q (want %q), foreign rows %d, own rows %d (want 0 and 20)",
+				pid, before.pid, timeout, before.timeout, foreign, own)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

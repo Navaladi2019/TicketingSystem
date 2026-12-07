@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,7 +38,7 @@ func (pageHold) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData)
 // countPools are a page pool (two connections, page statements held back)
 // and a one-connection count pool, through PgBouncer when
 // NAVA_TEST_PGBOUNCER_URL is set, else straight to the cluster.
-func countPools(t *testing.T, e env) (page, count *pgxpool.Pool, bouncer bool) {
+func countPools(t *testing.T, e env, countTracer pgx.QueryTracer) (page, count *pgxpool.Pool, bouncer bool) {
 	t.Helper()
 	cfg := e.app.Config().Copy()
 	if raw := os.Getenv("NAVA_TEST_PGBOUNCER_URL"); raw != "" {
@@ -61,7 +62,7 @@ func countPools(t *testing.T, e env) (page, count *pgxpool.Pool, bouncer bool) {
 		t.Cleanup(p.Close)
 		return p
 	}
-	return open(2, pageHold{30 * time.Millisecond}), open(1, nil), bouncer
+	return open(2, pageHold{30 * time.Millisecond}), open(1, countTracer), bouncer
 }
 
 // seedRecords gives tenant f n records of the fixture type and returns its id.
@@ -93,21 +94,39 @@ func seedRecords(t *testing.T, e env, f tenantFixture, n int) uuid.UUID {
 	return def
 }
 
-// S9: tenant A's short first page cancels its count after the count has
-// already returned (CountHold keeps it in flight). The cancel cannot be
-// shown to have landed, so the leg's connection is closed, never handed to
+// countSeen counts count statements sent on the count pool: a leg that
+// sent one was in flight when its list's page stopped it.
+type countSeen struct{ n atomic.Int64 }
+
+func (c *countSeen) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "count(*)") {
+		c.n.Add(1)
+	}
+	return ctx
+}
+func (*countSeen) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// S9 with M1 (TICK-1099): tenant A's short first page stops its count while
+// the leg is in flight, so a cancel is sent, either after the count already
+// returned (CountHold keeps the leg in flight) or after it timed out. The
+// cancel cannot be shown to have landed, and a 57014 may be the count's own
+// timeout, so in both cases the leg's connection is closed, never handed to
 // the next list. Tenant B's list, next on the same one-connection count
-// pool, gets an exact count every time.
+// pool, dials a new connection and gets an exact count every time.
 func TestSideCountLateCancelStaysWithItsList(t *testing.T) {
 	e := migrated(t)
 	a, b := seedTenant(t, e), seedTenant(t, e)
 	defA, defB := seedRecords(t, e, a, 5), seedRecords(t, e, b, 40)
-	pagePool, countPool, bouncer := countPools(t, e)
+	seen := &countSeen{}
+	pagePool, countPool, bouncer := countPools(t, e, seen)
 	t.Logf("through PgBouncer: %v", bouncer)
 	ctx := context.Background()
-	list := func(tenant, def uuid.UUID, limit int, hold time.Duration) *pipeline.ListPage {
+	list := func(tenant, def uuid.UUID, limit int, tweak func(*pipeline.ListQuery)) *pipeline.ListPage {
 		q := pipeline.ListQuery{TenantID: tenant, DefinitionID: def, Where: "true", SortColumn: "created_at", Desc: true,
-			Limit: limit + 1, BudgetCount: true, CountHold: hold}
+			Limit: limit + 1, BudgetCount: true}
+		if tweak != nil {
+			tweak(&q)
+		}
 		q.CountIn = func(ctx, actx context.Context, fn func(pgx.Tx) error) error {
 			return tenancy.InTenantTx(ctx, countPool, tenant, fn, tenancy.AcquireContext(actx))
 		}
@@ -121,23 +140,44 @@ func TestSideCountLateCancelStaysWithItsList(t *testing.T) {
 		}
 		return page
 	}
-	closed := int64(0)
-	for i := range 20 {
-		before := countPool.Stat().NewConnsCount()
-		// A: 5 rows, a short first page; its count returns at once and then
-		// stays in flight for 60 ms, so the page's cancel lands after it.
-		if p := list(a.id, defA, 10, 60*time.Millisecond); p.TotalState != pipeline.TotalExact || p.Total != 5 || p.CountRan {
-			t.Fatalf("iteration %d: A total %d %q, counted %v; want exact 5 from the page", i, p.Total, p.TotalState, p.CountRan)
-		}
-		// B: 40 rows, 10 a page, so its count runs, on the pool A just used.
-		if p := list(b.id, defB, 10, 0); p.TotalState != pipeline.TotalExact || p.Total != 40 {
-			t.Fatalf("iteration %d: B total %d %q; want exact 40 (a late cancel reached B's count)", i, p.Total, p.TotalState)
-		}
-		closed += countPool.Stat().NewConnsCount() - before
+	cases := []struct {
+		name  string
+		tweak func(*pipeline.ListQuery)
+	}{
+		// The count returns at once, then the leg stays in flight 200 ms, so
+		// the page's cancel lands after it.
+		{"count returned", func(q *pipeline.ListQuery) { q.CountHold = 200 * time.Millisecond }},
+		// The count times out after 20 ms (57014), then the leg stays in
+		// flight, so the page's cancel is sent after the timeout.
+		{"count timed out", func(q *pipeline.ListQuery) {
+			q.CountDelay, q.CountBudgetOverride, q.CountHold = 2*time.Second, 20*time.Millisecond, 200*time.Millisecond
+		}},
 	}
-	// Each A leg whose cancel was sent closed its connection, so B's list
-	// dialled a new one: about one new connection an iteration.
-	if closed < 10 {
-		t.Errorf("%d new count connections over 20 iterations, want about 20 (late-cancelled legs are closed)", closed)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sent := 0
+			for i := range 10 {
+				before, counts := countPool.Stat().NewConnsCount(), seen.n.Load()
+				// A: 5 rows, a short first page.
+				if p := list(a.id, defA, 10, c.tweak); p.TotalState != pipeline.TotalExact || p.Total != 5 || p.CountRan {
+					t.Fatalf("iteration %d: A total %d %q, counted %v; want exact 5 from the page", i, p.Total, p.TotalState, p.CountRan)
+				}
+				inFlight := seen.n.Load() > counts
+				// B: 40 rows, 10 a page, so its count runs, on the pool A just used.
+				if p := list(b.id, defB, 10, nil); p.TotalState != pipeline.TotalExact || p.Total != 40 {
+					t.Fatalf("iteration %d: B total %d %q; want exact 40 (a late cancel reached B's count)", i, p.Total, p.TotalState)
+				}
+				if !inFlight {
+					continue // A's leg never sent its count, so no cancel was sent
+				}
+				sent++
+				if countPool.Stat().NewConnsCount() == before {
+					t.Errorf("iteration %d: B reused A's count connection after a cancel was sent to it", i)
+				}
+			}
+			if sent < 5 {
+				t.Errorf("only %d of 10 A legs were in flight when the page stopped them; the test proves little", sent)
+			}
+		})
 	}
 }

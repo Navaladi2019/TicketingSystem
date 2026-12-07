@@ -117,13 +117,55 @@ func (e *etEnv) tracedEnv(t *testing.T, tel *telemetry.Telemetry, extra ...serve
 		tel = e.tel
 	}
 	trace := &countTrace{}
+	return e.handlerOn(t, tel, e.tracedPool(t, trace, 0), extra...), trace
+}
+
+// tracedPool is a pool of e's database whose statements tracer sees, with
+// n connections (e's pool's when 0).
+func (e *etEnv) tracedPool(t *testing.T, tracer pgx.QueryTracer, n int32) *pgxpool.Pool {
+	t.Helper()
 	cfg := e.pool.Config().Copy()
-	cfg.ConnConfig.Tracer = trace
+	cfg.ConnConfig.Tracer = tracer
+	if n > 0 {
+		cfg.MaxConns = n
+	}
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return pool
+}
+
+// heldTrace is countTrace with every page statement held back d, so the
+// count leg is in flight before the page is read.
+type heldTrace struct {
+	*countTrace
+	d time.Duration
+}
+
+func (h heldTrace) TraceQueryStart(ctx context.Context, c *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, " ORDER BY r.") {
+		time.Sleep(h.d)
+	}
+	return h.countTrace.TraceQueryStart(ctx, c, d)
+}
+
+// legEnv is tracedEnv with a count pool (ADR-006-A6): the page pool's page
+// statements wait 150 ms, so the count runs beside them on the count pool.
+// page traces the page pool, count the count pool.
+func (e *etEnv) legEnv(t *testing.T, extra ...server.Option) (c *etEnv, page, count *countTrace) {
+	t.Helper()
+	page, count = &countTrace{}, &countTrace{}
+	countPool := e.tracedPool(t, count, 2)
+	return e.handlerOn(t, e.tel, e.tracedPool(t, heldTrace{page, 150 * time.Millisecond}, 0),
+		append([]server.Option{server.WithCountPool(countPool)}, extra...)...), page, count
+}
+
+// handlerOn is a copy of e whose handler, built with extra and tel, runs on
+// pool.
+func (e *etEnv) handlerOn(t *testing.T, tel *telemetry.Telemetry, pool *pgxpool.Pool, extra ...server.Option) *etEnv {
+	t.Helper()
 	kr, err := cursor.NewKeyring("k1", cursor.Key{ID: "k1", Secret: bytes.Repeat([]byte("s"), 32)})
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +178,7 @@ func (e *etEnv) tracedEnv(t *testing.T, tel *telemetry.Telemetry, extra ...serve
 	}
 	c := *e
 	c.h = h
-	return &c, trace
+	return &c
 }
 
 // narrowUser publishes an asset policy on tenant A: the admin reads every
@@ -319,31 +361,50 @@ func TestCountBudgetTenantWall(t *testing.T) {
 
 	exact, exactTrace := e.tracedEnv(t, nil)
 	slow, slowTrace := e.tracedEnv(t, nil, server.WithCountDelay(400*time.Millisecond))
+	// The same lists with the count beside the page on a count pool
+	// (ADR-006-A6, TICK-1099 security test 3): the leg's own transaction
+	// keeps the wall.
+	legExact, legExactPage, legExactCount := e.legEnv(t)
+	legSlow, legSlowPage, legSlowCount := e.legEnv(t, server.WithCountDelay(400*time.Millisecond))
 	const q = "limit=2&filter[name]=hot"
 	type run struct {
 		name  string
 		env   *etEnv
 		trace *countTrace
+		// page, on a leg run, is the page pool's trace: no count there.
+		page  *countTrace
 		token string
 		state string
 	}
 	runs := []run{
-		{"agent, count completes", exact, exactTrace, "user-a", "exact"},
-		{"admin, count completes", exact, exactTrace, "admin-a", "exact"},
-		{"agent, count out of budget", slow, slowTrace, "user-a", "unknown"},
-		{"admin, count out of budget", slow, slowTrace, "admin-a", "unknown"},
+		{"agent, count completes", exact, exactTrace, nil, "user-a", "exact"},
+		{"admin, count completes", exact, exactTrace, nil, "admin-a", "exact"},
+		{"agent, count out of budget", slow, slowTrace, nil, "user-a", "unknown"},
+		{"admin, count out of budget", slow, slowTrace, nil, "admin-a", "unknown"},
+		{"agent, leg completes", legExact, legExactCount, legExactPage, "user-a", "exact"},
+		{"admin, leg completes", legExact, legExactCount, legExactPage, "admin-a", "exact"},
+		{"agent, leg out of budget", legSlow, legSlowCount, legSlowPage, "user-a", "unknown"},
+		{"admin, leg out of budget", legSlow, legSlowCount, legSlowPage, "admin-a", "unknown"},
 	}
 	look := func(stage string) map[string]tenantView {
 		t.Helper()
 		out := map[string]tenantView{}
 		for _, r := range runs {
 			r.trace.reset()
+			if r.page != nil {
+				r.page.reset()
+			}
 			v := viewOf(t, r.env, r.token, q)
 			if v.status != http.StatusOK || v.state != r.state || len(v.ids) != 2 || !v.hasNext {
 				t.Fatalf("%s, %s: %d %q, %d items, next %v; want 200 %s, 2 items and a next page", stage, r.name, v.status, v.state, len(v.ids), v.hasNext, r.state)
 			}
 			if n, _ := r.trace.counts(); n != 1 {
 				t.Errorf("%s, %s: %d count statements, want 1 (A has more than limit matches)", stage, r.name, n)
+			}
+			if r.page != nil {
+				if n, _ := r.page.counts(); n != 0 {
+					t.Errorf("%s, %s: the count ran on the page's pool, want it on the leg", stage, r.name)
+				}
 			}
 			for _, id := range v.ids {
 				if !slices.Contains(mine, id) {

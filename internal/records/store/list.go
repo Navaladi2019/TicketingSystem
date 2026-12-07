@@ -376,13 +376,15 @@ func (s *sideCount) run(ctx context.Context, tx pgx.Tx, q ListQuery) error {
 	}
 	s.mu.Lock()
 	s.leg = legEnded
-	late := s.cancelSent && !isQueryCanceled(err)
+	cancelled := s.cancelSent
 	s.mu.Unlock()
-	if late {
-		// S9 (3): a cancel was sent but did not end this count, so it may
-		// still be on its way, through PgBouncer, to whatever this connection
-		// runs next. Close the connection instead of handing it back: the
-		// ROLLBACK then fails and InTenantTx's Release destroys it.
+	if cancelled {
+		// S9 (3), M1 on TICK-1099: once a cancel was sent this connection
+		// never goes back to the pool, whatever the count returned. A 57014
+		// does not prove the cancel was used up: the count may have hit its
+		// own statement_timeout while the cancel was still on its way,
+		// through PgBouncer, to whatever the connection runs next. Close it:
+		// the ROLLBACK then fails and InTenantTx's Release destroys it.
 		_ = tenancy.CloseConn(context.WithoutCancel(ctx), tx)
 		return errSideCancelled
 	}
