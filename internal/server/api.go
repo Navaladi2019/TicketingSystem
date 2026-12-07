@@ -129,7 +129,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -282,7 +282,11 @@ type handlers struct {
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
 	// 501 not_implemented.
-	pool        *pgxpool.Pool
+	pool *pgxpool.Pool
+	// countPool (nava_app, its own PgBouncer entry) runs a list's budgeted
+	// count beside its page (WithCountPool, TICK-1099); nil counts after the
+	// page on the request's transaction.
+	countPool   *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
 	// linkCap overrides pipeline.MaxLinks for the links read; tests only.

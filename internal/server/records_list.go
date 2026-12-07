@@ -418,6 +418,9 @@ func nullableSort(col string) bool {
 	return false
 }
 
+// listSerialSQL turns parallel workers off for the list's transaction.
+const listSerialSQL = "SET LOCAL max_parallel_workers_per_gather = 0"
+
 // ListRecords serves GET /api/v1/records/{entity}.
 func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestObject) (api.ListRecordsResponseObject, error) {
 	// A data-filter list is timed from here to the response (ADR-006-A1
@@ -445,6 +448,15 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 	}
 	var out api.RecordList
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
+		// The whole list runs serial (TICK-1099, ADR-006-E2-2 erratum): worker
+		// start and Gather cost more than they save at these sizes, and each
+		// worker is one more busy backend under load. Transaction-scoped; the
+		// (3e) arm B seam keeps the server's settings.
+		if !h.countParallel {
+			if _, err := tx.Exec(ctx, listSerialSQL); err != nil {
+				return fmt.Errorf("list records: serial plans: %w", err)
+			}
+		}
 		def, curVersion, err := h.store.Current(ctx, tx, req.Entity)
 		if err != nil {
 			return err
@@ -551,6 +563,13 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			}
 		}
 		lq.CountBudgetOverride, lq.CountParallel = h.countBudgetOverride, h.countParallel
+		// TICK-1099: the budgeted count runs beside the page, in a transaction
+		// of its own on the count pool, scoped to the principal's tenant.
+		if h.countPool != nil {
+			lq.CountIn = func(ctx, actx context.Context, fn func(pgx.Tx) error) error {
+				return tenancy.InTenantTx(ctx, h.countPool, p.TenantID, fn, tenancy.AcquireContext(actx))
+			}
+		}
 		// The ACL narrows the list unless one read policy admits every row for
 		// this caller (an admin under the seeded ACL), whatever the others
 		// render (TICK-1231).
@@ -564,6 +583,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			watched.noFilter = pl.isNoFilterList()
 			if page != nil {
 				watched.page, watched.countDur, watched.counted = page.PageDuration, page.CountDuration, page.CountRan
+				watched.countAcquire, watched.countSerial = page.CountAcquire, page.CountSerial
 			}
 		}
 		if err == nil && pl.hasIndexFilter() {
@@ -663,8 +683,21 @@ func (pl *listPlan) orderColumn() string {
 // count is budgeted. base is the number of placeholders before the filters', so
 // the driver reuses the very arguments of the D7 EXISTS (S3, S5): the field id
 // and the values come from the compiled plan entry, never from the request.
+// hasCountDriver reports whether any term is counted from a driver. An unsplit
+// read has one term with an empty driver (authz.ReadListShaped); it counts
+// from records, as countArm does, so it does not stop the driven count
+// (TICK-1099). The slice stays positional, one entry per branch.
+func hasCountDriver(ds []pipeline.CountDriver) bool {
+	for _, d := range ds {
+		if d.From != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func (pl *listPlan) drivenCount(lq pipeline.ListQuery, allRows bool, base int) *pipeline.DrivenCount {
-	if !allRows || !lq.BudgetCount || len(lq.Branches) > 0 || len(lq.CountDrivers) > 0 || lq.UnionWhere != "" ||
+	if !allRows || !lq.BudgetCount || len(lq.Branches) > 0 || hasCountDriver(lq.CountDrivers) || lq.UnionWhere != "" ||
 		pl.win != nil || pl.indexTerm != nil || len(pl.filters) == 0 {
 		return nil
 	}

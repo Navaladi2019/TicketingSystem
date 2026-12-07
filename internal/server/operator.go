@@ -93,6 +93,8 @@ type options struct {
 	auditPool *read.Pool
 	// allocPool is the record pipeline's TxRunner pool (WithAllocatorPool).
 	allocPool *pgxpool.Pool
+	// countPool is the list count's pool (WithCountPool).
+	countPool *pgxpool.Pool
 	// nfGate overrides the number-format publish gate; set by tests only.
 	nfGate *numberformats.Gate
 	// typePublishCheck overrides the per-type publish authorisation; set by
@@ -121,6 +123,14 @@ func WithTypePublishCheck(c TypePublishCheck) Option {
 // create holds (TICK-657). WithPool requires it: NewHandler refuses the
 // record routes without it.
 func WithAllocatorPool(p *pgxpool.Pool) Option { return func(o *options) { o.allocPool = p } }
+
+// WithCountPool gives a data-filter list's budgeted count a nava_app pool of
+// its own, so the count runs beside the page instead of after it (TICK-1099,
+// ADR-006 amendment). It must be a separate pool, behind its own PgBouncer
+// server pool: on WithPool's pool a request would hold its page's connection
+// while it waits for the count's, and at full width every request would wait
+// on another. Without it the count runs after the page, as before.
+func WithCountPool(p *pgxpool.Pool) Option { return func(o *options) { o.countPool = p } }
 
 // WithAuditReader gives the audit timeline and record history the reader's
 // own pool (read.OpenPool, nava_audit_reader): the only pool that may read

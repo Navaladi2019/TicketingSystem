@@ -261,14 +261,23 @@ export function phaseLine(scrapes, startMs, endMs) {
   if (!before || !after) return 'server phases: n/a (no /metrics scrape brackets the cell)';
   const parts = [];
   // serve, auth, write and acquire are nava-core's edge phases (TICK-1306):
-  // serve - request is the time outside the list handler.
-  for (const phase of ['page', 'count', 'request', 'serve', 'auth', 'write', 'acquire']) {
+  // serve - request is the time outside the list handler. count_acquire is
+  // the count's own acquire and BEGIN when it ran beside the page, and
+  // count_serial's n the lists whose count fell back to after the page
+  // (TICK-1099 C6); acquire sums both pools' waits.
+  const delta = (phase) => {
     const b0 = before.buckets[phase] || new Map(), b1 = after.buckets[phase];
-    if (!b1) { parts.push(`${phase} n/a`); continue; }
-    const d = new Map([...b1.entries()].map(([le, n]) => [le, n - (b0.get(le) || 0)]));
+    return b1 ? new Map([...b1.entries()].map(([le, n]) => [le, n - (b0.get(le) || 0)])) : null;
+  };
+  for (const phase of ['page', 'count', 'request', 'serve', 'auth', 'write', 'acquire', 'count_acquire']) {
+    const d = delta(phase);
+    if (!d) { parts.push(`${phase} n/a`); continue; }
     const p50 = quantile(0.5, d), p95 = quantile(0.95, d);
     parts.push(p50 === null ? `${phase} n/a (no observations)` : `${phase} ${p50}/${p95}`);
   }
+  const serial = delta('count_serial');
+  const counts = delta('count');
+  parts.push(`count_serial n ${serial ? serial.get('+Inf') || 0 : 0} of ${counts ? counts.get('+Inf') || 0 : 0} counts`);
   return `server ${parts.join(', ')} (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)`;
 }
 
