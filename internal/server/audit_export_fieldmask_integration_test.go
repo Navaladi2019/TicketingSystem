@@ -46,24 +46,46 @@ func TestExportAppliesTheCallersFieldMasks(t *testing.T) {
 	}
 	x.sealAll(t)
 
+	// The org unit and the requester are whole UUIDs, so the whole body is
+	// searched for them. The cost is a short number that a hash, a salt, a UUID
+	// or a timestamp can hold by chance (TICK-1304), so it is searched for in
+	// the diffs only, where a leak would be.
 	requester := `"requester":"` + m.a.user.PrincipalID.String() + `"`
-	secrets := map[string]string{"cost": "48613", "org unit": unit.String(), "requester": requester}
-	list, _ := m.auditGet(t, "admin-a", "?domain=record&subject_type=record&subject_id="+r.ID)
+	secrets := map[string]string{"org unit": unit.String(), "requester": requester}
+	const cost = "48613"
+	list, page := m.auditGet(t, "admin-a", "?domain=record&subject_type=record&subject_id="+r.ID)
 	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "redacted") {
 		t.Fatalf("control: list = %d: %s", list.Code, list.Body)
 	}
 	compact := func(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, ": ", ":"), `\"`, `"`) }
+	for name, v := range secrets {
+		if strings.Contains(compact(list.Body.String()), v) {
+			t.Errorf("control: the list shows the masked %s", name)
+		}
+	}
+	for i, it := range page.Items {
+		if strings.Contains(string(it.Diff), cost) {
+			t.Errorf("control: the list shows the masked cost in item %d: %s", i, it.Diff)
+		}
+	}
 	for _, q := range []string{"", "&format=csv"} {
 		exp := x.export(t, "admin-a", "?domain=record&subject_id="+r.ID+q)
 		if exp.Code != http.StatusOK {
 			t.Fatalf("export = %d: %s", exp.Code, exp.Body)
 		}
+		body := strings.ReplaceAll(compact(exp.Body.String()), `""`, `"`)
 		for name, v := range secrets {
-			if strings.Contains(compact(list.Body.String()), v) {
-				t.Errorf("control: the list shows the masked %s", name)
-			}
-			if strings.Contains(strings.ReplaceAll(compact(exp.Body.String()), `""`, `"`), v) {
+			if strings.Contains(body, v) {
 				t.Errorf("export%s shows the masked %s", q, name)
+			}
+		}
+		entries := exportedEntries(t, exp.Body.String(), q != "")
+		if len(entries) < 2 {
+			t.Fatalf("control: export%s entries with a diff = %d, want the create and the change", q, len(entries))
+		}
+		for i, e := range entries {
+			if strings.Contains(*e.Diff, cost) {
+				t.Errorf("export%s shows the masked cost in entry %d: %s", q, i, *e.Diff)
 			}
 		}
 	}
