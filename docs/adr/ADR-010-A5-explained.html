@@ -23,29 +23,29 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
 
-<span class="pill" id="status">PROPOSED · 2026-12-07</span> <span class="src">ADR-010-A5 · issue TICK-1293 (from TICK-1244) · RFC-028 rev 0, 1 and 2 · spikes SP-1g, SP-1h (TICK-1301)</span>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-07</span> <span class="src">ADR-010-A5 · issue TICK-1293 (from TICK-1244) · RFC-028 rev 0, 1 and 2 · spikes SP-1g, SP-1h (TICK-1301)</span>
 
 <h1>"Tickets in my region, branch X": count the total from the matching tickets, not from every office</h1>
 
 <blockquote><strong>In three sentences.</strong>
-(1) When an agent who may see "tickets in my region" filters a list on one value, for example branch = <code>ou-9103</code>, the total above the list is counted by visiting every office in the region and reading all of its tickets before checking the branch. So its cost grows with the number of tickets, not with the number of matches.
+(1) When a support agent who may see "tickets in my region" filters a ticket list on one value of a custom field, for example branch = <code>ou-9103</code> (branch is a field on the ticket, separate from the office it belongs to), the total above the list is counted by visiting every office in the region and reading all of its tickets before checking the branch. So its cost grows with the number of tickets, not with the number of matches.
 (2) We now count it the other way round: take the few tickets that hold that value (from an index, a sorted lookup table), look each one up, and check that its office is in the agent's region.
-(3) The tickets and totals shown do not change, and the total takes 1 to 8 ms instead of 100 to 500 ms on our test data.</blockquote>
+(3) The tickets and totals shown do not change, and the total takes 1 to 8 ms instead of 100 to 500 ms on our test data (a value held by 215 tickets).</blockquote>
 
 <h2>1. In plain words</h2>
 <dl>
 <dt>Goal</dt>
 <dd>A ticket list shows one page of tickets and a total (counted up to 1,000). Both must come back within 150 ms for 95 of every 100 requests. The total has its own limit of 140 ms; past it, the list still shows the page but says "total unknown".</dd>
 <dt>Today</dt>
-<dd>An agent's access rule can say "tickets in my region": tickets whose <em>org unit</em> (the office or team box in the customer's organisation chart) is at or below the agent's own units. To count such a list, the database walks every unit of the agent's region and reads every ticket in it, then keeps those that match the filter. With 200,000 tickets of one type that takes 100 to 140 ms; with 400,000 it takes 400 to 500 ms, far over the limit. A filter that matches only 215 tickets still pays for all 200,000.</dd>
+<dd>An agent's access rule can say "tickets in my region": tickets whose <em>org unit</em> (the office or team box in the customer's organisation chart) is at or below the agent's own units. To count such a list, the database walks every unit of the agent's region and reads every ticket in it, then keeps those that match the filter. Tickets come in types a customer defines (incident, request, …), and a list shows one type. With 200,000 tickets of one type that takes 100 to 140 ms; with 400,000 it takes 400 to 500 ms, far over the limit. A filter that matches only 215 tickets still pays for all 200,000.</dd>
 <dt>What's new</dt>
-<dd>When the list is filtered on one value of a text field, the database first takes the tickets that hold that value. The field's values already sit in an index, so it finds them directly. Then it looks up each of those tickets and checks, one lookup each, that the ticket's unit lies in the agent's region. The query is written so that the database has no other order to choose, so the cost follows the number of matches.</dd>
+<dd>When the list is filtered on one value of a text field, the database first takes the tickets that hold that value. The field's values already sit in an index, so it finds them directly. Then it looks up each of those tickets and checks, one lookup each, that the ticket's unit lies in the agent's region. The query is written so that the database has no other order to choose (as long as it plans each query with its real values, which the server is set to do; see section 6), so the cost follows the number of matches.</dd>
 <dt>When it is used</dt>
-<dd>Only when two quick counts, made before the list runs, show it pays. First, the value matches at most 2,500 tickets. Second, the agent's region holds at least five times as many tickets of that type as there are matches, because looking up one match costs about as much as the old way reading five tickets. A region with fewer than 5,000 tickets keeps the old way: it is already fast there (17 ms at most), and the floor stops response time from telling an agent whether a value is rare.</dd>
+<dd>Only when two quick counts, made before the list runs, show it pays. First, the value matches at most 2,500 tickets. Second, the agent's region holds at least five times as many tickets of that type as there are matches, because looking up one match costs about as much as the old way reading five tickets. A region with fewer than 5,000 tickets keeps the old way. It is already fast there (17 ms at most), and the floor means response time can never answer "do fewer than 1,000 tickets hold this value?". It still gives a rough estimate of the count, as today's total already does.</dd>
 <dt>Who is affected</dt>
 <dd>Support agents with a region rule who filter lists by a text field such as branch. They see the same tickets and the same total, much sooner. Nobody else's list changes.</dd>
 <dt>How we'll know it worked</dt>
-<dd>Automated tests compare every result with the single-ticket access check, check the database's chosen way of reading (its <em>plan</em>), and check that another customer's data never changes the result. The implementation issue then reruns the ticket-list benchmark at 200,000 and 400,000 tickets.</dd>
+<dd>Automated tests compare every result with the check the system makes when one ticket is opened (the single-ticket access check), check the database's chosen way of reading (its <em>plan</em>), and check that another customer's data never changes the result. The implementation issue then reruns the ticket-list benchmark at 200,000 and 400,000 tickets.</dd>
 </dl>
 
 <h2>2. The numbers</h2>
