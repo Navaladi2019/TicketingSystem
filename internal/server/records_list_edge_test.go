@@ -25,6 +25,18 @@ type edgeSeries struct {
 // sleeps write before it writes the body.
 func edgeHarness(t *testing.T, watch bool, auth, write, acquire time.Duration) map[string]edgeSeries {
 	t.Helper()
+	got := edgeHarnessOf(t, watch, false, auth, write, acquire)
+	if n := len(got[noDataFilterMetric]); n != 0 {
+		t.Errorf("a data-filter list recorded %d phases of %s", n, noDataFilterMetric)
+	}
+	return got[dataFilterMetric]
+}
+
+// edgeHarnessOf is edgeHarness with the list's kind chosen (noFilter: a list
+// with no filter at all, TICK-1310), returning both histograms by name, then
+// phase.
+func edgeHarnessOf(t *testing.T, watch, noFilter bool, auth, write, acquire time.Duration) map[string]map[string]edgeSeries {
+	t.Helper()
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	t.Cleanup(func() { _ = mp.Shutdown(t.Context()) })
@@ -32,7 +44,11 @@ func edgeHarness(t *testing.T, watch bool, auth, write, acquire time.Duration) m
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers{listDataFilter: hist}
+	noHist, err := newNoDataFilterHistogram(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handlers{listDataFilter: hist, listNoDataFilter: noHist}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e := listEdgeOf(r.Context())
 		if e == nil {
@@ -42,7 +58,7 @@ func edgeHarness(t *testing.T, watch bool, auth, write, acquire time.Duration) m
 			e.acquire.Add(acquire)
 		}
 		if watch {
-			e.handled(true)
+			e.handled(true, noFilter)
 		}
 		time.Sleep(write)
 		_, _ = w.Write([]byte(`{"items":[]}`))
@@ -60,20 +76,37 @@ func edgeHarness(t *testing.T, watch bool, auth, write, acquire time.Duration) m
 	if err := reader.Collect(t.Context(), &rm); err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]edgeSeries{}
+	out := map[string]map[string]edgeSeries{}
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
-			if m.Name != dataFilterMetric {
+			if m.Name != dataFilterMetric && m.Name != noDataFilterMetric {
 				continue
 			}
 			for _, dp := range m.Data.(metricdata.Histogram[float64]).DataPoints {
 				phase, _ := dp.Attributes.Value("phase")
 				acl, _ := dp.Attributes.Value("row_acl")
-				out[phase.AsString()] = edgeSeries{count: dp.Count, sum: dp.Sum, rowACL: acl.AsString()}
+				if out[m.Name] == nil {
+					out[m.Name] = map[string]edgeSeries{}
+				}
+				out[m.Name][phase.AsString()] = edgeSeries{count: dp.Count, sum: dp.Sum, rowACL: acl.AsString()}
 			}
 		}
 	}
 	return out
+}
+
+// TICK-1310: a list with no filter is timed at its edge into its own
+// histogram, never into the data-filter one the R-a alert reads.
+func TestListEdgeNoDataFilter(t *testing.T) {
+	got := edgeHarnessOf(t, true, true, time.Millisecond, time.Millisecond, time.Millisecond)
+	if n := len(got[dataFilterMetric]); n != 0 {
+		t.Errorf("a list with no filter recorded %d phases of %s", n, dataFilterMetric)
+	}
+	for _, phase := range []string{phaseServe, phaseAuth, phaseWrite, phaseAcquire} {
+		if s := got[noDataFilterMetric][phase]; s.count != 1 || s.rowACL != "true" {
+			t.Errorf("phase %q: %d observations, row_acl %q; want 1, true", phase, s.count, s.rowACL)
+		}
+	}
 }
 
 // TICK-1306: a watched list is also timed at its edge. serve is the whole
