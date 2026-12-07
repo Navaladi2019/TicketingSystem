@@ -19,8 +19,11 @@ toolchain_procs() {
 # acceptance stack in use, run 8 of TICK-1099): the summed CPU % (100 = one
 # core) of every container outside this project, then the top three. About 2 s
 # a call. An empty total means docker stats failed, and kit.mjs flags it.
+# The third field is this stack's own Postgres container (ADR-006-A6 A6-7,
+# C6), recorded but never judged: it is the load the cells themselves cause.
 other_cpu() {
-  out=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' 2>/dev/null) || { printf '|docker stats failed'; return 0; }
+  out=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' 2>/dev/null) || { printf '|docker stats failed|'; return 0; }
+  pg=$(printf '%s\n' "$out" | tr -d '%' | awk -v n="$COMPOSE_PROJECT_NAME-postgres-1" '$1 == n { printf "%.0f", $2 }')
   printf '%s\n' "$out" | grep -v "^$COMPOSE_PROJECT_NAME-" | tr -d '%' | sort -k2 -rn |
-    awk 'NF == 2 { t += $2; if (++n <= 3) top = top $1 "=" $2 " " } END { printf "%.0f|%s", t, top }'
+    awk -v pg="$pg" 'NF == 2 { t += $2; if (++n <= 3) top = top $1 "=" $2 " " } END { printf "%.0f|%s|%s", t, top, pg }'
 }

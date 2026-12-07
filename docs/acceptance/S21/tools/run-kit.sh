@@ -141,7 +141,7 @@ SAMPLER=$!
 # when a sample from just before S21.19 to its end is busy (test container,
 # Go toolchain process, or other stacks' CPU over its thresholds), or there is
 # none.
-echo "sampled_at|containers|toolchain|other_cpu|other_top" > "$EV/host-during.txt"
+echo "sampled_at|containers|toolchain|other_cpu|other_top|own_postgres_cpu" > "$EV/host-during.txt"
 ( while :; do
     echo "$(stamp)|$(test_containers)|$(toolchain_procs)|$(other_cpu)" >> "$EV/host-during.txt"
     sleep 10

@@ -169,6 +169,16 @@ export function cells(tests) {
 // one sample over 150% (1.5 cores) is a burst no median hides.
 export const OTHER_CPU_MEDIAN = 50;
 export const OTHER_CPU_MAX = 150;
+// This stack's own Postgres CPU over the window (ADR-006-A6 A6-7, C6): the
+// sixth host-during.txt field, 100 = one core. Recorded, never judged: the
+// cells cause it. Older files have no such field and print nothing.
+function ownPostgres(samples) {
+  const v = samples.map((f) => (f[5] || '').trim()).filter((x) => /^\d+(\.\d+)?$/.test(x)).map(Number).sort((a, b) => a - b);
+  if (!v.length) return '';
+  const median = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return `; this stack's Postgres CPU median ${median}%, max ${v[v.length - 1]}% (${v.length} samples)`;
+}
+
 export function hostDuring(text, cs, seconds) {
   const starts = cs.map((c) => Date.parse(c.started_at)).filter((t) => !Number.isNaN(t));
   if (!starts.length) return { text: 'no S21.19 cell times', flag: null };
@@ -194,7 +204,7 @@ export function hostDuring(text, cs, seconds) {
   const maxAt = cpu.indexOf(sorted[sorted.length - 1]);
   const max = cpu[maxAt];
   const top = (samples[maxAt][4] || '').trim();
-  const load = `other stacks' CPU median ${median}%, max ${max}% at ${samples[maxAt][0]}${top ? ` (${top})` : ''}`;
+  const load = `other stacks' CPU median ${median}%, max ${max}% at ${samples[maxAt][0]}${top ? ` (${top})` : ''}${ownPostgres(samples)}`;
   if (median > OTHER_CPU_MEDIAN) return { text: `busy (${load}; ${span})`, flag: `other stacks' CPU median ${median}% > ${OTHER_CPU_MEDIAN}% during S21.19 (host-during.txt)` };
   if (max > OTHER_CPU_MAX) return { text: `busy (${load}; ${span})`, flag: `other stacks' CPU ${max}% > ${OTHER_CPU_MAX}% at ${samples[maxAt][0]} during S21.19 (host-during.txt)` };
   return { text: `quiet (${load}; ${span})`, flag: null };
