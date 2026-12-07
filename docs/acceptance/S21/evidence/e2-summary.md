@@ -127,3 +127,33 @@ A sample with no CPU figure also voids the run. The per-sample docker stats call
 - Contention does not explain it. It is a question about the budget arithmetic in ADR-006-E2's E2-1, not a host problem.
 
 **After the slot:** I tore down the S21 stack. The `nava-s24` service containers turned out to have been removed during the slot, with their volumes (`pgdata`, `openobserve-data`) left intact. Only `stop` was run here, and Docker's event log doesn't show what removed them. The `accept` containers are still there, stopped.
+
+## PLAN-007-A4 runs (slot 2026-12-07 06:25 UTC): A4 run 1, valid red
+
+**Build:**
+- `TICK-1159/s21c-e2` at `4ed3e8616ab8dd470931bb9ce48a401c564972f1` (TICK-1298's A4 driven count and TICK-1299's range driver), `CountBudget` 170 ms, workers off.
+- The kit files come from this branch's merge `bf1c1fcb`, which keeps both the host probes and A4-5's `/metrics` scraper. Runs 1–10 do not count; the count started at zero.
+
+**Start:** `nava-s24` was stopped (`compose stop` plus its 8 `accept-*` containers). Another task's `task lint` ran 06:20–07:00 UTC, so the run started at 07:00, when the host was quiet.
+
+| Run | Folder | Validity | Kit | Host during S21.19 | Controls (admin / Alice) |
+|---|---|---|---|---|---|
+| A4-1 | `a4-stack1/` | VALID | **FAILED**: Alice AND filter p95 **173 > 150** | quiet: no Go process, other CPU median 1%, max 9% | 58 / 103 ms |
+
+Another task's lint (up to 30 `go.exe`) also ran 07:09–07:16, during the backfill. That is before S21.19's window, so it does not affect validity.
+
+**A4-5 server phases, p50/p95 in ms.** They are bucket-interpolated from the 25/50/100/150/250/350 ms buckets, so read them as ranges.
+
+| Cell | Client p95 | `page` | `count` | `request` | `unknown` |
+|---|---|---|---|---|---|
+| S21-19 ≥ 40% (Alice `priority=3`) | 148 | 15/80 | 30/48 | 63/99 | 0% (capped 100%, n 576) |
+| admin `priority=1` | 326 (passes 350) | 75/148 | 26/56 | 130/244 | 0% (capped 100%, n 524) |
+| Alice AND filter (missed) | **173** (limit 150) | 67/97 | none (first-page shortcut) | 78/132 | 0% |
+
+**Reading:**
+- **A4 fixes admin `priority=1`.** Its count p95 is about 56 ms, against 170, and nothing went `unknown`.
+- **The AND-cell miss has its database phases within budget.** `page` p95 is about 97 ms and there is no count. The server's whole `request` p95 is about 132 ms, under 150. The roughly 40 ms between server `request` and client p95 is outside the server histogram, in the nava-core / PgBouncer / HTTP path. That is the R-A4-1 case in the amended issue body.
+
+**No second run:** a valid red stops the sequence, and 08:00 UTC was near.
+
+**`nava-s24` could not be restored.** Its containers bind-mount files from TICK-804's checkout, which no longer exists on disk. `compose start` fails on the Prometheus mount. Its volumes are untouched and all its containers are stopped.
