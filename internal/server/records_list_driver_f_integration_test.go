@@ -44,16 +44,25 @@ func TestListRecordsFilterDrivesTheRegionCount(t *testing.T) {
 	exec(`INSERT INTO rfv_text (tenant_id, field_id, record_id, ord, value)
 		SELECT tenant_id, $2, id, 0, 'hit' FROM records WHERE tenant_id = $1 AND org_unit_id = $3 ORDER BY id LIMIT 100`, e.a.id, field, unit)
 	exec(`RESET session_replication_role`)
+	// The seed skipped autovacuum's job: without statistics the count can run
+	// past CountBudget and the total is unknown.
+	exec(`ANALYZE records, rfv_text`)
 
 	got := e.access(t, http.MethodGet, "/api/v1/records/job?filter[short_description]=hit", "user-a", "", "", "")
 	if got.Code != http.StatusOK {
 		t.Fatalf("list = %d %s", got.Code, got.Body)
 	}
-	var list recordsShapeList
+	// total is a pointer: an unknown total is null, not 0.
+	var list struct {
+		Items      []json.RawMessage `json:"items"`
+		Total      *int64            `json:"total"`
+		TotalState string            `json:"total_state"`
+	}
 	if err := json.Unmarshal(got.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Items) != 50 || list.Total != 100 {
-		t.Errorf("%d items, total %d; want 50 and 100", len(list.Items), list.Total)
+	if len(list.Items) != 50 || list.TotalState != "exact" || list.Total == nil || *list.Total != 100 {
+		t.Errorf("%d items, total_state %q; want 50 items, exact 100
+%s", len(list.Items), list.TotalState, got.Body)
 	}
 }
