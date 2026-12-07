@@ -13,7 +13,7 @@ import (
 )
 
 // TICK-1292 (security review): planner statistics on records are sampled
-// across every tenant. records_acl_group_mcv stores whole
+// (entity_definition_id, assignment_group_id) pairs, and the
 // (tenant_id, entity_definition_id, assignment_group_id) triples, and the
 // per-column statistics store each column's common values, so a runtime role
 // that could read them would see other tenants' ids and group sizes without
