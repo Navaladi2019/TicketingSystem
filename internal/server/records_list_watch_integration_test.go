@@ -51,6 +51,8 @@ const (
 	canaryLow      = "7301.25"
 	canaryHigh     = "7309.75"
 	dataFilterName = "nava_records_list_data_filter_seconds"
+	// noDataFilterName times lists with no filter at all (TICK-1310).
+	noDataFilterName = "nava_records_list_no_data_filter_seconds"
 )
 
 // newWatchEnv is tenant A and B with an "asset" type that has the two canary
@@ -105,8 +107,16 @@ func observations(t *testing.T, e *etEnv) map[string]uint64 {
 	return phaseObservations(t, e)["request"]
 }
 
-// phaseObservations is the observation count by phase, then by row_acl.
+// phaseObservations is the data-filter histogram's observation count by
+// phase, then by row_acl.
 func phaseObservations(t *testing.T, e *etEnv) map[string]map[string]uint64 {
+	t.Helper()
+	return histObservations(t, e, dataFilterName)
+}
+
+// histObservations is the observation count of histogram name by phase, then
+// by row_acl.
+func histObservations(t *testing.T, e *etEnv, name string) map[string]map[string]uint64 {
 	t.Helper()
 	mfs, err := e.tel.Registry.Gather()
 	if err != nil {
@@ -114,7 +124,7 @@ func phaseObservations(t *testing.T, e *etEnv) map[string]map[string]uint64 {
 	}
 	out := map[string]map[string]uint64{}
 	for _, mf := range mfs {
-		if mf.GetName() != dataFilterName {
+		if mf.GetName() != name {
 			continue
 		}
 		for _, m := range mf.GetMetric() {
@@ -165,6 +175,46 @@ func TestDataFilterWatchPhases(t *testing.T) {
 			for _, phase := range []string{"request", "page", "count", "serve", "auth", "write"} {
 				if d := after[phase]["false"] - before[phase]["false"]; d != tc.want[phase] {
 					t.Errorf("phase %q: %d new observations, want %d", phase, d, tc.want[phase])
+				}
+			}
+		})
+	}
+}
+
+// TICK-1310: a list with no filter at all (the kit's no-filter control) is
+// timed into its own histogram with the A4-5 and edge phases and the actor's
+// row_acl; a list with only a system-column filter is in neither histogram,
+// and neither is in the data-filter one the R-a alert reads.
+func TestNoDataFilterWatchPhases(t *testing.T) {
+	e := newWatchEnv(t)
+	narrowUser(t, e)
+	for _, tc := range []struct {
+		name, token, query, acl string
+		want                    map[string]uint64
+	}{
+		// Three records, limit 1: the page has a next row, so the count runs.
+		{"agent, narrowing ACL", "user-a", "limit=1", "true", map[string]uint64{"request": 1, "page": 1, "count": 1, "serve": 1, "auth": 1, "write": 1}},
+		{"admin, allow-all", "admin-a", "limit=1", "false", map[string]uint64{"request": 1, "page": 1, "count": 1, "serve": 1, "auth": 1, "write": 1}},
+		{"system column only", "user-a", "filter[state]=new", "true", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, beforeDF := histObservations(t, e, noDataFilterName), phaseObservations(t, e)
+			if rec, _ := e.list(t, tc.token, "asset", tc.query); rec.Code != http.StatusOK {
+				t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+			}
+			after, afterDF := histObservations(t, e, noDataFilterName), phaseObservations(t, e)
+			for _, phase := range []string{"request", "page", "count", "serve", "auth", "write"} {
+				for _, acl := range []string{"true", "false"} {
+					want := uint64(0)
+					if acl == tc.acl {
+						want = tc.want[phase]
+					}
+					if d := after[phase][acl] - before[phase][acl]; d != want {
+						t.Errorf("no-data-filter phase %q row_acl=%s: %d new observations, want %d", phase, acl, d, want)
+					}
+					if d := afterDF[phase][acl] - beforeDF[phase][acl]; d != 0 {
+						t.Errorf("data-filter phase %q row_acl=%s: %d new observations, want 0", phase, acl, d)
+					}
 				}
 			}
 		})

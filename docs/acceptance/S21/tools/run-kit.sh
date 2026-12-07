@@ -154,7 +154,7 @@ HOSTSAMPLER=$!
 ( while :; do
     ts=$(stamp)
     docker compose exec -T nava-core wget -qO- http://127.0.0.1:9090/metrics < /dev/null 2>/dev/null \
-      | grep '^nava_records_list_data_filter_seconds_bucket' | sed "s/^/$ts /" >> "$EV/metrics-scrapes.txt" || true
+      | grep -E '^nava_records_list_(no_)?data_filter_seconds_bucket' | sed "s/^/$ts /" >> "$EV/metrics-scrapes.txt" || true
     sleep 1
   done ) &
 SCRAPER=$!

@@ -203,11 +203,15 @@ export function hostDuring(text, cs, seconds) {
 // ADR-006-A4 A4-5. metrics-scrapes.txt holds one line per bucket series per
 // scrape: "<iso time> nava_records_list_data_filter_seconds_bucket{...,le="0.05",
 // phase="page",...} <value>". Returns [{t, buckets: {phase: Map(le -> count)}}],
-// the series summed over row_acl and every other label.
-export function parseScrapes(text) {
+// the series summed over row_acl and every other label. metric picks the
+// histogram: data_filter, or no_data_filter for the no-filter controls
+// (TICK-1310, the same phases).
+export function parseScrapes(text, metric = 'data_filter') {
+  if (!/^[a-z_]+$/.test(metric)) throw new Error('parseScrapes: bad metric ' + metric);
+  const re = new RegExp(`^(\\S+) nava_records_list_${metric}_seconds_bucket\\{(.*)\\} (\\S+)$`);
   const by = new Map();
   for (const line of text.split('\n')) {
-    const m = /^(\S+) nava_records_list_data_filter_seconds_bucket\{(.*)\} (\S+)$/.exec(line.trim());
+    const m = re.exec(line.trim());
     if (!m) continue;
     const le = /(?:^|,)le="([^"]+)"/.exec(m[2]);
     const phase = /(?:^|,)phase="([^"]+)"/.exec(m[2]);
@@ -282,7 +286,10 @@ function report() {
     lines.push(`${n}: ${b && b.items ? b.items.length : '-'} items, total ${JSON.stringify(b && b.total)}, total_state ${b && b.total_state}${shortPage ? ' (short result)' : ''}`);
   }
   const sf = join(dir, 'metrics-scrapes.txt');
-  const scrapes = existsSync(sf) ? parseScrapes(readFileSync(sf, 'utf8')) : [];
+  const scrapeText = existsSync(sf) ? readFileSync(sf, 'utf8') : '';
+  const scrapes = parseScrapes(scrapeText);
+  // The no-filter controls are timed into their own histogram (TICK-1310).
+  const noFilterScrapes = parseScrapes(scrapeText, 'no_data_filter');
   const cellSeconds = Number(process.env.S21_P95_SECONDS || 15);
   const p = read('S21-19');
   const cs = p ? cells(p.tests || []) : [];
@@ -294,7 +301,7 @@ function report() {
     if (c.contract === false) fail.push(`S21.19 ${c.who} ${c.filter}: a 200 broke the total contract`);
     // A4-5: recorded only, never a check.
     const start = Date.parse(c.started_at);
-    lines.push(`       ${phaseLine(scrapes, start, start + cellSeconds * 1000)}`);
+    lines.push(`       ${phaseLine(c.filter === '(none)' ? noFilterScrapes : scrapes, start, start + cellSeconds * 1000)}`);
   }
   const acl = cs.find((c) => c.who === 'Alice' && c.filter === 'filter[priority]=3');
   const ctl = cs.find((c) => c.who === 'admin' && c.filter === '(none)');

@@ -277,13 +277,15 @@ func (e *sgEnv) testWalksRecordsListGroupInOrder(t *testing.T) {
 		}
 		return false, read, indexNames(root)
 	}
-	sortedControl := 0
-	for _, g := range []uuid.UUID{e.big, e.small, e.tiny} {
+	groups := []uuid.UUID{e.big, e.small, e.tiny}
+	queries := map[uuid.UUID]pipeline.ListQuery{}
+	for _, g := range groups {
 		agent := e.agent(t, "plan-"+g.String()[:8], g)
 		q := e.query(agent)
 		if len(q.Branches) < 2 {
 			t.Fatalf("branches %v: the onboard ACL reads as one branch per subject", q.Branches)
 		}
+		queries[g] = q
 		ordered, read, idx := check(q)
 		// E3-5's bound, under 10% of the group, where it is meaningful: a page
 		// of 51 at the 48% priority needs about 107 rows, so a group of 1,060
@@ -292,20 +294,41 @@ func (e *sgEnv) testWalksRecordsListGroupInOrder(t *testing.T) {
 		if !ordered || (e.size[g] >= 2000 && read >= limit) {
 			t.Errorf("group of %d, scalar: ordered %t, %.0f rows read (want under %.0f), indexes %v", e.size[g], ordered, read, limit, idx)
 		}
-		// Control: main's rendering. The planner may walk records_list_updated
-		// instead, which is fast; when it uses records_list_group it reads the
-		// group and sorts it (TICK-1049).
-		aOrdered, aRead, aIdx := check(arrayForm(t, q, g))
-		t.Logf("group of %d: scalar ordered %t read %.0f; array ordered %t read %.0f %v", e.size[g], ordered, read, aOrdered, aRead, aIdx)
+		t.Logf("group of %d: scalar ordered %t read %.0f %v", e.size[g], ordered, read, idx)
+	}
+	// Control: main's rendering, planned as TICK-1049 planned it. TICK-1292's
+	// records_acl_group_mcv corrects the group estimate, and with it the array
+	// form no longer reads its group and sorts (it walks records_list_updated),
+	// so the control drops the statistic for its own plans and puts it back.
+	// The scalar checks above run with it, as production does.
+	e.analyzeRecords(t, "DROP STATISTICS records_acl_group_mcv")
+	defer e.analyzeRecords(t, "CREATE STATISTICS records_acl_group_mcv (mcv) ON entity_definition_id, assignment_group_id FROM records")
+	sortedControl := 0
+	for _, g := range groups {
+		// The planner may walk records_list_updated instead, which is fast;
+		// when it uses records_list_group it reads the group and sorts it.
+		aOrdered, aRead, aIdx := check(arrayForm(t, queries[g], g))
+		t.Logf("group of %d, no statistic: array ordered %t read %.0f %v", e.size[g], aOrdered, aRead, aIdx)
 		if aOrdered {
 			t.Errorf("group of %d, array form: records_list_group read in order; the scalar fix would not be needed", e.size[g])
 		}
-		if aRead >= limit {
+		if aRead >= 0.10*float64(e.size[g]) {
 			sortedControl++
 		}
 	}
 	if sortedControl == 0 {
 		t.Errorf("no one-group array form read its group and sorted: the fixture no longer reproduces TICK-1049")
+	}
+}
+
+// analyzeRecords runs ddl on records' statistics as the superuser, then
+// ANALYZE records, so the planner sees the change.
+func (e *sgEnv) analyzeRecords(t *testing.T, ddl string) {
+	t.Helper()
+	for _, s := range []string{ddl, "ANALYZE records"} {
+		if _, err := e.super.Exec(t.Context(), s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
 	}
 }
 

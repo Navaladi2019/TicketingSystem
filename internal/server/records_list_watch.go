@@ -46,6 +46,21 @@ func dataFilterBuckets() []float64 {
 	return []float64{0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.35, 0.5, 1, 2}
 }
 
+// noDataFilterMetric is exported as nava_records_list_no_data_filter_seconds:
+// lists with no filter at all, the kit's no-filter controls (TICK-1310). Same
+// labels, phases and buckets as dataFilterMetric, but its own instrument, so
+// the R-a alert never reads it.
+const noDataFilterMetric = "nava.records.list.no_data_filter"
+
+// newNoDataFilterHistogram registers nava_records_list_no_data_filter_seconds.
+func newNoDataFilterHistogram(mp metric.MeterProvider) (metric.Float64Histogram, error) {
+	return mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Float64Histogram(
+		noDataFilterMetric,
+		metric.WithDescription("Duration of record lists with no filter at all, by phase and by whether the row ACL narrows the list (TICK-1310; the phases of ADR-006-A4 A4-5). No tenant, entity, field or value label."),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(dataFilterBuckets()...))
+}
+
 // newDataFilterHistogram registers nava_records_list_data_filter_seconds.
 func newDataFilterHistogram(mp metric.MeterProvider) (metric.Float64Histogram, error) {
 	return mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Float64Histogram(
@@ -72,6 +87,9 @@ type dataFilterList struct {
 	// counted is false when no count ran.
 	page, countDur time.Duration
 	counted        bool
+	// noFilter is a list with no filter at all (TICK-1310): it is timed into
+	// listNoDataFilter and never writes the slow line.
+	noFilter bool
 }
 
 // newDataFilterList reads the parts of a list the watch may name. page is nil
@@ -86,8 +104,21 @@ func newDataFilterList(tenantID, definitionID uuid.UUID, pl *listPlan, rowACL bo
 }
 
 // isDataFilterList reports whether the plan filters on a data field, through
-// the index; only such a list is watched.
+// the index; only such a list is in the R-a watch.
 func (pl *listPlan) isDataFilterList() bool { return pl.hasIndexFilter() }
+
+// isNoFilterList reports whether the plan has no filter at all, system columns
+// included: the kit's no-filter control (TICK-1310).
+func (pl *listPlan) isNoFilterList() bool { return len(pl.filters) == 0 }
+
+// listHistogram is the histogram a watched list records into: the
+// no-data-filter one for a list with no filter, else the data-filter one.
+func (h *handlers) listHistogram(noFilter bool) metric.Float64Histogram {
+	if noFilter {
+		return h.listNoDataFilter
+	}
+	return h.listDataFilter
+}
 
 // dataFilterOps names the operators of the data filters, comma-joined and
 // sorted: eq, in, lt, lte, gt, gte, or range for a field with both a lower
@@ -146,12 +177,12 @@ func storageOf(filters []listFilter) string {
 	}
 }
 
-// observeDataFilterList records l's duration d and, past the slow line, writes
-// one "records list slow" line.
+// observeDataFilterList records l's duration d and, for a data-filter list
+// past the slow line, writes one "records list slow" line.
 func (h *handlers) observeDataFilterList(ctx context.Context, d time.Duration, l *dataFilterList) {
-	if h.listDataFilter != nil {
+	if hist := h.listHistogram(l.noFilter); hist != nil {
 		rec := func(phase string, d time.Duration) {
-			h.listDataFilter.Record(ctx, d.Seconds(), metric.WithAttributes(
+			hist.Record(ctx, d.Seconds(), metric.WithAttributes(
 				attribute.String("row_acl", strconv.FormatBool(l.rowACL)), attribute.String("phase", phase)))
 		}
 		rec(phaseRequest, d)
@@ -162,6 +193,9 @@ func (h *handlers) observeDataFilterList(ctx context.Context, d time.Duration, l
 		if l.counted {
 			rec(phaseCount, l.countDur)
 		}
+	}
+	if l.noFilter {
+		return
 	}
 	slow := slowDataFilterList
 	if h.slowListAfter != nil {

@@ -81,7 +81,7 @@ Stack 2's run (11:05Z to 11:32Z, images from `d108afa8`, before the merge) passe
    2. `tools/kit.mjs setup`: as `admin@tenant-a`, adds an optional `due_at` (date-time) to the incident type, not flagged, and masks `description` to tenant A's admins group;
    3. `tools/seed.sql`: writes **400,000 incidents in tenant A** and 50 in tenant B, as the database superuser, in one statement per tenant (see "The seed" below; 25 s in the run in `evidence/`, 36 s on stack 2). `tools/expect.sql` then computes what a plain JSON scan of the records gives for each of the kit's filters, and the script passes those numbers to Bruno;
    4. runs the Bruno folder **S21 filterable fields** (`docs/acceptance/guide/bruno/S21/`). It flags `priority` and `due_at`, watches the backfill, then filters;
-   5. `tools/verify.sql`: compares both fields' index tables with a JSON scan of every tenant A incident (none missing, none extra, none wrong) and checks that tenant B has no index rows.
+   5. `tools/verify.sql`: compares both fields' index tables with a JSON scan of every tenant A incident (none missing, none extra, none wrong) and checks that tenant B has no index rows. It also records, and never fails on, two TICK-1292 facts (TICK-1309): whether the planner statistic `records_acl_group_mcv` exists and is built, and the top plan node and driving side of Alice's AND page (`priority>=2 AND due_at<2026-01-01T12:00:00Z`, group arm) as `nava_app`; expected `driven_from` is `due_at (rfv_ts_value)`, not `group (records_list_group)`. `seed.sql`'s closing `VACUUM (ANALYZE) records` builds the statistic before S21.19.
 
    `S21_KEEP_STACK=1` skips step 1 on a stack that is up and has had nothing but `seed.sh`. `S21_P95_SECONDS` (default 15) sets the length of each p95 cell.
 

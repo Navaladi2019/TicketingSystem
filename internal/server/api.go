@@ -159,6 +159,9 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		if h.listDataFilter, err = newDataFilterHistogram(tel.MeterProvider); err != nil {
 			return nil, err
 		}
+		if h.listNoDataFilter, err = newNoDataFilterHistogram(tel.MeterProvider); err != nil {
+			return nil, err
+		}
 		if h.numberSpaceExhausted, err = tel.MeterProvider.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
 			"records.number_space_exhausted",
 			metric.WithDescription("Record creates refused with number_space_exhausted (ADR-005 §3.5); each writes one audit entry (ADR-004-E9)."),
@@ -307,9 +310,13 @@ type handlers struct {
 	// (nava_records_list_data_filter_seconds, ADR-006-A1 A1-4); nil records
 	// nothing.
 	listDataFilter metric.Float64Histogram
-	store          entitytypes.Store
-	nfStore        numberformats.Store
-	tsStore        tenantsettings.Store
+	// listNoDataFilter times every list with no filter at all, by the same
+	// phases (nava_records_list_no_data_filter_seconds, TICK-1310); nil
+	// records nothing.
+	listNoDataFilter metric.Float64Histogram
+	store            entitytypes.Store
+	nfStore          numberformats.Store
+	tsStore          tenantsettings.Store
 	// nfGate refuses a non-default number format until M3 has run.
 	nfGate *numberformats.Gate
 	// typePublishCheck is the right to publish one entity type's definition;
