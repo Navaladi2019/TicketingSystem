@@ -62,7 +62,6 @@ func TestListRecordsFilterDrivesTheRegionCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(list.Items) != 50 || list.TotalState != "exact" || list.Total == nil || *list.Total != 100 {
-		t.Errorf("%d items, total_state %q; want 50 items, exact 100
-%s", len(list.Items), list.TotalState, got.Body)
+		t.Errorf("%d items, total_state %q; want 50 items, exact 100\n%s", len(list.Items), list.TotalState, got.Body)
 	}
 }
