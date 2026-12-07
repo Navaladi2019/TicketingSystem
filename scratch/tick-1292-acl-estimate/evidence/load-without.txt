@@ -1,0 +1,12 @@
+rep 1 Alice AND    n=572 p50=86 p95=186 max=393 {"200:exact":572}
+rep 1 admin AND    n=584 p50=68 p95=141 max=200 {"200:exact":584}
+rep 1 admin (none) n=584 p50=24 p95=32 max=37 {"200:capped":584}
+rep 1 Alice (none) n=584 p50=29 p95=46 max=76 {"200:capped":584}
+rep 2 Alice AND    n=570 p50=80 p95=182 max=432 {"200:exact":570}
+rep 2 admin AND    n=576 p50=67 p95=122 max=163 {"200:exact":576}
+rep 2 admin (none) n=584 p50=19 p95=28 max=38 {"200:capped":584}
+rep 2 Alice (none) n=584 p50=25 p95=38 max=102 {"200:capped":584}
+rep 3 Alice AND    n=578 p50=82 p95=179 max=284 {"200:exact":578}
+rep 3 admin AND    n=578 p50=51 p95=114 max=268 {"200:exact":578}
+rep 3 admin (none) n=584 p50=36 p95=73 max=149 {"200:capped":584}
+rep 3 Alice (none) n=584 p50=47 p95=98 max=130 {"200:capped":584}

@@ -1,0 +1,16 @@
+== host 2026-12-07T02:40:24Z
+nava-s24-temporal-1 9.75%
+nava-t1292-temporal-server-1 5.78%
+nava-t1292-nava-relay-1 4.71%
+nava-t1292-otel-collector-1 4.31%
+nava-t1292-nava-core-1 4.01%
+nava-t1292-pgbouncer-1 3.64%
+      1 node.exe
+== host 2026-12-07T02:46:13Z
+nava-s24-prometheus-1 4.07%
+nava-t1292-temporal-server-1 3.99%
+nava-s24-otel-collector-1 2.78%
+nava-t1292-otel-collector-1 2.60%
+nava-t1292-nava-onboard-1 2.47%
+nava-s24-temporal-server-1 2.47%
+      2 node.exe

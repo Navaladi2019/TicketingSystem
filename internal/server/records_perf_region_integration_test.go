@@ -52,6 +52,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -131,6 +132,25 @@ const perfRegionBranchField = `"branch": {"type": "string", "maxLength": 40, "x-
 
 // perfRegionBranchFilter is the list query for perfRegionBranch.
 var perfRegionBranchFilter = fmt.Sprintf("filter%%5Bbranch%%5D=ou-%d", perfRegionBranch) //nolint:gochecknoglobals // read-only bench fixture
+
+// perfRegionConc is bench_conc's record count: NAVA_PERF_REGION_CONC, default
+// 20,000 (TICK-1244 raises it to 200,000 and 400,000; the seed has 400,000
+// tickets to copy from).
+func perfRegionConc() int { return perfRegionEnvInt("NAVA_PERF_REGION_CONC", 20000) }
+
+// perfRegionBranchCap is how many bench_conc records may be on branch
+// ou-9103: NAVA_PERF_REGION_BRANCH_CAP, default no cap (every record of the
+// branch, about 222 at 20,000).
+func perfRegionBranchCap() int { return perfRegionEnvInt("NAVA_PERF_REGION_BRANCH_CAP", 1<<30) }
+
+func perfRegionEnvInt(name string, def int) int {
+	if v := os.Getenv(name); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return def
+}
 
 // perfRegion is the region bench's state once its setup ran.
 type perfRegion struct {
@@ -400,13 +420,19 @@ DROP TABLE IF EXISTS bench_x_src;
 CREATE UNLOGGED TABLE bench_x_src AS SELECT * FROM records WHERE tenant_id = $T AND entity_definition_id = $D ORDER BY md5(id::text || 'rare') LIMIT 500;
 UPDATE bench_x_src m SET id = gen_random_uuid(), entity_definition_id = $R,
   org_unit_id = (SELECT b.id FROM bench_ou b WHERE b.leaf_no = abs(hashtext(m.id::text || 'r')) % 9000);
-INSERT INTO bench_x_src SELECT * FROM records WHERE tenant_id = $T AND entity_definition_id = $D ORDER BY md5(id::text || 'conc') LIMIT 20000;
+INSERT INTO bench_x_src SELECT * FROM records WHERE tenant_id = $T AND entity_definition_id = $D ORDER BY md5(id::text || 'conc') LIMIT $NCONC;
 UPDATE bench_x_src m SET id = gen_random_uuid(), entity_definition_id = $C,
   org_unit_id = (SELECT b.id FROM bench_ou b WHERE b.depth = 4 AND b.pre >= 9101 AND b.pre < 9202 ORDER BY b.pre OFFSET (abs(hashtext(m.id::text || 'c')) % 90) LIMIT 1)
   WHERE m.entity_definition_id = $D;
 -- TICK-1101: bench_conc's branch field names the branch the record sits in.
-UPDATE bench_x_src m SET data = m.data || jsonb_build_object('branch', 'ou-' || b.pre)
-  FROM bench_ou b WHERE b.id = m.org_unit_id AND m.entity_definition_id = $C;
+-- TICK-1244: at a type size above 20,000 the branch ou-9103 keeps at most $BCAP
+-- records (the rest of its records say ou-9103-o), so the filter stays selective
+-- while the type grows.
+UPDATE bench_x_src m SET data = m.data || jsonb_build_object('branch',
+    CASE WHEN b.pre = 9103 AND s.rn > $BCAP THEN 'ou-9103-o' ELSE 'ou-' || b.pre END)
+  FROM bench_ou b, (SELECT id, row_number() OVER (PARTITION BY org_unit_id ORDER BY id) AS rn
+                    FROM bench_x_src WHERE entity_definition_id = $C) s
+  WHERE b.id = m.org_unit_id AND s.id = m.id AND m.entity_definition_id = $C;
 DO $$ DECLARE c text; BEGIN
   SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) INTO c FROM information_schema.columns
    WHERE table_schema = 'public' AND table_name = 'records' AND is_generated = 'NEVER';
@@ -452,7 +478,7 @@ func (e *perfEnv) regionSetup(t *testing.T) {
 		}
 		e.region.defs[k] = id
 	}
-	q := strings.NewReplacer("$T", "'"+e.large.id.String()+"'::uuid", "$D", "'"+e.region.defs["ticket"].String()+"'::uuid",
+	q := strings.NewReplacer("$NCONC", strconv.Itoa(perfRegionConc()), "$BCAP", strconv.Itoa(perfRegionBranchCap()), "$T", "'"+e.large.id.String()+"'::uuid", "$D", "'"+e.region.defs["ticket"].String()+"'::uuid",
 		"$R", "'"+e.region.defs["bench_rare"].String()+"'::uuid", "$C", "'"+e.region.defs["bench_conc"].String()+"'::uuid").Replace(perfRegionSetupSQL)
 	if _, err := e.super.Exec(ctx, q); err != nil {
 		t.Fatalf("region setup: %v", err)
