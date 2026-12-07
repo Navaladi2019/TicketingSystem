@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // ListQuery is one page of a list (P3-34). Where is a boolean SQL predicate
@@ -303,8 +305,8 @@ type sideCount struct {
 	// another list, before CancelRequest has returned.
 	mu         sync.Mutex
 	leg        legState
-	conn       *pgx.Conn // the count's connection, set with legInFlight
-	stopping   bool      // List no longer wants the result: never send it
+	cancel     func(context.Context) error // the leg's cancel request, set with legInFlight
+	stopping   bool                        // List no longer wants the result: never send it
 	cancelSent bool
 
 	// Written by the count's goroutine before done closes.
@@ -366,7 +368,7 @@ func (s *sideCount) run(ctx context.Context, tx pgx.Tx, q ListQuery) error {
 		s.mu.Unlock()
 		return errSideAbandoned
 	}
-	s.conn, s.leg = tx.Conn(), legInFlight
+	s.cancel, s.leg = tenancy.Canceller(tx), legInFlight
 	s.mu.Unlock()
 	total, unknown, err := countRow(ctx, tx, q)
 	if q.CountHold > 0 {
@@ -381,7 +383,7 @@ func (s *sideCount) run(ctx context.Context, tx pgx.Tx, q ListQuery) error {
 		// still be on its way, through PgBouncer, to whatever this connection
 		// runs next. Close the connection instead of handing it back: the
 		// ROLLBACK then fails and InTenantTx's Release destroys it.
-		_ = tx.Conn().Close(context.WithoutCancel(ctx))
+		_ = tenancy.CloseConn(context.WithoutCancel(ctx), tx)
 		return errSideCancelled
 	}
 	if err != nil {
@@ -438,7 +440,7 @@ func (s *sideCount) stop() {
 		cctx, cancel := context.WithTimeout(context.Background(), cancelRequestTimeout)
 		// Best effort: a cancel that fails leaves the count to end at its
 		// statement_timeout. mu is held until it returns (S9 (2)).
-		_ = s.conn.PgConn().CancelRequest(cctx)
+		_ = s.cancel(cctx)
 		cancel()
 	}
 	s.mu.Unlock()
