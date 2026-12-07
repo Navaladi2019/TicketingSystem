@@ -1,0 +1,1005 @@
+checked_at: 2026-12-07T16:38:43Z
+containers: 
+go_jobs: 
+toolchain: 
+other_cpu: 0|multica-postgres-1=0.20 multica-backend-1=0.12 multica-frontend-1=0.00 
+host_at_start: quiet
+s21: 1. fresh stack from 8ee8d8fc64b91792457144a49bde680b92c0a955 (2026-12-07T16:38:48Z)
+deploy/compose/certs already holds a dev CA (FORCE=1 to reissue)
+ Image nava/temporal-server:s21 Building 
+ Image nava/otel-collector:s21 Building 
+ Image nava/nava-db:s21 Building 
+ Image nava/nava-core:s21 Building 
+ Image nava/nava-groupsync:s21 Building 
+ Image nava/keycloak:s21 Building 
+ Image nava/nava-worker:s21 Building 
+ Image nava/nava-onboard:s21 Building 
+ Image nava/nava-db:s21 Building 
+ Image nava/nava-relay:s21 Building 
+ Image nava/nava-purge:s21 Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 6.86kB done
+#1 DONE 0.0s
+
+#2 [migrate internal] load build definition from Dockerfile
+#2 transferring dockerfile: 551B 0.0s done
+#2 DONE 0.1s
+
+#3 [keycloak internal] load build definition from Dockerfile
+#3 transferring dockerfile: 659B 0.0s done
+#3 DONE 0.1s
+
+#4 [nava-relay internal] load build definition from Dockerfile
+#4 transferring dockerfile: 470B 0.0s done
+#4 DONE 0.2s
+
+#5 [keycloak internal] load metadata for quay.io/keycloak/keycloak:26.8.1
+#5 DONE 0.0s
+
+#6 [nava-onboard internal] load build definition from Dockerfile
+#6 transferring dockerfile: 492B 0.0s done
+#6 DONE 0.2s
+
+#7 [nava-onboard internal] load metadata for docker.io/library/alpine:3.22.1
+#7 ...
+
+#8 [nava-worker internal] load build definition from Dockerfile
+#8 transferring dockerfile: 765B 0.0s done
+#8 DONE 0.2s
+
+#9 [nava-purge internal] load build definition from Dockerfile
+#9 transferring dockerfile: 470B 0.0s done
+#9 DONE 0.2s
+
+#10 [temporal-server internal] load build definition from Dockerfile
+#10 transferring dockerfile: 1.89kB done
+#10 DONE 0.3s
+
+#11 [otel-collector internal] load build definition from Dockerfile
+#11 transferring dockerfile: 463B 0.0s done
+#11 DONE 0.3s
+
+#7 [nava-purge internal] load metadata for docker.io/library/alpine:3.22.1
+#7 ...
+
+#12 [keycloak internal] load .dockerignore
+#12 transferring context: 101B done
+#12 DONE 0.2s
+
+#13 [nava-core internal] load build definition from Dockerfile
+#13 transferring dockerfile: 477B done
+#13 DONE 0.4s
+
+#14 [keycloak 1/3] FROM quay.io/keycloak/keycloak:26.8.1
+#14 DONE 0.0s
+
+#15 [nava-groupsync internal] load build definition from Dockerfile
+#15 transferring dockerfile: 490B done
+#15 DONE 0.4s
+
+#7 [otel-collector internal] load metadata for docker.io/library/alpine:3.22.1
+#7 ...
+
+#16 [keycloak internal] load build context
+#16 transferring context: 866B 0.1s done
+#16 DONE 0.1s
+
+#17 [keycloak 2/3] COPY deploy/compose/keycloak/quarkus.properties /opt/keycloak/conf/quarkus.properties
+#17 CACHED
+
+#18 [keycloak 3/3] RUN /opt/keycloak/bin/kc.sh build
+#18 CACHED
+
+#7 [nava-core internal] load metadata for docker.io/library/alpine:3.22.1
+#7 ...
+
+#19 [keycloak] exporting to image
+#19 exporting layers done
+#19 writing image sha256:045983dca4cb6d07645a977e708d7024f5133dcdc146fd021e4782a58650c56d 0.0s done
+#19 naming to docker.io/nava/keycloak:s21 done
+#19 DONE 0.0s
+
+#20 [keycloak] resolving provenance for metadata file
+#20 DONE 0.0s
+
+#21 [nava-core internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#21 ...
+
+#22 [auth] library/alpine:pull token for registry-1.docker.io
+#22 DONE 0.0s
+
+#23 [auth] library/debian:pull token for registry-1.docker.io
+#23 DONE 0.0s
+
+#24 [auth] otel/opentelemetry-collector-contrib:pull token for registry-1.docker.io
+#24 DONE 0.0s
+
+#25 [auth] library/golang:pull token for registry-1.docker.io
+#25 DONE 0.0s
+
+#26 [otel-collector internal] load metadata for docker.io/otel/opentelemetry-collector-contrib:0.139.0
+#26 ...
+
+#7 [otel-collector internal] load metadata for docker.io/library/alpine:3.22.1
+#7 DONE 2.6s
+
+#27 [temporal-server internal] load metadata for docker.io/library/golang:1.27.4-bookworm
+#27 DONE 2.4s
+
+#21 [nava-worker internal] load metadata for docker.io/library/golang:1.27.4-alpine
+#21 DONE 2.6s
+
+#12 [migrate internal] load .dockerignore
+#12 CACHED
+
+#28 [db-roles build 1/8] FROM docker.io/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+#28 DONE 0.0s
+
+#29 [db-roles stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#29 DONE 0.0s
+
+#30 [temporal-server internal] load metadata for docker.io/library/debian:bookworm-20261005-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+#30 DONE 2.5s
+
+#31 [temporal-server internal] load .dockerignore
+#31 transferring context: 88B 0.0s done
+#31 DONE 0.1s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#33 [temporal-server build 1/7] FROM docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+#33 DONE 0.0s
+
+#34 [temporal-server stage-1 1/7] FROM docker.io/library/debian:bookworm-20261005-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
+#34 DONE 0.0s
+
+#35 [temporal-server internal] load build context
+#35 transferring context: 2.41kB 0.1s done
+#35 DONE 0.1s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#36 [temporal-server build 3/7] COPY go.mod go.sum ./
+#36 CACHED
+
+#37 [temporal-server stage-1 6/7] COPY scripts/setup-schema.sh /usr/local/bin/setup-schema.sh
+#37 CACHED
+
+#38 [temporal-server build 7/7] RUN go build -trimpath -o /out/temporal-server ./cmd/server  && go build -trimpath -o /out/temporal-sql-tool go.temporal.io/server/cmd/tools/sql  && cp -r "$(go list -m -f '{{.Dir}}' go.temporal.io/server)/schema/postgresql/v12" /out/schema  && chmod -R a+rX /out/schema
+#38 CACHED
+
+#39 [temporal-server stage-1 3/7] COPY --from=build /out/temporal-server /usr/local/bin/temporal-server
+#39 CACHED
+
+#40 [temporal-server stage-1 4/7] COPY --from=build /out/temporal-sql-tool /usr/local/bin/temporal-sql-tool
+#40 CACHED
+
+#41 [temporal-server build 2/7] WORKDIR /src
+#41 CACHED
+
+#42 [temporal-server build 5/7] RUN go build -trimpath       go.temporal.io/server/temporal       go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql       go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite       go.temporal.io/server/cmd/tools/sql
+#42 CACHED
+
+#43 [temporal-server build 6/7] COPY . .
+#43 CACHED
+
+#44 [temporal-server stage-1 5/7] COPY --from=build /out/schema /etc/temporal/schema
+#44 CACHED
+
+#45 [temporal-server stage-1 2/7] RUN useradd --system --uid 10001 --no-create-home temporal
+#45 CACHED
+
+#46 [temporal-server build 4/7] RUN go mod download
+#46 CACHED
+
+#47 [temporal-server stage-1 7/7] COPY config /etc/temporal/config
+#47 CACHED
+
+#48 [temporal-server] exporting to image
+#48 exporting layers done
+#48 writing image sha256:f063ff3c8d6b23c2ce1d765955ef1cba00528b9e35e02b6fb6d7d1c7a2f35ef4 0.0s done
+#48 naming to docker.io/nava/temporal-server:s21 done
+#48 DONE 0.0s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#49 [temporal-server] resolving provenance for metadata file
+#49 DONE 0.0s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#50 [db-roles internal] load build context
+#50 transferring context: 726.23kB 0.8s done
+#50 DONE 0.8s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#50 [migrate internal] load build context
+#50 DONE 0.8s
+
+#51 [migrate stage-1 2/3] RUN adduser -D -u 10001 nava
+#51 CACHED
+
+#52 [migrate build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-db ./cmd/nava-db
+#52 CACHED
+
+#53 [migrate build 6/8] COPY db ./db
+#53 CACHED
+
+#54 [migrate build 5/8] COPY cmd ./cmd
+#54 CACHED
+
+#55 [migrate build 4/8] RUN go mod download
+#55 CACHED
+
+#56 [migrate build 3/8] COPY go.mod go.sum ./
+#56 CACHED
+
+#57 [migrate build 7/8] COPY internal ./internal
+#57 CACHED
+
+#58 [migrate build 2/8] WORKDIR /src
+#58 CACHED
+
+#59 [migrate stage-1 3/3] COPY --from=build /out/nava-db /usr/local/bin/nava-db
+#59 CACHED
+
+#60 [db-roles] exporting to image
+#60 exporting layers done
+#60 writing image sha256:1c82c0471c609ef30d1415397a2b31b312624dea6ee58bfafbfa1efef0810786 0.0s done
+#60 naming to docker.io/nava/nava-db:s21 0.0s done
+#60 DONE 0.1s
+
+#61 [migrate] exporting to image
+#61 exporting layers done
+#61 writing image sha256:9139af3ad08d50fccf74b15a517a8639c96da288ce89f1dad9daa1fa30a9c149 0.0s done
+#61 naming to docker.io/nava/nava-db:s21 0.0s done
+#61 DONE 0.1s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#62 [db-roles] resolving provenance for metadata file
+#62 DONE 0.1s
+
+#63 [migrate] resolving provenance for metadata file
+#63 DONE 0.1s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#26 [otel-collector internal] load metadata for docker.io/otel/opentelemetry-collector-contrib:0.139.0
+#26 DONE 4.2s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#29 [otel-collector stage-1 1/3] FROM docker.io/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+#29 DONE 0.0s
+
+#64 [otel-collector internal] load .dockerignore
+#64 transferring context: 2B done
+#64 DONE 0.0s
+
+#65 [otel-collector collector 1/1] FROM docker.io/otel/opentelemetry-collector-contrib:0.139.0@sha256:faf125d656fa47cea568b2f3b4494efd2525083bc75c1e96038bc23f05cd68fd
+#65 DONE 0.0s
+
+#66 [otel-collector internal] load build context
+#66 transferring context: 33B done
+#66 DONE 0.0s
+
+#67 [otel-collector stage-1 2/3] COPY --from=collector /otelcol-contrib /otelcol-contrib
+#67 CACHED
+
+#68 [otel-collector stage-1 3/3] COPY config.yaml /etc/otelcol/config.yaml
+#68 CACHED
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#69 [otel-collector] exporting to image
+#69 exporting layers done
+#69 writing image sha256:2a5d5240e086dd388dcb2668dd82b3ef344da8535030544a04ed58acacb9e650 done
+#69 naming to docker.io/nava/otel-collector:s21 0.0s done
+#69 DONE 0.0s
+
+#32 [nava-groupsync internal] load build context
+#32 ...
+
+#70 [otel-collector] resolving provenance for metadata file
+#70 DONE 0.0s
+
+#32 [nava-groupsync internal] load build context
+#32 transferring context: 6.42MB 6.9s
+#32 transferring context: 9.01MB 11.9s
+#32 transferring context: 12.24MB 16.9s done
+#32 DONE 16.9s
+
+#71 [nava-groupsync build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-groupsync ./cmd/nava-groupsync
+#71 CACHED
+
+#72 [nava-onboard build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-onboard ./cmd/nava-onboard
+#72 CACHED
+
+#73 [nava-groupsync stage-1 3/3] COPY --from=build /out/nava-groupsync /usr/local/bin/nava-groupsync
+#73 CACHED
+
+#74 [nava-onboard stage-1 3/3] COPY --from=build /out/nava-onboard /usr/local/bin/nava-onboard
+#74 CACHED
+
+#75 [nava-worker build 8/8] RUN CGO_ENABLED=0 go build -trimpath -tags "" -o /out/nava-worker ./cmd/nava-worker
+#75 CACHED
+
+#76 [nava-worker stage-1 3/3] COPY --from=build /out/nava-worker /usr/local/bin/nava-worker
+#76 CACHED
+
+#77 [nava-relay build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-relay ./cmd/nava-relay
+#77 CACHED
+
+#78 [nava-relay stage-1 3/3] COPY --from=build /out/nava-relay /usr/local/bin/nava-relay
+#78 CACHED
+
+#79 [nava-purge build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-purge ./cmd/nava-purge
+#79 CACHED
+
+#80 [nava-purge stage-1 3/3] COPY --from=build /out/nava-purge /usr/local/bin/nava-purge
+#80 CACHED
+
+#81 [nava-relay build 3/8] COPY go.mod go.sum ./
+#81 CACHED
+
+#51 [nava-relay stage-1 2/3] RUN adduser -D -u 10001 nava
+#51 CACHED
+
+#82 [nava-relay build 7/8] COPY api ./api
+#82 CACHED
+
+#83 [nava-relay build 4/8] RUN go mod download
+#83 CACHED
+
+#84 [nava-core build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-core ./cmd/nava-core
+#84 CACHED
+
+#85 [nava-relay build 5/8] COPY cmd ./cmd
+#85 CACHED
+
+#86 [nava-relay build 6/8] COPY internal ./internal
+#86 CACHED
+
+#58 [nava-relay build 2/8] WORKDIR /src
+#58 CACHED
+
+#87 [nava-core stage-1 3/3] COPY --from=build /out/nava-core /usr/local/bin/nava-core
+#87 CACHED
+
+#88 [nava-purge] exporting to image
+#88 exporting layers done
+#88 ...
+
+#89 [nava-relay] exporting to image
+#89 exporting layers done
+#89 writing image sha256:3cbadb149738089322383c08537bdff54ff4c00d8cd6f942a8ec6c0b206c0477 0.0s done
+#89 naming to docker.io/nava/nava-relay:s21 0.0s done
+#89 DONE 0.1s
+
+#88 [nava-purge] exporting to image
+#88 writing image sha256:c6caf10aa61d3fc899a2d801302bf4b8ff72288f644c525dbea896dfd549d6cf 0.0s done
+#88 naming to docker.io/nava/nava-purge:s21 0.1s done
+#88 DONE 0.1s
+
+#90 [nava-worker] exporting to image
+#90 exporting layers done
+#90 writing image sha256:140fa6e00594f488698e5bbf1cc8d1d988707ca327abe1b3ba07726486713884 0.0s done
+#90 naming to docker.io/nava/nava-worker:s21 0.1s done
+#90 DONE 0.1s
+
+#91 [nava-core] exporting to image
+#91 exporting layers done
+#91 writing image sha256:f648b0f745bb62e242fae7301298d863d67c0acb7921e5d13650027a9f9098fa 0.1s done
+#91 naming to docker.io/nava/nava-core:s21 0.0s done
+#91 DONE 0.2s
+
+#92 [nava-onboard] exporting to image
+#92 exporting layers done
+#92 writing image sha256:c50eef746b210dc52404f04c296228296778af14936531ca83676655c72122bd 0.1s done
+#92 naming to docker.io/nava/nava-onboard:s21 0.0s done
+#92 DONE 0.2s
+
+#93 [nava-groupsync] exporting to image
+#93 exporting layers done
+#93 writing image sha256:d38f9ff3cf2a6944a286c1b30fbdc978d51e4527b14cfbcb8cd39bc45dde50ee 0.1s done
+#93 naming to docker.io/nava/nava-groupsync:s21 0.0s done
+#93 DONE 0.2s
+
+#94 [nava-relay] resolving provenance for metadata file
+#94 DONE 0.1s
+
+#95 [nava-purge] resolving provenance for metadata file
+#95 DONE 0.2s
+
+#96 [nava-groupsync] resolving provenance for metadata file
+#96 DONE 0.0s
+
+#97 [nava-core] resolving provenance for metadata file
+#97 DONE 0.1s
+
+#98 [nava-worker] resolving provenance for metadata file
+#98 DONE 0.3s
+
+#99 [nava-onboard] resolving provenance for metadata file
+#99 DONE 0.0s
+ Image nava/nava-worker:s21 Built 
+ Image nava/nava-core:s21 Built 
+ Image nava/keycloak:s21 Built 
+ Image nava/nava-onboard:s21 Built 
+ Image nava/nava-relay:s21 Built 
+ Image nava/nava-groupsync:s21 Built 
+ Image nava/otel-collector:s21 Built 
+ Image nava/nava-db:s21 Built 
+ Image nava/nava-db:s21 Built 
+ Image nava/nava-purge:s21 Built 
+ Image nava/temporal-server:s21 Built 
+ Volume nava-s21_pgdata Creating 
+ Network nava-s21_temporal-backplane Creating 
+ Network nava-s21_default Creating 
+ Volume nava-s21_pgsocket Creating 
+ Network nava-s21_internal Creating 
+ Network nava-s21_operator Creating 
+ Volume nava-s21_pgsocket Created 
+ Volume nava-s21_pgdata Created 
+ Network nava-s21_temporal-backplane Created 
+ Network nava-s21_operator Created 
+ Network nava-s21_internal Created 
+ Container nava-s21-otel-collector-1 Creating 
+ Container nava-s21-postgres-1 Creating 
+ Network nava-s21_default Created 
+ Container nava-s21-otel-collector-1 Created 
+ Container nava-s21-postgres-1 Created 
+ Container nava-s21-db-roles-1 Creating 
+ Container nava-s21-db-roles-1 Created 
+ Container nava-s21-temporal-schema-1 Creating 
+ Container nava-s21-keycloak-1 Creating 
+ Container nava-s21-migrate-1 Creating 
+ Container nava-s21-temporal-schema-1 Created 
+ Container nava-s21-temporal-server-1 Creating 
+ Container nava-s21-migrate-1 Created 
+ Container nava-s21-pgbouncer-1 Creating 
+ Container nava-s21-keycloak-1 Created 
+ Container nava-s21-temporal-server-1 Created 
+ Container nava-s21-temporal-1 Creating 
+ Container nava-s21-pgbouncer-1 Created 
+ Container nava-s21-nava-groupsync-1 Creating 
+ Container nava-s21-nava-onboard-1 Creating 
+ Container nava-s21-nava-purge-1 Creating 
+ Container nava-s21-temporal-1 Created 
+ Container nava-s21-nava-worker-1 Creating 
+ Container nava-s21-nava-core-1 Creating 
+ Container nava-s21-nava-relay-1 Creating 
+ Container nava-s21-nava-purge-1 Created 
+ Container nava-s21-nava-onboard-1 Created 
+ Container nava-s21-nava-groupsync-1 Created 
+ Container nava-s21-nava-core-1 Created 
+ Container nava-s21-nava-worker-1 Created 
+ Container nava-s21-nava-relay-1 Created 
+ Container nava-s21-otel-collector-1 Starting 
+ Container nava-s21-postgres-1 Starting 
+ Container nava-s21-otel-collector-1 Started 
+ Container nava-s21-otel-collector-1 Waiting 
+ Container nava-s21-postgres-1 Started 
+ Container nava-s21-postgres-1 Waiting 
+ Container nava-s21-otel-collector-1 Healthy 
+ Container nava-s21-postgres-1 Healthy 
+ Container nava-s21-db-roles-1 Starting 
+ Container nava-s21-db-roles-1 Started 
+ Container nava-s21-db-roles-1 Waiting 
+ Container nava-s21-db-roles-1 Exited 
+ Container nava-s21-temporal-schema-1 Starting 
+ Container nava-s21-migrate-1 Starting 
+ Container nava-s21-keycloak-1 Starting 
+ Container nava-s21-temporal-schema-1 Started 
+ Container nava-s21-temporal-schema-1 Waiting 
+ Container nava-s21-keycloak-1 Started 
+ Container nava-s21-keycloak-1 Waiting 
+ Container nava-s21-temporal-schema-1 Exited 
+ Container nava-s21-temporal-server-1 Starting 
+ Container nava-s21-migrate-1 Started 
+ Container nava-s21-migrate-1 Waiting 
+ Container nava-s21-temporal-server-1 Started 
+ Container nava-s21-temporal-server-1 Waiting 
+ Container nava-s21-migrate-1 Exited 
+ Container nava-s21-pgbouncer-1 Starting 
+ Container nava-s21-pgbouncer-1 Started 
+ Container nava-s21-pgbouncer-1 Waiting 
+ Container nava-s21-temporal-server-1 Healthy 
+ Container nava-s21-temporal-1 Starting 
+ Container nava-s21-temporal-1 Started 
+ Container nava-s21-temporal-1 Waiting 
+ Container nava-s21-pgbouncer-1 Healthy 
+ Container nava-s21-nava-purge-1 Starting 
+ Container nava-s21-nava-purge-1 Started 
+ Container nava-s21-temporal-1 Healthy 
+ Container nava-s21-nava-worker-1 Starting 
+ Container nava-s21-nava-relay-1 Starting 
+ Container nava-s21-nava-core-1 Starting 
+ Container nava-s21-nava-worker-1 Started 
+ Container nava-s21-nava-relay-1 Started 
+ Container nava-s21-nava-core-1 Started 
+ Container nava-s21-keycloak-1 Healthy 
+ Container nava-s21-nava-onboard-1 Starting 
+ Container nava-s21-nava-groupsync-1 Starting 
+ Container nava-s21-nava-onboard-1 Started 
+ Container nava-s21-nava-groupsync-1 Started 
+ Container nava-s21-nava-core-1 Waiting 
+ Container nava-s21-otel-collector-1 Waiting 
+ Container nava-s21-nava-purge-1 Waiting 
+ Container nava-s21-temporal-1 Waiting 
+ Container nava-s21-nava-groupsync-1 Waiting 
+ Container nava-s21-migrate-1 Waiting 
+ Container nava-s21-temporal-server-1 Waiting 
+ Container nava-s21-postgres-1 Waiting 
+ Container nava-s21-db-roles-1 Waiting 
+ Container nava-s21-temporal-schema-1 Waiting 
+ Container nava-s21-pgbouncer-1 Waiting 
+ Container nava-s21-nava-relay-1 Waiting 
+ Container nava-s21-nava-worker-1 Waiting 
+ Container nava-s21-keycloak-1 Waiting 
+ Container nava-s21-nava-onboard-1 Waiting 
+ Container nava-s21-migrate-1 Exited 
+ Container nava-s21-temporal-schema-1 Exited 
+ Container nava-s21-db-roles-1 Exited 
+ Container nava-s21-nava-worker-1 Healthy 
+ Container nava-s21-temporal-1 Healthy 
+ Container nava-s21-postgres-1 Healthy 
+ Container nava-s21-otel-collector-1 Healthy 
+ Container nava-s21-keycloak-1 Healthy 
+ Container nava-s21-temporal-server-1 Healthy 
+ Container nava-s21-nava-purge-1 Healthy 
+ Container nava-s21-nava-relay-1 Healthy 
+ Container nava-s21-pgbouncer-1 Healthy 
+ Container nava-s21-nava-core-1 Healthy 
+ Container nava-s21-nava-onboard-1 Healthy 
+ Container nava-s21-nava-groupsync-1 Healthy 
+seed: tenants A and B, issuer http://localhost:28081/realms/nava
+                tenant                | state  |               issuer               
+--------------------------------------+--------+------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | active | http://localhost:28081/realms/nava
+ 00000000-0000-4000-8000-0000000000b1 | active | http://localhost:28081/realms/nava
+(2 rows)
+
+seed: audit chain head and first seal row in A and B
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+                tenant                | head_version | sealed_seq 
+--------------------------------------+--------------+------------
+ 00000000-0000-4000-8000-0000000000a1 |            1 |          0
+ 00000000-0000-4000-8000-0000000000b1 |            1 |          0
+(2 rows)
+
+seed: admin@tenant-a.test is in /t/00000000-0000-4000-8000-0000000000a1/admins
+seed: /t/00000000-0000-4000-8000-0000000000b1/admins exists
+seed: one group sync cycle (nava-groupsync --once)
+ Container nava-s21-nava-groupsync-run-2eaa2532cdfb Creating 
+ Container nava-s21-nava-groupsync-run-2eaa2532cdfb Created 
+{"time":"2026-12-07T16:40:47.654429898Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":8,"principals_tombstoned":0,"groups_written":4,"groups_deleted":0,"org_units_written":6,"org_units_deleted":0,"org_members_written":5,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":true,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-07T16:40:48.010386869Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":1,"principals_tombstoned":0,"groups_written":3,"groups_deleted":0,"org_units_written":3,"org_units_deleted":0,"org_members_written":1,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":true,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-07T16:40:48.011625433Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-07T16:40:48.011684448Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+seed: tenant A's admin group, incident/request/change at version 1 in A and B
+                tenant                |   key    | current_version |                         v1_schema_sha256                         
+--------------------------------------+----------+-----------------+------------------------------------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | change   |               1 | d2b754f491dec0207b69fcb7c1591be830ed5c3f98d91cd669bcb566133ac889
+ 00000000-0000-4000-8000-0000000000a1 | incident |               1 | 461fdade5c60b9e9fbbad51cd4d7b373b7fbfdeee72592706c2eeb7a0b2ca0d0
+ 00000000-0000-4000-8000-0000000000a1 | request  |               1 | 3f6a6b800e3ee5e4c5799aee9bbffaa4d390b9eed81f9e710516552ebed77e95
+ 00000000-0000-4000-8000-0000000000b1 | change   |               1 | d2b754f491dec0207b69fcb7c1591be830ed5c3f98d91cd669bcb566133ac889
+ 00000000-0000-4000-8000-0000000000b1 | incident |               1 | 461fdade5c60b9e9fbbad51cd4d7b373b7fbfdeee72592706c2eeb7a0b2ca0d0
+ 00000000-0000-4000-8000-0000000000b1 | request  |               1 | 3f6a6b800e3ee5e4c5799aee9bbffaa4d390b9eed81f9e710516552ebed77e95
+(6 rows)
+
+seed: default incident ACL in A and B (nava-onboard reconcile-default-acl)
+{"time":"2026-12-07T16:40:49.961968007Z","level":"INFO","msg":"default acl published","tenant_id":"00000000-0000-4000-8000-0000000000a1"}
+{"time":"2026-12-07T16:40:49.976269072Z","level":"INFO","msg":"default acl published","tenant_id":"00000000-0000-4000-8000-0000000000b1"}
+{"time":"2026-12-07T16:40:49.976315541Z","level":"INFO","msg":"default acl reconcile done","published":2,"unchanged":0,"failed":0}
+                tenant                | incident_acl_version | default_acl 
+--------------------------------------+----------------------+-------------
+ 00000000-0000-4000-8000-0000000000a1 |                    1 | t
+ 00000000-0000-4000-8000-0000000000b1 |                    1 | t
+(2 rows)
+
+seed: field-index registry rows for the template-flagged fields in A and B
+                tenant                |   key    | field_key | value_type | state 
+--------------------------------------+----------+-----------+------------+-------
+ 00000000-0000-4000-8000-0000000000a1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000a1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000a1 | request  | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000b1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | request  | priority  | num        | ready
+(6 rows)
+
+seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
+seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
+seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
+s21: 2. due_at and the description mask (2026-12-07T16:40:51Z)
+s21 setup: incident version 2 has due_at; ACL version 2 masks description (admins only)
+s21: no incident field flagged before the seed (waited 0 s)
+s21: 3. 400k incidents in tenant A, 50 in tenant B (2026-12-07T16:40:54Z)
+Timing is on.
+SET
+Time: 0.226 ms
+SET
+Time: 0.231 ms
+SELECT 1
+Time: 3.430 ms
+DO
+Time: 3.016 ms
+INSERT 0 400000
+Time: 21631.782 ms (00:21.632)
+INSERT 0 1
+Time: 3.109 ms
+SET
+Time: 0.354 ms
+RESET
+Time: 0.212 ms
+VACUUM
+Time: 747.502 ms
+              tenant_id               | incidents | priority_1 | service_desk 
+--------------------------------------+-----------+------------+--------------
+ 00000000-0000-4000-8000-0000000000a1 |    400000 |       3955 |        20137
+ 00000000-0000-4000-8000-0000000000b1 |        50 |         50 |            0
+(2 rows)
+
+Time: 347.444 ms
+seed took 24 s
+s21_p1_admin_n=3955
+s21_p1_admin_md5=bbf52762c05d3d48ad33b4691d400320
+s21_p1_agent_n=203
+s21_p1_agent_md5=3c40f24749a65485ee061287daa94b2f
+s21_ac2_admin_n=555
+s21_ac2_admin_md5=a5e2cb961101f1a63dda4e13caef657e
+s21_ac2_agent_n=25
+s21_ac2_agent_md5=a819367a212cd7decbde533dc757f053
+s21_p3_admin_n=192270
+s21_p3_agent_n=9684
+s21_a_n=400000
+s21_agent_n=20137
+s21_hidden_admin_n=1
+s21_hidden_agent_n=0
+s21_control_agent_n=1
+s21_nowhere_n=0
+s21_b_p1_n=50
+s21_p1_all_tenants_n=4005
+s21_edit_ids=00013c09-796d-dee6-1f6f-c823a45b04f3,00050ca7-06a6-b24a-6d07-9b96e45326aa,00054be3-0776-6379-c768-eb60da80bc90,00063824-408e-8573-4062-382ac03d15a1,0007315b-eca4-abdf-7a89-443eaf3d0149,000798e1-1043-3b48-97e8-5bfc283aba91
+s21: 4. Bruno folder S21 (2026-12-07T16:41:21Z)
+S21\S21-1 (200 OK) - 165 ms
+S21 run 2b92b486
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21\S21-2 (200 OK) - 147 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21\S21-3 (200 OK) - 76 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S21\S21-4 (200 OK) - 23 ms
+Tests
+   ✓ HTTP 200
+   ✓ priority is an integer, due_at a date-time string
+   ✓ no property is flagged x-nava-filterable yet (fresh stack)
+S21\S21-5 (400 Bad Request) - 18 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code masked_field
+   ✓ problem instance is this response's X-Request-Id
+   ✓ no items and no total
+S21\S21-6 (400 Bad Request) - 27 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code field_not_filterable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors[] points at /filter/description
+S21\S21-7 (400 Bad Request) - 24 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code field_not_filterable
+   ✓ problem instance is this response's X-Request-Id
+   ✓ errors[] points at /filter/due_at
+S21\S21-8 (201 Created) - 56 ms
+Tests
+   ✓ HTTP 201
+   ✓ the next version, compatible, current
+   ✓ both properties carry the flag
+S21\S21-9 (422 Unprocessable Entity) - 24 ms
+S21.9 index_progress priority 0 due_at 0
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_not_ready
+   ✓ problem instance is this response's X-Request-Id
+   ✓ index_progress is a whole number from 0 to 99
+   ✓ no items and no total
+   ✓ due_at too: 422 field_not_ready with a whole index_progress
+S21\S21-10 (422 Unprocessable Entity) - 34 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code field_not_ready
+   ✓ problem instance is this response's X-Request-Id
+   ✓ due_at was not ready before the writes either
+   ✓ 3 creates, each 201
+   ✓ 3 edits, each 200 at version 2
+   ✓ the moved record: created 201, moved 200
+   ✓ priority still indexing after the writes
+S21\S21-11 (200 OK) - 81 ms
+S21.11 progress [{"s":1,"priority":0,"priority_status":422,"due_at":0,"due_at_status":422},{"s":16,"priority":2,"priority_status":422,"due_at":0,"due_at_status":422},{"s":31,"priority":5,"priority_status":422,"due_at":0,"due_at_status":422},{"s":46,"priority":8,"priority_status":422,"due_at":0,"due_at_status":422},{"s":61,"priority":11,"priority_status":422,"due_at":0,"due_at_status":422},{"s":76,"priority":13,"priority_status":422,"due_at":0,"due_at_status":422},{"s":91,"priority":15,"priority_status":422,"due_at":0,"due_at_status":422},{"s":106,"priority":18,"priority_status":422,"due_at":0,"due_at_status":422},{"s":122,"priority":21,"priority_status":422,"due_at":0,"due_at_status":422},{"s":137,"priority":23,"priority_status":422,"due_at":0,"due_at_status":422},{"s":152,"priority":24,"priority_status":422,"due_at":0,"due_at_status":422},{"s":167,"priority":27,"priority_status":422,"due_at":0,"due_at_status":422},{"s":182,"priority":29,"priority_status":422,"due_at":0,"due_at_status":422},{"s":197,"priority":32,"priority_status":422,"due_at":0,"due_at_status":422},{"s":212,"priority":34,"priority_status":422,"due_at":0,"due_at_status":422},{"s":227,"priority":37,"priority_status":422,"due_at":0,"due_at_status":422},{"s":242,"priority":39,"priority_status":422,"due_at":0,"due_at_status":422},{"s":257,"priority":42,"priority_status":422,"due_at":0,"due_at_status":422},{"s":272,"priority":45,"priority_status":422,"due_at":0,"due_at_status":422},{"s":287,"priority":47,"priority_status":422,"due_at":0,"due_at_status":422},{"s":302,"priority":50,"priority_status":422,"due_at":0,"due_at_status":422},{"s":317,"priority":53,"priority_status":422,"due_at":0,"due_at_status":422},{"s":332,"priority":56,"priority_status":422,"due_at":0,"due_at_status":422},{"s":347,"priority":59,"priority_status":422,"due_at":0,"due_at_status":422},{"s":362,"priority":62,"priority_status":422,"due_at":0,"due_at_status":422},{"s":378,"priority":65,"priority_status":422,"due_at":0,"due_at_status":422},{"s":393,"priority":68,"priority_status":422,"due_at":0,"due_at_status":422},{"s":408,"priority":71,"priority_status":422,"due_at":0,"due_at_status":422},{"s":423,"priority":74,"priority_status":422,"due_at":0,"due_at_status":422},{"s":438,"priority":75,"priority_status":422,"due_at":0,"due_at_status":422},{"s":453,"priority":76,"priority_status":422,"due_at":0,"due_at_status":422},{"s":468,"priority":79,"priority_status":422,"due_at":0,"due_at_status":422},{"s":483,"priority":82,"priority_status":422,"due_at":0,"due_at_status":422},{"s":498,"priority":84,"priority_status":422,"due_at":0,"due_at_status":422},{"s":513,"priority":86,"priority_status":422,"due_at":0,"due_at_status":422},{"s":528,"priority":89,"priority_status":422,"due_at":0,"due_at_status":422},{"s":543,"priority":92,"priority_status":422,"due_at":0,"due_at_status":422},{"s":558,"priority":94,"priority_status":422,"due_at":0,"due_at_status":422},{"s":573,"priority":97,"priority_status":422,"due_at":0,"due_at_status":422},{"s":589,"priority":"ready","priority_status":200,"due_at":0,"due_at_status":422},{"s":604,"priority":"ready","priority_status":200,"due_at":3,"due_at_status":422},{"s":619,"priority":"ready","priority_status":200,"due_at":6,"due_at_status":422},{"s":634,"priority":"ready","priority_status":200,"due_at":9,"due_at_status":422},{"s":649,"priority":"ready","priority_status":200,"due_at":11,"due_at_status":422},{"s":664,"priority":"ready","priority_status":200,"due_at":14,"due_at_status":422},{"s":679,"priority":"ready","priority_status":200,"due_at":17,"due_at_status":422},{"s":694,"priority":"ready","priority_status":200,"due_at":20,"due_at_status":422},{"s":709,"priority":"ready","priority_status":200,"due_at":23,"due_at_status":422},{"s":725,"priority":"ready","priority_status":200,"due_at":25,"due_at_status":422},{"s":740,"priority":"ready","priority_status":200,"due_at":28,"due_at_status":422},{"s":755,"priority":"ready","priority_status":200,"due_at":31,"due_at_status":422},{"s":770,"priority":"ready","priority_status":200,"due_at":34,"due_at_status":422},{"s":785,"priority":"ready","priority_status":200,"due_at":37,"due_at_status":422},{"s":800,"priority":"ready","priority_status":200,"due_at":39,"due_at_status":422},{"s":815,"priority":"ready","priority_status":200,"due_at":41,"due_at_status":422},{"s":830,"priority":"ready","priority_status":200,"due_at":44,"due_at_status":422},{"s":846,"priority":"ready","priority_status":200,"due_at":47,"due_at_status":422},{"s":861,"priority":"ready","priority_status":200,"due_at":50,"due_at_status":422},{"s":876,"priority":"ready","priority_status":200,"due_at":53,"due_at_status":422},{"s":891,"priority":"ready","priority_status":200,"due_at":55,"due_at_status":422},{"s":906,"priority":"ready","priority_status":200,"due_at":58,"due_at_status":422},{"s":921,"priority":"ready","priority_status":200,"due_at":61,"due_at_status":422},{"s":936,"priority":"ready","priority_status":200,"due_at":64,"due_at_status":422},{"s":951,"priority":"ready","priority_status":200,"due_at":66,"due_at_status":422},{"s":966,"priority":"ready","priority_status":200,"due_at":69,"due_at_status":422},{"s":982,"priority":"ready","priority_status":200,"due_at":71,"due_at_status":422},{"s":997,"priority":"ready","priority_status":200,"due_at":73,"due_at_status":422},{"s":1012,"priority":"ready","priority_status":200,"due_at":76,"due_at_status":422},{"s":1027,"priority":"ready","priority_status":200,"due_at":79,"due_at_status":422},{"s":1042,"priority":"ready","priority_status":200,"due_at":82,"due_at_status":422},{"s":1057,"priority":"ready","priority_status":200,"due_at":84,"due_at_status":422},{"s":1073,"priority":"ready","priority_status":200,"due_at":87,"due_at_status":422},{"s":1088,"priority":"ready","priority_status":200,"due_at":90,"due_at_status":422},{"s":1103,"priority":"ready","priority_status":200,"due_at":93,"due_at_status":422},{"s":1118,"priority":"ready","priority_status":200,"due_at":96,"due_at_status":422},{"s":1133,"priority":"ready","priority_status":200,"due_at":99,"due_at_status":422},{"s":1148,"priority":"ready","priority_status":200,"due_at":"ready","due_at_status":200}]
+Tests
+   ✓ HTTP 200
+   ✓ both fields ready after 1148 s and 77 polls
+   ✓ every answer while indexing was 422 with a whole index_progress from 0 to 99
+   ✓ index_progress never goes back, and once ready a field stays ready
+S21\S21-12 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ after the flip: 2 creates 201, 2 edits 200
+   ✓ exactly the 10 records written on the value, none missed across the flip
+   ✓ total 10, exact: a short first page (A2-4)
+   ✓ the record moved off the value while indexing is not listed
+   ✓ the value it moved to lists exactly it
+S21\S21-13 (200 OK) - 182 ms
+Tests
+   ✓ HTTP 200
+   ✓ admin: 3955 records over 20 pages; the JSON scan has 3955
+   ✓ the same records as the JSON scan (md5 of the sorted ids)
+   ✓ no record listed twice
+   ✓ every page meets the total contract (A2-1): this page capped, the limit-200 pages ["capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped","capped"]
+   ✓ total: exact up to 1,000, capped at 1,000 past it, or null when unknown
+   ✓ every listed record matches the filter
+S21\S21-14 (200 OK) - 113 ms
+Tests
+   ✓ HTTP 200
+   ✓ Alice: 203 records over 2 pages; the JSON scan has 203
+   ✓ the same records as the JSON scan (md5 of the sorted ids)
+   ✓ no record listed twice
+   ✓ every page meets the total contract (A2-1): this page exact, the limit-200 pages ["exact","exact"]
+   ✓ total: exact up to 1,000, capped at 1,000 past it, or null when unknown
+   ✓ every listed record matches the filter
+S21\S21-15 (200 OK) - 50 ms
+Tests
+   ✓ HTTP 200
+   ✓ admin: 555 records over 3 pages; the JSON scan has 555
+   ✓ the same records as the JSON scan (md5 of the sorted ids)
+   ✓ no record listed twice
+   ✓ every page meets the total contract (A2-1): this page exact, the limit-200 pages ["exact","exact","exact"]
+   ✓ total: exact up to 1,000, capped at 1,000 past it, or null when unknown
+   ✓ every listed record matches the filter
+S21\S21-16 (200 OK) - 32 ms
+Tests
+   ✓ HTTP 200
+   ✓ Alice: 25 records over 1 pages; the JSON scan has 25
+   ✓ the same records as the JSON scan (md5 of the sorted ids)
+   ✓ no record listed twice
+   ✓ every page meets the total contract (A2-1): this page exact, the limit-200 pages ["exact"]
+   ✓ total: exact up to 1,000, capped at 1,000 past it, or null when unknown
+   ✓ a short result (25 < 50 matches): exact on the first page (A2-4)
+   ✓ every listed record matches the filter
+S21\S21-17 (200 OK) - 32 ms
+Tests
+   ✓ HTTP 200
+   ✓ the admin finds the hidden value: total 1
+   ✓ Alice: no items, total 0, exact (never unknown: A2-4)
+   ✓ the same status and body as a value that exists nowhere
+   ✓ the control value she may read: total 1, exact
+S21\S21-18 (200 OK) - 43 ms
+Tests
+   ✓ HTTP 200
+   ✓ Bob lists tenant B's 50 priority-1 incidents
+   ✓ none of them is in tenant A's priority-1 list
+   ✓ tenant A's list is the tenant A scan, short of the all-tenant scan by tenant B's records
+S21\S21-19 (200 OK) - 28 ms
+S21.19 admin filter[priority]=1: p50 269 p95 428 max 555 ms, 419 requests (27.9/s), {"200":419}, total_state {"capped":395,"unknown":24}, unknown 5.7%
+S21.19 admin filter[priority]=3: p50 53 p95 109 max 181 ms, 578 requests (38.5/s), {"200":578}, total_state {"capped":578}, unknown 0%
+S21.19 admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: p50 74 p95 130 max 195 ms, 584 requests (38.9/s), {"200":584}, total_state {"exact":584}, unknown 0%
+S21.19 Alice filter[priority]=1: p50 285 p95 429 max 702 ms, 399 requests (26.6/s), {"200":399}, total_state {"exact":396,"unknown":3}, unknown 0.8%
+S21.19 Alice filter[priority]=3: p50 151 p95 247 max 465 ms, 563 requests (37.5/s), {"200":563}, total_state {"capped":563}, unknown 0%
+S21.19 Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: p50 52 p95 85 max 109 ms, 576 requests (38.4/s), {"200":576}, total_state {"exact":576}, unknown 0%
+S21.19 admin (none): p50 35 p95 58 max 139 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}, unknown 0%
+S21.19 Alice (none): p50 40 p95 73 max 105 ms, 584 requests (38.9/s), {"200":584}, total_state {"capped":584}, unknown 0%
+Tests
+   ✕ admin filter[priority]=1: p95 428 ms <= 350 ms (p50 269, max 555)
+
+File: S21\S21-19.bru
+
+  53 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  54 |    N.status(200);
+  55 |    const cells = JSON.parse(bru.getVar('s21_p95'));
+  56 |    cells.forEach(c => {
+  57 |      test(`${c.who} ${c.filter} (${c.band}): only 200s, ${c.n} requests, p50 ${c.p50} p95 ${c.p95} max ${c.max} ms, from ${c.started_at}`, () => { expect(Object.keys(c.statuses)).to.eql(['200']); expect(c.n).to.be.above(0); });
+> 58 |      if (c.limit_ms !== null) test(`${c.who} ${c.filter}: p95 ${c.p95} ms <= ${c.limit_ms} ms (p50 ${c.p50}, max ${c.max})`, () => expect(c.p95).to.be.at.most(c.limit_ms));
+  59 |      test(`${c.who} ${c.filter}: every 200 meets the total contract; total_state ${JSON.stringify(c.total_states)}, unknown ${c.unknown_share}%`, () => expect(c.broken).to.eql([]));
+  60 |      if (c.allowed_states) test(`${c.who} ${c.filter}: every total_state in ${JSON.stringify(c.allowed_states)} (unknown ${c.unknown_share}%)`, () =>
+  61 |        expect(Object.keys(c.total_states).filter(s => !c.allowed_states.includes(s))).to.eql([]));
+  62 |    });
+  63 |  }
+
+AssertionError: expected 428 to be at most 350
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:58:152
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:58:28
+    at Array.forEach (<anonymous>)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:56:7
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:63:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:15:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+
+   ✕ Alice filter[priority]=1: p95 429 ms <= 350 ms (p50 285, max 702)
+
+File: S21\S21-19.bru
+
+  53 |    const N = require('./lib/nava')({ test, expect, res, bru });
+  54 |    N.status(200);
+  55 |    const cells = JSON.parse(bru.getVar('s21_p95'));
+  56 |    cells.forEach(c => {
+  57 |      test(`${c.who} ${c.filter} (${c.band}): only 200s, ${c.n} requests, p50 ${c.p50} p95 ${c.p95} max ${c.max} ms, from ${c.started_at}`, () => { expect(Object.keys(c.statuses)).to.eql(['200']); expect(c.n).to.be.above(0); });
+> 58 |      if (c.limit_ms !== null) test(`${c.who} ${c.filter}: p95 ${c.p95} ms <= ${c.limit_ms} ms (p50 ${c.p50}, max ${c.max})`, () => expect(c.p95).to.be.at.most(c.limit_ms));
+  59 |      test(`${c.who} ${c.filter}: every 200 meets the total contract; total_state ${JSON.stringify(c.total_states)}, unknown ${c.unknown_share}%`, () => expect(c.broken).to.eql([]));
+  60 |      if (c.allowed_states) test(`${c.who} ${c.filter}: every total_state in ${JSON.stringify(c.allowed_states)} (unknown ${c.unknown_share}%)`, () =>
+  61 |        expect(Object.keys(c.total_states).filter(s => !c.allowed_states.includes(s))).to.eql([]));
+  62 |    });
+  63 |  }
+
+AssertionError: expected 429 to be at most 350
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:58:152
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\tools\bruno\node_modules\@usebruno\js\src\test.js:3:11
+    at test (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\tools\bruno\node_modules\@usebruno\js\src\utils\results.js:35:21)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:58:28
+    at Array.forEach (<anonymous>)
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:56:7
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:63:3
+    at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\docs\acceptance\guide\bruno\S21\S21-19.bru:15:11
+    at Script.runInContext (node:vm:149:12)
+    at runScript (C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1099-7f8db05fa5a2\workdir\kitrun\tools\bruno\node_modules\@usebruno\js\src\sandbox\node-vm\index.js:135:48)
+
+   ✓ HTTP 200
+   ✓ admin filter[priority]=1 (0.99% of the type, 0.5-2% band, no narrowing ACL): only 200s, 419 requests, p50 269 p95 428 max 555 ms, from 2026-12-07T17:01:09.305Z
+   ✓ admin filter[priority]=1: every 200 meets the total contract; total_state {"capped":395,"unknown":24}, unknown 5.7%
+   ✓ admin filter[priority]=3 (48.07% of the type, >= 40% band, no narrowing ACL): only 200s, 578 requests, p50 53 p95 109 max 181 ms, from 2026-12-07T17:01:26.606Z
+   ✓ admin filter[priority]=3: p95 109 ms <= 150 ms (p50 53, max 181)
+   ✓ admin filter[priority]=3: every 200 meets the total contract; total_state {"capped":578}, unknown 0%
+   ✓ admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z (0.14% of the type, below 0.5%, no narrowing ACL): only 200s, 584 requests, p50 74 p95 130 max 195 ms, from 2026-12-07T17:01:43.773Z
+   ✓ admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: p95 130 ms <= 150 ms (p50 74, max 195)
+   ✓ admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: every 200 meets the total contract; total_state {"exact":584}, unknown 0%
+   ✓ Alice filter[priority]=1 (0.99% of the type, 0.5-2% band, narrowing ACL): only 200s, 399 requests, p50 285 p95 429 max 702 ms, from 2026-12-07T17:02:00.934Z
+   ✓ Alice filter[priority]=1: every 200 meets the total contract; total_state {"exact":396,"unknown":3}, unknown 0.8%
+   ✓ Alice filter[priority]=3 (48.07% of the type, >= 40% band, narrowing ACL, p95 recorded only (S21c)): only 200s, 563 requests, p50 151 p95 247 max 465 ms, from 2026-12-07T17:02:18.114Z
+   ✓ Alice filter[priority]=3: every 200 meets the total contract; total_state {"capped":563}, unknown 0%
+   ✓ Alice filter[priority]=3: every total_state in ["capped","unknown"] (unknown 0%)
+   ✓ Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z (0.14% of the type, below 0.5%, narrowing ACL): only 200s, 576 requests, p50 52 p95 85 max 109 ms, from 2026-12-07T17:02:35.304Z
+   ✓ Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: p95 85 ms <= 150 ms (p50 52, max 109)
+   ✓ Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: every 200 meets the total contract; total_state {"exact":576}, unknown 0%
+   ✓ admin (none) (no filter (control, reported only)): only 200s, 584 requests, p50 35 p95 58 max 139 ms, from 2026-12-07T17:02:52.474Z
+   ✓ admin (none): every 200 meets the total contract; total_state {"capped":584}, unknown 0%
+   ✓ Alice (none) (no filter (control, reported only)): only 200s, 584 requests, p50 40 p95 73 max 105 ms, from 2026-12-07T17:03:09.655Z
+   ✓ Alice (none): every 200 meets the total contract; total_state {"capped":584}, unknown 0%
+
+📊 Execution Summary
+┌───────────────┬──────────────────────────┐
+│ Metric        │          Result          │
+├───────────────┼──────────────────────────┤
+│ Status        │          ✗ FAIL          │
+├───────────────┼──────────────────────────┤
+│ Requests      │ 19 (18 Passed, 1 Failed) │
+├───────────────┼──────────────────────────┤
+│ Tests         │         110/112          │
+├───────────────┼──────────────────────────┤
+│ Assertions    │           0/0            │
+├───────────────┼──────────────────────────┤
+│ Duration (ms) │         1309742          │
+└───────────────┴──────────────────────────┘
+Wrote html results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1099-7f8db05fa5a2/workdir/kitrun/docs/acceptance/guide/reports/S21.html
+Wrote json results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1099-7f8db05fa5a2/workdir/kitrun/docs/acceptance/guide/reports/S21.json
+Wrote junit results to C:/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1099-7f8db05fa5a2/workdir/kitrun/docs/acceptance/guide/reports/S21.junit.xml
+api-test: reports in /c/Users/vknav/multica_workspaces/ticket-4c6f7183f414/tick-1099-7f8db05fa5a2/workdir/kitrun/docs/acceptance/guide/reports/S21.{junit.xml,html,json}
+api-test: FAILED (bru exit 1)
+s21: 5. side tables against a JSON scan (2026-12-07T17:03:45Z)
+              tenant_id               | field_key | value_type | state | progress | requested_version |          updated_at           
+--------------------------------------+-----------+------------+-------+----------+-------------------+-------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | due_at    | ts         | ready |      100 |                 3 | 2026-12-07 17:00:51.657788+00
+ 00000000-0000-4000-8000-0000000000a1 | priority  | num        | ready |      100 |                 1 | 2026-12-07 16:40:51.697677+00
+ 00000000-0000-4000-8000-0000000000a1 | priority  | num        | ready |      100 |                 3 | 2026-12-07 16:51:38.428475+00
+ 00000000-0000-4000-8000-0000000000a1 | risk      | text       | ready |      100 |                 1 | 2026-12-07 16:40:51.697677+00
+ 00000000-0000-4000-8000-0000000000b1 | priority  | num        | ready |      100 |                 1 | 2026-12-07 16:40:51.697677+00
+ 00000000-0000-4000-8000-0000000000b1 | priority  | num        | ready |      100 |                 1 | 2026-12-07 16:40:51.697677+00
+ 00000000-0000-4000-8000-0000000000b1 | risk      | text       | ready |      100 |                 1 | 2026-12-07 16:40:51.697677+00
+
+SELECT 400006
+SELECT 3
+  field   | scan_rows | side_rows | missing | surplus | wrong 
+----------+-----------+-----------+---------+---------+-------
+ priority |    400006 |    400006 |       0 |       0 |     0
+ due_at   |    400006 |    400006 |       0 |       0 |     0
+
+       check        | rows 
+--------------------+------
+ tenant B side rows |    0
+
+                           info                           | rows 
+----------------------------------------------------------+------
+ tenant B priority side rows (its own index, 50 expected) |   50
+
+        due_at        | records |          first_write          |          last_write           
+----------------------+---------+-------------------------------+-------------------------------
+ 2026-12-30T12:00:17Z |      10 | 2026-12-07 16:41:54.637318+00 | 2026-12-07 17:01:02.803439+00
+ 2026-12-30T12:00:18Z |       1 | 2026-12-07 16:41:55.107079+00 | 2026-12-07 16:41:55.107079+00
+
+ relname | n_live_tup |         last_analyze          |       last_autoanalyze        | autoanalyze_count 
+---------+------------+-------------------------------+-------------------------------+-------------------
+ records |     400056 | 2026-12-07 16:41:17.544294+00 |                               |                 0
+ rfv_num |     400056 |                               | 2026-12-07 16:50:59.492619+00 |                10
+ rfv_ts  |     399992 |                               | 2026-12-07 17:00:09.597735+00 |                 9
+
+ relname | relpages | relallvisible | all_visible_pct | n_live_tup |        last_autovacuum        | autovacuum_count 
+---------+----------+---------------+-----------------+------------+-------------------------------+------------------
+ rfv_num |     4206 |          3739 |            88.9 |     400056 | 2026-12-07 16:49:59.422026+00 |                8
+ rfv_ts  |     4546 |          4545 |           100.0 |     399992 | 2026-12-07 17:01:09.744795+00 |                8
+
+       statistic       | exists | kinds | mcv_built | mcv_items 
+-----------------------+--------+-------+-----------+-----------
+ records_acl_group_mcv | t      | m     | t         |         2
+
+BEGIN
+CREATE TABLE
+DO
+           plan            | error | top_node | top_rows | top_cost |      driven_from      |                indexes                 
+---------------------------+-------+----------+----------+----------+-----------------------+----------------------------------------
+ alice AND page (nava_app) |       | Limit    | 26       | 4850.39  | due_at (rfv_ts_value) | records_pkey,rfv_num_pkey,rfv_ts_value
+
+COMMIT
+evidence: 19 requests, 2 failed tests
+s21: 6. ADR-006-A2 report: total_state, the >= 40% ACL cell, controls (2026-12-07T17:03:52Z)
+S21-12: 10 items, total 10, total_state exact (short result)
+S21-13: 50 items, total 1000, total_state capped
+S21-14: 50 items, total 203, total_state exact
+S21-15: 50 items, total 555, total_state exact
+S21-16: 25 items, total 25, total_state exact (short result)
+S21-17: 0 items, total 0, total_state exact (short result)
+S21-18: 50 items, total 50, total_state exact (short result)
+
+S21.19 cells (client latency, 8 clients, ms):
+who    filter                                                          p50   p95   max     n  total_state                          unknown
+admin  filter[priority]=1                                               269   428   555   419  {"capped":395,"unknown":24}          5.7%
+       server page 87/156, count 103/181, request 218/370, serve 231/409, auth 14/36, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority]=3                                                53   109   181   578  {"capped":578}                       0%
+       server page 13/24, count 13/24, request 34/61, serve 41/73, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   74   130   195   584  {"exact":584}                        0%
+       server page 16/61, count 14/57, request 52/174, serve 62/179, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=1                                               285   429   702   399  {"exact":396,"unknown":3}            0.8%
+       server page 117/201, count 88/142, request 232/379, serve 251/439, auth 15/42, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=3                                               151   247   465   563  {"capped":563}                       0%
+       server page 15/45, count 66/124, request 98/174, serve 115/196, auth 13/34, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   52    85   109   576  {"exact":576}                        0%
+       server page 13/27, count n/a (no observations), request 32/49, serve 39/68, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  (none)                                                            35    58   139   584  {"capped":584}                       0%
+       server page 13/24, count 13/24, request 14/38, serve 21/47, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  (none)                                                            40    73   105   584  {"capped":584}                       0%
+       server page 13/24, count 13/24, request 20/47, serve 32/57, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+
+>= 40% ACL cell (Alice filter[priority]=3): p95 247 ms (recorded, not asserted: S21c TICK-1159), unknown 0% of 563, total_state {"capped":563}, from 2026-12-07T17:02:18.114Z
+rfv_num at 2026-12-07T17:02:12Z: relpages 4206, relallvisible 3739 (88.9% all-visible), last autovacuum 2026-12-07 16:49:59.422026+00, last autoanalyze 2026-12-07 16:50:59.492619+00
+no-filter control (admin): p50 35 p95 58 ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)
+no-filter control (Alice): p50 40 p95 73 ms
+host during S21.19: quiet (other stacks' CPU median 1%, max 6% at 2026-12-07T17:03:02Z (multica-postgres-1=5.90 multica-backend-1=0.15 multica-frontend-1=0.00); 11 samples 2026-12-07T17:00:51Z to 2026-12-07T17:03:16Z)
+
+run conditions: clean (quiet host at start and during S21.19, both controls <= 80 ms)
+
+kit report: PASS
+s21: FAILED: S21 at 8ee8d8fc64b91792457144a49bde680b92c0a955; evidence in docs/acceptance/S21/evidence (2026-12-07T17:03:55Z)
+EXIT=1

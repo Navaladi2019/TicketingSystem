@@ -1,0 +1,36 @@
+S21-12: 10 items, total 10, total_state exact (short result)
+S21-13: 50 items, total 1000, total_state capped
+S21-14: 50 items, total 203, total_state exact
+S21-15: 50 items, total 555, total_state exact
+S21-16: 25 items, total 25, total_state exact (short result)
+S21-17: 0 items, total 0, total_state exact (short result)
+S21-18: 50 items, total 50, total_state exact (short result)
+
+S21.19 cells (client latency, 8 clients, ms):
+who    filter                                                          p50   p95   max     n  total_state                          unknown
+admin  filter[priority]=1                                               281   420   610   411  {"capped":385,"unknown":26}          6.3%
+       server page 81/163, count 98/179, request 209/370, serve 223/417, auth 14/35, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority]=3                                                65   107   194   572  {"capped":572}                       0%
+       server page 14/42, count 13/32, request 37/93, serve 45/111, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   98   168   258   579  {"exact":579}                        0%
+       server page 31/170, count 19/100, request 69/316, serve 84/329, auth 13/31, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=1                                               344   516   745   333  {"exact":321,"unknown":12}           3.6%
+       server page 108/243, count 88/162, request 226/444, serve 254/474, auth 16/47, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=3                                               163   260   356   558  {"capped":557,"unknown":1}           0.2%
+       server page 15/44, count 65/114, request 104/177, serve 120/205, auth 14/38, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   52    85   119   575  {"exact":575}                        0%
+       server page 13/25, count n/a (no observations), request 23/48, serve 35/63, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  (none)                                                            45    74   148   574  {"capped":574}                       0%
+       server page 13/24, count 13/24, request 15/45, serve 22/50, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  (none)                                                            57    89   126   578  {"capped":578}                       0%
+       server page 13/24, count 13/24, request 30/48, serve 39/65, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+
+>= 40% ACL cell (Alice filter[priority]=3): p95 260 ms (recorded, not asserted: S21c TICK-1159), unknown 0.2% of 558, total_state {"capped":557,"unknown":1}, from 2026-12-07T16:33:44.297Z
+rfv_num at 2026-12-07T16:33:36Z: relpages 4547, relallvisible 4546 (100.0% all-visible), last autovacuum 2026-12-07 16:23:38.648647+00, last autoanalyze 2026-12-07 16:22:38.746651+00
+no-filter control (admin): p50 45 p95 74 ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)
+no-filter control (Alice): p50 57 p95 89 ms
+host during S21.19: busy (10 of 10 samples 2026-12-07T16:32:09Z to 2026-12-07T16:34:49Z; first at 2026-12-07T16:32:09Z: authz.test.exe x1 go.exe x7 golangci-lint.exe x1 isolation.test.exe x1)
+
+run conditions: FLAGGED (host busy at start (host-check.txt); host busy during S21.19 at 2026-12-07T16:32:09Z (host-during.txt); Alice no-filter control p95 89 ms > 80 ms); the run counts on its cells
+
+kit report: PASS

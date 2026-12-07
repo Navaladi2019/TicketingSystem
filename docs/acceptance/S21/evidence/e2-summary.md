@@ -184,3 +184,28 @@ Another task's lint (up to 30 `go.exe`) also ran 07:09–07:16, during the backf
 - The server's own `serve` p95 is about 156 ms, at the limit. About 50 ms more sits between `serve` and the client.
 - Alice's no-filter control was 149 ms p95 here, against 48–51 ms in the earlier valid runs, and admin's was 74 ms, just under the 80 ms validity limit. Both no-filter cells were slow while every probe read quiet.
 - `rfv_num` was 87.3% all-visible at the cell. Autovacuum finished at 13:24, three minutes before S21.19.
+
+## Final A4 slot (2026-12-07, from 15:57 UTC): two valid reds on `priority=1`
+
+**Build:** `TICK-1159/s21c-e2` at `8ee8d8fc64b91792457144a49bde680b92c0a955` (TICK-1307, TICK-1309's MCV statistic, the no-filter phase timings), `CountBudget` 170 ms, workers off. Kit from this branch at `034fdfb3`: a busy host or a slow control is now a flagged line, not a void.
+
+| Run | Folder | Conditions | Result | Missed cells (client p95) | ≥ 40% cell p95 | `unknown` (worst cell) |
+|---|---|---|---|---|---|---|
+| smoke (unscored) | `a4-final-smoke/` | FLAGGED: my own `task test` / `task lint` were running; Alice control 89 ms | FAILED | admin `priority=1` 420, Alice `priority=1` 516, admin AND 168 | 260 | 6.3% (admin `priority=1`) |
+| final-1 | `a4-final-1/` | clean: other CPU median 1%, max 6%; controls 58 / 73 ms | **FAILED** | admin `priority=1` **428**, Alice `priority=1` **429** | 247 (0% unknown, capped 100%) | **5.7%** (admin `priority=1`, 24 of 419) |
+| final-2 | `a4-final-2/` | clean: other CPU median 1%, max 18%; controls 43 / 75 ms | **FAILED** | Alice `priority=1` **386** (admin 273) | 164 (0% unknown, capped 100%) | 0% |
+
+**Server phases on the missed cells, p50/p95 in ms** (bucket-interpolated):
+
+| Run | Cell | Client p95 | `page` | `count` | `request` | `serve` | `acquire` | total_state |
+|---|---|---|---|---|---|---|---|---|
+| final-1 | admin `priority=1` | 428 | 87/156 | 103/181 | 218/370 | 231/409 | 13/24 | capped 395, unknown 24 |
+| final-1 | Alice `priority=1` | 429 | 117/201 | 88/142 | 232/379 | 251/439 | 13/24 | exact 396, unknown 3 |
+| final-2 | admin `priority=1` | 273 | 58/95 | 64/110 | 141/228 | 152/241 | 13/24 | capped 556 |
+| final-2 | Alice `priority=1` | 386 | 98/189 | 70/120 | 188/340 | 203/373 | 13/24 | exact 453 |
+
+**Reading:**
+- The ≥ 40% ACL cell and both AND cells are within budget in both scored runs (AND p95 130 / 85 and 70 / 55 ms).
+- The miss is the `priority=1` cells: `page` plus `count` run in sequence and add up to most of `request`. `acquire` stays flat at 13/24, so the pool is not the wait.
+- On final-1, admin `priority=1` hit the 170 ms count budget often enough that 5.7% of answers came back `unknown`.
+- The slot is kept for one agreed fix and a rerun from this task.
