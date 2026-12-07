@@ -250,7 +250,8 @@ func TestFilterCountChangesOnlyItsArm(t *testing.T) {
 	}
 }
 
-// A5-10: one counter by outcome and shape="filter", with no other label.
+// A5-10: one counter by outcome, and an F term counted under its page shape
+// and under shape="filter" too, with no other label.
 // Not parallel: the metrics are the process's.
 func TestFilterMetrics(t *testing.T) {
 	reader := ptReader()
@@ -290,7 +291,7 @@ func TestFilterMetrics(t *testing.T) {
 	large, m := int64(400_000), int64(12_501)
 	chooseWith(t, &shapeTx{tenant: utTenant().String(), estimate: &large, fs: []int64{1}, p3: &m}, fm(7))
 	after := read()
-	for _, key := range []string{"outcome=filter", "shape=filter"} {
+	for _, key := range []string{"outcome=filter", "shape=filter", "shape=walk"} {
 		if after[key] != before[key]+1 {
 			t.Errorf("%s: %d -> %d, want one more", key, before[key], after[key])
 		}

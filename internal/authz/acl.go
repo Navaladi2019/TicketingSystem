@@ -405,6 +405,7 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 	}
 	// F (ADR-010-A5 A5-2): in the arm its leaf drives, and there only, the leaf
 	// is W0. The rest of the term is as it was.
+	var fArgs [][]any
 	for i, k := range keys {
 		if k == "" {
 			continue
@@ -421,6 +422,7 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 		} else {
 			out.CountWhere = compileRead(planned, f)
 		}
+		fArgs = append(fArgs, f.args)
 	}
 	page := &compiler{alias: alias, base: argBase, walk: true, c3: c3, records: records}
 	if split {
@@ -430,6 +432,11 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 	}
 	if !reflect.DeepEqual(page.args, count.args) {
 		panic("authz: the page and count terms bind different arguments")
+	}
+	for _, a := range fArgs {
+		if !reflect.DeepEqual(a, page.args) {
+			panic("authz: the page and an F count term bind different arguments")
+		}
 	}
 	out.Args = count.args
 	out.AllRows = slices.ContainsFunc(planned, func(pp plannedPolicy) bool { return pp.err == nil && pp.tree.op == pTrue })

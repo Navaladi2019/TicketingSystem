@@ -315,8 +315,8 @@ arm matches nothing (A3-R1, accepted as margin). Results:
   whether S has at least 20,222 units (`AR-TICK-1040-01`). A count read by a
   Seq Scan can also take time over other tenants' rows (`AR-TICK-1143-01`).
 - **Metrics** (no tenant label): `authz_under_list_shape_total{shape}`, with
-  `shape` `c3`, `walk` (A2-5a counts as `walk`), `records` (R) or `filter`
-  (the count is F), `authz_under_filter_probe_total{outcome}`, and the
+  `shape` `c3`, `walk` (A2-5a counts as `walk`), `records` (R); a term
+  whose count is F is also counted as `filter`, `authz_under_filter_probe_total{outcome}`, and the
   histogram `authz_under_probe_seconds`, which also covers the folded probe.
 - **No size cap.** The old 10,000-unit `MaxUnderSet`, its 500
   `access_scope_too_large` and `authz_under_set_too_large_total` are gone

@@ -354,15 +354,14 @@ func ChooseListShapes(ctx context.Context, tx pgx.Tx, pol *Policy, p identity.Pr
 			return ListShapes{}, err
 		}
 		out.chosen[l.key] = got.page
-		label := shapeLabel(got.page)
+		countShape(ctx, got.page)
 		if got.outcome != "" {
 			countFilterProbe(ctx, got.outcome)
 		}
 		if got.outcome == outcomeFilter {
 			out.filtered[l.key] = got.match
-			label = shapeLabelFilter
+			countShapeLabel(ctx, shapeLabelFilter)
 		}
-		countShapeLabel(ctx, label)
 	}
 	return out, nil
 }

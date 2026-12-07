@@ -172,7 +172,7 @@ severity = &#x27;ERROR&#x27;                   -- by level
 <tr>
 <td><code>authz_under_list_shape_total{shape}</code></td>
 <td>nava-core</td>
-<td>Region terms of list requests by page shape: <code>c3</code>, <code>walk</code> (the rare-type shortcut counts as <code>walk</code>) or <code>records</code>; <code>filter</code> replaces the page shape when the term's count is driver F (ADR-010-A5). <code>records</code> is shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising <code>records</code> share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index)</td>
+<td>Region terms of list requests by page shape: <code>c3</code>, <code>walk</code> (the rare-type shortcut counts as <code>walk</code>) or <code>records</code>; a term whose count is driver F is also counted as <code>filter</code> (ADR-010-A5), so the sum over <code>shape</code> exceeds the number of terms. <code>records</code> is shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising <code>records</code> share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index)</td>
 </tr>
 <tr>
 <td><code>authz_under_filter_probe_total{outcome}</code></td>

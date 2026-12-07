@@ -41,8 +41,9 @@ const PolicyRefMissingMetric = "authz.policy_ref.missing"
 
 // UnderListShapeMetric counts the region terms of list requests by the page
 // shape chosen (ADR-010-A2 A2-10, ADR-010-A3 A3-8): shape="c3", "walk" or
-// "records", A2-5a's rare-type shortcut counted as walk; "filter" (A5-10) for
-// a term whose count is driver F, in place of its page shape. Prometheus: authz_under_list_shape_total{shape}.
+// "records", A2-5a's rare-type shortcut counted as walk. A term whose count is
+// driver F is counted again under "filter" (A5-10), so the sum over shape no
+// longer equals the number of terms. Prometheus: authz_under_list_shape_total{shape}.
 // No tenant, user, unit, count or K* attribute: the shape is the only one.
 const UnderListShapeMetric = "authz.under_list_shape"
 
@@ -113,7 +114,7 @@ func RegisterMetrics(mp metric.MeterProvider) error {
 		return fmt.Errorf("authz: %s: %w", PolicyRefMissingMetric, err)
 	}
 	sh, err := meter.Int64Counter(UnderListShapeMetric,
-		metric.WithDescription("Region terms of list requests by the page shape the probe chose, c3, walk or records (ADR-010-A2 A2-5, A2-10; ADR-010-A3 A3-8). No tenant label."))
+		metric.WithDescription("Region terms of list requests by the page shape the probe chose, c3, walk or records; a term counted by driver F is also counted as filter, so the sum exceeds the terms (ADR-010-A2 A2-5, A2-10; A3-8; A5-10). No tenant label."))
 	if err != nil {
 		return fmt.Errorf("authz: %s: %w", UnderListShapeMetric, err)
 	}
