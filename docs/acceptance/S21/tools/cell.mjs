@@ -80,7 +80,7 @@ const scrapes = parseScrapes((before || '') + '\n' + after, query.includes('filt
 const out = [`cell ${label ? label + ' ' : ''}${who} ${query}: ${clients} clients, ${rate}/s, ${seconds} s, n ${ms.length} ${JSON.stringify(statuses)}`,
   `client p50 ${q(0.5)} p95 ${q(0.95)} max ${Math.round(ms[ms.length - 1])} ms`];
 if (scrapes.length === 2) {
-  for (const phase of ['request', 'page', 'count', 'serve', 'auth', 'write', 'acquire']) {
+  for (const phase of ['request', 'page', 'count', 'serve', 'auth', 'write', 'acquire', 'count_acquire', 'count_serial']) {
     const b0 = scrapes[0].buckets[phase] || new Map(), b1 = scrapes[1].buckets[phase];
     if (!b1) { out.push(`server ${phase} n/a`); continue; }
     const d = new Map([...b1.entries()].map(([le, n]) => [le, n - (b0.get(le) || 0)]));
