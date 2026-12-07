@@ -318,8 +318,11 @@ function report() {
   const alc = cs.find((c) => c.who === 'Alice' && c.filter === '(none)');
   if (alc) lines.push(`no-filter control (Alice): p50 ${alc.p50} p95 ${alc.p95} ms`);
   // Run validity (acceptance criterion 1): a quiet host at start, a quiet host
-  // from just before S21.19 to its end (TICK-1099), and the admin no-filter
-  // control <= 80 ms p95. A void run neither counts nor resets.
+  // from just before S21.19 to its end (TICK-1099), and both no-filter
+  // controls, admin's and Alice's, <= 80 ms p95. Alice's joined on 2026-12-07
+  // (TICK-1099): run A4-2 had it at 149 ms while every probe read quiet; that
+  // run stays recorded as it was judged then. A void run neither counts nor
+  // resets.
   const hf = join(dir, 'host-check.txt');
   const host = existsSync(hf) ? (/^host_at_start: (\S+)/m.exec(readFileSync(hf, 'utf8')) || [])[1] : undefined;
   const why = [];
@@ -330,7 +333,9 @@ function report() {
   if (mid.void) why.push(mid.void);
   if (!ctl) why.push('admin no-filter control not measured');
   else if (!(ctl.p95 <= 80)) why.push(`admin no-filter control p95 ${ctl.p95} ms > 80 ms`);
-  lines.push('', why.length ? `run validity: VOID (${why.join('; ')})` : 'run validity: VALID (quiet host at start and during S21.19, control <= 80 ms)');
+  if (!alc) why.push('Alice no-filter control not measured');
+  else if (!(alc.p95 <= 80)) why.push(`Alice no-filter control p95 ${alc.p95} ms > 80 ms`);
+  lines.push('', why.length ? `run validity: VOID (${why.join('; ')})` : 'run validity: VALID (quiet host at start and during S21.19, both controls <= 80 ms)');
   lines.push('', fail.length ? 'kit report: FAIL\n  ' + fail.join('\n  ') : 'kit report: PASS');
   const text = lines.join('\n') + '\n';
   writeFileSync(join(dir, 'p95.txt'), text);
