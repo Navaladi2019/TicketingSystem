@@ -172,7 +172,12 @@ severity = &#x27;ERROR&#x27;                   -- by level
 <tr>
 <td><code>authz_under_list_shape_total{shape}</code></td>
 <td>nava-core</td>
-<td>Region terms of list requests by page shape: <code>c3</code>, <code>walk</code> (the rare-type shortcut counts as <code>walk</code>) or <code>records</code>, shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising <code>records</code> share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index)</td>
+<td>Region terms of list requests by page shape: <code>c3</code>, <code>walk</code> (the rare-type shortcut counts as <code>walk</code>) or <code>records</code>; a term whose count is driver F is also counted as <code>filter</code> (ADR-010-A5), so the sum over <code>shape</code> exceeds the number of terms. <code>records</code> is shape R of ADR-010-A3 (a concentrated type under a large subtree reads its own records). No tenant, user, unit, n or α label. A rising <code>records</code> share while the record-list p95 is above 100 ms is the trigger of A3-R5 and A3-R2 (a stale-low N̂_e, or the R count off its covering index)</td>
+</tr>
+<tr>
+<td><code>authz_under_filter_probe_total{outcome}</code></td>
+<td>nava-core</td>
+<td>Region terms of lists with an eligible text filter, by the filter probe's outcome, checked in this order: <code>broad</code> (f &gt; 2,500), <code>floor</code> (fewer than 5,000 tickets under the units), <code>cc</code> (5·f &gt; m′), <code>filter</code> (driver F chosen). No tenant, user, field or value label. <code>floor</code> lists above 30 ms p95 reopen A5-R4; <code>broad</code> dominating for a selective field reopens A5-R6</td>
 </tr>
 <tr>
 <td><code>authz_under_probe_seconds</code></td>
@@ -303,7 +308,7 @@ each case against a mutant of the rule as well.</p>
 <p>Spans carry no client values or personal data. Logs carry no raw path, query, headers, client IP or tokens. The full list of controls and known gaps is in <a href="../../../docs/architecture/observability-notes.md">observability-notes.md</a>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../operations/embedding.html">&larr; Embedding records in your app</a><a class="next" href="../operations/acl-document-limit.html">Access document size limit (NAVA_ACL_MAX_DOCUMENT_BYTES) &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 6cc0f72bc0de (2026-12-07)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 7c69cb7591d6 (2026-12-07)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

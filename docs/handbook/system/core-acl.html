@@ -279,7 +279,7 @@ surviving <code>under</code> leaf" in A3-2 means per leaf that drives a term.</p
 <tbody>
 <tr>
 <td>P3, the probe</td>
-<td>Counts the type's records under U, stopping at K* + 1. It never sees a request filter</td>
+<td>Counts the type's records under U, stopping at K* + 1. With eligible filters the same statement also counts their matches (driver F, below)</td>
 </tr>
 <tr>
 <td>Folded probe (A3-2 step 4)</td>
@@ -316,6 +316,29 @@ P3's value, computed in the same statement, picks C3 or W0 and the count
 stays CC, exactly as in A2. A subtree of U_hash units or more never gets R,
 so R never runs without its hashed closure set.</li>
 </ol>
+<h3 id="the-count-under-a-selective-text-filter-driver-f-adr-010-a5">The count under a selective text filter: driver F (ADR-010-A5)</h3>
+<p>When a list filters on one value of a text field, a leaf's <strong>count</strong> can be
+driven by the records holding that value instead of by the units. The page,
+the rows, the total and the count budget do not change.</p>
+<ul>
+<li><strong>Eligible filter (A5-1).</strong> A field stored in <code>rfv_text</code>, compared with <code>eq</code>
+(or <code>in</code> with one value), with no open ADR-009 backfill window on it, after
+the masked-field gate. The route resolves the window before the probe.</li>
+<li><strong>Probe (A5-4, A5-5).</strong> The same single statement also returns, for the first
+three eligible filters by field id, <code>f_i</code> capped at 2,501; f is the smallest
+and i* its filter (a tie picks the lower field id). When f ≤ F*, P3 is
+capped at max(K*, 12,500) + 1 and gives m′; P3 is skipped only on an R path
+with f &gt; F*.</li>
+<li><strong>Selector (A5-3), per leaf, after A3.</strong> F iff f ≤ F* = 2,500,
+γ·f ≤ m′ (γ = 5) and m′ ≥ 5,000 (γ·T_min, T_min = K*'s floor). F also
+replaces an R count. A rare type (A2-5a) runs no probe and never gets F.</li>
+<li><strong>Count shape per leaf.</strong> CC, R or F (<code>ListShapes</code>).</li>
+<li><strong>The text (A5-2).</strong> <code>SELECT DISTINCT record_id</code> of i*'s value, then a
+<code>LATERAL</code> read of each record that meets the arm's whole condition, its
+region leaf as W0. The inner <code>LIMIT 1001</code> is the fence that keeps
+<code>records</code> on the inner side of the nested loop. The inner read needs custom
+plans (<code>plan_cache_mode</code> on <code>nava_app</code>, A5-R2).</li>
+</ul>
 <p><strong>Computed constants, not settings</strong> (A3-3). Like K*, they guard a budget
 every tenant shares, so no tenant or operator sets them:</p>
 <table>
@@ -341,6 +364,21 @@ every tenant shares, so no tenant or operator sets them:</p>
 <td>U_hash (<code>uHash</code>)</td>
 <td>20,222 = 2·U_cert</td>
 <td>The largest subtree, exclusive, for which R runs. The CI plan test pins <code>hashed SubPlan</code> at 10,111 and 20,222 units</td>
+</tr>
+<tr>
+<td>F* (<code>FStar</code>)</td>
+<td>2,500</td>
+<td>The most matches F drives (A5-3); f is counted up to 2,501. SP-1h's largest f under 30 ms was 4,000; a 3,033-unit caller with spread tickets reads 30.8 ms there</td>
+</tr>
+<tr>
+<td>γ (<code>gamma</code>)</td>
+<td>5</td>
+<td>One F match costs about five CC tickets (A5-3)</td>
+</tr>
+<tr>
+<td>T_min (<code>tMin</code>)</td>
+<td>1,000 = <code>KStarMin</code></td>
+<td>With m′ ≥ γ·T_min, the threshold timing can reveal never drops below 1,000 records; a test keeps the two equal</td>
 </tr>
 </tbody>
 </table>
@@ -415,7 +453,8 @@ whether N̂_e exceeds α·U_cert, whether S has at least ⌈N̂_e/α⌉ units, a
 whether S has at least 20,222 units (<code>AR-TICK-1040-01</code>). A count read by a
 Seq Scan can also take time over other tenants' rows (<code>AR-TICK-1143-01</code>).</li>
 <li><strong>Metrics</strong> (no tenant label): <code>authz_under_list_shape_total{shape}</code>, with
-<code>shape</code> <code>c3</code>, <code>walk</code> (A2-5a counts as <code>walk</code>) or <code>records</code> (R), and the
+<code>shape</code> <code>c3</code>, <code>walk</code> (A2-5a counts as <code>walk</code>), <code>records</code> (R); a term
+whose count is F is also counted as <code>filter</code>, <code>authz_under_filter_probe_total{outcome}</code>, and the
 histogram <code>authz_under_probe_seconds</code>, which also covers the folded probe.</li>
 <li><strong>No size cap.</strong> The old 10,000-unit <code>MaxUnderSet</code>, its 500
 <code>access_scope_too_large</code> and <code>authz_under_set_too_large_total</code> are gone
@@ -585,6 +624,7 @@ are the SQL rendering of the same plan <code>Allows</code> evaluates.</li>
 <h3>ADR ADR-010-A2</h3><ul><li><a href="../adr/adr-010-a2.html">ADR-010-A2: the region leaf on org_unit_closure, a capped count, and C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010-e4.html">ADR-010-E4: the region tree is kept current with partial writes</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/org-units.html">Org units, membership and the closure</a></li><li><a href="../database/record-estimates.html">Record estimates (entity_record_estimates)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li></ul>
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li></ul>
+<h3>ADR ADR-010-A5</h3><ul><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li></ul>
 <h3>ADR ADR-010-E3</h3><ul><li><a href="../adr/adr-010-e3.html">ADR-010-E3: CI-6 rewrite (c), one-group caller: my_groups renders scalar</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li></ul>
 <h3>Operation explainAccess</h3><ul><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li></ul>
 <h3>Operation getEntityTypeAccess</h3><ul><li><a href="../stories/s10.html">S10: A service-desk agent sees only their group&#x27;s incidents; masked fields stay hidden</a></li><li><a href="../stories/s30.html">S30: Admins compose access rules from named conditions with AND, OR and NOT</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Set access rules and field masks</a></li></ul>
@@ -596,7 +636,7 @@ are the SQL rendering of the same plan <code>Allows</code> evaluates.</li>
 <h3>Invariant I5</h3><ul><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s19.html">S19: A record number can carry a branch or other enum code</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/one-authorization-layer.html">I5: One authorization layer, inside the query</a></li></ul>
 <h3>Invariant I8</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s33.html">S33: Tenant onboarding leaves a platform-only audit record</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-metadata.html">Core: metadata engine (entity definitions and versions)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 6cc0f72bc0de (2026-12-07)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 7c69cb7591d6 (2026-12-07)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

@@ -267,7 +267,8 @@ type ListRead struct {
 	// Drivers holds one entry per branch, or one for Where when there are no
 	// branches: the closure driver of that term's count when it is a region
 	// term (an under leaf, alone or ANDed with other terms), else the zero
-	// RegionDriver. The page never uses them; A2-5a and R have none.
+	// RegionDriver. The page never uses them; A2-5a and R have none, unless
+	// the term's count is driver F (BindCountDrivers).
 	Drivers []RegionDriver
 	// Materialize has one entry per term, as Drivers: true when the term is
 	// a region term rendered C3, whose page statement reads the term's rows
@@ -289,8 +290,33 @@ type ListRead struct {
 // The units kept have disjoint subtrees (a unit has one parent), so no record
 // is reached twice. From uses only placeholders the term itself binds, so a
 // statement that holds both binds no extra argument.
+//
+// With driver F (ADR-010-A5 A5-2) the driver is the records holding match's
+// value: Col is "id", the record column Key equals ("" is org_unit_id), and
+// From is empty until BindCountDrivers numbers its field and value.
 type RegionDriver struct {
-	From, Key string
+	From, Key, Col string
+	// match is F's filter, and tenant the leaf's tenant placeholder.
+	match  *MatchFilter
+	tenant string
+}
+
+// BindCountDrivers renders each F driver of lr with its field id and value as
+// the placeholders after base, the last one the count statement already binds,
+// and returns those arguments, for the count statement alone.
+func (lr *ListRead) BindCountDrivers(base int) []any {
+	var args []any
+	for i := range lr.Drivers {
+		d := &lr.Drivers[i]
+		if d.match == nil {
+			continue
+		}
+		args = append(args, d.match.FieldID, d.match.Value)
+		d.From = "(SELECT DISTINCT acl_fv.record_id FROM rfv_text acl_fv WHERE acl_fv.tenant_id = " + d.tenant +
+			"::uuid AND acl_fv.field_id = $" + strconv.Itoa(base+len(args)-1) + "::uuid AND acl_fv.value = $" +
+			strconv.Itoa(base+len(args)) + `::text COLLATE "C") acl_fm`
+	}
+	return args
 }
 
 // ReadList is ReadPredicate with the count's region drivers, from the same
@@ -377,6 +403,27 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 			out.CountWhere = compileRead(planned, count)
 		}
 	}
+	// F (ADR-010-A5 A5-2): in the arm its leaf drives, and there only, the leaf
+	// is W0. The rest of the term is as it was.
+	var fArgs [][]any
+	for i, k := range keys {
+		if k == "" {
+			continue
+		}
+		if _, ok := shapes.filterOf(k); !ok {
+			continue
+		}
+		own := k
+		f := &compiler{alias: alias, base: argBase, walk: shapes.rare, walkKey: own,
+			records: func(key string) bool { return key != own && records(key) }}
+		if split {
+			arms, _ := readBranches(planned, f)
+			out.CountBranches[i] = arms[i]
+		} else {
+			out.CountWhere = compileRead(planned, f)
+		}
+		fArgs = append(fArgs, f.args)
+	}
 	page := &compiler{alias: alias, base: argBase, walk: true, c3: c3, records: records}
 	if split {
 		out.Branches, _ = readBranches(planned, page)
@@ -385,6 +432,11 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 	}
 	if !reflect.DeepEqual(page.args, count.args) {
 		panic("authz: the page and count terms bind different arguments")
+	}
+	for _, a := range fArgs {
+		if !reflect.DeepEqual(a, page.args) {
+			panic("authz: the page and an F count term bind different arguments")
+		}
 	}
 	out.Args = count.args
 	out.AllRows = slices.ContainsFunc(planned, func(pp plannedPolicy) bool { return pp.err == nil && pp.tree.op == pTrue })
@@ -395,7 +447,9 @@ func readList(planned []plannedPolicy, alias string, argBase int, shapes ListSha
 			continue
 		}
 		out.Materialize[i] = c3(k)
-		if !shapes.rare && !records(k) {
+		if m, ok := shapes.filterOf(k); ok {
+			out.Drivers[i] = RegionDriver{Key: "acl_fm.record_id", Col: "id", match: &m, tenant: count.unders[k].tenant}
+		} else if !shapes.rare && !records(k) {
 			out.Drivers[i] = count.driverOf(k)
 		}
 	}
@@ -607,6 +661,9 @@ type compiler struct {
 	// instead (the page of a region term the probe chose C3 for).
 	walk bool
 	c3   func(key string) bool
+	// walkKey, when set, is the one leaf rendered W0 whatever the rest says:
+	// the leaf of an F arm.
+	walkKey string
 	// records, when set, names the leaves rendered R, on the page and in the
 	// count (ADR-010-A3 A3-1).
 	records func(key string) bool
@@ -652,6 +709,8 @@ func (c *compiler) under(tenant uuid.UUID, units []uuid.UUID) string {
 	a := c.underArgs(tenant, units)
 	col := c.col(metadata.ColumnOrgUnitID)
 	switch {
+	case c.walkKey != "" && c.walkKey == underKey(tenant, units):
+		return walkLeaf(col, a)
 	case c.records != nil && c.records(underKey(tenant, units)):
 		return c.shaped(recordsLeaf(col, a), col, a)
 	case c.c3 != nil && c.c3(underKey(tenant, units)):

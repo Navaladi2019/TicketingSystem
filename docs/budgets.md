@@ -106,6 +106,8 @@ The record list's region term (`under` leaf). Verbatim from ADR-010-A3 Consequen
 
 ADR-010-A3 R selector α = 3.3 (crossover of R and A2 on bench_conc, m = 0, |S| 1,011–9,099, N̂_e 20,000; SP-1f, TICK-1092, 2026-11-22, postgres 16.10, story head 700259e9). R region list p95: 36.43–75.85 ms at 9,099–10,111 units.
 
+ADR-010-A5 F selector: F* = 2,500, γ = 5; SP-1h, TICK-1301, 2026-12-07, postgres 16.10, main 6cc0f72 + PR #1129. F count 1.3–7.8 ms at f = 215, 200k–400k, against CC 102–513 ms.
+
 ## Embedding client gate
 
 ADR-007 D2 (TICK-813). The client gate reads the tenant's `embedding_client` row, joined to its registry entry, on every request of a client that is not first-party. There is no cache, so a disable takes effect on the next request.
