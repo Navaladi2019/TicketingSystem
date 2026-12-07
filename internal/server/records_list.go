@@ -543,6 +543,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			lq.Keyset, lq.KeysetArgs = pl.keyset(*pos, 2+len(lq.Args))
 		}
 		lq.BudgetCount = pl.hasIndexFilter()
+		lq.CountDriven = pl.drivenCount(lq, read.AllRows, 2+len(read.Args))
 		lq.CountDelay, lq.SkipCount = h.countDelay, h.skipCount
 		if h.listStatement != nil {
 			if stmt, stmtArgs, err := pipeline.PageStatement(lq); err == nil {
@@ -559,6 +560,9 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		if pl.isDataFilterList() {
 			// The query ran: the list is watched, a timeout included (A1-4).
 			watched = newDataFilterList(p.TenantID, defID, pl, narrowing, page)
+			if page != nil {
+				watched.page, watched.countDur, watched.counted = page.PageDuration, page.CountDuration, page.CountRan
+			}
 		}
 		if err == nil && pl.hasIndexFilter() {
 			h.observeIndexedList(ctx, time.Since(started), page, narrowing)
@@ -644,4 +648,58 @@ func (pl *listPlan) orderColumn() string {
 		return pipeline.OrderPxListAt
 	}
 	return ""
+}
+
+// drivenCount is the driver of ADR-006-A4's count, or nil. All of these must
+// hold (A4-1): the caller reads every row of the type (allRows); the filters
+// are one side-table field and nothing else, fixed columns included; no
+// Branches, CountDrivers or UnionWhere; no backfill window on the field; the
+// count is budgeted. base is the number of placeholders before the filters', so
+// the driver reuses the very arguments of the D7 EXISTS (S3, S5): the field id
+// and the values come from the compiled plan entry, never from the request.
+func (pl *listPlan) drivenCount(lq pipeline.ListQuery, allRows bool, base int) *pipeline.DrivenCount {
+	if !allRows || !lq.BudgetCount || len(lq.Branches) > 0 || len(lq.CountDrivers) > 0 || lq.UnionWhere != "" ||
+		pl.win != nil || pl.indexTerm != nil || len(pl.filters) == 0 {
+		return nil
+	}
+	first := pl.filters[0]
+	if first.col != "" || first.idx == nil || first.idx.Storage == fieldindex.StorageSlot {
+		return nil
+	}
+	for _, f := range pl.filters {
+		if f.col != "" || f.idx == nil || f.idx.ID != first.idx.ID {
+			return nil
+		}
+	}
+	table, ok := first.idx.ValueType.SideTable()
+	if !ok {
+		return nil
+	}
+	// The placeholders existsTerm bound: the field id is $base+1, the values
+	// follow. Rendering fieldCmps again with them binds nothing new.
+	at := base + 1
+	reuse := func(_ any, cast string) string { at++; return "$" + strconv.Itoa(at) + "::" + cast }
+	cmp := fieldCmps(pl.filters, "v.value", reuse)
+	at = base + 1
+	return &pipeline.DrivenCount{
+		Table: table, FieldArg: "$" + strconv.Itoa(base+1) + "::uuid",
+		Cmp: cmp, DedupeCmp: fieldCmps(pl.filters, "w.value", reuse),
+		Shape: drivenShape(pl.filters),
+	}
+}
+
+// drivenShape is the kind of comparison fieldCmps renders for one field's
+// filters: an equality (eq, or in of one value) pins the value whatever else is
+// ANDed to it, then a longer in, then a range.
+func drivenShape(fs []listFilter) pipeline.DrivenShape {
+	shape := pipeline.DrivenRange
+	for _, f := range fs {
+		switch {
+		case f.op == "in" && len(f.values) > 1:
+			shape = pipeline.DrivenIn
+		case sqlOp(f.op) == "=":
+			return pipeline.DrivenEq
+		}
+	}
+	return shape
 }

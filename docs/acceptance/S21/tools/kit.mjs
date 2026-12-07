@@ -25,6 +25,13 @@
 //     recorded, not asserted (the 350 ms target moved to S21c, TICK-1159,
 //     owner-approved 2026-11-26). Writes
 //     <evidence-dir>/p95.txt and exits 1 when a check fails.
+//     ADR-006-A4 A4-5: next to each cell's client p95 it writes one line,
+//     "server <phase> p50/p95 (ms, bucket-interpolated): ..." for page, count and
+//     request, from the delta of nava_records_list_data_filter_seconds_bucket
+//     between the scrapes of <evidence-dir>/metrics-scrapes.txt that bracket the
+//     cell (run-kit.sh scrapes nava-core's /metrics every second while the Bruno
+//     folder runs, the way it samples visibility.txt). A missing scrape prints
+//     "server phases: n/a"; it never fails the report or changes its validity.
 //
 // Ports come from the same variables as the compose file and api-test.sh.
 // Only the dev-only seed users of docs/acceptance/guide/bruno/environments/local.bru.
@@ -191,6 +198,62 @@ export function hostDuring(text, cs, seconds) {
   return { text: `quiet (${load}; ${span})`, void: null };
 }
 
+// ADR-006-A4 A4-5. metrics-scrapes.txt holds one line per bucket series per
+// scrape: "<iso time> nava_records_list_data_filter_seconds_bucket{...,le="0.05",
+// phase="page",...} <value>". Returns [{t, buckets: {phase: Map(le -> count)}}],
+// the series summed over row_acl and every other label.
+export function parseScrapes(text) {
+  const by = new Map();
+  for (const line of text.split('\n')) {
+    const m = /^(\S+) nava_records_list_data_filter_seconds_bucket\{(.*)\} (\S+)$/.exec(line.trim());
+    if (!m) continue;
+    const le = /(?:^|,)le="([^"]+)"/.exec(m[2]);
+    const phase = /(?:^|,)phase="([^"]+)"/.exec(m[2]);
+    if (!le || !phase) continue;
+    const sc = by.get(m[1]) || { t: Date.parse(m[1]), buckets: {} };
+    const b = sc.buckets[phase[1]] || (sc.buckets[phase[1]] = new Map());
+    b.set(le[1], (b.get(le[1]) || 0) + Number(m[3]));
+    by.set(m[1], sc);
+  }
+  return [...by.values()].filter((s) => Number.isFinite(s.t)).sort((a, b) => a.t - b.t);
+}
+
+// quantile is histogram_quantile over cumulative bucket counts: linear within
+// the bucket the rank falls in; a rank in the +Inf bucket gives the last
+// finite edge. Seconds in, milliseconds out; null with no observations.
+export function quantile(q, cum) {
+  const edges = [...cum.entries()].map(([le, n]) => [le === '+Inf' ? Infinity : Number(le), n]).sort((a, b) => a[0] - b[0]);
+  const total = edges.length ? edges[edges.length - 1][1] : 0;
+  if (!total) return null;
+  const rank = q * total;
+  let lo = 0, prev = 0;
+  for (const [le, n] of edges) {
+    if (n >= rank) {
+      if (le === Infinity) return Math.round(lo * 1000);
+      return Math.round((lo + (le - lo) * ((rank - prev) / Math.max(1, n - prev))) * 1000);
+    }
+    lo = le; prev = n;
+  }
+  return null;
+}
+
+// phaseLine is the A4-5 line for a cell that ran from startMs to endMs, or
+// 'server phases: n/a' when no scrape brackets it.
+export function phaseLine(scrapes, startMs, endMs) {
+  const before = [...scrapes].reverse().find((s) => s.t <= startMs);
+  const after = scrapes.find((s) => s.t >= endMs);
+  if (!before || !after) return 'server phases: n/a (no /metrics scrape brackets the cell)';
+  const parts = [];
+  for (const phase of ['page', 'count', 'request']) {
+    const b0 = before.buckets[phase] || new Map(), b1 = after.buckets[phase];
+    if (!b1) { parts.push(`${phase} n/a`); continue; }
+    const d = new Map([...b1.entries()].map(([le, n]) => [le, n - (b0.get(le) || 0)]));
+    const p50 = quantile(0.5, d), p95 = quantile(0.95, d);
+    parts.push(p50 === null ? `${phase} n/a (no observations)` : `${phase} ${p50}/${p95}`);
+  }
+  return `server ${parts.join(', ')} (ms, bucket-interpolated from the 25/50/100/150/250/350 ms buckets: coarse, read as a range)`;
+}
+
 function report() {
   const read = (n) => {
     const f = join(dir, n + '.json');
@@ -214,6 +277,9 @@ function report() {
     }
     lines.push(`${n}: ${b && b.items ? b.items.length : '-'} items, total ${JSON.stringify(b && b.total)}, total_state ${b && b.total_state}${shortPage ? ' (short result)' : ''}`);
   }
+  const sf = join(dir, 'metrics-scrapes.txt');
+  const scrapes = existsSync(sf) ? parseScrapes(readFileSync(sf, 'utf8')) : [];
+  const cellSeconds = Number(process.env.S21_P95_SECONDS || 15);
   const p = read('S21-19');
   const cs = p ? cells(p.tests || []) : [];
   if (!cs.length) fail.push('S21-19: no cells in the evidence');
@@ -222,6 +288,9 @@ function report() {
   for (const c of cs) {
     lines.push(`${c.who.padEnd(6)} ${c.filter.padEnd(63)} ${String(c.p50).padStart(4)}  ${String(c.p95).padStart(4)}  ${String(c.max).padStart(4)}  ${String(c.n).padStart(4)}  ${JSON.stringify(c.states || {}).padEnd(36)} ${c.unknown_share}%`);
     if (c.contract === false) fail.push(`S21.19 ${c.who} ${c.filter}: a 200 broke the total contract`);
+    // A4-5: recorded only, never a check.
+    const start = Date.parse(c.started_at);
+    lines.push(`       ${phaseLine(scrapes, start, start + cellSeconds * 1000)}`);
   }
   const acl = cs.find((c) => c.who === 'Alice' && c.filter === 'filter[priority]=3');
   const ctl = cs.find((c) => c.who === 'admin' && c.filter === '(none)');

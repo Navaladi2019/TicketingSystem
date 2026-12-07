@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,8 +67,8 @@ func TestMetricName(t *testing.T) {
 	for _, l := range m[0].GetLabel() {
 		labels = append(labels, l.GetName()+"="+l.GetValue())
 	}
-	if !slices.Equal(labels, []string{"row_acl=true"}) {
-		t.Errorf("labels %v, want only row_acl=true", labels)
+	if !slices.Equal(labels, []string{"phase=request", "row_acl=true"}) {
+		t.Errorf("labels %v, want only phase=request and row_acl=true", labels)
 	}
 }
 
@@ -260,5 +262,133 @@ func TestNewDataFilterListCount(t *testing.T) {
 		if l.ops != "in" {
 			t.Errorf("%s: ops %q", tc.name, l.ops)
 		}
+	}
+}
+
+// ADR-006-A4 A4-5: a list the store ran records one request, one page and,
+// when a count ran, one count observation, with phase and row_acl as the only
+// labels; no count phase when none ran.
+func TestPhaseObservations(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		l      dataFilterList
+		phases []string
+	}{
+		{"counted", dataFilterList{rowACL: false, page: 30 * time.Millisecond, countDur: 20 * time.Millisecond, counted: true}, []string{"count", "page", "request"}},
+		{"no count ran", dataFilterList{rowACL: true, page: 30 * time.Millisecond}, []string{"page", "request"}},
+		{"store never ran", dataFilterList{rowACL: true}, []string{"request"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := prometheus.NewRegistry()
+			reader, err := otelprom.New(otelprom.WithRegisterer(reg), otelprom.WithoutScopeInfo(), otelprom.WithoutTargetInfo())
+			if err != nil {
+				t.Fatal(err)
+			}
+			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+			hist, err := newDataFilterHistogram(mp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := &handlers{listDataFilter: hist}
+			h.observeDataFilterList(t.Context(), 100*time.Millisecond, &tc.l)
+			mfs, err := reg.Gather()
+			if err != nil || len(mfs) != 1 {
+				t.Fatalf("gather: %v, %d families", err, len(mfs))
+			}
+			var phases []string
+			for _, m := range mfs[0].GetMetric() {
+				var names []string
+				for _, l := range m.GetLabel() {
+					names = append(names, l.GetName())
+					if l.GetName() == "phase" {
+						phases = append(phases, l.GetValue())
+					}
+				}
+				slices.Sort(names)
+				if !slices.Equal(names, []string{"phase", "row_acl"}) {
+					t.Errorf("label names %v, want phase and row_acl only", names)
+				}
+				if m.GetHistogram().GetSampleCount() != 1 {
+					t.Errorf("%v: %d samples, want 1", m.GetLabel(), m.GetHistogram().GetSampleCount())
+				}
+			}
+			slices.Sort(phases)
+			if !slices.Equal(phases, tc.phases) {
+				t.Errorf("phases %v, want %v", phases, tc.phases)
+			}
+		})
+	}
+}
+
+// ADR-006-A4 A4-1: the driven count is selected only when every condition holds.
+func TestDrivenCountSelector(t *testing.T) {
+	idx := func(id string, st fieldindex.Storage) *pipeline.IndexField {
+		return &pipeline.IndexField{ID: uuid.MustParse(id), ValueType: fieldindex.TypeNum, Storage: st}
+	}
+	const f1 = "00000000-0000-4000-8000-000000000001"
+	const f2 = "00000000-0000-4000-8000-000000000002"
+	eq := listFilter{prop: "p", op: "eq", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSide)}
+	lo := listFilter{prop: "p", op: "gte", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSide)}
+	hi := listFilter{prop: "p", op: "lt", values: []any{5.0}, idx: idx(f1, fieldindex.StorageSide)}
+	in := listFilter{prop: "p", op: "in", values: []any{1.0, 2.0}, idx: idx(f1, fieldindex.StorageSide)}
+	in1 := listFilter{prop: "p", op: "in", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSide)}
+	// TICK-1299: the shape of the dedupe and the driver's order, by operator.
+	shapes := map[string]pipeline.DrivenShape{"in": pipeline.DrivenIn, "range": pipeline.DrivenRange}
+	other := listFilter{prop: "q", op: "eq", values: []any{1.0}, idx: idx(f2, fieldindex.StorageSide)}
+	fixed := listFilter{prop: "state", col: "state", op: "eq", values: []any{"new"}}
+	slot := listFilter{prop: "p", op: "eq", values: []any{1.0}, idx: idx(f1, fieldindex.StorageSlot)}
+	base := pipeline.ListQuery{BudgetCount: true}
+	with := func(f func(*pipeline.ListQuery)) pipeline.ListQuery { q := base; f(&q); return q }
+	for _, tc := range []struct {
+		name    string
+		filters []listFilter
+		q       pipeline.ListQuery
+		allRows bool
+		win     *filterWindow
+		want    bool
+	}{
+		{"in of one value", []listFilter{in1}, base, true, nil, true},
+		{"eq and a range", []listFilter{lo, eq}, base, true, nil, true},
+		{"eq", []listFilter{eq}, base, true, nil, true},
+		{"in", []listFilter{in}, base, true, nil, true},
+		{"range", []listFilter{lo, hi}, base, true, nil, true},
+		{"all rows false", []listFilter{eq}, base, false, nil, false},
+		{"two data filters", []listFilter{eq, other}, base, true, nil, false},
+		{"data plus fixed column", []listFilter{eq, fixed}, base, true, nil, false},
+		{"fixed column only", []listFilter{fixed}, base, true, nil, false},
+		{"slot storage", []listFilter{slot}, base, true, nil, false},
+		{"branches", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.Branches = []string{"a", "b"} }), true, nil, false},
+		{"count drivers", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.CountDrivers = []pipeline.CountDriver{{From: "x", Key: "y"}} }), true, nil, false},
+		{"union where", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.UnionWhere = "x" }), true, nil, false},
+		{"not budgeted", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.BudgetCount = false }), true, nil, false},
+		{"backfill window", []listFilter{eq}, base, true, &filterWindow{}, false},
+		{"no filters", nil, base, true, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pl := &listPlan{filters: tc.filters, win: tc.win}
+			got := pl.drivenCount(tc.q, tc.allRows, 4)
+			if (got != nil) != tc.want {
+				t.Fatalf("drivenCount = %+v, want set=%v", got, tc.want)
+			}
+			if got == nil {
+				return
+			}
+			if got.Shape != shapes[tc.name] {
+				t.Errorf("shape %d, want %d", got.Shape, shapes[tc.name])
+			}
+			// S3, S5: the driver reuses the EXISTS's own placeholders and operators.
+			if got.Table != "rfv_num" || got.FieldArg != "$5::uuid" {
+				t.Errorf("table %q field %q", got.Table, got.FieldArg)
+			}
+			if strings.ReplaceAll(got.DedupeCmp, "w.value", "v.value") != got.Cmp {
+				t.Errorf("dedupe %q differs from %q", got.DedupeCmp, got.Cmp)
+			}
+			n := 0
+			args := func(_ any, cast string) string { n++; return "$" + strconv.Itoa(5+n) + "::" + cast }
+			if want := fieldCmps(tc.filters, "v.value", args); want != got.Cmp {
+				t.Errorf("cmp %q, D7 renders %q", got.Cmp, want)
+			}
+		})
 	}
 }

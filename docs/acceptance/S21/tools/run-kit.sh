@@ -24,6 +24,9 @@
 #      Go toolchain process (golangci-lint, go, compile, link, *.test) right
 #      before or during S21.19 voids the run (TICK-1099; TICK-1291 traced the
 #      AND-cell reds to another task's golangci-lint starting mid-run).
+#      nava-core's /metrics is
+#      scraped every second into evidence/metrics-scrapes.txt, and the report
+#      adds one "server <phase> p50/p95" line per cell (ADR-006-A4 A4-5).
 #
 # Usage, from the repository root (Git Bash or any POSIX shell), Docker up,
 # Node.js 22:
@@ -164,15 +167,26 @@ echo "sampled_at|containers|toolchain|other_cpu|other_top" > "$EV/host-during.tx
     sleep 10
   done ) &
 HOSTSAMPLER=$!
-trap 'kill "$SAMPLER" "$HOSTSAMPLER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json' EXIT
+# ADR-006-A4 A4-5: nava-core's list histogram every second while the folder
+# runs; kit.mjs report brackets each S21.19 cell with two of these scrapes. The
+# admin listener is not published, so it is read inside the container.
+: > "$EV/metrics-scrapes.txt"
+( while :; do
+    ts=$(stamp)
+    docker compose exec -T nava-core wget -qO- http://127.0.0.1:9090/metrics < /dev/null 2>/dev/null \
+      | grep '^nava_records_list_data_filter_seconds_bucket' | sed "s/^/$ts /" >> "$EV/metrics-scrapes.txt" || true
+    sleep 1
+  done ) &
+SCRAPER=$!
+trap 'kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json' EXIT
 # Bruno (Node on Windows) needs Git Bash to convert its report paths.
 # shellcheck disable=SC2086 # envs is a list of words, none with spaces
 env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/api-test.sh S21 \
   --env-var "keycloak_issuer_url=${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}" \
   --env-var "s21_p95_seconds=${S21_P95_SECONDS:-15}" $envs || FAILED="$FAILED S21"
 cp docs/acceptance/guide/reports/S21.json "$EV/.bruno-S21.json"
-kill "$SAMPLER" "$HOSTSAMPLER" 2>/dev/null || true
-wait "$SAMPLER" "$HOSTSAMPLER" 2>/dev/null || true
+kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true
+wait "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true
 
 echo "s21: 5. side tables against a JSON scan ($(stamp))"
 psqlf < "$T/verify.sql" | tee "$EV/verify.txt"

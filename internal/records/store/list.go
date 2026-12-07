@@ -91,7 +91,41 @@ type ListQuery struct {
 	// max_parallel_workers_per_gather = 0 (arm B, "server settings").
 	CountBudgetOverride time.Duration
 	CountParallel       bool
+
+	// CountDriven, when set, makes the count start from the side table's value
+	// index (ADR-006-A4 A4-1). The caller sets it only for a caller that reads
+	// every row of the type, a list whose one filter is one side-table field,
+	// no Branches, CountDrivers or UnionWhere, and a budgeted count.
+	CountDriven *DrivenCount
 }
+
+// DrivenCount is the driver of ADR-006-A4's count: the side table, the compiled
+// field id and the D7 comparison of that field. All of it comes from the plan
+// entry the D7 EXISTS is rendered from (A4 S3, S5), never from a client id.
+// Every placeholder is one of q.Args: the driver binds nothing of its own.
+type DrivenCount struct {
+	// Table is the side table (rfv_num, rfv_text, ...).
+	Table string
+	// FieldArg is the placeholder of the field id, with its cast (D7's).
+	FieldArg string
+	// Cmp is the D7 comparison over v.value; DedupeCmp is the same text over
+	// w.value, the dedupe probe's alias.
+	Cmp, DedupeCmp string
+	// Shape is the kind of comparison Cmp is; it picks the statement's text.
+	Shape DrivenShape
+}
+
+// DrivenShape is the kind of comparison a driven count starts from.
+type DrivenShape int
+
+const (
+	// DrivenEq pins the value: the index returns matches in record order.
+	DrivenEq DrivenShape = iota
+	// DrivenIn is = ANY over several values.
+	DrivenIn
+	// DrivenRange is one or two bounds with no equality.
+	DrivenRange
+)
 
 // CountDriver drives one count term (authz.RegionDriver): From is a FROM
 // item, Key the column of it that each driven record's org_unit_id equals.
@@ -124,6 +158,11 @@ type ListPage struct {
 	TotalCapped bool
 	// TotalState says what Total means: TotalExact or TotalCapped here.
 	TotalState TotalState
+	// PageDuration is how long the page statement took, and CountDuration how
+	// long the count took, its savepoint included; CountRan is false when no
+	// count ran (the first-page shortcut, SkipCount) (ADR-006-A4 A4-5).
+	PageDuration, CountDuration time.Duration
+	CountRan                    bool
 }
 
 // TotalState is how trustworthy ListPage.Total is (ADR-006-A2 A2-1).
@@ -160,6 +199,7 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 	if err != nil {
 		return nil, err
 	}
+	pageStart := time.Now()
 	rows, err := tx.Query(ctx, sql, pageArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("records/store: list records: %w", err)
@@ -179,6 +219,7 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 		return nil, fmt.Errorf("records/store: list records: %w", err)
 	}
 	rows.Close()
+	page.PageDuration = time.Since(pageStart)
 
 	switch {
 	case q.SkipCount:
@@ -188,7 +229,10 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 		// most limit rows means no next page and the page is the whole result.
 		page.Total, page.TotalState = int64(len(page.Records)), TotalExact
 	default:
-		if err := countInto(ctx, tx, q, page); err != nil {
+		countStart := time.Now()
+		err := countInto(ctx, tx, q, page)
+		page.CountDuration, page.CountRan = time.Since(countStart), true
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -204,13 +248,42 @@ func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) erro
 	// definition, at most one group per row), so they cannot change the count.
 	stmt := CountStatement(q)
 	if q.CountDelay > 0 {
-		stmt = `SELECT c.n FROM (` + stmt + `) c(n) CROSS JOIN LATERAL (SELECT pg_sleep(` +
-			strconv.FormatFloat(q.CountDelay.Seconds(), 'f', 6, 64) + `)) s`
+		if q.CountDriven != nil {
+			stmt = `SELECT c.driven, c.passed FROM (` + stmt + `) c`
+		} else {
+			stmt = `SELECT c.n FROM (` + stmt + `) c(n)`
+		}
+		stmt += ` CROSS JOIN LATERAL (SELECT pg_sleep(` + strconv.FormatFloat(q.CountDelay.Seconds(), 'f', 6, 64) + `)) s`
 	}
 	var total int64
+	unknown := false
+	scan := func() error {
+		if q.CountDriven == nil {
+			return tx.QueryRow(ctx, stmt, args...).Scan(&total)
+		}
+		var driven, passed int64
+		if err := tx.QueryRow(ctx, stmt, args...).Scan(&driven, &passed); err != nil {
+			return err
+		}
+		// A4-2: three states from the one row.
+		switch {
+		case passed > TotalCap:
+			total = passed
+		case driven <= TotalCap:
+			total = passed
+		default:
+			// 1,001 driver rows and fewer than 1,001 passed: a stale side row.
+			unknown = true
+		}
+		return nil
+	}
 	if !q.BudgetCount {
-		if err := tx.QueryRow(ctx, stmt, args...).Scan(&total); err != nil {
+		if err := scan(); err != nil {
 			return fmt.Errorf("records/store: count records: %w", err)
+		}
+		if unknown {
+			page.Total, page.TotalState = 0, TotalUnknown
+			return nil
 		}
 		setTotal(page, total)
 		return nil
@@ -227,7 +300,7 @@ func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) erro
 	if _, err := tx.Exec(ctx, open); err != nil {
 		return fmt.Errorf("records/store: open count budget: %w", err)
 	}
-	countErr := tx.QueryRow(ctx, stmt, args...).Scan(&total)
+	countErr := scan()
 	// Always ROLLBACK TO, never RELEASE: it undoes the SET LOCAL and, after a
 	// 57014, returns the aborted transaction to a usable state.
 	if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT list_count"); err != nil {
@@ -243,6 +316,10 @@ func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) erro
 			return nil
 		}
 		return fmt.Errorf("records/store: count records: %w", countErr)
+	}
+	if unknown {
+		page.Total, page.TotalState = 0, TotalUnknown
+		return nil
 	}
 	setTotal(page, total)
 	return nil
@@ -344,6 +421,9 @@ func CountStatement(q ListQuery) string {
 	}
 	where := ` WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + w
 	cap1 := fmt.Sprint(TotalCap + 1)
+	if d := q.CountDriven; d != nil {
+		return drivenCountStatement(d, w, cap1)
+	}
 	if !branched(q) && q.UnionWhere == "" {
 		return `SELECT count(*) FROM ` + countArm(q.driver(0), where, cap1) + ` c`
 	}
@@ -375,6 +455,31 @@ func CountStatement(q ListQuery) string {
 		}
 	}
 	return `SELECT count(*) FROM (SELECT 1 FROM (` + strings.Join(arms, ` UNION ALL `) + `) u LIMIT ` + cap1 + `) c`
+}
+
+// drivenCountStatement is ADR-006-A4 A4-1: at most cap1 driver rows from the
+// value index, one per record (the first matching array element: the NOT EXISTS
+// on a lower ord), each checked against the full count predicate on records.
+// The inner LIMIT gives the planner a row goal, so the CTE is an index scan.
+//
+// For in and a range the value index does not return record order, and the
+// planner turns the NOT EXISTS into an anti-join that reads every match first
+// (ADR-006-E7). OFFSET 0 stops that pull-up (PostgreSQL 16
+// simplify_EXISTS_query), so the dedupe is one probe per driver row. A range is
+// also ordered as rfv_<t>_value, which keeps a broad one on that index; in is
+// not, because PostgreSQL 16 would sort every match to order = ANY (TICK-1299).
+func drivenCountStatement(d *DrivenCount, countWhere, cap1 string) string {
+	var pin, order string
+	if d.Shape != DrivenEq {
+		pin = ` OFFSET 0`
+	}
+	if d.Shape == DrivenRange {
+		order = ` ORDER BY v.value, v.record_id`
+	}
+	return `WITH d AS MATERIALIZED (SELECT v.record_id FROM ` + d.Table + ` v WHERE v.tenant_id = $1 AND v.field_id = ` + d.FieldArg +
+		` AND ` + d.Cmp + ` AND NOT EXISTS (SELECT 1 FROM ` + d.Table + ` w WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id AND w.field_id = v.field_id AND w.ord < v.ord AND ` + d.DedupeCmp +
+		pin + `)` + order + ` LIMIT ` + cap1 + `) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND ` +
+		countWhere + `) x`
 }
 
 // countArm is one capped count term over records filtered by where. Driven,
