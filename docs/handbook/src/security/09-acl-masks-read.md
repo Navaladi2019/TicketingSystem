@@ -2,7 +2,7 @@
 title: "9. ACL and field masks on the read side"
 section: security
 status: delivered
-sources: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md]
+sources: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md]
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4]
 invariants: [I5, I1]
@@ -160,6 +160,10 @@ no response, log line or span with a tenant or user id. Time-to-response can
 reveal an estimate of how many records of the type, in the caller's tenant,
 hold a filtered value, counting records the caller cannot read; the selector's
 threshold min(F\*, m′/γ) is never below 1,000 records (`AR-TICK-1040-01`).
+`TestUnderListFilterCrossTenant` puts tenant B's `rfv_text` rows with A's
+value under A's field id and checks that A's f, shape, rows and total do not
+change, once more with the explicit `tenant_id` removed from the probe and the
+driver, so row-level security alone holds.
 
 **Within one tenant.** The list shape the probe picks can show in latency
 whether more than K\* records sit under a policy's units: one coarse bit,

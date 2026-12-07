@@ -3,7 +3,7 @@ title: "Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/Can
 section: system
 status: delivered
 normative: docs/architecture/record-acl.md
-sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
+sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
 packages: [internal/authz, internal/server, internal/onboard]
 adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-E3]
 stories: [S10, S30, S31, S21, S12]
@@ -237,6 +237,9 @@ every tenant shares, so no tenant or operator sets them:
 | α (`alpha`) | 3.3 | Where R and A2 cost the same on `bench_conc` (SP-1f, TICK-1092): N̂_e = α·\|S\| |
 | U_cert (`uCert`) | 10,111 | The certified unit count (A2-7), the threshold of `GroupsyncOrgUnitsAboveCertified`; one test keeps the two equal |
 | U_hash (`uHash`) | 20,222 = 2·U_cert | The largest subtree, exclusive, for which R runs. The CI plan test pins `hashed SubPlan` at 10,111 and 20,222 units |
+| F\* (`FStar`) | 2,500 | The most matches F drives (A5-3); f is counted up to 2,501. SP-1h's largest f under 30 ms was 4,000; a 3,033-unit caller with spread tickets reads 30.8 ms there |
+| γ (`gamma`) | 5 | One F match costs about five CC tickets (A5-3) |
+| T_min (`tMin`) | 1,000 = `KStarMin` | With m′ ≥ γ·T_min, the threshold timing can reveal never drops below 1,000 records; a test keeps the two equal |
 
 **Why R.** Under A2 the region term starts from the units, so a
 *concentrated* type (few records under S, many elsewhere) still visits every
