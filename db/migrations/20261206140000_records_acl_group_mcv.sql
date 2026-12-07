@@ -1,4 +1,4 @@
--- TICK-1292: an MCV statistic on records (tenant_id, entity_definition_id,
+-- TICK-1292: an MCV statistic on records (entity_definition_id,
 -- assignment_group_id) so the planner estimates the row ACL's group leaf.
 --
 -- The ACL renders a group grant as "(assignment_group_id IS NOT NULL AND
@@ -9,7 +9,15 @@
 -- page walks the whole group on records_list_group (12k buffers, about 20 ms)
 -- before it semi-joins 556 due_at side rows. An MCV list evaluates every
 -- clause on its columns against each item together, so the estimate is the
--- group's true share and the page reads the side rows first. Evidence:
+-- group's true share and the page reads the side rows first.
+--
+-- tenant_id is left out on purpose. A statistic is applied to any clause list
+-- that touches two of its columns, so one on (tenant_id, entity_definition_id,
+-- ...) also re-estimated every list's plain "tenant_id = $1 AND
+-- entity_definition_id = $2" and moved unrelated plans (CI-5 in
+-- TestUnderListRecordsPlans). On these two columns it is used only when a
+-- group clause is present. entity_definition_id is a generated uuid that in
+-- practice belongs to one tenant, so leaving tenant_id out loses no precision. Evidence:
 -- docs/data/tick-1292-acl-group-estimate.md.
 --
 -- Online: CREATE STATISTICS takes SHARE UPDATE EXCLUSIVE on records, which
@@ -20,8 +28,8 @@
 
 -- +goose Up
 CREATE STATISTICS IF NOT EXISTS records_acl_group_mcv (mcv)
-    ON tenant_id, entity_definition_id, assignment_group_id FROM records;
-ANALYZE records (tenant_id, entity_definition_id, assignment_group_id);
+    ON entity_definition_id, assignment_group_id FROM records;
+ANALYZE records (entity_definition_id, assignment_group_id);
 
 -- +goose Down
 DROP STATISTICS IF EXISTS records_acl_group_mcv;

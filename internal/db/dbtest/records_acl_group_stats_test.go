@@ -19,7 +19,7 @@ import (
 // AND-filter page walks the whole group (records_list_group, 12k buffers)
 // and only then semi-joins the 556 due_at side rows.
 //
-// records_acl_group_mcv, an MCV list on (tenant_id, entity_definition_id,
+// records_acl_group_mcv, an MCV list on (entity_definition_id,
 // assignment_group_id), evaluates every clause on those columns against each
 // list item together, so the redundant IS NOT NULL is no longer counted twice.
 // The page then reads the side rows first and probes records_pkey.
@@ -37,8 +37,8 @@ func TestTICK1292GroupACLEstimateAndPage(t *testing.T) {
 			(SELECT string_agg(a.attname, ',' ORDER BY k.ord) FROM unnest(x.stxkeys) WITH ORDINALITY k(attnum, ord)
 			 JOIN pg_attribute a ON a.attrelid = x.stxrelid AND a.attnum = k.attnum)
 		FROM pg_statistic_ext x WHERE x.stxrelid = 'records'::regclass AND x.stxname = 'records_acl_group_mcv'), '')`); got !=
-		"records_acl_group_mcv:m:tenant_id,entity_definition_id,assignment_group_id" {
-		t.Errorf("records_acl_group_mcv = %q, want an mcv statistic on tenant_id,entity_definition_id,assignment_group_id", got)
+		"records_acl_group_mcv:m:entity_definition_id,assignment_group_id" {
+		t.Errorf("records_acl_group_mcv = %q, want an mcv statistic on entity_definition_id,assignment_group_id", got)
 	}
 
 	tx, err := super.Begin(ctx)

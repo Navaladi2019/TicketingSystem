@@ -8,7 +8,9 @@ Sources: TICK-1291 (Alice's page plan on `924f2c78`, S21 seed), TICK-1108 (list-
 
 **Result at full scale:** Alice's AND page drops from 12,306 to 2,440 buffers and from 30.1 to 4.3 ms (EXPLAIN median); her AND-cell p95 drops from 76–109 ms to 41–70 ms under the kit's 8-client load (section 3).
 
-**Fix (data layer only, no change to the SQL text):** one MCV statistic on `records (tenant_id, entity_definition_id, assignment_group_id)`. An MCV list evaluates every clause on its columns against each list item together, so the redundant `IS NOT NULL` is no longer counted twice. Migration `20261206140000_records_acl_group_mcv.sql`, test `TestTICK1292GroupACLEstimateAndPage`.
+**Fix (data layer only, no change to the SQL text):** one MCV statistic on `records (entity_definition_id, assignment_group_id)`. An MCV list evaluates every clause on its columns against each list item together, so the redundant `IS NOT NULL` is no longer counted twice.
+
+**Why not `tenant_id` too.** The first version of this PR had a three-column statistic `(tenant_id, entity_definition_id, assignment_group_id)`. PostgreSQL applies a statistic to any clause list that touches two of its columns, so that version also re-estimated every list's plain `tenant_id = $1 AND entity_definition_id = $2`. That moved an unrelated plan pinned by CI: CI-5 in `TestUnderListRecordsPlans` failed twice on CI, on this branch only. On `(entity_definition_id, assignment_group_id)` the statistic is used only when a group clause is present. The type id is a generated uuid that in practice belongs to one tenant, so leaving `tenant_id` out loses no precision. The full-scale run in section 3 used the three-column version. On the S21 seed, tenant `a1` holds 400,000 of the 400,050 incidents, so both versions give the same group estimate there. The integration test asserts the estimate and the plan flip for the two-column version. Migration `20261206140000_records_acl_group_mcv.sql`, test `TestTICK1292GroupACLEstimateAndPage`.
 
 The page shape is unchanged (D7's single `EXISTS`, the ACL branches, RLS), and so is the ACL predicate. This is not the side-drive shape that TICK-1108 measured and that TICK-1296 routes to the Solution Architect. The planner picks the side-first plan by itself once its estimate is right.
 
@@ -73,13 +75,13 @@ Alice's AND cell drops from 76–109 ms to 41–70 ms p95 across all three **wit
 | | |
 |---|---|
 | Write amplification | None. A statistic is built by `ANALYZE`, not maintained per write |
-| Storage | One `pg_statistic_ext_data` row: up to 100 MCV items (default target) of 3 uuids plus frequencies, a few KB |
+| Storage | One `pg_statistic_ext_data` row: up to 100 MCV items (default target) of 2 uuids plus frequencies, a few KB |
 | `ANALYZE records` | One more statistic built from the same 30,000-row sample. The extra cost is small next to the existing per-column work (not measured) |
 | Migration | `CREATE STATISTICS` takes SHARE UPDATE EXCLUSIVE: it blocks neither reads nor writes. Then a column-list `ANALYZE` (one sample) fills it now instead of waiting for autoanalyze |
 
 ## Limits
 
-- **The MCV list holds the 100 most common `(tenant, type, group)` triples.** Triples outside it fall back to the per-column product, with the double count. The error then scales with the null fraction: 20× at 95% NULL (the S21 seed), about 1.1× at 10%. Production queues assign most tickets, so the large miss is mostly a property of the seed. The large groups, where the walk costs most, are the ones the list holds. Raising the target is the knob if a large tenant falls out of the list; it is not needed for the measured case.
+- **The MCV list holds the 100 most common `(type, group)` pairs.** Pairs outside it fall back to the per-column product, with the double count. The error then scales with the null fraction: 20× at 95% NULL (the S21 seed), about 1.1× at 10%. Production queues assign most tickets, so the large miss is mostly a property of the seed. The large groups, where the walk costs most, are the ones the list holds. Raising the target is the knob if a large tenant falls out of the list; it is not needed for the measured case.
 - **Only the group column is covered.** `requester_id`, `assignee_id` and `org_unit_id` leaves have the same `IS NOT NULL AND` form. Their branches were 3 buffers each in the measured plan, so no statistic is added for them (fewest objects that meet the requirement).
 - **Isolation:** the statistic holds values from every tenant, like the per-column statistics and the `rfv_*` MCVs (`20261127110000_field_index_tables.sql`). On PostgreSQL 16.10, `pg_stats_ext` shows a statistic's values only to roles with USAGE on the table owner, and only where row security is not active for the reader (checked with `pg_get_viewdef('pg_stats_ext')`). `nava_app` and the other runtime roles are not owners and cannot read it. The ACL predicate and RLS are unchanged.
 
@@ -115,7 +117,7 @@ erDiagram
     }
 ```
 
-`records_acl_group_mcv` covers `records (tenant_id, entity_definition_id, assignment_group_id)`.
+`records_acl_group_mcv` covers `records (entity_definition_id, assignment_group_id)`.
 
 ## Reproduce
 
