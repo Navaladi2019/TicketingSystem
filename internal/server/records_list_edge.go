@@ -41,6 +41,7 @@ const (
 type listEdge struct {
 	start, authed, done time.Time
 	watched, rowACL     bool
+	noFilter            bool
 	acquire             db.AcquireWait
 }
 
@@ -52,9 +53,10 @@ func listEdgeOf(ctx context.Context) *listEdge {
 	return e
 }
 
-// handled marks the list watched, with its row_acl, as ListRecords returns.
-func (e *listEdge) handled(rowACL bool) {
-	e.watched, e.rowACL, e.done = true, rowACL, time.Now()
+// handled marks the list watched, with its row_acl and whether it has no
+// filter at all (TICK-1310), as ListRecords returns.
+func (e *listEdge) handled(rowACL, noFilter bool) {
+	e.watched, e.rowACL, e.noFilter, e.done = true, rowACL, noFilter, time.Now()
 }
 
 // markAuthed notes the end of authentication; it goes right inside the
@@ -83,11 +85,12 @@ func (h *handlers) withListEdge(next http.Handler) http.Handler {
 
 // observeListEdge records e's phases, the request having ended at end.
 func (h *handlers) observeListEdge(ctx context.Context, e *listEdge, end time.Time) {
-	if h.listDataFilter == nil {
+	hist := h.listHistogram(e.noFilter)
+	if hist == nil {
 		return
 	}
 	rec := func(phase string, d time.Duration) {
-		h.listDataFilter.Record(ctx, d.Seconds(), metric.WithAttributes(
+		hist.Record(ctx, d.Seconds(), metric.WithAttributes(
 			attribute.String("row_acl", strconv.FormatBool(e.rowACL)), attribute.String("phase", phase)))
 	}
 	rec(phaseServe, end.Sub(e.start))

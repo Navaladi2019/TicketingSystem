@@ -393,3 +393,71 @@ func TestDrivenCountSelector(t *testing.T) {
 		})
 	}
 }
+
+// TICK-1310: a list with no filter at all records the same A4-5 phases into
+// nava_records_list_no_data_filter_seconds, with the data-filter buckets and
+// labels, nothing into the data-filter histogram, and never a slow line.
+func TestNoDataFilterObservations(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	reader, err := otelprom.New(otelprom.WithRegisterer(reg), otelprom.WithoutScopeInfo(), otelprom.WithoutTargetInfo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	hist, err := newDataFilterHistogram(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noHist, err := newNoDataFilterHistogram(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	zero := time.Duration(0)
+	h := &handlers{listDataFilter: hist, listNoDataFilter: noHist, slowListAfter: &zero,
+		log: slog.New(slog.NewJSONHandler(&logs, nil))}
+	h.observeDataFilterList(t.Context(), time.Second, &dataFilterList{
+		noFilter: true, rowACL: true, page: 30 * time.Millisecond, countDur: 20 * time.Millisecond, counted: true})
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mfs) != 1 || mfs[0].GetName() != "nava_records_list_no_data_filter_seconds" {
+		names := make([]string, 0, len(mfs))
+		for _, mf := range mfs {
+			names = append(names, mf.GetName())
+		}
+		t.Fatalf("instruments %v, want only nava_records_list_no_data_filter_seconds", names)
+	}
+	var phases []string
+	for _, m := range mfs[0].GetMetric() {
+		var labels []string
+		for _, l := range m.GetLabel() {
+			labels = append(labels, l.GetName())
+			if l.GetName() == "phase" {
+				phases = append(phases, l.GetValue())
+			}
+			if l.GetName() == "row_acl" && l.GetValue() != "true" {
+				t.Errorf("row_acl %q, want true", l.GetValue())
+			}
+		}
+		if !slices.Equal(labels, []string{"phase", "row_acl"}) {
+			t.Errorf("labels %v, want phase and row_acl only", labels)
+		}
+		var edges []float64
+		for _, b := range m.GetHistogram().GetBucket() {
+			edges = append(edges, b.GetUpperBound())
+		}
+		if !slices.Equal(edges, dataFilterBuckets()) {
+			t.Errorf("bucket edges %v, want the data-filter ones %v", edges, dataFilterBuckets())
+		}
+	}
+	slices.Sort(phases)
+	if want := []string{"count", "page", "request"}; !slices.Equal(phases, want) {
+		t.Errorf("phases %v, want %v", phases, want)
+	}
+	if logs.Len() != 0 {
+		t.Errorf("a list with no filter wrote a log line: %s", logs.String())
+	}
+}

@@ -557,9 +557,11 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		narrowing := !read.AllRows
 		started := time.Now()
 		page, err := pipeline.List(ctx, tx, lq)
-		if pl.isDataFilterList() {
+		if pl.isDataFilterList() || pl.isNoFilterList() {
 			// The query ran: the list is watched, a timeout included (A1-4).
+			// A list with no filter is timed into its own histogram (TICK-1310).
 			watched = newDataFilterList(p.TenantID, defID, pl, narrowing, page)
+			watched.noFilter = pl.isNoFilterList()
 			if page != nil {
 				watched.page, watched.countDur, watched.counted = page.PageDuration, page.CountDuration, page.CountRan
 			}
@@ -611,7 +613,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		h.observeDataFilterList(ctx, time.Since(begun), watched)
 		// The edge records what lies outside this span (TICK-1306).
 		if e := listEdgeOf(ctx); e != nil {
-			e.handled(watched.rowACL)
+			e.handled(watched.rowACL, watched.noFilter)
 		}
 	}
 	if errors.Is(err, entitytypes.ErrNotFound) || errors.Is(err, pipeline.ErrNotFound) {

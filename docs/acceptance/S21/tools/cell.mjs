@@ -47,7 +47,7 @@ function scrape() {
   const r = spawnSync('docker', ['compose', 'exec', '-T', 'nava-core', 'wget', '-qO-', 'http://127.0.0.1:9090/metrics'], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error('scrape: ' + (r.stderr || r.status));
   const ts = new Date().toISOString();
-  return r.stdout.split('\n').filter((l) => l.startsWith('nava_records_list_data_filter_seconds_bucket')).map((l) => `${ts} ${l}`).join('\n');
+  return r.stdout.split('\n').filter((l) => /^nava_records_list_(no_)?data_filter_seconds_bucket/.test(l)).map((l) => `${ts} ${l}`).join('\n');
 }
 
 const tok = await token(users[who]);
@@ -75,7 +75,8 @@ await Promise.all(Array.from({ length: clients }, client));
 const after = scrape();
 ms.sort((a, b) => a - b);
 const q = (p) => Math.round(ms[Math.max(0, Math.ceil(p * ms.length) - 1)]);
-const scrapes = parseScrapes((before || '') + '\n' + after);
+// A query with no filter is timed into the no-filter histogram (TICK-1310).
+const scrapes = parseScrapes((before || '') + '\n' + after, query.includes('filter[') ? 'data_filter' : 'no_data_filter');
 const out = [`cell ${label ? label + ' ' : ''}${who} ${query}: ${clients} clients, ${rate}/s, ${seconds} s, n ${ms.length} ${JSON.stringify(statuses)}`,
   `client p50 ${q(0.5)} p95 ${q(0.95)} max ${Math.round(ms[ms.length - 1])} ms`];
 if (scrapes.length === 2) {
