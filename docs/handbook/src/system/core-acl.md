@@ -5,7 +5,7 @@ status: delivered
 normative: docs/architecture/record-acl.md
 sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-E3]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-E3]
 stories: [S10, S30, S31, S21, S12]
 invariants: [I5, I1, I8]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord]
@@ -185,7 +185,7 @@ flowchart TD
 
 | Statement | What it does |
 |---|---|
-| P3, the probe | Counts the type's records under U, stopping at K\* + 1. It never sees a request filter |
+| P3, the probe | Counts the type's records under U, stopping at K\* + 1. With eligible filters the same statement also counts their matches (driver F, below) |
 | Folded probe (A3-2 step 4) | One statement: counts the closure rows of U, stopping at U_hash, and computes P3 only in the `ELSE` of a `CASE`, so P3 never executes on an R path (`FoldedProbeStatement`) |
 | C3 page | Reads the region's records into a `MATERIALIZED` CTE, then sorts and takes the page. Chosen when m ≤ K\* |
 | W0 page | Walks the sort index and probes the closure primary key for each row (`OFFSET 0` SubPlan). Chosen above K\*, and for a rare type (A2-5a) |
@@ -204,6 +204,30 @@ flowchart TD
    P3's value, computed in the same statement, picks C3 or W0 and the count
    stays CC, exactly as in A2. A subtree of U_hash units or more never gets R,
    so R never runs without its hashed closure set.
+
+### The count under a selective text filter: driver F (ADR-010-A5)
+
+When a list filters on one value of a text field, a leaf's **count** can be
+driven by the records holding that value instead of by the units. The page,
+the rows, the total and the count budget do not change.
+
+- **Eligible filter (A5-1).** A field stored in `rfv_text`, compared with `eq`
+  (or `in` with one value), with no open ADR-009 backfill window on it, after
+  the masked-field gate. The route resolves the window before the probe.
+- **Probe (A5-4, A5-5).** The same single statement also returns, for the first
+  three eligible filters by field id, `f_i` capped at 2,501; f is the smallest
+  and i\* its filter (a tie picks the lower field id). When f ≤ F\*, P3 is
+  capped at max(K\*, 12,500) + 1 and gives m′; P3 is skipped only on an R path
+  with f > F\*.
+- **Selector (A5-3), per leaf, after A3.** F iff f ≤ F\* = 2,500,
+  γ·f ≤ m′ (γ = 5) and m′ ≥ 5,000 (γ·T_min, T_min = K\*'s floor). F also
+  replaces an R count. A rare type (A2-5a) runs no probe and never gets F.
+- **Count shape per leaf.** CC, R or F (`ListShapes`).
+- **The text (A5-2).** `SELECT DISTINCT record_id` of i\*'s value, then a
+  `LATERAL` read of each record that meets the arm's whole condition, its
+  region leaf as W0. The inner `LIMIT 1001` is the fence that keeps
+  `records` on the inner side of the nested loop. The inner read needs custom
+  plans (`plan_cache_mode` on `nava_app`, A5-R2).
 
 **Computed constants, not settings** (A3-3). Like K\*, they guard a budget
 every tenant shares, so no tenant or operator sets them:
@@ -288,7 +312,8 @@ arm matches nothing (A3-R1, accepted as margin). Results:
   whether S has at least 20,222 units (`AR-TICK-1040-01`). A count read by a
   Seq Scan can also take time over other tenants' rows (`AR-TICK-1143-01`).
 - **Metrics** (no tenant label): `authz_under_list_shape_total{shape}`, with
-  `shape` `c3`, `walk` (A2-5a counts as `walk`) or `records` (R), and the
+  `shape` `c3`, `walk` (A2-5a counts as `walk`), `records` (R) or `filter`
+  (the count is F), `authz_under_filter_probe_total{outcome}`, and the
   histogram `authz_under_probe_seconds`, which also covers the folded probe.
 - **No size cap.** The old 10,000-unit `MaxUnderSet`, its 500
   `access_scope_too_large` and `authz_under_set_too_large_total` are gone

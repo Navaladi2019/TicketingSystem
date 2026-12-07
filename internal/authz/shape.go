@@ -1,11 +1,14 @@
 package authz
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,16 +42,24 @@ import (
 //     hashed set. A closure count n of U, folded into P3's statement, picks it:
 //     ⌈N̂_e/α⌉ ≤ n < U_hash.
 //
+// Count driver F (ADR-010-A5, TICK-1303): with eligible request filters
+// (MatchFilter, text equality), the same probe statement also counts each of
+// the first three by field id, capped at F*+1; f is the smallest and i* its
+// filter. When f ≤ F*, γ·f ≤ m' and m' ≥ γ·T_min (m' is P3 capped at
+// max(K*, γ·F*)+1), the leaf's count is driven by the records holding i*'s
+// value. F also replaces an R count; the page keeps A3's shape.
+//
 // Which rows a caller sees never depends on any of this: every shape computes
 // the same predicate (A2-6), so a stale estimate or a wrong probe count costs
 // time, never rows. A probe error is a 500 and never falls back to another
 // shape (fails closed).
 //
-// Security (A2-6, review 01a1fcad; A3-7): P3 and the folded probe run only for
-// an ACL policy's under leaves, never for a request filter; the shape, the
-// probe count, the closure count n, R's cap, K*, N̂_e, α and U_cert never reach
-// a response, a log line or an error text; and the tenant every statement
-// binds is the transaction's own (tenancy.TenantOf), the value set in
+// Security (A2-6, review 01a1fcad; A3-7; A5-9): P3 and the folded probe run
+// only for an ACL policy's under leaves; a request filter reaches them only as
+// a MatchFilter's bound field id and value, never as SQL text. The shape, the
+// probe counts (m', f), i*, the closure count n, R's cap, K*, N̂_e, α, U_cert,
+// F*, γ and T_min never reach a response, a log line or an error text; and the
+// tenant every statement binds is the transaction's own (tenancy.TenantOf), the value set in
 // app.tenant_id. N̂_e is a per-type count of records the caller may not be
 // allowed to see: it only sets K* and R's cap.
 
@@ -83,6 +94,50 @@ const (
 	alphaTenths        int64 = alpha * 10
 	maxRecordsEstimate       = alphaTenths * uCert / 10
 )
+
+// The constants of driver F (ADR-010-A5 A5-3, A5-4), computed from SP-1h and
+// never configured.
+const (
+	// FStar is the most matches F drives; f is counted up to FStar+1.
+	FStar = 2500
+	// gamma: one F match costs about five CC tickets.
+	gamma = 5
+	// tMin is T_min: with m' ≥ γ·T_min the threshold timing can reveal never
+	// drops below it. It equals KStarMin (a test asserts it).
+	tMin = 1000
+	// maxProbedFilters is how many eligible filters the probe counts.
+	maxProbedFilters = 3
+)
+
+// MatchFilter is an eligible request filter (A5-1): text equality on the
+// rfv_text field FieldID. The caller passes only filters that passed the
+// masked-field gate and have no open backfill window.
+type MatchFilter struct {
+	FieldID uuid.UUID
+	Value   string
+}
+
+// The outcomes of A5-3, and UnderFilterProbeMetric's values.
+const (
+	outcomeBroad  = "broad"
+	outcomeFloor  = "floor"
+	outcomeCC     = "cc"
+	outcomeFilter = "filter"
+)
+
+// filterOutcome applies A5-3 to f and m', in A5-10's order. F is chosen on
+// outcomeFilter only.
+func filterOutcome(f, m int64) string {
+	switch {
+	case f > FStar:
+		return outcomeBroad
+	case m < gamma*tMin:
+		return outcomeFloor
+	case gamma*f > m:
+		return outcomeCC
+	}
+	return outcomeFilter
+}
 
 // recordsCap is ⌈N̂_e/α⌉, the fewest units for which R is chosen.
 func recordsCap(estimate int64) int64 { return (10*estimate + alphaTenths - 1) / alphaTenths }
@@ -124,6 +179,27 @@ type ListShapes struct {
 	shape ListShape
 	// chosen is the shape of each probed leaf; a leaf not in it is W0.
 	chosen map[string]ListShape
+	// filtered holds i* of each leaf whose count is driver F (A5-6): a leaf's
+	// count shape is F when it is here, else R when its shape is R, else CC.
+	filtered map[string]MatchFilter
+	// fixedMatch, when set, gives every leaf the F count.
+	fixedMatch *MatchFilter
+}
+
+// WithFilterCount is s with every region term counted by driver F from m. Like
+// FixedListShapes it is for the agreement and plan tests.
+func (s ListShapes) WithFilterCount(m MatchFilter) ListShapes {
+	s.fixedMatch = &m
+	return s
+}
+
+// filterOf is i* of leaf key when its count is F.
+func (s ListShapes) filterOf(key string) (MatchFilter, bool) {
+	if s.fixedMatch != nil {
+		return *s.fixedMatch, true
+	}
+	m, ok := s.filtered[key]
+	return m, ok
 }
 
 // FixedListShapes renders every region term of a list as s, with that shape's
@@ -176,8 +252,48 @@ func ProbeStatement(k int) string {
 // EXPLAIN what ChooseListShapes runs.
 func FoldedProbeStatement(k int) string {
 	return `SELECT acl_s.n, CASE WHEN acl_s.n >= $4::bigint AND acl_s.n < $5::bigint THEN NULL ELSE (` + ProbeStatement(k) +
-		`) END FROM (SELECT count(*) AS n FROM (SELECT 1 FROM ` + regionFrom(underArgs{tenant: "$1", units: "$2"}) +
-		` LIMIT $5::bigint) acl_z) acl_s`
+		`) END FROM (` + closureCount() + `) acl_s`
+}
+
+// filterCounts is the probe's f columns for n filters, bound as (field id,
+// value) pairs from $base. OFFSET 0 keeps each count evaluated once.
+func filterCounts(base, n int) (from, columns, least string) {
+	var subs, cols []string
+	for i := range n {
+		col := "f" + strconv.Itoa(i+1)
+		subs = append(subs, `(SELECT count(*) FROM (SELECT 1 FROM rfv_text WHERE tenant_id = $1::uuid AND field_id = $`+strconv.Itoa(base+2*i)+
+			`::uuid AND value = $`+strconv.Itoa(base+2*i+1)+`::text COLLATE "C" LIMIT `+strconv.Itoa(FStar+1)+`) acl_c) AS `+col)
+		cols = append(cols, "acl_f."+col)
+	}
+	columns = strings.Join(cols, ", ")
+	return `(SELECT ` + strings.Join(subs, ", ") + ` OFFSET 0) acl_f`, columns, "LEAST(" + columns + ")"
+}
+
+// matchCases are m' of A5-5: P3 with both LIMITs at max(k, γ·F*)+1 when
+// f ≤ F*, else P3 as it is.
+func matchCases(k int, least string) string {
+	return `WHEN ` + least + ` <= ` + strconv.Itoa(FStar) + ` THEN (` + ProbeStatement(max(k, gamma*FStar)) + `) ELSE (` + ProbeStatement(k) + `) END`
+}
+
+// FilterProbeStatement is P3's statement with n eligible filters, bound from
+// $4: the f columns, then m'.
+func FilterProbeStatement(k, n int) string {
+	from, columns, least := filterCounts(4, n)
+	return `SELECT ` + columns + `, CASE ` + matchCases(k, least) + ` FROM ` + from
+}
+
+// FilterFoldedStatement is the folded probe with n eligible filters, bound
+// from $6: n, the f columns, then m'. P3 is skipped only when n picks R and
+// f > F*.
+func FilterFoldedStatement(k, n int) string {
+	from, columns, least := filterCounts(6, n)
+	return `SELECT acl_s.n, ` + columns + `, CASE WHEN acl_s.n >= $4::bigint AND acl_s.n < $5::bigint AND ` + least + ` > ` + strconv.Itoa(FStar) +
+		` THEN NULL ` + matchCases(k, least) + ` FROM (` + closureCount() + `) acl_s CROSS JOIN ` + from
+}
+
+// closureCount is the folded probe's n, the closure rows of U up to $5.
+func closureCount() string {
+	return `SELECT count(*) AS n FROM (SELECT 1 FROM ` + regionFrom(underArgs{tenant: "$1", units: "$2"}) + ` LIMIT $5::bigint) acl_z`
 }
 
 // ErrProbe wraps a failed P3 or folded probe: the list answers 500 and never falls back to
@@ -190,9 +306,12 @@ var ErrProbe = errors.New("authz: under list probe failed")
 // distinct region leaf, in tx, before the page and count statements. pol is
 // the policy ResolveUnder bound. With no region term it reads nothing.
 //
+// filters are the request's eligible filters (A5-1); with none the statements
+// are A2's and A3's.
+//
 // It plans pol without counting a voided policy: ReadListShaped, from the
 // same policy, counts it once (D5b).
-func ChooseListShapes(ctx context.Context, tx pgx.Tx, pol *Policy, p identity.Principal, def uuid.UUID, page int) (ListShapes, error) {
+func ChooseListShapes(ctx context.Context, tx pgx.Tx, pol *Policy, p identity.Principal, def uuid.UUID, page int, filters ...MatchFilter) (ListShapes, error) {
 	_, _, leaves := readList(plan(pol, p, OpRead), "r", 0, ListShapes{})
 	if len(leaves) == 0 {
 		return ListShapes{}, nil
@@ -223,46 +342,108 @@ func ChooseListShapes(ctx context.Context, tx pgx.Tx, pol *Policy, p identity.Pr
 		}
 		return ListShapes{rare: true}, nil
 	}
-	out := ListShapes{chosen: make(map[string]ListShape, len(leaves))}
+	filters = slices.Clone(filters)
+	slices.SortStableFunc(filters, func(a, b MatchFilter) int { return bytes.Compare(a.FieldID[:], b.FieldID[:]) })
+	filters = filters[:min(len(filters), maxProbedFilters)]
+	out := ListShapes{chosen: make(map[string]ListShape, len(leaves)), filtered: map[string]MatchFilter{}}
 	for _, l := range leaves {
 		start := time.Now()
-		shape, err := probeLeaf(ctx, tx, l, def, estimate, known, k)
+		got, err := probeLeaf(ctx, tx, l, def, estimate, known, k, filters)
 		observeProbe(ctx, time.Since(start))
 		if err != nil {
 			return ListShapes{}, err
 		}
-		out.chosen[l.key] = shape
-		countShape(ctx, shape)
+		out.chosen[l.key] = got.page
+		label := shapeLabel(got.page)
+		if got.outcome != "" {
+			countFilterProbe(ctx, got.outcome)
+		}
+		if got.outcome == outcomeFilter {
+			out.filtered[l.key] = got.match
+			label = shapeLabelFilter
+		}
+		countShapeLabel(ctx, label)
 	}
 	return out, nil
 }
 
+// leafProbe is what the probe of one leaf picked: the page shape, and with
+// eligible filters A5-3's outcome and i*.
+type leafProbe struct {
+	page    ListShape
+	outcome string
+	match   MatchFilter
+}
+
 // probeLeaf is A3-2 steps 2 to 4 for a leaf of a type that is not rare: the
-// folded probe when R is possible, else P3 alone, as in A2-5. l is bound for
+// folded probe when R is possible, else P3 alone, as in A2-5; with filters,
+// the same statement also returns f and m', and A5-3 follows. l is bound for
 // the transaction's tenant (ChooseListShapes checked it).
-func probeLeaf(ctx context.Context, tx pgx.Tx, l regionLeaf, def uuid.UUID, estimate int64, known bool, k int) (ListShape, error) {
-	var m int64
-	if !known || estimate > maxRecordsEstimate {
-		if err := tx.QueryRow(ctx, ProbeStatement(k), l.tenant, UUIDTexts(l.units), def).Scan(&m); err != nil {
-			return ShapeWalk, fmt.Errorf("%w: %w", ErrProbe, err)
+func probeLeaf(ctx context.Context, tx pgx.Tx, l regionLeaf, def uuid.UUID, estimate int64, known bool, k int, filters []MatchFilter) (leafProbe, error) {
+	var (
+		out    leafProbe
+		n      int64
+		m      *int64
+		err    error
+		f      = make([]int64, len(filters))
+		folded = known && estimate <= maxRecordsEstimate
+	)
+	atLeast := recordsCap(estimate)
+	switch {
+	case len(filters) > 0:
+		stmt, args, dest := FilterProbeStatement(k, len(filters)), []any{l.tenant, UUIDTexts(l.units), def}, []any{}
+		if folded {
+			stmt, args, dest = FilterFoldedStatement(k, len(filters)), append(args, atLeast, int64(uHash)), append(dest, &n)
 		}
-	} else {
-		atLeast := recordsCap(estimate)
-		n, p3, err := foldedProbe(ctx, tx, l, def, k, atLeast, uHash)
-		switch {
-		case err != nil:
-			return ShapeWalk, err
-		case atLeast <= n && n < uHash:
-			return ShapeRecords, nil
-		case p3 == nil:
-			return ShapeWalk, fmt.Errorf("%w: the probe returned no value", ErrProbe)
+		for i, fl := range filters {
+			args = append(args, fl.FieldID, fl.Value)
+			dest = append(dest, &f[i])
 		}
-		m = *p3
+		if err = tx.QueryRow(ctx, stmt, args...).Scan(append(dest, &m)...); err != nil {
+			err = fmt.Errorf("%w: %w", ErrProbe, err)
+		}
+	case folded:
+		n, m, err = foldedProbe(ctx, tx, l, def, k, atLeast, uHash)
+	default:
+		m = new(int64)
+		if err = tx.QueryRow(ctx, ProbeStatement(k), l.tenant, UUIDTexts(l.units), def).Scan(m); err != nil {
+			err = fmt.Errorf("%w: %w", ErrProbe, err)
+		}
 	}
-	if m <= int64(k) {
-		return ShapeC3, nil
+	if err != nil {
+		return leafProbe{}, err
 	}
-	return ShapeWalk, nil
+	records := folded && atLeast <= n && n < uHash
+	// least is f, and best the index of i*: the first smallest, so a tie picks
+	// the lower field id.
+	least, best := int64(FStar+1), 0
+	for i, v := range f {
+		if v < least {
+			least, best = v, i
+		}
+	}
+	// m' is needed unless R is chosen and no filter can use F.
+	if m == nil && (!records || least <= FStar) {
+		return leafProbe{}, fmt.Errorf("%w: the probe returned no value", ErrProbe)
+	}
+	switch {
+	case records:
+		out.page = ShapeRecords
+	case *m <= int64(k):
+		// The page reads min(m', K*+1): above K* it only matters that it is.
+		out.page = ShapeC3
+	default:
+		out.page = ShapeWalk
+	}
+	if len(filters) > 0 {
+		var under int64
+		if m != nil {
+			under = *m
+		}
+		out.outcome = filterOutcome(least, under)
+		out.match = filters[best]
+	}
+	return out, nil
 }
 
 // foldedProbe runs FoldedProbeStatement for leaf l: the closure count n,
