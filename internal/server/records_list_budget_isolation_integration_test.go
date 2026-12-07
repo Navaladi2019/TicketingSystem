@@ -80,9 +80,10 @@ func (*countTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndDa
 
 func (l *countTrace) reset() { l.mu.Lock(); l.stmt = nil; l.mu.Unlock() }
 
-// countStmt is store.CountStatement, plain or branched, wrapped or not by the
-// count delay.
-var countStmt = regexp.MustCompile(`count\(\*\) FROM \(SELECT 1 FROM (records r|\()`)
+// countStmt is store.CountStatement, plain, branched or ADR-006-A4 driven
+// (which an admin's list takes since TICK-1099), wrapped or not by the count
+// delay.
+var countStmt = regexp.MustCompile(`count\(\*\) FROM \(SELECT 1 FROM (records r|\()|AS driven, count\(\*\) AS passed`)
 
 // counts is the number of count statements and of SAVEPOINT list_count
 // openings since reset.
@@ -482,6 +483,12 @@ func TestCountBudgetMetricLabels(t *testing.T) {
 	seed := e.mustCreateRec(t, "admin-a", entityKey, "capseed", fmt.Sprintf(`{"short_description": "c", %q: %q}`, fieldKey, cappedVal))
 	cloneRecords(t, e, seed.ID, totalCap+50, `'{}'::jsonb`)
 	field := e.flagField(t, e.a.id, entityKey, fieldKey, "text", "ready", 100)
+	// The side rows were backfilled after cloneRecords' ANALYZE: without
+	// statistics the A4 driven count (which admins take since TICK-1099)
+	// probes an unanalysed rfv_text per driver row and runs out of budget.
+	if _, err := e.super.Exec(t.Context(), "ANALYZE rfv_text"); err != nil {
+		t.Fatal(err)
+	}
 
 	tel, reader := meteredTel(e)
 	fast, _ := e.tracedEnv(t, tel)

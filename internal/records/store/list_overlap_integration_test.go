@@ -227,7 +227,7 @@ func TestOverlappedCount(t *testing.T) {
 	// page's transaction. A runner built for tenant B counts, under B's RLS,
 	// none of tenant A's type's rows: 0, where A's tenant would give 300.
 	t.Run("the count's tenant is CountIn's, not the page transaction's", func(t *testing.T) {
-		e.tl.reset(0)
+		e.tl.reset(200 * time.Millisecond) // the count gets its connection first
 		q := query(tenantA, defA, 10)
 		q.CountIn = e.countIn(tenantB)
 		page, err := e.list(ctx, q)
