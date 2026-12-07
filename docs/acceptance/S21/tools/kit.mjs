@@ -26,8 +26,9 @@
 //     owner-approved 2026-11-26). Writes
 //     <evidence-dir>/p95.txt and exits 1 when a check fails.
 //     ADR-006-A4 A4-5: next to each cell's client p95 it writes one line,
-//     "server <phase> p50/p95 (ms, bucket-interpolated): ..." for page, count and
-//     request, from the delta of nava_records_list_data_filter_seconds_bucket
+//     "server <phase> p50/p95 (ms, bucket-interpolated): ..." for page, count,
+//     request and the edge phases serve, auth, write and acquire (TICK-1306),
+//     from the delta of nava_records_list_data_filter_seconds_bucket
 //     between the scrapes of <evidence-dir>/metrics-scrapes.txt that bracket the
 //     cell (run-kit.sh scrapes nava-core's /metrics every second while the Bruno
 //     folder runs, the way it samples visibility.txt). A missing scrape prints
@@ -37,6 +38,7 @@
 // Only the dev-only seed users of docs/acceptance/guide/bruno/environments/local.bru.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 const [mode, dir] = process.argv.slice(2);
@@ -196,14 +198,16 @@ export function phaseLine(scrapes, startMs, endMs) {
   const after = scrapes.find((s) => s.t >= endMs);
   if (!before || !after) return 'server phases: n/a (no /metrics scrape brackets the cell)';
   const parts = [];
-  for (const phase of ['page', 'count', 'request']) {
+  // serve, auth, write and acquire are nava-core's edge phases (TICK-1306):
+  // serve - request is the time outside the list handler.
+  for (const phase of ['page', 'count', 'request', 'serve', 'auth', 'write', 'acquire']) {
     const b0 = before.buckets[phase] || new Map(), b1 = after.buckets[phase];
     if (!b1) { parts.push(`${phase} n/a`); continue; }
     const d = new Map([...b1.entries()].map(([le, n]) => [le, n - (b0.get(le) || 0)]));
     const p50 = quantile(0.5, d), p95 = quantile(0.95, d);
     parts.push(p50 === null ? `${phase} n/a (no observations)` : `${phase} ${p50}/${p95}`);
   }
-  return `server ${parts.join(', ')} (ms, bucket-interpolated from the 25/50/100/150/250/350 ms buckets: coarse, read as a range)`;
+  return `server ${parts.join(', ')} (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)`;
 }
 
 function report() {
@@ -281,6 +285,9 @@ function report() {
   if (fail.length) process.exit(1);
 }
 
-if (mode === 'setup') await setup();
-else if (mode === 'report') report();
-else { console.error('usage: node kit.mjs setup|report <evidence-dir>'); process.exit(2); }
+// Run only as a script: cell.mjs imports the helpers above (TICK-1306).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (mode === 'setup') await setup();
+  else if (mode === 'report') report();
+  else { console.error('usage: node kit.mjs setup|report <evidence-dir>'); process.exit(2); }
+}
