@@ -2,19 +2,25 @@
 type: adr-amendment
 id: ADR-006-A6
 title: "Amendment A6 to ADR-006: the budgeted count runs as a leg in its own tenant transaction on a dedicated count pool, at the same time as the page, with a serial fallback"
-status: ACCEPTED
+status: DEFERRED
 date: 2026-12-07
 issue: TICK-1099
 rfc: "No RFC. Source: the Technical Architect's ruling on TICK-1099 (comment 01a251c2-32d2, conditions C1-C6 and 'For the amendment') and the Technical Lead's decision (comment 01a251c2-88fa). Archived in docs/adr/ADR-006/A6/source.md"
 supersedes: none
-amends: "[[ADR-006-E2-count-budget-170-serial-count]] E2-2 (erratum E2-2a, carried here); [[ADR-006-A2-count-time-budget]] A2-3, A2-6 (c), A2-8 (3c) and (4); [[ADR-006-A4-all-rows-driven-count]] S1. Leaves CountBudget (170 ms), A2-6 (a), (b), (d), A4-1, A4-2 and A5 unchanged"
+amends: "nothing while DEFERRED. If adopted: [[ADR-006-A2-count-time-budget]] A2-3, A2-6 (c), A2-8 (3c) and (4); [[ADR-006-A4-all-rows-driven-count]] S1. E2-2a (workers off for the whole tx) is recorded in [[ADR-006-E2-count-budget-170-serial-count]] on its own"
 source: "TICK-1099 scored runs final-1 and final-2 on TICK-1159/s21c-e2 @ 8ee8d8fc (PR #1126, evidence a4-final-1/, a4-final-2/): page and count run one after the other and make up most of request on the priority=1 cells"
-deciders: "Solution Architect (author; verdict ACCEPTED 2026-12-07, rev 2); Technical Architect (ruling 'yes, with an amendment', C1-C6, taken as written); Security & Multi-Tenancy Reviewer (TICK-1099 comment 01a251cc-d82c: VERDICT APPROVE on A4 S1, A2-6 (c), S8 as written; S7 and S9 conditional on their wording, taken as written; no accepted-risk row); Technical Lead (decision to build overlap with C1-C6 and measure in one rerun); CTO (tie-break only if contested)"
+deciders: "Solution Architect (author; verdict ACCEPTED 2026-12-07 rev 2, then DEFERRED, not adopted, 2026-12-07 rev 3 on the Technical Lead's decision, comment 01a251fe-b4d2); Technical Architect (ruling 'yes, with an amendment', C1-C6, taken as written); Security & Multi-Tenancy Reviewer (TICK-1099 comment 01a251cc-d82c: VERDICT APPROVE on A4 S1, A2-6 (c), S8 as written; S7 and S9 conditional on their wording, taken as written; no accepted-risk row); Technical Lead (decision to build overlap with C1-C6 and measure in one rerun); CTO (tie-break only if contested)"
 ---
 
 # ADR-006 amendment A6: the count runs beside the page
 
-> **Status: ACCEPTED, rev 2** (2026-12-07). The Technical Architect ruled "yes, with an amendment" on TICK-1099 and listed what it must change; this text takes that list and conditions C1–C6 as written. The Security & Multi-Tenancy Reviewer approved A4 S1, A2-6 (c) and S8 as written, and S7 and S9 on condition of their wording, which rev 1 takes as written. Nothing is contested, so no CTO tie-break is needed. Number A6 is assumed: A5 is the highest ADR-006 amendment on `main`.
+> **Status: DEFERRED, not adopted (rev 3, 2026-12-07).** Nothing in this document is in force. A2-3, A2-6 (c), A2-8 (3c), (4) and A4 S1 keep their current text, and the list stays serial on one transaction. The design below is kept because it is complete and reviewed (Technical Architect C1–C6, Security S1, S7–S9), so it can be adopted without redesign.
+>
+> **Why deferred (Technical Lead, comment 01a251fe-b4d2).** After the ruling, the Postgres & Data Modeling Specialist found two simple causes of the `priority=1` misses: admin's count never took the A4 driven path (an empty region driver; 28.5 → 7.2 ms single-client) and Alice's page ran with parallel workers (36 → 18.8 ms with workers off). With both fixed the serial sum is small, so a second pool, a cancel state machine and connection-destroy rules are more machinery than the problem needs. The fix PR ships only those two fixes; the overlap code (`358a71e4` on #1150's branch) is kept so it can be brought back. Workers off for the whole list transaction is recorded as erratum E2-2a in [[ADR-006-E2-count-budget-170-serial-count]], independent of A6.
+>
+> **Trigger to revisit.** TICK-1099's rerun with both fixes still misses 350 ms p95 on a `priority=1` cell. The Technical Lead then brings the numbers and the options before anything is built: this design (A6), serving the total from a separate request after the page, or an estimated or capped total for large result sets. The Solution Architect then re-opens A6 or writes the alternative.
+>
+> **Earlier status (superseded):** **Status: ACCEPTED, rev 2** (2026-12-07). The Technical Architect ruled "yes, with an amendment" on TICK-1099 and listed what it must change; this text takes that list and conditions C1–C6 as written. The Security & Multi-Tenancy Reviewer approved A4 S1, A2-6 (c) and S8 as written, and S7 and S9 on condition of their wording, which rev 1 takes as written. Nothing is contested, so no CTO tie-break is needed. Number A6 is assumed: A5 is the highest ADR-006 amendment on `main`.
 >
 > **Rev 2 changelog (Technical Architect ruling, comment 01a251dc-dad0; Technical Lead, comment 01a251dd-2db4).** E2-2 gains erratum E2-2a, carried on this PR: workers off for the whole list transaction and the count leg, transaction-scoped, and A2-2's 94 ms page term unverified with workers off until the rerun's `page` p95. A6-3 points to it. No new design question; the Security reviewer's approval is unaffected (a planner setting, no change to tenant scoping).
 >
