@@ -1,0 +1,3 @@
+fc532fa3033d1f3b4923ea5a4670e32104b1805f
+docker: 16 CPUs, 26260877312 bytes, 29.9.3
+other containers: multica-backend-1 multica-frontend-1 multica-postgres-1 

@@ -21,8 +21,8 @@ import (
 )
 
 // AC 1: the exporter names the one instrument
-// nava_records_list_data_filter_seconds (no doubled unit suffix) with the nine
-// A1-4 edges; the TICK-1008 alert reads le="0.35".
+// nava_records_list_data_filter_seconds (no doubled unit suffix) with the
+// A1-4 edges and TICK-1306's finer ones; the TICK-1008 alert reads le="0.35".
 func TestMetricName(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	reader, err := otelprom.New(otelprom.WithRegisterer(reg), otelprom.WithoutScopeInfo(), otelprom.WithoutTargetInfo())
@@ -60,7 +60,8 @@ func TestMetricName(t *testing.T) {
 	for _, b := range m[0].GetHistogram().GetBucket() {
 		edges = append(edges, b.GetUpperBound())
 	}
-	if want := []float64{0.025, 0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 1, 2}; !slices.Equal(edges, want) {
+	// TICK-1306: 25 ms steps from 50 to 200 ms, where the 150 ms cells sit.
+	if want := []float64{0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.35, 0.5, 1, 2}; !slices.Equal(edges, want) {
 		t.Errorf("bucket edges %v, want %v", edges, want)
 	}
 	var labels []string

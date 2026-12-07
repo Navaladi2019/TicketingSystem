@@ -609,6 +609,10 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 	})
 	if watched != nil {
 		h.observeDataFilterList(ctx, time.Since(begun), watched)
+		// The edge records what lies outside this span (TICK-1306).
+		if e := listEdgeOf(ctx); e != nil {
+			e.handled(watched.rowACL)
+		}
 	}
 	if errors.Is(err, entitytypes.ErrNotFound) || errors.Is(err, pipeline.ErrNotFound) {
 		return h.notFound(ctx), nil

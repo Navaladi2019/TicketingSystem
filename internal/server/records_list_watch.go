@@ -27,7 +27,8 @@ const slowDataFilterList = 350 * time.Millisecond
 
 // The phase attribute of the histogram (ADR-006-A4 A4-5, plan D-7A4-2).
 // request is the whole list, the observation the R-a alert reads; page and
-// count are the store's two statements.
+// count are the store's two statements. The edge phases (serve, auth, write,
+// acquire) are in records_list_edge.go (TICK-1306).
 const (
 	phaseRequest = "request"
 	phasePage    = "page"
@@ -39,9 +40,10 @@ const (
 const dataFilterMetric = "nava.records.list.data_filter"
 
 // dataFilterBuckets are the histogram edges in seconds. 0.35 must stay an
-// edge: the R-a alert reads le="0.35" (TICK-1008).
+// edge: the R-a alert reads le="0.35" (TICK-1008). The 25 ms steps from 50 to
+// 200 ms resolve the 150 ms cells (TICK-1306).
 func dataFilterBuckets() []float64 {
-	return []float64{0.025, 0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 1, 2}
+	return []float64{0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.35, 0.5, 1, 2}
 }
 
 // newDataFilterHistogram registers nava_records_list_data_filter_seconds.
