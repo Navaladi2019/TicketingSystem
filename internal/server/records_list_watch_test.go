@@ -365,6 +365,8 @@ func TestDrivenCountSelector(t *testing.T) {
 		{"slot storage", []listFilter{slot}, base, true, nil, false},
 		{"branches", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.Branches = []string{"a", "b"} }), true, nil, false},
 		{"count drivers", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.CountDrivers = []pipeline.CountDriver{{From: "x", Key: "y"}} }), true, nil, false},
+		// TICK-1099: an unsplit read's one empty driver is no driver.
+		{"empty count driver", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.CountDrivers = []pipeline.CountDriver{{}} }), true, nil, true},
 		{"union where", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.UnionWhere = "x" }), true, nil, false},
 		{"not budgeted", []listFilter{eq}, with(func(q *pipeline.ListQuery) { q.BudgetCount = false }), true, nil, false},
 		{"backfill window", []listFilter{eq}, base, true, &filterWindow{}, false},

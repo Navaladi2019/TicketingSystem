@@ -34,6 +34,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
@@ -219,6 +220,52 @@ func TestDataFilterWatchCountPool(t *testing.T) {
 	}
 	if got := countPool.Stat().AcquireCount(); got < 2 {
 		t.Errorf("the count pool was acquired %d times, want the warm-up and at least one count", got)
+	}
+}
+
+// TICK-1099 (Postgres specialist's fixes 1 and 2): an admin's list with one
+// side-table filter goes through ReadListShaped -> ListRecords and takes the
+// ADR-006-A4 driven count. Before the fix the unsplit read's one empty
+// RegionDriver reached CountDrivers and turned the driven count off. The list
+// transaction also runs its page with parallel workers off.
+func TestAdminListTakesDrivenCount(t *testing.T) {
+	e := newWatchEnv(t)
+	trace := &execTrace{}
+	cfg := e.pool.Config().Copy()
+	cfg.ConnConfig.Tracer = trace
+	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	h := e.withThreshold(t, time.Hour, server.WithPool(traced))
+	rec, _ := h.list(t, "admin-a", "asset", filterQuery(canaryNumField, "gte", "1")+"&limit=1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `"total":3`) || !strings.Contains(body, `"total_state":"exact"`) {
+		t.Errorf("list body %s, want an exact total of 3", body)
+	}
+	trace.mu.Lock()
+	stmts := slices.Clone(trace.stmt)
+	trace.mu.Unlock()
+	driven, serialAt, pageAt := 0, -1, -1
+	for i, s := range stmts {
+		if strings.Contains(s, "AS driven, count(*) AS passed") {
+			driven++
+		}
+		if s == "SET LOCAL max_parallel_workers_per_gather = 0" && serialAt < 0 {
+			serialAt = i
+		}
+		if strings.Contains(s, " ORDER BY r.") && strings.Contains(s, " LIMIT $") && pageAt < 0 {
+			pageAt = i
+		}
+	}
+	if driven != 1 {
+		t.Errorf("%d driven count statements, want 1 (the admin's unsplit read takes A4's driven count)", driven)
+	}
+	if serialAt < 0 || pageAt < 0 || serialAt > pageAt {
+		t.Errorf("workers-off SET LOCAL at statement %d, page at %d; want the SET LOCAL before the page", serialAt, pageAt)
 	}
 }
 

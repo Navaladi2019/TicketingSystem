@@ -93,6 +93,10 @@ type ListQuery struct {
 	// max_parallel_workers_per_gather = 0 (arm B, "server settings").
 	CountBudgetOverride time.Duration
 	CountParallel       bool
+	// CountHold is a test seam too (TICK-1099 S9): a side count keeps its
+	// connection, in flight, for CountHold after its count statement returns,
+	// so a test can land a cancel after the count has ended.
+	CountHold time.Duration
 
 	// CountDriven, when set, makes the count start from the side table's value
 	// index (ADR-006-A4 A4-1). The caller sets it only for a caller that reads
@@ -292,10 +296,16 @@ type sideCount struct {
 	// count runs.
 	state atomic.Int32
 
-	mu       sync.Mutex
-	conn     *pgconn.PgConn // the count's connection, for CancelRequest
-	inCount  bool           // the count statement is in flight
-	stopping bool           // List no longer wants the result
+	// mu guards the leg's state machine (ADR-006-A6 S9): legNotSent until
+	// the count statement is sent, legInFlight until it has returned, then
+	// legEnded. A cancel request is sent only in legInFlight, under mu, so
+	// the leg cannot end its transaction and release its connection, to
+	// another list, before CancelRequest has returned.
+	mu         sync.Mutex
+	leg        legState
+	conn       *pgx.Conn // the count's connection, set with legInFlight
+	stopping   bool      // List no longer wants the result: never send it
+	cancelSent bool
 
 	// Written by the count's goroutine before done closes.
 	total    int64
@@ -311,12 +321,21 @@ const (
 	sideAbandoned
 )
 
+type legState int
+
+const (
+	legNotSent legState = iota
+	legInFlight
+	legEnded
+)
+
 // errSideDone ends a side count's transaction with ROLLBACK, not COMMIT, once
 // its result is read; errSideAbandoned ends one that got its connection after
 // List had stopped waiting for it.
 var (
 	errSideDone      = errors.New("records/store: side count done")
 	errSideAbandoned = errors.New("records/store: side count abandoned")
+	errSideCancelled = errors.New("records/store: side count cancelled late; connection closed")
 )
 
 func startSideCount(ctx context.Context, q ListQuery) *sideCount {
@@ -343,15 +362,28 @@ func (s *sideCount) run(ctx context.Context, tx pgx.Tx, q ListQuery) error {
 	}
 	s.mu.Lock()
 	if s.stopping {
+		// A6-5 (a): stopped before it was sent, so it is never sent.
 		s.mu.Unlock()
 		return errSideAbandoned
 	}
-	s.conn, s.inCount = tx.Conn().PgConn(), true
+	s.conn, s.leg = tx.Conn(), legInFlight
 	s.mu.Unlock()
 	total, unknown, err := countRow(ctx, tx, q)
+	if q.CountHold > 0 {
+		time.Sleep(q.CountHold)
+	}
 	s.mu.Lock()
-	s.inCount = false
+	s.leg = legEnded
+	late := s.cancelSent && !isQueryCanceled(err)
 	s.mu.Unlock()
+	if late {
+		// S9 (3): a cancel was sent but did not end this count, so it may
+		// still be on its way, through PgBouncer, to whatever this connection
+		// runs next. Close the connection instead of handing it back: the
+		// ROLLBACK then fails and InTenantTx's Release destroys it.
+		_ = tx.Conn().Close(context.WithoutCancel(ctx))
+		return errSideCancelled
+	}
 	if err != nil {
 		return err
 	}
@@ -401,11 +433,12 @@ func (s *sideCount) stop() {
 	}
 	s.mu.Lock()
 	s.stopping = true
-	if s.inCount {
+	if s.leg == legInFlight {
+		s.cancelSent = true
 		cctx, cancel := context.WithTimeout(context.Background(), cancelRequestTimeout)
-		// Best effort: a cancel that fails or lands late leaves the count to
-		// end at its statement_timeout.
-		_ = s.conn.CancelRequest(cctx)
+		// Best effort: a cancel that fails leaves the count to end at its
+		// statement_timeout. mu is held until it returns (S9 (2)).
+		_ = s.conn.PgConn().CancelRequest(cctx)
 		cancel()
 	}
 	s.mu.Unlock()

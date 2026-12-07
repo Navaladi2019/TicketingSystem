@@ -162,10 +162,10 @@ func TestOverlappedCount(t *testing.T) {
 	e := newOverlapEnv(t, 2)
 	ctx := context.Background()
 	tenantA, defA := e.seed(t, 300)
-	_, _ = e.seed(t, 50) // another tenant's rows, which a count without RLS would add
+	tenantB, _ := e.seed(t, 50) // another tenant's rows, which a count without RLS would add
 
 	t.Run("count runs beside the page in a transaction of its own", func(t *testing.T) {
-		const hold, delay = 150 * time.Millisecond, 120 * time.Millisecond
+		const hold, delay = 300 * time.Millisecond, 150 * time.Millisecond
 		e.tl.reset(hold)
 		q := query(tenantA, defA, 10)
 		q.CountDelay, q.CountIn = delay, e.countIn(tenantA)
@@ -190,10 +190,11 @@ func TestOverlappedCount(t *testing.T) {
 		if !s.countStart.Before(s.pageEnd) {
 			t.Errorf("count started %v after the page ended: serial", s.countStart.Sub(s.pageEnd))
 		}
-		// Serial is at least hold + delay = 270 ms; overlapped is about the larger.
-		if took >= hold+delay {
-			t.Errorf("list took %v, want under %v (page and count overlapped)", took, hold+delay)
-		}
+		// Serial is at least hold + delay; overlapped is about the hold. The
+		// wall time is logged, not asserted: a loaded host (the race
+		// detector, other suites) moves it. The count starting before the
+		// page was read, on another backend, is what serial cannot do.
+		t.Logf("list took %v (serial would be at least %v)", took, hold+delay)
 		if !page.CountRan || page.CountSerial || page.CountDuration < delay || page.CountAcquire <= 0 {
 			t.Errorf("CountRan %v, CountSerial %v, CountDuration %v, CountAcquire %v; want ran beside the page for at least %v",
 				page.CountRan, page.CountSerial, page.CountDuration, page.CountAcquire, delay)
@@ -217,6 +218,25 @@ func TestOverlappedCount(t *testing.T) {
 			if strings.Contains(leg, never) {
 				t.Errorf("count's backend got %q:\n%s", never, leg)
 			}
+		}
+		e.idle(t)
+	})
+
+	// ADR-006-A6 S8: the count's tenant is the one CountIn was built with
+	// (the handler passes the resolved principal's), never read back from the
+	// page's transaction. A runner built for tenant B counts, under B's RLS,
+	// none of tenant A's type's rows: 0, where A's tenant would give 300.
+	t.Run("the count's tenant is CountIn's, not the page transaction's", func(t *testing.T) {
+		e.tl.reset(0)
+		q := query(tenantA, defA, 10)
+		q.CountIn = e.countIn(tenantB)
+		page, err := e.list(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Records) != 11 || page.CountSerial || page.TotalState != store.TotalExact || page.Total != 0 {
+			t.Errorf("%d records, total %d %q, serial %v; want tenant A's page and an exact 0 under the runner's tenant B",
+				len(page.Records), page.Total, page.TotalState, page.CountSerial)
 		}
 		e.idle(t)
 	})
@@ -294,7 +314,9 @@ func TestOverlappedCountFullPool(t *testing.T) {
 	e := newOverlapEnv(t, 1)
 	ctx := context.Background()
 	tenant, def := e.seed(t, 300)
-	e.tl.reset(100 * time.Millisecond)
+	// Wide margins, so a loaded host (the race detector, other tests) cannot
+	// make the first list miss its connection before its page is read.
+	e.tl.reset(300 * time.Millisecond)
 	pages := make([]*store.ListPage, 2)
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
@@ -303,8 +325,9 @@ func TestOverlappedCountFullPool(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			q := query(tenant, def, 10)
-			// The count holds the one count connection longer than a page takes.
-			q.CountDelay, q.CountIn = 150*time.Millisecond, e.countIn(tenant)
+			// The count holds the one count connection longer than a page
+			// takes, under a budget it cannot reach.
+			q.CountDelay, q.CountBudgetOverride, q.CountIn = 600*time.Millisecond, 5*time.Second, e.countIn(tenant)
 			pages[i], errs[i] = e.list(ctx, q)
 		}()
 	}
