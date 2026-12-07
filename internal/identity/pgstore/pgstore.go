@@ -8,6 +8,11 @@
 // nava_app see only that row). The principal lookup runs inside
 // tenancy.InTenantTx for the bound tenant, so row-level security holds it to
 // that tenant even though the query names the tenant too.
+//
+// Both tenant reads open their transaction with tenancy.BeginInFirstBatch
+// (TICK-1307): BEGIN, the tenant and the read go out in one round trip, then
+// COMMIT, so the binding and principal reads together cost 5 round trips, not
+// 7. The tenant is still set before the read, in the same pipeline.
 package pgstore
 
 import (
@@ -92,8 +97,8 @@ func (s *Store) Binding(ctx context.Context, issuer, orgID string) (identity.Bin
 			return identity.Binding{}, errors.New("pgstore: binding has a nil tenant")
 		}
 		err := tenancy.InTenantTx(ctx, s.pool, b.TenantID, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, tenantStateSQL, b.TenantID).Scan(&b.TenantState)
-		})
+			return queryRowInFirstBatch(ctx, tx, tenantStateSQL, []any{b.TenantID}, &b.TenantState)
+		}, tenancy.BeginInFirstBatch())
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			// tenant_identity_binding_tenant_fkey makes this a broken database.
@@ -104,6 +109,22 @@ func (s *Store) Binding(ctx context.Context, issuer, orgID string) (identity.Bin
 		return b, nil
 	}
 	return identity.Binding{}, fmt.Errorf("pgstore: %d bindings for one (issuer, org_id)", len(found))
+}
+
+// queryRowInFirstBatch is tx.QueryRow(sql, args...).Scan(dest...) sent as a
+// one-statement batch, so a BeginInFirstBatch transaction carries its BEGIN
+// and tenant in the same round trip. A missing row is pgx.ErrNoRows, as with
+// QueryRow. The results are closed before returning, so the transaction can
+// commit or roll back.
+func queryRowInFirstBatch(ctx context.Context, tx pgx.Tx, sql string, args []any, dest ...any) error {
+	b := &pgx.Batch{}
+	b.Queue(sql, args...)
+	br := tx.SendBatch(ctx, b)
+	err := br.QueryRow().Scan(dest...)
+	if cerr := br.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // link is one element of principals.federated_links, as the Keycloak admin
@@ -119,8 +140,8 @@ func (s *Store) Principal(ctx context.Context, tenantID uuid.UUID, subject strin
 		links []byte
 	)
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, principalSQL, tenantID, subject).Scan(&rec.ID, &rec.Enabled, &links, &rec.Groups)
-	})
+		return queryRowInFirstBatch(ctx, tx, principalSQL, []any{tenantID, subject}, &rec.ID, &rec.Enabled, &links, &rec.Groups)
+	}, tenancy.BeginInFirstBatch())
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return identity.PrincipalRecord{}, identity.ErrNoPrincipal
