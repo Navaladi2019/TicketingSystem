@@ -6,6 +6,8 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-07: PLAN-011-A5 drafted: ADR-010-A5 lands as one backend task PR into main (TICK-1303), then TICK-1244's rerun in a CPU slot](decisions/2026-12-07-plan-011-a5-adr-010-a5.md)
+- [2026-12-06: PLAN-007-A4 drafted: ADR-006-A4 lands in S21c as one store task (TICK-1298), then TICK-1099's two kit runs, then the handbook](decisions/2026-12-06-plan-007-a4-adr-006-a4.md)
 - [2026-12-05: S24, `/me` does not show the principal's kind; AC1 is checked in the database (spec drift, owner Solution Architect)](decisions/2026-12-05-s24-me-has-no-kind.md)
 - [2026-12-04: TICK-817, the audit read API does not return `via_client_id` or `envelope_version` yet; S23 AC4 is checked through the export](decisions/2026-12-04-tick-817-audit-read-api-via-client-id-deferred.md)
 - [2026-12-04: TICK-815, the GET of an embedding client is audited as config / read, on a 200 only](decisions/2026-12-04-tick-815-get-audit-config-read.md)

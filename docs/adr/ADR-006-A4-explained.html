@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006-A4 explained: a driven count for callers who can read every ticket</title>
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --line:#d9e2ec; --bg:#f7f9fb; --ok:#2f855a; --bad:#c53030; --acc:#3b5bdb; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 860px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.55; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; background:#e6fffa; border:1px solid #2f855a; color:#22543d; padding:.15rem .6rem; border-radius: 999px; font-size:.85rem; font-weight:600; }
+  .lede { background: var(--bg); border-left: 4px solid var(--acc); padding: .8rem 1rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; margin: .6rem 0; }
+  th, td { border: 1px solid var(--line); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--bg); }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
+  dfn { font-style: normal; font-weight: 600; }
+  code { background: var(--bg); padding: 0 .25rem; border-radius: 3px; font-size: .9em; }
+  svg text { font-family: system-ui, sans-serif; }
+  .small { color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+
+<h1>ADR-006-A4: counting from the index, not from the shelf</h1>
+<p><span class="status">ACCEPTED (rev 1) &middot; 2026-12-06</span> <span class="small">Issue TICK-1294 &middot; RFC-028 &middot; spike S-1294 (TICK-1295)</span></p>
+
+<p class="lede"><strong>In one sentence:</strong> when the person asking can read every ticket of a type, and the list filters on one indexed field, the system counts the matches by starting from that field's index and stopping at 1,001. It no longer reads tickets off the table in storage order until it has found enough.</p>
+
+<h2>1. The problem in plain words</h2>
+<p>Every ticket list shows a <dfn>total</dfn>, such as "1,000+ tickets". Counting is capped at 1,001, because nobody needs an exact figure past a thousand. It also has a time limit, the <dfn>count budget</dfn> (170 ms). If the count is not done in time, the list shows "N+" with no number.</p>
+<p>In the S21 acceptance kit, one list missed its 350 ms speed limit on two of six valid runs. That list was an administrator filtering on <code>priority = 1</code>, which matches about 1% of 400,000 tickets. Our first guess was that the database chose a different plan on different test machines. A <dfn>design spike</dfn> (a short, measured experiment) tested that guess.</p>
+
+<h2>2. What the spike found</h2>
+<ul>
+  <li><span class="ok">The plan does not change.</span> In 10 statistics resamples it stayed the same. So the guess was wrong, and run 10's extra time comes from outside the database's plan.</li>
+  <li><span class="bad">The count has a real weakness.</span> To find 1,001 matching tickets, it reads tickets in <em>storage order</em> (the order they sit on disk) until it has found enough. For a 1% filter that is about 101,000 tickets. If the matching tickets happen to be stored last, the count runs out of time on <strong>28–30%</strong> of requests.</li>
+</ul>
+
+<svg viewBox="0 0 820 230" width="100%" role="img" aria-label="Walked count reads 101,000 tickets; driven count reads 1,001 index entries">
+  <text x="10" y="22" font-size="15" font-weight="600">Today: walk the shelf</text>
+  <rect x="10" y="34" width="800" height="34" fill="#edf2f7" stroke="#bcccdc"/>
+  <rect x="10" y="34" width="210" height="34" fill="#fbd5d5"/>
+  <text x="18" y="56" font-size="12">reads ~101,000 tickets (scan order) to find 1,001 matches</text>
+  <rect x="610" y="34" width="200" height="34" fill="#c53030" opacity=".85"/>
+  <text x="618" y="56" font-size="12" fill="#fff">matches stored last: over budget</text>
+  <text x="10" y="120" font-size="15" font-weight="600">A4: start from the index</text>
+  <rect x="10" y="132" width="130" height="34" fill="#c6f6d5" stroke="#2f855a"/>
+  <text x="18" y="154" font-size="12">value index</text>
+  <text x="150" y="154" font-size="18">&#8594;</text>
+  <rect x="175" y="132" width="230" height="34" fill="#c6f6d5" stroke="#2f855a"/>
+  <text x="183" y="154" font-size="12">1,001 matching ticket ids</text>
+  <text x="415" y="154" font-size="18">&#8594;</text>
+  <rect x="440" y="132" width="250" height="34" fill="#c6f6d5" stroke="#2f855a"/>
+  <text x="448" y="154" font-size="12">look each up, check access, stop</text>
+  <text x="10" y="200" font-size="12" fill="#52606d">Driven count: 34–36 ms p95, never over budget, wherever the matches are stored (spike S-1294).</text>
+</svg>
+
+<h2>3. Options considered</h2>
+<table>
+  <tr><th>Option</th><th>Result</th></tr>
+  <tr><td>Change the 170 ms budget or the 350 ms limit</td><td class="bad">Rejected. A budget only trims the slowest requests; it cannot fix a list that got slower on most of them. Raising the limit hides the problem.</td></tr>
+  <tr><td>RFC-028 rev 1: a size check, plus a driven page and a driven count</td><td class="bad">Rejected by the spike. 169–216 ms, over its 150 ms bar. The page already starts from the index, so making it "driven" again doubled its cost.</td></tr>
+  <tr><td>Driven count for everyone</td><td class="bad">Rejected. For users who see only their group's tickets, it is twice as slow (80–91 ms against 41–50 ms). Their group index already narrows the read.</td></tr>
+  <tr><td><strong>Driven count only for callers who can read every ticket of the type, with one indexed filter</strong></td><td class="ok">Chosen. Bounded at 1,001 lookups, exact, one statement, and no new setting.</td></tr>
+</table>
+
+<h2>4. The decision and the change</h2>
+<ul>
+  <li><strong>Where:</strong> one change in the store's count statement (<code>internal/records/store/list.go</code>), chosen when the caller's read rules admit every row (<code>read.AllRows</code>).</li>
+  <li><strong>What does not change:</strong> the page, the 170 ms budget, the 1,001 cap, and the access check. That check is still applied to every counted ticket, so nobody sees a different total.</li>
+  <li><strong>No size check is needed:</strong> the index read itself is capped at 1,001 entries. That cap also tells the database to plan for reading only a few rows, so it uses the index directly even on a freshly loaded table.</li>
+  <li><strong>Each ticket counts once:</strong> a field can hold a list of values (for example <code>[7, 8]</code>). Each value has its own index entry, so the count keeps only the first matching value of each ticket.</li>
+  <li><strong>A new measurement:</strong> the server records page time and count time separately. The next slow run then shows by itself where the time went.</li>
+</ul>
+
+<h2>4a. What review changed (rev 1)</h2>
+<p>The Technical Architect checked the first draft on a real PostgreSQL 16.10 and found two flaws, each with a fix. Both fixes are taken as written:</p>
+<ul>
+  <li><strong>Double counting.</strong> A ticket holding <code>[7, 8]</code>, filtered on 7–8, was counted twice: 6,000 instead of 3,000 on the test data. Fixed by keeping one index entry per ticket.</li>
+  <li><strong>Reading everything first.</strong> Without an explicit cap, on a freshly loaded table, the database read every match before counting: up to 396,000 index entries for a broad filter. Fixed by putting the 1,001 cap inside the index read. With it, the read stops at 1,001 in every state tested.</li>
+</ul>
+<p>The automated plan test in the build task checks both fixes. It needs no performance slot.</p>
+
+<h2>5. Security</h2>
+<ul>
+  <li><strong>Why nothing new can leak:</strong> the new count is used only for callers who can already read every ticket of that type, and only inside their own tenant. Its timing depends only on tickets they can see.</li>
+  <li><strong>Tests that block the merge:</strong>
+    <ul>
+      <li>a restricted user never gets the new count;</li>
+      <li>a filter value that exists only in another tenant counts 0;</li>
+      <li>the same field id in another tenant adds nothing;</li>
+      <li>tickets holding several matching values count once.</li>
+    </ul>
+  </li>
+  <li><strong>Risk register:</strong> no new accepted risk.</li>
+</ul>
+
+<h2>6. What we are accepting</h2>
+<table>
+  <tr><th>Residual</th><th>Why it is acceptable</th><th>When we look again</th></tr>
+  <tr><td>Run 10's slowness is not explained. It is outside the database plan.</td><td>The new phase timing will locate it on the next run instead of another debate.</td><td>A run where database time is fine but the user still waits over 350 ms</td></tr>
+  <tr><td>Restricted users' counts still read in storage order</td><td>They measured fine (41–50 ms). The bad case is unmeasured for them.</td><td>The slow-list log shows such a list over 350 ms</td></tr>
+  <tr><td>Admin counts on broad filters go from about 7.5 ms to about 35 ms</td><td>Within every limit; the price of a bound that always holds</td><td>The plan test records it</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<table>
+  <tr><th>Measurement (statement level, 8 clients)</th><th>Today</th><th>A4 driven count</th></tr>
+  <tr><td>Admin, priority = 1, count p95</td><td>64–98 ms</td><td class="ok">32–35 ms</td></tr>
+  <tr><td>Admin, matches stored last, count p95 / "N+" share</td><td class="bad">171 ms / 28–30%</td><td class="ok">34–36 ms / 0%</td></tr>
+  <tr><td>Restricted user (not changed by A4)</td><td>41–50 ms</td><td>(would be 80–91 ms, so not applied)</td></tr>
+</table>
+<p class="small">Source: <code>docs/adr/ADR-006/spikes/s-1294/result.md</code> (PR #1130). Kit runs 9 and 10: PR #1126. Next proof: the TICK-1099 kit reruns on the head that ships A4. Pass means two consecutive valid green runs.</p>
+
+<p class="small"><strong>Terms.</strong> <dfn>p95</dfn>: the time 95% of requests finish within. <dfn>Index</dfn>: a sorted list the database keeps to find rows by value without reading the whole table. <dfn>Tenant</dfn>: one customer organisation; data never crosses between tenants. <dfn>Spike</dfn>: a short experiment that settles a factual question with numbers.</p>
+
+</body>
+</html>

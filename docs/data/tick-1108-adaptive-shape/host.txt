@@ -1,0 +1,5 @@
+### 2026-12-06T10:46:15Z postgres:16.10, commit 50a29c73
+### cpu: AMD EPYC; max_wal_size 2GB; data /data/home/t1108-pgdata
+### host: Linux; docker 29.8.2
+### docker VM: 4 CPUs, 8351281152 bytes, kernel 6.18.60-instabox
+### other containers at start: 
