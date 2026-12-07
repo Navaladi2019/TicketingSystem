@@ -24,7 +24,7 @@
 </head>
 <body>
 <h1>ADR-006 amendment A6: count the matches at the same time as fetching the page</h1>
-<p><span class="status">PROPOSED</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2 (A2-3, A2-6 (c), A2-8 (3c), (4)) and A4 (S1) &nbsp;·&nbsp; budget (E2, 170 ms) unchanged</p>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2 (A2-3, A2-6 (c), A2-8 (3c), (4)) and A4 (S1) &nbsp;·&nbsp; budget (E2, 170 ms) unchanged</p>
 
 <div class="card">
 <strong>The decision in one paragraph.</strong> A filtered ticket list asks the database two questions: "which tickets go on this page?" (the <dfn>page</dfn>) and "how many match in total?" (the <dfn>count</dfn>). Today it asks them one after the other, so the user waits for the sum. We will ask both at once, on two database connections, so the user waits only for the slower one. The second connection comes from a small pool of its own (8 per server), so requests can never block each other waiting for connections. If that pool is busy, the list simply falls back to today's one-after-the-other path. What users see does not change.
@@ -68,18 +68,27 @@
 <ul>
 <li><strong>No deadlock (A6-2, A6-3).</strong> The count pool is separate: 8 connections per server, through its own entry in PgBouncer (the connection pooler in front of PostgreSQL). If the count can't get a connection before the page is finished, the count runs after the page, as today. Never an error, never an endless wait.</li>
 <li><strong>Same tenant, same rules (A6-4).</strong> The count's connection opens its own transaction for the same tenant as the request, under the same row-level security. Its settings (time limit, no parallel workers) end with that transaction, so nothing carries over to the next user of the connection.</li>
-<li><strong>Cheap stop for short lists (A6-5).</strong> If the first page already holds every match, the total comes from the page. A count that already started is stopped with PostgreSQL's <dfn>cancel request</dfn> (a "stop this statement" message), not by tearing down the connection, and its answer is thrown away.</li>
+<li><strong>Cheap stop for short lists (A6-5).</strong> If the first page already holds every match, the total comes from the page. A count that already started is stopped with PostgreSQL's <dfn>cancel request</dfn> (a "stop this statement" message), not by tearing down the connection, and its answer is thrown away. If a stop message was sent but the count had already finished, that connection is thrown away instead of reused, so the late message can't hit someone else's count.</li>
 <li><strong>Nothing left running (A6-6).</strong> The request always waits for the count to finish or stop before it returns.</li>
 <li><strong>Measured on the rerun (A6-7).</strong> The kit records how long the count waited for its connection, how often it fell back, how often it was stopped, and the database container's own CPU. If both queries slow down by about what the overlap saves, the database had no spare CPU and the overlap did not help.</li>
 </ul>
 
 <h2>4. Security check</h2>
-<p>The second connection is scoped to the same tenant in the same way as the first, and tests rerun the existing isolation checks on it. Two security statements are reworded and go back to the Security &amp; Multi-Tenancy Reviewer: <strong>A4 S1</strong> ("both queries run in a tenant transaction bound to the request's user") and <strong>A2-6 (c)</strong> (a probe for whether a value exists still gets the same answer whatever is hidden; its timing now includes stopping the count, a short interval already covered by the existing timing argument). New tests: the count connection's tenant equals the request's; the count pool can't log in as an owner role; a late stop message can't reach another user's query.</p>
+<p>The Security &amp; Multi-Tenancy Reviewer <strong class="ok">approved</strong> the amendment (rev 1 takes their wording for S7 and S9 as written). The second connection is scoped to the same tenant in the same way as the first, and tests rerun the existing isolation checks on it.</p>
+<table>
+<tr><th>Rule</th><th>What it says</th></tr>
+<tr><td>A4 S1 (reworded)</td><td>Both queries run in a tenant transaction bound to the request's signed-in user, under row-level security (the database rule that hides other tenants' rows), as the normal app role.</td></tr>
+<tr><td>A2-6 (c) (reworded)</td><td>A probe for whether a value exists still gets the same answer whatever is hidden. Its timing now includes stopping the count: a short interval the existing timing argument already covers.</td></tr>
+<tr><td>S7</td><td>The count pool is built with the same helper as the number allocator's pool: it may log in only as the app role, and every connection is checked for superuser and <dfn>BYPASSRLS</dfn> (a role flag that skips row-level security) as it opens.</td></tr>
+<tr><td>S8</td><td>The count's tenant is the signed-in user's tenant, taken from the same server-side value as the page's, never read back from the other connection. A test pins it.</td></tr>
+<tr><td>S9</td><td>A stop message reaches only the count it was sent for. The count has three states (not sent, running, ended) under one lock; a stop is sent only while it runs; the connection is not handed back until the stop has been delivered; and if a stop was sent but the count had already finished, the connection is destroyed. A test sends a late stop on a one-connection pool and checks that the next tenant's count is never affected.</td></tr>
+</table>
+<p>No accepted-risk row is needed. Without S9's rules, a late stop message could have made another tenant's total show as "unknown" (no data would leak, but their result would degrade).</p>
 
 <h2>5. What we are accepting</h2>
 <div class="card">
 <strong>It may not help (R-A6-1).</strong> Running two queries at once needs spare CPU. If the database is already busy, each query slows down and the total stays the same. The rerun shows this; if so, the overlap can be switched back to the serial path without another amendment.<br><br>
-<strong>Small waste on short lists (R-A6-2).</strong> A short first page may start a count it then stops, costing one extra short-lived connection to the pooler.<br><br>
+<strong>Small waste on short lists (R-A6-2).</strong> A short first page may start a count it then stops, costing one extra short-lived connection to the pooler, and a fresh connection when the stop arrived too late.<br><br>
 <strong>Fewer spare connections (R-A6-3).</strong> The database's connection budget goes from 229 to 238 of 247. A second API server now needs 32 more connections instead of 24.
 </div>
 
@@ -89,6 +98,6 @@
 <li>Design ruling: the Technical Architect, "yes, with an amendment", conditions C1–C6 (archived in <code>docs/adr/ADR-006/A6/source.md</code>).</li>
 <li>Proof it works: the fix PR's tests (on real PostgreSQL through PgBouncer), then QA's smoke run and two scored runs in the held CPU slot. Pass: every cell within its limit on two runs in a row.</li>
 </ul>
-<p class="muted">Order: this amendment is accepted, then the fix PR merges into the S21c story branch, then the rerun.</p>
+<p class="muted">Order: this amendment is accepted (2026-12-07), then the fix PR merges into the S21c story branch, then the rerun.</p>
 </body>
 </html>
