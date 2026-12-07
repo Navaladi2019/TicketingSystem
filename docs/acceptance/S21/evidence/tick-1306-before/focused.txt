@@ -1,0 +1,25 @@
+TICK-1306 focused loops and trace breakdown, same stack as p95.txt (nava-s21 at fc532fa3, fresh, S21 seed, 2026-12-07).
+Cell: Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z (limit 150 ms p95).
+Client: docs/acceptance/S21/tools/cell.mjs (Node fetch, body read but not parsed). Server phases: bucket-interpolated; auth, write and acquire all sit in the first bucket (< 25 ms), reported as 13/24.
+
+1. 8 clients, 40/s, 30 s, n 1170:   client p50 56 p95 73; server serve 54/74, request 41/70, page 37/49
+2. 1 client, 5/s, 30 s, n 147:      client p50 36 p95 46; server serve 38/49, request 31/49, page 15/42
+3. control, Alice no filter, 8x40:  client p50 26 p95 36
+4. 8 clients, 40/s, 30 s, traced (OpenObserve up), n 1160: client p50 66 p95 95; server serve 60/96, request 52/81, page 40/69
+
+Kit (Bruno client, same stack, p95.txt): client p95 117; server serve p95 102, request p95 95.
+
+OpenObserve traces of run 4 (tail-sampled: 10% plus every slow request; 132 list requests, 16 DB statements each), ms:
+                                            p50     p95
+  whole HTTP span                           63.5    86.9
+  auth (span start to 7th statement end)     7.9    12.4
+    of which DB statement time               6.9    11.6
+  auth end to first list statement           0.5     1.7
+  list transaction (9 statements)           53.2    74.7
+    page SELECT (statement 13)              40.2    57.9
+    each other statement, BEGIN or COMMIT    0.8-2.0 1.4-3.6
+  last statement end to span end (encode)    0.6     1.8
+  pool.acquire (4 per request)               0.013   0.035
+
+Per statement, in order: auth = SELECT binding, BEGIN+tenant, SELECT tenant state, COMMIT, BEGIN+tenant, SELECT principal, COMMIT;
+list = BEGIN+tenant, 5 SELECTs (type, definition id, policy, ACL/shape probes, window), page SELECT, fixed-columns SELECT, COMMIT.
