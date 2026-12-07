@@ -18,7 +18,7 @@ toolchain_procs() {
 # Other stacks' load, which the process list cannot see (another task's
 # acceptance stack in use, run 8 of TICK-1099): the summed CPU % (100 = one
 # core) of every container outside this project, then the top three. About 2 s
-# a call. An empty total means docker stats failed, and kit.mjs voids on it.
+# a call. An empty total means docker stats failed, and kit.mjs flags it.
 other_cpu() {
   out=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' 2>/dev/null) || { printf '|docker stats failed'; return 0; }
   printf '%s\n' "$out" | grep -v "^$COMPOSE_PROJECT_NAME-" | tr -d '%' | sort -k2 -rn |

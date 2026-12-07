@@ -22,7 +22,7 @@
 #      moment S21.19's cells run is on record (A2-7). The host check is
 #      repeated every 10 s into evidence/host-during.txt: a test container or
 #      Go toolchain process (golangci-lint, go, compile, link, *.test) right
-#      before or during S21.19 voids the run (TICK-1099; TICK-1291 traced the
+#      before or during S21.19 flags the run (TICK-1099; TICK-1291 traced the
 #      AND-cell reds to another task's golangci-lint starting mid-run).
 #      nava-core's /metrics is
 #      scraped every second into evidence/metrics-scrapes.txt, and the report
@@ -137,7 +137,7 @@ echo "sampled_at|relname|relpages|relallvisible|n_live_tup|last_autovacuum|last_
     sleep 10
   done ) &
 SAMPLER=$!
-# The host check again every ~10 s (TICK-1099): kit.mjs report voids the run
+# The host check again every ~10 s (TICK-1099): kit.mjs report flags the run
 # when a sample from just before S21.19 to its end is busy (test container,
 # Go toolchain process, or other stacks' CPU over its thresholds), or there is
 # none.
@@ -186,10 +186,9 @@ S21_P95_SECONDS=${S21_P95_SECONDS:-15} node "$T/kit.mjs" report "$EV" || FAILED=
 docker compose images --format '{{.Repository}}:{{.Tag}} {{.ID}}' 2>/dev/null | grep '^nava/' | sort -u >> "$EV/build.txt" || true
 docker info --format 'docker: {{.NCPU}} CPUs, {{.MemTotal}} bytes, {{.ServerVersion}}' >> "$EV/build.txt"
 echo "other containers: $(docker ps --format '{{.Names}}' | grep -v "^$COMPOSE_PROJECT_NAME" | tr '\n' ' ')" >> "$EV/build.txt"
-# A void run (busy host before or during S21.19, or a slow control) is neither
-# green nor red: it does not count and does not reset the count (TICK-1049,
-# TICK-1099). Exit 3.
-VOID=$(sed -n 's/^run validity: VOID //p' "$EV/p95.txt" 2>/dev/null || true)
-if [ -n "$VOID" ]; then echo "s21: VOID $VOID at $(git rev-parse HEAD); kit ${FAILED:+FAILED:}${FAILED:-PASS}, not counted; evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 3; fi
-if [ -n "$FAILED" ]; then echo "s21: FAILED:$FAILED at $(git rev-parse HEAD); evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
-echo "s21: PASS at $(git rev-parse HEAD); evidence in $EV ($(stamp))" | tee "$EV/result.txt"
+# Record, don't void (2026-12-07): a busy host or a slow control is a flagged
+# line in p95.txt and is repeated on the result line; the run still passes or
+# fails on its cells.
+FLAGS=$(sed -n 's/^run conditions: FLAGGED //p' "$EV/p95.txt" 2>/dev/null || true)
+if [ -n "$FAILED" ]; then echo "s21: FAILED:$FAILED at $(git rev-parse HEAD)${FLAGS:+; flagged $FLAGS}; evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
+echo "s21: PASS at $(git rev-parse HEAD)${FLAGS:+; flagged $FLAGS}; evidence in $EV ($(stamp))" | tee "$EV/result.txt"

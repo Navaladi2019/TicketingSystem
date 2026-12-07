@@ -1,6 +1,6 @@
 #!/bin/sh
 # Wait until the host is quiet by the S21 kit's own probes (host-probe.sh), so
-# a run does not start into another task's lint or test job and void itself.
+# a run does not start into another task's lint or test job and get flagged.
 # Quiet means no nava-it-* / nava-a2gate-* container, no Go toolchain process
 # (exact image names: go, golangci-lint, compile, link, vet, asm, cgo, *.test)
 # and other stacks' summed container CPU at or under S21_QUIET_CPU (default
