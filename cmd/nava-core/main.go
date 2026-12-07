@@ -84,6 +84,14 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		return err
 	}
 	defer closeResolver()
+	countPool, err := newCountPool(ctx, tel, cfg)
+	if err != nil {
+		_ = tel.Shutdown(context.WithoutCancel(ctx))
+		return err
+	}
+	if countPool != nil {
+		defer countPool.Close()
+	}
 	cursors, err := cursor.NewKeyringFromConfig(cfg.Cursor)
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
@@ -98,7 +106,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	defer auditPool.Close()
 	public, err := server.NewHandler(log, tel, resolver, paths, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
-		server.WithAllocatorPool(allocPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes))
+		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes))
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err

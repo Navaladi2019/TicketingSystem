@@ -278,6 +278,10 @@ func TestPhaseObservations(t *testing.T) {
 		{"counted", dataFilterList{rowACL: false, page: 30 * time.Millisecond, countDur: 20 * time.Millisecond, counted: true}, []string{"count", "page", "request"}},
 		{"no count ran", dataFilterList{rowACL: true, page: 30 * time.Millisecond}, []string{"page", "request"}},
 		{"store never ran", dataFilterList{rowACL: true}, []string{"request"}},
+		// TICK-1099 C6: a count beside the page adds its acquire; one that fell
+		// back to the page's transaction is observed as count_serial instead.
+		{"side count", dataFilterList{page: 30 * time.Millisecond, countDur: 20 * time.Millisecond, counted: true, countAcquire: 2 * time.Millisecond}, []string{"count", "count_acquire", "page", "request"}},
+		{"serial fallback", dataFilterList{page: 30 * time.Millisecond, countDur: 20 * time.Millisecond, counted: true, countSerial: true}, []string{"count", "count_serial", "page", "request"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := prometheus.NewRegistry()

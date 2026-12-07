@@ -398,6 +398,10 @@ services:
       # PgBouncer's nava_alloc entry: a server pool of its own, so a number is
       # never waiting for a server connection an open create holds.
       NAVA_ALLOCATOR_DATABASE_URL: postgres://nava_app:${NAVA_APP_DB_PASSWORD:-dev-only-app}@pgbouncer:5432/nava_alloc?sslmode=disable
+      # TICK-1099: nava_app again, for the list count pool, through PgBouncer's
+      # nava_count entry: a list's count runs beside its page on a server pool
+      # of its own, so a list never waits for a connection another list holds.
+      NAVA_COUNT_DATABASE_URL: postgres://nava_app:${NAVA_APP_DB_PASSWORD:-dev-only-app}@pgbouncer:5432/nava_count?sslmode=disable
       # ADR-004-A1 A1-6: the audit reader's own login (nava_audit_reader), the
       # only one that reads audit_log.diff and diff_salt. nava-core only: no
       # other service gets it. nava-core does not start without it.

@@ -33,6 +33,12 @@ const (
 	phaseRequest = "request"
 	phasePage    = "page"
 	phaseCount   = "count"
+	// phaseCountAcquire is a side count's acquire and BEGIN, observed when
+	// the count ran beside the page; phaseCountSerial is the count of a list
+	// whose side count never got a connection, so its observation count is
+	// the number of serial fallbacks (TICK-1099 C6).
+	phaseCountAcquire = "count_acquire"
+	phaseCountSerial  = "count_serial"
 )
 
 // dataFilterMetric is exported by the Prometheus exporter, which adds the unit
@@ -87,6 +93,11 @@ type dataFilterList struct {
 	// counted is false when no count ran.
 	page, countDur time.Duration
 	counted        bool
+	// countAcquire is a side count's wait for its connection and BEGIN;
+	// countSerial is a side count that never got one and ran after the page
+	// (TICK-1099 C6). Zero and false when no side count was started.
+	countAcquire time.Duration
+	countSerial  bool
 	// noFilter is a list with no filter at all (TICK-1310): it is timed into
 	// listNoDataFilter and never writes the slow line.
 	noFilter bool
@@ -192,6 +203,12 @@ func (h *handlers) observeDataFilterList(ctx context.Context, d time.Duration, l
 		}
 		if l.counted {
 			rec(phaseCount, l.countDur)
+			switch {
+			case l.countSerial:
+				rec(phaseCountSerial, l.countDur)
+			case l.countAcquire > 0:
+				rec(phaseCountAcquire, l.countAcquire)
+			}
 		}
 	}
 	if l.noFilter {

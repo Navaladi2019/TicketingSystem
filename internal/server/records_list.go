@@ -551,6 +551,13 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			}
 		}
 		lq.CountBudgetOverride, lq.CountParallel = h.countBudgetOverride, h.countParallel
+		// TICK-1099: the budgeted count runs beside the page, in a transaction
+		// of its own on the count pool, scoped to the principal's tenant.
+		if h.countPool != nil {
+			lq.CountIn = func(ctx, actx context.Context, fn func(pgx.Tx) error) error {
+				return tenancy.InTenantTx(ctx, h.countPool, p.TenantID, fn, tenancy.AcquireContext(actx))
+			}
+		}
 		// The ACL narrows the list unless one read policy admits every row for
 		// this caller (an admin under the seeded ACL), whatever the others
 		// render (TICK-1231).
@@ -564,6 +571,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			watched.noFilter = pl.isNoFilterList()
 			if page != nil {
 				watched.page, watched.countDur, watched.counted = page.PageDuration, page.CountDuration, page.CountRan
+				watched.countAcquire, watched.countSerial = page.CountAcquire, page.CountSerial
 			}
 		}
 		if err == nil && pl.hasIndexFilter() {
