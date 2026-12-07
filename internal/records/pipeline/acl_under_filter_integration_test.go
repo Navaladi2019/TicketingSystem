@@ -343,6 +343,13 @@ func TestUnderListFilterDriverPlans(t *testing.T) {
 	field := w.textField(t, e, "branch")
 	w.hold(t, e, field, "v215", 0, 215, `true`)
 	w.hold(t, e, field, "v2500", 1, 2500, `true`)
+	// The field's other values, one per ticket over 500 values: without them
+	// rfv_text holds only the two values above, v2500 is 92% of it and a
+	// sequential scan of rfv_text is the right plan, not a rfv_text_value
+	// range. With them v2500 is about 6% of the field's rows.
+	replicaExec(t, e, `INSERT INTO rfv_text (tenant_id, field_id, record_id, ord, value)
+		SELECT tenant_id, $3, id, 2, 'other-' || (row_number() OVER (ORDER BY id) % 500)
+		FROM records WHERE tenant_id = $1 AND entity_definition_id = $2`, w.tenant, w.def, field)
 	// A closure large enough that its primary key beats a sequential scan.
 	w.addUnits(t, e, "a5", "O", 2000)
 	mustExec(t, e.super, `CHECKPOINT`)
