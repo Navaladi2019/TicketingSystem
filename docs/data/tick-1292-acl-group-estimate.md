@@ -6,6 +6,8 @@ Sources: TICK-1291 (Alice's page plan on `924f2c78`, S21 seed), TICK-1108 (list-
 
 **The planner chooses the group walk because it estimates the group at 1,000 rows instead of 20,137.** The ACL renders a group grant as `(r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $n)`. Per-column statistics multiply the two conjuncts as if they were independent. On the S21 seed, 95% of incidents have no group, so the non-NULL fraction (0.05) is counted twice: 400,000 × 0.05 × 0.05 = **1,000**. With 1,000 rows, a hash semi-join over the whole group looks cheaper than driving from the 556 `due_at` side rows.
 
+**Result at full scale:** Alice's AND page drops from 12,306 to 2,440 buffers and from 30.1 to 4.3 ms (EXPLAIN median); her AND-cell p95 drops from 76–109 ms to 41–70 ms under the kit's 8-client load (section 3).
+
 **Fix (data layer only, no change to the SQL text):** one MCV statistic on `records (tenant_id, entity_definition_id, assignment_group_id)`. An MCV list evaluates every clause on its columns against each list item together, so the redundant `IS NOT NULL` is no longer counted twice. Migration `20261206140000_records_acl_group_mcv.sql`, test `TestTICK1292GroupACLEstimateAndPage`.
 
 The page shape is unchanged (D7's single `EXISTS`, the ACL branches, RLS), and so is the ACL predicate. This is not the side-drive shape that TICK-1108 measured and that TICK-1296 routes to the Solution Architect. The planner picks the side-first plan by itself once its estimate is right.
@@ -37,9 +39,34 @@ Seed: tenant `a1` holds 400,000 incidents, 20,137 of them in Alice's group (`ser
 
 The repro shows the estimate fix and that the plan flips. The integration test asserts both at the same proportions, against the real migrations, as `nava_app` under RLS.
 
-### 3. Expected at full scale (to be measured, see Open)
+### 3. Full scale: S21 400k seed, same stack, with and without the statistic
 
-At 400k the side-first plan reads 556 `rfv_ts` ids and probes `records_pkey` 556 times. That is about 2k buffers against 12,206, which TICK-1108 puts at about 3.5 µs per side row, so about 2–3 ms against 20 ms. **Not measured yet.**
+**Setup:** a fresh stack at `c9c5183f` (this branch), the S21 400k seed with `priority` and `due_at` flagged, then `VACUUM (ANALYZE)` on `rfv_num`/`rfv_ts` and `ANALYZE records`. Seed counts match TICK-1291: 400,000 incidents, 20,137 in Alice's group, AND cell 25 rows for Alice and 555 for admin. PostgreSQL 16.10, Docker 16 CPUs / 26 GB, Windows 11 host, 2026-12-07 02:28–02:54Z.
+
+Arms, in order: **with** → drop + `ANALYZE` → **without** → create + `ANALYZE` → **with2**, then a second pair, **without3** → **with3**. The second pair was added because during the first **without** arm the host's `multica` containers were at about 40% CPU each. That arm's admin page, which the statistic cannot affect, ran 2× slower, so the first pair over-states the gain. The tables below use the clean second pair. All arms are in `scratch/tick-1292-acl-estimate/evidence/`.
+
+**`EXPLAIN (ANALYZE, BUFFERS)`**, the statement the handler sends (captured from the statement log), `nava_app` under RLS, 10 reps:
+
+| Statement | without3 | with3 |
+|---|---|---|
+| Alice page: plan | `records_list_group` (est. 1,066, actual 20,137) ⋈ `rfv_ts_value` (556) | `rfv_ts_value` (556) → `records_pkey` ×556 |
+| Alice page: buffers | 12,306 | **2,440** |
+| Alice page: median (min–max) | 30.1 ms (24.5–64.6) | **4.3 ms (3.4–8.9)** |
+| admin page (no row ACL; control) | 11.5 ms | 7.4 ms |
+| admin count, serial | 7.5 ms | 7.7 ms |
+
+The first pair agrees: Alice's page has 2,440 buffers and a 3.7–3.8 ms median in both **with** arms, against 12,306 buffers in **without**.
+
+**The kit's cell loop** (8 clients, 40 req/s, 2 s warm-up, 15 s), AND cell p95 per rep:
+
+| Cell | without3 | with3 | with (1st) | with2 |
+|---|---|---|---|---|
+| **Alice AND** | 79, 76, 109 | **55, 44, 44** | 41, 56, 70 | 55, 61, 47 |
+| admin AND (control for the fix) | 64, 85, 79 | 65, 78, 78 | 97, 70, 77 | 67, 98, 70 |
+| admin, no filter | 34 | 33 | 42, 51, 40 | – |
+| Alice, no filter | 39 | 51 | 91, 96, 42 | – |
+
+Alice's AND cell drops from 76–109 ms to 41–70 ms p95 across all three **with** arms: under half the 150 ms limit, with room for contention. Admin's AND cell does not move, as expected. In the kit order, both arms also show the `priority=1` cells at 258–398 ms p95. That is outside this ticket: neither cell is touched by the statistic, and they are equally slow without it.
 
 ## Cost
 
@@ -90,6 +117,6 @@ erDiagram
 
 `records_acl_group_mcv` covers `records (tenant_id, entity_definition_id, assignment_group_id)`.
 
-## Open
+## Reproduce
 
-- **Full-scale before/after (needs a CPU slot):** the S21 400k seed on this branch, the Alice and admin AND-cell `EXPLAIN (ANALYZE, BUFFERS)` and the kit's cell loop (8 clients, 40 req/s, 15 s), with and without the statistic (`DROP STATISTICS` / `ANALYZE` between arms, same stack).
+On a fresh stack: `sh scratch/tick-1292-acl-estimate/harness/seed-stack.sh <out>`, then `sh scratch/tick-1292-acl-estimate/harness/arms.sh <out>` and `pair.sh <out>`. These are TICK-1291's harness with an arm runner added. The `.env` needs a project name and ports of its own (this run used `nava-t1292` on 28080/28081/25080/29091).
