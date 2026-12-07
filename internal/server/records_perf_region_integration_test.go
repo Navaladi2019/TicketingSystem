@@ -144,12 +144,15 @@ func perfRegionConc() int { return perfRegionEnvInt("NAVA_PERF_REGION_CONC", 200
 func perfRegionBranchCap() int { return perfRegionEnvInt("NAVA_PERF_REGION_BRANCH_CAP", 1<<30) }
 
 func perfRegionEnvInt(name string, def int) int {
-	if v := os.Getenv(name); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			return n
-		}
+	v := os.Getenv(name)
+	if v == "" {
+		return def
 	}
-	return def
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		panic(fmt.Sprintf("%s=%q: want a positive integer", name, v))
+	}
+	return n
 }
 
 // perfRegion is the region bench's state once its setup ran.
@@ -256,12 +259,24 @@ func (e *perfEnv) regionReqs(t *testing.T, key, query, persona string) []perfReq
 	out := make([]perfReq, 0, 2*len(e.agents))
 	for _, tok := range e.agents {
 		scored := "r" + tok
-		if persona == "count-only" {
+		switch persona {
+		case "count-only":
 			scored = "region-only"
+		case "admin":
+			scored = "admin-large"
 		}
 		out = append(out, perfReq{scored, path, ""}, perfReq{tok, path, ""})
 	}
 	return out
+}
+
+// perfRegionPersonas are the callers of a set's rows. The root branch-only set
+// also has the admin list, a caller no region policy narrows (TICK-1244).
+func perfRegionPersonas(s perfRegionSet) []string {
+	if s.query == perfRegionBranchFilter && slices.Equal(s.pres, []int{0}) {
+		return []string{"agents", "count-only", "admin"}
+	}
+	return []string{"agents", "count-only"}
 }
 
 // regionDefs are the region rows: every set, agents then count-only, 1
@@ -270,7 +285,7 @@ func (e *perfEnv) regionDefs(t *testing.T) []perfDef {
 	t.Helper()
 	var out []perfDef
 	for _, s := range perfRegionSets() {
-		for _, persona := range []string{"agents", "count-only"} {
+		for _, persona := range perfRegionPersonas(s) {
 			out = append(out, perfDef{perfRegionName(s, persona), "list", "large", func() []perfReq { return e.regionReqs(t, s.key, s.query, persona) }, 1})
 		}
 	}
@@ -282,7 +297,7 @@ func (e *perfEnv) regionExtras(t *testing.T) map[string]perfExtra {
 	t.Helper()
 	m := map[string]perfExtra{}
 	for _, s := range perfRegionSets() {
-		for _, persona := range []string{"agents", "count-only"} {
+		for _, persona := range perfRegionPersonas(s) {
 			m[perfRegionName(s, persona)] = perfExtra{before: func() { e.regionBefore(t, s) }, unscored: s.info}
 		}
 	}
@@ -526,7 +541,7 @@ func (e *perfEnv) regionBranchCheck(t *testing.T) {
 		e.large.id, e.region.defs["bench_conc"], fmt.Sprintf("ou-%d", perfRegionBranch)).Scan(&state, &recs, &side, &hit); err != nil {
 		t.Fatalf("bench_conc branch field: %v", err)
 	}
-	if state != "ready" || side != recs || hit == 0 {
+	if state != "ready" || recs != int64(perfRegionConc()) || side != recs || hit == 0 {
 		t.Fatalf("bench_conc branch field: state %s, %d side rows for %d records, %d on ou-%d", state, side, recs, hit, perfRegionBranch)
 	}
 	t.Logf("REGION branch field on bench_conc: ready, %d side rows, %d on ou-%d", side, hit, perfRegionBranch)
