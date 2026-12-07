@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-010 amendment A5 explained: a selective filter drives the region ticket count</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+
+<span class="pill" id="status">PROPOSED · 2026-12-07</span> <span class="src">ADR-010-A5 · issue TICK-1293 (from TICK-1244) · RFC-028 rev 0, 1 and 2 · spikes SP-1g, SP-1h (TICK-1301)</span>
+
+<h1>"Tickets in my region, branch X": count the total from the matching tickets, not from every office</h1>
+
+<blockquote><strong>In three sentences.</strong>
+(1) When an agent who may see "tickets in my region" filters a list on one value, for example branch = <code>ou-9103</code>, the total above the list is counted by visiting every office in the region and reading all of its tickets before checking the branch. So its cost grows with the number of tickets, not with the number of matches.
+(2) We now count it the other way round: take the few tickets that hold that value (from an index, a sorted lookup table), look each one up, and check that its office is in the agent's region.
+(3) The tickets and totals shown do not change, and the total takes 1 to 8 ms instead of 100 to 500 ms on our test data.</blockquote>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt>
+<dd>A ticket list shows one page of tickets and a total (counted up to 1,000). Both must come back within 150 ms for 95 of every 100 requests. The total has its own limit of 140 ms; past it, the list still shows the page but says "total unknown".</dd>
+<dt>Today</dt>
+<dd>An agent's access rule can say "tickets in my region": tickets whose <em>org unit</em> (the office or team box in the customer's organisation chart) is at or below the agent's own units. To count such a list, the database walks every unit of the agent's region and reads every ticket in it, then keeps those that match the filter. With 200,000 tickets of one type that takes 100 to 140 ms; with 400,000 it takes 400 to 500 ms, far over the limit. A filter that matches only 215 tickets still pays for all 200,000.</dd>
+<dt>What's new</dt>
+<dd>When the list is filtered on one value of a text field, the database first takes the tickets that hold that value. The field's values already sit in an index, so it finds them directly. Then it looks up each of those tickets and checks, one lookup each, that the ticket's unit lies in the agent's region. The query is written so that the database has no other order to choose, so the cost follows the number of matches.</dd>
+<dt>When it is used</dt>
+<dd>Only when two quick counts, made before the list runs, show it pays. First, the value matches at most 2,500 tickets. Second, the agent's region holds at least five times as many tickets of that type as there are matches, because looking up one match costs about as much as the old way reading five tickets. A region with fewer than 5,000 tickets keeps the old way: it is already fast there (17 ms at most), and the floor stops response time from telling an agent whether a value is rare.</dd>
+<dt>Who is affected</dt>
+<dd>Support agents with a region rule who filter lists by a text field such as branch. They see the same tickets and the same total, much sooner. Nobody else's list changes.</dd>
+<dt>How we'll know it worked</dt>
+<dd>Automated tests compare every result with the single-ticket access check, check the database's chosen way of reading (its <em>plan</em>), and check that another customer's data never changes the result. The implementation issue then reruns the ticket-list benchmark at 200,000 and 400,000 tickets.</dd>
+</dl>
+
+<h2>2. The numbers</h2>
+<figure>
+<svg viewBox="0 0 700 280" role="img" aria-label="Count time, today against driver F, f = 215">
+<text x="200" y="22" font-size="14" font-weight="700" fill="#1f2328">Time of the total, 215 matches (median ms, 5-arm count)</text>
+<text x="200" y="40" font-size="12" fill="#59636e">SP-1h, InstaBox 4 vCPU, postgres 16.10. Red = today, green = driver F</text>
+<line x1="200.0" y1="50" x2="200.0" y2="240" stroke="#d1d9e0"/>
+<text x="200.0" y="256" font-size="11" text-anchor="middle" fill="#59636e">0 ms</text>
+<line x1="323.8" y1="50" x2="323.8" y2="240" stroke="#d1d9e0"/>
+<text x="323.8" y="256" font-size="11" text-anchor="middle" fill="#59636e">140 ms (count limit)</text>
+<line x1="421.2" y1="50" x2="421.2" y2="240" stroke="#d1d9e0"/>
+<text x="421.2" y="256" font-size="11" text-anchor="middle" fill="#59636e">250 ms</text>
+<line x1="642.3" y1="50" x2="642.3" y2="240" stroke="#d1d9e0"/>
+<text x="642.3" y="256" font-size="11" text-anchor="middle" fill="#59636e">500 ms</text>
+<text x="192" y="74" font-size="12" text-anchor="end" fill="#1f2328">200k, root</text>
+<rect x="200" y="60" width="124.4" height="14" fill="#cf222e"/><text x="328.4" y="71" font-size="11" fill="#1f2328">140.65</text>
+<rect x="200" y="78" width="3.4" height="14" fill="#1a7f37"/><text x="207.4" y="89" font-size="11" fill="#1f2328">3.88</text>
+<text x="192" y="120" font-size="12" text-anchor="end" fill="#1f2328">200k, dense district</text>
+<rect x="200" y="106" width="103.3" height="14" fill="#cf222e"/><text x="307.3" y="117" font-size="11" fill="#1f2328">116.78</text>
+<rect x="200" y="124" width="3.4" height="14" fill="#1a7f37"/><text x="207.4" y="135" font-size="11" fill="#1f2328">3.84</text>
+<text x="192" y="166" font-size="12" text-anchor="end" fill="#1f2328">400k, root</text>
+<rect x="200" y="152" width="453.8" height="14" fill="#cf222e"/><text x="657.8" y="163" font-size="11" fill="#1f2328">513.03</text>
+<rect x="200" y="170" width="6.9" height="14" fill="#1a7f37"/><text x="210.9" y="181" font-size="11" fill="#1f2328">7.76</text>
+<text x="192" y="212" font-size="12" text-anchor="end" fill="#1f2328">400k, dense district</text>
+<rect x="200" y="198" width="410.9" height="14" fill="#cf222e"/><text x="614.9" y="209" font-size="11" fill="#1f2328">464.55</text>
+<rect x="200" y="216" width="6.9" height="14" fill="#1a7f37"/><text x="210.9" y="227" font-size="11" fill="#1f2328">7.78</text>
+</svg>
+<figcaption>Same tickets and same totals in every cell. "Dense district": one district of 101 units holding all the tickets.</figcaption>
+</figure>
+<table>
+<tr><th>Measured (median ms; 215 matches)</th><th>Today</th><th>New way (with other access rules / region rule alone)</th></tr>
+<tr><td>200,000 tickets, agent at the top of 10,111 units</td><td class="bad">140.65</td><td class="good">3.88 / 1.33</td></tr>
+<tr><td>200,000 tickets, dense district</td><td class="bad">116.78</td><td class="good">3.84 / 1.31</td></tr>
+<tr><td>400,000 tickets, top</td><td class="bad">513.03</td><td class="good">7.76 / 1.59</td></tr>
+<tr><td>400,000 tickets, dense district</td><td class="bad">464.55</td><td class="good">7.78 / 1.62</td></tr>
+</table>
+<p class="src">Spike SP-1h (a spike is a short, timed experiment), run by the Senior Software Engineer on a 4-CPU cloud box with PostgreSQL 16.10, 20 runs per cell. Raw output: <code>docs/adr/ADR-010/A5/spikes/</code>.</p>
+
+<h2>3. Options we considered</h2>
+<table>
+<tr><th>Option</th><th>What happened</th><th>Decision</th></tr>
+<tr><td>Reuse an earlier region query (shape "R", from amendment A3) and let the database start from the filter</td><td>A first spike (SP-1g) showed the database started from the filter only some of the time. When the region rule was the agent's only rule, it read all 200,000 tickets instead, because an index added by amendment A4 makes that look cheap (37.89 ms).</td><td class="bad">Rejected</td></tr>
+<tr><td>The plain form of the region test, again leaving the order to the database</td><td>Fast in the spike, but the database still picks the order, and amendment A3 had already seen it pick badly with this exact text.</td><td class="bad">Rejected</td></tr>
+<tr><td>Remove the A4 index</td><td>Fixes this case, but makes every unfiltered region total slow again.</td><td class="bad">Rejected</td></tr>
+<tr><td>Always start from the filter when there is one</td><td>Slower when the agent's region is empty or the value is common (13.7 ms against 0.2 ms; 104 ms against 0.2 ms).</td><td class="bad">Rejected</td></tr>
+<tr><td><strong>Start from the filter, written so the database must, and only when the two counts show it pays</strong></td><td>96 of 96 measured cases read in the intended order; 1 to 8 ms.</td><td class="good">Chosen</td></tr>
+</table>
+
+<h2>4. How the decision is made per list</h2>
+<figure>
+<svg viewBox="0 0 700 300" role="img" aria-label="Decision flow">
+<rect x="230" y="10" width="240" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="350" y="35" font-size="13" text-anchor="middle" fill="#1f2328">List with a region rule</text>
+<line x1="350" y1="50" x2="350" y2="70" stroke="#59636e"/>
+<rect x="170" y="70" width="360" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="350" y="95" font-size="13" text-anchor="middle" fill="#1f2328">Filter on one value of a text field?</text>
+<line x1="530" y1="90" x2="600" y2="90" stroke="#59636e"/><text x="565" y="84" font-size="11" text-anchor="middle" fill="#59636e">no</text>
+<rect x="600" y="70" width="90" height="40" rx="6" fill="#fff" stroke="#d1d9e0"/><text x="645" y="95" font-size="12" text-anchor="middle" fill="#1f2328">as today</text>
+<line x1="350" y1="110" x2="350" y2="130" stroke="#59636e"/><text x="362" y="124" font-size="11" fill="#59636e">yes</text>
+<rect x="120" y="130" width="460" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="350" y="153" font-size="13" text-anchor="middle" fill="#1f2328">Two quick capped counts: matches f (up to 2,501),</text><text x="350" y="172" font-size="13" text-anchor="middle" fill="#1f2328">tickets in the region m′ (up to 12,501)</text>
+<line x1="350" y1="186" x2="350" y2="206" stroke="#59636e"/>
+<rect x="120" y="206" width="460" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="350" y="231" font-size="13" text-anchor="middle" fill="#1f2328">f ≤ 2,500 and m′ ≥ 5 × f and m′ ≥ 5,000 ?</text>
+<line x1="230" y1="246" x2="170" y2="266" stroke="#59636e"/><text x="186" y="260" font-size="11" fill="#59636e">yes</text>
+<rect x="40" y="266" width="260" height="30" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="170" y="286" font-size="12" text-anchor="middle" fill="#1a7f37">total counted from the matches</text>
+<line x1="470" y1="246" x2="530" y2="266" stroke="#59636e"/><text x="512" y="260" font-size="11" fill="#59636e">no</text>
+<rect x="400" y="266" width="260" height="30" rx="6" fill="#fff" stroke="#d1d9e0"/><text x="530" y="286" font-size="12" text-anchor="middle" fill="#1f2328">total counted as today</text>
+</svg>
+<figcaption>The page of tickets is always produced as today; only the total changes.</figcaption>
+</figure>
+
+<h2>5. The change</h2>
+<ul>
+<li>No database migration and no new index. Code changes in the list compiler only (issue TICK-1244): the filter values are passed to the access-rule code as plain values, the two quick counts are added to a check that already runs before every such list, and the total's query gets the new "start from the matches" form.</li>
+<li>Same tickets, same totals: every query keeps the full filter and the full access rule for each ticket. The new form only decides which tickets are looked at first.</li>
+<li>Security: every read of the filter's table names the customer and is also limited by the database's row-level security (each customer sees only its own rows). Another customer's data cannot change a result; a test proves it even with the explicit customer check removed.</li>
+</ul>
+
+<h2>6. What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th></tr>
+<tr><td>Response time lets an agent estimate how many tickets in their own company hold a value, including tickets they may not open</td><td>Already true today (the old total also slows down with more matches). The new rule adds one threshold that is never below 1,000 tickets. It never crosses to another customer and changes no result. Rated Low by the Security reviewer.</td></tr>
+<tr><td>The fast lookup needs the database to plan each query with its real values (it does today, set in two places)</td><td>If that setting were lost, the total could take 1 to 2 seconds and show "total unknown"; the page would still load. A test now checks the setting.</td></tr>
+<tr><td>Only text fields and single values are covered</td><td>Number, date and multi-value filters keep today's cost; a further change if a benchmark shows the need.</td></tr>
+<tr><td>Small regions (fewer than 5,000 tickets) keep the old way</td><td>At most about 17 ms; the one measured case lost 3.7 ms. This is the price of the 1,000-ticket floor.</td></tr>
+</table>
+
+<h2>7. Evidence and review</h2>
+<ul>
+<li>SP-1g refuted the first design (37.89 ms when the region rule is alone). SP-1h confirmed the new one at 200,000 and 400,000 tickets: 96 of 96 cases used the intended order.</li>
+<li>Technical Architect: round 1 with no blocking items; the re-check of the new design found no blockers and two corrections to how the region's ticket count is capped, both folded in.</li>
+<li>Security &amp; Multi-Tenancy Reviewer: approved twice (isolation); its wording of the accepted risk is used as written.</li>
+</ul>
+<p class="src">Normative text: <code>docs/adr/ADR-010-A5-filter-driven-region-count.md</code>. RFC, reviews and spike data: <code>docs/adr/ADR-010/A5/</code>.</p>
+</main></body></html>
