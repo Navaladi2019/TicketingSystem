@@ -260,6 +260,8 @@
             label: "E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope"
           - page: adr/adr-006-a3.md
             label: "A3: a heavy filterable field may be promoted to a typed slot column"
+          - page: adr/adr-006-a6.md
+            label: "A6: the budgeted count runs beside the page, on its own count pool"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
