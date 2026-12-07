@@ -82,7 +82,8 @@ func TestNewPoolTracesACopy(t *testing.T) {
 }
 
 // TestNewPoolClosesFailedParses: the pool's tracer keeps otelpgx on every
-// hook and adds ParseFailureCloser as a prepare tracer (TICK-550).
+// hook, adds ParseFailureCloser as a prepare tracer (TICK-550) and times
+// acquires (TICK-1306).
 func TestNewPoolClosesFailedParses(t *testing.T) {
 	t.Parallel()
 	tel := &telemetry.Telemetry{TracerProvider: tracenoop.NewTracerProvider(), MeterProvider: noop.NewMeterProvider()}
@@ -101,8 +102,9 @@ func TestNewPoolClosesFailedParses(t *testing.T) {
 	if !slices.ContainsFunc(mt.QueryTracers, func(q pgx.QueryTracer) bool { _, ok := q.(*otelpgx.Tracer); return ok }) {
 		t.Error("no otelpgx tracer among the query tracers")
 	}
-	if len(mt.PoolAcquireTracers) != 1 {
-		t.Errorf("%d pool acquire tracers, want 1 (otelpgx)", len(mt.PoolAcquireTracers))
+	// otelpgx and the acquire timer (TICK-1306).
+	if len(mt.PoolAcquireTracers) != 2 {
+		t.Errorf("%d pool acquire tracers, want 2 (otelpgx, the acquire timer)", len(mt.PoolAcquireTracers))
 	}
 }
 

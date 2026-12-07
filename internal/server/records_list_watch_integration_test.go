@@ -141,7 +141,8 @@ func phaseObservations(t *testing.T, e *etEnv) map[string]map[string]uint64 {
 
 // ADR-006-A4 A4-5: a counted data-filter list is observed once as a request,
 // once as a page and once as a count; a list that needs no count has no count
-// observation.
+// observation. The edge phases serve, auth and write are observed once each
+// (TICK-1306).
 func TestDataFilterWatchPhases(t *testing.T) {
 	e := newWatchEnv(t)
 	for _, tc := range []struct {
@@ -149,9 +150,9 @@ func TestDataFilterWatchPhases(t *testing.T) {
 		want        map[string]uint64
 	}{
 		// Three matches, one per page: the page holds two rows, so the count runs.
-		{"counted", filterQuery(canaryNumField, "gte", "1") + "&limit=1", map[string]uint64{"request": 1, "page": 1, "count": 1}},
+		{"counted", filterQuery(canaryNumField, "gte", "1") + "&limit=1", map[string]uint64{"request": 1, "page": 1, "count": 1, "serve": 1, "auth": 1, "write": 1}},
 		// One match, one per page fetch of two: the first-page shortcut, no count.
-		{"first page shortcut", filterQuery(canaryField, "eq", canaryValue) + "&limit=5", map[string]uint64{"request": 1, "page": 1}},
+		{"first page shortcut", filterQuery(canaryField, "eq", canaryValue) + "&limit=5", map[string]uint64{"request": 1, "page": 1, "serve": 1, "auth": 1, "write": 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := phaseObservations(t, e)
@@ -159,7 +160,9 @@ func TestDataFilterWatchPhases(t *testing.T) {
 				t.Fatalf("list = %d: %s", rec.Code, rec.Body)
 			}
 			after := phaseObservations(t, e)
-			for _, phase := range []string{"request", "page", "count"} {
+			// TICK-1306: the edge phases, once each. acquire is not asserted:
+			// this pool is not built by db.NewPool, so no acquire is timed.
+			for _, phase := range []string{"request", "page", "count", "serve", "auth", "write"} {
 				if d := after[phase]["false"] - before[phase]["false"]; d != tc.want[phase] {
 					t.Errorf("phase %q: %d new observations, want %d", phase, d, tc.want[phase])
 				}

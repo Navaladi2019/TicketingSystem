@@ -234,9 +234,12 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			}
 			keyed.ServeHTTP(w, r)
 		})
-		return authn.Middleware(limit.Handler(gated))
+		// markAuthed ends the edge's auth phase (TICK-1306).
+		return authn.Middleware(markAuthed(limit.Handler(gated)))
 	}
-	authed := routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served)
+	// The edge times a data-filter list from here, before authentication, to
+	// its body written (TICK-1306); other requests only carry it.
+	authed := h.withListEdge(routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if pattern == specPattern || pattern == docsPattern || (pattern == "" && !underAPI(r.URL.Path)) {
