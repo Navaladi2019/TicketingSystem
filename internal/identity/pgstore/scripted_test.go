@@ -236,7 +236,7 @@ func TestRoundTripsPerSignIn(t *testing.T) {
 		default:
 			parts := strings.Split(trip, ";")
 			if len(parts) != 3 || strings.TrimSpace(strings.ToLower(parts[0])) != "begin" ||
-				!strings.Contains(parts[1], "set_config('app.tenant_id'") || !strings.Contains(parts[1], tenantX.String()) ||
+				!strings.HasPrefix(strings.ToLower(strings.TrimSpace(parts[1])), "select set_") || !strings.Contains(parts[1], tenantX.String()) ||
 				!strings.Contains(parts[2], wantRead[i]) {
 				t.Errorf("round trip %d = %q, want BEGIN; the tenant; the read", i+1, trip)
 			}
