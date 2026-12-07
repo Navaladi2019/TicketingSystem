@@ -24,11 +24,7 @@
 </head>
 <body>
 <h1>ADR-006 amendment A6: count the matches at the same time as fetching the page</h1>
-<p><span class="status">DEFERRED, not adopted (rev 3)</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2 (A2-3, A2-6 (c), A2-8 (3c), (4)) and A4 (S1) &nbsp;·&nbsp; budget (E2, 170 ms) unchanged</p>
-
-<div class="card" style="border-color:var(--warn)">
-<strong>Status: deferred, not adopted.</strong> This design is complete and was reviewed, but we are not building it now. After it was written, the database specialist found two simpler causes of the slow lists: the admin's count was missing a faster path because of a bug, and the agent's page was using extra parallel worker processes it didn't need. Fixing those two makes the one-after-the-other time small, so a second connection pool and its stop rules aren't worth their complexity yet. <strong>We come back to this</strong> only if the next test run, with both simple fixes, still misses the 350 ms limit. Then the options are weighed again: this design, fetching the total in a separate request after the page, or showing an estimated total for very large results (what most large ticketing tools do). The page below describes the design as it would be built.
-</div>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 2</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2 (A2-3, A2-6 (c), A2-8 (3c), (4)) and A4 (S1) &nbsp;·&nbsp; budget (E2, 170 ms) unchanged &nbsp;·&nbsp; carries correction E2-2a</p>
 
 <div class="card">
 <strong>The decision in one paragraph.</strong> A filtered ticket list asks the database two questions: "which tickets go on this page?" (the <dfn>page</dfn>) and "how many match in total?" (the <dfn>count</dfn>). Today it asks them one after the other, so the user waits for the sum. We will ask both at once, on two database connections, so the user waits only for the slower one. The second connection comes from a small pool of its own (8 per server), so requests can never block each other waiting for connections. If that pool is busy, the list simply falls back to today's one-after-the-other path. What users see does not change.
@@ -71,6 +67,7 @@
 <h2>3. The rules the fix must follow</h2>
 <ul>
 <li><strong>No deadlock (A6-2, A6-3).</strong> The count pool is separate: 8 connections per server, through its own entry in PgBouncer (the connection pooler in front of PostgreSQL). If the count can't get a connection before the page is finished, the count runs after the page, as today. Never an error, never an endless wait.</li>
+<li><strong>No parallel workers anywhere in the list (correction E2-2a to E2).</strong> Both the page and the count run without extra worker processes, set per transaction only. The 94 ms page share of the 350 ms limit was measured with workers on, so the rerun must confirm it from the page p95.</li>
 <li><strong>Same tenant, same rules (A6-4).</strong> The count's connection opens its own transaction for the same tenant as the request, under the same row-level security. Its settings (time limit, no parallel workers) end with that transaction, so nothing carries over to the next user of the connection.</li>
 <li><strong>Cheap stop for short lists (A6-5).</strong> If the first page already holds every match, the total comes from the page. A count that already started is stopped with PostgreSQL's <dfn>cancel request</dfn> (a "stop this statement" message), not by tearing down the connection, and its answer is thrown away. If a stop message was sent but the count had already finished, that connection is thrown away instead of reused, so the late message can't hit someone else's count.</li>
 <li><strong>Nothing left running (A6-6).</strong> The request always waits for the count to finish or stop before it returns.</li>
@@ -102,6 +99,6 @@
 <li>Design ruling: the Technical Architect, "yes, with an amendment", conditions C1–C6 (archived in <code>docs/adr/ADR-006/A6/source.md</code>).</li>
 <li>Proof it works: the fix PR's tests (on real PostgreSQL through PgBouncer), then QA's smoke run and two scored runs in the held CPU slot. Pass: every cell within its limit on two runs in a row.</li>
 </ul>
-<p class="muted">Not in force. Kept for the trigger above.</p>
+<p class="muted">Order: this amendment is accepted (2026-12-07), then the fix PR merges into the S21c story branch, then the rerun.</p>
 </body>
 </html>
