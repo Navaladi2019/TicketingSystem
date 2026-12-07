@@ -120,6 +120,9 @@ func TestSideCountLateCancelStaysWithItsList(t *testing.T) {
 	seen := &countSeen{}
 	pagePool, countPool, bouncer := countPools(t, e, seen)
 	t.Logf("through PgBouncer: %v", bouncer)
+	if !bouncer && os.Getenv("CI") != "" {
+		t.Fatal("NAVA_TEST_PGBOUNCER_URL is unset in CI: S9 must run through the transaction-mode PgBouncer")
+	}
 	ctx := context.Background()
 	list := func(tenant, def uuid.UUID, limit int, tweak func(*pipeline.ListQuery)) *pipeline.ListPage {
 		q := pipeline.ListQuery{TenantID: tenant, DefinitionID: def, Where: "true", SortColumn: "created_at", Desc: true,
