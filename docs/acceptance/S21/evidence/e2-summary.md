@@ -157,3 +157,30 @@ Another task's lint (up to 30 `go.exe`) also ran 07:09–07:16, during the backf
 **No second run:** a valid red stops the sequence, and 08:00 UTC was near.
 
 **`nava-s24` could not be restored.** Its containers bind-mount files from TICK-804's checkout, which no longer exists on disk. `compose start` fails on the Prometheus mount. Its volumes are untouched and all its containers are stopped.
+
+## A4 gate rerun after TICK-1306 (slot 2026-12-07 12:30 UTC): valid red
+
+**Build:** `TICK-1159/s21c-e2` at `af79002af4282101bb70cb522e5d4626a02d1717` (includes TICK-1306 / PR #1145), `CountBudget` 170 ms, workers off. Kit from this branch's merge `2e7ed287`, so the probes and the A4-5 scraper were both on. The count started from zero.
+
+**Host:**
+- `nava-s24` stopped; only multica was up.
+- Two starts at 12:32 and 12:33 read `busy`: another agent's `scripts/ci/navalint.sh` `go vet` series. I stopped both inside a minute, before any stack was up.
+- The counted run started at 13:05 on a quiet host.
+
+| Run | Folder | Validity | Kit | Host during S21.19 | Controls (admin / Alice) |
+|---|---|---|---|---|---|
+| A4-2 | `a4-1306-red-1/` | VALID | **FAILED**: Alice AND filter p95 **204 > 150** | quiet: no Go process, other CPU median 2%, max 15% | 74 / 149 ms |
+
+**A4-5 server phases, p50/p95 in ms,** bucket-interpolated, so read them as ranges. TICK-1306 added `serve`, `auth`, `write` and `acquire`.
+
+| Cell | Client p95 | `page` | `count` | `request` | `serve` | `acquire` | `unknown` |
+|---|---|---|---|---|---|---|---|
+| S21-19 ≥ 40% (Alice `priority=3`) | 128 | 14/45 | 24/49 | 49/91 | 60/109 | 13/24 | 0% (capped 100%, n 576) |
+| admin `priority=1` | 186 | 63/96 | 14/40 | 101/141 | 112/150 | 13/24 | 0% (capped 100%, n 580) |
+| Alice AND filter (missed) | **204** | 62/98 | none | 83/132 | 98/156 | 13/24 | 0% |
+
+**Reading:**
+- The AND cell's database phases are again within budget: `page` p95 about 98 ms, no count.
+- The server's own `serve` p95 is about 156 ms, at the limit. About 50 ms more sits between `serve` and the client.
+- Alice's no-filter control was 149 ms p95 here, against 48–51 ms in the earlier valid runs, and admin's was 74 ms, just under the 80 ms validity limit. Both no-filter cells were slow while every probe read quiet.
+- `rfv_num` was 87.3% all-visible at the cell. Autovacuum finished at 13:24, three minutes before S21.19.
