@@ -1689,10 +1689,28 @@
     },
     {
       "file": "20261205172632_principal_kind.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "aa02845c",
+      "date": "2026-12-06",
+      "pr": "1124",
+      "story": "",
+      "tickets": [
+        "TICK-804"
+      ]
     },
     {
       "file": "20261205172634_principal_kind_validate.sql",
+      "on_main": true,
+      "commit": "aa02845c",
+      "date": "2026-12-06",
+      "pr": "1124",
+      "story": "",
+      "tickets": [
+        "TICK-804"
+      ]
+    },
+    {
+      "file": "20261206140000_records_acl_group_mcv.sql",
       "on_main": false
     }
   ]

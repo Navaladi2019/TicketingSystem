@@ -1,0 +1,8 @@
+admin filter[priority]=1                                               n=501 p50=224 p95=333 max=415 {"200:capped":488,"200:unknown":13}
+admin filter[priority]=3                                               n=576 p50=46 p95=66 max=80 {"200:capped":576}
+admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z  n=577 p50=56 p95=115 max=157 {"200:exact":577}
+Alice filter[priority]=1                                               n=507 p50=221 p95=334 max=445 {"200:exact":504,"200:unknown":3}
+Alice filter[priority]=3                                               n=584 p50=71 p95=106 max=150 {"200:capped":584}
+Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z  n=584 p50=32 p95=46 max=64 {"200:exact":584}
+admin (none)                                                           n=584 p50=24 p95=35 max=46 {"200:capped":584}
+Alice (none)                                                           n=584 p50=29 p95=41 max=47 {"200:capped":584}
