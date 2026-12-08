@@ -2,7 +2,8 @@
 type: adr
 id: ADR-013
 title: "Platform console (D13): React 19 + UI SDK + TanStack, shadcn grid and nav as source, served by nava-core, in-memory OIDC with PKCE and rotation, browser canary check for field masks"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-08 (Solution Architect verdict, TICK-1366, PR #1169)
 date: 2026-12-08
 issue: TICK-1366
 rfc: docs/adr/ADR-013/rfc/RFC-031-console-frontend-stack.md (rev 2 with §3b; rev-0/ and rev-1/ archived)
@@ -12,7 +13,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES T1,
 
 # ADR-013: The platform console: frontend stack, sign-in, serving and field-mask safety
 
-**Status: PROPOSED.** Critique round 1: Technical Architect CHANGES (T1, T3), Security & Multi-Tenancy Reviewer CHANGES (B1–B4, then G1-S1 and G1-S2), UX Design Lead conditions G1–G5 and U1–U4. The CTO broke the D1 tie (below). Re-check of rev 2: Technical Architect **APPROVE**, Security **APPROVE**, no isolation gap.
+**Status: ACCEPTED** on 2026-12-08 by the Solution Architect (merge policy set by vknavaladi), after the Technical Architect critique and the CTO tie-break. Verdict on TICK-1366, PR #1169. Critique round 1: Technical Architect CHANGES (T1, T3), Security & Multi-Tenancy Reviewer CHANGES (B1–B4, then G1-S1 and G1-S2), UX Design Lead conditions G1–G5 and U1–U4. The CTO broke the D1 tie (below). Re-check of rev 2: Technical Architect **APPROVE**, Security **APPROVE**, no isolation gap.
 
 > **Invariants source.** The project description is empty. Checked against I1–I9 in [[ADR-001-platform-blueprint]] §1 (I8 as amended by ADR-012 D12).
 
