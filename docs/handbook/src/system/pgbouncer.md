@@ -16,7 +16,7 @@ The connection pooler between every `nava-*` service and PostgreSQL, in transact
 | Network | `internal` |
 | Listener | `:5432` |
 | Host port | none |
-| Pools | `nava` and `nava_alloc` (the record-number allocator, `pool_size=4`), transaction mode, and `nava_slots` (the schema backfill's job slots, `pool_mode=session`, `max_db_connections=8`, TICK-1208), all on database `nava`. A session advisory lock needs a session-pooled connection: through `nava` it would stay on a pooled server connection after `Close` |
+| Pools | `nava`, `nava_alloc` (the record-number allocator, `pool_size=4`) and `nava_count` (the list count leg, ADR-006-A6, `pool_size=8`, `nava_app` only; S21c branch), transaction mode, and `nava_slots` (the schema backfill's job slots, `pool_mode=session`, `max_db_connections=8`, TICK-1208), all on database `nava`. A session advisory lock needs a session-pooled connection: through `nava` it would stay on a pooled server connection after `Close` |
 | DB role | `pgbouncer_auth`, which may only call `pgbouncer.get_auth(text)` (the `auth_query`) |
 | Introduced by | PLAN-001 T02 (TICK-51) |
 

@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-08: S21c gate green; `AR-S21-01` closed; a performance miss is fixed in the task that measured it](decisions/2026-12-08-s21c-gate-green-ar-s21-01-closed.md)
 - [2026-12-04: PLAN-005-A3, ADR-004-A3 delivered as two S23 tasks and a new story S33](decisions/2026-12-04-plan-005-a3-platform-audit-sink.md)
 - [2026-12-02: TICK-1242, a workflow type already on `main` whose command sequence changes needs a `workflow.GetVersion` gate and a test of the old branch](decisions/2026-12-02-tick-1242-workflow-versioning-rule.md)
 - [2026-12-02: TICK-1002, the 0.25% `in` no-ACL miss (156.9 ms) is recorded, not re-budgeted; the request path is tuned under TICK-1245](decisions/2026-12-02-tick-1002-025pct-in-miss.md)

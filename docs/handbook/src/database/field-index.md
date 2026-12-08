@@ -207,8 +207,14 @@ settings**, the interim value of [ADR-006-E2](../adr/adr-006-e2.md) (PLAN-007-E2
 D-7E2-1, `TestCountBudgetFor` pins it). A2 derived 200 ms; E2 corrected it to
 170 ms with the count run without parallel workers (`SET LOCAL
 max_parallel_workers_per_gather = 0`), gated on the A2-8 (3e) run. That change
-(TICK-1097) and its (3e) verdict (TICK-1098) are deferred to Story S21c
-(TICK-1159); on a (3e) FAIL 140 ms stays. Delivery:
+(TICK-1097) and its (3e) verdict (TICK-1098) were deferred to Story S21c
+(TICK-1159). **On the S21c branch** (3e) passed, so `CountBudget` is 170 ms with
+no parallel workers, and erratum E2-2a turns workers off for the whole list
+transaction. [ADR-006-A6](../adr/adr-006-a6.md) runs the count as a leg in its
+own tenant transaction on the `nava_count` pool, at the same time as the page;
+if no count connection is free by the time the page is read, the count runs
+after the page on the request transaction, as before. Steps 3 to 5 above are
+the same on both paths. See [S21c](../stories/s21c.md). Delivery:
 [PLAN-007-A2](../../../delivery/plan-adr-006-a2.md),
 [PLAN-007-E2](../../../delivery/plan-adr-006-e2.md). Measurements:
 [A2 gate](../../../data/adr-006-a2-gate.md) and the

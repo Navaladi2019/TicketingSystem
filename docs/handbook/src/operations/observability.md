@@ -98,7 +98,7 @@ other signals have no rule yet and their log lines carry `alert=true`:
 | `field_index_barrier_slow` and the `field index barrier slow` log line (`alert=true`) | A backfill barrier has waited 15 minutes for a transaction that was open at the flip; it keeps waiting | The long-running transaction in `pg_stat_activity`. See [Field-index backfill](../workflows/field-index-backfill.md) |
 | Coordinator `Warn` line with `alert=true` and the field id | A backfill child failed; the field stays in its state and the queue moves on | nava-worker logs for that workflow id |
 | `nava.records.list.indexed.duration` (Prometheus: `nava_records_list_indexed_duration_seconds`) | Duration of lists that filter on an indexed field, labelled `acl` (`open` or `narrowing`), `selectivity_band` and `total_state` (`exact`, `capped`, `unknown`; ADR-006-A2 A2-7). No tenant, field or value label. Legacy-scan lists are not in this series | Prometheus |
-| `RecordsListTotalUnknown` (warning) | More than 5% of indexed lists over the last hour answered `total_state="unknown"`, for 5 minutes; no lists, no alert. The count ran past its budget (140 ms on the story branch) and `total` was `null`; the page was complete. This is the R-a signal, not an outage | See the runbook below |
+| `RecordsListTotalUnknown` (warning) | More than 5% of indexed lists over the last hour answered `total_state="unknown"`, for 5 minutes; no lists, no alert. The count ran past its budget (140 ms; 170 ms with S21c) and `total` was `null`; the page was complete. This is the R-a signal, not an outage | See the runbook below |
 | `nava.records.list.data_filter` (Prometheus: `nava_records_list_data_filter_seconds`), S21b | Duration of every list with a data-field filter, indexed or legacy scan, from the start of the handler to the response. One label, `row_acl` (`true` or `false`); no tenant, type, field or value label. Observed only once the list query ran: a list that fails after it (timeout, store error, cursor encode error) is observed; one refused before it (`field_not_filterable`, `masked_field`, `field_not_ready`, invalid input) is not. 350 ms is a bucket edge | Prometheus. See [Records](../database/records.md#watching-slow-filtered-lists-s21b-story-branch) |
 | `records list slow` (nava-core, WARN), S21b | A watched list took over 350 ms. Carries `tenant_id`, `entity_definition_id`, `op`, `row_acl`, `storage` (`side`, `slot` when every data filter is on a promoted slot, `mixed` otherwise; TICK-1226), `count` (absent when there is no total) and `duration_ms`; the context handler adds `trace_id`, `span_id`, `request_id`, `principal_id` and a second, equal `tenant_id`. Never the filter value, the field name or id, or the query | OpenObserve, Logs view. See the runbook below |
 | `RecordsDataFilterListSlow` (warning), S21b | More than 1% of data-filter lists over the last hour, summed over `row_acl` and every instance, took over 350 ms (`1 -` the `le="0.35"` share), for 5 minutes; no lists, no alert. A ratio, not a p95, so fast traffic cannot hide one slow band. Half of the R-a revisit trigger (ADR-006-A1 A1-4), not an outage | See the runbook below |
@@ -109,8 +109,9 @@ on the `rfv_*` tables, until autovacuum runs. Check `pg_stat_user_tables`
 (`n_dead_tup`, `last_autovacuum`, `last_autoanalyze`) for the `rfv_*` tables.
 If it persists more than 24 h after autovacuum has run, open the R-a / A1-6
 follow-up (owner: Technical Lead, PLAN-007-A1 D-7A1-6). Firing in production is a
-trigger of `AR-S21-01` and Story S21c (TICK-1159). The rule's annotation still
-says "200 ms budget"; the shipping value is 140 ms
+trigger to look at the list path again (`AR-S21-01` was closed by S21c on
+2026-12-08). The rule's annotation still says "200 ms budget"; the shipping
+value is 140 ms on `main` and 170 ms with S21c
 ([Field index](../database/field-index.md#totals-on-a-filtered-list-adr-006-a2)).
 
 **Runbook, `RecordsDataFilterListSlow`** (the rule's annotation, A1-4). The

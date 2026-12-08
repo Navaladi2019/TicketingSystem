@@ -16,7 +16,7 @@ The core API service: every tenant-facing `/api/v1` route. It is the only platfo
 | Networks | `default`, `internal` |
 | Listeners | `:8080` public (`NAVA_HTTP_ADDR`), `:9090` admin with `/metrics`, `/healthz`, `/readyz` (`NAVA_ADMIN_ADDR`) |
 | Host port | `127.0.0.1:18080` (`NAVA_CORE_PORT`); the admin port is never published (tunnel 19090) |
-| DB roles | `nava_app` on pool `nava`; `nava_app` on pool `nava_alloc` (record-number allocator); `nava_audit_reader` on `nava` (the only service holding it). All through PgBouncer |
+| DB roles | `nava_app` on pool `nava`; `nava_app` on pool `nava_alloc` (record-number allocator); `nava_app` on pool `nava_count` (the list count leg, ADR-006-A6, `NAVA_COUNT_DATABASE_URL`, 8 connections; S21c branch); `nava_audit_reader` on `nava` (the only service holding it). All through PgBouncer |
 | Talks to | pgbouncer; keycloak (discovery, JWKS, health); temporal (readiness probe with the `nava-core` certificate); otel-collector |
 | Introduced by | PLAN-001 T02 (TICK-51) |
 
