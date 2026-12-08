@@ -268,6 +268,23 @@ export function countPathLine(scrapes, startMs, endMs) {
   return `count_path leg ${leg}, fallback ${fallback}, cancelled ${cancelled} of ${n} (cancelled share ${share}%)`;
 }
 
+// combinedShareLine is ADR-006-E8 E8-3's trigger for a cell that ran from
+// startMs to endMs: count_serial (fallbacks) plus count_acquire
+// observations above le="0.025" (leg acquires over 25 ms), as a share of the
+// cell's counts. E8-2's leg-path budget holds while it stays at or below 1%.
+// Recorded only, never a check.
+export function combinedShareLine(scrapes, startMs, endMs) {
+  const before = [...scrapes].reverse().find((s) => s.t <= startMs);
+  const after = scrapes.find((s) => s.t >= endMs);
+  if (!before || !after) return 'E8-3 combined share: n/a (no /metrics scrape brackets the cell)';
+  const at = (sc, phase, le) => (sc.buckets[phase] && sc.buckets[phase].get(le)) || 0;
+  const d = (phase, le) => at(after, phase, le) - at(before, phase, le);
+  const counts = d('count', '+Inf'), serial = d('count_serial', '+Inf');
+  const late = d('count_acquire', '+Inf') - d('count_acquire', '0.025');
+  const share = counts ? ((100 * (serial + late)) / counts).toFixed(2) : '0.00';
+  return `E8-3 combined share ${share}% (count_serial ${serial} + count_acquire > 25 ms ${late} of ${counts} counts; trigger > 1%)`;
+}
+
 // quantile is histogram_quantile over cumulative bucket counts: linear within
 // the bucket the rank falls in; a rank in the +Inf bucket gives the last
 // finite edge. Seconds in, milliseconds out; null with no observations.
@@ -356,8 +373,11 @@ function report() {
     // A4-5: recorded only, never a check.
     const start = Date.parse(c.started_at);
     lines.push(`       ${phaseLine(c.filter === '(none)' ? noFilterScrapes : scrapes, start, start + cellSeconds * 1000)}`);
-    // A6-7: a list with a data filter is the only kind with a side count.
-    if (c.filter !== '(none)') lines.push(`       ${countPathLine(countPaths, start, start + cellSeconds * 1000)}`);
+    // A6-7 and E8-3: a list with a data filter is the only kind with a side count.
+    if (c.filter !== '(none)') {
+      lines.push(`       ${countPathLine(countPaths, start, start + cellSeconds * 1000)}`);
+      lines.push(`       ${combinedShareLine(scrapes, start, start + cellSeconds * 1000)}`);
+    }
   }
   const acl = cs.find((c) => c.who === 'Alice' && c.filter === 'filter[priority]=3');
   const ctl = cs.find((c) => c.who === 'admin' && c.filter === '(none)');
