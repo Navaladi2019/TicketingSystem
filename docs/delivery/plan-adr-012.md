@@ -164,7 +164,7 @@ flowchart LR
 
 **Critical path (milestone 1):** SP-0 → SP-3 → P13-16 → P13-17 → P13-18 → P13-22/23/24 → P13-25 → P13-26 → P13-27 → S40 accepted. A second path runs P13-11 → SP-1 (CPU slot) → P13-16; if the owner's slot is late, SP-1 becomes critical.
 
-**Parallel from day one (no loop-host dependency, as the CTO asked):** S36 (all of it), S37 (tables, models port, model API), SP-6 then the A2A client library P13-06, and S39 (the run view API) once S37 merges. Only S38 and S40 wait for SP-0.
+**Parallel from the owner's go-ahead (D-13-14; no loop-host dependency, as the CTO asked):** S36 (all of it), S37 (tables, models port, model API), SP-6 then the A2A client library P13-06, and S39 (the run view API) once S37 merges. Only S38 and S40 wait for SP-0.
 
 ## Sequence
 
@@ -268,6 +268,7 @@ SP-1 may change field names or add a field; it may not remove the error rule. A 
 | **D-13-11** | **Epic 25 boundary (Q4).** ADR-012's stories own the AI tables, the `ModelProvider` port and the run view API. Epic 25 (TICK-28) has **no child stories yet**, so nothing overlaps today. When Epic 25 is planned: its "AI/LLM port" scope item is S37's `ModelProvider` (reuse, not a second port); its "async triage via the durable path" acceptance is met by S40; its "recording of AI decisions" is `agent_run`/`agent_turn`; its "Out: autonomous agents" is replaced by ADR-012 D8. Epic 25 keeps retrieval and similar tickets (embeddings), form assist and the assistant UI. Owner: Technical Lead, at Epic 25 planning. |
 | **D-13-12** | **No grooming meeting** (as D-11-10, D-12-9). The tests are ADR-012's CI-1 to CI-17 and the SP-0 criteria, reviewed in two rounds by Security and the Technical Architect plus a narrow check. The Solution Architect's plan verdict is the check. The comprehension Goldfish runs on each story, and the readiness Goldfish on each task, before release. |
 | **D-13-13** | **Handbook.** The ADR-012 page is on `main` (PR #1166); this plan's PR adds the PLAN-013 pointer. Each story's last task is its Handbook update, assigned to the Technical Lead: S36 updates the outbox/relay and interpreter workflow pages (signal order); S37 the database pages; S38 `workflows/nava-interpreter.md`, a new `workflows/nava-agent.md` and `security/05-temporal.md`; S39 and S40 the security pages (masks, integration principals) and a new AI section. |
+| **D-13-14** | **Release trigger: the owner's go-ahead (vknavaladi on TICK-1311, relayed by the Solution Architect on TICK-1327).** "We can plan it but implementation and spike can be done later." After `PLAN VERDICT: APPROVED`, every story, spike and task stays in `backlog`, including SP-0, SP-1, SP-3, SP-5 and SP-6. Nothing moves to `todo` and no CPU slot is requested. The plan issue is set `done` with the stories parked. The release trigger is vknavaladi's explicit go-ahead on TICK-1327. When it comes, SP-0 (TICK-1339) is released first, then SP-6, S36 and S37, as in this plan. Owner of the release: Technical Lead. |
 
 ## The cut, said out loud
 
@@ -286,3 +287,4 @@ SP-1 may change field names or add a field; it may not remove the error rule. A 
 | CPU slot for SP-1 (P13-04) | Owner (vknavaladi) | S37 acceptance, S38 |
 | Run view screen cut (D-13-7) | Solution Architect at verdict; owner informed | Milestone 1 scope |
 | Copy C3's final signatures into P13-22/23 | Technical Lead | Releasing S40 |
+| Go-ahead to start SP-0 and milestone 1 (D-13-14) | Owner (vknavaladi), on TICK-1327 | Releasing anything from `backlog` |
