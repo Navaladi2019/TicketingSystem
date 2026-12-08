@@ -53,3 +53,6 @@ docs/handbook/assets/mermaid.min.js -text
 # Archives are binary: no text or eol conversion on any checkout, so the
 # acceptance guide zip is the byte-for-byte output of its build.
 *.zip binary
+
+# Vendored and generated frontend sources are LF on every checkout (TICK-1373).
+ui/** text eol=lf

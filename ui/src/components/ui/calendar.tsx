@@ -75,38 +75,34 @@ function CalendarMonth({
   captionLayout: "label" | "dropdown"
   shortWeekdays: boolean
 }) {
+  // The heading sits outside the grid: role="grid" may not own a heading (axe aria-required-children).
   return (
+    <div className="w-full">
+      {offset === 0 && (
+        <div className="mb-4 flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)">
+          {captionLayout === "dropdown" ? (
+            <span className="flex h-(--cell-size) w-full items-center justify-center gap-1.5 text-sm font-medium">
+              <CalendarDropdown kind="month" />
+              <CalendarDropdown kind="year" />
+            </span>
+          ) : (
+            <CalendarPrimitive.CalendarHeading
+              className={cn("text-sm font-medium select-none", months > 1 && "sr-only")}
+            />
+          )}
+        </div>
+      )}
     <CalendarPrimitive.CalendarGrid
       offset={offset}
       className="w-full border-collapse"
     >
       {(grid) => (
         <>
-          <caption className="mb-4">
-            <div className="flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)">
-              {captionLayout === "dropdown" && offset === 0 ? (
-                <span className="flex h-(--cell-size) w-full items-center justify-center gap-1.5 text-sm font-medium">
-                  <CalendarDropdown kind="month" />
-                  <CalendarDropdown kind="year" />
-                </span>
-              ) : offset === 0 ? (
-                <CalendarPrimitive.CalendarHeading
-                  className={cn(
-                    "text-sm font-medium select-none",
-                    months > 1 && "sr-only"
-                  )}
-                />
-              ) : null}
-              {months > 1 && captionLayout === "label" && (
-                <span
-                  aria-hidden="true"
-                  className="text-sm font-medium select-none"
-                >
-                  {grid.label}
-                </span>
-              )}
-            </div>
-          </caption>
+          {months > 1 && captionLayout === "label" && (
+            <caption aria-hidden="true" className="mb-4 text-sm font-medium select-none">
+              {grid.label}
+            </caption>
+          )}
           <CalendarPrimitive.CalendarWeekdays className="[&>tr]:flex">
             {(index) => (
               <CalendarPrimitive.CalendarWeekday
@@ -123,6 +119,7 @@ function CalendarMonth({
         </>
       )}
     </CalendarPrimitive.CalendarGrid>
+    </div>
   )
 }
 
