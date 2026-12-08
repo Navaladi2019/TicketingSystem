@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-08: PLAN-014 drafted: ADR-013 lands as four serial stories, S46 console foundation (spikes S2 and S1 first), S47 portal, S48 workspace, S49 admin](decisions/2026-12-08-plan-014-adr-013.md)
 - [2026-12-08: PLAN-013 drafted: ADR-012 lands as spikes SP-0/SP-3/SP-6/SP-1, then milestone 1 (S36 signal sequence in its own release, S37 to S40 walking skeleton); phases 2 and 3 parked](decisions/2026-12-08-plan-013-adr-012.md)
 - [2026-12-08: PLAN-012 drafted: ADR-011 lands as spike S1 and the verify library now, S34 (webhooks) after Epic 17, S35 (email) after Q1 and spike S3](decisions/2026-12-08-plan-012-adr-011.md)
 - [2026-12-07: PLAN-011-A5 drafted: ADR-010-A5 lands as one backend task PR into main (TICK-1303), then TICK-1244's rerun in a CPU slot](decisions/2026-12-07-plan-011-a5-adr-010-a5.md)
