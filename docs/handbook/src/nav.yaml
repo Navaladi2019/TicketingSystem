@@ -311,6 +311,9 @@
             label: "E4: the region tree is kept current with partial writes"
       - page: adr/adr-011.md
         label: "ADR-011 Inbound caller identity (webhooks, callbacks, email)"
+        children:
+          - page: adr/adr-011-e1.md
+            label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
     - page: stories/index.md
       label: "Stories"
       children:
