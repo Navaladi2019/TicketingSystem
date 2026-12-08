@@ -216,6 +216,9 @@ func TestOverlappedCount(t *testing.T) {
 		// detector, other suites) moves it. The count starting before the
 		// page was read, on another backend, is what serial cannot do.
 		t.Logf("list took %v (serial would be at least %v)", took, hold+delay)
+		if page.CountPath != store.CountPathLeg {
+			t.Errorf("CountPath %q, want %q (A6-7)", page.CountPath, store.CountPathLeg)
+		}
 		if !page.CountRan || page.CountSerial || page.CountDuration < delay || page.CountAcquire <= 0 {
 			t.Errorf("CountRan %v, CountSerial %v, CountDuration %v, CountAcquire %v; want ran beside the page for at least %v",
 				page.CountRan, page.CountSerial, page.CountDuration, page.CountAcquire, delay)
@@ -290,6 +293,9 @@ func TestOverlappedCount(t *testing.T) {
 		}
 		if page.TotalState != store.TotalExact || page.Total != 7 || page.CountRan {
 			t.Errorf("total %d %q CountRan %v; want exact 7 from the page, no count", page.Total, page.TotalState, page.CountRan)
+		}
+		if page.CountPath != store.CountPathCancelled {
+			t.Errorf("CountPath %q, want %q: the page stopped its leg (A6-7)", page.CountPath, store.CountPathCancelled)
 		}
 		if took := time.Since(start); took > time.Second {
 			t.Errorf("list took %v: the short page waited for the count", took)
@@ -366,6 +372,10 @@ func TestOverlappedCountFullPool(t *testing.T) {
 		}
 		if p.CountSerial {
 			serial++
+		}
+		// A6-7: one path per list, fallback exactly when the count ran serially.
+		if want := map[bool]store.CountPath{true: store.CountPathFallback, false: store.CountPathLeg}[p.CountSerial]; p.CountPath != want {
+			t.Errorf("list %d: CountPath %q, serial %v; want %q", i, p.CountPath, p.CountSerial, want)
 		}
 	}
 	if serial != 1 {

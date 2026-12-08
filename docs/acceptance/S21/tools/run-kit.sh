@@ -147,14 +147,14 @@ echo "sampled_at|containers|toolchain|other_cpu|other_top|own_postgres_cpu" > "$
     sleep 10
   done ) &
 HOSTSAMPLER=$!
-# ADR-006-A4 A4-5: nava-core's list histogram every second while the folder
+# ADR-006-A4 A4-5 and A6-7: nava-core's list histogram and count path counter every second while the folder
 # runs; kit.mjs report brackets each S21.19 cell with two of these scrapes. The
 # admin listener is not published, so it is read inside the container.
 : > "$EV/metrics-scrapes.txt"
 ( while :; do
     ts=$(stamp)
     docker compose exec -T nava-core wget -qO- http://127.0.0.1:9090/metrics < /dev/null 2>/dev/null \
-      | grep -E '^nava_records_list_(no_)?data_filter_seconds_bucket' | sed "s/^/$ts /" >> "$EV/metrics-scrapes.txt" || true
+      | grep -E '^nava_records_list_((no_)?data_filter_seconds_bucket|count_path_total)' | sed "s/^/$ts /" >> "$EV/metrics-scrapes.txt" || true
     sleep 1
   done ) &
 SCRAPER=$!

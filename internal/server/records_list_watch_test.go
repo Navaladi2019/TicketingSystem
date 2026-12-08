@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -465,5 +466,48 @@ func TestNoDataFilterObservations(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("a list with no filter wrote a log line: %s", logs.String())
+	}
+}
+
+// ADR-006-A6 A6-7: every list whose count was started beside its page adds
+// one to nava_records_list_count_path_total under the path it took, labelled
+// by path alone (no tenant, field or value label, A2-7); a list with no side
+// count adds nothing.
+func TestCountPathCounter(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	reader, err := otelprom.New(otelprom.WithRegisterer(reg), otelprom.WithoutScopeInfo(), otelprom.WithoutTargetInfo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	c, err := newCountPathCounter(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handlers{listCountPath: c}
+	for _, p := range []pipeline.CountPath{pipeline.CountPathLeg, pipeline.CountPathLeg, pipeline.CountPathFallback, pipeline.CountPathCancelled, ""} {
+		h.observeCountPath(t.Context(), &pipeline.ListPage{CountPath: p})
+	}
+	h.observeCountPath(t.Context(), nil) // a failed list
+	(&handlers{}).observeCountPath(t.Context(), &pipeline.ListPage{CountPath: pipeline.CountPathLeg})
+
+	mfs, err := reg.Gather()
+	if err != nil || len(mfs) != 1 {
+		t.Fatalf("gather: %v, %d families, want 1", err, len(mfs))
+	}
+	if got := mfs[0].GetName(); got != "nava_records_list_count_path_total" {
+		t.Errorf("exported name %q, want nava_records_list_count_path_total", got)
+	}
+	got := map[string]float64{}
+	for _, m := range mfs[0].GetMetric() {
+		if len(m.GetLabel()) != 1 || m.GetLabel()[0].GetName() != "path" {
+			t.Errorf("labels %v, want path only", m.GetLabel())
+			continue
+		}
+		got[m.GetLabel()[0].GetValue()] = m.GetCounter().GetValue()
+	}
+	if want := map[string]float64{"leg": 2, "fallback": 1, "cancelled": 1}; !maps.Equal(got, want) {
+		t.Errorf("counts %v, want %v", got, want)
 	}
 }

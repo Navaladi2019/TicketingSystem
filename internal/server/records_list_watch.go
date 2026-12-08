@@ -76,6 +76,27 @@ func newDataFilterHistogram(mp metric.MeterProvider) (metric.Float64Histogram, e
 		metric.WithExplicitBucketBoundaries(dataFilterBuckets()...))
 }
 
+// countPathMetric is exported as nava_records_list_count_path_total
+// (ADR-006-A6 A6-7): one per list whose count was started beside its page,
+// by the path it took. R-A6-2 reads the cancelled share.
+const countPathMetric = "nava.records.list.count_path"
+
+// newCountPathCounter registers nava_records_list_count_path_total.
+func newCountPathCounter(mp metric.MeterProvider) (metric.Int64Counter, error) {
+	return mp.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
+		countPathMetric,
+		metric.WithDescription("Record lists whose budgeted count was started beside the page, by the path it took: leg, fallback (counted after the page) or cancelled (a short first page stopped it) (ADR-006-A6 A6-7). No tenant, entity, field or value label."))
+}
+
+// observeCountPath adds page's side-count path to the counter. A failed
+// list, or one with no side count, adds nothing.
+func (h *handlers) observeCountPath(ctx context.Context, page *pipeline.ListPage) {
+	if h.listCountPath == nil || page == nil || page.CountPath == "" {
+		return
+	}
+	h.listCountPath.Add(ctx, 1, metric.WithAttributes(attribute.String("path", string(page.CountPath))))
+}
+
 // dataFilterList is what the list handler learns about one data-filter list
 // that reached its query. The field names stay in the plan: only the
 // operators are kept.

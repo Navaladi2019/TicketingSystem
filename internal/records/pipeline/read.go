@@ -99,6 +99,16 @@ const (
 	TotalUnknown = store.TotalUnknown
 )
 
+// CountPath is the way a list's side count went (ADR-006-A6 A6-7).
+type CountPath = store.CountPath
+
+// The side count's paths, the store's.
+const (
+	CountPathLeg       = store.CountPathLeg
+	CountPathFallback  = store.CountPathFallback
+	CountPathCancelled = store.CountPathCancelled
+)
+
 // List reads one page of the transaction's tenant's records. It reads only.
 func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 	page, err := store.List(ctx, tx, q)

@@ -198,7 +198,25 @@ type ListPage struct {
 	// (TICK-1099, C6).
 	CountAcquire time.Duration
 	CountSerial  bool
+	// CountPath is the way a side count went (ADR-006-A6 A6-7); empty when
+	// none was started.
+	CountPath CountPath
 }
+
+// CountPath is the way a list's side count (ListQuery.CountIn) went
+// (ADR-006-A6 A6-7).
+type CountPath string
+
+const (
+	// CountPathLeg means the total came from the count beside the page.
+	CountPathLeg CountPath = "leg"
+	// CountPathFallback means the side count never got a connection, so the count
+	// ran on the page's transaction after the page (A6-3).
+	CountPathFallback CountPath = "fallback"
+	// CountPathCancelled means a short first page made the count unnecessary and
+	// stopped the side count unread (A6-5).
+	CountPathCancelled CountPath = "cancelled"
+)
 
 // TotalState is how trustworthy ListPage.Total is (ADR-006-A2 A2-1).
 type TotalState string
@@ -271,14 +289,21 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 		// most limit rows means no next page and the page is the whole result.
 		// A count started beside the page is cancelled and its result unread.
 		page.Total, page.TotalState = int64(len(page.Records)), TotalExact
+		if side != nil {
+			page.CountPath = CountPathCancelled
+		}
 	case side != nil && side.claim():
 		// The count is running on its own connection: wait for it.
 		if err := side.wait(ctx, page); err != nil {
 			return nil, err
 		}
+		page.CountPath = CountPathLeg
 	default:
 		// No side count, or it never got a connection: count here, as before.
 		page.CountSerial = side != nil
+		if side != nil {
+			page.CountPath = CountPathFallback
+		}
 		countStart := time.Now()
 		err := countInto(ctx, tx, q, page)
 		page.CountDuration, page.CountRan = time.Since(countStart), true
