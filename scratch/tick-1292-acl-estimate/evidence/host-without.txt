@@ -1,0 +1,15 @@
+== host 2026-12-07T02:34:26Z
+multica-frontend-1 45.76%
+multica-backend-1 41.01%
+multica-postgres-1 40.53%
+nava-s24-temporal-server-1 21.63%
+nava-s24-postgres-1 10.88%
+nava-s24-otel-collector-1 8.90%
+== host 2026-12-07T02:40:19Z
+nava-t1292-otel-collector-1 4.45%
+nava-t1292-temporal-server-1 4.40%
+nava-s24-temporal-server-1 4.17%
+nava-t1292-nava-relay-1 3.83%
+nava-s24-temporal-1 3.61%
+nava-t1292-nava-core-1 3.13%
+      1 node.exe
