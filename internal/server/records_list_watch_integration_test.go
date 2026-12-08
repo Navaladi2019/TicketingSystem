@@ -115,6 +115,36 @@ func phaseObservations(t *testing.T, e *etEnv) map[string]map[string]uint64 {
 	return histObservations(t, e, dataFilterName)
 }
 
+// countPaths is nava_records_list_count_path_total by path (ADR-006-A6
+// A6-7); the path label is the only one it may carry.
+func countPaths(t *testing.T, e *etEnv) map[string]float64 {
+	t.Helper()
+	mfs, err := e.tel.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]float64{}
+	for _, mf := range mfs {
+		if mf.GetName() != "nava_records_list_count_path_total" {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			var path string
+			for _, l := range m.GetLabel() {
+				switch l.GetName() {
+				case "path":
+					path = l.GetValue()
+				case "otel_scope_name", "otel_scope_version", "otel_scope_schema_url":
+				default:
+					t.Errorf("label %q on the count path counter, want path only", l.GetName())
+				}
+			}
+			out[path] = m.GetCounter().GetValue()
+		}
+	}
+	return out
+}
+
 // histObservations is the observation count of histogram name by phase, then
 // by row_acl.
 func histObservations(t *testing.T, e *etEnv, name string) map[string]map[string]uint64 {
@@ -199,7 +229,7 @@ func TestDataFilterWatchCountPool(t *testing.T) {
 	side := e.withThreshold(t, time.Hour, server.WithCountPool(countPool))
 	beside := uint64(0)
 	for i := 0; i < 10 && beside == 0; i++ {
-		before := phaseObservations(t, side)
+		before, pathsBefore := phaseObservations(t, side), countPaths(t, side)
 		rec, _ := side.list(t, "admin-a", "asset", filterQuery(canaryNumField, "gte", "1")+"&limit=1")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("list = %d: %s", rec.Code, rec.Body)
@@ -214,6 +244,13 @@ func TestDataFilterWatchCountPool(t *testing.T) {
 				i, d("request"), d("page"), d("count"), d("count_acquire"), d("count_serial"))
 		}
 		beside += d("count_acquire")
+		// A6-7: one path per list, matching the phase it was observed under.
+		paths := countPaths(t, side)
+		leg, fallback := paths["leg"]-pathsBefore["leg"], paths["fallback"]-pathsBefore["fallback"]
+		if leg != float64(d("count_acquire")) || fallback != float64(d("count_serial")) || paths["cancelled"] != pathsBefore["cancelled"] {
+			t.Errorf("list %d: count_path leg +%v, fallback +%v, cancelled %v -> %v; want leg = count_acquire (%d), fallback = count_serial (%d)",
+				i, leg, fallback, pathsBefore["cancelled"], paths["cancelled"], d("count_acquire"), d("count_serial"))
+		}
 	}
 	if beside == 0 {
 		t.Error("no list in 10 counted beside its page")
