@@ -24,7 +24,7 @@
 </head>
 <body>
 <h1>ADR-006 erratum E8: the count's 170 ms budget, recomputed with the measured page time</h1>
-<p><span class="status">PROPOSED</span> &nbsp; 2026-12-08 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2-2 (as re-derived by E2-1) &nbsp;·&nbsp; <code>CountBudget</code> stays 170 ms</p>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-08 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2-2 (as re-derived by E2-1) &nbsp;·&nbsp; <code>CountBudget</code> stays 170 ms</p>
 
 <div class="card">
 <strong>The decision in one paragraph.</strong> A filtered ticket list has a 350 ms limit. Part of it goes to the <dfn>count</dfn> (the "how many match" query), which may run for at most 170 ms before the list shows "N+" instead of a number. That 170 ms was worked out assuming the count runs <em>after</em> the page and the page takes 94 ms. The latest test run measured the page at up to 107 ms, and the old sum no longer fits. But since amendment A6 the count runs <em>at the same time</em> as the page on its own connection, so the page time is no longer added on. Recomputed for how the system actually runs, the budget comes out at 171 ms, so <strong>170 ms stays</strong>. The condition: almost every count must keep getting its own connection (today 99.5% or more do).
@@ -70,12 +70,13 @@
 <ul>
 <li><strong>The count's budget stays 170 ms.</strong> No code changes.</li>
 <li><strong>The page time leaves the budget sum.</strong> It becomes a condition instead: the page must stay under 244 ms at p95 (measured: 107 ms or less).</li>
-<li><strong>Condition:</strong> the count must nearly always get its own connection. If more than 1% of counts in a test cell, or in production, have to wait and run after the page, the old sum applies again and the decision goes back to the CTO, with options: a bigger count pool, a cheaper page, or a lower budget.</li>
+<li><strong>It is a budget for the slowest 5% of requests, not a promise for every single one.</strong> The 25 ms "wait" is what almost every count waits for its connection, not a hard cap; a count that gets its connection late behaves like the old serial path. So the rare slow cases (counts that run after the page, plus counts that waited more than 25 ms) must together stay within 1% of requests, inside the 5% that p95 allows. The final check is always the measured list time, which came in at 151–204 ms against 350.</li>
+<li><strong>Condition:</strong> if counts that ran after the page plus counts that waited more than 25 ms for their connection go above 1% (in a test cell or in production), the old sum applies again and the decision goes back to the CTO, with options: a bigger count pool, a cheaper page, or a lower budget. Measured: at most 0.48% + 0.23%.</li>
 </ul>
 
 <h2>4. What we are accepting</h2>
 <div class="card">
-<strong>Thin slack on paper (R-E8-2).</strong> The sum leaves 1 ms before rounding. Each part is a deliberately high estimate, though: the "rest" figure includes about 24 ms of that list's own database work, and the "stop" figure is 40 ms where the cleanest measurement was 22 ms. In practice the slowest 350 ms list ran at 260 ms or less.<br><br>
+<strong>Thin slack on paper (R-E8-2).</strong> The sum leaves 1 ms before rounding. We look again if the no-filter list gets slower than 70 ms at p95, or the slow-case share above passes 1%. Each part is a deliberately high estimate, though: the "rest" figure includes about 24 ms of that list's own database work, and the "stop" figure is 40 ms where the cleanest measurement was 22 ms. In practice the slowest 350 ms list ran at 260 ms or less.<br><br>
 <strong>Depends on the count pool (R-E8-1).</strong> The budget now relies on almost every count getting its own connection. The fallback share is watched (in the test kit today; a production counter is being added in the same task).
 </div>
 
@@ -84,6 +85,6 @@
 <li>S21c gate runs on build <code>ae77d03b8</code>: <code>docs/acceptance/S21/evidence/a4-r2-smoke/</code>, <code>a4-r2-1/</code>, <code>a4-r2-2/</code> (the <code>p95.txt</code> server phase lines).</li>
 <li>Inputs and arithmetic: <code>docs/adr/ADR-006/E8/source.md</code>.</li>
 </ul>
-<p class="muted">Next: the Technical Architect's critique, then the Solution Architect's verdict and merge into the S21c story branch.</p>
+<p class="muted">Accepted 2026-12-08 after the Technical Architect's critique (no blocking items; three text changes taken as written).</p>
 </body>
 </html>
