@@ -34,6 +34,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
@@ -51,6 +52,8 @@ const (
 	canaryLow      = "7301.25"
 	canaryHigh     = "7309.75"
 	dataFilterName = "nava_records_list_data_filter_seconds"
+	// noDataFilterName times lists with no filter at all (TICK-1310).
+	noDataFilterName = "nava_records_list_no_data_filter_seconds"
 )
 
 // newWatchEnv is tenant A and B with an "asset" type that has the two canary
@@ -98,27 +101,249 @@ func (e *etEnv) withThreshold(t *testing.T, d time.Duration, extra ...server.Opt
 	return &c
 }
 
-// observations is the series count of the data-filter histogram by row_acl.
+// observations is the count of whole-request observations (phase="request")
+// of the data-filter histogram by row_acl.
 func observations(t *testing.T, e *etEnv) map[string]uint64 {
+	t.Helper()
+	return phaseObservations(t, e)["request"]
+}
+
+// phaseObservations is the data-filter histogram's observation count by
+// phase, then by row_acl.
+func phaseObservations(t *testing.T, e *etEnv) map[string]map[string]uint64 {
+	t.Helper()
+	return histObservations(t, e, dataFilterName)
+}
+
+// countPaths is nava_records_list_count_path_total by path (ADR-006-A6
+// A6-7); the path label is the only one it may carry.
+func countPaths(t *testing.T, e *etEnv) map[string]float64 {
 	t.Helper()
 	mfs, err := e.tel.Registry.Gather()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]uint64{}
+	out := map[string]float64{}
 	for _, mf := range mfs {
-		if mf.GetName() != dataFilterName {
+		if mf.GetName() != "nava_records_list_count_path_total" {
 			continue
 		}
 		for _, m := range mf.GetMetric() {
+			var path string
 			for _, l := range m.GetLabel() {
-				if l.GetName() == "row_acl" {
-					out[l.GetValue()] += m.GetHistogram().GetSampleCount()
+				switch l.GetName() {
+				case "path":
+					path = l.GetValue()
+				case "otel_scope_name", "otel_scope_version", "otel_scope_schema_url":
+				default:
+					t.Errorf("label %q on the count path counter, want path only", l.GetName())
 				}
 			}
+			out[path] = m.GetCounter().GetValue()
 		}
 	}
 	return out
+}
+
+// histObservations is the observation count of histogram name by phase, then
+// by row_acl.
+func histObservations(t *testing.T, e *etEnv, name string) map[string]map[string]uint64 {
+	t.Helper()
+	mfs, err := e.tel.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]uint64{}
+	for _, mf := range mfs {
+		if mf.GetName() != name {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			var phase, acl string
+			for _, l := range m.GetLabel() {
+				switch l.GetName() {
+				case "phase":
+					phase = l.GetValue()
+				case "row_acl":
+					acl = l.GetValue()
+				case "otel_scope_name", "otel_scope_version", "otel_scope_schema_url":
+				default:
+					t.Errorf("label %q on the histogram, want phase and row_acl only", l.GetName())
+				}
+			}
+			if out[phase] == nil {
+				out[phase] = map[string]uint64{}
+			}
+			out[phase][acl] += m.GetHistogram().GetSampleCount()
+		}
+	}
+	return out
+}
+
+// ADR-006-A4 A4-5: a counted data-filter list is observed once as a request,
+// once as a page and once as a count; a list that needs no count has no count
+// observation. The edge phases serve, auth and write are observed once each
+// (TICK-1306).
+func TestDataFilterWatchPhases(t *testing.T) {
+	e := newWatchEnv(t)
+	for _, tc := range []struct {
+		name, query string
+		want        map[string]uint64
+	}{
+		// Three matches, one per page: the page holds two rows, so the count runs.
+		{"counted", filterQuery(canaryNumField, "gte", "1") + "&limit=1", map[string]uint64{"request": 1, "page": 1, "count": 1, "serve": 1, "auth": 1, "write": 1}},
+		// One match, one per page fetch of two: the first-page shortcut, no count.
+		{"first page shortcut", filterQuery(canaryField, "eq", canaryValue) + "&limit=5", map[string]uint64{"request": 1, "page": 1, "serve": 1, "auth": 1, "write": 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := phaseObservations(t, e)
+			if rec, _ := e.list(t, "admin-a", "asset", tc.query); rec.Code != http.StatusOK {
+				t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+			}
+			after := phaseObservations(t, e)
+			// TICK-1306: the edge phases, once each. acquire is not asserted:
+			// this pool is not built by db.NewPool, so no acquire is timed.
+			for _, phase := range []string{"request", "page", "count", "serve", "auth", "write"} {
+				if d := after[phase]["false"] - before[phase]["false"]; d != tc.want[phase] {
+					t.Errorf("phase %q: %d new observations, want %d", phase, d, tc.want[phase])
+				}
+			}
+		})
+	}
+}
+
+// TICK-1099: with WithCountPool a counted data-filter list starts its count
+// on the count pool, beside its page. Each list is observed once as a count
+// and once as either count_acquire (it ran beside the page) or count_serial
+// (its page, a few rows here, was read before the count had its connection),
+// and its total is the one RLS lets through (tenant A's three matches, not
+// tenant B's as well). Within a few lists at least one counts beside its page.
+func TestDataFilterWatchCountPool(t *testing.T) {
+	e := newWatchEnv(t)
+	countPool := etAllocPool(t, e.pool)
+	if c, err := countPool.Acquire(t.Context()); err != nil { // warm, as MinConns does in nava-core
+		t.Fatal(err)
+	} else {
+		c.Release()
+	}
+	side := e.withThreshold(t, time.Hour, server.WithCountPool(countPool))
+	beside := uint64(0)
+	for i := 0; i < 10 && beside == 0; i++ {
+		before, pathsBefore := phaseObservations(t, side), countPaths(t, side)
+		rec, _ := side.list(t, "admin-a", "asset", filterQuery(canaryNumField, "gte", "1")+"&limit=1")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+		}
+		if body := rec.Body.String(); !strings.Contains(body, `"total":3`) || !strings.Contains(body, `"total_state":"exact"`) {
+			t.Errorf("list body %s, want an exact total of 3", body)
+		}
+		after := phaseObservations(t, side)
+		d := func(phase string) uint64 { return after[phase]["false"] - before[phase]["false"] }
+		if d("request") != 1 || d("page") != 1 || d("count") != 1 || d("count_acquire")+d("count_serial") != 1 {
+			t.Errorf("list %d: request %d, page %d, count %d, count_acquire %d, count_serial %d; want 1 each and one of the last two",
+				i, d("request"), d("page"), d("count"), d("count_acquire"), d("count_serial"))
+		}
+		beside += d("count_acquire")
+		// A6-7: one path per list, matching the phase it was observed under.
+		paths := countPaths(t, side)
+		leg, fallback := paths["leg"]-pathsBefore["leg"], paths["fallback"]-pathsBefore["fallback"]
+		if leg != float64(d("count_acquire")) || fallback != float64(d("count_serial")) || paths["cancelled"] != pathsBefore["cancelled"] {
+			t.Errorf("list %d: count_path leg +%v, fallback +%v, cancelled %v -> %v; want leg = count_acquire (%d), fallback = count_serial (%d)",
+				i, leg, fallback, pathsBefore["cancelled"], paths["cancelled"], d("count_acquire"), d("count_serial"))
+		}
+	}
+	if beside == 0 {
+		t.Error("no list in 10 counted beside its page")
+	}
+	if got := countPool.Stat().AcquireCount(); got < 2 {
+		t.Errorf("the count pool was acquired %d times, want the warm-up and at least one count", got)
+	}
+}
+
+// TICK-1099 (Postgres specialist's fixes 1 and 2): an admin's list with one
+// side-table filter goes through ReadListShaped -> ListRecords and takes the
+// ADR-006-A4 driven count. Before the fix the unsplit read's one empty
+// RegionDriver reached CountDrivers and turned the driven count off. The list
+// transaction also runs its page with parallel workers off.
+func TestAdminListTakesDrivenCount(t *testing.T) {
+	e := newWatchEnv(t)
+	trace := &execTrace{}
+	cfg := e.pool.Config().Copy()
+	cfg.ConnConfig.Tracer = trace
+	traced, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	h := e.withThreshold(t, time.Hour, server.WithPool(traced))
+	rec, _ := h.list(t, "admin-a", "asset", filterQuery(canaryNumField, "gte", "1")+"&limit=1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `"total":3`) || !strings.Contains(body, `"total_state":"exact"`) {
+		t.Errorf("list body %s, want an exact total of 3", body)
+	}
+	trace.mu.Lock()
+	stmts := slices.Clone(trace.stmt)
+	trace.mu.Unlock()
+	driven, serialAt, pageAt := 0, -1, -1
+	for i, s := range stmts {
+		if strings.Contains(s, "AS driven, count(*) AS passed") {
+			driven++
+		}
+		if s == "SET LOCAL max_parallel_workers_per_gather = 0" && serialAt < 0 {
+			serialAt = i
+		}
+		if strings.Contains(s, " ORDER BY r.") && strings.Contains(s, " LIMIT $") && pageAt < 0 {
+			pageAt = i
+		}
+	}
+	if driven != 1 {
+		t.Errorf("%d driven count statements, want 1 (the admin's unsplit read takes A4's driven count)", driven)
+	}
+	if serialAt < 0 || pageAt < 0 || serialAt > pageAt {
+		t.Errorf("workers-off SET LOCAL at statement %d, page at %d; want the SET LOCAL before the page", serialAt, pageAt)
+	}
+}
+
+// TICK-1310: a list with no filter at all (the kit's no-filter control) is
+// timed into its own histogram with the A4-5 and edge phases and the actor's
+// row_acl; a list with only a system-column filter is in neither histogram,
+// and neither is in the data-filter one the R-a alert reads.
+func TestNoDataFilterWatchPhases(t *testing.T) {
+	e := newWatchEnv(t)
+	narrowUser(t, e)
+	for _, tc := range []struct {
+		name, token, query, acl string
+		want                    map[string]uint64
+	}{
+		// Three records, limit 1: the page has a next row, so the count runs.
+		{"agent, narrowing ACL", "user-a", "limit=1", "true", map[string]uint64{"request": 1, "page": 1, "count": 1, "serve": 1, "auth": 1, "write": 1}},
+		{"admin, allow-all", "admin-a", "limit=1", "false", map[string]uint64{"request": 1, "page": 1, "count": 1, "serve": 1, "auth": 1, "write": 1}},
+		{"system column only", "user-a", "filter[state]=new", "true", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, beforeDF := histObservations(t, e, noDataFilterName), phaseObservations(t, e)
+			if rec, _ := e.list(t, tc.token, "asset", tc.query); rec.Code != http.StatusOK {
+				t.Fatalf("list = %d: %s", rec.Code, rec.Body)
+			}
+			after, afterDF := histObservations(t, e, noDataFilterName), phaseObservations(t, e)
+			for _, phase := range []string{"request", "page", "count", "serve", "auth", "write"} {
+				for _, acl := range []string{"true", "false"} {
+					want := uint64(0)
+					if acl == tc.acl {
+						want = tc.want[phase]
+					}
+					if d := after[phase][acl] - before[phase][acl]; d != want {
+						t.Errorf("no-data-filter phase %q row_acl=%s: %d new observations, want %d", phase, acl, d, want)
+					}
+					if d := afterDF[phase][acl] - beforeDF[phase][acl]; d != 0 {
+						t.Errorf("data-filter phase %q row_acl=%s: %d new observations, want 0", phase, acl, d)
+					}
+				}
+			}
+		})
+	}
 }
 
 // metricsBody is the whole /metrics body of e's registry.

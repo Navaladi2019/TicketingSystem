@@ -1,0 +1,36 @@
+S21-12: 10 items, total 10, total_state exact (short result)
+S21-13: 50 items, total 1000, total_state capped
+S21-14: 50 items, total 203, total_state exact
+S21-15: 50 items, total 555, total_state exact
+S21-16: 25 items, total 25, total_state exact (short result)
+S21-17: 0 items, total 0, total_state exact (short result)
+S21-18: 50 items, total 50, total_state exact (short result)
+
+S21.19 cells (client latency, 8 clients, ms):
+who    filter                                                          p50   p95   max     n  total_state                          unknown
+admin  filter[priority]=1                                               176   273   358   556  {"capped":556}                       0%
+       server page 58/95, count 64/110, request 141/228, serve 152/241, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority]=3                                                34    59   114   585  {"capped":585}                       0%
+       server page 13/24, count 13/24, request 17/46, serve 26/49, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   46    70    84   584  {"exact":584}                        0%
+       server page 15/110, count 15/81, request 38/208, serve 41/223, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=1                                               252   386   550   453  {"exact":453}                        0%
+       server page 98/189, count 70/120, request 188/340, serve 203/373, auth 14/37, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=3                                                65   164   312   577  {"capped":577}                       0%
+       server page 13/24, count 31/69, request 46/104, serve 55/120, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   37    55    77   584  {"exact":584}                        0%
+       server page 13/24, count n/a (no observations), request 15/43, serve 27/48, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  (none)                                                            26    43   107   584  {"capped":584}                       0%
+       server page 13/24, count 13/24, request 13/24, serve 14/40, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  (none)                                                            34    75   130   583  {"capped":583}                       0%
+       server page 13/24, count 13/24, request 15/42, serve 22/49, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+
+>= 40% ACL cell (Alice filter[priority]=3): p95 164 ms (recorded, not asserted: S21c TICK-1159), unknown 0% of 577, total_state {"capped":577}, from 2026-12-07T17:26:00.873Z
+rfv_num at 2026-12-07T17:25:53Z: relpages 4524, relallvisible 3942 (87.1% all-visible), last autovacuum 2026-12-07 17:15:07.714663+00, last autoanalyze 2026-12-07 17:16:07.738825+00
+no-filter control (admin): p50 26 p95 43 ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)
+no-filter control (Alice): p50 34 p95 75 ms
+host during S21.19: quiet (other stacks' CPU median 1%, max 18% at 2026-12-07T17:24:50Z (multica-postgres-1=17.08 multica-backend-1=0.74 multica-frontend-1=0.00); 12 samples 2026-12-07T17:24:24Z to 2026-12-07T17:26:57Z)
+
+run conditions: clean (quiet host at start and during S21.19, both controls <= 80 ms)
+
+kit report: PASS

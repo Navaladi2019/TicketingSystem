@@ -1,0 +1,27 @@
+S21-12: 10 items, total 10, total_state exact (short result)
+S21-13: 50 items, total 1000, total_state capped
+S21-14: 50 items, total 203, total_state exact
+S21-15: 50 items, total 555, total_state exact
+S21-16: 25 items, total 25, total_state exact (short result)
+S21-17: 0 items, total 0, total_state exact (short result)
+S21-18: 50 items, total 50, total_state exact (short result)
+
+S21.19 cells (client latency, 8 clients, ms):
+who    filter                                                          p50   p95   max     n  total_state                          unknown
+admin  filter[priority]=1                                               168   238   354   573  {"capped":573}                       0%
+admin  filter[priority]=3                                                59   147   298   576  {"capped":576}                       0%
+admin  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   91   188   322   581  {"exact":581}                        0%
+Alice  filter[priority]=1                                               198   304   477   533  {"exact":533}                        0%
+Alice  filter[priority]=3                                                74    99   129   576  {"capped":576}                       0%
+Alice  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z  100   184   294   577  {"exact":577}                        0%
+admin  (none)                                                            36    69   128   584  {"capped":584}                       0%
+Alice  (none)                                                            28    49    73   585  {"capped":585}                       0%
+
+>= 40% ACL cell (Alice filter[priority]=3): p95 99 ms (recorded, not asserted: S21c TICK-1159), unknown 0% of 576, total_state {"capped":576}, from 2026-12-06T06:04:00.692Z
+rfv_num at 2026-12-06T06:03:50Z: relpages 4547, relallvisible 4546 (100.0% all-visible), last autovacuum 2026-12-06 05:54:53.799647+00, last autoanalyze 2026-12-06 05:54:53.952043+00
+no-filter control (admin): p50 36 p95 69 ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)
+no-filter control (Alice): p50 28 p95 49 ms
+
+run validity: VALID (quiet host at start, control <= 80 ms)
+
+kit report: PASS

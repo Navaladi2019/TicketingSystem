@@ -1,0 +1,571 @@
+{
+  "requests": 19,
+  "tests": 112,
+  "failed": 2,
+  "results": [
+    {
+      "request": "S21-1",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-2",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-3",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200 from Keycloak",
+          "status": "pass"
+        },
+        {
+          "test": "access token issued",
+          "status": "pass"
+        },
+        {
+          "test": "issuer is the pinned realm URL",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-4",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "priority is an integer, due_at a date-time string",
+          "status": "pass"
+        },
+        {
+          "test": "no property is flagged x-nava-filterable yet (fresh stack)",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-5",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code masked_field",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "no items and no total",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-6",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_not_filterable",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "errors[] points at /filter/description",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-7",
+      "status": 400,
+      "tests": [
+        {
+          "test": "HTTP 400",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_not_filterable",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "errors[] points at /filter/due_at",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-8",
+      "status": 201,
+      "tests": [
+        {
+          "test": "HTTP 201",
+          "status": "pass"
+        },
+        {
+          "test": "the next version, compatible, current",
+          "status": "pass"
+        },
+        {
+          "test": "both properties carry the flag",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-9",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_not_ready",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "index_progress is a whole number from 0 to 99",
+          "status": "pass"
+        },
+        {
+          "test": "no items and no total",
+          "status": "pass"
+        },
+        {
+          "test": "due_at too: 422 field_not_ready with a whole index_progress",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-10",
+      "status": 422,
+      "tests": [
+        {
+          "test": "HTTP 422",
+          "status": "pass"
+        },
+        {
+          "test": "problem+json, code field_not_ready",
+          "status": "pass"
+        },
+        {
+          "test": "problem instance is this response's X-Request-Id",
+          "status": "pass"
+        },
+        {
+          "test": "due_at was not ready before the writes either",
+          "status": "pass"
+        },
+        {
+          "test": "3 creates, each 201",
+          "status": "pass"
+        },
+        {
+          "test": "3 edits, each 200 at version 2",
+          "status": "pass"
+        },
+        {
+          "test": "the moved record: created 201, moved 200",
+          "status": "pass"
+        },
+        {
+          "test": "priority still indexing after the writes",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-11",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "both fields ready after 979 s and 66 polls",
+          "status": "pass"
+        },
+        {
+          "test": "every answer while indexing was 422 with a whole index_progress from 0 to 99",
+          "status": "pass"
+        },
+        {
+          "test": "index_progress never goes back, and once ready a field stays ready",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-12",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "after the flip: 2 creates 201, 2 edits 200",
+          "status": "pass"
+        },
+        {
+          "test": "exactly the 10 records written on the value, none missed across the flip",
+          "status": "pass"
+        },
+        {
+          "test": "total 10, exact: a short first page (A2-4)",
+          "status": "pass"
+        },
+        {
+          "test": "the record moved off the value while indexing is not listed",
+          "status": "pass"
+        },
+        {
+          "test": "the value it moved to lists exactly it",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-13",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "admin: 3955 records over 20 pages; the JSON scan has 3955",
+          "status": "pass"
+        },
+        {
+          "test": "the same records as the JSON scan (md5 of the sorted ids)",
+          "status": "pass"
+        },
+        {
+          "test": "no record listed twice",
+          "status": "pass"
+        },
+        {
+          "test": "every page meets the total contract (A2-1): this page capped, the limit-200 pages [\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\",\"capped\"]",
+          "status": "pass"
+        },
+        {
+          "test": "total: exact up to 1,000, capped at 1,000 past it, or null when unknown",
+          "status": "pass"
+        },
+        {
+          "test": "every listed record matches the filter",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-14",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "Alice: 203 records over 2 pages; the JSON scan has 203",
+          "status": "pass"
+        },
+        {
+          "test": "the same records as the JSON scan (md5 of the sorted ids)",
+          "status": "pass"
+        },
+        {
+          "test": "no record listed twice",
+          "status": "pass"
+        },
+        {
+          "test": "every page meets the total contract (A2-1): this page exact, the limit-200 pages [\"exact\",\"exact\"]",
+          "status": "pass"
+        },
+        {
+          "test": "total: exact up to 1,000, capped at 1,000 past it, or null when unknown",
+          "status": "pass"
+        },
+        {
+          "test": "every listed record matches the filter",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-15",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "admin: 555 records over 3 pages; the JSON scan has 555",
+          "status": "pass"
+        },
+        {
+          "test": "the same records as the JSON scan (md5 of the sorted ids)",
+          "status": "pass"
+        },
+        {
+          "test": "no record listed twice",
+          "status": "pass"
+        },
+        {
+          "test": "every page meets the total contract (A2-1): this page exact, the limit-200 pages [\"exact\",\"exact\",\"exact\"]",
+          "status": "pass"
+        },
+        {
+          "test": "total: exact up to 1,000, capped at 1,000 past it, or null when unknown",
+          "status": "pass"
+        },
+        {
+          "test": "every listed record matches the filter",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-16",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "Alice: 25 records over 1 pages; the JSON scan has 25",
+          "status": "pass"
+        },
+        {
+          "test": "the same records as the JSON scan (md5 of the sorted ids)",
+          "status": "pass"
+        },
+        {
+          "test": "no record listed twice",
+          "status": "pass"
+        },
+        {
+          "test": "every page meets the total contract (A2-1): this page exact, the limit-200 pages [\"exact\"]",
+          "status": "pass"
+        },
+        {
+          "test": "total: exact up to 1,000, capped at 1,000 past it, or null when unknown",
+          "status": "pass"
+        },
+        {
+          "test": "a short result (25 < 50 matches): exact on the first page (A2-4)",
+          "status": "pass"
+        },
+        {
+          "test": "every listed record matches the filter",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-17",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "the admin finds the hidden value: total 1",
+          "status": "pass"
+        },
+        {
+          "test": "Alice: no items, total 0, exact (never unknown: A2-4)",
+          "status": "pass"
+        },
+        {
+          "test": "the same status and body as a value that exists nowhere",
+          "status": "pass"
+        },
+        {
+          "test": "the control value she may read: total 1, exact",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-18",
+      "status": 200,
+      "tests": [
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "Bob lists tenant B's 50 priority-1 incidents",
+          "status": "pass"
+        },
+        {
+          "test": "none of them is in tenant A's priority-1 list",
+          "status": "pass"
+        },
+        {
+          "test": "tenant A's list is the tenant A scan, short of the all-tenant scan by tenant B's records",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "request": "S21-19",
+      "status": 200,
+      "tests": [
+        {
+          "test": "admin filter[priority]=1: p95 377 ms <= 350 ms (p50 249, max 450)",
+          "status": "fail",
+          "error": "expected 377 to be at most 350"
+        },
+        {
+          "test": "Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: p95 234 ms <= 150 ms (p50 117, max 336)",
+          "status": "fail",
+          "error": "expected 234 to be at most 150"
+        },
+        {
+          "test": "HTTP 200",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=1 (0.99% of the type, 0.5-2% band, no narrowing ACL): only 200s, 458 requests, p50 249 p95 377 max 450 ms, from 2026-12-06T05:27:47.113Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=1: every 200 meets the total contract; total_state {\"capped\":445,\"unknown\":13}, unknown 2.8%",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3 (48.07% of the type, >= 40% band, no narrowing ACL): only 200s, 577 requests, p50 58 p95 86 max 168 ms, from 2026-12-06T05:28:04.317Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3: p95 86 ms <= 150 ms (p50 58, max 168)",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":577}, unknown 0%",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z (0.14% of the type, below 0.5%, no narrowing ACL): only 200s, 579 requests, p50 78 p95 116 max 199 ms, from 2026-12-06T05:28:21.461Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: p95 116 ms <= 150 ms (p50 78, max 199)",
+          "status": "pass"
+        },
+        {
+          "test": "admin filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: every 200 meets the total contract; total_state {\"exact\":579}, unknown 0%",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=1 (0.99% of the type, 0.5-2% band, narrowing ACL): only 200s, 511 requests, p50 220 p95 311 max 480 ms, from 2026-12-06T05:28:38.670Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=1: p95 311 ms <= 350 ms (p50 220, max 480)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=1: every 200 meets the total contract; total_state {\"exact\":511}, unknown 0%",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3 (48.07% of the type, >= 40% band, narrowing ACL, p95 recorded only (S21c)): only 200s, 570 requests, p50 110 p95 210 max 308 ms, from 2026-12-06T05:28:55.869Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: every 200 meets the total contract; total_state {\"capped\":570}, unknown 0%",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority]=3: every total_state in [\"capped\",\"unknown\"] (unknown 0%)",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z (0.14% of the type, below 0.5%, narrowing ACL): only 200s, 572 requests, p50 117 p95 234 max 336 ms, from 2026-12-06T05:29:13.073Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z: every 200 meets the total contract; total_state {\"exact\":572}, unknown 0%",
+          "status": "pass"
+        },
+        {
+          "test": "admin (none) (no filter (control, reported only)): only 200s, 584 requests, p50 27 p95 46 max 77 ms, from 2026-12-06T05:29:30.410Z",
+          "status": "pass"
+        },
+        {
+          "test": "admin (none): every 200 meets the total contract; total_state {\"capped\":584}, unknown 0%",
+          "status": "pass"
+        },
+        {
+          "test": "Alice (none) (no filter (control, reported only)): only 200s, 585 requests, p50 31 p95 56 max 115 ms, from 2026-12-06T05:29:47.554Z",
+          "status": "pass"
+        },
+        {
+          "test": "Alice (none): every 200 meets the total contract; total_state {\"capped\":585}, unknown 0%",
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}

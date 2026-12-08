@@ -1,0 +1,5 @@
+### 2026-12-03T17:35:15Z postgres:16.10, commit 43f981ce
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+### other containers at start: nava-s19-accept-ui nava-s19-accept-admin-purge nava-s19-accept-admin-worker nava-s19-accept-admin-relay nava-s19-accept-admin-groupsync nava-s19-accept-admin-onboard nava-s19-accept-admin nava-s19-accept-onboard multica-backend-1 multica-frontend-1 multica-postgres-1 
+### NAVA_PERF_SPIKE_CELLS=serial NAVA_PERF_GATE_ATTEMPTS=0

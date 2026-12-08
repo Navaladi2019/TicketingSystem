@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // ListQuery is one page of a list (P3-34). Where is a boolean SQL predicate
@@ -87,7 +91,67 @@ type ListQuery struct {
 	// internal/server/export_test.go sets.
 	CountDelay time.Duration
 	SkipCount  bool
+	// CountBudgetOverride and CountParallel are test seams too (ADR-006-E2
+	// E2-4 (3e)). CountBudgetOverride > 0 replaces CountBudget in
+	// CountBudgetFor. CountParallel leaves out the count's
+	// max_parallel_workers_per_gather = 0 (arm B, "server settings").
+	CountBudgetOverride time.Duration
+	CountParallel       bool
+	// CountHold is a test seam too (TICK-1099 S9): a side count keeps its
+	// connection, in flight, for CountHold after its count statement returns,
+	// so a test can land a cancel after the count has ended.
+	CountHold time.Duration
+
+	// CountDriven, when set, makes the count start from the side table's value
+	// index (ADR-006-A4 A4-1). The caller sets it only for a caller that reads
+	// every row of the type, a list whose one filter is one side-table field,
+	// no Branches, CountDrivers or UnionWhere, and a budgeted count.
+	CountDriven *DrivenCount
+
+	// CountIn, when set, runs a budgeted count (BudgetCount) beside the page
+	// instead of after it (TICK-1099): List starts the count in a transaction
+	// of its own, which CountIn opens on a pool of its own, so the list takes
+	// about the longer of the two, not their sum. Under READ COMMITTED the
+	// count reads its own snapshot, as it already did as the second statement
+	// of the page's transaction. If CountIn has no connection by the time the
+	// page is read, List gives up the wait and counts on the page's
+	// transaction as before: a full count pool costs time, never a deadlock.
+	CountIn CountRunner
 }
+
+// CountRunner runs fn in a new transaction scoped to the list's tenant:
+// tenancy.InTenantTx with the request principal's tenant, never one from
+// client input. It waits for its connection under actx
+// (tenancy.AcquireContext) and runs everything else under ctx.
+type CountRunner func(ctx, actx context.Context, fn func(pgx.Tx) error) error
+
+// DrivenCount is the driver of ADR-006-A4's count: the side table, the compiled
+// field id and the D7 comparison of that field. All of it comes from the plan
+// entry the D7 EXISTS is rendered from (A4 S3, S5), never from a client id.
+// Every placeholder is one of q.Args: the driver binds nothing of its own.
+type DrivenCount struct {
+	// Table is the side table (rfv_num, rfv_text, ...).
+	Table string
+	// FieldArg is the placeholder of the field id, with its cast (D7's).
+	FieldArg string
+	// Cmp is the D7 comparison over v.value; DedupeCmp is the same text over
+	// w.value, the dedupe probe's alias.
+	Cmp, DedupeCmp string
+	// Shape is the kind of comparison Cmp is; it picks the statement's text.
+	Shape DrivenShape
+}
+
+// DrivenShape is the kind of comparison a driven count starts from.
+type DrivenShape int
+
+const (
+	// DrivenEq pins the value: the index returns matches in record order.
+	DrivenEq DrivenShape = iota
+	// DrivenIn is = ANY over several values.
+	DrivenIn
+	// DrivenRange is one or two bounds with no equality.
+	DrivenRange
+)
 
 // CountDriver drives one count term (authz.RegionDriver): From is a FROM
 // item, Key the column of it that each driven record's org_unit_id equals.
@@ -123,7 +187,36 @@ type ListPage struct {
 	TotalCapped bool
 	// TotalState says what Total means: TotalExact or TotalCapped here.
 	TotalState TotalState
+	// PageDuration is how long the page statement took, and CountDuration how
+	// long the count took, its savepoint included; CountRan is false when no
+	// count ran (the first-page shortcut, SkipCount) (ADR-006-A4 A4-5).
+	PageDuration, CountDuration time.Duration
+	CountRan                    bool
+	// CountAcquire is how long a side count (ListQuery.CountIn) waited for
+	// its connection and BEGIN; CountSerial is true when a side count was
+	// started but never got one, so the count ran on the page's transaction
+	// (TICK-1099, C6).
+	CountAcquire time.Duration
+	CountSerial  bool
+	// CountPath is the way a side count went (ADR-006-A6 A6-7); empty when
+	// none was started.
+	CountPath CountPath
 }
+
+// CountPath is the way a list's side count (ListQuery.CountIn) went
+// (ADR-006-A6 A6-7).
+type CountPath string
+
+const (
+	// CountPathLeg means the total came from the count beside the page.
+	CountPathLeg CountPath = "leg"
+	// CountPathFallback means the side count never got a connection, so the count
+	// ran on the page's transaction after the page (A6-3).
+	CountPathFallback CountPath = "fallback"
+	// CountPathCancelled means a short first page made the count unnecessary and
+	// stopped the side count unread (A6-5).
+	CountPathCancelled CountPath = "cancelled"
+)
 
 // TotalState is how trustworthy ListPage.Total is (ADR-006-A2 A2-1).
 type TotalState string
@@ -142,8 +235,9 @@ const (
 const TotalCap = 1000
 
 // CountBudget is the time a list's count may take before its total is reported
-// unknown instead (ADR-006-A2 A2-2). Not a setting.
-const CountBudget = 140 * time.Millisecond
+// unknown instead (ADR-006-A2 A2-2). Not a setting. 170 ms is ADR-006-E2 E2-1:
+// 350 - 94 - 6 - 35 - 40 = 175, rounded down.
+const CountBudget = 170 * time.Millisecond
 
 // List returns up to Limit records of the entity type matching Where and
 // Keyset, ordered by SortColumn then id, and the count of rows matching Where
@@ -158,6 +252,14 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 	if err != nil {
 		return nil, err
 	}
+	var side *sideCount
+	if q.CountIn != nil && q.BudgetCount && !q.SkipCount {
+		side = startSideCount(ctx, q)
+		// Every return below waits for the count: no goroutine and no
+		// connection outlives List.
+		defer side.stop()
+	}
+	pageStart := time.Now()
 	rows, err := tx.Query(ctx, sql, pageArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("records/store: list records: %w", err)
@@ -177,6 +279,7 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 		return nil, fmt.Errorf("records/store: list records: %w", err)
 	}
 	rows.Close()
+	page.PageDuration = time.Since(pageStart)
 
 	switch {
 	case q.SkipCount:
@@ -184,42 +287,237 @@ func List(ctx context.Context, tx pgx.Tx, q ListQuery) (*ListPage, error) {
 	case q.Keyset == "" && len(page.Records) <= q.Limit-1:
 		// First-page shortcut (A2-4): Limit is the fetch size, limit+1, so at
 		// most limit rows means no next page and the page is the whole result.
+		// A count started beside the page is cancelled and its result unread.
 		page.Total, page.TotalState = int64(len(page.Records)), TotalExact
+		if side != nil {
+			page.CountPath = CountPathCancelled
+		}
+	case side != nil && side.claim():
+		// The count is running on its own connection: wait for it.
+		if err := side.wait(ctx, page); err != nil {
+			return nil, err
+		}
+		page.CountPath = CountPathLeg
 	default:
-		if err := countInto(ctx, tx, q, page); err != nil {
+		// No side count, or it never got a connection: count here, as before.
+		page.CountSerial = side != nil
+		if side != nil {
+			page.CountPath = CountPathFallback
+		}
+		countStart := time.Now()
+		err := countInto(ctx, tx, q, page)
+		page.CountDuration, page.CountRan = time.Since(countStart), true
+		if err != nil {
 			return nil, err
 		}
 	}
 	return page, nil
 }
 
+// sideCount is a budgeted count running beside the page (ListQuery.CountIn),
+// in a transaction of its own: BEGIN with the tenant, the budget's SET
+// LOCALs, the count, ROLLBACK. It needs no savepoint: the settings end with
+// the transaction.
+type sideCount struct {
+	giveUp context.CancelFunc // ends the wait for a connection, nothing else
+	done   chan struct{}
+	start  time.Time
+	// state is sideWaiting until one side moves it: the count's transaction
+	// to sideRunning when it has its connection, or List to sideAbandoned
+	// when the page is read first. Whoever moves it first decides where the
+	// count runs.
+	state atomic.Int32
+
+	// mu guards the leg's state machine (ADR-006-A6 S9): legNotSent until
+	// the count statement is sent, legInFlight until it has returned, then
+	// legEnded. A cancel request is sent only in legInFlight, under mu, so
+	// the leg cannot end its transaction and release its connection, to
+	// another list, before CancelRequest has returned.
+	mu         sync.Mutex
+	leg        legState
+	cancel     func(context.Context) error // the leg's cancel request, set with legInFlight
+	stopping   bool                        // List no longer wants the result: never send it
+	cancelSent bool
+
+	// Written by the count's goroutine before done closes.
+	total    int64
+	unknown  bool
+	acquired time.Duration
+	dur      time.Duration
+	err      error
+}
+
+const (
+	sideWaiting int32 = iota
+	sideRunning
+	sideAbandoned
+)
+
+type legState int
+
+const (
+	legNotSent legState = iota
+	legInFlight
+	legEnded
+)
+
+// errSideDone ends a side count's transaction with ROLLBACK, not COMMIT, once
+// its result is read; errSideAbandoned ends one that got its connection after
+// List had stopped waiting for it.
+var (
+	errSideDone      = errors.New("records/store: side count done")
+	errSideAbandoned = errors.New("records/store: side count abandoned")
+	errSideCancelled = errors.New("records/store: side count cancelled late; connection closed")
+)
+
+func startSideCount(ctx context.Context, q ListQuery) *sideCount {
+	actx, giveUp := context.WithCancel(ctx)
+	s := &sideCount{giveUp: giveUp, done: make(chan struct{}), start: time.Now()}
+	go func() {
+		defer close(s.done)
+		defer giveUp()
+		s.err = q.CountIn(ctx, actx, func(tx pgx.Tx) error { return s.run(ctx, tx, q) })
+	}()
+	return s
+}
+
+// run is the count's transaction body.
+func (s *sideCount) run(ctx context.Context, tx pgx.Tx, q ListQuery) error {
+	if !s.state.CompareAndSwap(sideWaiting, sideRunning) {
+		return errSideAbandoned
+	}
+	s.acquired = time.Since(s.start)
+	begun := time.Now()
+	defer func() { s.dur = time.Since(begun) }()
+	if _, err := tx.Exec(ctx, budgetSettings(q)); err != nil {
+		return fmt.Errorf("records/store: open count budget: %w", err)
+	}
+	s.mu.Lock()
+	if s.stopping {
+		// A6-5 (a): stopped before it was sent, so it is never sent.
+		s.mu.Unlock()
+		return errSideAbandoned
+	}
+	s.cancel, s.leg = tenancy.Canceller(tx), legInFlight
+	s.mu.Unlock()
+	total, unknown, err := countRow(ctx, tx, q)
+	if q.CountHold > 0 {
+		time.Sleep(q.CountHold)
+	}
+	s.mu.Lock()
+	s.leg = legEnded
+	cancelled := s.cancelSent
+	s.mu.Unlock()
+	if cancelled {
+		// S9 (3), M1 on TICK-1099: once a cancel was sent this connection
+		// never goes back to the pool, whatever the count returned. A 57014
+		// does not prove the cancel was used up: the count may have hit its
+		// own statement_timeout while the cancel was still on its way,
+		// through PgBouncer, to whatever the connection runs next. Close it:
+		// the ROLLBACK then fails and InTenantTx's Release destroys it.
+		_ = tenancy.CloseConn(context.WithoutCancel(ctx), tx)
+		return errSideCancelled
+	}
+	if err != nil {
+		return err
+	}
+	s.total, s.unknown = total, unknown
+	return errSideDone
+}
+
+// claim reports whether the count got its connection before the page was
+// read. When it did not, List gives up the wait and counts on its own
+// transaction.
+func (s *sideCount) claim() bool {
+	if s.state.CompareAndSwap(sideWaiting, sideAbandoned) {
+		s.giveUp()
+		<-s.done
+		return false
+	}
+	return true
+}
+
+// wait waits for the running count and fills page's total from it.
+func (s *sideCount) wait(ctx context.Context, page *ListPage) error {
+	<-s.done
+	page.CountAcquire, page.CountDuration, page.CountRan = s.acquired, s.dur, true
+	switch {
+	case errors.Is(s.err, errSideDone):
+	case ctx.Err() != nil:
+		return fmt.Errorf("records/store: count records: %w", ctx.Err())
+	case isQueryCanceled(s.err):
+		// Out of budget on a live request (A2-2).
+		page.Total, page.TotalState = 0, TotalUnknown
+		return nil
+	default:
+		return fmt.Errorf("records/store: count records: %w", s.err)
+	}
+	fillTotal(page, s.total, s.unknown)
+	return nil
+}
+
+// stop ends the side count, if it still runs, and waits for its transaction
+// to end. A count still waiting for a connection gives up the wait; one in
+// flight is stopped with a cancel request (C2), never by cancelling its
+// context, which would close the connection. It is safe to call more than
+// once.
+func (s *sideCount) stop() {
+	if s.state.CompareAndSwap(sideWaiting, sideAbandoned) {
+		s.giveUp()
+	}
+	s.mu.Lock()
+	s.stopping = true
+	if s.leg == legInFlight {
+		s.cancelSent = true
+		cctx, cancel := context.WithTimeout(context.Background(), cancelRequestTimeout)
+		// Best effort: a cancel that fails leaves the count to end at its
+		// statement_timeout. mu is held until it returns (S9 (2)).
+		_ = s.cancel(cctx)
+		cancel()
+	}
+	s.mu.Unlock()
+	<-s.done
+}
+
+// cancelRequestTimeout bounds a side count's cancel request.
+const cancelRequestTimeout = time.Second
+
+func isQueryCanceled(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "57014"
+}
+
+// budgetSettings is the SET LOCALs of a budgeted count: CountBudgetFor(q) as
+// whole milliseconds (SET LOCAL takes no parameter), and serial (ADR-006-E2
+// E2-2) unless CountParallel.
+func budgetSettings(q ListQuery) string {
+	stmt := "SET LOCAL statement_timeout = '" + strconv.FormatInt(CountBudgetFor(q).Milliseconds(), 10) + "'"
+	if !q.CountParallel {
+		stmt += "; SET LOCAL max_parallel_workers_per_gather = 0"
+	}
+	return stmt
+}
+
 // countInto runs the count of q and fills the page's total. With BudgetCount
 // the count runs under CountBudget inside SAVEPOINT list_count (A2-2): a 57014
 // on a live request leaves the total unknown instead of failing the list.
 func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) error {
-	args := append(append([]any{q.TenantID, q.DefinitionID}, q.Args...), q.CountArgs...)
-	// The count reads records alone: the joins of the page only add columns (one
-	// definition, at most one group per row), so they cannot change the count.
-	stmt := CountStatement(q)
-	if q.CountDelay > 0 {
-		stmt = `SELECT c.n FROM (` + stmt + `) c(n) CROSS JOIN LATERAL (SELECT pg_sleep(` +
-			strconv.FormatFloat(q.CountDelay.Seconds(), 'f', 6, 64) + `)) s`
-	}
-	var total int64
 	if !q.BudgetCount {
-		if err := tx.QueryRow(ctx, stmt, args...).Scan(&total); err != nil {
+		total, unknown, err := countRow(ctx, tx, q)
+		if err != nil {
 			return fmt.Errorf("records/store: count records: %w", err)
 		}
-		setTotal(page, total)
+		fillTotal(page, total, unknown)
 		return nil
 	}
 	// One no-argument Exec: SET LOCAL cannot take a parameter and the value is
-	// whole milliseconds.
-	if _, err := tx.Exec(ctx, "SAVEPOINT list_count; SET LOCAL statement_timeout = '"+
-		strconv.FormatInt(CountBudget.Milliseconds(), 10)+"'"); err != nil {
+	// whole milliseconds. The count runs serial (ADR-006-E2 E2-2): worker start
+	// and Gather cost more than they save inside the budget. ROLLBACK TO undoes
+	// both settings.
+	if _, err := tx.Exec(ctx, "SAVEPOINT list_count; "+budgetSettings(q)); err != nil {
 		return fmt.Errorf("records/store: open count budget: %w", err)
 	}
-	countErr := tx.QueryRow(ctx, stmt, args...).Scan(&total)
+	total, unknown, countErr := countRow(ctx, tx, q)
 	// Always ROLLBACK TO, never RELEASE: it undoes the SET LOCAL and, after a
 	// 57014, returns the aborted transaction to a usable state.
 	if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT list_count"); err != nil {
@@ -229,15 +527,59 @@ func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) erro
 		return fmt.Errorf("records/store: close count budget: %w", err)
 	}
 	if countErr != nil {
-		var pe *pgconn.PgError
-		if ctx.Err() == nil && errors.As(countErr, &pe) && pe.Code == "57014" {
+		if ctx.Err() == nil && isQueryCanceled(countErr) {
 			page.Total, page.TotalState = 0, TotalUnknown
 			return nil
 		}
 		return fmt.Errorf("records/store: count records: %w", countErr)
 	}
-	setTotal(page, total)
+	fillTotal(page, total, unknown)
 	return nil
+}
+
+// countRow runs q's count statement on tx and reads its one row: the total,
+// or unknown for A4-2's stale-driver state.
+func countRow(ctx context.Context, tx pgx.Tx, q ListQuery) (total int64, unknown bool, err error) {
+	// CountArgs (driver F, ADR-010-A5) follow every placeholder of the terms.
+	args := append(append([]any{q.TenantID, q.DefinitionID}, q.Args...), q.CountArgs...)
+	// The count reads records alone: the joins of the page only add columns (one
+	// definition, at most one group per row), so they cannot change the count.
+	stmt := CountStatement(q)
+	if q.CountDelay > 0 {
+		if q.CountDriven != nil {
+			stmt = `SELECT c.driven, c.passed FROM (` + stmt + `) c`
+		} else {
+			stmt = `SELECT c.n FROM (` + stmt + `) c(n)`
+		}
+		stmt += ` CROSS JOIN LATERAL (SELECT pg_sleep(` + strconv.FormatFloat(q.CountDelay.Seconds(), 'f', 6, 64) + `)) s`
+	}
+	if q.CountDriven == nil {
+		err = tx.QueryRow(ctx, stmt, args...).Scan(&total)
+		return total, false, err
+	}
+	var driven, passed int64
+	if err := tx.QueryRow(ctx, stmt, args...).Scan(&driven, &passed); err != nil {
+		return 0, false, err
+	}
+	// A4-2: three states from the one row.
+	switch {
+	case passed > TotalCap:
+		return passed, false, nil
+	case driven <= TotalCap:
+		return passed, false, nil
+	default:
+		// 1,001 driver rows and fewer than 1,001 passed: a stale side row.
+		return 0, true, nil
+	}
+}
+
+// fillTotal sets page's total from a count's result.
+func fillTotal(page *ListPage, total int64, unknown bool) {
+	if unknown {
+		page.Total, page.TotalState = 0, TotalUnknown
+		return
+	}
+	setTotal(page, total)
 }
 
 func setTotal(page *ListPage, total int64) {
@@ -245,6 +587,15 @@ func setTotal(page *ListPage, total int64) {
 	if page.TotalCapped {
 		page.TotalState = TotalCapped
 	}
+}
+
+// CountBudgetFor is the statement_timeout of q's budgeted count: CountBudget,
+// or CountBudgetOverride when the (3e) arm seam sets it.
+func CountBudgetFor(q ListQuery) time.Duration {
+	if q.CountBudgetOverride > 0 {
+		return q.CountBudgetOverride
+	}
+	return CountBudget
 }
 
 // rowWithExtra scans the record columns plus one trailing text column.
@@ -327,6 +678,9 @@ func CountStatement(q ListQuery) string {
 	}
 	where := ` WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + w
 	cap1 := fmt.Sprint(TotalCap + 1)
+	if d := q.CountDriven; d != nil {
+		return drivenCountStatement(d, w, cap1)
+	}
 	if !branched(q) && q.UnionWhere == "" {
 		return `SELECT count(*) FROM ` + countArm(q.driver(0), where, cap1) + ` c`
 	}
@@ -358,6 +712,31 @@ func CountStatement(q ListQuery) string {
 		}
 	}
 	return `SELECT count(*) FROM (SELECT 1 FROM (` + strings.Join(arms, ` UNION ALL `) + `) u LIMIT ` + cap1 + `) c`
+}
+
+// drivenCountStatement is ADR-006-A4 A4-1: at most cap1 driver rows from the
+// value index, one per record (the first matching array element: the NOT EXISTS
+// on a lower ord), each checked against the full count predicate on records.
+// The inner LIMIT gives the planner a row goal, so the CTE is an index scan.
+//
+// For in and a range the value index does not return record order, and the
+// planner turns the NOT EXISTS into an anti-join that reads every match first
+// (ADR-006-E7). OFFSET 0 stops that pull-up (PostgreSQL 16
+// simplify_EXISTS_query), so the dedupe is one probe per driver row. A range is
+// also ordered as rfv_<t>_value, which keeps a broad one on that index; in is
+// not, because PostgreSQL 16 would sort every match to order = ANY (TICK-1299).
+func drivenCountStatement(d *DrivenCount, countWhere, cap1 string) string {
+	var pin, order string
+	if d.Shape != DrivenEq {
+		pin = ` OFFSET 0`
+	}
+	if d.Shape == DrivenRange {
+		order = ` ORDER BY v.value, v.record_id`
+	}
+	return `WITH d AS MATERIALIZED (SELECT v.record_id FROM ` + d.Table + ` v WHERE v.tenant_id = $1 AND v.field_id = ` + d.FieldArg +
+		` AND ` + d.Cmp + ` AND NOT EXISTS (SELECT 1 FROM ` + d.Table + ` w WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id AND w.field_id = v.field_id AND w.ord < v.ord AND ` + d.DedupeCmp +
+		pin + `)` + order + ` LIMIT ` + cap1 + `) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND ` +
+		countWhere + `) x`
 }
 
 // countArm is one capped count term over records filtered by where. Driven,

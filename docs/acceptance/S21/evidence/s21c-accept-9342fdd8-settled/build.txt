@@ -1,0 +1,5 @@
+36fcf640cdcc14896ca9820ca3737722163d7bf6
+modified:  M docs/acceptance/S21/tools/run-kit.sh
+modified:  M docs/acceptance/guide/bruno/S21/S21-19.bru
+docker: 16 CPUs, 26260877312 bytes, 29.9.3
+other containers: multica-backend-1 multica-frontend-1 multica-postgres-1 

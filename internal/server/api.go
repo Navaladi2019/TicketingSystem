@@ -151,7 +151,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, devOrigins: opts.devOrigins, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, devOrigins: opts.devOrigins, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -179,6 +179,12 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			return nil, err
 		}
 		if h.listDataFilter, err = newDataFilterHistogram(tel.MeterProvider); err != nil {
+			return nil, err
+		}
+		if h.listNoDataFilter, err = newNoDataFilterHistogram(tel.MeterProvider); err != nil {
+			return nil, err
+		}
+		if h.listCountPath, err = newCountPathCounter(tel.MeterProvider); err != nil {
 			return nil, err
 		}
 		if h.numberSpaceExhausted, err = tel.MeterProvider.Meter("github.com/Navaladi2019/TicketingSystem/internal/server").Int64Counter(
@@ -256,13 +262,16 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			}
 			keyed.ServeHTTP(w, r)
 		})
+		// markAuthed ends the edge's auth phase (TICK-1306).
 		if opts.operatorOnly {
 			// Every tenant route answers 404 here: no tenant data, no client.
-			return authn.Middleware(limit.Handler(gated))
+			return authn.Middleware(markAuthed(limit.Handler(gated)))
 		}
-		return authn.Middleware(gate.Handler(limit.Handler(gated)))
+		return authn.Middleware(gate.Handler(markAuthed(limit.Handler(gated))))
 	}
-	authed := routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served)
+	// The edge times a data-filter list from here, before authentication, to
+	// its body written (TICK-1306); other requests only carry it.
+	authed := h.withListEdge(routeAuth(reg, opts.operatorOnly, tenant, operatorAuth(reg, log, opts.operators, resolver))(served))
 	// CORS is the outermost middleware (ADR-007 D3, contract C2): cors ->
 	// routeAuth -> (tenant: authn -> clientgate -> ratelimit -> idempotency) |
 	// (operator: operatorAuth). Every response, 401/403/429 included, then
@@ -318,7 +327,11 @@ type handlers struct {
 	paths identity.GroupPathReader
 	// pool (nava_app) and cursors serve the entity-type endpoints; nil answers
 	// 501 not_implemented.
-	pool        *pgxpool.Pool
+	pool *pgxpool.Pool
+	// countPool (nava_app, its own PgBouncer entry) runs a list's budgeted
+	// count beside its page (WithCountPool, TICK-1099); nil counts after the
+	// page on the request's transaction.
+	countPool   *pgxpool.Pool
 	cursors     *cursor.Keyring
 	aclMaxBytes int // the access policy byte limit (A1-2a)
 	// linkCap overrides pipeline.MaxLinks for the links read; tests only.
@@ -329,6 +342,10 @@ type handlers struct {
 	// WithCountDelay / WithSkipCount (export_test.go).
 	countDelay time.Duration
 	skipCount  bool
+	// countBudgetOverride and countParallel: the count-arm seams, set only
+	// through WithCountArm (export_test.go).
+	countBudgetOverride time.Duration
+	countParallel       bool
 	// listStatement, when set, receives the page statement and arguments of
 	// every list (a test seam, set only through export_test.go).
 	listStatement func(sql string, args []any)
@@ -345,8 +362,16 @@ type handlers struct {
 	// (nava_records_list_data_filter_seconds, ADR-006-A1 A1-4); nil records
 	// nothing.
 	listDataFilter metric.Float64Histogram
-	store          entitytypes.Store
-	nfStore        numberformats.Store
+	// listNoDataFilter times every list with no filter at all, by the same
+	// phases (nava_records_list_no_data_filter_seconds, TICK-1310); nil
+	// records nothing.
+	listNoDataFilter metric.Float64Histogram
+	// listCountPath counts lists whose count ran beside the page, by path
+	// (nava_records_list_count_path_total, ADR-006-A6 A6-7); nil records
+	// nothing.
+	listCountPath metric.Int64Counter
+	store         entitytypes.Store
+	nfStore       numberformats.Store
 	// ecStore reads and writes embedding_client rows (TICK-815); devOrigins
 	// admits http://localhost origins (NAVA_ENV=dev, WithDevOrigins).
 	ecStore    embeddingclients.Store

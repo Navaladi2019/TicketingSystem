@@ -78,7 +78,7 @@ const SLOW_LINE_ATTRS = {
 const LOGGER_KEYS = ['time', 'level', 'msg', 'trace_id', 'span_id', 'request_id', 'tenant_id', 'principal_id'];
 // Labels a series of METRIC may carry: the histogram's own, the exporter's
 // scope labels and the scrape target. No tenant, type, field or value.
-const ALLOWED_LABELS = ['__name__', 'job', 'instance', 'row_acl', 'le', 'otel_scope_name', 'otel_scope_version', 'otel_scope_schema_url'];
+const ALLOWED_LABELS = ['__name__', 'job', 'instance', 'row_acl', 'phase', 'le', 'otel_scope_name', 'otel_scope_version', 'otel_scope_schema_url'];
 
 const USERS = {
   admin: ['admin@tenant-a.test', 'dev-only-admin-a'],
@@ -184,7 +184,9 @@ function coreCounts() {
     if (!line.startsWith(METRIC)) continue;
     series.push(line);
     const m = new RegExp(`^${METRIC}_count\\{(.*)\\} (\\S+)$`).exec(line);
-    if (m) {
+    // ADR-006-A4 A4-5: page and count observations share the series; the
+    // whole-request count is phase="request" only.
+    if (m && /phase="request"/.test(m[1])) {
       const acl = /row_acl="(true|false)"/.exec(m[1]);
       must(acl, `count series without row_acl: ${line}`);
       counts[acl[1]] += Number(m[2]);
@@ -230,13 +232,13 @@ async function metric() {
   let got;
   for (;;) {
     got = {};
-    for (const s of await q(`sum by (row_acl) (${METRIC}_count)`)) got[s.metric.row_acl] = Number(s.value[1]);
+    for (const s of await q(`sum by (row_acl) (${METRIC}_count{phase="request"})`)) got[s.metric.row_acl] = Number(s.value[1]);
     if (got.true === local.counts.true && got.false === local.counts.false) break;
     if (Date.now() - t0 > 90000) break;
     await sleep(3000);
   }
   check(got.true === local.counts.true && got.false === local.counts.false && got.true >= 1 && got.false >= 1,
-    `Prometheus ${PROM}: sum by (row_acl) (${METRIC}_count) = row_acl="true" ${got.true}, row_acl="false" ${got.false} (/metrics: ${local.counts.true}, ${local.counts.false})`);
+    `Prometheus ${PROM}: sum by (row_acl) (${METRIC}_count{phase="request"}) = row_acl="true" ${got.true}, row_acl="false" ${got.false} (/metrics: ${local.counts.true}, ${local.counts.false})`);
   const all = await q(`{__name__=~"${METRIC}.*"}`);
   const seen = new Set();
   let bad = 0;
@@ -250,7 +252,7 @@ async function metric() {
     `Prometheus: ${all.length} series of ${METRIC}*, labels {${[...seen].sort().join(', ')}}; no tenant, type, field or value label`);
   const buckets = await q(`count by (le) (${METRIC}_bucket)`);
   check(buckets.some((s) => s.metric.le === '0.35'), `Prometheus: le="0.35" is a bucket edge (the alert reads it)`);
-  const rows = await q(`sum by (row_acl, le) (${METRIC}_bucket)`);
+  const rows = await q(`sum by (row_acl, le) (${METRIC}_bucket{phase="request"})`);
   console.log(`metric: Prometheus buckets now: ${rows.filter((s) => ['0.35', '+Inf'].includes(s.metric.le)).map((s) => `row_acl="${s.metric.row_acl}" le="${s.metric.le}" ${s.value[1]}`).sort().join('; ')}`);
 }
 

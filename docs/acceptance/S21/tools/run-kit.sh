@@ -19,7 +19,14 @@
 #      of `unknown`, the no-filter controls) into evidence/p95.txt. While step
 #      4 runs, rfv_num's and rfv_ts's relpages / relallvisible are sampled
 #      every 10 s into evidence/visibility.txt, so the all-visible share at the
-#      moment S21.19's cells run is on record (A2-7).
+#      moment S21.19's cells run is on record (A2-7). The host check is
+#      repeated every 10 s into evidence/host-during.txt: a test container or
+#      Go toolchain process (golangci-lint, go, compile, link, *.test) right
+#      before or during S21.19 flags the run (TICK-1099; TICK-1291 traced the
+#      AND-cell reds to another task's golangci-lint starting mid-run).
+#      nava-core's /metrics is
+#      scraped every second into evidence/metrics-scrapes.txt, and the report
+#      adds one "server <phase> p50/p95" line per cell (ADR-006-A4 A4-5).
 #
 # Usage, from the repository root (Git Bash or any POSIX shell), Docker up,
 # Node.js 22:
@@ -62,19 +69,31 @@ psqlf() {
 }
 
 # Run validity (TICK-1049 acceptance criterion 1): at start, no other
-# nava-it-* / nava-a2gate-* container and no go test / vet / list job on the
-# host. kit.mjs report reads this file and the no-filter control (<= 80 ms).
+# nava-it-* / nava-a2gate-* container, no go test / vet / list / build job and
+# no golangci-lint on the host. kit.mjs report reads this file, host-during.txt
+# (the container and toolchain checks again every 10 s while step 4 runs,
+# TICK-1099) and both no-filter controls, admin's and Alice's (<= 80 ms). The
+# probes are in host-probe.sh; wait-quiet.sh waits for them before a run.
+. "$T/host-probe.sh"
 {
   echo "checked_at: $(stamp)"
-  echo "containers: $(docker ps --format '{{.Names}}' | grep -E '^nava-(it|a2gate)-' | tr '\n' ' ')"
+  echo "containers: $(test_containers)"
+  # golangci-lint only as the program run (after a path separator, a quote or
+  # the line start, then a space, a quote or the end), so a shell or grep
+  # whose arguments merely mention the name does not match; lin[t] keeps this
+  # grep's own command line from matching itself.
   if command -v powershell.exe >/dev/null 2>&1; then
-    jobs=$(powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { \$_.CommandLine }" 2>/dev/null | tr -d '\r' | grep -E '(^|[\\/ "])go(\.exe)?"? +(test|vet|list)( |$)' | grep -v 'nava-a2gate-' | cut -c1-160 || true)
+    jobs=$(powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { \$_.CommandLine }" 2>/dev/null | tr -d '\r' | grep -E '(^|[\\/ "])go(\.exe)?"? +(test|vet|list|build|run|install)( |$)|(^|[\\/"])golangci-lin[t](\.exe)?"?( |$)' | grep -v 'nava-a2gate-' | cut -c1-160 || true)
   else
-    jobs=$(ps -eo args 2>/dev/null | grep -E '^(\S*/)?go (test|vet|list)( |$)' | cut -c1-160 || true)
+    jobs=$(ps -eo args 2>/dev/null | grep -E '^(\S*/)?go (test|vet|list|build|run|install)( |$)|^(\S*/)?golangci-lint( |$)' | cut -c1-160 || true)
   fi
   echo "go_jobs: $(printf '%s' "$jobs" | tr '\n' ';')"
+  echo "toolchain: $(toolchain_procs)"
+  # Recorded, not judged: one sample at start is too noisy (kit.mjs judges
+  # the median over S21.19's window).
+  echo "other_cpu: $(other_cpu)"
 } > "$EV/host-check.txt"
-if grep -qE '^(containers|go_jobs): .*[^ ]' "$EV/host-check.txt"; then echo "host_at_start: busy" >> "$EV/host-check.txt"; else echo "host_at_start: quiet" >> "$EV/host-check.txt"; fi
+if grep -qE '^(containers|go_jobs|toolchain): .*[^ ]' "$EV/host-check.txt"; then echo "host_at_start: busy" >> "$EV/host-check.txt"; else echo "host_at_start: quiet" >> "$EV/host-check.txt"; fi
 cat "$EV/host-check.txt"
 
 if [ "${S21_KEEP_STACK:-}" != 1 ]; then
@@ -118,15 +137,67 @@ echo "sampled_at|relname|relpages|relallvisible|n_live_tup|last_autovacuum|last_
     sleep 10
   done ) &
 SAMPLER=$!
-trap 'kill "$SAMPLER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json' EXIT
+# The host check again every ~10 s (TICK-1099): kit.mjs report flags the run
+# when a sample from just before S21.19 to its end is busy (test container,
+# Go toolchain process, or other stacks' CPU over its thresholds), or there is
+# none.
+echo "sampled_at|containers|toolchain|other_cpu|other_top|own_postgres_cpu" > "$EV/host-during.txt"
+( while :; do
+    echo "$(stamp)|$(test_containers)|$(toolchain_procs)|$(other_cpu)" >> "$EV/host-during.txt"
+    sleep 10
+  done ) &
+HOSTSAMPLER=$!
+# ADR-006-A4 A4-5 and A6-7: nava-core's list histogram and count path counter every second while the folder
+# runs; kit.mjs report brackets each S21.19 cell with two of these scrapes. The
+# admin listener is not published, so it is read inside the container.
+: > "$EV/metrics-scrapes.txt"
+( while :; do
+    ts=$(stamp)
+    docker compose exec -T nava-core wget -qO- http://127.0.0.1:9090/metrics < /dev/null 2>/dev/null \
+      | grep -E '^nava_records_list_((no_)?data_filter_seconds_bucket|count_path_total)' | sed "s/^/$ts /" >> "$EV/metrics-scrapes.txt" || true
+    sleep 1
+  done ) &
+SCRAPER=$!
+# Settle gate (TICK-1159, 2026-12-08): in every earlier run a field backfill
+# finished a few seconds into S21.19's cells. S21.19 writes .s21-at-cells and
+# waits; this loop then waits until no field index row is anything but ready,
+# none changed in the last S21_SETTLE_SECONDS (default 30), no schema backfill
+# is open and no autovacuum worker runs, ANALYZEs records and the side tables,
+# waits S21_SETTLE_SECONDS more and releases the cells with .s21-settled.
+# Every step is logged to settle.txt. After 1500 s it releases anyway and
+# says so (record, don't void).
+settle=${S21_SETTLE_SECONDS:-30}
+rm -f "$EV/.s21-at-cells" "$EV/.s21-settled"
+( until [ -f "$EV/.s21-at-cells" ]; do sleep 2; done
+  echo "cells_announced: $(stamp)" > "$EV/settle.txt"
+  s0=$(date +%s)
+  while :; do
+    busy=$(psqlf -At -c "SELECT (SELECT count(*) FROM record_index_fields WHERE state <> 'ready' OR updated_at > now() - make_interval(secs => $settle)) || ' fields, ' || (SELECT count(*) FROM schema_backfills WHERE state IN ('pending', 'filling', 'running')) || ' schema backfills, ' || (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'autovacuum worker') || ' autovacuum'" < /dev/null 2>/dev/null | tr -d '\r')
+    case "$busy" in "0 fields, 0 schema backfills, 0 autovacuum") break ;; esac
+    if [ $(( $(date +%s) - s0 )) -ge 1500 ]; then echo "not_settled: after 1500 s: $busy (released anyway)" >> "$EV/settle.txt"; break; fi
+    sleep 2
+  done
+  echo "indexes_idle: $(stamp) after $(( $(date +%s) - s0 )) s" >> "$EV/settle.txt"
+  psqlf -At -c "SELECT field_key || ' v' || requested_version || ' ' || state || ' ' || progress || '% updated ' || to_char(updated_at AT TIME ZONE 'UTC', 'HH24:MI:SS') FROM record_index_fields WHERE tenant_id = '00000000-0000-4000-8000-0000000000a1' ORDER BY updated_at" < /dev/null >> "$EV/settle.txt" 2>&1 || true
+  psqlf -c "ANALYZE records" -c "ANALYZE rfv_num" -c "ANALYZE rfv_ts" -c "ANALYZE rfv_text" < /dev/null >> "$EV/settle.txt" 2>&1 || echo "analyze: FAILED" >> "$EV/settle.txt"
+  echo "analyzed: $(stamp)" >> "$EV/settle.txt"
+  sleep "$settle"
+  echo "released: $(stamp)" >> "$EV/settle.txt"
+  touch "$EV/.s21-settled" ) &
+SETTLER=$!
+trap 'kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" "$SETTLER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json "$EV/.s21-at-cells" "$EV/.s21-settled"' EXIT
+# Node on Windows needs a Windows path for the gate folder.
+SETTLE_DIR=$(cd "$EV" && { pwd -W 2>/dev/null || pwd; })
 # Bruno (Node on Windows) needs Git Bash to convert its report paths.
 # shellcheck disable=SC2086 # envs is a list of words, none with spaces
 env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/api-test.sh S21 \
   --env-var "keycloak_issuer_url=${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}" \
+  --env-var "s21_settle_dir=$SETTLE_DIR" \
   --env-var "s21_p95_seconds=${S21_P95_SECONDS:-15}" $envs || FAILED="$FAILED S21"
 cp docs/acceptance/guide/reports/S21.json "$EV/.bruno-S21.json"
-kill "$SAMPLER" 2>/dev/null || true
-wait "$SAMPLER" 2>/dev/null || true
+kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" "$SETTLER" 2>/dev/null || true
+wait "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" "$SETTLER" 2>/dev/null || true
+rm -f "$EV/.s21-at-cells" "$EV/.s21-settled"
 
 echo "s21: 5. side tables against a JSON scan ($(stamp))"
 psqlf < "$T/verify.sql" | tee "$EV/verify.txt"
@@ -141,10 +212,14 @@ docker compose logs --no-log-prefix nava-worker 2>/dev/null | grep -iE 'fieldind
 
 node docs/acceptance/S15/tools/evidence.mjs "$EV" || true
 echo "s21: 6. ADR-006-A2 report: total_state, the >= 40% ACL cell, controls ($(stamp))"
-node "$T/kit.mjs" report "$EV" || FAILED="$FAILED report"
+S21_P95_SECONDS=${S21_P95_SECONDS:-15} node "$T/kit.mjs" report "$EV" || FAILED="$FAILED report"
 { git rev-parse HEAD; git status --porcelain --untracked-files=no | sed 's/^/modified: /'; } > "$EV/build.txt"
 docker compose images --format '{{.Repository}}:{{.Tag}} {{.ID}}' 2>/dev/null | grep '^nava/' | sort -u >> "$EV/build.txt" || true
 docker info --format 'docker: {{.NCPU}} CPUs, {{.MemTotal}} bytes, {{.ServerVersion}}' >> "$EV/build.txt"
 echo "other containers: $(docker ps --format '{{.Names}}' | grep -v "^$COMPOSE_PROJECT_NAME" | tr '\n' ' ')" >> "$EV/build.txt"
-if [ -n "$FAILED" ]; then echo "s21: FAILED:$FAILED at $(git rev-parse HEAD); evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
-echo "s21: PASS at $(git rev-parse HEAD); evidence in $EV ($(stamp))" | tee "$EV/result.txt"
+# Record, don't void (2026-12-07): a busy host or a slow control is a flagged
+# line in p95.txt and is repeated on the result line; the run still passes or
+# fails on its cells.
+FLAGS=$(sed -n 's/^run conditions: FLAGGED //p' "$EV/p95.txt" 2>/dev/null || true)
+if [ -n "$FAILED" ]; then echo "s21: FAILED:$FAILED at $(git rev-parse HEAD)${FLAGS:+; flagged $FLAGS}; evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
+echo "s21: PASS at $(git rev-parse HEAD)${FLAGS:+; flagged $FLAGS}; evidence in $EV ($(stamp))" | tee "$EV/result.txt"

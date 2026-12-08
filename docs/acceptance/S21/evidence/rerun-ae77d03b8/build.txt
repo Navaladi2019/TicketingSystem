@@ -1,0 +1,7 @@
+ae77d03b827fa9ed52e9f3518020ccb40accfea8
+modified: A  docs/acceptance/S21/tools/host-probe.sh
+modified: M  docs/acceptance/S21/tools/kit.mjs
+modified: M  docs/acceptance/S21/tools/run-kit.sh
+modified: A  docs/acceptance/S21/tools/wait-quiet.sh
+docker: 16 CPUs, 26260877312 bytes, 29.9.3
+other containers: multica-backend-1 multica-frontend-1 multica-postgres-1 

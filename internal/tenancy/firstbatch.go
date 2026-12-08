@@ -38,6 +38,17 @@ type TxOption func(*txOptions)
 type txOptions struct {
 	beginInFirstBatch    bool
 	synchronousCommitOff bool
+	acquireCtx           context.Context
+}
+
+// AcquireContext makes InTenantTx wait for its pool connection under actx
+// instead of ctx (TICK-1099). Ending actx gives up a wait for a connection
+// that has not come; it never touches a connection already acquired, whose
+// BEGIN, statements and ROLLBACK or COMMIT still run under ctx. A cancelled
+// ctx closes a busy pgx connection, so a caller that may stop waiting for a
+// connection that is still useful to others ends actx, not ctx.
+func AcquireContext(actx context.Context) TxOption {
+	return func(o *txOptions) { o.acquireCtx = actx }
 }
 
 // BeginInFirstBatch makes InTenantTx open its transaction, and set the

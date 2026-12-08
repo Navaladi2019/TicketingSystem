@@ -276,6 +276,10 @@
             label: "E7: A4's driven-count bound and plan test hold for eq only"
           - page: adr/adr-006-a5.md
             label: "A5: OFFSET 0 keeps the 1,001-row driven count for range and in"
+          - page: adr/adr-006-a6.md
+            label: "A6: the budgeted count runs beside the page, on its own count pool"
+          - page: adr/adr-006-e8.md
+            label: "E8: count budget recomputed with the measured page; 170 ms holds on the leg path"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
@@ -356,6 +360,8 @@
             label: "Filter on flagged fields"
           - page: stories/s21b.md
             label: "Watch slow filtered lists (in progress)"
+          - page: stories/s21c.md
+            label: "40% filter under a row rule in 350 ms (in progress)"
           - page: stories/s22.md
             label: "Unflag fields, raise the limit"
           - page: stories/s23.md

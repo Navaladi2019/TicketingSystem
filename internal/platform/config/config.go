@@ -70,6 +70,11 @@ type Dependencies struct {
 	// OIDCIssuers are set (cmd/nava-core/allocator.go). It holds a password,
 	// as DatabaseURL does.
 	AllocatorDatabaseURL string
+	// CountDatabaseURL is NAVA_COUNT_DATABASE_URL, nava_app's DSN for the list
+	// count pool (TICK-1099). Behind PgBouncer it names a database entry with
+	// a server pool of its own. Optional: unset, a list counts after its page
+	// on the request's transaction. It holds a password, as DatabaseURL does.
+	CountDatabaseURL string
 	// KeycloakManagementURL is NAVA_KEYCLOAK_MANAGEMENT_URL, the base URL of
 	// Keycloak's management port, such as http://keycloak:9000.
 	KeycloakManagementURL string
@@ -184,6 +189,7 @@ func Load(lookup LookupFunc) (Config, error) {
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),
+		CountDatabaseURL:      r.databaseURL("NAVA_COUNT_DATABASE_URL"),
 		KeycloakManagementURL: strings.TrimRight(r.baseURL("NAVA_KEYCLOAK_MANAGEMENT_URL"), "/"),
 		KeycloakTokenURL:      r.httpURL("NAVA_KEYCLOAK_TOKEN_URL"),
 		TemporalAddress:       r.hostPort("NAVA_TEMPORAL_ADDRESS"),
