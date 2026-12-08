@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ADR-012 explained: AI inside our workflows</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2933; }
+  h1 { font-size: 1.6rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #d9e2ec; padding-bottom: .3rem; }
+  .status { display: inline-block; background: #fff3c4; border: 1px solid #f0b429; padding: .15rem .6rem; border-radius: 4px; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .93rem; }
+  th, td { border: 1px solid #d9e2ec; padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; }
+  .flow { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 1rem 0; }
+  .box { border: 2px solid #486581; border-radius: 6px; padding: .5rem .7rem; background: #f0f4f8; font-size: .9rem; }
+  .box.bad { border-color: #ba2525; background: #ffeeee; }
+  .box.good { border-color: #2f8132; background: #e3f9e5; }
+  .box.ext { border-color: #8719e0; background: #f2ebfe; }
+  .arrow { font-size: 1.3rem; color: #627d98; }
+  .note { background: #f0f4f8; border-left: 4px solid #486581; padding: .6rem .9rem; margin: 1rem 0; }
+  dfn { font-style: normal; font-weight: 600; }
+  code { background: #f0f4f8; padding: 0 .25rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>AI inside our workflows</h1>
+<p><span class="status">PROPOSED</span> &nbsp; ADR-012 · issue TICK-1311 · from RFC-030 rev-2 · 2026-12-08</p>
+
+<h2>In plain words</h2>
+<table>
+<tr><th>Goal</th><td>Let AI work inside any of our <dfn>workflows</dfn> (the automatic step-by-step processes that run when a ticket changes). AI can sort a ticket, pick which way the process goes, draft a reply, or act as an <dfn>agent</dfn>: a program that reads the ticket, looks things up, asks a person when needed, and takes actions. A customer can use their own AI model, or plug in their own agent system.</td></tr>
+<tr><th>Today</th><td>Our workflows have six fixed step types (check a field, branch, wait, wait for a signal, update the ticket, end). None of them can call an AI model, so AI cannot take part at all.</td></tr>
+<tr><th>What's new</th><td>Four new AI step types. Our own agent is a small loop written in Go inside our existing workflow engine. Each model question and each tool use is one recorded step, so nothing is lost or repeated after a crash. A customer's own agent is reached over <dfn>A2A</dfn> ("Agent2Agent", an open standard for agents talking to each other), either answering at once or reporting back days later. Every AI answer is checked before anything changes. The customer decides per step how much the AI may do on its own, and the default is "suggest only". Everything the AI read, said and did is kept in a tamper-evident log and shown in an <dfn>AI run view</dfn>. A new agent version must pass tests before it can go live.</td></tr>
+<tr><th>Who is affected</th><td><b>Customer admins</b> add AI to workflows, choose models, register their own agents and set how much AI may act, all by configuration. <b>Agents and managers</b> see AI suggestions, approve or reject AI actions, and can undo them. <b>Auditors</b> get a timeline of every AI decision. <b>Operators</b> run no new service; there are new tables and checks. <b>Engineers</b> get a fixed contract for every AI feature.</td></tr>
+<tr><th>Risks</th><td>AI can be wrong. Its confidence score starts uncalibrated, which is why the default is "suggest only". Text hidden inside a ticket can try to trick an agent (<dfn>prompt injection</dfn>). It cannot reach another customer or fields the agent cannot read, and anything that would show data to someone else always needs a person's approval. A crash can make us ask a model or a customer's agent the same question twice, but an action is never applied twice. We can only audit what a customer's own agent sends us, not what happens inside it.</td></tr>
+<tr><th>How we'll know it worked</th><td>Seventeen automated tests (CI-1 to CI-17). Among them: replaying a workflow never calls a model again; killing a worker never applies an action twice; a rejected approval never runs; a hidden field never reaches a model, a customer's agent, a log or the run view of someone who cannot read it; a forged "I'm done" message from an outside agent changes nothing; tricked agents in an attack test suite achieve nothing they are not allowed to do. Five small experiments (<dfn>spikes</dfn>) run before building starts.</td></tr>
+</table>
+
+<h2>How one AI step runs</h2>
+<div class="flow">
+  <div class="box">Ticket created,<br>workflow starts</div><span class="arrow">→</span>
+  <div class="box">Ask the customer's model<br>(one recorded step)</div><span class="arrow">→</span>
+  <div class="box">Use a tool, e.g. read<br>the ticket (one step)</div><span class="arrow">→</span>
+  <div class="box">Check the answer:<br>format, allowed fields,<br>confidence</div><span class="arrow">→</span>
+  <div class="box good">Confident and allowed:<br>apply, logged as "AI"</div>
+</div>
+<div class="flow">
+  <div class="box">Not confident, or an action<br>that needs approval</div><span class="arrow">→</span>
+  <div class="box">Shown to a person;<br>the workflow waits</div><span class="arrow">→</span>
+  <div class="box good">Approve: applied once</div>
+  <div class="box bad">Reject: the AI is told,<br>nothing applied</div>
+</div>
+
+<h2>How a customer's own agent is plugged in</h2>
+<div class="flow">
+  <div class="box">Workflow starts a task<br>on their agent (A2A)</div><span class="arrow">→</span>
+  <div class="box ext">Their agent reads the ticket<br>with a one-run pass that only<br>opens this ticket and these tools</div><span class="arrow">→</span>
+  <div class="box ext">Their agent rings our<br>"doorbell" when done</div><span class="arrow">→</span>
+  <div class="box">We fetch the answer<br>ourselves and check it</div><span class="arrow">→</span>
+  <div class="box good">Apply or suggest,<br>same rules as our own AI</div>
+</div>
+<p class="note">The doorbell only says "come and look". The answer is always fetched by us, with our own credentials, so a fake doorbell can at most cause an extra look. If an agent never rings, we check on a timer anyway, and at the deadline we cancel the task.</p>
+
+<h2>Options we considered</h2>
+<table>
+<tr><th>Option</th><th>Outcome</th></tr>
+<tr><td>Build our agent on a framework (Pydantic AI, LangGraph or Mastra) using their Temporal add-ons</td><td>Rejected. Each add-on turns the framework into a second workflow engine running beside ours, in another language, with AI text stored in the workflow history.</td></tr>
+<tr><td>Run a framework as a separate service and treat it as a black box</td><td>Rejected as our default. Approvals in the middle of a run and a full per-step audit need our engine to see each step. A customer can still run a framework behind A2A.</td></tr>
+<tr><td>Our own protocol for outside agents, as well as A2A</td><td>Rejected. A2A already covers quick answers, long tasks, "I need input", cancel and notifications.</td></tr>
+<tr><td>Trust what the outside agent's "done" message says</td><td>Rejected. A forged message could choose the answer. We fetch the answer ourselves.</td></tr>
+<tr><td>Signal the workflow by bumping the ticket's version number</td><td>Rejected. People editing the ticket would get conflict errors, and other workflows would wake for nothing. A separate counter per workflow is used instead.</td></tr>
+</table>
+
+<h2>The decision</h2>
+<ul>
+  <li><b>One engine.</b> Our workflow engine (on <dfn>Temporal</dfn>, the system that makes workflows survive crashes) stays the only one. The AI loop is driven step by step by our existing "what next?" check.</li>
+  <li><b>Their model, their agent.</b> Any OpenAI-compatible model first, then Azure OpenAI and AWS Bedrock. Customer agents connect over A2A in quick or long-running mode.</li>
+  <li><b>Checked writes.</b> Every AI change goes through the same write path as people's changes, with permissions, format checks, once-only keys and the audit log.</li>
+  <li><b>Autonomy set per step:</b> suggest (default), apply, or act. Actions that could show data to someone else always need approval. Approvers must themselves be allowed to make the change. AI can never change permissions, AI settings, workflows or its own tests.</li>
+  <li><b>Two changes to our base rules (ADR-001).</b> Signals to a workflow are ordered by a per-workflow counter instead of the ticket version. The rule "AI is advisory" becomes "AI acts only within the autonomy a customer sets". <b>The founder confirms the second.</b></li>
+</ul>
+
+<h2>What the review fixed</h2>
+<table>
+<tr><th>Hole found in review</th><th>Fix</th></tr>
+<tr><td>An outside agent's "done" message could have completed another customer's run, or chosen the answer.</td><td>The message is only a doorbell, checked with a credential unique to that customer's endpoint (the ADR-011 mechanism). The answer is fetched by us.</td></tr>
+<tr><td>The pass given to outside agents could have been renewed for another customer's run, and stayed valid after the run ended.</td><td>No renewal at all. The pass is checked on every use and dies with the run.</td></tr>
+<tr><td>The AI run view could show a field to someone not allowed to see it.</td><td>Full text only for people who can read everything the agent could read. Everyone else sees a summary.</td></tr>
+<tr><td>Approving an AI action could let someone do what they otherwise could not.</td><td>Approvers need the permission themselves.</td></tr>
+<tr><td>A ticket's text could trick an agent into posting confidential data where the requester can read it.</td><td>Any action that shows data to others always needs approval, and agents read only the ticket in hand unless the step says otherwise.</td></tr>
+<tr><td>A rejection could still have run the action. A 30-day wait might never time out. A retried call could have made an outside agent act twice.</td><td>Signals only wake the workflow and our "what next?" check reads the decision. Waits have a fixed deadline. Every retry cancels the previous attempt's pending actions.</td></tr>
+</table>
+
+<h2>What we accept</h2>
+<table>
+<tr><th>Residual</th><th>Why we live with it</th></tr>
+<tr><td>Confidence is uncalibrated at first</td><td>Default is suggest-only; approvals and undos teach the threshold over time.</td></tr>
+<tr><td>A crash can repeat one AI question</td><td>It costs a little; it never repeats an action.</td></tr>
+<tr><td>We cannot see inside a customer's own agent</td><td>We record everything it asked us and everything it proposed; their own trace is shown labelled "reported".</td></tr>
+<tr><td>A leaked one-run pass works until that run ends</td><td>It opens one ticket and a few tools for one run; it is checked on every use.</td></tr>
+<tr><td>Outside agents that cannot ring our doorbell securely are checked every 15 minutes</td><td>Slower, never less safe.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<p>Nothing is built yet. The evidence comes in two parts. First, two independent reviews of the design: the Technical Architect checked the workflow engine's real code, and the Security reviewer checked tenant isolation. They found nine blocking problems, and all nine are fixed in RFC-030 rev-2. Second, five planned spikes:</p>
+<ul>
+  <li>our Go loop against one framework, with a pass/fail rule decided in advance;</li>
+  <li>a crash and restart test;</li>
+  <li>an A2A round trip;</li>
+  <li>two runs against real models, which need a CPU slot.</li>
+</ul>
+<p>The seventeen tests listed above go from red to green as the work is built.</p>
+</body>
+</html>
