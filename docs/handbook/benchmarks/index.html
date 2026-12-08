@@ -265,7 +265,7 @@
 <tr>
 <td>List, data filters: priority=1 / site=s7</td>
 <td>≤ 150 ms p95</td>
-<td>223.8 / 224.4 ms p95; a timeout answers 422 filter_too_expensive, none hang. ADR-006 (accepted, not implemented) replaces this scan with typed side tables (<a href="../adr/adr-006.html">ADR-006 page</a>)</td>
+<td>223.8 / 224.4 ms p95; a timeout answers 422 filter_too_expensive, none hang. History: S22 retired this JSONB scan on 2026-11-26. Every data filter now uses the ADR-006 field index; its 800k results are the "List with one data filter" rows below (<a href="../adr/adr-006.html">ADR-006 page</a>)</td>
 <td><strong>known miss</strong></td>
 <td>2026-11-09</td>
 <td><code>45635f89</code></td>
@@ -876,7 +876,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ dae28235bbde (2026-12-08)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 0506faa3d154 (2026-12-08)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
