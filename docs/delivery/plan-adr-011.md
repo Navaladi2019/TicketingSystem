@@ -4,7 +4,7 @@ id: PLAN-012
 title: Implementing ADR-011 (inbound caller identity, D27)
 adr: "[[ADR-011-inbound-caller-identity]] (ACCEPTED 2026-12-08, TICK-37; docs PR #1161, `main` at `8dc277f6`)"
 issue: TICK-1312 (plan), TICK-21 (Epic 18), TICK-24 (Epic 21)
-status: DRAFT, awaiting PLAN VERDICT from the Solution Architect
+status: APPROVED (Solution Architect, 2026-12-08, on TICK-1312; fold-ins D-12-11, D-12-12)
 date: 2026-12-08
 owner: Technical Lead
 ---
@@ -124,6 +124,8 @@ gantt
 | **D-12-7** | **Isolation work is its own task (P12-07)**, owned by the Security & Multi-Tenancy Reviewer, as with S30/S31. Each implementing task still carries the cross-tenant scenarios of its own operations; P12-07 adds the adversarial and race cases. Defects it finds are fixed on its branch or returned to the owning task, never a new issue. |
 | **D-12-8** | **The p95 ≤ 300 ms budget is `Performance pending`, in P12-08**, not a `Design spike`: a miss cannot change a table or an API (the path is two small transactions and one HMAC). Measured in a CPU slot from the owner; a miss is fixed in P12-08. |
 | **D-12-9** | **No grooming meeting** (as D-9-9, D-11-10). The tests are ADR-011's CI-D1 to CI-D14, already reviewed in two rounds by Security, the Technical Architect and Postgres; the open choices are answered in the task bodies (C2, C3, D-12-4, D-12-5). The Solution Architect's plan verdict is the check. Comprehension Goldfish on S34 and S35 and readiness Goldfish on each task run before release, which for S34 is after Epic 17's ADR. |
+| **D-12-11** | **D9 under `mtls-pinned` (Solution Architect ruling at plan verdict; interprets D9, not an erratum).** `mtls-pinned` has no signed string, but the TLS channel authenticates the whole request. So `delivery_key` = SHA-256 of the adapter's declared delivery-id header (`webhook-id` for `generic`), and the ± window applies to the adapter's timestamp header. A missing header gets the uniform 401 before tx2, as under `hmac-sha256`. In TICK-1319 with a test. |
+| **D-12-12** | **Plan-verdict fold-ins.** (1) CI-D14's deferral (D-12-5) holds only while S34 registers no consumer or trigger for inbound-event outbox rows; TICK-1321's reviewer confirms that, and the CI-D14 trigger is written into Epic 18 (TICK-21). (2) The CI-D11 case "empty discriminator for a declaring adapter → 422" moves with CI-D5 to Epic 21. (3) Epic 21 still adds one migration, for `inbound_correlation`. (4) CI-D4 is named on TICK-1319's mTLS tests. (5) The CTO created the D21 RFC as TICK-1325, parked in `backlog` until the owner promotes Epic 17. |
 | **D-12-10** | **Handbook:** the ADR-011 page is already on `main` (PR #1161). This plan's PR adds a pointer to PLAN-012 on it. Each story's last task is its Handbook update (P12-09 for S34; S35's created with its tasks). |
 
 ## The cut, said out loud
@@ -131,12 +133,12 @@ gantt
 - `provider-jwt` and callback correlation: Epic 21 plan (D-12-4).
 - CI-D14 at activity time: first Epic 18 consumer story (D-12-5).
 - Spike S2: Epic 21, as ADR-011 says.
-- Nothing from I1-I9, CI-D1/D2/D3/D11/D12/D13 or CI-D8 is cut.
+- Nothing from I1-I9 is cut. In S34: CI-D1, CI-D2, CI-D3, CI-D4, CI-D8, CI-D9, CI-D11 (less the discriminator case), CI-D12, CI-D13. In S35: CI-D6 and the mail half of CI-D12. Epic 21: CI-D5, CI-D7. First Epic 18 consumer story: CI-D14.
 
 ## Open items
 
 | Item | Owner | Needed for |
 |---|---|---|
-| Open the D21 RFC (ports, registry, secrets) with C1 as an input; schedule TICK-41 | CTO, Architecture squad; priority by the owner | S34 |
+| D21 RFC (TICK-1325, parked) starts: option A (pull forward) or B (keep later wave) | Owner (vknavaladi), CTO recommends B | S34 |
 | Q1: self-hosted SMTP receiver or signing vendor | Owner (vknavaladi) | S35 (spike S3) |
 | Replace "Epic 17 …" in TICK-1317/1318/1319 `Depends on:` with real issue ids | Technical Lead | Releasing S34 |
