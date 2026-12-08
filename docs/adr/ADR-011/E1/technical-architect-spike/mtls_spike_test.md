@@ -1,3 +1,8 @@
+# Spike S1 test, as run (archived)
+
+Archived copy of `internal/inbound/spike/mtls_spike_test.go` as run for TICK-1315 (go1.27.4). Kept as Markdown so CI treats it as documentation.
+
+```go
 // Spike S1 (TICK-1315, ADR-011 D1/D7 mtls-pinned).
 // Throwaway: shows the nava-inbound mTLS pin check holds under TLS session
 // resumption, HTTP/1.1 keep-alive and HTTP/2 reuse, and PROXY protocol v2.
@@ -544,3 +549,4 @@ func TestVerifyPeerCertificateSkippedOnResumption(t *testing.T) {
 		}
 	}
 }
+```

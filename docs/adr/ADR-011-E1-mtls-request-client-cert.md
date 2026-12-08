@@ -10,7 +10,7 @@ rfc: none (erratum from spike S1; RFC-029 stays archived as written)
 supersedes: none
 amends: "[[ADR-011-inbound-caller-identity]] D7, the `mtls-pinned` sentence; RFC-029 D27-6 and T11 (archived, not edited)"
 source: "TICK-1315 Spike S1 (Technical Architect), finding E1"
-evidence: "docs/adr/ADR-011/E1/technical-architect-spike/report.md; mtls_spike_test.go.txt (12 tests, go1.27.4, -race, all PASS, mutation-checked)"
+evidence: "docs/adr/ADR-011/E1/technical-architect-spike/report.md; mtls_spike_test.md (12 tests, go1.27.4, -race, all PASS, mutation-checked)"
 deciders: "Technical Architect (proposed the wording in the S1 report); Solution Architect (author; verdict); CTO (no tie-break needed, nothing contested)"
 ---
 
