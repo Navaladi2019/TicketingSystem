@@ -576,6 +576,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		narrowing := !read.AllRows
 		started := time.Now()
 		page, err := pipeline.List(ctx, tx, lq)
+		h.observeCountPath(ctx, page)
 		if pl.isDataFilterList() || pl.isNoFilterList() {
 			// The query ran: the list is watched, a timeout included (A1-4).
 			// A list with no filter is timed into its own histogram (TICK-1310).

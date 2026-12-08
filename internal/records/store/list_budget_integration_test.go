@@ -181,8 +181,11 @@ func (e *budgetEnv) list(t *testing.T, q store.ListQuery) *store.ListPage {
 	}); err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if e.countPool != nil && (!page.CountRan || page.CountSerial) {
-		t.Errorf("count ran %v, serial %v: want the count on the leg", page.CountRan, page.CountSerial)
+	if e.countPool != nil && (!page.CountRan || page.CountSerial || page.CountPath != store.CountPathLeg) {
+		t.Errorf("count ran %v, serial %v, path %q: want the count on the leg", page.CountRan, page.CountSerial, page.CountPath)
+	}
+	if e.countPool == nil && page.CountPath != "" {
+		t.Errorf("CountPath %q with no CountIn, want none (A6-7)", page.CountPath)
 	}
 	return page
 }

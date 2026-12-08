@@ -30,5 +30,5 @@ sequenceDiagram
 - **Serial plans:** the list transaction opens with `SET LOCAL max_parallel_workers_per_gather = 0` (ADR-006-E2-2 erratum), so the page runs without workers too. The count leg sets it itself.
 - **Driven count:** an unsplit read's one empty `RegionDriver` no longer turns off A4's driven count (`hasCountDriver`).
 - **Snapshot:** the request runs at READ COMMITTED, so the count already read its own snapshot when it was the second statement. A2-1's best-known total covers the difference.
-- **Metrics (C6):** the data-filter histogram gains `count_acquire` (the count's acquire and `BEGIN` when it ran beside the page) and `count_serial` (a count that fell back). The edge `acquire` phase now sums both pools' waits.
+- **Metrics (C6):** the data-filter histogram gains `count_acquire` (the count's acquire and `BEGIN` when it ran beside the page) and `count_serial` (a count that fell back). The edge `acquire` phase now sums both pools' waits. The counter `nava_records_list_count_path_total{path="leg"|"fallback"|"cancelled"}` (A6-7) adds one per list whose count was started beside the page, by the path it took (`ListPage.CountPath`); it has no other label. R-A6-2 watches the cancelled share, which the S21 kit prints per cell.
 - **Unset:** without `NAVA_COUNT_DATABASE_URL` every count runs after its page, as before.

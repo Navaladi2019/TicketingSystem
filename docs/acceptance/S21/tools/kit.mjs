@@ -234,6 +234,40 @@ export function parseScrapes(text, metric = 'data_filter') {
   return [...by.values()].filter((s) => Number.isFinite(s.t)).sort((a, b) => a.t - b.t);
 }
 
+// ADR-006-A6 A6-7. metrics-scrapes.txt also holds
+// "<iso time> nava_records_list_count_path_total{path="leg"} <value>" per
+// path per scrape. Returns [{t, paths: {leg, fallback, cancelled}}] in time
+// order.
+export function parseCountPaths(text) {
+  const re = /^(\S+) nava_records_list_count_path_total\{(.*)\} (\S+)$/;
+  const by = new Map();
+  for (const line of text.split('\n')) {
+    const m = re.exec(line.trim());
+    if (!m) continue;
+    const path = /(?:^|,)path="([^"]+)"/.exec(m[2]);
+    if (!path) continue;
+    const sc = by.get(m[1]) || { t: Date.parse(m[1]), paths: {} };
+    sc.paths[path[1]] = (sc.paths[path[1]] || 0) + Number(m[3]);
+    by.set(m[1], sc);
+  }
+  return [...by.values()].filter((s) => Number.isFinite(s.t)).sort((a, b) => a.t - b.t);
+}
+
+// countPathLine is the A6-7 line for a cell that ran from startMs to endMs:
+// how many lists' counts ran on the leg, fell back to after the page, or were
+// cancelled by a short first page, and the cancelled share R-A6-2 reads.
+// Recorded only, never a check.
+export function countPathLine(scrapes, startMs, endMs) {
+  const before = [...scrapes].reverse().find((s) => s.t <= startMs);
+  const after = scrapes.find((s) => s.t >= endMs);
+  if (!before || !after) return 'count_path: n/a (no /metrics scrape brackets the cell, or no count pool)';
+  const d = (p) => (after.paths[p] || 0) - (before.paths[p] || 0);
+  const leg = d('leg'), fallback = d('fallback'), cancelled = d('cancelled');
+  const n = leg + fallback + cancelled;
+  const share = n ? ((100 * cancelled) / n).toFixed(1) : '0.0';
+  return `count_path leg ${leg}, fallback ${fallback}, cancelled ${cancelled} of ${n} (cancelled share ${share}%)`;
+}
+
 // quantile is histogram_quantile over cumulative bucket counts: linear within
 // the bucket the rank falls in; a rank in the +Inf bucket gives the last
 // finite edge. Seconds in, milliseconds out; null with no observations.
@@ -309,6 +343,7 @@ function report() {
   const scrapes = parseScrapes(scrapeText);
   // The no-filter controls are timed into their own histogram (TICK-1310).
   const noFilterScrapes = parseScrapes(scrapeText, 'no_data_filter');
+  const countPaths = parseCountPaths(scrapeText);
   const cellSeconds = Number(process.env.S21_P95_SECONDS || 15);
   const p = read('S21-19');
   const cs = p ? cells(p.tests || []) : [];
@@ -321,6 +356,8 @@ function report() {
     // A4-5: recorded only, never a check.
     const start = Date.parse(c.started_at);
     lines.push(`       ${phaseLine(c.filter === '(none)' ? noFilterScrapes : scrapes, start, start + cellSeconds * 1000)}`);
+    // A6-7: a list with a data filter is the only kind with a side count.
+    if (c.filter !== '(none)') lines.push(`       ${countPathLine(countPaths, start, start + cellSeconds * 1000)}`);
   }
   const acl = cs.find((c) => c.who === 'Alice' && c.filter === 'filter[priority]=3');
   const ctl = cs.find((c) => c.who === 'admin' && c.filter === '(none)');
