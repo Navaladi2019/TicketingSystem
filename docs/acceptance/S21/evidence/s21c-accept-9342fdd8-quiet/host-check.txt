@@ -1,0 +1,6 @@
+checked_at: 2026-12-08T06:04:36Z
+containers: 
+go_jobs: 
+toolchain: 
+other_cpu: 0|multica-backend-1=0.25 multica-postgres-1=0.21 multica-frontend-1=0.00 |5
+host_at_start: quiet

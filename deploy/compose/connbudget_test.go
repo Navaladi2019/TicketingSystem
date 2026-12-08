@@ -32,6 +32,7 @@ const (
 	pgbouncerINI    = "pgbouncer/pgbouncer.ini"
 	temporalConfig  = "temporal/config/compose.yaml"
 	allocatorGo     = "../../cmd/nava-core/allocator.go"
+	countPoolGo     = "../../cmd/nava-core/countpool.go"
 	workerMainGo    = "../../cmd/nava-worker/main.go"
 	// PostgreSQL's default superuser_reserved_connections; db-roles, the
 	// only superuser login, uses it.
@@ -229,15 +230,18 @@ func temporalCeiling(t *testing.T) (perService, services int) {
 	return perService, services
 }
 
-func allocatorMaxConns(t *testing.T) int {
+func allocatorMaxConns(t *testing.T) int { return goConst(t, allocatorGo, "allocatorMaxConns") }
+
+// goConst reads a top-level `const name = N` from file.
+func goConst(t *testing.T, file, name string) int {
 	t.Helper()
-	b, err := os.ReadFile(allocatorGo)
+	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^const allocatorMaxConns = (\d+)$`).FindSubmatch(b)
+	m := regexp.MustCompile(`(?m)^const ` + name + ` = (\d+)$`).FindSubmatch(b)
 	if m == nil {
-		t.Fatalf("%s: no `const allocatorMaxConns = N`", allocatorGo)
+		t.Fatalf("%s: no `const %s = N`", file, name)
 	}
 	n, _ := strconv.Atoi(string(m[1]))
 	return n
@@ -392,6 +396,25 @@ func TestAllocatorPoolSizing(t *testing.T) {
 	}
 	if _, ok := pgb.UserPoolSize["nava_app"]; ok {
 		t.Error("[users] nava_app pool_size would override nava_alloc's pool_size (PgBouncer takes the user's first)")
+	}
+}
+
+// TestCountPoolSizing (TICK-1099): nava-core's list count pool reaches
+// PostgreSQL through a PgBouncer entry of its own, whose server pool is the
+// count pool's width times the nava-core replicas. On the nava entry a list
+// waiting for its count's connection would hold one of the connections it
+// waits for.
+func TestCountPoolSizing(t *testing.T) {
+	t.Parallel()
+	svcs := loadComposeServices(t, budgetCompose)
+	pgb := parsePgBouncerINI(t, pgbouncerINI)
+	u, err := url.Parse(envString(svcs["nava-core"].Environment["NAVA_COUNT_DATABASE_URL"]))
+	if err != nil || u.Hostname() != "pgbouncer" || strings.TrimPrefix(u.Path, "/") != "nava_count" || u.User.Username() != "nava_app" {
+		t.Fatalf("nava-core NAVA_COUNT_DATABASE_URL = %v (%v); want nava_app at pgbouncer/nava_count", u, err)
+	}
+	want := goConst(t, countPoolGo, "countMaxConns") * replicas(svcs["nava-core"])
+	if got := pgb.serverPool("nava_count", "nava_app"); got != want {
+		t.Errorf("PgBouncer nava_count/nava_app pool = %d, want countMaxConns x nava-core replicas = %d", got, want)
 	}
 }
 

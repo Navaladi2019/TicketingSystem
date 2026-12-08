@@ -1,0 +1,2576 @@
+[
+  {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/entity-types/incident",
+      "headers": {},
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "etag": "W/\"1\"",
+      "body": {
+        "key": "incident",
+        "name": "Incident",
+        "number_prefix": "INC",
+        "numbering_mode": "gaps",
+        "version": 1,
+        "current": true,
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "short_description",
+            "state"
+          ],
+          "properties": {
+            "short_description": {
+              "type": "string",
+              "title": "Short description",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "description": {
+              "type": "string",
+              "title": "Description",
+              "maxLength": 32000
+            },
+            "state": {
+              "type": "string",
+              "title": "State",
+              "enum": [
+                "new",
+                "in_progress",
+                "resolved",
+                "closed"
+              ],
+              "default": "new"
+            },
+            "priority": {
+              "type": "integer",
+              "title": "Priority",
+              "enum": [
+                1,
+                2,
+                3,
+                4
+              ],
+              "default": 3
+            },
+            "requester": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Requester"
+            },
+            "assignee": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignee"
+            },
+            "assignment_group": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment group"
+            },
+            "due_at": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Due at"
+            }
+          }
+        },
+        "schema_sha256": "461fdade5c60b9e9fbbad51cd4d7b373b7fbfdeee72592706c2eeb7a0b2ca0d0",
+        "fixed_columns": {
+          "assignee": "assignee_id",
+          "assignment_group": "assignment_group_id",
+          "requester": "requester_id",
+          "state": "state"
+        },
+        "states": {
+          "initial": "new",
+          "states": [
+            "new",
+            "in_progress",
+            "resolved",
+            "closed"
+          ],
+          "transitions": [
+            {
+              "from": "new",
+              "to": "in_progress"
+            },
+            {
+              "from": "in_progress",
+              "to": "resolved"
+            },
+            {
+              "from": "resolved",
+              "to": "closed"
+            },
+            {
+              "from": "resolved",
+              "to": "in_progress"
+            }
+          ]
+        },
+        "compat": "initial",
+        "number_format": null,
+        "published_at": "2026-12-06T06:07:37.062984Z"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/entity-types/incident/versions",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-c96b46f3-a51e-4e86-8a63-6ece0a1609f2"
+      },
+      "body": {
+        "definition": {
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "short_description",
+              "state"
+            ],
+            "properties": {
+              "short_description": {
+                "type": "string",
+                "title": "Short description",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "description": {
+                "type": "string",
+                "title": "Description",
+                "maxLength": 32000
+              },
+              "state": {
+                "type": "string",
+                "title": "State",
+                "enum": [
+                  "new",
+                  "in_progress",
+                  "resolved",
+                  "closed"
+                ],
+                "default": "new"
+              },
+              "priority": {
+                "type": "integer",
+                "title": "Priority",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "default": 3
+              },
+              "requester": {
+                "type": "string",
+                "format": "uuid",
+                "title": "Requester"
+              },
+              "assignee": {
+                "type": "string",
+                "format": "uuid",
+                "title": "Assignee"
+              },
+              "assignment_group": {
+                "type": "string",
+                "format": "uuid",
+                "title": "Assignment group"
+              },
+              "due_at": {
+                "type": "string",
+                "format": "date-time",
+                "title": "Due at"
+              }
+            }
+          },
+          "fixed_columns": {
+            "assignee": "assignee_id",
+            "assignment_group": "assignment_group_id",
+            "requester": "requester_id",
+            "state": "state"
+          },
+          "states": {
+            "initial": "new",
+            "states": [
+              "new",
+              "in_progress",
+              "resolved",
+              "closed"
+            ],
+            "transitions": [
+              {
+                "from": "new",
+                "to": "in_progress"
+              },
+              {
+                "from": "in_progress",
+                "to": "resolved"
+              },
+              {
+                "from": "resolved",
+                "to": "closed"
+              },
+              {
+                "from": "resolved",
+                "to": "in_progress"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"2\"",
+      "body": {
+        "key": "incident",
+        "name": "Incident",
+        "number_prefix": "INC",
+        "numbering_mode": "gaps",
+        "version": 2,
+        "current": true,
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "short_description",
+            "state"
+          ],
+          "properties": {
+            "short_description": {
+              "type": "string",
+              "title": "Short description",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "description": {
+              "type": "string",
+              "title": "Description",
+              "maxLength": 32000
+            },
+            "state": {
+              "type": "string",
+              "title": "State",
+              "enum": [
+                "new",
+                "in_progress",
+                "resolved",
+                "closed"
+              ],
+              "default": "new"
+            },
+            "priority": {
+              "type": "integer",
+              "title": "Priority",
+              "enum": [
+                1,
+                2,
+                3,
+                4
+              ],
+              "default": 3
+            },
+            "requester": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Requester"
+            },
+            "assignee": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignee"
+            },
+            "assignment_group": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment group"
+            },
+            "due_at": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Due at"
+            }
+          }
+        },
+        "schema_sha256": "fe434aef7a8da00b102569743e39aea564029ff48827902a8fc0bffff64a2b31",
+        "fixed_columns": {
+          "assignee": "assignee_id",
+          "assignment_group": "assignment_group_id",
+          "requester": "requester_id",
+          "state": "state"
+        },
+        "states": {
+          "initial": "new",
+          "states": [
+            "new",
+            "in_progress",
+            "resolved",
+            "closed"
+          ],
+          "transitions": [
+            {
+              "from": "new",
+              "to": "in_progress"
+            },
+            {
+              "from": "in_progress",
+              "to": "resolved"
+            },
+            {
+              "from": "resolved",
+              "to": "closed"
+            },
+            {
+              "from": "resolved",
+              "to": "in_progress"
+            }
+          ]
+        },
+        "compat": "compatible",
+        "number_format": null,
+        "published_at": "2026-12-06T06:07:39.380614Z"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/me",
+      "headers": {},
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "etag": null,
+      "body": {
+        "group_paths": [
+          {
+            "id": "01a249f7-05f0-726d-95c5-24ba31852b8c",
+            "path": "/admins"
+          }
+        ],
+        "groups": [
+          "01a249f7-05f0-726d-95c5-24ba31852b8c"
+        ],
+        "idp_alias": "",
+        "tenant_id": "00000000-0000-4000-8000-0000000000a1",
+        "user_id": "01a249f7-05ea-70eb-bf20-90baf82d1dbd"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/entity-types/incident/access",
+      "headers": {},
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "etag": "W/\"1\"",
+      "body": {
+        "version": 1,
+        "rules": {
+          "format": 2,
+          "conditions": [],
+          "policies": [
+            {
+              "name": "default_admins",
+              "ops": [
+                "read",
+                "write",
+                "internal"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "member_of": {
+                          "groups": [
+                            "01a249f7-05f0-726d-95c5-24ba31852b8c"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_service_desk",
+              "ops": [
+                "read",
+                "write",
+                "internal"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "member_of": {
+                          "groups": [
+                            "01a249f7-05f0-72a0-8bfe-95e1a5f51e99"
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cmp": {
+                      "column": "assignment_group_id",
+                      "op": "in",
+                      "caller": "my_groups"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_requester",
+              "ops": [
+                "read"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "cmp": {
+                          "column": "requester_id",
+                          "op": "eq",
+                          "caller": "self"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_requester_new",
+              "ops": [
+                "read",
+                "write"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "cmp": {
+                          "column": "requester_id",
+                          "op": "eq",
+                          "caller": "self"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cmp": {
+                      "column": "state",
+                      "op": "eq",
+                      "values": [
+                        "new"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "masks": [],
+        "published_by": null,
+        "published_at": "2026-12-06T06:07:37.600238Z"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/entity-types/incident/access",
+      "headers": {
+        "If-Match": "W/\"1\"",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-b37a5314-02f1-4b41-acf5-790d4e5ff001"
+      },
+      "body": {
+        "rules": {
+          "format": 2,
+          "conditions": [],
+          "policies": [
+            {
+              "name": "default_admins",
+              "ops": [
+                "read",
+                "write",
+                "internal"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "member_of": {
+                          "groups": [
+                            "01a249f7-05f0-726d-95c5-24ba31852b8c"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_service_desk",
+              "ops": [
+                "read",
+                "write",
+                "internal"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "member_of": {
+                          "groups": [
+                            "01a249f7-05f0-72a0-8bfe-95e1a5f51e99"
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cmp": {
+                      "column": "assignment_group_id",
+                      "op": "in",
+                      "caller": "my_groups"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_requester",
+              "ops": [
+                "read"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "cmp": {
+                          "column": "requester_id",
+                          "op": "eq",
+                          "caller": "self"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_requester_new",
+              "ops": [
+                "read",
+                "write"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "cmp": {
+                          "column": "requester_id",
+                          "op": "eq",
+                          "caller": "self"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cmp": {
+                      "column": "state",
+                      "op": "eq",
+                      "values": [
+                        "new"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "masks": [
+          {
+            "field": "description",
+            "read": {
+              "groups": [
+                "01a249f7-05f0-726d-95c5-24ba31852b8c"
+              ]
+            },
+            "write": {
+              "groups": [
+                "01a249f7-05f0-726d-95c5-24ba31852b8c"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "etag": "W/\"2\"",
+      "body": {
+        "version": 2,
+        "rules": {
+          "format": 2,
+          "conditions": [],
+          "policies": [
+            {
+              "name": "default_admins",
+              "ops": [
+                "read",
+                "write",
+                "internal"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "member_of": {
+                          "groups": [
+                            "01a249f7-05f0-726d-95c5-24ba31852b8c"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_service_desk",
+              "ops": [
+                "read",
+                "write",
+                "internal"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "member_of": {
+                          "groups": [
+                            "01a249f7-05f0-72a0-8bfe-95e1a5f51e99"
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cmp": {
+                      "column": "assignment_group_id",
+                      "op": "in",
+                      "caller": "my_groups"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_requester",
+              "ops": [
+                "read"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "cmp": {
+                          "column": "requester_id",
+                          "op": "eq",
+                          "caller": "self"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "default_requester_new",
+              "ops": [
+                "read",
+                "write"
+              ],
+              "when": {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "cmp": {
+                          "column": "requester_id",
+                          "op": "eq",
+                          "caller": "self"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "cmp": {
+                      "column": "state",
+                      "op": "eq",
+                      "values": [
+                        "new"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "masks": [
+          {
+            "field": "description",
+            "read": {
+              "groups": [
+                "01a249f7-05f0-726d-95c5-24ba31852b8c"
+              ]
+            },
+            "write": {
+              "groups": [
+                "01a249f7-05f0-726d-95c5-24ba31852b8c"
+              ]
+            }
+          }
+        ],
+        "published_by": "01a249f7-05ea-70eb-bf20-90baf82d1dbd",
+        "published_at": "2026-12-06T06:07:39.44084Z"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-5b0c7ab7-c5bb-4548-85a1-be3305615a90"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 1",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.564001Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 1",
+          "state": "new"
+        },
+        "id": "01a249f7-162a-7bd0-b919-c84929e10111",
+        "number": "INC0000001",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.564001Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-59b4f842-c65f-4beb-8e4a-807c7a3ce010"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 2",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.589298Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 2",
+          "state": "new"
+        },
+        "id": "01a249f7-1643-7dae-b21b-d66ad325cbff",
+        "number": "INC0000002",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.589298Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-04b3ba83-fd01-4250-bd35-614b116f5dc9"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 3",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.614803Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 3",
+          "state": "new"
+        },
+        "id": "01a249f7-165d-7045-a6ab-db05d18f5e4c",
+        "number": "INC0000003",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.614803Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-47c874dc-0ec2-42a8-a715-06ab34a1a465"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 4",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.632567Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 4",
+          "state": "new"
+        },
+        "id": "01a249f7-166f-782a-995e-a8977846a1ae",
+        "number": "INC0000004",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.632567Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-4ab26acd-a4bb-4a8a-a214-4916de6eb2fd"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 5",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.649716Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 5",
+          "state": "new"
+        },
+        "id": "01a249f7-1680-7a8b-b674-4c7f7ba924fa",
+        "number": "INC0000005",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.649716Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-9cc9d263-66f7-4af4-95c9-9a0c3903ce88"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 6",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.666382Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 6",
+          "state": "new"
+        },
+        "id": "01a249f7-1691-7347-b615-f32965571dc8",
+        "number": "INC0000006",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.666382Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-483f4e90-7da5-4ae7-90ff-e516a60309bd"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 7",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.682444Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 7",
+          "state": "new"
+        },
+        "id": "01a249f7-16a1-76de-89f5-73c98070bf12",
+        "number": "INC0000007",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.682444Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-8f1656a1-04f0-47fa-9d90-815fea0a0b1b"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 8",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.700907Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 8",
+          "state": "new"
+        },
+        "id": "01a249f7-16b3-7bc0-8fdd-7152abe0447a",
+        "number": "INC0000008",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.700907Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-e9dee397-712f-4de8-99a2-831ef010a7b8"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 9",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.718994Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 9",
+          "state": "new"
+        },
+        "id": "01a249f7-16c5-7d32-a4ac-adbcd1ec8402",
+        "number": "INC0000009",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.718994Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-5c2ee68e-ccd4-45b3-9513-7cf5edcd5eca"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 10",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.735371Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 10",
+          "state": "new"
+        },
+        "id": "01a249f7-16d6-7701-bff9-67db51607c6a",
+        "number": "INC0000010",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.735371Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-6a99d05b-5404-4397-a0fc-bd823f42238e"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 11",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.752004Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 11",
+          "state": "new"
+        },
+        "id": "01a249f7-16e6-7df5-b9d3-1be6a8a98694",
+        "number": "INC0000011",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.752004Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-acfb7635-85cb-41f6-a085-bf3120f5bb27"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 12",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.776136Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 12",
+          "state": "new"
+        },
+        "id": "01a249f7-16fd-76de-9c27-ab339acaa62c",
+        "number": "INC0000012",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.776136Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-ae5db600-1987-4896-9b2b-faeb3c44786d"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 13",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.794672Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 13",
+          "state": "new"
+        },
+        "id": "01a249f7-1711-7882-a0fb-19bd469381df",
+        "number": "INC0000013",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.794672Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-37afbccf-4a8f-43b2-89c3-f164ddf7bc65"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 14",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.812566Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 14",
+          "state": "new"
+        },
+        "id": "01a249f7-1723-76c9-8d06-7b77a4d91a88",
+        "number": "INC0000014",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.812566Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-34c0a7c4-8de7-473c-bea7-04b73a0f1f0a"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 15",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.833391Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 15",
+          "state": "new"
+        },
+        "id": "01a249f7-1735-7384-b7de-fec6f5c910a7",
+        "number": "INC0000015",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.833391Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-68484af6-b49c-4839-8e74-daecd204cdbf"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 16",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.854847Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 16",
+          "state": "new"
+        },
+        "id": "01a249f7-174d-777c-b555-6b1f118778ce",
+        "number": "INC0000016",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.854847Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-c382fa26-cb93-405e-9622-9813d89572f5"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 17",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.87627Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 17",
+          "state": "new"
+        },
+        "id": "01a249f7-1762-7691-83c6-b467eccc2442",
+        "number": "INC0000017",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.87627Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-f5596a4c-d02a-4d7d-98cc-81c63c2b13c2"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 18",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.900361Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 18",
+          "state": "new"
+        },
+        "id": "01a249f7-177a-7a01-b875-12b6898c0c04",
+        "number": "INC0000018",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.900361Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-a94cdc5e-fc48-4e14-82f3-45c634d093e7"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 19",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.934715Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 19",
+          "state": "new"
+        },
+        "id": "01a249f7-179c-7ec4-ab6e-0d0b27d57557",
+        "number": "INC0000019",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.934715Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-a0dd71dc-e02d-4233-81e7-17f51920c95a"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 20",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.968663Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 20",
+          "state": "new"
+        },
+        "id": "01a249f7-17be-780e-817d-04e05e664571",
+        "number": "INC0000020",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.968663Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-ded887ea-3601-4388-8592-de889e4f97fb"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 21",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:39.998718Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 21",
+          "state": "new"
+        },
+        "id": "01a249f7-17dd-702a-8844-f157018a5159",
+        "number": "INC0000021",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:39.998718Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-c7a5bc64-0fc2-4851-8a34-cf9bf4d213a3"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 22",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.024823Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 22",
+          "state": "new"
+        },
+        "id": "01a249f7-17f6-78d6-b285-d750e6c02248",
+        "number": "INC0000022",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.024823Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-6c301b27-44ea-484b-ba2b-a4ae9c00f5d7"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 23",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.049788Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 23",
+          "state": "new"
+        },
+        "id": "01a249f7-180f-7b55-8a9b-22d52729ac36",
+        "number": "INC0000023",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.049788Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-67782fa4-6b40-4e1e-adeb-afe4380184ce"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 24",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.080827Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 24",
+          "state": "new"
+        },
+        "id": "01a249f7-182e-7b00-a821-afb746dc3fc0",
+        "number": "INC0000024",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.080827Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-83329cc2-a9b2-47d3-bd19-447c7fa85d1a"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 25",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.107553Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 25",
+          "state": "new"
+        },
+        "id": "01a249f7-1849-72de-ae27-3c9a0fa103bc",
+        "number": "INC0000025",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.107553Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-0b1c4f68-b659-49b5-9803-6734100ed167"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 26",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.142237Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 26",
+          "state": "new"
+        },
+        "id": "01a249f7-186c-733a-8f79-7bb9fb5580f7",
+        "number": "INC0000026",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.142237Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-a5ad2877-d885-4477-a972-d359ef287a9e"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 27",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.172999Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 27",
+          "state": "new"
+        },
+        "id": "01a249f7-188a-7c1f-b038-86d530da7124",
+        "number": "INC0000027",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.172999Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-9946e179-16f6-4e9c-ba25-2506a94d378e"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 28",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.207491Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 28",
+          "state": "new"
+        },
+        "id": "01a249f7-18ac-7a69-8fad-809ed9488bc8",
+        "number": "INC0000028",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.207491Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-cadec658-c6a9-43f0-943c-9ac5a0df9158"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 29",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.235334Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 29",
+          "state": "new"
+        },
+        "id": "01a249f7-18ca-7099-9828-aa97e64f735a",
+        "number": "INC0000029",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.235334Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-2785b7da-8dce-45f9-bf35-bd4113a1cc12"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 30",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.262235Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 30",
+          "state": "new"
+        },
+        "id": "01a249f7-18e4-7946-96b2-81debf95ef76",
+        "number": "INC0000030",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.262235Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-8885ddbc-553f-4d4c-abf3-a5a95c87a13b"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 31",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.286983Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 31",
+          "state": "new"
+        },
+        "id": "01a249f7-18fd-7238-87fd-964e960aea70",
+        "number": "INC0000031",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.286983Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-3595ffcf-c485-4fbc-bc2e-37a3267f9736"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 32",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.312057Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 32",
+          "state": "new"
+        },
+        "id": "01a249f7-1916-7919-80f7-ad711974ddb2",
+        "number": "INC0000032",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.312057Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-8b085f1d-fac3-4657-812a-d327a848ca72"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 33",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.337319Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 33",
+          "state": "new"
+        },
+        "id": "01a249f7-192f-7580-84af-c25aba654927",
+        "number": "INC0000033",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.337319Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-67389f57-bd92-45bd-9720-11a314d3afa6"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 34",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.362025Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 34",
+          "state": "new"
+        },
+        "id": "01a249f7-1948-7c4e-bc5e-871b3513a2d4",
+        "number": "INC0000034",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.362025Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-29e4d7c2-859b-4bd7-be00-7b811880a426"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 35",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.38755Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 35",
+          "state": "new"
+        },
+        "id": "01a249f7-1961-7a02-bc1a-7e5d803c4e0c",
+        "number": "INC0000035",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.38755Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-cb7c3f27-616d-42cc-ab2b-de1f1cd451f3"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 36",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.411414Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 36",
+          "state": "new"
+        },
+        "id": "01a249f7-197a-739e-a629-05cc8aa71374",
+        "number": "INC0000036",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.411414Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-5dc3c43f-c00d-48b4-8494-225682b1cb68"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 37",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.432556Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 37",
+          "state": "new"
+        },
+        "id": "01a249f7-198f-7378-8a46-70311f38fa7a",
+        "number": "INC0000037",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.432556Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-c324ca55-b2b0-46fb-9894-c3f601fa3673"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 38",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.452589Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 38",
+          "state": "new"
+        },
+        "id": "01a249f7-19a3-73a6-95c6-660967dc3514",
+        "number": "INC0000038",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.452589Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-4c25ebff-ec8b-44bc-8789-ade3e7581abd"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 39",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.472028Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 39",
+          "state": "new"
+        },
+        "id": "01a249f7-19b6-78f9-8f71-e8aef93700a3",
+        "number": "INC0000039",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.472028Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-899e159e-7e94-480d-a13f-45234c7acf90"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 40",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.491186Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 40",
+          "state": "new"
+        },
+        "id": "01a249f7-19c9-746e-a0fa-c0c2d6d5adcb",
+        "number": "INC0000040",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.491186Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-70315aae-fd3b-4cda-b169-082ba98bdf0e"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 41",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.511738Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 41",
+          "state": "new"
+        },
+        "id": "01a249f7-19de-7a8e-8d09-03a4eba5ae2f",
+        "number": "INC0000041",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.511738Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-86c4574a-73b8-488b-9bc9-f8513df14663"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 42",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.530251Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 42",
+          "state": "new"
+        },
+        "id": "01a249f7-19f1-7221-a7e5-91d2dc48d69d",
+        "number": "INC0000042",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.530251Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-47494f73-fc83-4bc9-8cca-11c2ec6efe8e"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 43",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.549009Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 43",
+          "state": "new"
+        },
+        "id": "01a249f7-1a03-7cea-b542-e593cee1a8e4",
+        "number": "INC0000043",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.549009Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-099116c1-6f6d-4b6c-b797-ca9be330346e"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 44",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.5659Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 44",
+          "state": "new"
+        },
+        "id": "01a249f7-1a14-7d9a-857c-98f834dd31dc",
+        "number": "INC0000044",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.5659Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-213184d5-6c17-4bf7-b368-a8599a30f2c7"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 45",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.584354Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 45",
+          "state": "new"
+        },
+        "id": "01a249f7-1a27-7313-8675-7ddca552c513",
+        "number": "INC0000045",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.584354Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-5ce5483d-0048-43c5-98d7-bf2662feab4a"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 46",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.603211Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 46",
+          "state": "new"
+        },
+        "id": "01a249f7-1a39-79e9-999f-e321cd36d674",
+        "number": "INC0000046",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.603211Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-f7cc87e5-74f4-4e24-af1c-952197563d07"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 47",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.622122Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 47",
+          "state": "new"
+        },
+        "id": "01a249f7-1a4c-79ec-87d6-14eb3ae7f1ff",
+        "number": "INC0000047",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.622122Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-c3b1eb44-fede-495f-a086-3319512ee178"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 48",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.642453Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 48",
+          "state": "new"
+        },
+        "id": "01a249f7-1a61-7572-8181-c2e93dd28726",
+        "number": "INC0000048",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.642453Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-16370688-f3f0-41a5-9017-460e4ac1b847"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 49",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.659367Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 49",
+          "state": "new"
+        },
+        "id": "01a249f7-1a72-75ae-9125-fec34e0a6e62",
+        "number": "INC0000049",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.659367Z",
+        "version": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/records/incident",
+      "headers": {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "s21-setup-0b943081-383e-4f50-8e59-466e64783356"
+      },
+      "body": {
+        "data": {
+          "short_description": "S21 tenant B 50",
+          "priority": 1
+        }
+      }
+    },
+    "response": {
+      "status": 201,
+      "etag": "W/\"1\"",
+      "body": {
+        "created_at": "2026-12-06T06:07:40.676895Z",
+        "data": {
+          "org_unit_id": "01a249f7-0748-776c-bb8e-c983ae285d58",
+          "priority": 1,
+          "requester": "01a249f7-0743-7a19-91db-3d053c62d3a3",
+          "short_description": "S21 tenant B 50",
+          "state": "new"
+        },
+        "id": "01a249f7-1a83-7f30-81d7-2ec0f1accaf1",
+        "number": "INC0000050",
+        "schema_version": 1,
+        "state": "new",
+        "updated_at": "2026-12-06T06:07:40.676895Z",
+        "version": 1
+      }
+    }
+  }
+]

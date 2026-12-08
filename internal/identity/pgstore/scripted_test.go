@@ -193,3 +193,68 @@ func TestGroupPathsDefensiveBranches(t *testing.T) {
 		t.Fatalf("a failed query must fail the call: %+v, %v", got, err)
 	}
 }
+
+// TestRoundTripsPerSignIn pins the round trips the sign-in path sends
+// (TICK-1307): the binding read alone, then each tenant read as one round
+// trip of BEGIN, the tenant and the read, in that order, then COMMIT. 5 in
+// all, down from 7.
+func TestRoundTripsPerSignIn(t *testing.T) {
+	t.Parallel()
+	pid := uuid.NewString()
+	f := startFakePG(t, func(sql string) result {
+		switch {
+		case strings.Contains(sql, "FROM principals"):
+			return principalHandler([]*string{new(pid), new("t"), nil, new("{}")}, "")(sql)
+		default:
+			return bindingHandler([][]*string{bindingRow(tenantX.String())}, [][]*string{{new("active")}}, "")(sql)
+		}
+	})
+	store := pgstore.New(poolOn(t, f))
+	b, err := store.Binding(t.Context(), "https://kc/realms/nava", "org-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Principal(t.Context(), b.TenantID, "kc-user"); err != nil {
+		t.Fatal(err)
+	}
+	trips := f.statements()
+	wantRead := []string{"FROM tenant_identity_binding", "FROM tenants", "", "FROM principals", ""}
+	if len(trips) != len(wantRead) {
+		t.Fatalf("%d round trips, want %d: %q", len(trips), len(wantRead), trips)
+	}
+	for i, trip := range trips {
+		lower := strings.ToLower(trip)
+		switch {
+		case i == 0:
+			if !strings.Contains(trip, wantRead[0]) || strings.Contains(lower, "begin") {
+				t.Errorf("round trip 1 = %q, want the binding read alone", trip)
+			}
+		case wantRead[i] == "":
+			if strings.TrimSpace(lower) != "commit" {
+				t.Errorf("round trip %d = %q, want COMMIT", i+1, trip)
+			}
+		default:
+			parts := strings.Split(trip, ";")
+			if len(parts) != 3 || strings.TrimSpace(strings.ToLower(parts[0])) != "begin" ||
+				!strings.HasPrefix(strings.ToLower(strings.TrimSpace(parts[1])), "select set_") || !strings.Contains(parts[1], tenantX.String()) ||
+				!strings.Contains(parts[2], wantRead[i]) {
+				t.Errorf("round trip %d = %q, want BEGIN; the tenant; the read", i+1, trip)
+			}
+		}
+	}
+}
+
+// TestFailedTenantReadRollsBack proves a failed read inside the first batch
+// still ends its transaction with ROLLBACK and maps the error as before.
+func TestFailedTenantReadRollsBack(t *testing.T) {
+	t.Parallel()
+	f := startFakePG(t, principalHandler(nil, "boom"))
+	_, err := pgstore.New(poolOn(t, f)).Principal(t.Context(), tenantX, "kc-user")
+	if err == nil || errors.Is(err, identity.ErrNoPrincipal) || !strings.Contains(err.Error(), "pgstore: principal") {
+		t.Fatalf("err = %v", err)
+	}
+	trips := f.statements()
+	if len(trips) != 2 || strings.TrimSpace(strings.ToLower(trips[1])) != "rollback" {
+		t.Fatalf("round trips = %q, want the first batch then ROLLBACK", trips)
+	}
+}

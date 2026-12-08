@@ -7,8 +7,12 @@ import (
 	"errors"
 
 	"github.com/exaring/otelpgx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/multitracer"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 )
@@ -37,17 +41,7 @@ func NewPool(ctx context.Context, cfg *pgxpool.Config, tel *telemetry.Telemetry)
 		return nil, errors.New("db: nil pool config")
 	}
 	cfg = cfg.Copy()
-	cfg.ConnConfig.Tracer = multitracer.New(
-		otelpgx.NewTracer(
-			otelpgx.WithTracerProvider(tel.TracerProvider),
-			otelpgx.WithMeterProvider(tel.MeterProvider),
-			otelpgx.WithSpanNameCtxFunc(func(ctx context.Context, stmt string) string {
-				return telemetry.DBSpanName(otelpgx.SQLOperationName(ctx, stmt))
-			}),
-			otelpgx.WithDisableSQLStatementInAttributes(),
-		),
-		ParseFailureCloser{},
-	)
+	cfg.ConnConfig.Tracer = poolTracer(tel.TracerProvider, tel.MeterProvider)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		// The error can quote the connection string, which is a credential.
@@ -58,4 +52,22 @@ func NewPool(ctx context.Context, cfg *pgxpool.Config, tel *telemetry.Telemetry)
 		return nil, errors.New("db: cannot register the pool metrics")
 	}
 	return pool, nil
+}
+
+// poolTracer is the connection tracer of every pool NewPool builds: otelpgx,
+// ParseFailureCloser and the acquire timer (TICK-1306). pgxpool calls the
+// acquire timer only because multitracer forwards pgxpool.AcquireTracer.
+func poolTracer(tp trace.TracerProvider, mp metric.MeterProvider) pgx.QueryTracer {
+	return multitracer.New(
+		otelpgx.NewTracer(
+			otelpgx.WithTracerProvider(tp),
+			otelpgx.WithMeterProvider(mp),
+			otelpgx.WithSpanNameCtxFunc(func(ctx context.Context, stmt string) string {
+				return telemetry.DBSpanName(otelpgx.SQLOperationName(ctx, stmt))
+			}),
+			otelpgx.WithDisableSQLStatementInAttributes(),
+		),
+		ParseFailureCloser{},
+		acquireTimer{},
+	)
 }

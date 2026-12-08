@@ -90,7 +90,11 @@ func InTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, fn 
 	for _, opt := range opts {
 		opt(&o)
 	}
-	conn, err := pool.Acquire(ctx)
+	actx := ctx
+	if o.acquireCtx != nil {
+		actx = o.acquireCtx
+	}
+	conn, err := pool.Acquire(actx)
 	if err != nil {
 		return fmt.Errorf("tenancy: begin: %w", err)
 	}
