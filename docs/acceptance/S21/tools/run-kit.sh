@@ -158,15 +158,46 @@ HOSTSAMPLER=$!
     sleep 1
   done ) &
 SCRAPER=$!
-trap 'kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json' EXIT
+# Settle gate (TICK-1159, 2026-12-08): in every earlier run a field backfill
+# finished a few seconds into S21.19's cells. S21.19 writes .s21-at-cells and
+# waits; this loop then waits until no field index row is anything but ready,
+# none changed in the last S21_SETTLE_SECONDS (default 30), no schema backfill
+# is open and no autovacuum worker runs, ANALYZEs records and the side tables,
+# waits S21_SETTLE_SECONDS more and releases the cells with .s21-settled.
+# Every step is logged to settle.txt. After 1500 s it releases anyway and
+# says so (record, don't void).
+settle=${S21_SETTLE_SECONDS:-30}
+rm -f "$EV/.s21-at-cells" "$EV/.s21-settled"
+( until [ -f "$EV/.s21-at-cells" ]; do sleep 2; done
+  echo "cells_announced: $(stamp)" > "$EV/settle.txt"
+  s0=$(date +%s)
+  while :; do
+    busy=$(psqlf -At -c "SELECT (SELECT count(*) FROM record_index_fields WHERE state <> 'ready' OR updated_at > now() - make_interval(secs => $settle)) || ' fields, ' || (SELECT count(*) FROM schema_backfills WHERE state IN ('pending', 'filling', 'running')) || ' schema backfills, ' || (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'autovacuum worker') || ' autovacuum'" < /dev/null 2>/dev/null | tr -d '\r')
+    case "$busy" in "0 fields, 0 schema backfills, 0 autovacuum") break ;; esac
+    if [ $(( $(date +%s) - s0 )) -ge 1500 ]; then echo "not_settled: after 1500 s: $busy (released anyway)" >> "$EV/settle.txt"; break; fi
+    sleep 2
+  done
+  echo "indexes_idle: $(stamp) after $(( $(date +%s) - s0 )) s" >> "$EV/settle.txt"
+  psqlf -At -c "SELECT field_key || ' v' || requested_version || ' ' || state || ' ' || progress || '% updated ' || to_char(updated_at AT TIME ZONE 'UTC', 'HH24:MI:SS') FROM record_index_fields WHERE tenant_id = '00000000-0000-4000-8000-0000000000a1' ORDER BY updated_at" < /dev/null >> "$EV/settle.txt" 2>&1 || true
+  psqlf -c "ANALYZE records" -c "ANALYZE rfv_num" -c "ANALYZE rfv_ts" -c "ANALYZE rfv_text" < /dev/null >> "$EV/settle.txt" 2>&1 || echo "analyze: FAILED" >> "$EV/settle.txt"
+  echo "analyzed: $(stamp)" >> "$EV/settle.txt"
+  sleep "$settle"
+  echo "released: $(stamp)" >> "$EV/settle.txt"
+  touch "$EV/.s21-settled" ) &
+SETTLER=$!
+trap 'kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" "$SETTLER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json "$EV/.s21-at-cells" "$EV/.s21-settled"' EXIT
+# Node on Windows needs a Windows path for the gate folder.
+SETTLE_DIR=$(cd "$EV" && { pwd -W 2>/dev/null || pwd; })
 # Bruno (Node on Windows) needs Git Bash to convert its report paths.
 # shellcheck disable=SC2086 # envs is a list of words, none with spaces
 env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/api-test.sh S21 \
   --env-var "keycloak_issuer_url=${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}" \
+  --env-var "s21_settle_dir=$SETTLE_DIR" \
   --env-var "s21_p95_seconds=${S21_P95_SECONDS:-15}" $envs || FAILED="$FAILED S21"
 cp docs/acceptance/guide/reports/S21.json "$EV/.bruno-S21.json"
-kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true
-wait "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true
+kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" "$SETTLER" 2>/dev/null || true
+wait "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" "$SETTLER" 2>/dev/null || true
+rm -f "$EV/.s21-at-cells" "$EV/.s21-settled"
 
 echo "s21: 5. side tables against a JSON scan ($(stamp))"
 psqlf < "$T/verify.sql" | tee "$EV/verify.txt"
