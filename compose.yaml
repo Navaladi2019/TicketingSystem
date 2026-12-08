@@ -414,7 +414,7 @@ services:
       NAVA_OIDC_FETCH_BASE_URL: http://keycloak:8080
       # ADR-007 D2 (TICK-813): the platform's own Keycloak clients; the client
       # gate skips the embedding_client lookup for them. Required.
-      NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api
+      NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api,nava-test
       # TICK-390: list-endpoint cursor keyring. Without it GET /api/v1/entity-types
       # answers 501. The default is a dev-only value (not a secret); override both
       # in .env. See docs/operator/cursor-keyring.md.

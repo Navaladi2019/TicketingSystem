@@ -336,7 +336,7 @@ func brokeredSignIn(t *testing.T, idp, user, pass string) string {
 // token and the text of the last page) instead of failing the test.
 func brokeredAttempt(t *testing.T, idp, user, pass string) (token, page string) {
 	t.Helper()
-	return brokeredAttemptAs(t, "nava-web", "http://localhost:9/cb", false, idp, user, pass)
+	return brokeredAttemptAs(t, "nava-web", "http://localhost:9/cb", true, idp, user, pass)
 }
 
 // accountConsoleSignIn signs in through the tenant IdP as the built-in

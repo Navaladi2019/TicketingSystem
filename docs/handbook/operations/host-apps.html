@@ -22,7 +22,7 @@
 <p>How an operator registers a <strong>host app</strong> (another web application that calls the API from its own pages with the user's token) and how a tenant admin switches it on. The security model is on the <a href="../security/11-host-apps.html">host apps</a> page.</p>
 <h2 id="before-you-start">Before you start</h2>
 <ul>
-<li><code>NAVA_FIRST_PARTY_CLIENTS</code> (in <code>.env</code>, default <code>nava-web,nava-api</code> in <code>compose.yaml</code>) lists the platform's own Keycloak clients. nava-core does not start without it. Never add a host app to it: a first-party client skips the tenant opt-in and the origin check.</li>
+<li><code>NAVA_FIRST_PARTY_CLIENTS</code> (in <code>.env</code>, default <code>nava-web,nava-api,nava-test</code> in <code>compose.yaml</code>; <code>nava-test</code> is the dev and CI client, leave it out in production) lists the platform's own Keycloak clients. nava-core does not start without it. Never add a host app to it: a first-party client skips the tenant opt-in and the origin check.</li>
 <li>The realm must have S23's changes (the onboarding account's <code>create-client</code> and <code>view-clients</code> roles and the client-registration policy). A fresh stack has them. An upgraded stack needs the realm upgrade step: see <a href="../system/keycloak.html#upgrading-the-realm">keycloak</a>.</li>
 <li>The operator route is on <code>nava-onboard</code>, which publishes no port. Reach it through the tunnel (<code>sh docs/acceptance/guide/tools/tunnels.sh up</code>, <code>127.0.0.1:18082</code>; see <a href="../operations/listeners.html">unpublished listeners</a>) with an operator token (realm role <code>nava-operator</code>, audience <code>nava-operator-api</code>).</li>
 </ul>
@@ -106,7 +106,7 @@
 <h3>Operation putEmbeddingClient</h3><ul><li><a href="../adr/adr-007-a1.html">ADR-007-A1: embedding clients always name the organization</a></li><li><a href="../operations/embedding.html">Embedding records in your app</a></li><li><a href="../operations/host-backends.html">Registering a host backend (integration client)</a></li><li><a href="../stories/s23.html">S23: A tenant admin lets a registered host app call the API from its own web origin</a></li><li><a href="../stories/s24.html">S24: A host backend reads and writes as its own integration principal</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li></ul>
 <h3>Operation registerEmbeddingClient</h3><ul><li><a href="../operations/host-backends.html">Registering a host backend (integration client)</a></li><li><a href="../stories/s23.html">S23: A tenant admin lets a registered host app call the API from its own web origin</a></li><li><a href="../stories/s24.html">S24: A host backend reads and writes as its own integration principal</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 8246f4097e2c (2026-12-08)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ a93e7c56db7b (2026-12-09)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

@@ -136,7 +136,18 @@ and creates or aligns the client-registration policies. It only adds and
 aligns, never removes. **Aligning also resets:** a registration policy you
 changed locally goes back to the shipped value. Check the step's output and
 apply your local changes again. A second run, or a run on a fresh realm, prints
-`no changes`. The S23 kit runs the same step; `TestRealmUpgrade*` in
+`no changes`.
+
+Since ADR-013 (TICK-1374) the step also sets refresh-token rotation and the
+session limits, requires PKCE S256 on `nava-web` and turns its password grant
+off, and requires PKCE S256 on every host client the platform registered
+(nava-core cannot: its account creates clients and never edits them). It does
+not create `nava-test`, the password-grant client of the dev and CI realm
+only: recreate a dev stack's volumes to get it. The production realm template
+is `deploy/keycloak/realm-nava.production.json`; the installer writes
+`nava-web`'s redirect URIs and web origins.
+
+The S23 kit runs the same step; `TestRealmUpgrade*` in
 `internal/identitystack/realm_upgrade_test.go` checks it against a real
 Keycloak, starting from the pre-S23 realm. Runbook: `docs/operator/onboarding.md`.
 

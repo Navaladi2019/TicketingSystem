@@ -25,9 +25,9 @@ LIB_KIT = r"""// S22 and S29 acceptance (TICK-754): helpers for folders S22 and 
 // edit it there.
 const crypto = require('crypto');
 const USERS = {
-  admin_a_token: ['admin_a_username', 'admin_a_password', 'nava-web'],
-  alice_token: ['alice_username', 'alice_password', 'nava-web'],
-  admin_b_token: ['admin_b_username', 'admin_b_password', 'nava-web'],
+  admin_a_token: ['admin_a_username', 'admin_a_password', 'nava-test'],
+  alice_token: ['alice_username', 'alice_password', 'nava-test'],
+  admin_b_token: ['admin_b_username', 'admin_b_password', 'nava-test'],
   operator_token: ['operator_username', 'operator_password', 'nava-operator-cli'],
 };
 

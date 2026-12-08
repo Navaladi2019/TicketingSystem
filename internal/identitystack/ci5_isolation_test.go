@@ -43,7 +43,7 @@ func TestCI5(t *testing.T) {
 	// CI-5.01: a user of tenant A's group subtree, so a principal exists,
 	// but in no organization.
 	_, noOrgUser, noOrgPass := ci5User(t, "ci5-noorg", nil, []string{rootA})
-	noOrgTok := passwordToken(t, "nava-web", noOrgUser, noOrgPass)
+	noOrgTok := passwordToken(t, "nava-test", noOrgUser, noOrgPass)
 	if ids := orgIDs(t, noOrgTok); len(ids) != 0 {
 		t.Fatalf("setup: the no-organization user's token names %v", ids)
 	}
@@ -51,7 +51,7 @@ func TestCI5(t *testing.T) {
 	// CI-5.02: a member of both organizations, asking for every one.
 	_, twoUser, twoPass := ci5User(t, "ci5-two", []string{e.orgA, e.orgB}, []string{rootA})
 	twoTok := mustToken(t, url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"}, "username": {twoUser}, "password": {twoPass},
+		"grant_type": {"password"}, "client_id": {"nava-test"}, "username": {twoUser}, "password": {twoPass},
 		"scope": {"openid organization:*"},
 	})
 	if ids := orgIDs(t, twoTok); len(ids) != 2 {
@@ -60,7 +60,7 @@ func TestCI5(t *testing.T) {
 
 	// CI-5.05: alice's ID token, and her access token as its control.
 	code, aliceOut := tokenForm(t, "nava", url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"}, "username": {"alice@tenant-a.test"},
+		"grant_type": {"password"}, "client_id": {"nava-test"}, "username": {"alice@tenant-a.test"},
 		"password": {"dev-only-alice"}, "scope": {"openid"},
 	})
 	aliceIDTok, _ := aliceOut["id_token"].(string)
@@ -250,7 +250,7 @@ func ci5BrokerOutOfDomain(t *testing.T, e *ci5Env) {
 // the old token and a new one.
 func ci5ForeignIdPAtLogin(t *testing.T, e *ci5Env) {
 	id, user, pass := ci5User(t, "ci5-gina", []string{e.orgA}, []string{"/t/" + tenantA.String()})
-	before := passwordToken(t, "nava-web", user, pass)
+	before := passwordToken(t, "nava-test", user, pass)
 	e.sync(t)
 	if p, err := e.resolver.Resolve(t.Context(), before); err != nil || p.TenantID != tenantA {
 		t.Fatalf("control: the unlinked user = %+v, %v; want tenant A", p, err)
@@ -270,7 +270,7 @@ func ci5ForeignIdPAtLogin(t *testing.T, e *ci5Env) {
 	if strings.Contains(links, extID) {
 		t.Errorf("tenant A's row carries tenant B's external user id: %q", links)
 	}
-	for name, tok := range map[string]string{"token from before the link": before, "new token": passwordToken(t, "nava-web", user, pass)} {
+	for name, tok := range map[string]string{"token from before the link": before, "new token": passwordToken(t, "nava-test", user, pass)} {
 		if p, err := e.resolver.Resolve(t.Context(), tok); !errors.Is(err, identity.ErrTenantUnresolved) {
 			t.Errorf("%s: %+v, %v; want ErrTenantUnresolved", name, p, err)
 		}
@@ -328,14 +328,14 @@ func ci5DuplicateBinding(t *testing.T, e *ci5Env, aliceTok string) {
 // the admin API to join tenant A. None of it yields a token that resolves to
 // tenant A, and they end up in no part of tenant A.
 func ci5OtherTenantAdmin(t *testing.T, e *ci5Env, id, user, pass string) {
-	own := passwordToken(t, "nava-web", user, pass)
+	own := passwordToken(t, "nava-test", user, pass)
 	if p, err := e.resolver.Resolve(t.Context(), own); err != nil || p.TenantID != tenantB {
 		t.Fatalf("control: tenant B's admin = %+v, %v; want tenant B", p, err)
 	}
 
 	// Ask for tenant A's organization.
 	code, out := tokenForm(t, "nava", url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"}, "username": {user}, "password": {pass},
+		"grant_type": {"password"}, "client_id": {"nava-test"}, "username": {user}, "password": {pass},
 		"scope": {"openid organization:tenant-a"},
 	})
 	if tok, _ := out["access_token"].(string); code == http.StatusOK && tok != "" {
@@ -347,7 +347,7 @@ func ci5OtherTenantAdmin(t *testing.T, e *ci5Env, id, user, pass string) {
 
 	// Exchange the token, asking for tenant A's organization.
 	code, out = tokenForm(t, "nava", url.Values{
-		"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "client_id": {"nava-web"},
+		"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "client_id": {"nava-test"},
 		"subject_token": {own}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"},
 		"scope": {"openid organization:tenant-a"},
 	})
@@ -380,7 +380,7 @@ func ci5OtherTenantAdmin(t *testing.T, e *ci5Env, id, user, pass string) {
 
 	// After all of it, and a sync, a fresh token still resolves to B only.
 	e.sync(t)
-	if p, err := e.resolver.Resolve(t.Context(), passwordToken(t, "nava-web", user, pass)); err != nil || p.TenantID != tenantB {
+	if p, err := e.resolver.Resolve(t.Context(), passwordToken(t, "nava-test", user, pass)); err != nil || p.TenantID != tenantB {
 		t.Errorf("tenant B's admin after the attempts = %+v, %v; want tenant B", p, err)
 	}
 }

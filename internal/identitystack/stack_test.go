@@ -13,6 +13,7 @@ package identitystack
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
@@ -116,6 +119,16 @@ func mustToken(t *testing.T, form url.Values) string {
 		t.Fatalf("token request: %d %v", code, out)
 	}
 	return out["access_token"].(string)
+}
+
+// addPKCE adds an S256 challenge to an authorization request (nava-web requires
+// one, ADR-013 D3) and returns the verifier for the code exchange.
+func addPKCE(q url.Values) (verifier string) {
+	verifier = strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", "")
+	sum := sha256.Sum256([]byte(verifier))
+	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
+	q.Set("code_challenge_method", "S256")
+	return verifier
 }
 
 func passwordToken(t *testing.T, client, user, pass string) string {
@@ -224,7 +237,7 @@ func orgID(t *testing.T, tok, alias string) string {
 }
 
 func TestAliceTokenCarriesOrganization(t *testing.T) {
-	c := claims(t, passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice"))
+	c := claims(t, passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice"))
 	entry := orgClaim(t, c, "tenant-a")
 	want := orgID(t, masterToken(t), "tenant-a") // the runtime account has no organization read
 	if entry["id"] != want {
@@ -239,7 +252,7 @@ func TestAliceTokenCarriesOrganization(t *testing.T) {
 }
 
 func TestBobIsScopedToTenantB(t *testing.T) {
-	c := claims(t, passwordToken(t, "nava-web", "bob@tenant-b.test", "dev-only-bob"))
+	c := claims(t, passwordToken(t, "nava-test", "bob@tenant-b.test", "dev-only-bob"))
 	orgClaim(t, c, "tenant-b")
 }
 
@@ -264,6 +277,7 @@ func brokeredToken(t *testing.T, idp, user, pass string) string {
 		"client_id": {"nava-web"}, "response_type": {"code"}, "scope": {"openid"},
 		"redirect_uri": {redirect}, "kc_idp_hint": {idp},
 	}
+	verifier := addPKCE(q)
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet,
 		baseURL()+"/realms/nava/protocol/openid-connect/auth?"+q.Encode(), nil)
 	code, page := do(t, c, req)
@@ -289,7 +303,7 @@ func brokeredToken(t *testing.T, idp, user, pass string) string {
 		t.Fatalf("no code in %s", final)
 	}
 	status, out := tokenForm(t, "nava", url.Values{
-		"grant_type": {"authorization_code"}, "client_id": {"nava-web"}, "code": {authCode}, "redirect_uri": {redirect},
+		"grant_type": {"authorization_code"}, "client_id": {"nava-web"}, "code": {authCode}, "redirect_uri": {redirect}, "code_verifier": {verifier},
 	})
 	if status != http.StatusOK {
 		t.Fatalf("code exchange: %d %v", status, out)
@@ -314,7 +328,7 @@ func TestBrokeredTokenCarriesOrganizationAndIdp(t *testing.T) {
 
 func TestAccessTokenLifespanAtMostFiveMinutes(t *testing.T) {
 	for name, tok := range map[string]string{
-		"alice":    passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice"),
+		"alice":    passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice"),
 		"operator": passwordToken(t, "nava-operator-cli", "operator@nava.test", "dev-only-operator"),
 		"platform": serviceToken(t),
 	} {
@@ -337,7 +351,7 @@ func TestOperatorToken(t *testing.T) {
 		t.Errorf("realm_access = %v, want nava-operator", c["realm_access"])
 	}
 	// A tenant user holds neither the role nor the audience.
-	at := passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice")
+	at := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice")
 	a := claims(t, at)
 	if audHas(t, at, "nava-operator-api") || strings.Contains(fmt.Sprint(a["realm_access"]), "nava-operator") {
 		t.Errorf("alice token has operator aud or role: aud=%v realm_access=%v", a["aud"], a["realm_access"])
@@ -355,7 +369,7 @@ func TestOrgAdminCannotAssignOperator(t *testing.T) {
 	var role map[string]any
 	_ = json.Unmarshal(b, &role)
 
-	adminTok := passwordToken(t, "nava-web", "admin@tenant-a.test", "dev-only-admin-a")
+	adminTok := passwordToken(t, "nava-test", "admin@tenant-a.test", "dev-only-admin-a")
 	if !strings.Contains(fmt.Sprint(claims(t, adminTok)["realm_access"]), "tenant-admin") {
 		t.Fatalf("admin@tenant-a.test lacks tenant-admin")
 	}
@@ -845,7 +859,7 @@ func roundTripOrganizations(t *testing.T, want map[string]any) {
 // the organization claim all pass, so Resolve fails only at tenant resolution
 // (the adapter has no store here, so it refuses). The same token is not an operator token.
 func TestAdapterAcceptsTenantToken(t *testing.T) {
-	tok := passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice")
+	tok := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice")
 	a := stackAdapter(t, tok)
 
 	_, err := a.Resolve(t.Context(), tok)

@@ -115,9 +115,9 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 // (TICK-814 security review). The realm's registration policies bound what a
 // registered client may ask for (realm-nava.json, allowed client scopes).
 //
-// TODO(TODO-TICK-814-02): the production realm's nava-onboarding account needs
-// create-client, view-clients and manage-users (TICK-822) (never manage-clients) and the Allowed Client
-// Scopes registration policy; only the compose realm names them today.
+// The onboarding account never edits a client: a host client registered without
+// PKCE S256 is refused here (ErrClientConflict) and reconciled by the operator's
+// realm upgrade step (tools/realm-upgrade).
 const registrationRoute = "/realms/{realm}/clients-registrations/default"
 
 // registerClient creates c through the client registration service as the
