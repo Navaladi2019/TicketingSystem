@@ -226,10 +226,14 @@ platform constant, not a setting (I8): E2-1's 350 − 94 − 6 − 35 − 40 = 1
 rounded down, with the count run without parallel workers. It replaced S21's
 interim 140 ms with the server's parallel settings once the (3a) leak check
 and the (3e) ABBA run passed (TICK-1097, TICK-1098; (3e) PASS in window 8,
-2026-12-05, 0% `unknown` in both arms). A6-8 keeps 170 ms. E2-2a asks for
-A2-2's formula to be rerun with the measured `page` p95, which read 87–107 ms
-on the kit's `priority=1` cells against the 94 ms term; that rerun is open in
-TICK-1099. Delivery:
+2026-12-05, 0% `unknown` in both arms). A6-8 keeps 170 ms, and
+[ADR-006-E8](../adr/adr-006-e8.md) confirms it: with the count beside the page,
+A2-2's formula is 350 − 35 − 70 − 25 (leg acquire) − 9 − 40 = 171 ms, and the
+page becomes a condition (p95 ≤ 244 ms; measured 87–107). If serial fallbacks
+plus leg acquires over 25 ms pass 1% of budgeted counts (E8-3, read from
+`count_serial`, `count_acquire` above `le="0.025"` and
+`nava_records_list_count_path_total{path="fallback"}`), the serial formula's
+92 ms governs and the decision goes to the CTO. Delivery:
 [PLAN-007-A2](../../../delivery/plan-adr-006-a2.md),
 [PLAN-007-E2](../../../delivery/plan-adr-006-e2.md). Measurements:
 [A2 gate](../../../data/adr-006-a2-gate.md), the
