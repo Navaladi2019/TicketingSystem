@@ -33,10 +33,10 @@
 <table>
 <tr><th>Goal</th><td>Give people screens to use the platform: a <dfn>portal</dfn> where employees raise and follow tickets, a <dfn>workspace</dfn> where support staff work them, and an <dfn>admin console</dfn> where a customer's admin sets things up. The first goal is a "walking skeleton": a requester raises an incident and a fulfiller works it to resolved.</td></tr>
 <tr><th>Today</th><td>The server side of Milestone 1 works, but there are no screens. The only way in is to call the API by hand. The one browser piece we have is a small embeddable widget that other companies' apps can put on their pages.</td></tr>
-<tr><th>What's new</th><td>One web app with three areas. It is built with <dfn>React</dfn> (the most common way to build web screens) and the two libraries the owner chose: <dfn>UI SDK</dfn> for the controls (buttons, menus, date pickers; it handles keyboard and screen-reader behaviour but has no look of its own), and <dfn>TanStack</dfn> for page routing, loading data and tables. The table and side-menu layouts are copied from <dfn>shadcn/ui</dfn>, a popular open set of component code, and restyled with our own colours and spacing. Our existing server program delivers the app, so there is nothing new to install, which matters for customers whose servers have no internet. Sign-in uses the same Keycloak login as today, with stronger settings.</td></tr>
+<tr><th>What's new</th><td>One web app with three areas. It is built with <dfn>React</dfn> (the most common way to build web screens) and the two libraries the owner chose: <dfn>UI SDK</dfn> for the controls (buttons, menus, date pickers; it handles keyboard and screen-reader behaviour but has no look of its own), and <dfn>TanStack</dfn> for page routing, loading data and tables. The table and side-menu layouts are generated from <dfn>shadcn/ui</dfn>, a popular open set of component code, in its UI SDK flavour, and kept in our repository. They are styled with <dfn>Tailwind</dfn> (a styling toolkit that runs only when we build the app) using our own colour and spacing names. Our existing server program delivers the app, so there is nothing new to install, which matters for customers whose servers have no internet. Sign-in uses the same Keycloak login as today, with stronger settings.</td></tr>
 <tr><th>Who is affected</th><td><b>Requesters</b> get a portal. <b>Fulfillers</b> get a queue and record view: assign to themselves, move to one of their groups, add notes, resolve. <b>Customer admins</b> get entity types, access rules, an "explain why this user can or cannot see this" tool and the audit log with export. <b>Operators</b> install nothing new. <b>Engineers</b> get fixed rules: only the public API, one design system, strict browser security.</td></tr>
 <tr><th>Risks</th><td>UI SDK is new and still in beta, so its makers may change it. We pin one exact version and upgrade only on purpose, behind tests. If an attacker managed to run script inside the page, they could act as the signed-in user while the page is open. Strict browser rules make that hard, and a stolen renewal key works only once. Reloading the page costs one quick trip through the login server. Users can look up the names of colleagues in their own company whose ids they already have.</td></tr>
-<tr><th>How we'll know it worked</th><td>Fourteen automated checks (CI-C1 to CI-C14). Among them: the app never calls anything outside the published API; no sign-in key is ever left in browser storage; a hidden field's value never reaches the browser of someone who cannot read it, proven by planting a marker value and searching everything the browser received, with a second visible marker that must be found so the test cannot pass by accident; automated accessibility scans on every screen; and both journeys run in three browsers against the real system. Three small experiments (<dfn>spikes</dfn>) run before building starts.</td></tr>
+<tr><th>How we'll know it worked</th><td>Fifteen automated checks (CI-C1 to CI-C15). Among them: the app never calls anything outside the published API; no sign-in key is ever left in browser storage; a hidden field's value never reaches the browser of someone who cannot read it, proven by planting a marker value and searching everything the browser received, with a second visible marker that must be found so the test cannot pass by accident; automated accessibility scans on every screen; and both journeys run in three browsers against the real system. Three small experiments (<dfn>spikes</dfn>) run before building starts.</td></tr>
 </table>
 
 <h2>The problem we faced</h2>
@@ -45,7 +45,7 @@
 <h2>How the pieces fit</h2>
 <div class="stack">
   <div class="layer ours"><b>Our screens</b>: portal, workspace, admin (React 19)</div>
-  <div class="layer ours"><b>Our design system</b> <code>@nava/ui</code>: colours and spacing (<code>--nava-*</code>), table and side-menu layouts adapted from shadcn/ui, thin wrappers around each control</div>
+  <div class="layer ours"><b>Our design system</b> <code>@nava/ui</code>: colours and spacing (<code>--nava-*</code>), table and side-menu components generated from shadcn/ui (UI SDK flavour), styled with Tailwind at build time</div>
   <div class="layer lib"><b>UI SDK</b> (<code>@ui-sdk/react</code> on <code>@ui-sdk/core</code>): behaviour of each control, no look of its own</div>
   <div class="layer lib"><b>TanStack</b>: routes, data loading, tables</div>
   <div class="layer"><b>Our API client</b> <code>@nava/sdk</code> → the public API only</div>
@@ -53,13 +53,15 @@
 <p class="note">Shared with the widget and Epic 27: the colour and spacing names (<code>--nava-*</code>) and the form logic (<code>forms-core</code>), so a form behaves and looks the same everywhere.</p>
 
 <h2>Is UI SDK built on shadcn?</h2>
-<p><b>No.</b> The same author publishes both, but they are separate. shadcn/ui is a set of component source files you copy into your project. They are styled with <dfn>Tailwind</dfn> (a styling toolkit) and built on <dfn>Radix</dfn> or Base UI (behaviour libraries). UI SDK is a behaviour library itself, the layer <i>under</i> shadcn/ui, and it contains no Radix and no Tailwind. We take shadcn's table and side-menu layouts as copied code, and we:</p>
+<p><b>No.</b> The same author publishes both, but they are separate. shadcn/ui is a set of component source files you copy into your project, styled with Tailwind. Its classic versions sit on <dfn>Radix</dfn> or Base UI (behaviour libraries). UI SDK is a behaviour library itself, the layer <i>under</i> shadcn/ui, and shadcn now offers a UI SDK flavour (<code>-b ui-sdk</code>) with no Radix in it. We use that flavour for the table and side menu:</p>
 <ul>
-<li>swap their Radix parts for UI SDK's, because Radix's pop-up panel adds style code our browser security rules block;</li>
-<li>rewrite their Tailwind styling with our own colour and spacing names, so there is one design system, not two;</li>
-<li>remove the side menu's cookie, because our rule is that the app stores nothing in the browser.</li>
+<li>we generate the components with one fixed version of shadcn's tool (<code>npx shadcn@4.24.1 add</code>), commit them unchanged, then adapt them in a separate commit, so a later regeneration shows up as a readable change;</li>
+<li>Tailwind runs only when we build the app and outputs a plain, fingerprinted CSS file: nothing is fetched or injected at run time, so it works offline and under our browser rules;</li>
+<li>there is one set of colour and spacing names (<code>--nava-*</code>): shadcn's and Tailwind's names only point at ours, and an automated check rejects any colour written anywhere else;</li>
+<li>we remove the side menu's cookie, because our rule is that the app stores nothing in the browser;</li>
+<li>UI SDK's AI-agent features are blocked by an automated check until Epic 27's security review.</li>
 </ul>
-<p>Developers may use shadcn's own setup tool with UI SDK (<code>shadcn init -b ui-sdk</code>) while they write code, as long as what they commit follows those three rules.</p>
+<p>The embeddable widget keeps plain CSS on the same <code>--nava-*</code> names, so it still looks the same.</p>
 
 <h2>How sign-in works</h2>
 <div class="flow">
@@ -85,8 +87,8 @@
 <h2>Options considered</h2>
 <table>
 <tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
-<tr><td>Controls</td><td>UI SDK through its React adapter (CTO tie-break)</td><td>UI SDK's web-component form inside React: extra integration risk, and it would change the widget now (kept open for Epic 27; the Solution Architect and UX Design Lead preferred it). React Aria: the owner chose UI SDK, and no gap is left for it to fill. shadcn as shipped: blocked by our browser rules, a second styling system, and a cookie.</td></tr>
-<tr><td>Styling toolkit</td><td>Plain CSS on our own names</td><td>Tailwind: fine for security and offline installs, but a second styling vocabulary, and the widget cannot use it. Revisit at Epic 27.</td></tr>
+<tr><td>Controls</td><td>UI SDK through its React adapter (CTO tie-break)</td><td>UI SDK's web-component form inside React: extra integration risk, and it would change the widget now (kept open for Epic 27; the Solution Architect and UX Design Lead preferred it). React Aria: the owner chose UI SDK, and no gap is left for it to fill. shadcn on its Radix base: blocked by our browser rules, a second behaviour system, and a cookie.</td></tr>
+<tr><td>Styling toolkit</td><td>Tailwind at build time only, on our own names (CTO tie-break)</td><td>Rewriting shadcn's styling by hand in plain CSS: it would cost again every time we regenerate, and it moves away from the owner's shadcn direction and from what Epic 27's generators produce. The Solution Architect preferred it, to keep a single styling vocabulary; that dissent is recorded.</td></tr>
 <tr><td>Where the app is served from</td><td>Our existing server program</td><td>A separate container: one more thing to copy, sign, scan and keep version-matched on offline installs, for no M1 benefit.</td></tr>
 <tr><td>Where sign-in keys live</td><td>Page memory only</td><td>Browser storage: any injected script could read it later. A server-side session: a second sign-in path and more server state, while script in the page could still act.</td></tr>
 <tr><td>Showing names instead of ids</td><td>Look up by id in the customer's own tables</td><td>Ask the login server: it knows users of every customer, so it could leak names across customers.</td></tr>
@@ -94,7 +96,7 @@
 
 <h2>The decision, in short</h2>
 <ul>
-<li><b>D1</b> React 19 + UI SDK (exact beta version) + TanStack; table and side menu adapted from shadcn as code; one design system shared with the widget. UI SDK's AI-agent bridge stays off until Epic 27 and a security review.</li>
+<li><b>D1</b> React 19 + UI SDK (exact beta version) + TanStack; table and side menu generated from shadcn/ui (UI SDK flavour) and kept as our code, styled with build-time Tailwind on our own names; one design system shared with the widget. UI SDK's AI-agent bridge stays off until Epic 27 and a security review.</li>
 <li><b>D2</b> Only the public API; automated checks fail on anything else.</li>
 <li><b>D3</b> Keycloak sign-in with keys in memory, one-time renewal keys, enforced PKCE, no password shortcut on the browser app.</li>
 <li><b>D4</b> Served by our server program with strict browser security rules; works offline.</li>
@@ -125,10 +127,10 @@
 <h2>Evidence</h2>
 <ul>
 <li>The published UI SDK packages (version <code>0.1.0-beta.24</code>) were unpacked and searched. They have no other runtime packages, no Radix, no Tailwind, no remote web addresses and no <code>eval</code>. Their style code switches to a security-friendly path when our meta tag is present (<code>style.js:44-53</code>).</li>
-<li>shadcn's published table and side-menu source was read. The table is plain HTML. The side menu uses Radix or Base UI, Tailwind and a <code>sidebar_state</code> cookie. Radix's pop-up panel uses a scroll lock that writes a <code>&lt;style&gt;</code> tag, which our rules block.</li>
+<li>shadcn's tool (versions 4.23.1 to 4.24.1) and its UI SDK-flavour components were read: the UI SDK flavour first appears in 4.24.0; its menus, tooltips, checkboxes and panels all use UI SDK, with no Radix; it needs Tailwind only at build time; and its side menu still writes a <code>sidebar_state</code> cookie, which we remove. The online catalogue carries no version numbers, so our committed copy and exact version pins are the record. The classic Radix flavour was rejected because its pop-up panel writes a <code>&lt;style&gt;</code> tag our rules block.</li>
 <li>The login realm today leaves renewal keys reusable and PKCE optional (<code>realm-nava.json</code>); this ADR fixes both.</li>
 <li>Reviews: Technical Architect APPROVE, Security &amp; Multi-Tenancy Reviewer APPROVE (no tenant-isolation gap), UX Design Lead conditions folded in.</li>
-<li>Still to run before building, with no heavy computing: S1 (login behaviour and reload time), S2 (every control, the side menu and the table under our exact browser rules in three browsers, with accessibility and keyboard checks), S3 (the widget stays one file with the shared form logic).</li>
+<li>Still to run before building, with no heavy computing: S1 (login behaviour and reload time), S2 (every control, the generated side menu and table, built for production and served under our exact browser rules in three browsers: no blocked styles, no style tags at all, no remote addresses in the CSS, the generated code type-checks against our UI SDK version, plus accessibility and keyboard checks), S3 (the widget stays one file with the shared form logic).</li>
 </ul>
 </body>
 </html>
