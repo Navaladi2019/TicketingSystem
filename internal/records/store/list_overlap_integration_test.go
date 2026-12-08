@@ -266,7 +266,10 @@ func TestOverlappedCount(t *testing.T) {
 	})
 
 	t.Run("a count over budget is unknown", func(t *testing.T) {
-		e.tl.reset(0)
+		// The count gets its connection first, as in the tenant subtest above:
+		// with no hold a slow runner can read the page before the leg has a
+		// connection, and List then counts on the page's transaction (serial).
+		e.tl.reset(200 * time.Millisecond)
 		q := query(tenantA, defA, 10)
 		q.CountDelay, q.CountIn = 300*time.Millisecond, e.countIn(tenantA)
 		page, err := e.list(ctx, q)
