@@ -106,23 +106,33 @@ satisfy every bound. See the [S21 story page](../stories/s21.md).
 ## Watching slow filtered lists (S21b, story branch)
 
 On the `TICK-1006/d13-watch` branch (not yet on `main`), every list with at
-least one data-field filter, through the field index or the legacy JSONB scan,
-is timed from the start of the handler to the response (ADR-006-A1 A1-4,
+least one indexed data-field filter is timed from the start of the handler to
+the response (ADR-006-A1 A1-4,
 `internal/server/records_list_watch.go`, TICK-1007):
 
 - **Histogram** `nava.records.list.data_filter`, in Prometheus
-  `nava_records_list_data_filter_seconds`. Its one label is `row_acl`
-  (`true` or `false`): `false` when one read policy admits every row for this
-  caller (an admin under the seeded ACL, TICK-1231), `true` otherwise. No
-  tenant, type, field or value label. The buckets are 25, 50, 100, 150, 250,
-  350, 500 ms, 1 s and 2 s; 350 ms must stay an edge, because the alert reads
-  `le="0.35"`.
+  `nava_records_list_data_filter_seconds`. Two labels. `row_acl` (`true` or
+  `false`): `false` when one read policy admits every row for this caller (an
+  admin under the seeded ACL, TICK-1231), `true` otherwise. `phase` (S21c,
+  ADR-006-A4 A4-5, TICK-1298, TICK-1306, TICK-1099): `request` (the whole
+  list; the only phase the alert reads), `page` and `count` (the store's two
+  statements), `count_acquire` and `count_serial` (the count leg's wait, and
+  a count that ran after the page instead), and the edge phases `serve`,
+  `auth`, `write` and `acquire`; see the
+  [observability page](../operations/observability.md#field-index-s21-story-branch).
+  No tenant, type, field or value label. The buckets are 25, 50, 75, 100,
+  125, 150, 175, 200, 250, 350, 500 ms, 1 s and 2 s; 350 ms must stay an
+  edge, because the alert reads `le="0.35"`.
 - **Which lists are observed.** Only a list whose list query ran. A request
   refused before any SQL (`masked_field`, `field_not_filterable`,
   `field_not_ready`, invalid input) is not observed. A list that fails after
   its query, for the data-filter timeout or for another reason (a store
-  error, a cursor that cannot be encoded), is observed. A list with no data
-  filter, or with only fixed-column filters such as `filter[state]`, is not.
+  error, a cursor that cannot be encoded), is observed. A list with only
+  fixed-column filters such as `filter[state]` is not. A list with no filter
+  at all is timed into its own histogram,
+  `nava_records_list_no_data_filter_seconds`, with the same labels, phases
+  and buckets, so the alert never reads it (TICK-1310; the kit's no-filter
+  controls).
 - **Slow line.** A watched list slower than 350 ms writes one nava-core WARN
   line, `records list slow`, with `tenant_id`, `entity_definition_id`, `op`
   (the operators, sorted and comma-joined: `eq`, `in`, `lt`, `lte`, `gt`,
@@ -138,6 +148,26 @@ is timed from the start of the handler to the response (ADR-006-A1 A1-4,
 - **What else is on the line.** In production the logger's context handler
   adds the request's `trace_id`, `span_id`, `request_id`, `principal_id`
   and a second `tenant_id` with the same value. None is request content.
+
+**The request path (S21c).** Two changes cut list cost. The compile cache
+helps every list; the statistic helps only lists whose row ACL renders a group
+clause:
+
+- **The type version is compiled once, not per list** (TICK-1245, PR #1037).
+  The list handler used to run `metadata.Compile` on the entity-type version
+  for every request; it is now cached. The no-filter control fell to 72.3 /
+  76.1 ms (ACL / no ACL), and the 0.25% `in` cell without an ACL went from
+  156.9 to 125.4 ms (`docs/reviews/tick-1245-list-request-path.md`).
+- **An MCV statistic for the group ACL leaf** (TICK-1292, brought onto the
+  S21c branch by TICK-1309, PR #1148). Migration
+  `20261206140000_records_acl_group_mcv.sql` adds `CREATE STATISTICS
+  records_acl_group_mcv (mcv) ON entity_definition_id, assignment_group_id`.
+  Per-column statistics counted the group grant's non-NULL fraction twice
+  and estimated Alice's 20,137-row group at 1,000, so her AND-filter page
+  walked the whole group first. With the MCV list the estimate is the
+  group's true share and the page reads the side rows first. `tenant_id` is
+  left out on purpose, so plain tenant-and-type lists keep their plans
+  (`docs/data/tick-1292-acl-group-estimate.md`).
 
 The `RecordsDataFilterListSlow` alert reads the histogram; its runbook, from
 the alert to the tenant, is on the [observability

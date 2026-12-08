@@ -269,6 +269,14 @@ stories:
       - docs/acceptance/S21b/README.md
       - docs/acceptance/S21b/fresh-stack-run.txt
       - docs/data/field-index-measured.md
+  - id: S21c
+    issue: TICK-1159
+    title: The 40% filter under a row access rule lists within 350 ms
+    status: in-progress
+    evidence:
+      - docs/acceptance/S21/README.md
+      - docs/acceptance/S21/evidence/e2-summary.md
+      - docs/data/adr-006-a2-gate.md
   - id: S22
     issue: TICK-740
     title: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan

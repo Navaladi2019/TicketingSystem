@@ -340,6 +340,8 @@
             label: "Filter on flagged fields"
           - page: stories/s21b.md
             label: "Watch slow filtered lists (in progress)"
+          - page: stories/s21c.md
+            label: "40% filter under a row rule in 350 ms (in progress)"
           - page: stories/s22.md
             label: "Unflag fields, raise the limit"
           - page: stories/s29.md
