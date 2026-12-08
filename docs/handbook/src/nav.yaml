@@ -54,6 +54,8 @@
       label: "Workflows"
     - page: database/audit.md
       label: "Audit"
+    - page: database/embedding.md
+      label: "Host apps"
     - page: database/numbering.md
       label: "Record numbers"
 - group: "How it works"
@@ -130,6 +132,10 @@
             label: "ACL and field masks on the read side"
           - page: security/10-audit-chain.md
             label: "Audit chain and offline verify"
+          - page: security/11-host-apps.md
+            label: "Host apps: client gate and origins"
+          - page: security/12-integration-principals.md
+            label: "Integration principals"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -258,8 +264,18 @@
             label: "E3: SP-4 delete cost is residual R-g; slot order key adopted; no per-group merge"
           - page: adr/adr-006-e4.md
             label: "E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope"
+          - page: adr/adr-006-e5.md
+            label: "E5: (3e) per-cell calibrated gate; band (ii) floor only"
+          - page: adr/adr-006-e6.md
+            label: "E6: hidden-value page is a residual; promotion is the remedy"
           - page: adr/adr-006-a3.md
             label: "A3: a heavy filterable field may be promoted to a typed slot column"
+          - page: adr/adr-006-a4.md
+            label: "A4: all-rows callers count a single side-table filter from the value index"
+          - page: adr/adr-006-e7.md
+            label: "E7: A4's driven-count bound and plan test hold for eq only"
+          - page: adr/adr-006-a5.md
+            label: "A5: OFFSET 0 keeps the 1,001-row driven count for range and in"
           - page: adr/adr-006-a6.md
             label: "A6: the budgeted count runs beside the page, on its own count pool"
       - page: adr/adr-007.md
@@ -285,6 +301,8 @@
             label: "A3: a concentrated type under a large subtree reads its own records (R)"
           - page: adr/adr-010-a4.md
             label: "A4: R's count reads a covering records_list_updated"
+          - page: adr/adr-010-a5.md
+            label: "A5: a selective text filter drives the region count (driver F)"
           - page: adr/adr-010-e1.md
             label: "E1: CI-6 SQL text equal up to two named rewrites"
           - page: adr/adr-010-e2.md
@@ -340,6 +358,12 @@
             label: "Watch slow filtered lists (in progress)"
           - page: stories/s22.md
             label: "Unflag fields, raise the limit"
+          - page: stories/s23.md
+            label: "Host apps call the API"
+          - page: stories/s24.md
+            label: "Host backends as integration principals"
+          - page: stories/s26.md
+            label: "Records on another company's page"
           - page: stories/s29.md
             label: "Old records get a new default"
           - page: stories/s21d.md
@@ -362,6 +386,8 @@
             label: "Go 1.27, UUIDv7 ids and strict JSON"
           - page: stories/s28.md
             label: "Time to the first workflow-routed record (X1a)"
+          - page: stories/s33.md
+            label: "Onboarding leaves a platform-only audit record"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md
@@ -376,6 +402,12 @@
       label: "Go toolchain and setup"
     - page: operations/sdk.md
       label: "Using the TypeScript SDK"
+    - page: operations/host-apps.md
+      label: "Registering a host app"
+    - page: operations/host-backends.md
+      label: "Registering a host backend"
+    - page: operations/embedding.md
+      label: "Embedding records in your app"
     - page: operations/observability.md
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md

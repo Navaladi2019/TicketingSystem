@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
@@ -40,8 +41,8 @@ const (
 // subject kc-shared exists in both tenants, as Keycloak ids may.
 func seedResolution(t *testing.T, super *pgx.Conn, issuer string) {
 	t.Helper()
-	exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active'), ($2, 'active')", tenantA, tenantB)
-	exec(t, super, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
+	execTenants(t, super, platformtest.Create, []any{tenantA, tenantB}, "INSERT INTO tenants (id, state) VALUES ($1, 'active'), ($2, 'active')", tenantA, tenantB)
+	execTenants(t, super, platformtest.Update, []any{tenantA, tenantB}, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
 		($1, $3, 'org-a', '{idp-a}'), ($2, $3, 'org-b', '{idp-b}')`, tenantA, tenantB, issuer)
 	for _, p := range []struct{ tenant, id, sub, links string }{
 		{tenantA, t17PrincipalA, "kc-shared", "[]"},
@@ -101,7 +102,8 @@ func TestT17ResolvesFromBindingAndPrincipal(t *testing.T) {
 	// Groups in id order, as the measured query sorts them.
 	want := identity.Principal{
 		TenantID: uuid.MustParse(tenantA), PrincipalID: uuid.MustParse(t17PrincipalA),
-		Groups: []uuid.UUID{uuid.MustParse(t17GroupA1), uuid.MustParse(t17GroupA2)},
+		Groups:   []uuid.UUID{uuid.MustParse(t17GroupA1), uuid.MustParse(t17GroupA2)},
+		ClientID: "nava-web",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("kc-shared via org-a = %+v, want %+v", got, want)
@@ -206,7 +208,7 @@ func TestT17aRefusesNonActiveTenant(t *testing.T) {
 		t.Fatalf("active tenant: %+v, %v; want tenant A", got, err)
 	}
 
-	exec(t, super, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantA)
+	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantA)
 	got, err := resolve()
 	if !errors.Is(err, identity.ErrTenantUnresolved) || !strings.HasSuffix(err.Error(), ": tenant not active") || !reflect.DeepEqual(got, identity.Principal{}) {
 		t.Fatalf("provisioning tenant: %+v, %v; want tenant_unresolved: tenant not active", got, err)
@@ -218,6 +220,7 @@ func TestT17aRefusesNonActiveTenant(t *testing.T) {
 	}
 
 	for _, state := range []string{"suspended", "deleted", "disabled", "", "ACTIVE"} {
+		// platform-entry: refused (23514 tenants_state_check)
 		_, err := super.Exec(t.Context(), "UPDATE tenants SET state = $2 WHERE id = $1", tenantA, state)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.ConstraintName != "tenants_state_check" {
@@ -225,7 +228,7 @@ func TestT17aRefusesNonActiveTenant(t *testing.T) {
 		}
 	}
 
-	exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
+	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
 	if got, err := resolve(); err != nil || got.TenantID != uuid.MustParse(tenantA) {
 		t.Fatalf("re-activated tenant: %+v, %v; want tenant A", got, err)
 	}
@@ -236,7 +239,7 @@ func TestT17aStoreReadsTenantState(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
 	seedResolution(t, super, "https://kc.example/realms/nava")
-	exec(t, super, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantB)
+	execTenant(t, super, platformtest.StateChange, tenantB, "UPDATE tenants SET state = 'provisioning' WHERE id = $1", tenantB)
 	s := pgstore.New(appPool(t))
 	for org, want := range map[string]string{"org-a": "active", "org-b": "provisioning"} {
 		b, err := s.Binding(t.Context(), "https://kc.example/realms/nava", org)

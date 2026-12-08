@@ -1,0 +1,35 @@
+meta {
+  name: S24.27 AC4: Kit B's admin cannot see kit-backend: GET 404
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{core_url}}/api/v1/embedding-clients/kit-backend
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_b_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_b_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  N.status(404);
+  test('code not_found', () => expect(N.json().code).to.eql('not_found'));
+  test('names nothing of Kit A', () => expect(N.text()).to.not.include(K.tenant('a').tenant_id));
+}
+
+docs {
+  Kit B never enabled it; tenant A's row is not visible from tenant B.
+}

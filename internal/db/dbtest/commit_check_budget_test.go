@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // P5-11-E3b (TICK-509): the two commit-check budget rows of ADR-004-E3
@@ -128,7 +130,16 @@ func budgetFixture(t *testing.T) *pgx.Conn {
 		exec(t, super, "CREATE CONSTRAINT TRIGGER "+a.table+"_cc AFTER INSERT ON "+a.table+
 			" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "+a.fn+"('record', 'id')")
 	}
-	exec(t, super, "INSERT INTO tenants (id, state) SELECT "+fixtureTenant("g")+", 'active' FROM generate_series(1, 50) g ON CONFLICT DO NOTHING")
+	// The 50 fixture tenants with their platform entries (ADR-004-A3), seeded
+	// before any timed section.
+	keys := make([]any, 0, 50)
+	for g := 1; g <= 50; g++ {
+		keys = append(keys, fixtureTenantID(g))
+	}
+	if _, err := platformtest.ExecTenants(context.Background(), super, platformtest.Create, keys,
+		"INSERT INTO tenants (id, state) SELECT "+fixtureTenant("g")+", 'active' FROM generate_series(1, 50) g ON CONFLICT DO NOTHING"); err != nil {
+		t.Fatalf("insert fixture tenants: %v", err)
+	}
 	budgetYoung(t, super)
 	if got := queryString(t, super, "SELECT count(*)::text FROM pg_inherits WHERE inhparent = 'audit_log'::regclass"); got != fmt.Sprint(budgetPartitionCount) {
 		t.Fatalf("audit_log has %s partitions, want %d", got, budgetPartitionCount)

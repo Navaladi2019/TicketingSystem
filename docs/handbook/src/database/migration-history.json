@@ -1556,15 +1556,162 @@
       ]
     },
     {
-      "file": "20261206140000_records_acl_group_mcv.sql",
+      "file": "20261203233500_audit_log_subject_embedding_client.sql",
       "on_main": true,
-      "commit": "95895bdc",
-      "date": "2026-12-07",
-      "pr": "1131",
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
       "story": "",
       "tickets": [
-        "TICK-1292"
+        "TICK-802",
+        "TICK-810"
       ]
+    },
+    {
+      "file": "20261203233600_audit_log_subject_embedding_client_validate.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-810"
+      ]
+    },
+    {
+      "file": "20261203233700_embedding_client_tables.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-810"
+      ]
+    },
+    {
+      "file": "20261204100000_audit_log_envelope_v2.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-817"
+      ]
+    },
+    {
+      "file": "20261204100100_audit_log_envelope_v2_validate.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-817"
+      ]
+    },
+    {
+      "file": "20261204100300_audit_log_action_read.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-815"
+      ]
+    },
+    {
+      "file": "20261204100400_audit_log_action_read_validate.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-815"
+      ]
+    },
+    {
+      "file": "20261204100500_embedding_client_audit_commit_check.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-815"
+      ]
+    },
+    {
+      "file": "20261204120000_platform_audit_log.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-1266"
+      ]
+    },
+    {
+      "file": "20261204130000_embedding_client_registry_registration_hash.sql",
+      "on_main": true,
+      "commit": "705054c7",
+      "date": "2026-12-05",
+      "pr": "1091",
+      "story": "",
+      "tickets": [
+        "TICK-802",
+        "TICK-1263"
+      ]
+    },
+    {
+      "file": "20261205120000_tenant_platform_audit_commit_checks.sql",
+      "on_main": true,
+      "commit": "a20c0918",
+      "date": "2026-12-05",
+      "pr": "1114",
+      "story": "S33",
+      "tickets": [
+        "TICK-1268",
+        "TICK-1270"
+      ]
+    },
+    {
+      "file": "20261205172632_principal_kind.sql",
+      "on_main": true,
+      "commit": "aa02845c",
+      "date": "2026-12-06",
+      "pr": "1124",
+      "story": "",
+      "tickets": [
+        "TICK-804"
+      ]
+    },
+    {
+      "file": "20261205172634_principal_kind_validate.sql",
+      "on_main": true,
+      "commit": "aa02845c",
+      "date": "2026-12-06",
+      "pr": "1124",
+      "story": "",
+      "tickets": [
+        "TICK-804"
+      ]
+    },
+    {
+      "file": "20261206140000_records_acl_group_mcv.sql",
+      "on_main": false
     }
   ]
 }

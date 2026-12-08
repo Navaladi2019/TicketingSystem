@@ -52,6 +52,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/estimates"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -130,6 +132,28 @@ const perfRegionBranchField = `"branch": {"type": "string", "maxLength": 40, "x-
 
 // perfRegionBranchFilter is the list query for perfRegionBranch.
 var perfRegionBranchFilter = fmt.Sprintf("filter%%5Bbranch%%5D=ou-%d", perfRegionBranch) //nolint:gochecknoglobals // read-only bench fixture
+
+// perfRegionConc is bench_conc's record count: NAVA_PERF_REGION_CONC, default
+// 20,000 (TICK-1244 raises it to 200,000 and 400,000; the seed has 400,000
+// tickets to copy from).
+func perfRegionConc() int { return perfRegionEnvInt("NAVA_PERF_REGION_CONC", 20000) }
+
+// perfRegionBranchCap is how many bench_conc records may be on branch
+// ou-9103: NAVA_PERF_REGION_BRANCH_CAP, default no cap (every record of the
+// branch, about 222 at 20,000).
+func perfRegionBranchCap() int { return perfRegionEnvInt("NAVA_PERF_REGION_BRANCH_CAP", 1<<30) }
+
+func perfRegionEnvInt(name string, def int) int {
+	v := os.Getenv(name)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		panic(fmt.Sprintf("%s=%q: want a positive integer", name, v))
+	}
+	return n
+}
 
 // perfRegion is the region bench's state once its setup ran.
 type perfRegion struct {
@@ -235,12 +259,24 @@ func (e *perfEnv) regionReqs(t *testing.T, key, query, persona string) []perfReq
 	out := make([]perfReq, 0, 2*len(e.agents))
 	for _, tok := range e.agents {
 		scored := "r" + tok
-		if persona == "count-only" {
+		switch persona {
+		case "count-only":
 			scored = "region-only"
+		case "admin":
+			scored = "admin-large"
 		}
 		out = append(out, perfReq{scored, path, ""}, perfReq{tok, path, ""})
 	}
 	return out
+}
+
+// perfRegionPersonas are the callers of a set's rows. The root branch-only set
+// also has the admin list, a caller no region policy narrows (TICK-1244).
+func perfRegionPersonas(s perfRegionSet) []string {
+	if s.query == perfRegionBranchFilter && slices.Equal(s.pres, []int{0}) {
+		return []string{"agents", "count-only", "admin"}
+	}
+	return []string{"agents", "count-only"}
 }
 
 // regionDefs are the region rows: every set, agents then count-only, 1
@@ -249,7 +285,7 @@ func (e *perfEnv) regionDefs(t *testing.T) []perfDef {
 	t.Helper()
 	var out []perfDef
 	for _, s := range perfRegionSets() {
-		for _, persona := range []string{"agents", "count-only"} {
+		for _, persona := range perfRegionPersonas(s) {
 			out = append(out, perfDef{perfRegionName(s, persona), "list", "large", func() []perfReq { return e.regionReqs(t, s.key, s.query, persona) }, 1})
 		}
 	}
@@ -261,7 +297,7 @@ func (e *perfEnv) regionExtras(t *testing.T) map[string]perfExtra {
 	t.Helper()
 	m := map[string]perfExtra{}
 	for _, s := range perfRegionSets() {
-		for _, persona := range []string{"agents", "count-only"} {
+		for _, persona := range perfRegionPersonas(s) {
 			m[perfRegionName(s, persona)] = perfExtra{before: func() { e.regionBefore(t, s) }, unscored: s.info}
 		}
 	}
@@ -399,13 +435,19 @@ DROP TABLE IF EXISTS bench_x_src;
 CREATE UNLOGGED TABLE bench_x_src AS SELECT * FROM records WHERE tenant_id = $T AND entity_definition_id = $D ORDER BY md5(id::text || 'rare') LIMIT 500;
 UPDATE bench_x_src m SET id = gen_random_uuid(), entity_definition_id = $R,
   org_unit_id = (SELECT b.id FROM bench_ou b WHERE b.leaf_no = abs(hashtext(m.id::text || 'r')) % 9000);
-INSERT INTO bench_x_src SELECT * FROM records WHERE tenant_id = $T AND entity_definition_id = $D ORDER BY md5(id::text || 'conc') LIMIT 20000;
+INSERT INTO bench_x_src SELECT * FROM records WHERE tenant_id = $T AND entity_definition_id = $D ORDER BY md5(id::text || 'conc') LIMIT $NCONC;
 UPDATE bench_x_src m SET id = gen_random_uuid(), entity_definition_id = $C,
   org_unit_id = (SELECT b.id FROM bench_ou b WHERE b.depth = 4 AND b.pre >= 9101 AND b.pre < 9202 ORDER BY b.pre OFFSET (abs(hashtext(m.id::text || 'c')) % 90) LIMIT 1)
   WHERE m.entity_definition_id = $D;
 -- TICK-1101: bench_conc's branch field names the branch the record sits in.
-UPDATE bench_x_src m SET data = m.data || jsonb_build_object('branch', 'ou-' || b.pre)
-  FROM bench_ou b WHERE b.id = m.org_unit_id AND m.entity_definition_id = $C;
+-- TICK-1244: at a type size above 20,000 the branch ou-9103 keeps at most $BCAP
+-- records (the rest of its records say ou-9103-o), so the filter stays selective
+-- while the type grows.
+UPDATE bench_x_src m SET data = m.data || jsonb_build_object('branch',
+    CASE WHEN b.pre = 9103 AND s.rn > $BCAP THEN 'ou-9103-o' ELSE 'ou-' || b.pre END)
+  FROM bench_ou b, (SELECT id, row_number() OVER (PARTITION BY org_unit_id ORDER BY id) AS rn
+                    FROM bench_x_src WHERE entity_definition_id = $C) s
+  WHERE b.id = m.org_unit_id AND s.id = m.id AND m.entity_definition_id = $C;
 DO $$ DECLARE c text; BEGIN
   SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) INTO c FROM information_schema.columns
    WHERE table_schema = 'public' AND table_name = 'records' AND is_generated = 'NEVER';
@@ -451,7 +493,7 @@ func (e *perfEnv) regionSetup(t *testing.T) {
 		}
 		e.region.defs[k] = id
 	}
-	q := strings.NewReplacer("$T", "'"+e.large.id.String()+"'::uuid", "$D", "'"+e.region.defs["ticket"].String()+"'::uuid",
+	q := strings.NewReplacer("$NCONC", strconv.Itoa(perfRegionConc()), "$BCAP", strconv.Itoa(perfRegionBranchCap()), "$T", "'"+e.large.id.String()+"'::uuid", "$D", "'"+e.region.defs["ticket"].String()+"'::uuid",
 		"$R", "'"+e.region.defs["bench_rare"].String()+"'::uuid", "$C", "'"+e.region.defs["bench_conc"].String()+"'::uuid").Replace(perfRegionSetupSQL)
 	if _, err := e.super.Exec(ctx, q); err != nil {
 		t.Fatalf("region setup: %v", err)
@@ -499,7 +541,7 @@ func (e *perfEnv) regionBranchCheck(t *testing.T) {
 		e.large.id, e.region.defs["bench_conc"], fmt.Sprintf("ou-%d", perfRegionBranch)).Scan(&state, &recs, &side, &hit); err != nil {
 		t.Fatalf("bench_conc branch field: %v", err)
 	}
-	if state != "ready" || side != recs || hit == 0 {
+	if state != "ready" || recs != int64(perfRegionConc()) || side != recs || hit == 0 {
 		t.Fatalf("bench_conc branch field: state %s, %d side rows for %d records, %d on ou-%d", state, side, recs, hit, perfRegionBranch)
 	}
 	t.Logf("REGION branch field on bench_conc: ready, %d side rows, %d on ou-%d", side, hit, perfRegionBranch)
@@ -510,7 +552,15 @@ func (e *perfEnv) regionBranchCheck(t *testing.T) {
 // fill, so every perf tenant gets a binding first, as a live tenant has.
 func (e *perfEnv) regionRefresh(t *testing.T) {
 	t.Helper()
-	e.exec(t, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id)
+	var perfTenants []string
+	if err := e.super.QueryRow(t.Context(), "SELECT coalesce(array_agg(tenant_id::text), '{}') FROM perf_tenant").Scan(&perfTenants); err != nil {
+		t.Fatalf("perf tenants: %v", err)
+	}
+	keys := make([]any, len(perfTenants))
+	for i, id := range perfTenants {
+		keys[i] = id
+	}
+	execTenants(t, e.super, platformtest.Update, keys, `INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id)
 		SELECT tenant_id, 'https://kc.perf.test/realms/nava', 'perf-org-' || tn FROM perf_tenant ON CONFLICT DO NOTHING`)
 	e.estimatesCycle(t)
 	for _, k := range []string{"ticket", "bench_rare", "bench_conc"} {

@@ -1,0 +1,115 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/entity-types/incident/access",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "version": 1,
+      "rules": {
+        "format": 2,
+        "conditions": [],
+        "policies": [
+          {
+            "name": "default_admins",
+            "ops": [
+              "read",
+              "write",
+              "internal"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "member_of": {
+                        "groups": [
+                          "b9993b89-2868-54bd-9df9-2f57f0a5290f"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "default_requester",
+            "ops": [
+              "read"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "cmp": {
+                        "column": "requester_id",
+                        "op": "eq",
+                        "caller": "self"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "default_requester_new",
+            "ops": [
+              "read",
+              "write"
+            ],
+            "when": {
+              "all": [
+                {
+                  "any": [
+                    {
+                      "cmp": {
+                        "column": "requester_id",
+                        "op": "eq",
+                        "caller": "self"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "cmp": {
+                    "column": "state",
+                    "op": "eq",
+                    "values": [
+                      "new"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "masks": [],
+      "published_by": null,
+      "published_at": "2026-12-05T21:07:14.993518Z"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "format 2",
+      "status": "pass"
+    }
+  ]
+}

@@ -475,3 +475,40 @@ func e10ExportCases(cs []ChainCase) ([]Export, error) {
 	}
 	return out, nil
 }
+
+// v2ExportCases are the envelope v2 export vectors (ADR-007 D5, CI-E12),
+// over the whole chain: v1 entries, the E10 entry, then two v2 entries.
+func v2ExportCases(cs []ChainCase) ([]Export, error) {
+	all := func(ChainCase) bool { return true }
+	reason := func(s string) *string { return &s }
+	via := byName(cs, v2ViaClientCase)
+	if via.Envelope.EnvelopeVersion != chain.EnvelopeV2 || cs[len(cs)-1].Envelope.EnvelopeVersion != chain.EnvelopeV2 {
+		return nil, fmt.Errorf("export: the chain does not end with the envelope v2 cases")
+	}
+	seq := fmt.Sprint(via.Seq)
+	var cases []exportCase
+	cases = append(cases, exportCase{name: "envelope-v2-mixed-honest", review: "ADR-007 D5", expect: FilePass,
+		file: rangeExport(cs, filterBlock{}, all)})
+	{ // Another host app written into the line of a v2 entry.
+		f := rangeExport(cs, filterBlock{}, all)
+		f.entryAt(via.Seq).Envelope.ViaClientID = new("host-app-z")
+		cases = append(cases, exportCase{name: "envelope-v2-via-client-id-flipped", review: "ADR-007 D5", expect: FileTampered,
+			reason: reason(ExpectEnvelopeMismatch), lines: map[string]string{seq: LineTampered}, file: f})
+	}
+	{ // The v2 entry relabelled as v1: both members dropped.
+		f := rangeExport(cs, filterBlock{}, all)
+		e := f.entryAt(via.Seq)
+		e.Envelope.EnvelopeVersion, e.Envelope.ViaClientID = 0, nil
+		cases = append(cases, exportCase{name: "envelope-v2-relabelled-v1", review: "ADR-007 D5", expect: FileTampered,
+			reason: reason(ExpectEnvelopeMismatch), lines: map[string]string{seq: LineTampered}, file: f})
+	}
+	out := make([]Export, 0, len(cases))
+	for _, c := range cases {
+		lines, err := c.file.lines()
+		if err != nil {
+			return nil, fmt.Errorf("export %s: %w", c.name, err)
+		}
+		out = append(out, Export{Name: c.name, Review: c.review, Expect: c.expect, Reason: c.reason, LineOutcomes: c.lines, JSONL: lines})
+	}
+	return out, nil
+}

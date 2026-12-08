@@ -1,0 +1,30 @@
+meta {
+  name: S23.24 AC3: B's kit-host token, no Origin: 403 client_not_enabled
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_host}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+}
+
+docs {
+  Without an Origin the origin check is skipped, but the enabled check is not.
+}

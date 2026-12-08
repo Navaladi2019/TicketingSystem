@@ -70,7 +70,8 @@ wait_healthy "$pg" 120
 NAVA_TEST_PG_URL="postgres://pgadmin:test-only@127.0.0.1:$(hostport "$pg" 5432)/postgres"
 export NAVA_TEST_PG_URL
 
-# The CI-5 stream, then the check. Two streams cover the identitystack
+# The CI-5 stream (TestCI5, and TestE14: ADR-007-A1 CI-E14a-d, CI-E15,
+# embedding_org_scope_test.go, TICK-852), then the check. Two streams cover the identitystack
 # registered suites: this one (TestCI5, ci5_isolation_test.go, behind the ci5
 # tag) and the stack one make stack-test-identity writes (every other test in
 # the package, built without ci5). suiteran -in checks them together with
@@ -79,7 +80,7 @@ export NAVA_TEST_PG_URL
 ci5_stream="${CI5_STREAM:-ci5.json}"
 stack_stream="${IDENTITY_STREAM:-identity-stream.json}"
 status=0
-go test -tags identitystack,ci5 -count=1 -json -run '^TestCI5$' ./internal/identitystack "$@" >"$ci5_stream" || status=1
+go test -tags identitystack,ci5 -count=1 -json -run '^(TestCI5|TestE14|TestIntegrationPrincipalSync|TestServiceAccountUsernameSquat)$' ./internal/identitystack "$@" >"$ci5_stream" || status=1
 go run ./tools/ci/ci5report -out "${CI5_REPORT:-ci5-report.md}" <"$ci5_stream" || status=1
 # Standalone run: make stack-test-identity has not written its stream.
 if [ ! -s "$stack_stream" ]; then

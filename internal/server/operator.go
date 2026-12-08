@@ -17,11 +17,13 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/numberformats"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/clientgate"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 
 // operatorPrefix is the part of the contract served to operators only. Its
@@ -42,17 +44,28 @@ type Onboarder interface {
 type Option func(*options)
 
 type options struct {
-	operators identity.OperatorResolver
-	onboarder Onboarder
+	// embedBundle serves /embed/v1/ (WithEmbedBundle, TICK-837).
+	embedBundle http.Handler
+	operators   identity.OperatorResolver
+	onboarder   Onboarder
 	// limitsPool is the nava_onboard pool of the operator's tenant limits route
 	// (WithOperatorLimits).
 	limitsPool *pgxpool.Pool
+	// embeddingPool (nava_onboard) and hostClients serve the operator's
+	// host-app registration (WithOperatorEmbeddingClients).
+	embeddingPool *pgxpool.Pool
+	hostClients   identity.HostClientAdmin
 	// fieldIndexPool is the nava_app pool of the operator's promote and
 	// demote routes (WithOperatorFieldIndex).
 	fieldIndexPool *pgxpool.Pool
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
 	// nava-onboard process mounts the operator routes only.
 	operatorOnly bool
+	// firstParty is NAVA_FIRST_PARTY_CLIENTS (WithFirstPartyClients).
+	firstParty []string
+	// clientStore replaces the PostgreSQL embedding_client lookup of the client
+	// gate; set by tests only (export_test.go).
+	clientStore clientgate.Store
 	// rate and shared configure the per-tenant limiter (T24).
 	rate   config.RateLimit
 	shared ratelimit.Limiter
@@ -67,6 +80,8 @@ type options struct {
 	skipCount  bool
 	// listStatement: see handlers.
 	listStatement func(sql string, args []any)
+	// listQuery: see handlers.
+	listQuery func(lq pipeline.ListQuery, filter string)
 	// listIndexTerm: the I5 mutants' side-table term seam (WithListIndexTerm).
 	listIndexTerm IndexTerm
 	// countBudgetOverride and countParallel: see handlers.
@@ -95,6 +110,9 @@ type options struct {
 	allocPool *pgxpool.Pool
 	// countPool is the list count's pool (WithCountPool).
 	countPool *pgxpool.Pool
+	// devOrigins admits http://localhost origins in an embedding client's
+	// allowed origins (WithDevOrigins, NAVA_ENV=dev).
+	devOrigins bool
 	// nfGate overrides the number-format publish gate; set by tests only.
 	nfGate *numberformats.Gate
 	// typePublishCheck overrides the per-type publish authorisation; set by
@@ -102,9 +120,20 @@ type options struct {
 	typePublishCheck TypePublishCheck
 }
 
+// WithFirstPartyClients sets the Keycloak client ids the client gate lets
+// through with no lookup (NAVA_FIRST_PARTY_CLIENTS, ADR-007 D2). Without it
+// every tenant request is looked up, and refused unless its client is an
+// enabled embedding client.
+func WithFirstPartyClients(ids []string) Option { return func(o *options) { o.firstParty = ids } }
+
 // WithPool gives the tenant routes their database (the nava_app pool). Tenant
 // writes also need it for the Idempotency-Key store.
 func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
+
+// WithDevOrigins lets a tenant admin list http://localhost[:port] among an
+// embedding client's allowed origins. It is set when NAVA_ENV=dev and never
+// otherwise: production origins are https only (ADR-007 D13).
+func WithDevOrigins(dev bool) Option { return func(o *options) { o.devOrigins = dev } }
 
 // WithNumberFormatGate replaces the number-format publish gate (default: the
 // catalog probe, cached 60 s). Tests inject a probe and a clock.
@@ -270,7 +299,7 @@ func (h *handlers) OnboardTenant(ctx context.Context, req api.OnboardTenantReque
 	if err != nil {
 		return nil, onboardError(err)
 	}
-	out := api.OnboardedTenant{TenantId: res.TenantID, State: api.Active}
+	out := api.OnboardedTenant{TenantId: res.TenantID, State: api.OnboardedTenantStateActive}
 	if res.Replayed {
 		return api.OnboardTenant200JSONResponse(out), nil
 	}

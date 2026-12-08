@@ -15,7 +15,7 @@ import (
 // one exception is temporal-server, skipped because the changes job found the
 // module unchanged (TEMPORAL_SERVER=false). TICK-827: likewise sdk, skipped
 // because the changes job found neither the API nor the SDK changed
-// (SDK=false).
+// (SDK=false). TICK-832: likewise widget (WIDGET=false).
 func TestFullSuite(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -26,7 +26,7 @@ func TestFullSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
 	tsrv := func(result string) string {
 		return strings.Replace(green, "temporal-server=success", "temporal-server="+result, 1)
 	}
@@ -52,7 +52,7 @@ func TestFullSuite(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.CommandContext(context.Background(), sh, script)
-			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER="+tc.tsrv, "SDK=true", "FULL=true")
+			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER="+tc.tsrv, "SDK=true", "WIDGET=true", "FULL=true")
 			out, err := cmd.CombinedOutput()
 			if tc.ok && err != nil {
 				t.Fatalf("want success, got %v\n%s", err, out)
@@ -76,7 +76,7 @@ func TestFullSuiteSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"=success", job+"="+result, 1)
 	}
@@ -100,7 +100,7 @@ func TestFullSuiteSDK(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.CommandContext(context.Background(), sh, script)
-			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER="+tc.tsrv, "SDK="+tc.sdk, "FULL=true")
+			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER="+tc.tsrv, "SDK="+tc.sdk, "WIDGET=true", "FULL=true")
 			out, err := cmd.CombinedOutput()
 			if tc.ok && err != nil {
 				t.Fatalf("want success, got %v\n%s", err, out)
@@ -125,7 +125,7 @@ func TestFullSuiteIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"="+"success", job+"="+result, 1)
 	}
@@ -147,7 +147,52 @@ func TestFullSuiteIsolation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.CommandContext(context.Background(), sh, script)
-			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER=true", "SDK=true", "FULL="+tc.full)
+			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER=true", "SDK=true", "WIDGET=true", "FULL="+tc.full)
+			out, err := cmd.CombinedOutput()
+			if tc.ok && err != nil {
+				t.Fatalf("want success, got %v\n%s", err, out)
+			}
+			if !tc.ok && err == nil {
+				t.Fatalf("want failure, got success\n%s", out)
+			}
+		})
+	}
+}
+
+// TICK-832: widget may be skipped only when the changes job found neither
+// widget/ nor sdk/ts changed (WIDGET=false); that never excuses another job.
+func TestFullSuiteWidget(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh on PATH")
+	}
+	root, err := git("rev-parse", "--show-toplevel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
+	with := func(job, result string) string {
+		return strings.Replace(green, job+"=success", job+"="+result, 1)
+	}
+	for _, tc := range []struct {
+		name    string
+		results string
+		widget  string // needs.changes.outputs.widget
+		ok      bool
+	}{
+		{"widget succeeded", green, "true", true},
+		{"widget skipped, widget and sdk/ts unchanged", with("widget", "skipped"), "false", true},
+		{"widget skipped, widget or sdk/ts changed", with("widget", "skipped"), "true", false},
+		{"widget skipped, no decision", with("widget", "skipped"), "", false},
+		{"widget failed, unchanged", with("widget", "failure"), "false", false},
+		{"widget cancelled, unchanged", with("widget", "cancelled"), "false", false},
+		{"widget missing", strings.Replace(green, " widget=success", "", 1), "false", false},
+		{"another job skipped, widget unchanged", with("stack", "skipped"), "false", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.CommandContext(context.Background(), sh, script)
+			cmd.Env = append(os.Environ(), "RESULTS="+tc.results, "TEMPORAL_SERVER=true", "SDK=true", "WIDGET="+tc.widget, "FULL=true")
 			out, err := cmd.CombinedOutput()
 			if tc.ok && err != nil {
 				t.Fatalf("want success, got %v\n%s", err, out)

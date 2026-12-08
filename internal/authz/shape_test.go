@@ -248,6 +248,7 @@ func TestShapeMetricsCarryOnlyTheShape(t *testing.T) {
 	countShape(ctx, ShapeC3)
 	countShape(ctx, ShapeWalk)
 	countShape(ctx, ShapeRecords)
+	countShapeLabel(ctx, shapeLabelFilter)
 	observeProbe(ctx, 3*time.Millisecond)
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
@@ -269,8 +270,8 @@ func TestShapeMetricsCarryOnlyTheShape(t *testing.T) {
 					shapes = append(shapes, v.AsString())
 				}
 				slices.Sort(shapes)
-				if !slices.Equal(shapes, []string{"c3", "records", "walk"}) {
-					t.Errorf("%s shapes %v, want [c3 records walk]", m.Name, shapes)
+				if !slices.Equal(shapes, []string{"c3", "filter", "records", "walk"}) {
+					t.Errorf("%s shapes %v, want [c3 filter records walk]", m.Name, shapes)
 				}
 			case UnderProbeMetric:
 				seen[m.Name] = true
@@ -338,6 +339,11 @@ type shapeTx struct {
 	p3         *int64
 	folded     []string
 	foldedArgs [][]any
+	// The probe with eligible filters (ADR-010-A5): fs are the f columns (0
+	// when not set), p3 the m' value.
+	fs           []int64
+	filtered     []string
+	filteredArgs [][]any
 }
 
 type shapeRow func(dest ...any) error
@@ -355,6 +361,25 @@ func (tx *shapeTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row 
 				return pgx.ErrNoRows
 			}
 			*dest[0].(*int64) = *tx.estimate
+			return nil
+		})
+	case strings.Contains(sql, "FROM rfv_text"):
+		tx.filtered = append(tx.filtered, sql)
+		tx.filteredArgs = append(tx.filteredArgs, args)
+		return shapeRow(func(dest ...any) error {
+			if tx.probeE != nil {
+				return tx.probeE
+			}
+			if strings.HasPrefix(sql, "SELECT acl_s.n") {
+				*dest[0].(*int64) = min(tx.units, args[4].(int64))
+				dest = dest[1:]
+			}
+			for i, d := range dest[:len(dest)-1] {
+				if i < len(tx.fs) {
+					*d.(*int64) = tx.fs[i]
+				}
+			}
+			*dest[len(dest)-1].(**int64) = tx.p3
 			return nil
 		})
 	case strings.HasSuffix(sql, ") acl_z) acl_s"):

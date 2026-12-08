@@ -18,6 +18,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/embedbundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
@@ -41,6 +42,10 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	cfg, err := config.Load(lookup)
 	if err != nil {
 		return err
+	}
+	// ADR-007 D2: with no first-party client every request would be refused.
+	if len(cfg.FirstPartyClients) == 0 {
+		return errors.New("config: NAVA_FIRST_PARTY_CLIENTS: required")
 	}
 	// ADR-004-A1 A1-6 (PLAN-005-A1 D-A1-6): only nava-core loads the audit
 	// reader's DSN, and it does not start without it.
@@ -105,8 +110,14 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		return err
 	}
 	defer auditPool.Close()
-	public, err := server.NewHandler(log, tel, resolver, paths, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
-		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes))
+	bundle, err := embedbundle.Handler(embedbundle.Embedded())
+	if err != nil {
+		_ = tel.Shutdown(context.WithoutCancel(ctx))
+		return err
+	}
+	public, err := server.NewHandler(log, tel, resolver, paths, server.WithEmbedBundle(bundle), server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
+		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithDevOrigins(cfg.Dev),
+		server.WithFirstPartyClients(cfg.FirstPartyClients))
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err

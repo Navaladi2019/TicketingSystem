@@ -54,6 +54,8 @@ type ListQuery struct {
 	// TotalCap+1 records for it whatever the size of the region. The page
 	// never uses them.
 	CountDrivers []CountDriver
+	// CountArgs are bound by the count statement alone, after Args.
+	CountArgs []any
 	// CountWhere, when set, replaces Where in the count statement, and
 	// CountBranches, when set, replaces Branches (one per branch): the same
 	// terms with a region leaf in its count form (authz.ListRead), binding
@@ -153,9 +155,12 @@ const (
 
 // CountDriver drives one count term (authz.RegionDriver): From is a FROM
 // item, Key the column of it that each driven record's org_unit_id equals.
-// Its placeholders are among the term's own, so it binds nothing.
+// A region driver's placeholders are among the term's own, so it binds
+// nothing. Col, when set, is the records column Key equals instead of
+// org_unit_id: "id" for ADR-010-A5's driver F, whose field and value are in
+// ListQuery.CountArgs.
 type CountDriver struct {
-	From, Key string
+	From, Key, Col string
 }
 
 // TieBreaksOnUpdatedAt reports whether a list sorted by col orders by
@@ -510,7 +515,8 @@ func countInto(ctx context.Context, tx pgx.Tx, q ListQuery, page *ListPage) erro
 // countRow runs q's count statement on tx and reads its one row: the total,
 // or unknown for A4-2's stale-driver state.
 func countRow(ctx context.Context, tx pgx.Tx, q ListQuery) (total int64, unknown bool, err error) {
-	args := append([]any{q.TenantID, q.DefinitionID}, q.Args...)
+	// CountArgs (driver F, ADR-010-A5) follow every placeholder of the terms.
+	args := append(append([]any{q.TenantID, q.DefinitionID}, q.Args...), q.CountArgs...)
 	// The count reads records alone: the joins of the page only add columns (one
 	// definition, at most one group per row), so they cannot change the count.
 	stmt := CountStatement(q)
@@ -713,12 +719,21 @@ func drivenCountStatement(d *DrivenCount, countWhere, cap1 string) string {
 // a LATERAL read of that unit's records (records_org_unit), every one also
 // meeting where, so the term's rows are exactly where's and the cap stops
 // the read early.
+//
+// With Col "id" it is ADR-010-A5's driver F: the distinct records holding a
+// value, each fetched by primary key. The inner LIMIT is the fence: it stops
+// PostgreSQL from merging the LATERAL subquery into the outer one, so records
+// can only be the inner side of a nested loop. Do not remove it.
 func countArm(d CountDriver, where, cap1 string) string {
 	if d.From == "" {
 		return `(SELECT 1 FROM records r` + where + ` LIMIT ` + cap1 + `)`
 	}
+	col := d.Col
+	if col == "" {
+		col = "org_unit_id"
+	}
 	return `(SELECT 1 FROM ` + d.From + ` CROSS JOIN LATERAL (SELECT 1 FROM records r` + where +
-		` AND r.org_unit_id = ` + d.Key + ` LIMIT ` + cap1 + `) acl_x LIMIT ` + cap1 + `)`
+		` AND r.` + col + ` = ` + d.Key + ` LIMIT ` + cap1 + `) acl_x LIMIT ` + cap1 + `)`
 }
 
 // driver is the count driver of term i, or none.

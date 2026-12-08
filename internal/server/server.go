@@ -8,7 +8,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/embedbundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/httpobs"
@@ -34,8 +36,27 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 	if err != nil {
 		return nil, err
 	}
+	if o.embedBundle != nil && !o.operatorOnly {
+		// The widget bundle is a public static file (ADR-007 D7): it never
+		// enters /api/v1, authn, the client gate or the rate limiter.
+		// Dispatch on the escaped path, not a ServeMux: a mux would clean and
+		// redirect /api/v1//me before CORS and authn see it (contract C2).
+		api, bundle := h, o.embedBundle
+		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.EscapedPath(), embedbundle.Prefix) {
+				r.Pattern = embedbundle.Prefix // the access log's route (httpobs)
+				bundle.ServeHTTP(w, r)
+				return
+			}
+			api.ServeHTTP(w, r)
+		})
+	}
 	return httpobs.Middleware(log, tel, h), nil
 }
+
+// WithEmbedBundle serves the widget bundle (embedbundle.Handler) under
+// /embed/v1/. Without it the path answers 404 like any unknown one.
+func WithEmbedBundle(b http.Handler) Option { return func(o *options) { o.embedBundle = b } }
 
 // WithRateLimit sets the per-tenant limit. Without it the ratelimit defaults
 // apply.

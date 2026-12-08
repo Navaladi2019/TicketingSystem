@@ -57,7 +57,7 @@ func guardedRecEnv(t *testing.T, maxConns int32) (*etEnv, *tenancytest.Guard) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, e.logs}, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, e.logs}, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		e.tel, e.tokens, stubPaths{},
 		server.WithLimiter(e.lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithAuditReader(etAuditReader(t, pool)), server.WithCursors(kr))
 	if err != nil {

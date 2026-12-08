@@ -1,0 +1,14 @@
+== host 2026-12-07T02:28:30Z
+nava-t1292-keycloak-1 17.76%
+nava-t1292-postgres-1 15.24%
+nava-t1292-temporal-1 9.44%
+nava-t1292-temporal-server-1 5.45%
+nava-s24-nava-worker-1 5.45%
+nava-t1292-nava-groupsync-1 5.30%
+== host 2026-12-07T02:34:20Z
+nava-s24-postgres-1 19.13%
+nava-s24-keycloak-1 15.98%
+nava-s24-temporal-server-1 4.97%
+nava-t1292-temporal-server-1 4.20%
+nava-t1292-nava-groupsync-1 4.03%
+nava-s24-pgbouncer-1 3.96%

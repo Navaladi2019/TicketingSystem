@@ -1,0 +1,47 @@
+meta {
+  name: S24.29 AC5: Kit A's admin disables kit-backend: 200
+  type: http
+  seq: 29
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/kit-backend
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+  Idempotency-Key: s24-{{s24_run}}-a-disable
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "disabled",
+    "allowed_origins": []
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+  await K.cc('s24_backend');
+  req.setHeader('If-Match', bru.getVar('s24_a_etag'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('disabled, version 2', () => {
+    expect(b.state).to.eql('disabled');
+    expect(b.version).to.eql(2);
+  });
+}
+
+docs {
+  The pre-request also takes a kit-backend token now, before the change, so S24.30 uses a token issued while the client was enabled.
+}

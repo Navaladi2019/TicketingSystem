@@ -1,0 +1,30 @@
+meta {
+  name: S24.21 AC3: kit-backend reads the incident assigned to its group: 200, description masked
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s24_rec_visible}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await K.cc('s24_backend');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const d = N.json().data || {};
+  test('short_description shows', () => expect(d.short_description).to.include('visible to kit-backend'));
+  test('description is masked: left out', () => expect(d).to.not.have.property('description'));
+}

@@ -1,0 +1,38 @@
+meta {
+  name: S23.14 AC2: from https://evil.example: 403 origin_not_allowed
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_host}}
+  Origin: https://evil.example
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('origin_not_allowed', 403);
+
+  test('CORS: Access-Control-Allow-Origin echoes https://evil.example, Vary: Origin, ETag exposed', () => {
+    expect(N.header('Access-Control-Allow-Origin')).to.eql('https://evil.example');
+    expect((N.header('Vary') || '').split(/,\s*/)).to.include('Origin');
+    expect(N.header('Access-Control-Expose-Headers') || '').to.include('ETag');
+    expect(N.header('Access-Control-Allow-Credentials')).to.be.undefined;
+  });
+}
+
+docs {
+  An origin not on tenant A's list. The response still echoes the origin, so the browser lets the page read the 403 (D3: Allow-Origin is not the access decision).
+}

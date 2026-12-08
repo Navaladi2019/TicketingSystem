@@ -39,6 +39,9 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S17: Record numbers keep counting while the counter table moves](s17.md)
 - [S21: Filter a large ticket type on a flagged field in milliseconds](s21.md)
 - [S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan](s22.md)
+- [S23: A tenant admin lets a registered host app call the API from its own web origin](s23.md)
+- [S24: A host backend reads and writes as its own integration principal](s24.md)
+- [S26: Another company's page shows our records through `<nava-records>`](s26.md)
 - [S29: Old tickets pick up a new default value, and filters find them before the job ends](s29.md)
 - [S21d: An operator promotes a heavy custom field to a fast filter slot](s21d.md)
 - [HB2: A first-time reader learns the product from the handbook](hb2.md)
@@ -48,6 +51,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S31: A policy can say "tickets in my region"](s31.md)
 - [S32: A workflow step can check a named access policy](s32.md)
 - [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
+- [S33: Tenant onboarding leaves a platform-only audit record](s33.md) (in progress, story branch)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)

@@ -1,0 +1,4 @@
+page_alice             n=10 min=3.5 median=3.8 max=7.6  all=7.6 4.1 3.5 3.7 3.6 3.7 4.7 3.8 4.0 3.6
+page_admin             n=10 min=7.1 median=8.0 max=8.5  all=8.5 8.1 8.0 7.5 7.7 7.8 8.1 7.1 8.2 7.7
+count_admin serial     n=10 min=5.9 median=6.2 max=6.5  all=6.3 6.0 6.2 6.4 6.0 6.2 6.1 6.0 6.5 5.9
+count_admin server     n=10 min=5.8 median=6.4 max=9.5  all=6.3 5.8 6.1 6.4 7.0 9.5 7.0 6.4 8.0 6.4

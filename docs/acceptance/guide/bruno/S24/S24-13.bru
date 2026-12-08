@@ -1,0 +1,31 @@
+meta {
+  name: S24.13 AC3 setup: Kit A's admin reads the incident access policy
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident/access
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_a_admin}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await S.fresh('s24_a_admin');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('format 2', () => expect(b.rules.format).to.eql(2));
+  bru.setVar('s24_policy', JSON.stringify(b));
+  bru.setVar('s24_acl_etag', N.header('ETag'));
+}

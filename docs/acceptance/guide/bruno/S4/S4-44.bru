@@ -1,0 +1,37 @@
+meta {
+  name: S4.44 Negative: registering a host app with no token
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: {{onb_key}}-host-none
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "s4-host-none",
+    "display_name": "x",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host.example/cb"
+    ],
+    "web_origins": []
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}
+
+docs {
+  401 before anything else; nothing is written.
+}

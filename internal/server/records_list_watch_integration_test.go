@@ -94,7 +94,7 @@ func (e *etEnv) withThreshold(t *testing.T, d time.Duration, extra ...server.Opt
 	c.logs = &etLogBuf{}
 	opts := append([]server.Option{server.WithLimiter(e.lim), server.WithPool(e.pool), server.WithAllocatorPool(etAllocPool(t, e.pool)),
 		server.WithAuditReader(etAuditReader(t, e.pool)), server.WithCursors(kr), server.WithSlowListThreshold(d)}, extra...)
-	if c.h, err = server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, c.logs}, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	if c.h, err = newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, c.logs}, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		e.tel, e.tokens, stubPaths{}, opts...); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ packages: [internal/onboard]
 
 ## In plain words
 
-A new customer organisation is called a **tenant**. A platform operator (someone who runs the product, not the customer) creates it with one call, giving the customer's email domain, the customer's own company login system and the address of its first administrator. The customer gets a private space that no other customer can see, starter record types, and an invitation waiting for its administrator, who signs in with the company login. Sending the same call twice is safe: nothing is created twice.
+A new customer organisation is called a **tenant**. A platform operator (someone who runs the product, not the customer) creates it with one call, giving the customer's email domain, the customer's own company login system and the address of its first administrator. The customer gets a private space that no other customer can see, starter record types, and an invitation waiting for its administrator, who signs in with the company login. Sending the same call twice is safe: nothing is created twice. Each step that created or changed something also leaves a permanent record in a platform audit log that only the operator can read, never the customer ([S33](../stories/s33.md), story branch).
 
 ## What you do
 

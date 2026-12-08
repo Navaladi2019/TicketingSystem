@@ -1,0 +1,43 @@
+meta {
+  name: S23.35 AC1: Kit A's admin disables kit-host: 200
+  type: http
+  seq: 35
+}
+
+put {
+  url: {{core_url}}/api/v1/embedding-clients/kit-host
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_admin_web}}
+  Idempotency-Key: s23-{{s23_run}}-a-disable
+  If-Match: {{s23_a_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "disabled",
+    "allowed_origins": [
+      "https://host-a.example"
+    ]
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_admin_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('disabled, version 3, share kept', () => {
+    expect(N.json().state).to.eql('disabled');
+    expect(N.json().version).to.eql(3);
+    expect(N.json().rate_limit_share).to.eql(0.01);
+  });
+}

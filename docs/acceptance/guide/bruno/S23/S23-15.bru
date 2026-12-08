@@ -1,0 +1,31 @@
+meta {
+  name: S23.15 AC2: without an Origin header: 200
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_host}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('no CORS headers without Origin', () => expect(N.header('Access-Control-Allow-Origin')).to.be.undefined);
+}
+
+docs {
+  A request with no Origin (a server-side call) is not checked against the list, and gets no CORS headers.
+}

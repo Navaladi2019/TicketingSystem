@@ -28,6 +28,11 @@ type Manifest struct {
 	// ADR-006-A3 D1: records.px_*). A runtime role may UPDATE one with no
 	// audit entry; it is never an audited column nor a payload column.
 	Derived map[string]Derived `yaml:"derived"`
+	// Platform lists the tables whose writes need a platform_audit_log entry
+	// in the same transaction (ADR-004-A3 A3-9 to A3-11): their
+	// platform_audit_commit_check triggers. CI-A3 reads each trigger's events
+	// and WHEN from here, never from the grants (N4).
+	Platform map[string]PlatformTable `yaml:"platform"`
 	// AbsentLogColumns are R10 columns the database does not have yet. It is
 	// never read from YAML and is empty in production; a test that migrates
 	// only up to an earlier version sets it, so MergeGrants and Check name
@@ -43,6 +48,52 @@ type Table struct {
 	SubjectIDColumn string   `yaml:"subject_id_column"`
 	Attached        bool     `yaml:"attached"`
 }
+
+// PlatformTable is one table under platform: (A3-10).
+type PlatformTable struct {
+	// SubjectType is the entry's subject_type (subjects.Platform).
+	SubjectType string `yaml:"subject_type"`
+	// KeyColumn is the column whose value, as text, is the entry's
+	// subject_key.
+	KeyColumn string `yaml:"key_column"`
+	// Attached is true once a migration has attached the triggers.
+	Attached bool `yaml:"attached"`
+	// Triggers are the table's platform_audit_commit_check triggers, one
+	// per distinct event set and WHEN (two on tenants, A3-11).
+	Triggers []PlatformTrigger `yaml:"triggers"`
+	// MirrorExempt are the write privileges on the table that fire no
+	// check, each with its reason (A3-10 rule (ii), enforced from T-A3-4).
+	MirrorExempt []MirrorExemption `yaml:"mirror_exempt"`
+}
+
+// PlatformTrigger is one platform_audit_commit_check trigger's shape.
+type PlatformTrigger struct {
+	// Events are INSERT, UPDATE and/or DELETE.
+	Events []string `yaml:"events"`
+	// UpdateOf is the UPDATE OF column list; empty fires on any UPDATE.
+	UpdateOf []string `yaml:"update_of"`
+	// When is the trigger's WHEN condition as pg_get_triggerdef deparses
+	// it, for example "(old.state IS DISTINCT FROM new.state)"; empty for
+	// none.
+	When string `yaml:"when"`
+}
+
+// MirrorExemption is one write privilege a platform table's check leaves out.
+type MirrorExemption struct {
+	Role      string `yaml:"role"`
+	Privilege string `yaml:"privilege"`
+	Reason    string `yaml:"reason"`
+	// Columns, for an UPDATE entry, are the only columns it covers; required
+	// on UPDATE, not allowed on INSERT or DELETE.
+	Columns []string `yaml:"columns"`
+}
+
+// PlatformTriggerFunction is the platform commit check's trigger function
+// (db/migrations/20261204120000_platform_audit_log.sql).
+const PlatformTriggerFunction = "platform_audit_commit_check"
+
+// PlatformTableNames returns the platform: table names, sorted.
+func (a *Manifest) PlatformTableNames() []string { return slices.Sorted(maps.Keys(a.Platform)) }
 
 // Derived is the derived class of one audited table.
 type Derived struct {
@@ -76,7 +127,7 @@ func InsertColumns() []string {
 		"tenant_id", "id", "domain", "action", "subject_type", "subject_id", "entity_definition_id",
 		"version_before", "version_after", "actor_principal_id", "actor_system", "source", "source_ref",
 		"change_set_id", "causation_id", "causation_depth", "request_id", "content_sha256", "diff_sha256",
-		"diff_truncated", "diff_nul_escaped", "diff", "diff_salt",
+		"diff_truncated", "diff_nul_escaped", "envelope_version", "via_client_id", "diff", "diff_salt",
 	}
 }
 
@@ -113,7 +164,7 @@ func ReaderColumns() []string {
 		"tenant_id", "id", "occurred_at", "domain", "action", "subject_type", "subject_id", "entity_definition_id",
 		"version_before", "version_after", "actor_principal_id", "actor_system", "source", "source_ref",
 		"change_set_id", "causation_id", "causation_depth", "request_id", "backfilled", "content_sha256",
-		"diff_sha256", "diff_truncated", "diff_nul_escaped", "diff", "diff_salt", "seq", "prev_hash", "entry_hash", "sealed_at", "erased_at",
+		"diff_sha256", "diff_truncated", "diff_nul_escaped", "envelope_version", "via_client_id", "diff", "diff_salt", "seq", "prev_hash", "entry_hash", "sealed_at", "erased_at",
 		"erasure_ref",
 	}
 }
@@ -214,6 +265,7 @@ func (a *Manifest) Validate(m *grants.Manifest) error {
 			}
 		}
 	}
+	errs = append(errs, a.validatePlatform(m)...)
 	for name, e := range a.Exempt {
 		if _, _, err := grants.SplitTable(name); err != nil {
 			bad("exempt: %v", err)
@@ -313,4 +365,113 @@ func Load(grantsYAML, auditedYAML []byte) (*grants.Manifest, *Manifest, error) {
 		return nil, nil, err
 	}
 	return merged, a, nil
+}
+
+var platformEvents = []string{"INSERT", "UPDATE", "DELETE"} //nolint:gochecknoglobals // read-only, set once
+
+// validatePlatform checks the platform: section (A3-10).
+func (a *Manifest) validatePlatform(m *grants.Manifest) []error {
+	var errs []error
+	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	for name, t := range a.Platform {
+		if _, _, err := grants.SplitTable(name); err != nil {
+			bad("platform: %v", err)
+		}
+		if _, ok := a.Audited[name]; ok {
+			bad("platform.%s: also listed under audited", name)
+		}
+		if _, ok := a.Exempt[name]; ok {
+			bad("platform.%s: also listed under exempt", name)
+		}
+		if !subjects.PlatformType(t.SubjectType).Valid() {
+			bad("platform.%s: subject_type %q is not a platform subject type in internal/audit/subjects", name, t.SubjectType)
+		}
+		if !identRe.MatchString(t.KeyColumn) {
+			bad("platform.%s: key_column %q is not a lower-case identifier", name, t.KeyColumn)
+		}
+		if len(t.Triggers) == 0 {
+			bad("platform.%s: triggers is empty", name)
+		}
+		seen := map[string]bool{}
+		for i, tr := range t.Triggers {
+			if len(tr.Events) == 0 {
+				bad("platform.%s: triggers[%d]: events is empty", name, i)
+			}
+			if hasDup(tr.Events) {
+				bad("platform.%s: triggers[%d]: events repeat", name, i)
+			}
+			for _, e := range tr.Events {
+				if !slices.Contains(platformEvents, e) {
+					bad("platform.%s: triggers[%d]: event %q is not one of %v", name, i, e, platformEvents)
+				}
+			}
+			if len(tr.UpdateOf) > 0 && !slices.Contains(tr.Events, "UPDATE") {
+				bad("platform.%s: triggers[%d]: update_of without an UPDATE event", name, i)
+			}
+			for _, c := range tr.UpdateOf {
+				if !identRe.MatchString(c) {
+					bad("platform.%s: triggers[%d]: update_of column %q is not a lower-case identifier", name, i, c)
+				}
+			}
+			if hasDup(tr.UpdateOf) {
+				bad("platform.%s: triggers[%d]: update_of repeats", name, i)
+			}
+			if tr.When != strings.TrimSpace(tr.When) {
+				bad("platform.%s: triggers[%d]: when has surrounding space", name, i)
+			}
+			sig := tr.signature(t)
+			if seen[sig] {
+				bad("platform.%s: triggers[%d] repeats another trigger", name, i)
+			}
+			seen[sig] = true
+		}
+		for i, e := range t.MirrorExempt {
+			if _, ok := m.Roles[e.Role]; !ok {
+				bad("platform.%s: mirror_exempt[%d]: role %q is not a role in db/grants.yaml", name, i, e.Role)
+			}
+			if !slices.Contains(platformEvents, e.Privilege) {
+				bad("platform.%s: mirror_exempt[%d]: privilege %q is not one of %v", name, i, e.Privilege, platformEvents)
+			}
+			if strings.TrimSpace(e.Reason) == "" {
+				bad("platform.%s: mirror_exempt[%d]: reason is required", name, i)
+			}
+			if len(e.Columns) > 0 && e.Privilege != "UPDATE" {
+				bad("platform.%s: mirror_exempt[%d]: columns is only allowed on an UPDATE entry", name, i)
+			}
+			if e.Privilege == "UPDATE" && len(e.Columns) == 0 {
+				bad("platform.%s: mirror_exempt[%d]: an UPDATE entry needs columns (the columns it covers)", name, i)
+			}
+			for _, c := range e.Columns {
+				if !identRe.MatchString(c) {
+					bad("platform.%s: mirror_exempt[%d]: columns entry %q is not a lower-case identifier", name, i, c)
+				}
+			}
+		}
+	}
+	return errs
+}
+
+// signature is the trigger's shape as CI-A3 compares it with the
+// catalogue's: AFTER <events in INSERT, DELETE, UPDATE order> [OF <sorted
+// columns>] FOR EACH ROW [WHEN <when>] (subject_type, key_column).
+func (tr PlatformTrigger) signature(t PlatformTable) string {
+	var ev []string
+	for _, e := range []string{"INSERT", "DELETE", "UPDATE"} {
+		if slices.Contains(tr.Events, e) {
+			ev = append(ev, e)
+		}
+	}
+	return triggerSignature(ev, slices.Sorted(slices.Values(tr.UpdateOf)), tr.When, []string{t.SubjectType, t.KeyColumn})
+}
+
+func triggerSignature(events, updateOf []string, when string, args []string) string {
+	s := "AFTER " + strings.Join(events, " OR ")
+	if len(updateOf) > 0 {
+		s += " OF " + strings.Join(updateOf, ", ")
+	}
+	s += " FOR EACH ROW"
+	if when != "" {
+		s += " WHEN " + when
+	}
+	return s + fmt.Sprintf(" %q", args)
 }

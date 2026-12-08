@@ -24,6 +24,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/chain"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
@@ -154,7 +155,10 @@ func newTenant(t *testing.T, e itEnv) uuid.UUID {
 
 func seedHead(t *testing.T, e itEnv, tenant uuid.UUID) {
 	t.Helper()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant)
+	if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Create, tenant,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenant); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	mustExec(t, e.super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, $2)", tenant, uuid.Must(uuid.NewV7()))
 }
 
@@ -284,7 +288,7 @@ func assertChain(t *testing.T, e itEnv, tenant uuid.UUID) int64 {
 const envelopeColumns = `id, occurred_at, domain, action, subject_type, subject_id, entity_definition_id,
 	version_before, version_after, actor_principal_id, actor_system, source, source_ref, change_set_id,
 	causation_id, causation_depth, request_id, backfilled, content_sha256, diff_sha256, diff_truncated,
-	diff_nul_escaped`
+	diff_nul_escaped, envelope_version, via_client_id`
 
 // scanEnvelope scans lead, then envelopeColumns.
 func scanEnvelope(t *testing.T, rows pgx.Rows, tenant uuid.UUID, lead ...any) chain.Envelope {
@@ -294,7 +298,8 @@ func scanEnvelope(t *testing.T, rows pgx.Rows, tenant uuid.UUID, lead ...any) ch
 	dest := append(lead, &env.ID, &env.OccurredAt, &env.Domain, &env.Action, &env.SubjectType, &env.SubjectID,
 		&env.EntityDefinitionID, &env.VersionBefore, &env.VersionAfter, &env.ActorPrincipalID, &env.ActorSystem,
 		&env.Source, &env.SourceRef, &env.ChangeSetID, &env.CausationID, &env.CausationDepth, &env.RequestID,
-		&env.Backfilled, &content, &diff, &env.DiffTruncated, &env.DiffNULEscaped)
+		&env.Backfilled, &content, &diff, &env.DiffTruncated, &env.DiffNULEscaped,
+		&env.EnvelopeVersion, &env.ViaClientID)
 	if err := rows.Scan(dest...); err != nil {
 		t.Fatal(err)
 	}
@@ -644,7 +649,10 @@ func TestSealTenantIsolation(t *testing.T) {
 	}
 
 	none := uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", none)
+	if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Create, none,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active')", none); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	if _, err := seal.Seal(asTenant(none), e.worker); !errors.Is(err, seal.ErrHeadNotFound) {
 		t.Errorf("Seal with no head: %v, want ErrHeadNotFound", err)
 	}

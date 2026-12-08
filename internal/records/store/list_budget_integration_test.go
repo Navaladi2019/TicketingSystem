@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/store"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
@@ -128,7 +129,7 @@ func (e *budgetEnv) seed(t *testing.T, n int) (tenant, def uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
 	tenant, principal := uuid.New(), uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, tenant, principal, "kc-"+principal.String())
 	if err := tenancy.InTenantTx(ctx, e.app, tenant, func(tx pgx.Tx) error {

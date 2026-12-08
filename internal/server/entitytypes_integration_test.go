@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
@@ -199,6 +200,24 @@ type etTenant struct {
 	admin, user, lookalike     identity.Principal
 }
 
+// execTenant runs sql on super in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t *testing.T, super *pgx.Conn, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(t.Context(), super, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// execTenants is execTenant for a statement that writes several tenants'
+// rows: one entry per key.
+func execTenants(t *testing.T, super *pgx.Conn, action string, keys []any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenants(t.Context(), super, action, keys, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 func etSeedTenant(t *testing.T, super *pgx.Conn, tag string) etTenant {
 	t.Helper()
 	ctx := context.Background()
@@ -209,11 +228,11 @@ func etSeedTenant(t *testing.T, super *pgx.Conn, tag string) etTenant {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	exec("INSERT INTO tenants (id, state) VALUES ($1, 'active')", tn.id)
+	execTenant(t, super, platformtest.Create, tn.id, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tn.id)
 	prefix := "/t/" + tn.id.String()
 	exec("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, tn.adminGroup, tag+"-admins", prefix+"/admins")
 	exec("INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)", tn.id, tn.lookalikeGroup, tag+"-renamed", prefix+"/admins")
-	exec("INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tn.id, tn.adminGroup)
+	execTenant(t, super, platformtest.Update, tn.id, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)", tn.id, tn.adminGroup)
 	mk := func(name string, groups ...uuid.UUID) identity.Principal {
 		p := identity.Principal{TenantID: tn.id, PrincipalID: uuid.New(), Groups: groups}
 		exec("INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at) VALUES ($1, $2, $3, $4, true, '[]', now())",
@@ -280,7 +299,7 @@ func newETEnvWith(t *testing.T, extra ...server.Option) *etEnv {
 	level := new(slog.LevelVar)
 	level.Set(slog.LevelWarn)
 	reader := etAuditReader(t, pool)
-	h, err := server.NewHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: level})), tel, tokens, stubPaths{},
+	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: level})), tel, tokens, stubPaths{},
 		append([]server.Option{server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithAuditReader(reader), server.WithCursors(kr)}, extra...)...)
 	if err != nil {
 		t.Fatal(err)

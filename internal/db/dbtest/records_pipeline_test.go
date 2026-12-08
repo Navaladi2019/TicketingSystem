@@ -59,6 +59,7 @@ func TestP309RecordsNotRewritten(t *testing.T) {
 		t.Fatalf("migrate to before %s: %v", recordsPipelineMigration, err)
 	}
 	super := superNava(t)
+	// platform-entry: none (schema before records_pipeline, before platform_audit_log exists)
 	exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active'), ($2, 'active')", tenantA, tenantB)
 	exec(t, super, `INSERT INTO records (tenant_id, id)
 		SELECT t, gen_random_uuid() FROM unnest($1::uuid[]) t, generate_series(1, 500)`, []string{tenantA, tenantB})

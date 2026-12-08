@@ -1,0 +1,37 @@
+# Acceptance scripts
+
+Helpers for the story acceptance kits in `docs/acceptance/`. Run them from the repository root, against a fresh stack (`fresh-stack.sh`). They are acceptance tools, not CI steps.
+
+| Script | What it does |
+|---|---|
+| `fresh-stack.sh` | Builds this checkout's images, recreates the stack from empty volumes and waits until every service is healthy. |
+| `image-tag.sh` | Prints this checkout's image tag (`NAVA_IMAGE_TAG`). |
+| `check-images.sh` | Checks that the running stack uses this checkout's images. |
+| `s13.sh` | S13 kit: runs `nava audit verify` on each sample and compares the output with the expected file. |
+| `embedding-tenants.sh` | Embedding kits (S23, S26): prepares two onboarded tenants and prints their sign-in values. See below. |
+| `platform-audit.sh` | S33 kit: onboards tenant Kit P and checks its `platform_audit_log` entries, the tenant roles' `42501`, the auditor's read and export, and a group-sync pointer deletion. One PASS or FAIL per criterion. See `docs/acceptance/S33/README.md`. |
+
+## embedding-tenants.sh
+
+The embedding kits sign in with the ADR-007-A1 D1-A1.3 pair. `organization_alias` is `t-<tenant_id>` and `idp_hint` is `idp-<tenant_id>`. The seed tenants (`tenant-a`, `idp-tenant-a`) do not follow these names, and they are not renamed (RR-A1-6). So the kits use two tenants created through onboarding.
+
+```sh
+sh scripts/acceptance/embedding-tenants.sh > kit-tenants.jsonl
+sh scripts/acceptance/embedding-tenants.sh --check > kit-tenants.jsonl   # also proves the sign-in works
+```
+
+Run it in the shell that started the stack, so `COMPOSE_PROJECT_NAME` and the ports are the same. It needs Docker and Go. For each of "Kit A" and "Kit B" it:
+
+1. Onboards the tenant as `operator@nava.test` through `nava-onboard`, with a fixed idempotency key. The domain is `kit-a.test` or `kit-b.test`.
+2. Creates the upstream IdP realm `kit-idp-a` or `kit-idp-b`, with an admin and an agent user, and points the tenant's `idp-<uuid>` at that realm.
+3. Creates both users in the `nava` realm as users of that IdP: a federated link, membership of the organization, and no local password. The admin goes in `/t/<id>` and `/t/<id>/admins`, the agent in `/t/<id>`. Then it runs `nava-groupsync --once` until both users are principals of the tenant.
+
+stdout has one JSON line per tenant, Kit A first:
+
+```json
+{"tenant_id":"<uuid>","admin_user":"admin@kit-a.test","agent_user":"agent@kit-a.test","password":"dev-only-kit-a","organization_alias":"t-<uuid>","idp_hint":"idp-<uuid>"}
+```
+
+Progress goes to stderr. The script is idempotent: a second run on the same stack creates nothing and prints the same lines. The tenant ids depend only on the seeded operator and the fixed keys, so they are the same on every fresh stack. `--check` signs in each tenant's agent through `nava-web` with PKCE, `scope=openid organization:<alias>` and `kc_idp_hint=<idp_hint>`. It fails unless the token's `organization` claim is exactly the alias and `GET /api/v1/me` answers 200 for that tenant.
+
+The script does not call `GET /api/v1/embedding-clients/kit-host`. The kits check the pair against that route (TICK-815). The passwords are dev-stack values only. The code is in `tools/acceptance/kittenants`.

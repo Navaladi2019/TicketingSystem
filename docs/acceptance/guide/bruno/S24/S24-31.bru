@@ -1,0 +1,27 @@
+meta {
+  name: S24.31 AC5: a new token is refused too: 403 client_not_enabled
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  await K.cc('s24_backend');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+}

@@ -846,6 +846,12 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 			du.FederatedLinks = append(du.FederatedLinks, identity.FederatedLink{IdPAlias: l.IdentityProvider, ExternalUserID: l.UserID})
 		}
 		sort.Slice(du.FederatedLinks, func(i, j int) bool { return du.FederatedLinks[i].IdPAlias < du.FederatedLinks[j].IdPAlias })
+		if name, ok := strings.CutPrefix(u.Username, ServiceAccountUsernamePrefix); ok && name != "" {
+			if err := d.serviceAccountFacts(ctx, tenantID, id, &du); err != nil {
+				return snap, err
+			}
+			du.ServiceAccountName = name
+		}
 		snap.Users = append(snap.Users, du)
 	}
 	sort.Slice(snap.Users, func(i, j int) bool { return snap.Users[i].KeycloakUserID < snap.Users[j].KeycloakUserID })
@@ -872,6 +878,67 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 			slog.String("tenant_id", tenantID.String()), slog.Int("users_gone", len(gone)))
 	}
 	return snap, nil
+}
+
+// ServiceAccountUsernamePrefix is the username prefix Keycloak gives a
+// client's service-account user: "service-account-" + the clientId,
+// lowercased (Keycloak 26.8.1). Keycloak sends no other service-account
+// marker on the user routes the runtime account reads (TICK-821, checked
+// against a real 26.8.1: no serviceAccountClientId on group members,
+// GET /users/{id} or the user search).
+const ServiceAccountUsernamePrefix = "service-account-"
+
+// serviceAccountFacts reads what group sync needs to decide whether a
+// service-account user belongs to exactly one tenant (ADR-007 D4, spike S2):
+// its organizations and whether it sits in another tenant's /t/ subtree.
+// Keycloak does not stop a service account joining a second organization or
+// a second tenant's group, so the adapter reports both facts and group sync
+// refuses the account. A 401 or 403 on either read (the account lacks a
+// role: permanent until an operator fixes it) sets ServiceAccountFactsDenied
+// and clears both facts, so group sync refuses that account alone and the
+// tenant's people keep syncing. Any other read error fails the snapshot,
+// which keeps the last applied state, as every other snapshot read does.
+func (d *Directory) serviceAccountFacts(ctx context.Context, tenantID uuid.UUID, kcUserID string, du *identity.DirectoryUser) error {
+	return d.serviceAccountFactsAs(ctx, d.runtime, tenantID, kcUserID, du)
+}
+
+// serviceAccountFactsAs is serviceAccountFacts with the account that reads: group
+// sync reads as the runtime account (nava-groupsync); the operator route's
+// foreign-membership check reads as the onboarding account, which holds
+// manage-users and the organization routes, because nava-platform holds no
+// view-organizations (TICK-822).
+func (d *Directory) serviceAccountFactsAs(ctx context.Context, acct *account, tenantID uuid.UUID, kcUserID string, du *identity.DirectoryUser) error {
+	groups, err := pages[kcGroup](ctx, d.api, acct, "/users/{id}/groups", "/users/"+url.PathEscape(kcUserID)+"/groups", nil)
+	if denied(err) {
+		du.ServiceAccountFactsDenied = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	du.InOtherTenantGroup = slices.ContainsFunc(groups, func(g kcGroup) bool { return inOtherTenant(tenantID, g.Path) })
+	var orgs []kcOrgRef
+	err = d.api.getJSON(ctx, acct, "/organizations/members/{id}/organizations",
+		"/organizations/members/"+url.PathEscape(kcUserID)+"/organizations", nil, &orgs)
+	if denied(err) {
+		du.InOtherTenantGroup, du.ServiceAccountFactsDenied = false, true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	du.OrganizationIDs = make([]string, 0, len(orgs))
+	for _, o := range orgs {
+		du.OrganizationIDs = append(du.OrganizationIDs, o.ID)
+	}
+	sort.Strings(du.OrganizationIDs)
+	return nil
+}
+
+// denied reports whether err is Keycloak refusing the request (401 or 403).
+func denied(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && (se.status == http.StatusUnauthorized || se.status == http.StatusForbidden)
 }
 
 // digestOf is the opaque cursor: the SHA-256 of the snapshot's JSON.

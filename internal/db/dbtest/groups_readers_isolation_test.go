@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
 )
 
@@ -69,7 +70,10 @@ func TestE5SecOnboardDeletedAtGrantStaysInTenant(t *testing.T) {
 	seedTenants(t, super, []string{tenantB}, []string{tenantA})
 	exec(t, super, insertAdminsGroup, tenantA, uuid.NewString())
 	exec(t, super, insertAdminsGroup, tenantB, uuid.NewString())
-	exec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", "0190a000-0000-7000-8000-00000000000c")
+	if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Create, "0190a000-0000-7000-8000-00000000000c",
+		"INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", "0190a000-0000-7000-8000-00000000000c"); err != nil {
+		t.Fatalf("insert tenant C: %v", err)
+	}
 	exec(t, super, insertAdminsGroup, "0190a000-0000-7000-8000-00000000000c", uuid.NewString())
 	exec(t, super, "UPDATE groups SET deleted_at = now() WHERE tenant_id <> $1", tenantA)
 	ob := asRole(t, "nava_onboard")

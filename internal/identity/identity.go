@@ -35,7 +35,21 @@ type Principal struct {
 	// IdPAlias is the brokering IdP bound to the tenant, or empty for a
 	// local login.
 	IdPAlias string
+	// ClientID is the verified access token's azp: the Keycloak client the
+	// request came through (ADR-007 D2). Only the resolver sets it, from the
+	// signed token, never from a header. It never selects the tenant; the
+	// client gate uses it only to refuse (I2).
+	ClientID string
 }
+
+// Principal kinds (principals.kind, ADR-007 D4), written by group sync. An
+// integration principal is a host backend's Keycloak service account; it has
+// no federated links. The resolver does not read the kind: it applies the
+// same checks to both.
+const (
+	PrincipalKindUser        = "user"
+	PrincipalKindIntegration = "integration"
+)
 
 // IdentityResolver turns a raw access token into a tenant principal. Only the
 // core API's authentication middleware calls it.
@@ -145,6 +159,28 @@ type DirectoryUser struct {
 	// when the attribute is absent. groupsync honours it only when it names a
 	// live unit the user belongs to.
 	PrimaryOrgUnitPath string `json:",omitempty"`
+	// ServiceAccountName is set only for a user whose Keycloak username has
+	// the service-account prefix ("service-account-<clientId>"): the clientId
+	// part, lowercased as Keycloak stores usernames. It is a claim, not proof:
+	// Keycloak sends no service-account marker on any user route, and an
+	// admin can create a person with such a username. Group sync records the
+	// user as an integration principal (ADR-007 D4) only when the name is an
+	// active integration client in embedding_client_registry, the user has no
+	// federated links, and the two facts below say it belongs to exactly one
+	// tenant.
+	ServiceAccountName string `json:",omitempty"`
+	// OrganizationIDs are the Keycloak organizations the service account is
+	// a member of, sorted. Read for service accounts only.
+	OrganizationIDs []string `json:",omitempty"`
+	// InOtherTenantGroup is true when the service account is also a member of
+	// a group under another tenant's /t/<tenant_id> subtree. Read for service
+	// accounts only.
+	InOtherTenantGroup bool `json:",omitempty"`
+	// ServiceAccountFactsDenied is true when Keycloak refused (401 or 403)
+	// group sync's read of the two facts above: a misconfigured role, not a
+	// passing fault. Group sync then refuses the account alone; the rest of
+	// the tenant still syncs. Any other read error fails the snapshot.
+	ServiceAccountFactsDenied bool `json:",omitempty"`
 }
 
 // FederatedLink is one federated identity of a user.
@@ -250,4 +286,73 @@ func NewContext(ctx context.Context, p Principal) context.Context {
 func FromContext(ctx context.Context) (Principal, bool) {
 	p, ok := ctx.Value(ctxKey{}).(Principal)
 	return p, ok
+}
+
+// ErrClientConflict means EnsureHostClient found a Keycloak client under the
+// requested clientId that the platform did not register (no registration
+// marker) or whose configuration differs from the request. It is never
+// adopted and never changed.
+var ErrClientConflict = errors.New("host client: conflict")
+
+// HostClientSpec is a host app's Keycloak client as the operator registers it
+// (ADR-007 D1, D13): public, PKCE, organization an optional scope.
+type HostClientSpec struct {
+	ClientID    string
+	DisplayName string
+	// RedirectURIs and WebOrigins are exactly the lists the operator sent.
+	RedirectURIs []string
+	WebOrigins   []string
+}
+
+// HostClientAdmin creates host-app clients in the IdP. It is a port of its own
+// so DirectoryAdmin's contract is unchanged; only the operator route calls it.
+type HostClientAdmin interface {
+	// EnsureHostClient creates the client, or adopts one an earlier attempt
+	// created: a client with the platform marker and the requested
+	// configuration. A client without the marker, or with another
+	// configuration, is ErrClientConflict. It never deletes or changes a
+	// client. Whether a request is a replay is the registry row's to say
+	// (embedding_client_registry.registration_hash), not the client's.
+	EnsureHostClient(ctx context.Context, spec HostClientSpec) error
+}
+
+// IntegrationClientSpec is a host backend's Keycloak client as the operator
+// registers it (ADR-007 D4, D13): confidential, a service account,
+// client_credentials only.
+type IntegrationClientSpec struct {
+	ClientID    string
+	DisplayName string
+}
+
+// IntegrationClient is what EnsureIntegrationClient found or made.
+type IntegrationClient struct {
+	// ServiceAccountUserID is the Keycloak id of the client's service account.
+	ServiceAccountUserID string
+	// Secret is the client secret, set only when this call created the
+	// client; an adopted client's secret is never read.
+	Secret string
+}
+
+// IntegrationClientAdmin creates a host backend's client and binds its service
+// account to one tenant. Only the operator route calls it. The Keycloak
+// adapter implements it next to HostClientAdmin.
+type IntegrationClientAdmin interface {
+	// EnsureIntegrationClient creates the client, or adopts one an earlier
+	// attempt created (marker and requested configuration). Otherwise
+	// ErrClientConflict. It never deletes or changes a client.
+	EnsureIntegrationClient(ctx context.Context, spec IntegrationClientSpec) (IntegrationClient, error)
+	// TenantOrgID returns the Keycloak organization id of the tenant's
+	// organization, or ErrNotFound. It changes nothing.
+	TenantOrgID(ctx context.Context, tenantID uuid.UUID) (string, error)
+	// TenantGroupIDs returns the Keycloak ids of the groups at the given paths,
+	// each of which must be a group under /t/<tenant_id>/; ErrNotFound if any is
+	// missing or outside the tenant. It changes nothing.
+	TenantGroupIDs(ctx context.Context, tenantID uuid.UUID, paths []string) ([]string, error)
+	// HasForeignMembership reports whether the user is a member of an
+	// organization other than orgID, or of a group under another tenant's
+	// /t/<tenant_id> subtree.
+	HasForeignMembership(ctx context.Context, tenantID uuid.UUID, orgID, kcUserID string) (bool, error)
+	// BindServiceAccount adds the user to the organization and to each
+	// Keycloak group. Idempotent: an existing membership is success.
+	BindServiceAccount(ctx context.Context, kcUserID, orgID string, kcGroupIDs []string) error
 }

@@ -39,6 +39,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
@@ -182,6 +183,9 @@ func i5InWorld(t *testing.T, w *i5World, fn func(context.Context, pgx.Tx) error)
 }
 
 func i5SeedWorld(ctx context.Context, tx pgx.Tx, w *i5World) error {
+	if err := platformtest.Tenant(ctx, tx, platformtest.Create, w.Tenant); err != nil {
+		return err
+	}
 	b := &pgx.Batch{}
 	b.Queue("INSERT INTO tenants (id, state) VALUES ($1, 'active')", w.Tenant)
 	for _, id := range w.allPrincipals() {

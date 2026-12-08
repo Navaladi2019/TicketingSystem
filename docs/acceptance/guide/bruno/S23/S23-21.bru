@@ -1,0 +1,33 @@
+meta {
+  name: S23.21 AC3: B's kit-host token lists records: 403 client_not_enabled
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_b_host}}
+  Origin: https://host-b.example
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_b_host');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+  const S = require('./lib/s23')(N, bru);
+  N.noLeak(S.tenant('a').tenant_id);
+}
+
+docs {
+  The gate reads B's row only: A's enabled row does not let B's users in.
+}

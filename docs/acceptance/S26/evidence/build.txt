@@ -1,0 +1,22 @@
+commit: 3d341aa0016a666d1141aedcecbaa3afdefb2d64
+images: 3d341aa0016a-dirty-a0df8e32
+modified:  M docs/acceptance/S26/evidence/build.txt
+modified:  M docs/acceptance/S26/evidence/chromium-c1-list.png
+modified:  M docs/acceptance/S26/evidence/chromium-c1-record-masked.png
+modified:  M docs/acceptance/S26/evidence/chromium-c4-after-expiry.png
+modified:  M docs/acceptance/S26/evidence/chromium-c5-failux-continued.png
+modified:  M docs/acceptance/S26/evidence/firefox-c1-list.png
+modified:  M docs/acceptance/S26/evidence/firefox-c1-record-masked.png
+modified:  M docs/acceptance/S26/evidence/firefox-c4-after-expiry.png
+modified:  M docs/acceptance/S26/evidence/fixture.log
+modified:  M docs/acceptance/S26/evidence/host-config.json
+modified:  M docs/acceptance/S26/evidence/kit-log.txt
+modified:  M docs/acceptance/S26/evidence/playwright.txt
+modified:  D docs/acceptance/S26/evidence/result.txt
+modified:  M docs/acceptance/S26/evidence/setup.json
+modified:  M docs/acceptance/S26/evidence/timings.txt
+modified:  M docs/acceptance/S26/evidence/webkit-c1-list.png
+modified:  M docs/acceptance/S26/evidence/webkit-c1-record-masked.png
+modified:  M docs/acceptance/S26/evidence/webkit-c4-after-expiry.png
+manifest: {"versions":[{"version":"1.0.0-alpha.1","file":"nava-records.1.0.0-alpha.1.js","integrity":"sha384-V6MJGIrmFU25qL1lo8sjFtG1gubDWv68XRNwhdAvW9OFnGikRumWg9rx3s1PBzPT"}]}
+playwright: Version 1.65.2

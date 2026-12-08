@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // TICK-372 adversarial: the runbook repair runs as the superuser, so
@@ -36,7 +38,7 @@ func TestTick372RunbookRepairCannotTouchOtherTenant(t *testing.T) {
 				gb := g.id(tb)
 				exec(t, super, `INSERT INTO groups (tenant_id, id, keycloak_group_id, path)
 					VALUES ($1::uuid, $2, $3, '/t/' || $1::text || '/' || $4::text)`, tenantB, gb, "kc-old-"+g.name, g.name)
-				exec(t, super, `INSERT INTO `+g.table+` (tenant_id, group_id) VALUES ($1::uuid, $2)`, tenantB, gb)
+				execTenant(t, super, platformtest.Update, tenantB, `INSERT INTO `+g.table+` (tenant_id, group_id) VALUES ($1::uuid, $2)`, tenantB, gb)
 				pb := uuid.New()
 				exec(t, super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at) VALUES ($1::uuid, $2, 'kc-user-b', true, now())`, tenantB, pb)
 				exec(t, super, `INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1::uuid, $2, $3)`, tenantB, gb, pb)

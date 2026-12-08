@@ -26,6 +26,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -150,6 +151,15 @@ func mustExec(t *testing.T, conn *pgx.Conn, sql string, args ...any) {
 	}
 }
 
+// execTenant runs sql on db in one transaction with key's tenant platform
+// entry (ADR-004-A3), the form every tenant-table fixture write takes.
+func execTenant(t *testing.T, db *pgx.Conn, action string, key any, sql string, args ...any) {
+	t.Helper()
+	if _, err := platformtest.ExecTenant(context.Background(), db, action, key, sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 // assetFixed maps the asset type's properties to fixed columns.
 func assetFixed() map[string]string {
 	return map[string]string{"status": metadata.ColumnState, "owner": metadata.ColumnRequesterID}
@@ -216,7 +226,7 @@ func TestStatementsOnTheServersPoolMode(t *testing.T) {
 	e := migrated(t)
 	fixed := assetFixed()
 	tenant, principal := uuid.New(), uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, tenant, principal, "kc-"+principal.String())
 	tx(t, e, tenant, func(ctx context.Context, tx pgx.Tx) error {
@@ -391,7 +401,7 @@ func TestStatementsStayInTheTransactionsTenant(t *testing.T) {
 	tenantA, tenantB := uuid.New(), uuid.New()
 	principals := map[uuid.UUID]uuid.UUID{tenantA: uuid.New(), tenantB: uuid.New()}
 	for tenant, principal := range principals {
-		mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+		execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 		mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 			VALUES ($1, $2, $3, true, now())`, tenant, principal, "kc-"+principal.String())
 		tx(t, e, tenant, func(ctx context.Context, tx pgx.Tx) error {
@@ -520,7 +530,7 @@ func TestStatementsStayInTheTransactionsTenant(t *testing.T) {
 func TestWorkerGetsRecordWithAssignmentGroup(t *testing.T) {
 	e := migrated(t)
 	tenant, principal, group := uuid.New(), uuid.New(), uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	execTenant(t, e.super, platformtest.Create, tenant, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
 	mustExec(t, e.super, `INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at)
 		VALUES ($1, $2, $3, true, now())`, tenant, principal, "kc-"+principal.String())
 	mustExec(t, e.super, `INSERT INTO groups (tenant_id, id, keycloak_group_id, path)

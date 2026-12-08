@@ -1,0 +1,24 @@
+meta {
+  name: S24.30 AC5: the next request with that token: 403 client_not_enabled
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+}
+
+docs {
+  No cache: the gate reads the row on every request, so the token issued before S24.29 is refused on its next use.
+}

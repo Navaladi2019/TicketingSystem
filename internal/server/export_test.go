@@ -72,6 +72,13 @@ func WithCountArm(budget time.Duration, parallel bool) Option {
 	return func(o *options) { o.countBudgetOverride, o.countParallel = budget, parallel }
 }
 
+// WithListQuery hands every list's ListQuery and its rendered data-filter
+// term to f, so the TICK-1108 spike can render candidate shapes over the real
+// ACL predicate and arguments.
+func WithListQuery(f func(lq pipeline.ListQuery, filter string)) Option {
+	return func(o *options) { o.listQuery = f }
+}
+
 // WithSkipCount makes lists run no count; their total is unknown.
 func WithSkipCount() Option { return func(o *options) { o.skipCount = true } }
 

@@ -1,0 +1,24 @@
+meta {
+  name: S24.8 AC1 opt-in: before Kit A enables kit-backend, /me answers 403 client_not_enabled
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('client_not_enabled', 403);
+}
+
+docs {
+  Registered by the operator, not yet enabled by the tenant admin: every call is refused (ADR-007 D2). No `Origin`: a server-side caller sends none.
+}

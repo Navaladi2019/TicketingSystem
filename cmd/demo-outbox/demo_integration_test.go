@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -108,7 +109,10 @@ func mustExec(t *testing.T, conn *pgx.Conn, sql string, args ...any) {
 // seed is what scripts/dev/demo-outbox.sh runs as the superuser.
 func seed(t *testing.T, super *pgx.Conn) {
 	t.Helper()
-	mustExec(t, super, "INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenantA)
+	if _, err := platformtest.ExecTenant(context.Background(), super, platformtest.Create, tenantA,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active') ON CONFLICT DO NOTHING", tenantA); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	s, err := seedSQL()
 	if err != nil {
 		t.Fatal(err)

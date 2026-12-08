@@ -72,6 +72,20 @@ Every CI-5 id is registered (`ci5_paths.go`), so the report lists all fourteen. 
 
 The cases only Keycloak can show (its broker, the organization picker, its keys and ID tokens) are `Stack` paths on `TestCI5`, with `StackTarget` naming `make identity-attacks`, so `TestStackPathsExist` covers them. That suite runs the whole catalogue against the compose Keycloak and writes `ci5-report.md`; see [identity-ci5.md](identity-ci5.md).
 
+## CI-E5: the integration principal (TICK-823)
+
+`actors.go` lists the callers that hold a valid token for tenant A (`Actors`): tenant A's user through the first-party client, and tenant A's integration principal (ADR-007 D4), a service account with `principals.kind = 'integration'` and no federated links, through its own client. That client is registered as an integration client and enabled by tenant A. Tenant B has also enabled the same client id, and tenant B holds a look-alike principal with the same Keycloak id. The integration principal's token goes through the real resolver and the real client gate, with no first-party wrapper. `ci_e5_integration_principal_isolation_test.go` has one named test per case:
+
+| Test | What must hold |
+| --- | --- |
+| `TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath` | Every registered HTTP path passes for it as it must for the user. Every `/api/v1/` operation with tenant B's ids (and, on the record routes, a real shared type key with tenant B's record id) answers it with the user's status and problem code, never a 2xx write, and never with tenant B data in the body. |
+| `TestCIE5IntegrationPrincipalACLAndMasks` | A record its groups cannot see is a random UUID's 404, byte for byte, on GET, history and PATCH, and the list never names it. Masked fields are absent. |
+| `TestCIE5NoHeaderOrParameterActsAsAnotherPrincipal` | `X-On-Behalf-Of` and similar headers, `?actor=`, and a body or data `created_by` never change the actor. `/me`, `records.created_by` and the audit actor all stay the integration principal. |
+| `TestCIE5IntegrationWritesAreAuditedAsItself` | A create and a PATCH each write one v2 audit entry whose actor is the integration principal, with `via_client_id` set to its client. |
+| `TestCIE5TenantBEnablingAsClientStaysInert` | Tenant B's opt-in to the same client id does nothing for this token. It resolves to tenant A's principal only, and reads tenant A's opt-in only; tenant B's origin is refused. With tenant A's row disabled, the token gets 403 even though tenant B's row is enabled. With tenant A set, RLS alone limits a lookup by client id or Keycloak id to tenant A's row. |
+
+The last case is the one that rests on RLS alone. The gate and resolver queries also name the tenant, so an HTTP case stays green when a single policy is opened up. Opening `embedding_client_select` (`USING (true)`) turns that case red (TICK-823 PR).
+
 ## Write-chain tripwire (TICK-326, R2)
 
 The idempotency key is scoped to `(tenant_id, principal_id, key)` only if the middleware runs behind authentication, and it must run behind the per-tenant limit so a throttled tenant cannot fill `idempotency_keys`. `internal/server/write_chain_test.go` fails when any tenant write route (POST, PUT, PATCH or DELETE outside `/api/v1/operator/`) is not wrapped in `authn → ratelimit → idempotency`, in that order. It runs in the `unit` job (`make test`), with no containers.

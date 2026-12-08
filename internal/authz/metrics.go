@@ -41,7 +41,9 @@ const PolicyRefMissingMetric = "authz.policy_ref.missing"
 
 // UnderListShapeMetric counts the region terms of list requests by the page
 // shape chosen (ADR-010-A2 A2-10, ADR-010-A3 A3-8): shape="c3", "walk" or
-// "records", A2-5a's rare-type shortcut counted as walk. Prometheus: authz_under_list_shape_total{shape}.
+// "records", A2-5a's rare-type shortcut counted as walk. A term whose count is
+// driver F is counted again under "filter" (A5-10), so the sum over shape no
+// longer equals the number of terms. Prometheus: authz_under_list_shape_total{shape}.
 // No tenant, user, unit, count or K* attribute: the shape is the only one.
 const UnderListShapeMetric = "authz.under_list_shape"
 
@@ -49,12 +51,22 @@ const UnderListShapeMetric = "authz.under_list_shape"
 // (A2-10, A3-8), with no attribute at all. Prometheus: authz_under_probe_seconds.
 const UnderProbeMetric = "authz_under_probe_seconds"
 
+// UnderFilterProbeMetric counts the probed region terms of lists with an
+// eligible filter by A5-3's outcome (ADR-010-A5 A5-10): outcome="filter",
+// "cc", "broad" or "floor". No tenant, user, field or value attribute.
+// Prometheus: authz_under_filter_probe_total{outcome}.
+const UnderFilterProbeMetric = "authz.under_filter_probe"
+
 // The values of UnderListShapeMetric's shape attribute.
 const (
 	shapeLabelC3      = "c3"
 	shapeLabelWalk    = "walk"
 	shapeLabelRecords = "records"
+	shapeLabelFilter  = "filter"
 )
+
+//nolint:gochecknoglobals // one process-wide counter, set once at start (RegisterMetrics)
+var filterProbeCounter atomic.Pointer[metric.Int64Counter]
 
 //nolint:gochecknoglobals // one process-wide counter, set once at start (RegisterMetrics)
 var shapeCounter atomic.Pointer[metric.Int64Counter]
@@ -102,7 +114,7 @@ func RegisterMetrics(mp metric.MeterProvider) error {
 		return fmt.Errorf("authz: %s: %w", PolicyRefMissingMetric, err)
 	}
 	sh, err := meter.Int64Counter(UnderListShapeMetric,
-		metric.WithDescription("Region terms of list requests by the page shape the probe chose, c3, walk or records (ADR-010-A2 A2-5, A2-10; ADR-010-A3 A3-8). No tenant label."))
+		metric.WithDescription("Region terms of list requests by the page shape the probe chose, c3, walk or records; a term counted by driver F is also counted as filter, so the sum exceeds the terms (ADR-010-A2 A2-5, A2-10; A3-8; A5-10). No tenant label."))
 	if err != nil {
 		return fmt.Errorf("authz: %s: %w", UnderListShapeMetric, err)
 	}
@@ -113,6 +125,12 @@ func RegisterMetrics(mp metric.MeterProvider) error {
 	if err != nil {
 		return fmt.Errorf("authz: %s: %w", UnderProbeMetric, err)
 	}
+	fp, err := meter.Int64Counter(UnderFilterProbeMetric,
+		metric.WithDescription("Region terms of lists with an eligible filter by the filter probe's outcome, filter, cc, broad or floor (ADR-010-A5 A5-10). No tenant, field or value label."))
+	if err != nil {
+		return fmt.Errorf("authz: %s: %w", UnderFilterProbeMetric, err)
+	}
+	filterProbeCounter.Store(&fp)
 	shapeCounter.Store(&sh)
 	probeHistogram.Store(&ph)
 	refMissingCounter.Store(&m)
@@ -163,7 +181,10 @@ func countRefMissing(ctx context.Context, entityType string) {
 }
 
 // countShape records one region term's page shape.
-func countShape(ctx context.Context, s ListShape) {
+func countShape(ctx context.Context, s ListShape) { countShapeLabel(ctx, shapeLabel(s)) }
+
+// shapeLabel is s as the shape attribute.
+func shapeLabel(s ListShape) string {
 	label := shapeLabelWalk
 	switch s {
 	case ShapeC3:
@@ -172,8 +193,20 @@ func countShape(ctx context.Context, s ListShape) {
 		label = shapeLabelRecords
 	case ShapeWalk:
 	}
+	return label
+}
+
+// countShapeLabel records one region term under label.
+func countShapeLabel(ctx context.Context, label string) {
 	if c := shapeCounter.Load(); c != nil {
 		(*c).Add(ctx, 1, metric.WithAttributes(attribute.String("shape", label)))
+	}
+}
+
+// countFilterProbe records one filter probe's outcome.
+func countFilterProbe(ctx context.Context, outcome string) {
+	if c := filterProbeCounter.Load(); c != nil {
+		(*c).Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 	}
 }
 

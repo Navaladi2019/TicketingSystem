@@ -27,6 +27,8 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
         "500":
@@ -67,6 +69,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OnboardedTenant"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/operator/embedding-clients:
+    post:
+      operationId: registerEmbeddingClient
+      summary: Register a host app (operator token only)
+      description: >
+        Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` registers a host backend: a confidential client with a service account (`client_credentials`), bound to exactly one tenant (`tenant_id`, required) and to `groups`, group paths under `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry row (`kind = integration`), then the service account joins the tenant's organization and groups. This route is the only place those memberships are set: never change an integration service account's organization or groups by hand in Keycloak. A `client_id` whose service account is already a member of another tenant's organization or groups is 409 `embedding_client_exists` and adds nothing; the tenant is recorded in the audit entry. The one-time `client_secret` is returned only by the call that created the Keycloak client, with `Cache-Control: no-store`. If a later step fails (the registry insert, or a membership write answering 5xx) or the process dies after the create, the secret was never delivered: the retry answers 201 with the same body without `client_secret`, and `secret_note` says to rotate the secret in the identity provider. The principal appears after the next directory sync cycle, not right away: the route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client through `PUT /api/v1/embedding-clients/{client_id}` with `allowed_origins = []`; until then its tokens get 403 `client_not_enabled`. This route never creates that tenant row. Retire before delete or rename: set the registry row to `state = retired` before any route or runbook deletes or renames an integration client, because its service-account username is trusted only while Keycloak holds it for that client. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
+
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterEmbeddingClientRequest"
+      responses:
+        "201":
+          description: The host app is registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingClientRegistration"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -294,6 +340,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
         "500":
@@ -361,6 +409,8 @@ paths:
                 $ref: "#/components/schemas/EntityTypeVersion"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "429":
@@ -402,6 +452,8 @@ paths:
         "400":
           $ref: "#/components/responses/Problem"
         "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
@@ -510,6 +562,8 @@ paths:
         "400":
           $ref: "#/components/responses/Problem"
         "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
@@ -669,6 +723,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
         "500":
@@ -755,6 +811,8 @@ paths:
         "400":
           $ref: "#/components/responses/Problem"
         "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
@@ -873,6 +931,111 @@ paths:
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/embedding-clients/{client_id}:
+    get:
+      operationId: getEmbeddingClient
+      summary: The tenant's opt-in to one host app (tenant admin)
+      description: >
+        Tenant admins only. The role check runs before any lookup, so a caller who is not an admin gets the same 403 for a known and an unknown `client_id`. A `client_id` that is unknown, retired, or registered but not enabled by the caller's tenant answers one 404 `not_found`, byte for byte, with no `instance` and no tenant fields. A 200 writes one audit entry (config, action `read`, the row's version before and after, the hash of that version's content); a 403 or 404 writes none. The 200 body carries `organization_alias` and `idp_hint`, the pair a host app signs in with, computed from the caller's tenant id (no table is read).
+
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The tenant's row for the host app.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the row's version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingClient"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: putEmbeddingClient
+      summary: Enable, change or disable a host app for the tenant (tenant admin)
+      description: >
+        Creates or updates the caller's tenant's row for a registered host app: `{state, allowed_origins[], rate_limit_share?}`. Tenant admins only (the right that publishes an entity definition); the tenant is the token's and nothing in the body or path changes it. Check order: authentication, admin (403), the body (400), the registry (404 `embedding_client_not_registered` for an unknown or retired client), then `If-Match`. A body member that is not one of the three, a `created_by`, `organization_alias` and `idp_hint` among them, answers 400 `unknown_field` and writes nothing. An origin is exactly `scheme://host[:port]`, lowercase, with no path, query, fragment or wildcard; the scheme is `https`, except `http://localhost[:port]` when the service runs with `NAVA_ENV=dev`; a bad entry answers 400 `validation_failed` with `errors[].pointer` `/allowed_origins/<index>`. `rate_limit_share` is above 0 and at most 1, with at most two decimals; without it a new row takes 0.50 and an existing row keeps its share. `If-Match` (`W/"<version>"`) is required to update an existing row (428 `if_match_required`, 412 `version_conflict` with the current `ETag`) and not to create one. Each write writes one audit entry in its transaction; `created_by` is the token's principal. The 200 body carries the read-only `organization_alias` and `idp_hint`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `embedding_client_invalid`. `Idempotency-Key` is required.
+
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` of the row version the update is based on. Optional in the contract only so that its absence is the registered 428.
+
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutEmbeddingClientRequest"
+      responses:
+        "200":
+          description: The tenant's row after the write.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the new version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingClient"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          description: The `If-Match` version is not the row's current one; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "428":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
@@ -1318,6 +1481,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "422":
@@ -1461,6 +1626,8 @@ paths:
                 $ref: "#/components/schemas/Record"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "429":
@@ -1600,6 +1767,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "422":
@@ -1713,6 +1882,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
         "429":
@@ -1807,6 +1978,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/RecordLinkList"
         "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/ProblemNoInstance"
@@ -2017,6 +2190,60 @@ components:
           type: string
           format: date-time
         erased_at:
+          type: string
+          format: date-time
+    PutEmbeddingClientRequest:
+      type: object
+      description: >
+        `{state, allowed_origins, rate_limit_share?}`. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
+
+      x-go-type: json.RawMessage
+      properties:
+        state:
+          type: string
+          enum: [enabled, disabled]
+        allowed_origins:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        rate_limit_share:
+          type: number
+    EmbeddingClient:
+      type: object
+      required: [client_id, state, allowed_origins, rate_limit_share, version, organization_alias, idp_hint, created_at, updated_at]
+      properties:
+        client_id:
+          type: string
+        state:
+          type: string
+          enum: [enabled, disabled]
+        allowed_origins:
+          type: array
+          items:
+            type: string
+        rate_limit_share:
+          type: number
+          description: The client's fraction of the tenant's rate, above 0 and at most 1.
+        version:
+          type: integer
+          format: int64
+        organization_alias:
+          type: string
+          readOnly: true
+          description: >
+            The Keycloak organization alias of the caller's tenant (`t-<tenant id>`) a host app requests as `organization:<alias>`. Read-only: a PUT body that carries it is refused.
+
+        idp_hint:
+          type: string
+          readOnly: true
+          description: >
+            The identity provider alias of the caller's tenant (`idp-<tenant id>`), the `kc_idp_hint` a host app sends. Read-only: a PUT body that carries it is refused.
+
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
           type: string
           format: date-time
     PutAccessPolicyRequest:
@@ -2451,6 +2678,79 @@ components:
           minimum: 1
           maximum: 5
           description: The promoted slot (1-2 num, 3-4 text, 5 ts), or null.
+    RegisterEmbeddingClientRequest:
+      type: object
+      additionalProperties: false
+      required: [client_id, display_name, kind, redirect_uris, web_origins]
+      properties:
+        client_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          description: The Keycloak clientId of the host app.
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: >
+            A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule.
+
+        kind:
+          type: string
+          enum: [browser, integration]
+          description: "`integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty."
+        tenant_id:
+          type: string
+          format: uuid
+          description: "Required for `integration`: the one tenant the service account is bound to. Refused for `browser`."
+        groups:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 512
+            pattern: "^/t/[0-9a-fA-F-]{36}(/[A-Za-z0-9._-]+)+$"
+          description: "`integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400."
+        redirect_uris:
+          type: array
+          description: "At least one for `browser`; empty for `integration`."
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            description: An absolute http(s) URI without a fragment or wildcard.
+        web_origins:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            description: An http(s) origin (scheme, host, optional port), no path or wildcard.
+    EmbeddingClientRegistration:
+      type: object
+      required: [client_id, display_name, kind, state]
+      properties:
+        client_id:
+          type: string
+        display_name:
+          type: string
+        kind:
+          type: string
+          enum: [browser, integration]
+        state:
+          type: string
+          enum: [active, retired]
+        tenant_id:
+          type: string
+          format: uuid
+          description: "The tenant an `integration` client is bound to."
+        client_secret:
+          type: string
+          description: "One-time secret of an `integration` client, present only on the first 201. Never stored or logged."
+        secret_note:
+          type: string
+          description: "Present on a replay of an `integration` registration; says the secret is not repeated and must be rotated."
     SetTenantLimitsRequest:
       type: object
       required: [filterable_fields_per_type, reason]
@@ -2821,6 +3121,15 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemNoInstance"
   parameters:
+    ClientId:
+      name: client_id
+      in: path
+      required: true
+      description: The host app's Keycloak client id, as the operator registered it.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
     Key:
       name: key
       in: path

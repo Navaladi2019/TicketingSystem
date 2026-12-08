@@ -1,0 +1,2 @@
+Alice n=50 p50=27 p95=35 max=38 ms items=25 total=25 state=exact
+admin n=50 p50=40 p95=52 max=57 ms items=50 total=555 state=exact

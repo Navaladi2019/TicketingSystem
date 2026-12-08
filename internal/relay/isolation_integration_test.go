@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -33,7 +34,7 @@ func TestAdversarialSignalCannotReachOtherTenantWorkflow(t *testing.T) {
 	fe.addExecution(victimWF, false)
 
 	attacker, row := uuid.New(), uuid.Must(uuid.NewV7())
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", attacker)
+	execTenant(t, e.super, platformtest.Create, attacker, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", attacker)
 	mustExec(t, e.super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq)
 		VALUES ($1, $2, 'approve', 'forged', $3, 1)`, row, attacker, "ticket.approval:"+victimStart.String())
 
@@ -79,7 +80,7 @@ func TestAdversarialStartKindWithOtherTenantKeyIsNotAStart(t *testing.T) {
 	fe.addExecution(victimWF, false)
 
 	attacker, row := uuid.New(), uuid.Must(uuid.NewV7())
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", attacker)
+	execTenant(t, e.super, platformtest.Create, attacker, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", attacker)
 	mustExec(t, e.super, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq)
 		VALUES ($1, $2, 'ticket.approval', 'forged', $3, 0)`, row, attacker, "ticket.approval:"+victimStart.String())
 

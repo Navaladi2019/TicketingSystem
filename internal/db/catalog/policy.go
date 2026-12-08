@@ -53,6 +53,10 @@ func AllowList() map[string]Policy {
 		// P6-10 (TICK-675, ADR-005 §4.3): period counters past the 2-day grace.
 		"public.record_counters.record_counters_purge":        {"DELETE", "nava_purge", periodExpired, ""},
 		"public.record_counters.record_counters_purge_select": {"SELECT", "nava_purge", periodExpired, ""},
+		// TICK-1266 (ADR-004-A3 A3-6, A3-7 C1): the platform audit sink has no
+		// tenant; only nava_onboard reads and appends (PlatformAuditPolicies).
+		PlatformAuditTable + "." + PlatformAuditSelectPolicy: {"SELECT", PlatformAuditRole, "true", ""},
+		PlatformAuditTable + "." + PlatformAuditInsertPolicy: {"INSERT", PlatformAuditRole, "", "true"},
 	}
 }
 
@@ -173,15 +177,32 @@ func testsTenant(p Policy, col string) bool {
 	return false
 }
 
+// RestrictivePolicies are the policies that must be AS RESTRICTIVE, keyed as
+// AllowList; every other platform policy must be PERMISSIVE (TICK-759).
+// PostgreSQL ORs the PERMISSIVE policies of a command and ANDs the
+// RESTRICTIVE ones, so a RESTRICTIVE policy that turns PERMISSIVE widens who
+// sees a row. None is RESTRICTIVE today. Editing it needs CTO sign-off
+// (PLAN-001 D-P10).
+func RestrictivePolicies() map[string]bool { return map[string]bool{} }
+
 // PolicyProblems is the allow-list guard (CI-1, I1). It reports every policy
 // in a platform schema that is FOR ALL or TO PUBLIC, a policy name used more
-// than once, an allow-listed or pinned policy that differs from its pinned
-// form or is missing, and any other policy whose predicate is not exactly the
-// tenant predicate. Policies are matched on schema.table.name. untested lists,
-// by that key, the policies that do not test app.tenant_id.
+// than once, a policy whose PERMISSIVE/RESTRICTIVE mode is not the one
+// RestrictivePolicies gives it, an allow-listed or pinned policy that differs
+// from its pinned form or is missing, and any other policy whose predicate is
+// not exactly the tenant predicate. Policies are matched on
+// schema.table.name. untested lists, by that key, the policies that do not
+// test app.tenant_id.
 func PolicyProblems(ctx context.Context, q Querier) (problems, untested []string, err error) {
+	return PolicyProblemsExpecting(ctx, q, RestrictivePolicies())
+}
+
+// PolicyProblemsExpecting is PolicyProblems with the policies expected AS
+// RESTRICTIVE given, keyed as AllowList; the gate tests use it to check a
+// RESTRICTIVE policy that turns PERMISSIVE.
+func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[string]bool) (problems, untested []string, err error) {
 	rows, err := q.Query(ctx, `
-		SELECT schemaname::text, tablename::text, policyname::text, cmd, roles::text[], coalesce(qual, ''), coalesce(with_check, '')
+		SELECT schemaname::text, tablename::text, policyname::text, permissive, cmd, roles::text[], coalesce(qual, ''), coalesce(with_check, '')
 		FROM pg_catalog.pg_policies WHERE `+platformSchema("schemaname")+` ORDER BY policyname`)
 	if err != nil {
 		return nil, nil, err
@@ -191,10 +212,10 @@ func PolicyProblems(ctx context.Context, q Querier) (problems, untested []string
 	seen := map[string]bool{}
 	tablesOf := map[string][]string{}
 	for rows.Next() {
-		var schema, table, name string
+		var schema, table, name, mode string
 		var roles []string
 		var p Policy
-		if err := rows.Scan(&schema, &table, &name, &p.Cmd, &roles, &p.Qual, &p.Check); err != nil {
+		if err := rows.Scan(&schema, &table, &name, &mode, &p.Cmd, &roles, &p.Qual, &p.Check); err != nil {
 			return nil, nil, err
 		}
 		slices.Sort(roles)
@@ -204,6 +225,9 @@ func PolicyProblems(ctx context.Context, q Querier) (problems, untested []string
 		tablesOf[name] = append(tablesOf[name], schema+"."+table)
 		if p.Cmd == "ALL" {
 			problems = append(problems, fmt.Sprintf("%s on %s is FOR ALL", name, table))
+		}
+		if want := expectedMode(restrictive[key]); mode != want {
+			problems = append(problems, fmt.Sprintf("%s on %s is %s, want %s", name, table, mode, want))
 		}
 		if slices.Contains(roles, "public") {
 			problems = append(problems, fmt.Sprintf("%s on %s is TO PUBLIC", name, table))
@@ -247,7 +271,16 @@ func PolicyProblems(ctx context.Context, q Querier) (problems, untested []string
 			withPolicies[tbl] = true
 		}
 	}
-	for _, m := range []map[string]Policy{allow, pinned} {
+	// An expected RESTRICTIVE policy that is dropped removes the AND it put
+	// on its table's PERMISSIVE policies: it is missing like a listed one
+	// (security finding 1 on PR #1128).
+	expectedRestrictive := make(map[string]Policy, len(restrictive))
+	for key, r := range restrictive {
+		if r {
+			expectedRestrictive[key] = Policy{}
+		}
+	}
+	for _, m := range []map[string]Policy{allow, pinned, expectedRestrictive} {
 		for key := range m {
 			parts := strings.SplitN(key, ".", 3)
 			table := ""
@@ -267,4 +300,13 @@ func PolicyProblems(ctx context.Context, q Querier) (problems, untested []string
 	slices.Sort(problems)
 	slices.Sort(untested)
 	return problems, untested, nil
+}
+
+// expectedMode is pg_policies.permissive for a policy that is, or is not,
+// expected AS RESTRICTIVE.
+func expectedMode(restrictive bool) string {
+	if restrictive {
+		return "RESTRICTIVE"
+	}
+	return "PERMISSIVE"
 }

@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- The S26 sample host page (TICK-838). Served by server.mjs with
+     Content-Security-Policy: script-src 'self' <platform origin>; style-src 'self'
+     No inline script or style: every script and stylesheet is a file. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sample host app</title>
+  <!-- First: logs every CSP violation (window.__csp and the console). -->
+  <script src="/csp-log.js"></script>
+  <link rel="stylesheet" href="/host.css">
+  <!-- The widget from the platform URL, pinned by its SRI hash (GET /embed/v1/manifest.json). -->
+  <!--WIDGET-->
+  <script type="module" src="/host.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Acme Lending</strong> <span class="tag">sample host app</span>
+    <span id="who"></span>
+  </header>
+  <main>
+    <p id="host-error" role="alert" hidden></p>
+    <div id="sign-in"></div>
+    <div id="app" hidden>
+      <nav>
+        <a href="#view=list">Incidents</a>
+        <a href="#view=create">New loan application</a>
+        <form id="open"><label>Record id <input id="open-id" name="id" autocomplete="off"></label> <button type="submit">Open</button></form>
+        <a id="created" hidden></a>
+      </nav>
+      <section id="widget"></section>
+    </div>
+  </main>
+</body>
+</html>
