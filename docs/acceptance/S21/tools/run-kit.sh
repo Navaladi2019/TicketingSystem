@@ -19,7 +19,12 @@
 #      of `unknown`, the no-filter controls) into evidence/p95.txt. While step
 #      4 runs, rfv_num's and rfv_ts's relpages / relallvisible are sampled
 #      every 10 s into evidence/visibility.txt, so the all-visible share at the
-#      moment S21.19's cells run is on record (A2-7). nava-core's /metrics is
+#      moment S21.19's cells run is on record (A2-7). The host check is
+#      repeated every 10 s into evidence/host-during.txt: a test container or
+#      Go toolchain process (golangci-lint, go, compile, link, *.test) right
+#      before or during S21.19 flags the run (TICK-1099; TICK-1291 traced the
+#      AND-cell reds to another task's golangci-lint starting mid-run).
+#      nava-core's /metrics is
 #      scraped every second into evidence/metrics-scrapes.txt, and the report
 #      adds one "server <phase> p50/p95" line per cell (ADR-006-A4 A4-5).
 #
@@ -64,19 +69,31 @@ psqlf() {
 }
 
 # Run validity (TICK-1049 acceptance criterion 1): at start, no other
-# nava-it-* / nava-a2gate-* container and no go test / vet / list job on the
-# host. kit.mjs report reads this file and the no-filter control (<= 80 ms).
+# nava-it-* / nava-a2gate-* container, no go test / vet / list / build job and
+# no golangci-lint on the host. kit.mjs report reads this file, host-during.txt
+# (the container and toolchain checks again every 10 s while step 4 runs,
+# TICK-1099) and both no-filter controls, admin's and Alice's (<= 80 ms). The
+# probes are in host-probe.sh; wait-quiet.sh waits for them before a run.
+. "$T/host-probe.sh"
 {
   echo "checked_at: $(stamp)"
-  echo "containers: $(docker ps --format '{{.Names}}' | grep -E '^nava-(it|a2gate)-' | tr '\n' ' ')"
+  echo "containers: $(test_containers)"
+  # golangci-lint only as the program run (after a path separator, a quote or
+  # the line start, then a space, a quote or the end), so a shell or grep
+  # whose arguments merely mention the name does not match; lin[t] keeps this
+  # grep's own command line from matching itself.
   if command -v powershell.exe >/dev/null 2>&1; then
-    jobs=$(powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { \$_.CommandLine }" 2>/dev/null | tr -d '\r' | grep -E '(^|[\\/ "])go(\.exe)?"? +(test|vet|list)( |$)' | grep -v 'nava-a2gate-' | cut -c1-160 || true)
+    jobs=$(powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { \$_.CommandLine }" 2>/dev/null | tr -d '\r' | grep -E '(^|[\\/ "])go(\.exe)?"? +(test|vet|list|build|run|install)( |$)|(^|[\\/"])golangci-lin[t](\.exe)?"?( |$)' | grep -v 'nava-a2gate-' | cut -c1-160 || true)
   else
-    jobs=$(ps -eo args 2>/dev/null | grep -E '^(\S*/)?go (test|vet|list)( |$)' | cut -c1-160 || true)
+    jobs=$(ps -eo args 2>/dev/null | grep -E '^(\S*/)?go (test|vet|list|build|run|install)( |$)|^(\S*/)?golangci-lint( |$)' | cut -c1-160 || true)
   fi
   echo "go_jobs: $(printf '%s' "$jobs" | tr '\n' ';')"
+  echo "toolchain: $(toolchain_procs)"
+  # Recorded, not judged: one sample at start is too noisy (kit.mjs judges
+  # the median over S21.19's window).
+  echo "other_cpu: $(other_cpu)"
 } > "$EV/host-check.txt"
-if grep -qE '^(containers|go_jobs): .*[^ ]' "$EV/host-check.txt"; then echo "host_at_start: busy" >> "$EV/host-check.txt"; else echo "host_at_start: quiet" >> "$EV/host-check.txt"; fi
+if grep -qE '^(containers|go_jobs|toolchain): .*[^ ]' "$EV/host-check.txt"; then echo "host_at_start: busy" >> "$EV/host-check.txt"; else echo "host_at_start: quiet" >> "$EV/host-check.txt"; fi
 cat "$EV/host-check.txt"
 
 if [ "${S21_KEEP_STACK:-}" != 1 ]; then
@@ -120,6 +137,16 @@ echo "sampled_at|relname|relpages|relallvisible|n_live_tup|last_autovacuum|last_
     sleep 10
   done ) &
 SAMPLER=$!
+# The host check again every ~10 s (TICK-1099): kit.mjs report flags the run
+# when a sample from just before S21.19 to its end is busy (test container,
+# Go toolchain process, or other stacks' CPU over its thresholds), or there is
+# none.
+echo "sampled_at|containers|toolchain|other_cpu|other_top|own_postgres_cpu" > "$EV/host-during.txt"
+( while :; do
+    echo "$(stamp)|$(test_containers)|$(toolchain_procs)|$(other_cpu)" >> "$EV/host-during.txt"
+    sleep 10
+  done ) &
+HOSTSAMPLER=$!
 # ADR-006-A4 A4-5: nava-core's list histogram every second while the folder
 # runs; kit.mjs report brackets each S21.19 cell with two of these scrapes. The
 # admin listener is not published, so it is read inside the container.
@@ -131,15 +158,15 @@ SAMPLER=$!
     sleep 1
   done ) &
 SCRAPER=$!
-trap 'kill "$SAMPLER" "$SCRAPER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json' EXIT
+trap 'kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true; rm -f "$EV"/.bruno-*.json' EXIT
 # Bruno (Node on Windows) needs Git Bash to convert its report paths.
 # shellcheck disable=SC2086 # envs is a list of words, none with spaces
 env -u MSYS_NO_PATHCONV sh docs/acceptance/guide/tools/api-test.sh S21 \
   --env-var "keycloak_issuer_url=${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}" \
   --env-var "s21_p95_seconds=${S21_P95_SECONDS:-15}" $envs || FAILED="$FAILED S21"
 cp docs/acceptance/guide/reports/S21.json "$EV/.bruno-S21.json"
-kill "$SAMPLER" "$SCRAPER" 2>/dev/null || true
-wait "$SAMPLER" "$SCRAPER" 2>/dev/null || true
+kill "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true
+wait "$SAMPLER" "$HOSTSAMPLER" "$SCRAPER" 2>/dev/null || true
 
 echo "s21: 5. side tables against a JSON scan ($(stamp))"
 psqlf < "$T/verify.sql" | tee "$EV/verify.txt"
@@ -154,10 +181,14 @@ docker compose logs --no-log-prefix nava-worker 2>/dev/null | grep -iE 'fieldind
 
 node docs/acceptance/S15/tools/evidence.mjs "$EV" || true
 echo "s21: 6. ADR-006-A2 report: total_state, the >= 40% ACL cell, controls ($(stamp))"
-node "$T/kit.mjs" report "$EV" || FAILED="$FAILED report"
+S21_P95_SECONDS=${S21_P95_SECONDS:-15} node "$T/kit.mjs" report "$EV" || FAILED="$FAILED report"
 { git rev-parse HEAD; git status --porcelain --untracked-files=no | sed 's/^/modified: /'; } > "$EV/build.txt"
 docker compose images --format '{{.Repository}}:{{.Tag}} {{.ID}}' 2>/dev/null | grep '^nava/' | sort -u >> "$EV/build.txt" || true
 docker info --format 'docker: {{.NCPU}} CPUs, {{.MemTotal}} bytes, {{.ServerVersion}}' >> "$EV/build.txt"
 echo "other containers: $(docker ps --format '{{.Names}}' | grep -v "^$COMPOSE_PROJECT_NAME" | tr '\n' ' ')" >> "$EV/build.txt"
-if [ -n "$FAILED" ]; then echo "s21: FAILED:$FAILED at $(git rev-parse HEAD); evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
-echo "s21: PASS at $(git rev-parse HEAD); evidence in $EV ($(stamp))" | tee "$EV/result.txt"
+# Record, don't void (2026-12-07): a busy host or a slow control is a flagged
+# line in p95.txt and is repeated on the result line; the run still passes or
+# fails on its cells.
+FLAGS=$(sed -n 's/^run conditions: FLAGGED //p' "$EV/p95.txt" 2>/dev/null || true)
+if [ -n "$FAILED" ]; then echo "s21: FAILED:$FAILED at $(git rev-parse HEAD)${FLAGS:+; flagged $FLAGS}; evidence in $EV ($(stamp))" | tee "$EV/result.txt" >&2; exit 1; fi
+echo "s21: PASS at $(git rev-parse HEAD)${FLAGS:+; flagged $FLAGS}; evidence in $EV ($(stamp))" | tee "$EV/result.txt"

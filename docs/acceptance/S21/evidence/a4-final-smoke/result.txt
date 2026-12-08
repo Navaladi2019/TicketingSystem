@@ -1,0 +1,1 @@
+s21: FAILED: S21 at 8ee8d8fc64b91792457144a49bde680b92c0a955; flagged (host busy at start (host-check.txt); host busy during S21.19 at 2026-12-07T16:32:09Z (host-during.txt); Alice no-filter control p95 89 ms > 80 ms); the run counts on its cells; evidence in docs/acceptance/S21/evidence (2026-12-07T16:36:35Z)

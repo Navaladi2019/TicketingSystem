@@ -1,0 +1,36 @@
+S21-12: 10 items, total 10, total_state exact (short result)
+S21-13: 50 items, total 1000, total_state capped
+S21-14: 50 items, total 203, total_state exact
+S21-15: 50 items, total 555, total_state exact
+S21-16: 25 items, total 25, total_state exact (short result)
+S21-17: 0 items, total 0, total_state exact (short result)
+S21-18: 50 items, total 50, total_state exact (short result)
+
+S21.19 cells (client latency, 8 clients, ms):
+who    filter                                                          p50   p95   max     n  total_state                          unknown
+admin  filter[priority]=1                                               131   186   281   580  {"capped":580}                       0%
+       server page 63/96, count 14/40, request 101/141, serve 112/150, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority]=3                                                42    66   135   576  {"capped":576}                       0%
+       server page 13/24, count 13/24, request 21/59, serve 35/70, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   71   136   197   582  {"exact":582}                        0%
+       server page 19/77, count 16/73, request 51/200, serve 65/203, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=1                                               169   262   338   564  {"exact":564}                        0%
+       server page 60/98, count 46/75, request 126/195, serve 140/232, auth 13/32, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority]=3                                                76   128   213   576  {"capped":576}                       0%
+       server page 14/45, count 24/49, request 49/91, serve 60/109, auth 13/24, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z  118   204   311   576  {"exact":576}                        0%
+       server page 62/98, count n/a (no observations), request 83/132, serve 98/156, auth 13/30, write 13/24, acquire 13/24 (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+admin  (none)                                                            46    74   142   580  {"capped":580}                       0%
+       server page n/a (no observations), count n/a (no observations), request n/a (no observations), serve n/a (no observations), auth n/a (no observations), write n/a (no observations), acquire n/a (no observations) (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  (none)                                                            52   149   287   567  {"capped":567}                       0%
+       server page n/a (no observations), count n/a (no observations), request n/a (no observations), serve n/a (no observations), auth n/a (no observations), write n/a (no observations), acquire n/a (no observations) (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+
+>= 40% ACL cell (Alice filter[priority]=3): p95 128 ms (recorded, not asserted: S21c TICK-1159), unknown 0% of 576, total_state {"capped":576}, from 2026-12-07T13:27:22.734Z
+rfv_num at 2026-12-07T13:27:14Z: relpages 4308, relallvisible 3760 (87.3% all-visible), last autovacuum 2026-12-07 13:24:31.272986+00, last autoanalyze 2026-12-07 13:25:31.336055+00
+no-filter control (admin): p50 46 p95 74 ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)
+no-filter control (Alice): p50 52 p95 149 ms
+host during S21.19: quiet (other stacks' CPU median 2%, max 15% at 2026-12-07T13:27:09Z (multica-postgres-1=13.88 multica-backend-1=0.78 multica-frontend-1=0.00); 11 samples 2026-12-07T13:25:58Z to 2026-12-07T13:28:22Z)
+
+run validity: VALID (quiet host at start and during S21.19, control <= 80 ms)
+
+kit report: PASS

@@ -1,0 +1,793 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:28080/api/v1/records/incident?filter[priority]=1&limit=200",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:28080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "created_at": "2026-12-07T23:45:22.52361Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 50",
+            "state": "new"
+          },
+          "id": "01a252e5-d05a-76f6-b07d-f516d23eec64",
+          "number": "INC0000050",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.52361Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.505022Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 49",
+            "state": "new"
+          },
+          "id": "01a252e5-d047-7674-bbfd-8cde23992b71",
+          "number": "INC0000049",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.505022Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.484258Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 48",
+            "state": "new"
+          },
+          "id": "01a252e5-d032-7d21-92b3-771faf3b80ca",
+          "number": "INC0000048",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.484258Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.465683Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 47",
+            "state": "new"
+          },
+          "id": "01a252e5-d020-78f8-a1a7-4d02cb378476",
+          "number": "INC0000047",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.465683Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.446524Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 46",
+            "state": "new"
+          },
+          "id": "01a252e5-d00c-79f7-90f4-52deacf2f67b",
+          "number": "INC0000046",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.446524Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.424495Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 45",
+            "state": "new"
+          },
+          "id": "01a252e5-cff7-7119-9478-4e46df76322c",
+          "number": "INC0000045",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.424495Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.404278Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 44",
+            "state": "new"
+          },
+          "id": "01a252e5-cfe3-7450-93b4-71f4a4148910",
+          "number": "INC0000044",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.404278Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.38575Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 43",
+            "state": "new"
+          },
+          "id": "01a252e5-cfd0-7809-bd8e-3c59f7c6c1c8",
+          "number": "INC0000043",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.38575Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.366621Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 42",
+            "state": "new"
+          },
+          "id": "01a252e5-cfbd-7474-9ce5-b125452f3841",
+          "number": "INC0000042",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.366621Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.348841Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 41",
+            "state": "new"
+          },
+          "id": "01a252e5-cfab-7c50-840b-e5168eb23ab3",
+          "number": "INC0000041",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.348841Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.330005Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 40",
+            "state": "new"
+          },
+          "id": "01a252e5-cf99-7039-a62b-9b920c3a4146",
+          "number": "INC0000040",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.330005Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.312251Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 39",
+            "state": "new"
+          },
+          "id": "01a252e5-cf87-7164-8d34-6703d1e1656d",
+          "number": "INC0000039",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.312251Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.294462Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 38",
+            "state": "new"
+          },
+          "id": "01a252e5-cf75-74ca-9f67-5685a9cf019e",
+          "number": "INC0000038",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.294462Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.277164Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 37",
+            "state": "new"
+          },
+          "id": "01a252e5-cf64-7233-bcef-729f81694489",
+          "number": "INC0000037",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.277164Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.259036Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 36",
+            "state": "new"
+          },
+          "id": "01a252e5-cf51-7bbe-aa5f-81f258268243",
+          "number": "INC0000036",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.259036Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.238208Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 35",
+            "state": "new"
+          },
+          "id": "01a252e5-cf3c-7e70-9695-de7117abf47f",
+          "number": "INC0000035",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.238208Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.219146Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 34",
+            "state": "new"
+          },
+          "id": "01a252e5-cf29-7a64-91e6-77053c1bbabb",
+          "number": "INC0000034",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.219146Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.196488Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 33",
+            "state": "new"
+          },
+          "id": "01a252e5-cf13-708d-9c19-4cc0988fbf7a",
+          "number": "INC0000033",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.196488Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.173865Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 32",
+            "state": "new"
+          },
+          "id": "01a252e5-cefc-7362-9214-4d5d5debf873",
+          "number": "INC0000032",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.173865Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.151335Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 31",
+            "state": "new"
+          },
+          "id": "01a252e5-cee5-769d-b9c0-8b436c23d53b",
+          "number": "INC0000031",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.151335Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.129161Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 30",
+            "state": "new"
+          },
+          "id": "01a252e5-cecf-79df-8bde-314920f4a641",
+          "number": "INC0000030",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.129161Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.110169Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 29",
+            "state": "new"
+          },
+          "id": "01a252e5-cebc-793c-93a0-6100b53e8293",
+          "number": "INC0000029",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.110169Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.091011Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 28",
+            "state": "new"
+          },
+          "id": "01a252e5-cea9-7a5d-804f-4864a99c3177",
+          "number": "INC0000028",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.091011Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.071906Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 27",
+            "state": "new"
+          },
+          "id": "01a252e5-ce96-7c8e-91af-c79f6d24ba8b",
+          "number": "INC0000027",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.071906Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.052604Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 26",
+            "state": "new"
+          },
+          "id": "01a252e5-ce82-7c1c-adf2-1ea9d7db0a1d",
+          "number": "INC0000026",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.052604Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.033995Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 25",
+            "state": "new"
+          },
+          "id": "01a252e5-ce70-7ca1-9e95-533cd4b55248",
+          "number": "INC0000025",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.033995Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.018088Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 24",
+            "state": "new"
+          },
+          "id": "01a252e5-ce61-7114-a721-9186d98af965",
+          "number": "INC0000024",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.018088Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:22.002655Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 23",
+            "state": "new"
+          },
+          "id": "01a252e5-ce51-78a3-bc94-e0d5b5997f16",
+          "number": "INC0000023",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:22.002655Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.984973Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 22",
+            "state": "new"
+          },
+          "id": "01a252e5-ce40-7000-9eaf-018ba62114d2",
+          "number": "INC0000022",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.984973Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.965436Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 21",
+            "state": "new"
+          },
+          "id": "01a252e5-ce2c-70bb-9993-25fd0c1c2b43",
+          "number": "INC0000021",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.965436Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.947668Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 20",
+            "state": "new"
+          },
+          "id": "01a252e5-ce1a-7878-8f92-6c327266dee3",
+          "number": "INC0000020",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.947668Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.930361Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 19",
+            "state": "new"
+          },
+          "id": "01a252e5-ce09-72a0-bac0-7b26b5494cf4",
+          "number": "INC0000019",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.930361Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.91264Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 18",
+            "state": "new"
+          },
+          "id": "01a252e5-cdf7-74e4-9cce-7d2d1344ec04",
+          "number": "INC0000018",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.91264Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.888455Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 17",
+            "state": "new"
+          },
+          "id": "01a252e5-cdde-7e0f-aa41-4b0fd8dd1d6c",
+          "number": "INC0000017",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.888455Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.867579Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 16",
+            "state": "new"
+          },
+          "id": "01a252e5-cdca-7955-96ad-5db060ef58c6",
+          "number": "INC0000016",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.867579Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.85257Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 15",
+            "state": "new"
+          },
+          "id": "01a252e5-cdbb-771b-95b3-637bda846b08",
+          "number": "INC0000015",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.85257Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.836053Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 14",
+            "state": "new"
+          },
+          "id": "01a252e5-cdaa-7ee3-9d64-d476dea20d62",
+          "number": "INC0000014",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.836053Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.819919Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 13",
+            "state": "new"
+          },
+          "id": "01a252e5-cd9a-7d7d-a672-e6c0fd33e2dd",
+          "number": "INC0000013",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.819919Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.804031Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 12",
+            "state": "new"
+          },
+          "id": "01a252e5-cd8a-7e05-abc6-d112ea14a8d7",
+          "number": "INC0000012",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.804031Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.786537Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 11",
+            "state": "new"
+          },
+          "id": "01a252e5-cd79-783a-b436-3a7cb9019fcc",
+          "number": "INC0000011",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.786537Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.76984Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 10",
+            "state": "new"
+          },
+          "id": "01a252e5-cd68-7b34-bef6-cb7c9307edc2",
+          "number": "INC0000010",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.76984Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.752478Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 9",
+            "state": "new"
+          },
+          "id": "01a252e5-cd57-74b6-be5e-d14e02586897",
+          "number": "INC0000009",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.752478Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.732617Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 8",
+            "state": "new"
+          },
+          "id": "01a252e5-cd43-7609-ae0c-25b9c04e703f",
+          "number": "INC0000008",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.732617Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.715695Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 7",
+            "state": "new"
+          },
+          "id": "01a252e5-cd32-7870-88d3-eb8fdd8e27e2",
+          "number": "INC0000007",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.715695Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.69883Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 6",
+            "state": "new"
+          },
+          "id": "01a252e5-cd21-7c54-8ff9-863570b37b38",
+          "number": "INC0000006",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.69883Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.681481Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 5",
+            "state": "new"
+          },
+          "id": "01a252e5-cd10-7414-b5a0-ec72e0414bc5",
+          "number": "INC0000005",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.681481Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.663959Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 4",
+            "state": "new"
+          },
+          "id": "01a252e5-ccfe-7d01-a9b8-e022e55b4eef",
+          "number": "INC0000004",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.663959Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.645907Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 3",
+            "state": "new"
+          },
+          "id": "01a252e5-ccec-7a54-95d4-72e54703460e",
+          "number": "INC0000003",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.645907Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.626553Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 2",
+            "state": "new"
+          },
+          "id": "01a252e5-ccd9-7622-89b7-2bf9e3869e06",
+          "number": "INC0000002",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.626553Z",
+          "version": 1
+        },
+        {
+          "created_at": "2026-12-07T23:45:21.594433Z",
+          "data": {
+            "priority": 1,
+            "requester": "01a252e5-be60-755c-8b47-90108f7b824e",
+            "short_description": "S21 tenant B 1",
+            "state": "new"
+          },
+          "id": "01a252e5-ccb8-76aa-9347-5c6df627e260",
+          "number": "INC0000001",
+          "schema_version": 1,
+          "state": "new",
+          "updated_at": "2026-12-07T23:45:21.594433Z",
+          "version": 1
+        }
+      ],
+      "next_cursor": null,
+      "total": 50,
+      "total_state": "exact"
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "Bob lists tenant B's 50 priority-1 incidents",
+      "status": "pass"
+    },
+    {
+      "test": "none of them is in tenant A's priority-1 list",
+      "status": "pass"
+    },
+    {
+      "test": "tenant A's list is the tenant A scan, short of the all-tenant scan by tenant B's records",
+      "status": "pass"
+    }
+  ]
+}
