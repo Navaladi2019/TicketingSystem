@@ -262,6 +262,8 @@
             label: "A3: a heavy filterable field may be promoted to a typed slot column"
           - page: adr/adr-006-a6.md
             label: "A6: the budgeted count runs beside the page, on its own count pool"
+          - page: adr/adr-006-e8.md
+            label: "E8: count budget recomputed with the measured page; 170 ms holds on the leg path"
       - page: adr/adr-007.md
         label: "ADR-007 Embedding widget and SDK"
         children:
