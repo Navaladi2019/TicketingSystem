@@ -12,6 +12,16 @@
 // A bucket idle for IdleTTL is evicted, so the map is bounded by the tenants
 // active within that window, not by every tenant ever seen.
 //
+// An embedding client (ADR-007 D6, PLAN-008 TICK-816) also has a sub-bucket
+// keyed on (tenant, ClientID), with rate and burst = the client's
+// rate_limit_share of the tenant's. A request through such a client needs a
+// token from both buckets; both are reserved under one lock and both are
+// cancelled if either would delay, so a refused host app never spends a tenant
+// token and one busy host app cannot starve the tenant's own users. The key
+// comes from the resolved identity and the client gate's context
+// (embedding.FromContext), never from the request itself. Sub-buckets are per
+// replica too (accepted risk AR-S23-01).
+//
 // No metric carries a tenant attribute (unbounded cardinality). The throttled
 // tenant is a log field only.
 package ratelimit
@@ -30,6 +40,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
@@ -38,6 +49,9 @@ const (
 	DefaultRate    = 50.0 // requests per second per tenant, per replica
 	DefaultBurst   = 100
 	DefaultIdleTTL = 10 * time.Minute
+	// DefaultShare is an embedding client's fraction of its tenant's rate and
+	// burst when the context carries no valid share (ADR-007 D6, D-8-6).
+	DefaultShare = 0.50
 )
 
 // Config sets the bucket of every tenant.
@@ -66,16 +80,26 @@ type Decision struct {
 	RetryAfter time.Duration // set when not Allowed
 }
 
-// Limiter decides whether a tenant may make one more request now. A shared
-// store (Redis, Postgres) can implement it later; the middleware depends only
-// on this interface.
+// Key names the buckets one request draws from: always the tenant's, and the
+// (Tenant, ClientID) sub-bucket when ClientID is set. ClientID is empty for a
+// request that came through no embedding client (first-party).
+type Key struct {
+	Tenant   uuid.UUID
+	ClientID string
+}
+
+// Limiter decides whether a request may proceed now. A shared store (Redis,
+// Postgres) can implement it later; the middleware depends only on this
+// interface. For a key with a ClientID, the client's share is read from
+// embedding.FromContext(ctx).
 type Limiter interface {
-	Allow(ctx context.Context, tenant uuid.UUID) (Decision, error)
+	Allow(ctx context.Context, key Key) (Decision, error)
 }
 
 type entry struct {
-	lim  *rate.Limiter
-	last time.Time
+	lim   *rate.Limiter
+	last  time.Time
+	share float64 // the share the bucket was sized for; 1 for a tenant bucket
 }
 
 // Memory is the in-process Limiter.
@@ -84,7 +108,7 @@ type Memory struct {
 	now func() time.Time
 
 	mu        sync.Mutex
-	buckets   map[uuid.UUID]*entry
+	buckets   map[Key]*entry // tenant buckets under Key{Tenant, ""}
 	lastSweep time.Time
 }
 
@@ -93,30 +117,83 @@ func NewMemory(cfg Config, now func() time.Time) *Memory {
 	if now == nil {
 		now = time.Now
 	}
-	return &Memory{cfg: cfg.withDefaults(), now: now, buckets: map[uuid.UUID]*entry{}}
+	return &Memory{cfg: cfg.withDefaults(), now: now, buckets: map[Key]*entry{}}
 }
 
-// Allow takes one token from the tenant's bucket.
-func (m *Memory) Allow(_ context.Context, tenant uuid.UUID) (Decision, error) {
+// Allow takes one token from the tenant's bucket and, for a key with a
+// ClientID, one from the client's sub-bucket, atomically: if either bucket
+// would delay, neither token is spent and RetryAfter is the longer delay.
+func (m *Memory) Allow(ctx context.Context, key Key) (Decision, error) {
 	now := m.now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweep(now)
-	e, ok := m.buckets[tenant]
-	if !ok {
-		e = &entry{lim: rate.NewLimiter(rate.Limit(m.cfg.Rate), m.cfg.Burst)}
-		m.buckets[tenant] = e
+	tenant := m.bucket(Key{Tenant: key.Tenant}, 1, now)
+	if key.ClientID == "" {
+		return reserve(now, tenant), nil
+	}
+	sub := m.bucket(key, shareOf(ctx), now)
+	return reserve(now, tenant, sub), nil
+}
+
+// reserve takes one token from every limiter or from none. m.mu is held, so
+// no reservation interleaves and CancelAt restores each token exactly.
+func reserve(now time.Time, lims ...*rate.Limiter) Decision {
+	rs := make([]*rate.Reservation, 0, len(lims))
+	var wait time.Duration
+	refused := false
+	for _, l := range lims {
+		r := l.ReserveN(now, 1)
+		if !r.OK() {
+			refused, wait = true, max(wait, time.Second)
+			continue // nothing reserved, nothing to cancel
+		}
+		rs = append(rs, r)
+		if d := r.DelayFrom(now); d > 0 {
+			refused, wait = true, max(wait, d)
+		}
+	}
+	if !refused {
+		return Decision{Allowed: true}
+	}
+	for _, r := range rs {
+		r.CancelAt(now) // a refused request does not spend a token
+	}
+	return Decision{RetryAfter: wait}
+}
+
+// bucket returns the limiter for k, creating it, or resizing it when the
+// client's share changed since it was created. m.mu is held.
+func (m *Memory) bucket(k Key, share float64, now time.Time) *rate.Limiter {
+	lim, burst := rate.Limit(m.cfg.Rate*share), subBurst(m.cfg.Burst, share)
+	e, ok := m.buckets[k]
+	switch {
+	case !ok:
+		e = &entry{lim: rate.NewLimiter(lim, burst), share: share}
+		m.buckets[k] = e
+	case e.share != share:
+		e.lim.SetLimitAt(now, lim)
+		e.lim.SetBurstAt(now, burst)
+		e.share = share
 	}
 	e.last = now
-	r := e.lim.ReserveN(now, 1)
-	if !r.OK() {
-		return Decision{RetryAfter: time.Second}, nil
+	return e.lim
+}
+
+// subBurst is share × burst, at least one token so the client is never
+// locked out by rounding.
+func subBurst(burst int, share float64) int {
+	return max(1, int(math.Floor(float64(burst)*share+1e-9)))
+}
+
+// shareOf is the request's embedding client share, DefaultShare when the
+// context carries none or one outside (0, 1].
+func shareOf(ctx context.Context) float64 {
+	c, ok := embedding.FromContext(ctx)
+	if !ok || !(c.Share > 0 && c.Share <= 1) {
+		return DefaultShare
 	}
-	if d := r.DelayFrom(now); d > 0 {
-		r.CancelAt(now) // a refused request does not spend a token
-		return Decision{RetryAfter: d}, nil
-	}
-	return Decision{Allowed: true}, nil
+	return c.Share
 }
 
 // Len is the number of live buckets.
@@ -141,9 +218,9 @@ func (m *Memory) sweep(now time.Time) {
 	}
 }
 
-// Middleware limits the requests it wraps by tenant. It must run after the
-// authentication middleware: a request with no resolved principal is a wiring
-// bug and gets 500.
+// Middleware limits the requests it wraps by tenant and embedding client. It
+// must run after the authentication middleware and the client gate (contract
+// C2): a request with no resolved principal is a wiring bug and gets 500.
 type Middleware struct {
 	limiter Limiter
 	reg     *problem.Registry
@@ -169,7 +246,11 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			m.reg.WriteError(w, r, m.log, problem.InternalError, errNoPrincipal, slog.String("route", r.Pattern))
 			return
 		}
-		d, err := m.limiter.Allow(ctx, p.TenantID)
+		key := Key{Tenant: p.TenantID}
+		if c, ok := embedding.FromContext(ctx); ok {
+			key.ClientID = c.ClientID
+		}
+		d, err := m.limiter.Allow(ctx, key)
 		if err != nil {
 			m.reg.WriteError(w, r, m.log, problem.InternalError, err, slog.String("route", r.Pattern))
 			return

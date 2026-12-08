@@ -310,6 +310,7 @@ func ci5DuplicateBinding(t *testing.T, e *ci5Env, aliceTok string) {
 		{"for tenant B", tenantB, "tenant_identity_binding_issuer_org_key"},
 		{"for tenant A again", tenantA, "tenant_identity_binding_pkey"},
 	} {
+		// platform-entry: refused (23505)
 		_, err := e.super.Exec(t.Context(),
 			"INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id) VALUES ($1, $2, $3)", c.tenant, e.iss, e.orgA)
 		var pg *pgconn.PgError

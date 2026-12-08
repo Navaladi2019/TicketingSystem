@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 )
 
@@ -155,7 +156,7 @@ func TestE5TombstoneRecordedGroupDeletesPointer(t *testing.T) {
 			super := superNava(t)
 			seedTenants(t, super, []string{tenantA}, nil)
 			seedIdentity(t, super, tenantA)
-			exec(t, super, "INSERT INTO "+table+" (tenant_id, group_id) VALUES ($1, $1)", tenantA)
+			execTenant(t, super, platformtest.Update, tenantA, "INSERT INTO "+table+" (tenant_id, group_id) VALUES ($1, $1)", tenantA)
 			sync := asRole(t, "nava_groupsync")
 			err := inTenantTx(sync, tenantA, func(tx pgx.Tx) error {
 				ctx := context.Background()
@@ -200,7 +201,7 @@ func TestE5PointerDeleteCrossTenant(t *testing.T) {
 			for _, id := range []string{tenantA, tenantB} {
 				exec(t, super, "DELETE FROM group_members WHERE tenant_id = $1", id)
 				exec(t, super, tombstoneGroup, id, id)
-				exec(t, super, "INSERT INTO "+table+" (tenant_id, group_id) VALUES ($1, $1)", id)
+				execTenant(t, super, platformtest.Update, id, "INSERT INTO "+table+" (tenant_id, group_id) VALUES ($1, $1)", id)
 			}
 			sync := asRole(t, "nava_groupsync")
 			for _, ctxTenant := range []string{tenantA, ""} {

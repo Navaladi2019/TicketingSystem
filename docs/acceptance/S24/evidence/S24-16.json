@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:18080/api/v1/records/incident",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Content-Length": "126",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "Idempotency-Key": "s24-31dd0150-rec-backend",
+      "Content-Type": "application/json"
+    },
+    "body": "{\"data\":{\"short_description\":\"S24 31dd0150 created by kit-backend\",\"assignment_group\":\"01a24808-9d42-7d10-b26a-4a12d8c63b7c\"}}"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "assignment_group": {
+        "id": "01a24808-9d42-7d10-b26a-4a12d8c63b7c",
+        "removed": false
+      },
+      "created_at": "2026-12-05T21:09:05.008179Z",
+      "data": {
+        "assignment_group": "01a24808-9d42-7d10-b26a-4a12d8c63b7c",
+        "priority": 3,
+        "requester": "01a24808-ba6b-70dd-9187-6bb94359b796",
+        "short_description": "S24 31dd0150 created by kit-backend",
+        "state": "new"
+      },
+      "id": "01a2480a-016e-7c53-a4e3-25ea9d4448fe",
+      "number": "INC0000001",
+      "schema_version": 1,
+      "state": "new",
+      "updated_at": "2026-12-05T21:09:05.008179Z",
+      "version": 1
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 201",
+      "status": "pass"
+    }
+  ]
+}

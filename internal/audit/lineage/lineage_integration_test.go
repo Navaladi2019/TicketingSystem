@@ -33,6 +33,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/lineage"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -149,7 +150,10 @@ func mustExec(t *testing.T, conn *pgx.Conn, sql string, args ...any) {
 func seedHead(t *testing.T, e itEnv, ago *time.Duration) uuid.UUID {
 	t.Helper()
 	tenant := uuid.New()
-	mustExec(t, e.super, "INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant)
+	if _, err := platformtest.ExecTenant(context.Background(), e.super, platformtest.Create, tenant,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'active')", tenant); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	if ago == nil {
 		mustExec(t, e.super, "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, $2)", tenant, uuid.Must(uuid.NewV7()))
 		return tenant

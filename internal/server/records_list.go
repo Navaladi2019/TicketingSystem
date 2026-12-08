@@ -509,21 +509,22 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		if pol, err = authz.ResolveUnder(ctx, tx, pol, p); err != nil {
 			return err
 		}
+		// ADR-009 D12: the newest backfill job, read once, decides the shape of
+		// a filter on a field it defaults. It runs before the shapes are
+		// chosen: a filter in its window cannot drive a count (ADR-010-A5 A5-1).
+		if err := h.resolveWindow(ctx, tx, p.TenantID, defID, def, pl); err != nil {
+			return err
+		}
 		// The page shape of each region term, from a capped probe in this
 		// transaction (ADR-010-A2 A2-5, A2-5a). It selects SQL text only:
 		// the rows are the same in every shape. A probe error is a 500,
 		// never another shape. Nothing about the choice reaches the
 		// response or a log line (A2-6 requirement 2).
-		shapes, err := authz.ChooseListShapes(ctx, tx, pol, p, defID, pl.limit+1)
+		shapes, err := authz.ChooseListShapes(ctx, tx, pol, p, defID, pl.limit+1, pl.matchFilters()...)
 		if err != nil {
 			return err
 		}
 		read := authz.ReadListShaped(pol, p, "r", 2, shapes)
-		// ADR-009 D12: the newest backfill job, read once, decides the shape of
-		// a filter on a field it defaults.
-		if err := h.resolveWindow(ctx, tx, p.TenantID, defID, def, pl); err != nil {
-			return err
-		}
 		filt, filtArgs := pl.where(2 + len(read.Args))
 		var filt2 string
 		if pl.win != nil && pl.win.union {
@@ -548,8 +549,10 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 				lq.UnionCountWhere = read.CountWhere + " AND " + filt2
 			}
 		}
+		// Driver F's field and value follow every placeholder of the terms.
+		lq.CountArgs = read.BindCountDrivers(2 + len(lq.Args))
 		for _, d := range read.Drivers {
-			lq.CountDrivers = append(lq.CountDrivers, pipeline.CountDriver{From: d.From, Key: d.Key})
+			lq.CountDrivers = append(lq.CountDrivers, pipeline.CountDriver{From: d.From, Key: d.Key, Col: d.Col})
 		}
 		if pos != nil {
 			lq.Keyset, lq.KeysetArgs = pl.keyset(*pos, 2+len(lq.Args))
@@ -557,6 +560,9 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 		lq.BudgetCount = pl.hasIndexFilter()
 		lq.CountDriven = pl.drivenCount(lq, read.AllRows, 2+len(read.Args))
 		lq.CountDelay, lq.SkipCount = h.countDelay, h.skipCount
+		if h.listQuery != nil {
+			h.listQuery(lq, filt)
+		}
 		if h.listStatement != nil {
 			if stmt, stmtArgs, err := pipeline.PageStatement(lq); err == nil {
 				h.listStatement(stmt, stmtArgs)

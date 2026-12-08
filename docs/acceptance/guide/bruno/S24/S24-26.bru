@@ -1,0 +1,32 @@
+meta {
+  name: S24.26 AC4: whatever that token is, the API never answers for Kit B
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend_b}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  const st = res.getStatus();
+  console.log('S24.26', st, JSON.stringify(N.json()));
+  test('200 for Kit A or 401, never Kit B', () => {
+    if (st === 200) expect(N.json().tenant_id).to.eql(K.tenant('a').tenant_id);
+    else expect(st).to.eql(401);
+    expect(N.text()).to.not.include(K.tenant('b').tenant_id);
+  });
+}
+
+docs {
+  With S24.25's token, if Keycloak issued one (otherwise the literal `none`, which is 401): tenant A (it is a member there) or 401, never tenant B.
+}

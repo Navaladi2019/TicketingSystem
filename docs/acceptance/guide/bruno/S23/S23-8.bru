@@ -1,0 +1,45 @@
+meta {
+  name: S23.8 AC1: Kit A's agent signs in through kit-host before A enables it
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: authorization_code
+  client_id: {{s23_client}}
+  code: {{s23_code}}
+  redirect_uri: {{s23_redirect}}
+  code_verifier: {{s23_verifier}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const t = S.tenant('a');
+  await S.signIn(t, t.agent_user, t.password);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
+  const tok = N.json();
+  test('access token issued', () => expect(tok.access_token).to.be.a('string'));
+  S.keep('s23_a_host_pre', tok);
+  const c = N.jwt(tok.access_token);
+  test('issuer is the pinned realm URL', () => expect(c.iss).to.eql(N.url('{{keycloak_issuer_url}}/realms/{{realm}}')));
+  test('azp is kit-host', () => expect(c.azp).to.eql('kit-host'));
+  test('the token names exactly tenant A\'s organization', () => {
+    expect(Object.keys(c.organization || {})).to.eql([S.tenant('a').organization_alias]);
+  });
+}
+
+docs {
+  The host app's sign-in, before tenant A has a row, so the pair is the fixture line's (same two members as the GET; S23.9 and S23.10 show they are equal). Keycloak issues the token: being enabled is the platform's decision, not the realm's.
+}

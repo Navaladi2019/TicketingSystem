@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006 amendment A5 explained: the fast admin count now holds for ranges and value lists too</title>
+<style>
+  :root { --fg:#1f2933; --muted:#52606d; --bg:#ffffff; --card:#f5f7fa; --line:#d9e2ec; --ok:#2f7d4f; --bad:#b42318; --warn:#9a6700; --accent:#3b5bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e4e7eb; --muted:#9aa5b1; --bg:#14181d; --card:#1f252c; --line:#323f4b; --ok:#5fc48a; --bad:#f97066; --warn:#e3b341; --accent:#8da2fb; } }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); max-width: 880px; margin: 2rem auto; padding: 0 1.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; padding:.15rem .6rem; border-radius: 999px; background: var(--card); border:1px solid var(--line); color: var(--warn); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; width:100%; margin: .8rem 0; font-size: .95rem; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align: top; }
+  th { background: var(--card); }
+  .ok { color: var(--ok); font-weight:600; } .bad { color: var(--bad); font-weight:600; } .warn { color: var(--warn); font-weight:600; }
+  code { font-size: .9em; background: var(--card); padding: 0 .25rem; border-radius: 4px; }
+  svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+  svg .box { fill: var(--card); stroke: var(--line); } svg .okb { fill: none; stroke: var(--ok); stroke-width: 2; } svg .badb { fill: none; stroke: var(--bad); stroke-width: 2; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>ADR-006 amendment A5: the fast admin count now holds for ranges and value lists too</h1>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-07 &nbsp;·&nbsp; issue TICK-1299 &nbsp;·&nbsp; amends A4 (A4-1, A4-2, A4-6 (2)) &nbsp;·&nbsp; supersedes erratum E7 for ranges and lists &nbsp;·&nbsp; code: PR #1138</p>
+
+<div class="card">
+<strong>The decision in one paragraph.</strong> Amendment A4 made an admin's filtered ticket count fast by reading the custom field's value index and stopping after 1,001 matches. Erratum E7 found that this "stop after 1,001" promise held only for an exact value (<code>priority = 1</code>), not for a range (<code>priority 1 to 3</code>) or a list of values (<code>priority in (1, 3)</code>). We now <strong>change the query text</strong> for ranges and lists with two small clauses, and the database's plan stops after 1,001 for all three kinds of filter. Exact-value queries are unchanged. The price is a fixed, small amount of extra reading for broad filters on ordinary (single-value) fields. No schema, setting or permission changes.
+</div>
+
+<h2>1. The problem in plain words</h2>
+<p>A <dfn>side table</dfn> stores one row per ticket per custom-field value, with a <dfn>value index</dfn> sorted by field, then value, then ticket. A field can hold a list (an array), so one ticket can match twice; a <dfn>dedupe</dfn> step keeps one row per ticket. The database's <dfn>planner</dfn> chooses how to run the query. For ranges and lists it rewrote the dedupe into a join that collected every match first, or walked the whole table in ticket order. Either way it could not stop at 1,001. E7 kept those counts correct and capped by the 170&nbsp;ms time limit, but dropped the promise.</p>
+
+<h2>2. The fix</h2>
+<table>
+<tr><th>Filter</th><th>Query change</th><th>Why</th></tr>
+<tr><td>Exact value</td><td>None</td><td>Already passes.</td></tr>
+<tr><td>List of values (<code>in</code>)</td><td><code>OFFSET 0</code> inside the dedupe</td><td>PostgreSQL 16 never rewrites a sub-query with an <code>OFFSET</code> into a join (checked in its source, <code>subselect.c</code>). The dedupe stays a small check per row, so the outer read can stop at 1,001.</td></tr>
+<tr><td>Range</td><td><code>OFFSET 0</code>, plus <code>ORDER BY v.value, v.record_id</code></td><td>The order is exactly the value index's order, so the planner keeps using the index. Without it, a range covering every ticket became a full table scan.</td></tr>
+</table>
+
+<svg viewBox="0 0 800 200" width="100%" role="img" aria-label="Before: range reads all matches then dedupes. After: range reads the index in order, checks each row, stops at 1,001">
+  <rect class="box" x="20" y="20" width="360" height="160" rx="8"/><rect class="badb" x="20" y="20" width="360" height="160" rx="8"/>
+  <text x="40" y="45" style="font-weight:600">Before (E7): range or list</text>
+  <text x="40" y="75">dedupe rewritten into a join</text>
+  <text x="40" y="100">→ collect every match, or walk the table</text>
+  <text x="40" y="125">→ cost depends on how many match</text>
+  <text x="40" y="160">8,136 pages read for a 1% range</text>
+  <rect class="box" x="420" y="20" width="360" height="160" rx="8"/><rect class="okb" x="420" y="20" width="360" height="160" rx="8"/>
+  <text x="440" y="45" style="font-weight:600">After (A5): range or list</text>
+  <text x="440" y="75">read the value index in order</text>
+  <text x="440" y="100">→ one small dedupe check per row</text>
+  <text x="440" y="125">→ stop at 1,001 rows</text>
+  <text x="440" y="160">3,100 to 4,000 pages, whatever the size</text>
+</svg>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>What it means</th><th>Call</th></tr>
+<tr><td>A. Add <code>OFFSET 0</code> (and order a range by the index)</td><td>Two clauses in the query text; tested in all three table states</td><td class="ok">Chosen</td></tr>
+<tr><td>B. Keep E7 as it is</td><td>Correct but no 1,001 promise for ranges and lists</td><td class="bad">Rejected: a working fix exists</td></tr>
+<tr><td>C. Also order a list of values</td><td>PostgreSQL 16 would sort every match first</td><td class="bad">Rejected</td></tr>
+<tr><td>D. Planner switches (<code>SET enable_…</code>)</td><td>Session settings can leak to the next query on a pooled connection</td><td class="bad">Rejected</td></tr>
+<tr><td>E. Dedupe in the application</td><td>Ships rows to the server and splits the single query</td><td class="bad">Rejected</td></tr>
+</table>
+
+<h2>4. What changes</h2>
+<ul>
+<li>The count query for ranges and lists gets the clauses above (PR #1138). Exact-value queries are byte-for-byte unchanged.</li>
+<li>The plan test checks seven cases in three table states (freshly vacuumed; loaded without vacuum; minimal statistics): two exact values, ranges over about 1%, 33% and 100% of the field, and two lists. Each must read the value index and stop by 1,002 rows. The skipped range test from E7 is turned back on.</li>
+<li>The correctness tests are unchanged and still block the merge: the new count equals the old count for every filter, including array fields with repeated values.</li>
+</ul>
+
+<h2>5. What we are accepting</h2>
+<div class="card">
+<strong>More reading for broad filters (R-A5-1).</strong> A range or list that matches many tickets now reads about 3,100 pages (8&nbsp;kB each, usually from memory) instead of 130 to 200, because each of the 1,001 rows gets its own small check. Time stayed about the same (8 to 12&nbsp;ms in single runs). The old cheap plan was only cheap when the planner guessed right; for a 1% range it read 8,136 pages.<br><br>
+<strong>Two cases still unproven (R-A4-3, narrowed).</strong> A list matching nearly every ticket may still be a full scan (the added plan check shows the database switching between a full scan and the index from run to run), and only the number table was checked, not text or date fields (same index layout, so expected to behave alike). In those cases the count stays correct and capped by the 170&nbsp;ms limit, as under E7. Array fields whose tickets hold many matching values each can also read more than 1,001 index entries; those stay capped by the time limit too. Tenant isolation and access control are unaffected.<br><br>
+<strong>Tied to PostgreSQL 16 (R-A5-2).</strong> Value lists skip the ordering clause only because of a PostgreSQL 16 planner limit. On an upgrade to 17 or later we re-run the plan test with it.
+</div>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>PostgreSQL 16.10 source: does <code>OFFSET</code> block the rewrite?</td><td class="ok">Yes: <code>simplify_EXISTS_query</code> refuses it</td></tr>
+<tr><td>Was the dedupe rewrite the cause? (range without the dedupe)</td><td class="ok">Yes: that query uses the value index directly</td></tr>
+<tr><td>Ranges 1%, 33%, 100% and lists, 3 table states</td><td class="ok">Value index, at most 1,002 rows, no bitmap or full scan</td></tr>
+<tr><td>Totals equal the old count (arrays below and above the cap)</td><td class="ok">Pass</td></tr>
+<tr><td>Cost, 1% range</td><td>8,136 → 4,023 pages; 18.7 → 10.6 ms</td></tr>
+<tr><td>Cost, 33% range</td><td class="warn">128 → 3,123 pages; 10.4 → 11.6 ms</td></tr>
+</table>
+<p class="muted">Single runs on a 400,000-ticket fixture; not a latency benchmark. GitHub CI on PR #1138 ran the plan test green: 21 of 21 checks (7 cases × 3 table states), none skipped.</p>
+
+<h2>7. Review</h2>
+<p>The Technical Architect checked the mechanism against the PostgreSQL 16.10 source and found nothing blocking. Their fixes are taken as written: the 1,001 limit counts tickets, not index entries, so for list-type (array) fields with many matching values per ticket the read can be larger and is then capped by the 170&nbsp;ms limit; "no ordering for value lists" is now cited to the source and is revisited on PostgreSQL 17 (R-A5-2); the text-field ordering question is closed (the column and the filter use the same collation). The Quality, Testing &amp; CI Advisor reviewed the code and found nothing blocking. Nothing was contested, so no tie-break was needed. PR #1138 then added one more plan check, a list of every value in the field. Its plan is not stable: some runs use the index, some a full scan. The check accepts either, still asserts the 1,001-row limit, and the risk entry says "may be a full scan".</p>
+
+</body>
+</html>

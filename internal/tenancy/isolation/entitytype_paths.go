@@ -167,8 +167,9 @@ func newETIso(ctx context.Context, c Cluster, opts ...server.Option) (*etIso, er
 		_ = tel.Shutdown(context.Background())
 		return nil, err
 	}
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, tokens, pgstore.New(pool),
-		append([]server.Option{server.WithPool(pool), server.WithAllocatorPool(alloc), server.WithAuditReader(reader), server.WithCursors(kr)}, opts...)...)
+	fpTokens, fpOpt := firstParty(tokens)
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, fpTokens, pgstore.New(pool),
+		append([]server.Option{fpOpt, server.WithPool(pool), server.WithAllocatorPool(alloc), server.WithAuditReader(reader), server.WithCursors(kr)}, opts...)...)
 	if err != nil {
 		_ = tel.Shutdown(context.Background())
 		return nil, err

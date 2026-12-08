@@ -20,12 +20,18 @@ import (
 //   - internal/server/records_list_index.go, inside existsTerm: the EXISTS;
 //   - the trigger and the removal/backfill (P7-02, P7-05, P7-07): their
 //     files are listed below when they land, by the task that adds them;
+//   - ADR-010-A5's two reads of rfv_text, by function (matchReaders): the
+//     probe's capped match count and count driver F, each with its own
+//     tenant_id predicate;
 //   - the isolation suite's attack-path fixture (allowedFiles);
 //   - db/migrations, docs and the spike scripts: DDL and notes, not queries.
 //
 // A new reader of a side table (a count, a facet, a progress query) fails here.
 func TestD7SideTablesAreReadOnlyInTheListEXISTS(t *testing.T) {
 	root := filepath.Join("..", "..")
+	// matchReaders are the only functions outside the list EXISTS that read a
+	// side table (ADR-010-A5 A5-2, A5-4, A5-9).
+	matchReaders := map[string]string{"internal/authz/shape.go": "filterCounts", "internal/authz/acl.go": "BindCountDrivers"}
 	allowedFiles := map[string]bool{
 		"internal/fieldindex/fieldindex.go": true,
 		// The isolation suite's attack paths: adversarial SQL aimed at tenant
@@ -88,6 +94,13 @@ func TestD7SideTablesAreReadOnlyInTheListEXISTS(t *testing.T) {
 			found++
 			if allowedFiles[rel] {
 				return true
+			}
+			if name := matchReaders[rel]; name != "" && strings.Contains(lit.Value, "FROM rfv_text ") && strings.Contains(lit.Value, "tenant_id = ") {
+				for _, fd := range funcs {
+					if fd.Name.Name == name && lit.Pos() >= fd.Pos() && lit.End() <= fd.End() {
+						return true
+					}
+				}
 			}
 			if rel == "internal/server/records_list_index.go" {
 				for _, fd := range funcs {

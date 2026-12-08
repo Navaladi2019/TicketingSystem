@@ -26,7 +26,7 @@
       "required": ["short_description", "state"],
       "properties": {
         "short_description": {"type": "string", "title": "Title", "minLength": 1, "maxLength": 160},
-        "description": {"type": "string", "title": "Description", "maxLength": 32000},
+        "description": {"type": "string", "title": "Description", "maxLength": 32000, "x-nava-widget": "textarea"},
         "state": {"type": "string", "title": "State", "enum": ["new", "in_progress", "resolved", "closed"], "default": "new"},
         "priority": {"type": "integer", "title": "Priority", "enum": [1, 2, 3, 4], "default": 3},
         "affected_service": {"type": "string", "title": "Affected service", "maxLength": 120},

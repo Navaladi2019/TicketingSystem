@@ -315,10 +315,20 @@ func TestPutAccessRefusalsWriteNothing(t *testing.T) {
 		if got := pointerRules(t, rec); !containsStr(got, tc.want) {
 			t.Errorf("%s: errors %v, want %q", tc.name, got, tc.want)
 		}
-		// The response names pointers and rules, never a value of the request.
-		for _, leak := range []string{e.b.adminGroup.String(), e.b.user.PrincipalID.String(), e.b.admin.PrincipalID.String(), missingGroup} {
-			if strings.Contains(rec.Body.String(), leak) {
-				t.Errorf("%s: the 422 body repeats %q: %s", tc.name, leak, rec.Body)
+		// The response names pointers and rules, never a value of the request,
+		// in any encoding of the id (TICK-895). `instance` is dropped first
+		// (withoutInstance, records_integration_test.go): it is
+		// "urn:nava:request:" plus a 32-hex request id, the alphabet and length
+		// of a dash-less UUID, so a dash-less match on the raw body would be
+		// ambiguous. The other members are re-encoded by encoding/json, which
+		// writes hex digits and dashes as plain ASCII, so an id the handler
+		// escaped as \u00XX would still be found.
+		body := withoutInstance(t, rec)
+		for _, id := range []string{e.b.adminGroup.String(), e.b.user.PrincipalID.String(), e.b.admin.PrincipalID.String(), missingGroup} {
+			for _, leak := range idEncodings(id) {
+				if strings.Contains(body, leak) {
+					t.Errorf("%s: the 422 body repeats %q (id %s): %s", tc.name, leak, id, rec.Body)
+				}
 			}
 		}
 		if v, n := e.aclCounts(t); v != versions || n != entries {
@@ -615,6 +625,14 @@ func sameProblem(t *testing.T, rec *httptest.ResponseRecorder) string {
 		t.Fatalf("not a problem: %v: %s", err, rec.Body)
 	}
 	return fmt.Sprintf("%d %s %q %q %s", p.Status, p.Code, p.Title, p.Detail, p.Errors)
+}
+
+// idEncodings lists the forms a UUID could be echoed in: canonical, dash-less,
+// and the upper-case of both.
+func idEncodings(id string) []string {
+	lower := strings.ToLower(id)
+	bare := strings.ReplaceAll(lower, "-", "")
+	return []string{lower, bare, strings.ToUpper(lower), strings.ToUpper(bare)}
 }
 
 // A group or user of this tenant that has been tombstoned is refused like an

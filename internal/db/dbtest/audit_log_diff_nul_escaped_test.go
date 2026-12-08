@@ -36,15 +36,20 @@ func beforeDiffNULEscaped(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (
 	if _, err := fs.Stat(fsys, diffNULEscapedMigration); err == nil {
 		return m, a
 	}
-	const column = "diff_nul_escaped"
+	return withoutLogColumns(m, a, "diff_nul_escaped")
+}
+
+// withoutLogColumns returns m and a with the audit_log columns cols left out:
+// no role's grant names them and the generated writer INSERT leaves them out.
+func withoutLogColumns(m *grants.Manifest, a *audited.Manifest, cols ...string) (*grants.Manifest, *audited.Manifest) {
 	gm := *m
 	gm.Roles = make(map[string]grants.Role, len(m.Roles))
 	for name, r := range m.Roles {
 		if privs, ok := r.Tables[audited.LogTable]; ok {
 			tables := maps.Clone(r.Tables)
 			p := make(map[string][]string, len(privs))
-			for priv, cols := range privs {
-				p[priv] = slices.DeleteFunc(slices.Clone(cols), func(c string) bool { return c == column })
+			for priv, cs := range privs {
+				p[priv] = slices.DeleteFunc(slices.Clone(cs), func(c string) bool { return slices.Contains(cols, c) })
 			}
 			tables[audited.LogTable] = p
 			r.Tables = tables
@@ -52,7 +57,7 @@ func beforeDiffNULEscaped(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (
 		gm.Roles[name] = r
 	}
 	am := *a
-	am.AbsentLogColumns = append(slices.Clone(a.AbsentLogColumns), column)
+	am.AbsentLogColumns = append(slices.Clone(a.AbsentLogColumns), cols...)
 	return &gm, &am
 }
 

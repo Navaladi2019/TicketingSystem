@@ -338,3 +338,109 @@ func TestRealDerivedIsThePromotedSlots(t *testing.T) {
 		}
 	}
 }
+
+// ADR-004-A3 A3-10 (TICK-1266): the platform: section, and the real one.
+func TestParsePlatform(t *testing.T) {
+	const good = `
+audited:
+  records:
+    writer_roles: [nava_app]
+    audited_columns: [data]
+    subject_type: record
+    subject_id_column: id
+    attached: false
+platform:
+  tenants:
+    subject_type: tenant
+    key_column: id
+    attached: true
+    triggers:
+      - events: [INSERT]
+      - events: [UPDATE]
+        update_of: [state]
+        when: "(old.state IS DISTINCT FROM new.state)"
+    mirror_exempt:
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone], reason: "time_zone is not a lifecycle column" }
+`
+	a, err := audited.Parse([]byte(good), grantManifest(t))
+	if err != nil {
+		t.Fatalf("good manifest: %v", err)
+	}
+	if got := a.Platform["tenants"].Triggers[1]; got.When != "(old.state IS DISTINCT FROM new.state)" || !slices.Equal(got.UpdateOf, []string{"state"}) {
+		t.Errorf("second trigger = %+v", got)
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"subject type":             {strings.Replace(good, "subject_type: tenant", "subject_type: record", 1), "not a platform subject type"},
+		"key column":               {strings.Replace(good, "key_column: id", "key_column: Id", 1), `key_column "Id"`},
+		"no triggers":              {good[:strings.Index(good, "    triggers:")] + "    triggers: []\n", "triggers is empty"},
+		"no events":                {strings.Replace(good, "events: [INSERT]", "events: []", 1), "events is empty"},
+		"bad event":                {strings.Replace(good, "events: [INSERT]", "events: [TRUNCATE]", 1), `event "TRUNCATE"`},
+		"repeated event":           {strings.Replace(good, "events: [INSERT]", "events: [INSERT, INSERT]", 1), "events repeat"},
+		"update_of alone":          {strings.Replace(good, "events: [UPDATE]", "events: [DELETE]", 1), "update_of without an UPDATE"},
+		"update_of ident":          {strings.Replace(good, "[state]", "[State]", 1), `update_of column "State"`},
+		"update_of repeat":         {strings.Replace(good, "[state]", "[state, state]", 1), "update_of repeats"},
+		"when space":               {strings.Replace(good, `when: "(old`, `when: " (old`, 1), "surrounding space"},
+		"same trigger":             {strings.Replace(good, "      - events: [INSERT]\n", "      - events: [INSERT]\n      - events: [INSERT]\n", 1), "repeats another trigger"},
+		"exempt role":              {strings.Replace(good, "role: nava_app", "role: nava_nobody", 1), `role "nava_nobody"`},
+		"exempt priv":              {strings.Replace(good, "privilege: UPDATE", "privilege: SELECT", 1), `privilege "SELECT"`},
+		"exempt reason":            {strings.Replace(good, `"time_zone is not a lifecycle column"`, `" "`, 1), "reason is required"},
+		"exempt no columns":        {strings.Replace(good, "columns: [time_zone], ", "", 1), "UPDATE entry needs columns"},
+		"exempt empty columns":     {strings.Replace(good, "columns: [time_zone]", "columns: []", 1), "UPDATE entry needs columns"},
+		"exempt column ident":      {strings.Replace(good, "[time_zone]", "[Time_Zone]", 1), `columns entry "Time_Zone"`},
+		"exempt columns on DELETE": {strings.Replace(good, "privilege: UPDATE", "privilege: DELETE", 1), "columns is only allowed on an UPDATE"},
+		"also audited":             {strings.Replace(good, "  tenants:", "  records:", 1), "also listed under audited"},
+		"bad name":                 {strings.Replace(good, "  tenants:", "  a.b.c:", 1), "platform: "},
+		"unknown key":              {strings.Replace(good, "attached: true", "attached: true\n    attach: true", 1), "attach"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := audited.Parse([]byte(tc.yaml), grantManifest(t))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+	exempt := good + "exempt:\n  tenants: { reason: \"x\" }\n"
+	if _, err := audited.Parse([]byte(exempt), grantManifest(t)); err == nil || !strings.Contains(err.Error(), "also listed under exempt") {
+		t.Errorf("platform and exempt: err = %v", err)
+	}
+}
+
+func TestRealPlatformIsTheRegistry(t *testing.T) {
+	_, a, err := audited.Load(db.Grants(), db.AuditedTables())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTables := []string{"embedding_client_registry", "tenant_admin_group", "tenant_auditor_group", "tenant_email_domain", "tenant_identity_binding", "tenants"}
+	if got := a.PlatformTableNames(); !slices.Equal(got, wantTables) {
+		t.Fatalf("platform tables = %v, want %v (A3-11)", got, wantTables)
+	}
+	for _, name := range wantTables[1:] {
+		p := a.Platform[name]
+		if p.SubjectType != "tenant" || !p.Attached || len(p.Triggers) == 0 {
+			t.Errorf("%s = %+v, want an attached tenant-subject table with triggers", name, p)
+		}
+		if _, exempt := a.Exempt[name]; exempt {
+			t.Errorf("%s is under platform: and exempt:", name)
+		}
+	}
+	if _, ok := a.Exempt["pending_invite"]; !ok {
+		t.Error("pending_invite must stay exempt (A3-11)")
+	}
+	ten := a.Platform["tenants"]
+	if ten.KeyColumn != "id" || len(ten.Triggers) != 2 || !slices.Equal(ten.Triggers[1].UpdateOf, []string{"state"}) ||
+		ten.Triggers[1].When != "(old.state IS DISTINCT FROM new.state)" || len(ten.MirrorExempt) != 1 ||
+		ten.MirrorExempt[0].Role != "nava_app" || ten.MirrorExempt[0].Privilege != "UPDATE" {
+		t.Errorf("tenants = %+v, want INSERT and UPDATE OF state WHEN changed, keyed by id, nava_app UPDATE exempt", ten)
+	}
+	for _, name := range []string{"tenant_admin_group", "tenant_auditor_group"} {
+		if me := a.Platform[name].MirrorExempt; len(me) != 1 || me[0].Role != "nava_groupsync" || me[0].Privilege != "DELETE" {
+			t.Errorf("%s mirror_exempt = %+v, want nava_groupsync DELETE", name, me)
+		}
+	}
+	p := a.Platform["embedding_client_registry"]
+	if p.SubjectType != "embedding_client_registry" || p.KeyColumn != "client_id" || !p.Attached || len(p.MirrorExempt) != 0 ||
+		len(p.Triggers) != 1 || !slices.Equal(p.Triggers[0].Events, []string{"INSERT", "UPDATE", "DELETE"}) ||
+		len(p.Triggers[0].UpdateOf) != 0 || p.Triggers[0].When != "" {
+		t.Errorf("registry entry = %+v, want A3-11's INSERT, UPDATE, DELETE keyed by client_id", p)
+	}
+}

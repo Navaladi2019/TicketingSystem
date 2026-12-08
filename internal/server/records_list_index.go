@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
@@ -101,6 +103,29 @@ func (h *handlers) resolveFilters(ctx context.Context, tx pgx.Tx, tenantID, defI
 		f.idx = &row
 	}
 	return nil
+}
+
+// matchFilters are the filters that may drive a region count (ADR-010-A5
+// A5-1): a text field stored in rfv_text, compared by equality with one value,
+// with no open backfill window on it. It runs after checkPlan (the masked-field
+// gate), resolveFilters and resolveWindow.
+func (pl *listPlan) matchFilters() []authz.MatchFilter {
+	var out []authz.MatchFilter
+	for _, f := range pl.filters {
+		if f.idx == nil || f.idx.ValueType != fieldindex.TypeText || f.idx.Storage == fieldindex.StorageSlot ||
+			(f.op != "eq" && f.op != "in") || len(f.values) != 1 {
+			continue
+		}
+		if _, inWindow := pl.windowFor(f.prop); inWindow {
+			continue
+		}
+		value, ok := f.values[0].(string)
+		if !ok || slices.ContainsFunc(out, func(m authz.MatchFilter) bool { return m.FieldID == f.idx.ID }) {
+			continue
+		}
+		out = append(out, authz.MatchFilter{FieldID: f.idx.ID, Value: value})
+	}
+	return out
 }
 
 // coerceFilterValue parses one raw filter value by the rules of

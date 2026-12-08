@@ -18,6 +18,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	platformdb "github.com/Navaladi2019/TicketingSystem/internal/platform/db"
@@ -455,7 +456,8 @@ func auditOnboardPinned(ctx context.Context, cl Cluster) error {
 		return err
 	}
 	defer func() { _ = auditCleanup(context.Background(), super) }()
-	if _, err := super.Exec(ctx, "INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", auditProvisioningTenant); err != nil {
+	if _, err := platformtest.ExecTenant(ctx, super, platformtest.Create, auditProvisioningTenant,
+		"INSERT INTO tenants (id, state) VALUES ($1, 'provisioning')", auditProvisioningTenant); err != nil {
 		return err
 	}
 	subject := uuid.NewString() // the same subject in P, A and B
@@ -1077,6 +1079,8 @@ func auditServicePoolMatrix(ctx context.Context, cl Cluster) error {
 		"diff only":   "UPDATE audit_log SET diff = NULL WHERE tenant_id = $1 AND id = $2",
 		"truncated":   "UPDATE audit_log SET diff_truncated = true WHERE tenant_id = $1 AND id = $2",
 		"nul escaped": "UPDATE audit_log SET diff_nul_escaped = true WHERE tenant_id = $1 AND id = $2",
+		"envelope v2": "UPDATE audit_log SET envelope_version = 2 WHERE tenant_id = $1 AND id = $2",
+		"via client":  "UPDATE audit_log SET via_client_id = 'host-app-x' WHERE tenant_id = $1 AND id = $2",
 		"occurred":    "UPDATE audit_log SET occurred_at = now() WHERE tenant_id = $1 AND id = $2",
 		"backfilled":  "UPDATE audit_log SET backfilled = true WHERE tenant_id = $1 AND id = $2",
 	}

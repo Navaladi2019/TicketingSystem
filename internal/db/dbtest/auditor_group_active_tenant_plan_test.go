@@ -38,6 +38,7 @@ func TestP523OnboardPoliciesAreIndexBacked(t *testing.T) {
 			[]any{a, "kc-plan"},
 		},
 		"tenant_auditor_group INSERT (WITH CHECK)": {
+			// platform-entry: none (EXPLAIN only, never executed)
 			`INSERT INTO tenant_auditor_group (tenant_id, group_id)
 			 SELECT tenant_id, id FROM groups WHERE tenant_id = $1 AND keycloak_group_id = $2 AND deleted_at IS NULL
 			 ON CONFLICT DO NOTHING`,

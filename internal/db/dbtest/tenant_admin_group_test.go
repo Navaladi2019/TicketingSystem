@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/onboard"
@@ -19,6 +20,7 @@ import (
 // reads it. Seeded identity ids equal the tenant id, so tenant X's group is X.
 
 const (
+	// Each caller writes the platform entry (execTenant, onboardExecTenant, platformtest.Tenant) or expects a refusal.
 	insertAdminGroupRow = "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $2)"
 	insertAdminsGroup   = "INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1::uuid, $2, 'kc-admins', '/t/' || $1::text || '/admins')"
 )
@@ -33,12 +35,14 @@ func TestP304OnboardWritesOwnProvisioningTenantOnly(t *testing.T) {
 	for _, ctxTenant := range []string{tenantB, ""} {
 		_, err := execIn(onboard, ctxTenant, insertAdminsGroup, tenantA, gid)
 		wantSQLState(t, "groups insert for A from tenant '"+ctxTenant+"'", err, "42501")
+		// platform-entry: refused (42501)
 		_, err = execIn(onboard, ctxTenant, insertAdminGroupRow, tenantA, gid)
 		wantSQLState(t, "tenant_admin_group insert for A from tenant '"+ctxTenant+"'", err, "42501")
 	}
 	// An active tenant's row cannot be planted by onboarding.
 	_, err := execIn(onboard, tenantB, insertAdminsGroup, tenantB, gid)
 	wantSQLState(t, "groups insert into an active tenant", err, "42501")
+	// platform-entry: refused (42501)
 	_, err = execIn(onboard, tenantB, insertAdminGroupRow, tenantB, gid)
 	wantSQLState(t, "tenant_admin_group insert into an active tenant", err, "42501")
 
@@ -46,6 +50,9 @@ func TestP304OnboardWritesOwnProvisioningTenantOnly(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		err := inTenantTx(onboard, tenantA, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(context.Background(), insertAdminsGroup+" ON CONFLICT DO NOTHING", tenantA, gid); err != nil {
+				return err
+			}
+			if err := platformtest.Tenant(context.Background(), tx, platformtest.Update, tenantA); err != nil {
 				return err
 			}
 			_, err := tx.Exec(context.Background(), insertAdminGroupRow+" ON CONFLICT DO NOTHING", tenantA, gid)
@@ -71,13 +78,14 @@ func TestP304ForeignKeyAndRuntimeRolesCannotWrite(t *testing.T) {
 
 	// Tenant A's row naming tenant B's group: the composite FK refuses it.
 	onboard := asRole(t, "nava_onboard")
+	// platform-entry: refused (23503)
 	_, err := execIn(onboard, tenantA, insertAdminGroupRow, tenantA, tenantB)
 	wantSQLState(t, "A's row naming B's group", err, "23503")
-	if _, err = execIn(onboard, tenantA, insertAdminGroupRow, tenantA, tenantA); err != nil {
+	if _, err = onboardExecTenant(onboard, tenantA, platformtest.Update, tenantA, insertAdminGroupRow, tenantA, tenantA); err != nil {
 		t.Fatalf("A's row naming A's group: %v", err)
 	}
 
-	exec(t, super, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
+	execTenant(t, super, platformtest.StateChange, tenantA, "UPDATE tenants SET state = 'active' WHERE id = $1", tenantA)
 	const update = "UPDATE tenant_admin_group SET group_id = $2 WHERE tenant_id = $1"
 	const del = "DELETE FROM tenant_admin_group WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
 	for _, role := range []string{"nava_app", "nava_worker", "nava_groupsync", "nava_onboard"} {
@@ -102,8 +110,9 @@ func TestP304ForeignKeyAndRuntimeRolesCannotWrite(t *testing.T) {
 		t.Errorf("nava_groupsync DELETE of a tombstoned group's pointer: %d rows, %v; want 1, nil", n, err)
 	}
 	exec(t, super, "UPDATE groups SET deleted_at = NULL WHERE tenant_id = $1 AND id = $1", tenantA)
-	exec(t, super, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $1)", tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, "INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES ($1, $1)", tenantA)
 	for _, role := range []string{"nava_app", "nava_worker", "nava_groupsync"} {
+		// platform-entry: refused (42501)
 		_, err := execIn(asRole(t, role), tenantA, insertAdminGroupRow, tenantB, tenantB)
 		wantSQLState(t, role+" INSERT", err, "42501")
 	}
@@ -118,7 +127,7 @@ func TestP304RequireTenantAdminTx(t *testing.T) {
 	seedTenants(t, super, []string{tenantA, tenantB}, nil)
 	seedIdentity(t, super, tenantA, tenantB)
 	// Tenant A has an admins row; tenant B has none.
-	exec(t, super, insertAdminGroupRow, tenantA, tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, insertAdminGroupRow, tenantA, tenantA)
 	app := asRole(t, "nava_app")
 	a, b := uuid.MustParse(tenantA), uuid.MustParse(tenantB)
 
@@ -166,7 +175,7 @@ func TestP304RenamedGroupGrantsNothing(t *testing.T) {
 	exec(t, super, "INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, federated_links, synced_at) VALUES ($1, $2, 'kc-other', true, '[]', now())", tenantA, other)
 	exec(t, super, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $2)", tenantA, other)
 	// The recorded admin group is group A; the group now called /admins is not.
-	exec(t, super, insertAdminGroupRow, tenantA, tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, insertAdminGroupRow, tenantA, tenantA)
 
 	app := asRole(t, "nava_app")
 	a := uuid.MustParse(tenantA)
@@ -280,7 +289,7 @@ func TestP304TombstoningTheGroupRemovesTheRow(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	seedIdentity(t, super, tenantA)
-	exec(t, super, insertAdminGroupRow, tenantA, tenantA)
+	execTenant(t, super, platformtest.Update, tenantA, insertAdminGroupRow, tenantA, tenantA)
 	sync := asRole(t, "nava_groupsync")
 	if n, err := execIn(sync, tenantA, "DELETE FROM tenant_admin_group WHERE tenant_id = $1", tenantA); err != nil || n != 0 {
 		t.Fatalf("nava_groupsync deletes the pointer of a live group: %d rows, %v; want 0, nil", n, err)
@@ -308,7 +317,7 @@ func TestP304hActivateRequiresATenantAdminRow(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, nil, []string{tenantA, tenantB})
 	seedIdentity(t, super, tenantB)
-	exec(t, super, insertAdminGroupRow, tenantB, tenantB) // B has an admin, A has none
+	execTenant(t, super, platformtest.Update, tenantB, insertAdminGroupRow, tenantB, tenantB) // B has an admin, A has none
 
 	store := onboardStore(t, 4)
 	a := uuid.MustParse(tenantA)
@@ -350,7 +359,7 @@ func TestP304hOnboardReadsOnlyItsOwnProvisioningAdminRow(t *testing.T) {
 	seedTenants(t, super, []string{tenantA}, []string{tenantX, tenantY})
 	seedIdentity(t, super, tenantA, tenantX, tenantY)
 	for _, id := range []string{tenantA, tenantX, tenantY} {
-		exec(t, super, insertAdminGroupRow, id, id)
+		execTenant(t, super, platformtest.Update, id, insertAdminGroupRow, id, id)
 	}
 	onb := asRole(t, "nava_onboard")
 	count := func(ctxTenant, sql string, args ...any) int {
@@ -400,11 +409,14 @@ func TestP304hActivateCannotCrossTenants(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, nil, []string{tenantX, tenantY})
 	seedIdentity(t, super, tenantX)
-	exec(t, super, insertAdminGroupRow, tenantX, tenantX) // only X has an admin
+	execTenant(t, super, platformtest.Update, tenantX, insertAdminGroupRow, tenantX, tenantX) // only X has an admin
 	onb := asRole(t, "nava_onboard")
 	activated := func(ctxTenant, target, adminOf string) int64 {
 		var n int64
 		err := inTenantTx(onb, ctxTenant, func(tx pgx.Tx) error {
+			if err := platformtest.Tenant(context.Background(), tx, platformtest.StateChange, target); err != nil {
+				return err
+			}
 			tag, err := tx.Exec(context.Background(), `UPDATE tenants SET state = 'active'
 				WHERE id = $1 AND state = 'provisioning'
 				  AND EXISTS (SELECT 1 FROM tenant_admin_group WHERE tenant_id = $2)`, target, adminOf)

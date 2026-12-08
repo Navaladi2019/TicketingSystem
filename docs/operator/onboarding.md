@@ -6,6 +6,8 @@ own admin listener. `nava-core`, which parses every tenant's input, never reads 
 onboarding service account's secret or the `nava_onboard` database URL, and answers
 the operator routes `501 not_implemented`.
 
+**Upgrading from before S23:** Keycloak imports `realm-nava.json` only into a new realm, so run `read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD` (or read it from your secret store; never put the password inline, where it lands in shell history), then `KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs` once after upgrading; without it `POST /api/v1/operator/embedding-clients` answers 500. Use `https://` for any remote `KEYCLOAK_URL`; plain HTTP only for the local default `127.0.0.1`. It is safe to run again, and on a fresh stack it prints `no changes`. It also resets: a client-registration policy changed locally goes back to the shipped value, so check its output and apply your local changes again.
+
 The route takes an operator token only (realm role `nava-operator`, audience
 `nava-operator-api`, and the `(iss, sub)` on `NAVA_OPERATORS`). A tenant token gets
 403, a missing or invalid token 401.
@@ -403,8 +405,13 @@ Expect one row, then none. If the first query returns no row, the group is not b
 (or sync has not run yet; wait one cycle, at most 5 minutes); stop. If the second
 returns a row, the pointer is there; stop.
 
-**Re-record.** One statement in a transaction. Its tag must be exactly `INSERT 0 1`;
-then run the `COMMIT` block. For any other tag, run the `ROLLBACK` block and stop.
+**Re-record.** Two statements in one transaction: the pointer, then its platform
+audit entry (ADR-004-A3 A3-11). A COMMIT that inserts the pointer without the entry
+fails with `platform_audit_missing` (23514). Run the first block; its tag must be
+exactly `INSERT 0 1`. Only then run the second block, which writes the entry as
+`nava_onboard` (the one role that may), with your own operator id in place of
+`<your operator id>`, and then the `COMMIT` block. For any other tag, run the
+`ROLLBACK` block and stop.
 
 ```sql
 BEGIN;
@@ -417,7 +424,16 @@ SELECT tenant_id, id
    AND deleted_at IS NULL;
 ```
 
-The tag was exactly `INSERT 0 1`:
+The tag was exactly `INSERT 0 1`; now the entry:
+
+```sql
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+VALUES (gen_random_uuid(), 'update', 'tenant', :'tenant_id', 'operator:<your operator id>', 'onboarding');
+RESET ROLE;
+```
+
+The tag was exactly `INSERT 0 1` again:
 
 ```sql
 COMMIT;

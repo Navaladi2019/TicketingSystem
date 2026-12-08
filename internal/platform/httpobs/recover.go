@@ -47,10 +47,20 @@ func serve(log *slog.Logger, next http.Handler, w http.ResponseWriter, r *http.R
 		}
 		// Headers the handler set before panicking (Cache-Control, Set-Cookie,
 		// Content-Encoding) describe a response that never happened.
+		// The CORS headers describe the caller's origin, not the failed
+		// response, so they stay: without them a browser reads this 500 as an
+		// opaque network error (ADR-007 D3, every response).
 		h := ww.Header()
-		id := h.Get(requestid.Header)
+		keep := http.Header{requestid.Header: {h.Get(requestid.Header)}}
+		for _, k := range []string{"Access-Control-Allow-Origin", "Access-Control-Expose-Headers", "Vary"} {
+			if v := h.Values(k); len(v) > 0 {
+				keep[http.CanonicalHeaderKey(k)] = v
+			}
+		}
 		clear(h)
-		h.Set(requestid.Header, id)
+		for k, v := range keep {
+			h[k] = v
+		}
 		problem.Internal(ww, r)
 	}()
 	next.ServeHTTP(ww, r)

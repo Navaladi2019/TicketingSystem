@@ -9,10 +9,29 @@
 -- Nothing is expired, so the purge policies reach no row; dedupe and
 -- idempotency keys repeat across tenants on purpose (registry.go).
 
+-- One explicit transaction, from this BEGIN to the COMMIT at the end of the
+-- file, holds every tenant-table row of the seed together with each
+-- tenant's platform entries (ADR-004-A3 A3-11, A3-15): a create entry for
+-- the tenants row (it covers the email domains) and an update entry for the
+-- bindings and the admin and auditor pointers. It does not depend on how the
+-- loader sends the file.
+BEGIN;
+-- Written as nava_onboard, the log's only writer.
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) VALUES
+    (gen_random_uuid(), 'create', 'tenant', '0a000000-0000-4000-8000-00000000000a', 'operator:fixture', 'onboarding'),
+    (gen_random_uuid(), 'create', 'tenant', '0b000000-0000-4000-8000-00000000000b', 'operator:fixture', 'onboarding'),
+    (gen_random_uuid(), 'update', 'tenant', '0a000000-0000-4000-8000-00000000000a', 'operator:fixture', 'onboarding'),
+    (gen_random_uuid(), 'update', 'tenant', '0b000000-0000-4000-8000-00000000000b', 'operator:fixture', 'onboarding')
+ON CONFLICT ON CONSTRAINT platform_audit_log_commit_key DO NOTHING;
+RESET ROLE;
+
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenants (id, state) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'active'),
     ('0b000000-0000-4000-8000-00000000000b', 'active');
 
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'https://idp.example/realms/nava', 'org-a', '{}'),
     ('0b000000-0000-4000-8000-00000000000b', 'https://idp.example/realms/nava', 'org-b', '{idp-b}'),
@@ -24,11 +43,9 @@ INSERT INTO tenant_identity_binding (tenant_id, issuer, org_id, idp_aliases) VAL
 -- triggers on records (P5-13c, ADR-004 decision 2) and on the two
 -- entity-definition tables (P5-32, migration B), acl_versions (P3-35) and the two
 -- workflow definition tables (P3-41b), comments and record_links (TICK-902) are off
--- for this one explicit transaction, from here to the COMMIT at the end of
+-- for the rest of this transaction, from here to the COMMIT at the end of
 -- the file, and back on before it commits, so every row the suite writes
--- later is checked. The transaction does not depend on how the loader sends
--- the file; the harness asserts the triggers are enabled after the seed.
-BEGIN;
+-- later is checked. The harness asserts the triggers are enabled after the seed.
 ALTER TABLE records DISABLE TRIGGER records_audit_commit_check;
 ALTER TABLE entity_definitions DISABLE TRIGGER entity_definitions_audit_commit_check;
 ALTER TABLE entity_definition_versions DISABLE TRIGGER entity_definition_versions_audit_commit_check;
@@ -96,11 +113,13 @@ INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000004a2', 'kc-group-a2', '/t/0a000000-0000-4000-8000-00000000000a/a-others');
 
 -- P3-04: each seed tenant's admins group (a seeded group of the same tenant).
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_admin_group (tenant_id, group_id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000004a1'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000004b2');
 
 -- TICK-434: each seed tenant's auditors group (a seeded group of the same tenant).
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_auditor_group (tenant_id, group_id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000004a2'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000004b3');
@@ -138,6 +157,7 @@ INSERT INTO org_unit_members (tenant_id, org_unit_id, principal_id, is_primary) 
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000005b2', '0b000000-0000-4000-8000-0000000003b2', true);
 
 -- Email domains (T18a). A domain is unique realm-wide, so they cannot repeat.
+-- platform-entry: entry above (the BEGIN block's create and update entries)
 INSERT INTO tenant_email_domain (tenant_id, domain) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'tenant-a.test'),
     ('0b000000-0000-4000-8000-00000000000b', 'tenant-b.test'),
@@ -454,3 +474,34 @@ INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, 
         '0a000000-0000-4000-8000-00000000000a', 'operator:seed-operator', 'system', sha256('{}'::bytea)),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000016b1', 'config', 'update', 'tenant_limits',
         '0b000000-0000-4000-8000-00000000000b', 'operator:seed-operator', 'system', sha256('{}'::bytea));
+
+-- Embedding clients (S23 P8-05, TICK-810). The registry is platform data: two
+-- host apps. Both tenants enable host-shared, so a lookup by client_id alone
+-- would reach tenant B's row; only tenant B enables host-b-only.
+-- Each registry row needs its platform_audit_log entry in this transaction
+-- (ADR-004-A3 A3-9, TICK-1266), written as nava_onboard, its only writer;
+-- the commit check reads it as the superuser at COMMIT. An explicit block, so
+-- SET LOCAL holds and the entries and the rows commit together.
+BEGIN;
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source) VALUES
+    (gen_random_uuid(), 'create', 'embedding_client_registry', 'host-shared', 'operator:seed-operator', 'system'),
+    (gen_random_uuid(), 'create', 'embedding_client_registry', 'host-b-only', 'operator:seed-operator', 'system');
+RESET ROLE;
+INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
+    ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
+    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
+COMMIT;
+-- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
+-- in their own transaction, and back on before it commits.
+BEGIN;
+ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check;
+INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, rate_limit_share, created_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'host-shared', '0a000000-0000-4000-8000-0000000019a1', '{https://a.example.test}',
+        'enabled', 0.50, '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'host-shared', '0b000000-0000-4000-8000-0000000019b1', '{https://b.example.test}',
+        'enabled', 0.75, '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'host-b-only', '0b000000-0000-4000-8000-0000000019b2', '{https://b2.example.test}',
+        'disabled', 0.25, '0b000000-0000-4000-8000-0000000003b1');
+ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
+COMMIT;

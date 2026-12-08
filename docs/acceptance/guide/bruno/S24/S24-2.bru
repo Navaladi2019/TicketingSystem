@@ -1,0 +1,54 @@
+meta {
+  name: S24.2 AC1: the operator registers kit-backend (kind integration) for Kit A: 201
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_operator_token}}
+  Idempotency-Key: s24-kit-backend
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "kit-backend",
+    "display_name": "S24 kit host backend",
+    "kind": "integration",
+    "tenant_id": "{{s24_a_tenant}}",
+    "groups": [
+      "/t/{{s24_a_tenant}}/s24-integration"
+    ],
+    "redirect_uris": [],
+    "web_origins": []
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  N.status(201);
+  const b = N.json();
+  test('kit-backend, integration, active, bound to Kit A', () => {
+    expect(b.client_id).to.eql('kit-backend');
+    expect(b.kind).to.eql('integration');
+    expect(b.state).to.eql('active');
+    expect(b.tenant_id).to.eql(K.tenant('a').tenant_id);
+  });
+  test('the replay never repeats the secret: no client_secret, a secret_note', () => {
+    expect(b).to.not.have.property('client_secret');
+    expect(b.secret_note).to.be.a('string').and.not.empty;
+  });
+  test('Cache-Control: no-store', () => expect(N.header('Cache-Control') || '').to.include('no-store'));
+}
+
+docs {
+  TICK-822 (P8-17, ADR-007 D4, D13). `kind: integration` registers a confidential client with a service account (`client_credentials`), bound to Kit A and its group `/s24-integration`. run-kit.sh made the first call with the same key and body (`tools/kit.mjs register`): that one answered 201 with the one-time `client_secret`, which the kit keeps outside the evidence. This is the replay: 201 with the same body, no `client_secret`, a `secret_note`, and `Cache-Control: no-store`. run-kit.sh checks there is one `platform_audit_log` row.
+}

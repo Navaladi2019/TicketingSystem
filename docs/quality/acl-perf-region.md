@@ -902,3 +902,27 @@ S31 rerun on the real schema (TICK-951): the same commands with `SP1_INDEX=real`
 It needs Docker and Go. It is not in CI. The raw reports, with every plan,
 go to `bin/acl-perf-region-raw.md`. The container is kept. Remove it with
 `docker rm -f <name>`.
+
+## Selective data filter after ADR-010-A5 (TICK-1244, 2026-12-07)
+
+`main` at `5eaf6f1e8` (TICK-1303, driver F). One type, `bench_conc`, at 200,000 and 400,000 records; `filter[branch]=ou-9103` matches 215 at both sizes. 1 client, handler p95 in ms. Information only: these rows are not scored by the harness.
+
+Host: InstaBox, 4 vCPU / 8 GB, `postgres:16.10` with `shared_buffers=1536MB`, `effective_cache_size=5GB`, `--shm-size=2g` (lower than `bench/acl-perf/run.sh`, for the box's memory). Not the reference host: do not compare these figures with the rows above.
+
+Command, per size: `NAVA_PERF_REGION_CONC=<size> NAVA_PERF_REGION_BRANCH_CAP=215 NAVA_PERF_ONLY='bench_conc' sh bench/acl-perf/run.sh`.
+
+| Row (agents / count-only persona) | 200k | 400k |
+| --- | --- | --- |
+| root, branch | 18.3 / 14.4 | 18.2 / 13.4 |
+| root, branch, admin list | 6.7 | 6.0 |
+| regions 0-8, branch | 28.4 / 25.0 | 24.7 / 21.9 |
+| root, branch + state=new | 10.3 / 10.2 | 10.2 / 9.7 |
+| regions 0-8, branch + state=new | 25.9 / 24.6 | 20.6 / 19.4 |
+| root, state=new | 15.4 / 17.7 | 14.2 / 33.3 |
+| regions 0-8, state=new | 40.6 / 23.6 | 31.7 / 24.8 |
+| root, unfiltered | 10.2 / 10.0 | 10.9 / 10.9 |
+| regions 0-8, unfiltered | 27.4 / 23.1 | 31.8 / 27.6 |
+
+Before A5, the root branch row read 136.0 / 131.3 ms at 200k (same box class, another box).
+
+Plans of the root branch row at both sizes: the region count arm reads `rfv_text_value` (215 rows) and then `records_pkey` (215 probes); no unit loop. The count-only persona's count reads 2,601 buffers and the admin list's 866 to 867, at both sizes. The agents persona's count is not independent of the type size: its group-policy arm (`records_list_group`, unchanged by A5) reads the agent's group records, 12,084 at 200k and 24,118 at 400k (4.2 and 5.6 ms for the whole statement). The probe statement reads about 12,500 records at both sizes (its `$mcap` bound).

@@ -39,6 +39,16 @@ import (
 //   - a writer role that cannot run the check or append: SELECT on a probe
 //     column, INSERT on an R10 column, or an audit_log SELECT or INSERT
 //     policy for it, missing;
+//   - ADR-004-A3 A3-10: a platform: table that does not exist or lacks its
+//     key column; a platform_audit_commit_check trigger on a table that is
+//     not attached: true under platform:; and, on an attached table,
+//     triggers whose shapes (events, UPDATE OF, WHEN, arguments) are not
+//     exactly the manifest's triggers, read from the manifest (N4), or that
+//     are not enabled DEFERRABLE INITIALLY DEFERRED constraint triggers;
+//     and, on every platform: table, A3-10 rule (i), a role other than
+//     nava_onboard holding a write privilege a trigger checks, and rule
+//     (ii), a write privilege no trigger checks that has no mirror_exempt
+//     entry with a reason;
 //   - any policy left over for the owner (nava_migrator), R26.3;
 //   - ADR-004-A1 A1-9: a runtime role but ReaderRole holding SELECT on
 //     DiffColumns of audit_log or of any pg_inherits descendant of it; a
@@ -75,7 +85,10 @@ func (a *Manifest) Check(ctx context.Context, q catalog.Querier, m *grants.Manif
 			continue
 		}
 		tenant[full] = true
-		if _, ok := listed[full]; !ok {
+		// A table under platform: is covered: it has its own, stricter
+		// manifest section (A3-10), checked by checkPlatform.
+		_, onPlatform := a.Platform[t.Name]
+		if _, ok := listed[full]; !ok && !onPlatform {
 			bad("tenant table %s is neither audited nor exempt in db/audited-tables.yaml", full)
 		}
 	}
@@ -122,6 +135,14 @@ func (a *Manifest) Check(ctx context.Context, q catalog.Querier, m *grants.Manif
 		bad("%s", s)
 	}
 	p, err = a.checkWriters(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range p {
+		bad("%s", s)
+	}
+
+	p, err = a.checkPlatform(ctx, q, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -551,4 +572,276 @@ func strs(ctx context.Context, q catalog.Querier, sql string, args ...any) ([]st
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// platformTrigger is one platform_audit_commit_check trigger as the
+// catalogue holds it.
+type platformTrigger struct {
+	trigger
+	when string
+}
+
+// PlatformWriter is the one role that may hold a write privilege a platform
+// commit check covers (A3-10 rule (i)): only it can INSERT the entry the
+// check looks for.
+const PlatformWriter = "nava_onboard"
+
+// checkPlatform is CI-A3 for the platform: section (ADR-004-A3 A3-10).
+// runtime are the roles other than the owner.
+func (a *Manifest) checkPlatform(ctx context.Context, q catalog.Querier, runtime []string) ([]string, error) {
+	var out []string
+	for _, name := range a.PlatformTableNames() {
+		t := a.Platform[name]
+		var exists, keyed bool
+		rows, err := q.Query(ctx, `SELECT pg_catalog.to_regclass($1) IS NOT NULL,
+			EXISTS (SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid = pg_catalog.to_regclass($1)
+			        AND attname = $2 AND attnum > 0 AND NOT attisdropped)`, qualify(name), t.KeyColumn)
+		if err != nil {
+			return nil, err
+		}
+		if err := pgxScanOne(rows, &exists, &keyed); err != nil {
+			return nil, err
+		}
+		switch {
+		case !exists:
+			out = append(out, fmt.Sprintf("platform table %s does not exist", name))
+		case !keyed:
+			out = append(out, fmt.Sprintf("platform table %s: key_column %s does not exist", name, t.KeyColumn))
+		}
+		if exists {
+			w, err := a.checkPlatformWrites(ctx, q, name, runtime)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, w...)
+		}
+	}
+	rows, err := q.Query(ctx, `
+		SELECT n.nspname || '.' || c.relname, t.tgname::text, t.tgtype, t.tgdeferrable, t.tginitdeferred,
+		       t.tgconstraint <> 0, t.tgenabled::text,
+		       ARRAY(SELECT a.attname::text FROM unnest(t.tgattr::int2[]) u(attnum)
+		             JOIN pg_catalog.pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = u.attnum ORDER BY 1),
+		       pg_catalog.string_to_array(pg_catalog.encode(t.tgargs, 'escape'), '\000'),
+		       CASE WHEN t.tgqual IS NULL THEN ''
+		            ELSE coalesce(substring(pg_catalog.pg_get_triggerdef(t.oid) FROM ' WHEN \((.*)\) EXECUTE '), '?') END
+		FROM pg_catalog.pg_trigger t
+		JOIN pg_catalog.pg_proc p ON p.oid = t.tgfoid
+		JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+		WHERE p.proname = $1 AND NOT t.tgisinternal
+		ORDER BY 1, 2`, PlatformTriggerFunction)
+	if err != nil {
+		return nil, err
+	}
+	trigs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (platformTrigger, error) {
+		var tr platformTrigger
+		err := r.Scan(&tr.table, &tr.name, &tr.tgtype, &tr.deferrable, &tr.initDeferred, &tr.constraint, &tr.enabled,
+			&tr.columns, &tr.args, &tr.when)
+		if n := len(tr.args); n > 0 && tr.args[n-1] == "" {
+			tr.args = tr.args[:n-1]
+		}
+		return tr, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	byTable := map[string][]platformTrigger{}
+	for _, tr := range trigs {
+		byTable[tr.table] = append(byTable[tr.table], tr)
+	}
+	attached := map[string]bool{}
+	for _, name := range a.PlatformTableNames() {
+		t := a.Platform[name]
+		if !t.Attached {
+			continue
+		}
+		full := qualify(name)
+		attached[full] = true
+		var want, got []string
+		for _, tr := range t.Triggers {
+			want = append(want, tr.signature(t))
+		}
+		for _, tr := range byTable[full] {
+			got = append(got, tr.signature())
+			if !tr.constraint || !tr.deferrable || !tr.initDeferred {
+				out = append(out, fmt.Sprintf("trigger %s on %s: must be a CONSTRAINT TRIGGER, DEFERRABLE INITIALLY DEFERRED", tr.name, name))
+			}
+			if tr.enabled != "O" && tr.enabled != "A" {
+				out = append(out, fmt.Sprintf("trigger %s on %s: is not enabled (tgenabled %q)", tr.name, name, tr.enabled))
+			}
+		}
+		slices.Sort(want)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			out = append(out, fmt.Sprintf("platform table %s: %s triggers %q, want exactly %q (db/audited-tables.yaml platform:)",
+				name, PlatformTriggerFunction, got, want))
+		}
+	}
+	for table, ts := range byTable {
+		if attached[table] {
+			continue
+		}
+		for _, tr := range ts {
+			out = append(out, fmt.Sprintf("trigger %s on %s calls %s, but the table is not attached: true under platform: in db/audited-tables.yaml",
+				tr.name, table, PlatformTriggerFunction))
+		}
+	}
+	return out, nil
+}
+
+// checkPlatformWrites is A3-10 rules (i) and (ii) for one existing platform
+// table. Per runtime role it finds the write privileges held: INSERT on any
+// column, DELETE, and UPDATE on any column (with the columns it covers). A
+// privilege is checked when some manifest trigger has its event and, for
+// UPDATE, either no UPDATE OF list or a column of it the role may update.
+// Rule (i): a checked privilege held by a role other than PlatformWriter
+// fails. Rule (ii): an unchecked privilege needs a mirror_exempt entry for
+// that role and privilege with a reason (the manifest load requires a
+// reason, and the entry here also refuses an empty one). An UPDATE entry
+// covers only the columns in its required columns: list, so a later UPDATE
+// grant on another unchecked column fails until the manifest names it. TRUNCATE fires no row trigger, so any runtime role
+// holding it is refused and no mirror_exempt entry can excuse it.
+func (a *Manifest) checkPlatformWrites(ctx context.Context, q catalog.Querier, name string, runtime []string) ([]string, error) {
+	t := a.Platform[name]
+	full := qualify(name)
+	var out []string
+	for _, role := range runtime {
+		updCols, err := strs(ctx, q, `SELECT a.attname::text FROM pg_catalog.pg_attribute a
+			WHERE a.attrelid = pg_catalog.to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
+			  AND pg_catalog.has_column_privilege($2, a.attrelid, a.attnum, 'UPDATE') ORDER BY 1`, full, role)
+		if err != nil {
+			return nil, err
+		}
+		var ins, del, trunc bool
+		rows, err := q.Query(ctx, `SELECT pg_catalog.has_any_column_privilege($1, $2, 'INSERT'),
+			pg_catalog.has_table_privilege($1, $2, 'DELETE'),
+			pg_catalog.has_table_privilege($1, $2, 'TRUNCATE')`, role, full)
+		if err != nil {
+			return nil, err
+		}
+		if err := pgxScanOne(rows, &ins, &del, &trunc); err != nil {
+			return nil, err
+		}
+		// TRUNCATE fires no row trigger, so no runtime role may hold it, the
+		// PlatformWriter included.
+		if trunc {
+			out = append(out, fmt.Sprintf("platform table %s: runtime role %s holds TRUNCATE, which no row trigger sees (A3-10)", name, role))
+		}
+		// UPDATE is judged per column: a column is checked only when a trigger
+		// fires on it; the rest fall under rule (ii).
+		var checkedCols, uncheckedCols []string
+		for _, c := range updCols {
+			if t.checks("UPDATE", []string{c}) {
+				checkedCols = append(checkedCols, c)
+			} else {
+				uncheckedCols = append(uncheckedCols, c)
+			}
+		}
+		for _, priv := range platformEvents {
+			switch priv {
+			case "INSERT", "DELETE":
+				if (priv == "INSERT" && !ins) || (priv == "DELETE" && !del) {
+					continue
+				}
+				if t.checks(priv, nil) {
+					if role != PlatformWriter {
+						out = append(out, fmt.Sprintf("platform table %s: role %s holds %s, which a %s trigger checks; only %s may (A3-10 rule (i))",
+							name, role, priv, PlatformTriggerFunction, PlatformWriter))
+					}
+				} else if !t.mirrorExempt(role, priv) {
+					out = append(out, fmt.Sprintf("platform table %s: role %s holds %s, which no %s trigger checks, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
+						name, role, priv, PlatformTriggerFunction))
+				}
+			case "UPDATE":
+				if len(checkedCols) > 0 && role != PlatformWriter {
+					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which a %s trigger checks; only %s may (A3-10 rule (i))",
+						name, role, PlatformTriggerFunction, PlatformWriter))
+				}
+				if bare := t.unexemptedUpdateCols(role, uncheckedCols); len(bare) > 0 {
+					out = append(out, fmt.Sprintf("platform table %s: role %s holds UPDATE, which no %s trigger checks on column(s) %s, and db/audited-tables.yaml has no mirror_exempt entry with a reason for it (A3-10 rule (ii))",
+						name, role, PlatformTriggerFunction, strings.Join(bare, ", ")))
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// checks reports whether one of t's triggers fires on priv by a role that may
+// update updCols: an UPDATE OF trigger fires only if the role can update one
+// of its columns.
+func (t PlatformTable) checks(priv string, updCols []string) bool {
+	if !t.Attached {
+		return false
+	}
+	for _, tr := range t.Triggers {
+		if !slices.Contains(tr.Events, priv) {
+			continue
+		}
+		if priv != "UPDATE" || len(tr.UpdateOf) == 0 {
+			return true
+		}
+		for _, c := range tr.UpdateOf {
+			if slices.Contains(updCols, c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// mirrorExempt reports whether t lists (role, priv) with a reason.
+func (t PlatformTable) mirrorExempt(role, priv string) bool {
+	return slices.ContainsFunc(t.MirrorExempt, func(e MirrorExemption) bool {
+		return e.Role == role && e.Privilege == priv && strings.TrimSpace(e.Reason) != ""
+	})
+}
+
+// unexemptedUpdateCols returns the columns of cols that no reasoned UPDATE
+// mirror_exempt entry for role lists in columns:.
+func (t PlatformTable) unexemptedUpdateCols(role string, cols []string) []string {
+	var bare []string
+	for _, c := range cols {
+		if !slices.ContainsFunc(t.MirrorExempt, func(e MirrorExemption) bool {
+			return e.Role == role && e.Privilege == "UPDATE" && strings.TrimSpace(e.Reason) != "" &&
+				slices.Contains(e.Columns, c)
+		}) {
+			bare = append(bare, c)
+		}
+	}
+	return bare
+}
+
+// signature is the catalogue trigger's shape in PlatformTrigger.signature's
+// form; a BEFORE, INSTEAD OF, statement-level or TRUNCATE trigger never
+// matches one.
+func (tr platformTrigger) signature() string {
+	if tr.tgtype&(tgBefore|tgInstead|tgTruncate) != 0 || tr.tgtype&tgRow == 0 {
+		return events(tr.tgtype)
+	}
+	var ev []string
+	for _, b := range []struct {
+		bit  int16
+		name string
+	}{{tgInsert, "INSERT"}, {tgDelete, "DELETE"}, {tgUpdate, "UPDATE"}} {
+		if tr.tgtype&b.bit != 0 {
+			ev = append(ev, b.name)
+		}
+	}
+	return triggerSignature(ev, tr.columns, tr.when, tr.args)
+}
+
+func pgxScanOne(rows pgx.Rows, dst ...any) error {
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return pgx.ErrNoRows
+	}
+	if err := rows.Scan(dst...); err != nil {
+		return err
+	}
+	rows.Close()
+	return rows.Err()
 }

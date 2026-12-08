@@ -26,6 +26,8 @@ import (
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/client"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 )
 
 // The namespace and the always-on worker's compose service.
@@ -176,7 +178,8 @@ func psqlSuper(t *testing.T, sql string) string {
 func seedSealLineage(t *testing.T) (tenant, first uuid.UUID) {
 	t.Helper()
 	tenant, first = uuid.New(), uuid.Must(uuid.NewV7())
-	psqlSuper(t, fmt.Sprintf(`BEGIN;
+	// The tenants row with its platform entry (ADR-004-A3), in one transaction.
+	psqlSuper(t, "BEGIN; "+platformtest.TenantSQL(platformtest.Create, tenant)+fmt.Sprintf(`
 INSERT INTO tenants (id, state) VALUES ('%[1]s', 'active');
 INSERT INTO audit_chain_head (tenant_id, id, next_seal_outbox_id, next_seal_at) VALUES ('%[1]s', '%[3]s', '%[2]s', now());
 INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload)

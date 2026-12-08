@@ -467,6 +467,18 @@
           "type": "boolean",
           "nullable": false,
           "default": "false"
+        },
+        {
+          "name": "envelope_version",
+          "type": "smallint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "via_client_id",
+          "type": "text",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -901,6 +913,18 @@
           "type": "boolean",
           "nullable": false,
           "default": "false"
+        },
+        {
+          "name": "envelope_version",
+          "type": "smallint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "via_client_id",
+          "type": "text",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -1304,6 +1328,237 @@
           "check": ""
         }
       ]
+    },
+    {
+      "name": "embedding_client",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "allowed_origins",
+          "type": "text[]",
+          "nullable": false,
+          "default": "'{}'::text[]"
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "rate_limit_share",
+          "type": "numeric(3,2)",
+          "nullable": false,
+          "default": "0.50"
+        },
+        {
+          "name": "version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "client_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "embedding_client_client_id_fkey",
+          "columns": [
+            "client_id"
+          ],
+          "ref_table": "embedding_client_registry",
+          "ref_columns": [
+            "client_id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "embedding_client_created_by_fkey",
+          "columns": [
+            "tenant_id",
+            "created_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "embedding_client_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "embedding_client_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "client_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "embedding_client_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "embedding_client_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "embedding_client_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "embedding_client_registry",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": false,
+        "forced": false
+      },
+      "columns": [
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false,
+          "default": "'active'::text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "registration_hash",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "client_id"
+      ],
+      "foreign_keys": [],
+      "indexes": [
+        {
+          "name": "embedding_client_registry_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "client_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": []
     },
     {
       "name": "entity_definition_versions",
@@ -3442,6 +3697,130 @@
           ],
           "permissive": true,
           "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
+      "name": "platform_audit_log",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "txid",
+          "type": "xid8",
+          "nullable": false,
+          "default": "pg_current_xact_id()"
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "subject_type",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "subject_key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "actor_system",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "request_id",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "detail",
+          "type": "json",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "foreign_keys": [],
+      "indexes": [
+        {
+          "name": "platform_audit_log_commit_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "txid",
+            "subject_type",
+            "subject_key",
+            "action"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "platform_audit_log_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "platform_audit_log_onboard_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "true"
+        },
+        {
+          "name": "platform_audit_log_onboard_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_onboard"
+          ],
+          "permissive": true,
+          "using": "true",
           "check": ""
         }
       ]

@@ -1,0 +1,56 @@
+meta {
+  name: S23.33 AC5: kit-host floods the API: 429 rate_limited for kit-host
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_host}}
+  Origin: https://host-a.example
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_host');
+  await S.fresh('s23_a_agent_web');
+
+  const n = Number(N.v('s23_flood') || 150);
+  let ok = 0, refused = 0, other = 0;
+  for (let i = 0; i < n; i++) {
+    const r = await S.call('GET', '/api/v1/records/incident?limit=1', 's23_a_host', { origin: S.ORIGIN_A });
+    if (r.status === 200) ok++; else if (r.status === 429) refused++; else other++;
+  }
+  bru.setVar('s23_flood_ok', String(ok));
+  bru.setVar('s23_flood_refused', String(refused));
+  bru.setVar('s23_flood_other', String(other));
+  console.log('S23 AC5 flood', JSON.stringify({ sent: n, ok, refused, other }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('rate_limited', 429);
+
+  test('CORS: Access-Control-Allow-Origin echoes https://host-a.example, Vary: Origin, ETag exposed', () => {
+    expect(N.header('Access-Control-Allow-Origin')).to.eql('https://host-a.example');
+    expect((N.header('Vary') || '').split(/,\s*/)).to.include('Origin');
+    expect(N.header('Access-Control-Expose-Headers') || '').to.include('ETag');
+    expect(N.header('Access-Control-Allow-Credentials')).to.be.undefined;
+  });
+  test('Retry-After is set', () => expect(Number(N.header('Retry-After'))).to.be.above(0));
+  test('the flood was refused after its share', () => {
+    expect(Number(bru.getVar('s23_flood_refused'))).to.be.above(0);
+    expect(Number(bru.getVar('s23_flood_ok'))).to.be.below(5);
+    expect(Number(bru.getVar('s23_flood_other'))).to.eql(0);
+  });
+}
+
+docs {
+  The pre-request script sends `s23_flood` (150) requests through kit-host as fast as one connection goes; this request is one more. Only the first few pass, the rest are 429 with the D3 headers (AC2).
+}

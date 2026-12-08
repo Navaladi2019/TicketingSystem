@@ -1,0 +1,41 @@
+meta {
+  name: S24.33 AC4: its next token no longer names one organization
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: client_credentials
+  client_id: kit-backend
+  client_secret: {{s24_secret}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  K.loadSecret();
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  const S = require('./lib/s23')(N, bru);
+  const K = require('./lib/s24')(N, bru, S);
+  K.clearSecret();
+  const tok = N.json() || {};
+  bru.setVar('s24_backend_two', tok.access_token || 'none');
+  test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
+  const c = N.jwt(tok.access_token);
+  console.log('S24.33 organization claim', JSON.stringify(c.organization || null));
+  test('not exactly one organization', () => expect(Object.keys(c.organization || {}).length).to.not.eql(1));
+}
+
+docs {
+  With two organizations Keycloak leaves the `organization` claim out (or lists both): no single tenant.
+}

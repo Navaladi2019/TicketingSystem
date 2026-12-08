@@ -1,0 +1,70 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "http://127.0.0.1:18080/api/v1/audit/entries?domain=record&limit=100",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18080",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "action": "create",
+          "actor_principal_id": "01a24808-ba6b-70dd-9187-6bb94359b796",
+          "backfilled": false,
+          "causation_depth": 0,
+          "causation_id": "01a2480a-016e-7b4d-bb0a-61ebbe62f8e8",
+          "diff": [
+            {
+              "op": "add",
+              "path": "",
+              "value": {
+                "assignment_group": "01a24808-9d42-7d10-b26a-4a12d8c63b7c",
+                "priority": 3,
+                "requester": "01a24808-ba6b-70dd-9187-6bb94359b796",
+                "short_description": "S24 31dd0150 created by kit-backend",
+                "state": "new"
+              }
+            }
+          ],
+          "diff_nul_escaped": false,
+          "diff_redacted": false,
+          "diff_salt": "642c7ee0051323f9b0eeda3f60bef4c5",
+          "diff_sha256": "e316c4663d9720de3ff529e4641b0c0b01fd450226c02d6bb333528cf8a803d7",
+          "diff_truncated": false,
+          "domain": "record",
+          "entity_definition_id": "7ca8f184-f23f-5e4d-a969-501318cbbb3d",
+          "id": "01a2480a-0171-7160-b820-b3b993d5bff2",
+          "occurred_at": "2026-12-05T21:09:05.004114Z",
+          "request_id": "d3884bbeab3295aa719100132bda6776",
+          "source": "user",
+          "subject_id": "01a2480a-016e-7c53-a4e3-25ea9d4448fe",
+          "subject_type": "record",
+          "version_after": 1
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "test": "HTTP 200",
+      "status": "pass"
+    },
+    {
+      "test": "the record has a create entry",
+      "status": "pass"
+    },
+    {
+      "test": "actor is the integration principal",
+      "status": "pass"
+    }
+  ]
+}

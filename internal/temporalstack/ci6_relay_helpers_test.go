@@ -29,6 +29,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
@@ -346,7 +347,9 @@ func newID(t *testing.T) uuid.UUID {
 func newTarget(t *testing.T) *target {
 	t.Helper()
 	tg := &target{tenant: uuid.New(), record: uuid.New(), start: newID(t), origin: uuid.New()}
-	psqlSuper(t, fmt.Sprintf(`INSERT INTO tenants (id, state) VALUES ('%s', 'active');
+	// One psql -1 transaction: the tenants row with its platform entry (ADR-004-A3).
+	psqlSuper(t, platformtest.TenantSQL(platformtest.Create, tg.tenant)+fmt.Sprintf(`
+INSERT INTO tenants (id, state) VALUES ('%s', 'active');
 WITH r AS (INSERT INTO records (tenant_id, id, causation_origin_id, causation_depth) VALUES ('%[1]s', '%s', '%s', 0)
     RETURNING tenant_id, id, version)
 INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after, actor_system, source)

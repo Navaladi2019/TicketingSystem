@@ -1,0 +1,48 @@
+meta {
+  name: S23.2 The operator registers kit-host: 201
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/embedding-clients
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_operator_token}}
+  Idempotency-Key: s23-kit-host
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "client_id": "kit-host",
+    "display_name": "S23 kit host app",
+    "kind": "browser",
+    "redirect_uris": [
+      "https://host-a.example/cb",
+      "https://host-b.example/cb"
+    ],
+    "web_origins": [
+      "https://host-a.example",
+      "https://host-b.example"
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const b = N.json();
+  test('kit-host, browser, active', () => {
+    expect(b.client_id).to.eql('kit-host');
+    expect(b.kind).to.eql('browser');
+    expect(b.state).to.eql('active');
+  });
+}
+
+docs {
+  TICK-814 (P8-09): the kit registers its own host app, a public PKCE client with the two origins and callbacks the kit uses. The key and body are fixed, so if run-kit.sh registered it already this is the replay: 201 again, one Keycloak client, one registry row and one `platform_audit_log` row (run-kit.sh checks the row and that neither kit tenant's `audit_log` got one, ADR-004-A3 PA-5).
+}

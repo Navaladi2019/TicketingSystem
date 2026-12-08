@@ -1,0 +1,1 @@
+s26: PASS at 3d341aa0016a666d1141aedcecbaa3afdefb2d64; evidence in docs/acceptance/S26/evidence

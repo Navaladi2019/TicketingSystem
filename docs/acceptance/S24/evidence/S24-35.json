@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "DELETE",
+    "url": "http://127.0.0.1:18081/admin/realms/nava/organizations/cf53497c-1e99-4ddf-ad4c-5f08e861d362/members/b532638e-1b51-47c6-b948-f1910994656b",
+    "headers": {
+      "Accept": "application/json, text/plain, */*",
+      "User-Agent": "bruno-runtime/4.3.0",
+      "Accept-Encoding": "gzip, compress, deflate, br",
+      "Host": "127.0.0.1:18081",
+      "Connection": "keep-alive",
+      "content-type": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 204,
+    "body": ""
+  },
+  "tests": [
+    {
+      "test": "204 from Keycloak",
+      "status": "pass"
+    }
+  ]
+}

@@ -17,15 +17,15 @@ import (
 // admin_group_runbook_test.go.
 
 const (
-	reConfirm, reRecord, reCommit, reRollback, reCheck = 0, 1, 2, 3, 4
-	reBlockCount                                       = 5
+	reConfirm, reRecord, reEntry, reCommit, reRollback, reCheck = 0, 1, 2, 3, 4, 5
+	reBlockCount                                                = 6
 )
 
 func reRecordBlocks(t *testing.T, tenant, kcGroup string, g pointerGroup) []string {
 	t.Helper()
 	out := sectionBlocks(t, "## Pointer missing after a group came back (R-E5-4)", "", tenant, kcGroup, g)
 	if len(out) != reBlockCount {
-		t.Fatalf("R-E5-4 section has %d sql blocks, want %d (confirm, re-record, commit, rollback, check)", len(out), reBlockCount)
+		t.Fatalf("R-E5-4 section has %d sql blocks, want %d (confirm, re-record, entry, commit, rollback, check)", len(out), reBlockCount)
 	}
 	return out
 }
@@ -61,6 +61,9 @@ func TestRE54RunbookReRecordsPointer(t *testing.T) {
 			}
 			if got := runBlock(t, super, "re-record", blocks[reRecord]).tags; !reflect.DeepEqual(got, []string{"BEGIN", "INSERT 0 1"}) {
 				t.Fatalf("re-record tags = %v, want [BEGIN INSERT 0 1]", got)
+			}
+			if got := runBlock(t, super, "entry", blocks[reEntry]).tags; !reflect.DeepEqual(got, []string{"SET", "INSERT 0 1", "RESET"}) {
+				t.Fatalf("entry tags = %v, want [SET INSERT 0 1 RESET]", got)
 			}
 			if got := runBlock(t, super, "commit", blocks[reCommit]).tags; !reflect.DeepEqual(got, []string{"COMMIT"}) {
 				t.Fatalf("commit tags = %v", got)
@@ -131,6 +134,7 @@ func TestRE54RunbookReRecordCannotTouchOtherTenant(t *testing.T) {
 			if got := runBlock(t, super, "re-record", blocks[reRecord]).tags; !reflect.DeepEqual(got, []string{"BEGIN", "INSERT 0 1"}) {
 				t.Fatalf("re-record tags = %v, want exactly INSERT 0 1: the insert reached beyond tenant A", got)
 			}
+			runBlock(t, super, "entry", blocks[reEntry])
 			runBlock(t, super, "commit", blocks[reCommit])
 			if after := snapshotB(); after != before {
 				t.Fatalf("tenant B identity rows changed by tenant A's re-record:\nbefore %s\nafter  %s", before, after)

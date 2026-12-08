@@ -1,0 +1,38 @@
+meta {
+  name: S23.19 AC4: Kit A's agent creates an incident with the first-party client: 201
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s23_a_agent_web}}
+  Idempotency-Key: s23-{{s23_run}}-rec-web
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S23 {{s23_run}} created through nava-web"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const S = require('./lib/s23')(N, bru);
+  await S.fresh('s23_a_agent_web');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s23_rec_web', N.json().id);
+  console.log('S23.19 record', N.json().number, N.json().id);
+}

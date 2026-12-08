@@ -1,0 +1,24 @@
+meta {
+  name: S24.34 AC4: that token answers 401 tenant_unresolved
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s24_backend_two}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('tenant_unresolved', 401);
+}
+
+docs {
+  The tenant comes only from the token's one organization; with none, the API does not guess.
+}
