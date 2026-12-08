@@ -256,6 +256,11 @@ other signals have no rule yet and their log lines carry <code>alert=true</code>
 <td>Prometheus. See <a href="../database/records.html#watching-slow-filtered-lists-s21b-story-branch">Records</a> and <a href="../database/field-index.html#totals-on-a-filtered-list-adr-006-a2">Field index</a></td>
 </tr>
 <tr>
+<td><code>nava.records.list.count_path</code> (Prometheus: <code>nava_records_list_count_path_total</code>), S21c</td>
+<td>One per list that started a side count, by <code>path</code> only: <code>leg</code> (counted beside the page), <code>fallback</code> (no leg connection, counted after the page) or <code>cancelled</code> (a short first page stopped it). No tenant, field or value label (ADR-006-A6 A6-7, PR #1155)</td>
+<td>Prometheus. Cancelled share over 50% is R-A6-2's trigger; <code>fallback</code> plus leg acquires over 25 ms above 1% of budgeted counts is ADR-006-E8 E8-3's</td>
+</tr>
+<tr>
 <td><code>nava.records.list.no_data_filter</code> (Prometheus: <code>nava_records_list_no_data_filter_seconds</code>), S21c</td>
 <td>Lists with no filter at all, the kit's no-filter controls (TICK-1310). Same labels, phases and buckets as the data-filter histogram, in its own instrument so the R-a alert never reads it</td>
 <td>Prometheus</td>
