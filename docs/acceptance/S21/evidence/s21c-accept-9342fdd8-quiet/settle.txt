@@ -1,0 +1,12 @@
+cells_announced: 2026-12-08T06:23:48Z
+indexes_idle: 2026-12-08T06:24:08Z after 20 s
+priority v1 ready 100% updated 06:06:04
+risk v1 ready 100% updated 06:06:04
+due_at v3 ready 100% updated 06:15:12
+priority v3 ready 100% updated 06:23:37
+ANALYZE
+ANALYZE
+ANALYZE
+ANALYZE
+analyzed: 2026-12-08T06:24:10Z
+released: 2026-12-08T06:24:40Z

@@ -1,5 +1,15 @@
 # S21 acceptance kit: filter a large ticket type on a flagged field in milliseconds (TICK-739)
 
+**S21c gate GREEN (TICK-1099, PLAN-007-E2 T-E2-3 as amended by A4, 2026-12-07 22:49Z to 2026-12-08 00:06Z): two consecutive scored fresh stacks, every cell within budget, including the ≥ 40% ACL cell's 350 ms target.** Build: story head `ae77d03b8` (ADR-006-A6 count leg with the count pool live through `nava_count`, the driven count for reads that aren't split, workers off for the whole list transaction per E2-2a), `CountBudget` 170 ms. Kit from TICK-1099's branch. Both runs: run conditions clean (quiet host at start and during S21.19, both controls ≤ 80 ms).
+
+| Run (evidence) | admin `priority=1` (350) | Alice `priority=1` (350) | admin `priority=3` (150) | AND cells admin / Alice (150) | **≥ 40% ACL cell (350)** | worst `unknown` | `count_serial` (fallbacks) | controls admin / Alice (80) | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| `a4-r2-smoke/` (unscored) | 244 | 260 | 80 | 83 / 106 | 120 | 0.9% | 2 of 3,213 | 61 / 70 | PASS |
+| `a4-r2-1/` | 151 | 204 | 76 | 67 / 88 | **120** | 0.7% | 1 of 3,207 | 54 / 62 | **PASS** |
+| `a4-r2-2/` | 187 | 186 | 60 | 69 / 83 | **119** | 0% | 3 of 3,225 | 67 / 64 | **PASS** |
+
+**E2-2a check: the `page` p95 goes above A2-2's 94 ms term on the `priority=1` cells in two of three runs:** admin 107 ms (smoke), 87 (run 1), 99 (run 2); Alice 105 / 93 / 88, and every other cell's `page` p95 is ≤ 67 ms. Per E2-2a, A2-2's formula is rerun with the measured number (A2-8 (2)); the cells themselves pass with room. The run history, phase lines and earlier reds are in `evidence/e2-summary.md`.
+
 **Re-run after S22 (TICK-754, 2026-11-28 03:43Z to 04:19Z, `8d9702df` = `TICK-740/search-finish` + the S22/S29 kits): every functional and database check PASSES; 5 of the 6 D13 p95 cells miss on a busy host.** Bruno S21: 113 tests, 108 passed; the 5 failures are all S21.19 p95 cells (admin `priority=1` 390 ms against a 350 ms limit, admin `priority=3` 179 against 150, admin two-filter 324 against 150, Alice `priority=1` 446 against 350, Alice two-filter 289 against 150). `host-check.txt`: `busy` (another task's `TestFieldIndexPerf800k` ran throughout). `verify.sql`: both side tables equal the JSON scan of 400,006 incidents (0 missing, 0 surplus, 0 wrong). `kit report`: PASS. Two kit changes for S22 (TICK-752 flags `priority` in the seed template): `kit.mjs setup` drops that flag before the bulk seed, and `run-kit.sh` waits for the removal. Tenant B's 50 incidents are now created through the API, as Bob, so B's own `priority` index holds them (50 side rows). `verify.sql`'s tenant B check now asserts that no B side row sits under a field outside B's own registry: 0.
 
 Kit task TICK-749 (PLAN-007 P7-09). Story branch `TICK-739/filterable-fields` at `7284e2f2` (every task merged: TICK-741 to TICK-748, the P7-07 fixes TICK-989 to TICK-992, and the ADR-006-A1 budget row, TICK-1001). Design: ADR-006 D1 to D10, D12, D13 as amended by ADR-006-A1, D14. Budget row: `docs/budgets.md`, "Filtering on a flagged data field (S21)".
@@ -81,7 +91,7 @@ Stack 2's run (11:05Z to 11:32Z, images from `d108afa8`, before the merge) passe
    2. `tools/kit.mjs setup`: as `admin@tenant-a`, adds an optional `due_at` (date-time) to the incident type, not flagged, and masks `description` to tenant A's admins group;
    3. `tools/seed.sql`: writes **400,000 incidents in tenant A** and 50 in tenant B, as the database superuser, in one statement per tenant (see "The seed" below; 25 s in the run in `evidence/`, 36 s on stack 2). `tools/expect.sql` then computes what a plain JSON scan of the records gives for each of the kit's filters, and the script passes those numbers to Bruno;
    4. runs the Bruno folder **S21 filterable fields** (`docs/acceptance/guide/bruno/S21/`). It flags `priority` and `due_at`, watches the backfill, then filters;
-   5. `tools/verify.sql`: compares both fields' index tables with a JSON scan of every tenant A incident (none missing, none extra, none wrong) and checks that tenant B has no index rows.
+   5. `tools/verify.sql`: compares both fields' index tables with a JSON scan of every tenant A incident (none missing, none extra, none wrong) and checks that tenant B has no index rows. It also records, and never fails on, two TICK-1292 facts (TICK-1309): whether the planner statistic `records_acl_group_mcv` exists and is built, and the top plan node and driving side of Alice's AND page (`priority>=2 AND due_at<2026-01-01T12:00:00Z`, group arm) as `nava_app`; expected `driven_from` is `due_at (rfv_ts_value)`, not `group (records_list_group)`. `seed.sql`'s closing `VACUUM (ANALYZE) records` builds the statistic before S21.19.
 
    `S21_KEEP_STACK=1` skips step 1 on a stack that is up and has had nothing but `seed.sh`. `S21_P95_SECONDS` (default 15) sets the length of each p95 cell.
 

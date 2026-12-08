@@ -1,0 +1,43 @@
+16:21:20 load 2.30 1.83 1.07 nava-iso-pgb-102958844=6.85% nava-iso-pg-102958844=21.36% multica-backend-1=0.26% multica-frontend-1=0.03% multica-postgres-1=13.38%  host: go.exe=4 
+16:21:36 load 2.01 1.79 1.07 nava-iso-pgb-102958844=7.64% nava-iso-pg-102958844=12.33% multica-backend-1=1.29% multica-frontend-1=0.00% multica-postgres-1=0.39%  host: go.exe=4 server.test.exe=1 
+16:21:52 load 1.94 1.79 1.08 nava-iso-pgb-102958844=19.63% nava-iso-pg-102958844=31.22% multica-backend-1=1.02% multica-frontend-1=0.01% multica-postgres-1=0.61%  host: go.exe=4 isolation.test.exe=1 server.test.exe=1 
+16:22:07 load 1.96 1.80 1.09 multica-backend-1=1.78% multica-frontend-1=1.86% multica-postgres-1=1.32%  host: go.exe=2 server.test.exe=1 
+16:22:22 load 1.90 1.79 1.10 nava-it-pgb-pooled-127930621=6.34% nava-it-pg-127930621=12.30% multica-backend-1=0.54% multica-frontend-1=0.36% multica-postgres-1=0.24% nava-it-pgb-noprep-127930621=6.61%  host: go.exe=2 server.test.exe=1 
+16:22:38 load 1.68 1.75 1.10 nava-it-pgb-noprep-127930621=6.39% nava-it-pgb-pooled-127930621=6.99% nava-it-pg-127930621=8.93% multica-backend-1=0.94% multica-frontend-1=0.00% multica-postgres-1=0.40%  host: go.exe=2 server.test.exe=1 
+16:22:55 load 1.76 1.76 1.12 nava-it-pgb-noprep-127930621=20.06% nava-it-pgb-pooled-127930621=7.26% nava-it-pg-127930621=8.70% multica-backend-1=1.05% multica-frontend-1=0.00% multica-postgres-1=0.37%  host: demo-outbox.test.exe=1 go.exe=4 server.test.exe=1 
+16:23:42 load 1.02 1.57 1.08 nava-it-pgb-noprep-127930621=7.95% nava-it-pgb-pooled-127930621=7.98% nava-it-pg-127930621=15.41% multica-backend-1=0.70% multica-frontend-1=0.00% multica-postgres-1=0.61%  host: go.exe=4 server.test.exe=1 
+16:23:58 load 0.95 1.52 1.07 nava-it-pgb-noprep-127930621=7.38% nava-it-pgb-pooled-127930621=7.93% nava-it-pg-127930621=6.06% multica-backend-1=0.34% multica-frontend-1=0.00% multica-postgres-1=0.36%  host: go.exe=4 server.test.exe=1 
+16:24:14 load 1.04 1.50 1.08 nava-it-pgb-noprep-127930621=10.41% nava-it-pgb-pooled-127930621=0.79% nava-it-pg-127930621=16.76% multica-backend-1=2.84% multica-frontend-1=0.00% multica-postgres-1=10.59%  host: go.exe=4 server.test.exe=1 
+16:24:30 load 1.50 1.58 1.11 nava-it-pgb-noprep-127930621=7.01% nava-it-pgb-pooled-127930621=3.11% nava-it-pg-127930621=18.47% multica-backend-1=0.34% multica-frontend-1=0.00% multica-postgres-1=0.39%  host: dbtest.test.exe=1 go.exe=4 server.test.exe=1 
+16:24:46 load 1.69 1.62 1.13 nava-it-pgb-noprep-127930621=6.83% nava-it-pgb-pooled-127930621=9.36% nava-it-pg-127930621=29.18% multica-backend-1=1.70% multica-frontend-1=0.00% multica-postgres-1=0.44%  host: go.exe=4 server.test.exe=1 
+16:25:03 load 2.17 1.73 1.17 nava-it-pgb-noprep-127930621=5.95% nava-it-pgb-pooled-127930621=10.35% nava-it-pg-127930621=11.43% multica-backend-1=0.26% multica-frontend-1=0.00% multica-postgres-1=0.68%  host: go.exe=4 server.test.exe=1 
+16:25:19 load 2.53 1.85 1.22 nava-it-pgb-noprep-127930621=7.77% nava-it-pgb-pooled-127930621=8.97% nava-it-pg-127930621=13.23% multica-backend-1=1.74% multica-frontend-1=0.00% multica-postgres-1=0.44%  host: go.exe=4 server.test.exe=1 
+16:25:35 load 2.58 1.89 1.25 nava-it-pgb-noprep-127930621=2.51% nava-it-pgb-pooled-127930621=7.54% nava-it-pg-127930621=15.05% multica-backend-1=0.98% multica-frontend-1=0.00% multica-postgres-1=0.26%  host: go.exe=4 server.test.exe=1 
+16:25:51 load 3.88 2.19 1.36 multica-backend-1=0.26% multica-frontend-1=0.00% multica-postgres-1=0.22%  host: go.exe=2 server.test.exe=1 
+16:26:05 load 3.31 2.15 1.36 multica-backend-1=3.27% multica-frontend-1=0.00% multica-postgres-1=0.59%  host: go.exe=4 golangci-lint.exe=1 server.test.exe=1 
+16:26:20 load 2.79 2.09 1.35 multica-backend-1=0.99% multica-frontend-1=0.00% multica-postgres-1=0.31%  host: go.exe=4 golangci-lint.exe=1 server.test.exe=1 
+16:26:56 load 2.63 2.12 1.39 multica-backend-1=2.02% multica-frontend-1=0.00% multica-postgres-1=1.17%  host: go.exe=4 golangci-lint.exe=1 server.test.exe=1 
+16:27:54 load 1.61 1.91 1.36 multica-backend-1=0.97% multica-frontend-1=0.00% multica-postgres-1=0.68%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:28:10 load 1.35 1.83 1.34 multica-backend-1=2.31% multica-frontend-1=0.00% multica-postgres-1=2.30%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:28:29 load 1.03 1.73 1.32 multica-backend-1=1.01% multica-frontend-1=0.00% multica-postgres-1=0.50%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:28:45 load 0.80 1.65 1.30 multica-backend-1=1.05% multica-frontend-1=0.00% multica-postgres-1=0.70%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:29:01 load 0.62 1.56 1.28 multica-backend-1=1.08% multica-frontend-1=0.00% multica-postgres-1=0.50%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:30:06 load 0.42 1.26 1.19 multica-backend-1=0.69% multica-frontend-1=0.00% multica-postgres-1=0.48%  host: go.exe=15 golangci-lint.exe=1 server.test.exe=1 
+16:30:51 load 1.07 1.32 1.21 multica-backend-1=1.78% multica-frontend-1=0.00% multica-postgres-1=14.54%  host: go.exe=17 golangci-lint.exe=1 server.test.exe=1 
+16:31:27 load 1.84 1.49 1.27 multica-backend-1=1.34% multica-frontend-1=0.00% multica-postgres-1=2.96%  host: go.exe=19 golangci-lint.exe=1 server.test.exe=1 
+16:31:51 load 1.49 1.44 1.26 multica-backend-1=1.25% multica-frontend-1=0.00% multica-postgres-1=12.85%  host: go.exe=16 golangci-lint.exe=1 server.test.exe=1 
+16:32:13 load 1.62 1.47 1.27 multica-backend-1=0.76% multica-frontend-1=0.00% multica-postgres-1=1.10%  host: go.exe=24 golangci-lint.exe=1 server.test.exe=1 
+16:32:33 load 1.47 1.44 1.27 multica-backend-1=23.66% multica-frontend-1=47.46% multica-postgres-1=17.24%  host: go.exe=24 golangci-lint.exe=1 server.test.exe=1 
+16:32:59 load 1.36 1.42 1.27 multica-backend-1=2.24% multica-frontend-1=0.00% multica-postgres-1=16.84%  host: go.exe=22 golangci-lint.exe=1 server.test.exe=1 
+16:33:35 load 1.83 1.53 1.31 multica-backend-1=0.55% multica-frontend-1=0.00% multica-postgres-1=11.68%  host: go.exe=16 golangci-lint.exe=1 server.test.exe=1 
+16:34:06 load 1.89 1.57 1.33 multica-backend-1=1.63% multica-frontend-1=0.00% multica-postgres-1=0.87%  host: go.exe=17 golangci-lint.exe=1 server.test.exe=1 
+16:34:35 load 2.06 1.64 1.36 multica-backend-1=1.75% multica-frontend-1=0.00% multica-postgres-1=1.05%  host: go.exe=15 golangci-lint.exe=1 server.test.exe=1 
+16:34:57 load 1.76 1.60 1.35 multica-backend-1=0.82% multica-frontend-1=0.00% multica-postgres-1=0.33%  host: go.exe=9 golangci-lint.exe=1 server.test.exe=1 
+16:35:16 load 1.59 1.58 1.35 multica-backend-1=0.39% multica-frontend-1=0.00% multica-postgres-1=0.59%  host: go.exe=5 golangci-lint.exe=1 server.test.exe=1 
+16:35:33 load 1.52 1.56 1.35 multica-backend-1=0.52% multica-frontend-1=0.00% multica-postgres-1=0.40%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:35:49 load 1.18 1.48 1.33 multica-backend-1=0.68% multica-frontend-1=0.73% multica-postgres-1=0.81%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:36:08 load 1.32 1.50 1.34 multica-backend-1=0.34% multica-frontend-1=0.07% multica-postgres-1=0.35%  host: go.exe=4 golangci-lint.exe=1 server.test.exe=1 
+16:36:29 load 1.15 1.45 1.33 multica-backend-1=0.41% multica-frontend-1=0.00% multica-postgres-1=0.30%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:36:51 load 1.03 1.40 1.31 multica-backend-1=0.51% multica-frontend-1=0.00% multica-postgres-1=0.71%  host: go.exe=2 golangci-lint.exe=1 server.test.exe=1 
+16:37:09 load 0.80 1.33 1.29 multica-backend-1=0.47% multica-frontend-1=0.00% multica-postgres-1=0.30%  host: go.exe=3 golangci-lint.exe=1 server.test.exe=1 
+16:37:24 load 0.62 1.26 1.27 multica-backend-1=0.80% multica-frontend-1=0.00% multica-postgres-1=21.29%  host: go.exe=4 golangci-lint.exe=1 server.test.exe=1 

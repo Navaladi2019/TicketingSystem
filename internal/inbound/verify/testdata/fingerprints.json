@@ -1,0 +1,83 @@
+{
+  "_comment": "Golden vectors computed outside Go (Python hashlib/hmac; SPKI via openssl x509 -pubkey | openssl pkey -pubin -outform der | sha256sum). Hex strings; regenerate only with an independent tool.",
+  "hmac": [
+    {
+      "pepper": "7065707065722d30313233343536373839616263646566303132333435363738396162",
+      "secret": "77687365632d7365637265742d303132333435363738396162636465663031",
+      "fingerprint": "fcaf96e394359d040733781e94ddc27ca80e5892219a2a7bdf1fa43e50eabea9"
+    },
+    {
+      "pepper": "",
+      "secret": "787878787878787878787878787878787878787878787878",
+      "fingerprint": "2ee5dd9db781ab8d1322af878ebe7f279b94cc8dd42496e404ffbdd76c8f4d6e"
+    },
+    {
+      "pepper": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "secret": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0",
+      "fingerprint": "ae5f9c9e950fb7d7b9e3520b4d13a72b011673158c80cfb8e3f81c73c07c291b"
+    }
+  ],
+  "provider_jwt": [
+    {
+      "iss": "6162",
+      "aud": "63",
+      "discriminator": "",
+      "fingerprint": "6c14612a79101f3523d025dae2fd611b869d6c213f5f9fec515a7ab90993443c"
+    },
+    {
+      "iss": "61",
+      "aud": "6263",
+      "discriminator": "",
+      "fingerprint": "c0bea5595c177e969085e6db42acb94b99457f955f3754632086c8e78f1036a3"
+    },
+    {
+      "iss": "68747470733a2f2f6c6f67696e2e626f746672616d65776f726b2e636f6d",
+      "aud": "30663561336332652d316232642d346333652d396638612d376236633564346533663261",
+      "discriminator": "74656e616e742d3432",
+      "fingerprint": "1e43b0d53c329df04211e544870c123c59fe0f5a066f7daf9d0a4d222ffd8bde"
+    },
+    {
+      "iss": "",
+      "aud": "",
+      "discriminator": "",
+      "fingerprint": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+    }
+  ],
+  "delivery": [
+    {
+      "id": "6d73675f70356a584e3841514d394c574d3044346c6f4b57784a656b",
+      "key": "f9687cd8cba444e077ceaa14a68c044e686bc6a9cd817724f94a5627e110cfa3"
+    },
+    {
+      "id": "",
+      "key": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "mail_delivery": [
+    {
+      "gateway_id": "67772d30303031",
+      "recipient": "737570706f7274",
+      "key": "e53d149b4e84d9a923d798c0131c1de7beac9ad5c822e8d51a2f82d753bc3213"
+    },
+    {
+      "gateway_id": "67772d303030",
+      "recipient": "31737570706f7274",
+      "key": "7925061774d8da27fd33c65465885caea0c9584cb12b5d869bfeca4c5938c5b2"
+    },
+    {
+      "gateway_id": "",
+      "recipient": "",
+      "key": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+    }
+  ],
+  "spki": [
+    {
+      "cert": "client_a.pem",
+      "fingerprint": "448f1cd431d29bdf7ff1b08ada993a6b29706db18d2e3b7cd2a835e31b34b3c5"
+    },
+    {
+      "cert": "client_b.pem",
+      "fingerprint": "69cbf336305f99286e80cf2e927b3179d43196bbf829ecf8ea9221cec2829d41"
+    }
+  ]
+}

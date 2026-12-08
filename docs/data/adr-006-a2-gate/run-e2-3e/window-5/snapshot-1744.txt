@@ -1,0 +1,46 @@
+Thu Dec  3 17:44:18 UTC 2026
+--- docker ps
+nava-e2-3e-pg-304 Up 9 minutes
+nava-s19-accept-ui Up 2 hours
+nava-s19-accept-admin-purge Up 2 hours
+nava-s19-accept-admin-worker Up 2 hours
+nava-s19-accept-admin-relay Up 2 hours
+nava-s19-accept-admin-groupsync Up 2 hours
+nava-s19-accept-admin-onboard Up 2 hours
+nava-s19-accept-admin Up 2 hours
+nava-s19-accept-onboard Up 2 hours
+multica-backend-1 Up 2 days
+multica-frontend-1 Up 2 days
+multica-postgres-1 Up 2 days (healthy)
+--- docker stats
+nava-e2-3e-pg-304 0.02% 2.426GiB / 24.46GiB
+nava-s19-accept-ui 0.00% 20.39MiB / 24.46GiB
+nava-s19-accept-admin-purge 0.00% 18.9MiB / 24.46GiB
+nava-s19-accept-admin-worker 0.00% 18.41MiB / 24.46GiB
+nava-s19-accept-admin-relay 0.00% 20.74MiB / 24.46GiB
+nava-s19-accept-admin-groupsync 0.00% 20.62MiB / 24.46GiB
+nava-s19-accept-admin-onboard 0.00% 20.68MiB / 24.46GiB
+nava-s19-accept-admin 0.00% 19.38MiB / 24.46GiB
+nava-s19-accept-onboard 0.00% 17.17MiB / 24.46GiB
+multica-backend-1 0.50% 55.36MiB / 24.46GiB
+multica-frontend-1 0.00% 173.4MiB / 24.46GiB
+multica-postgres-1 0.29% 305.9MiB / 24.46GiB
+--- host CPU %
+3
+--- top host processes by CPU over 5 s
+
+Name                  Id CpuSec
+----                  -- ------
+svchost             4844    0.9
+vmmemWSL           38840    0.7
+MsMpEng             5160    0.6
+System                 4    0.6
+com.docker.backend 35152    0.5
+services            1456    0.4
+GearsAgentService  47720    0.4
+svchost             8908    0.3
+claude             27496    0.1
+Docker Desktop     31800    0.1
+
+
+

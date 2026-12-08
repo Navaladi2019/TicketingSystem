@@ -43,6 +43,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S24: A host backend reads and writes as its own integration principal](s24.md)
 - [S26: Another company's page shows our records through `<nava-records>`](s26.md)
 - [S29: Old tickets pick up a new default value, and filters find them before the job ends](s29.md)
+- [S21c: The 40% filter under a row access rule lists within 350 ms](s21c.md)
 - [S21d: An operator promotes a heavy custom field to a fast filter slot](s21d.md)
 - [HB2: A first-time reader learns the product from the handbook](hb2.md)
 - [S25: A developer installs the TypeScript SDK and lists, reads and creates records](s25.md)

@@ -418,6 +418,9 @@ func nullableSort(col string) bool {
 	return false
 }
 
+// listSerialSQL turns parallel workers off for the list's transaction.
+const listSerialSQL = "SET LOCAL max_parallel_workers_per_gather = 0"
+
 // ListRecords serves GET /api/v1/records/{entity}.
 func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestObject) (api.ListRecordsResponseObject, error) {
 	// A data-filter list is timed from here to the response (ADR-006-A1
@@ -445,6 +448,15 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 	}
 	var out api.RecordList
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
+		// The whole list runs serial (TICK-1099, ADR-006-E2-2 erratum): worker
+		// start and Gather cost more than they save at these sizes, and each
+		// worker is one more busy backend under load. Transaction-scoped; the
+		// (3e) arm B seam keeps the server's settings.
+		if !h.countParallel {
+			if _, err := tx.Exec(ctx, listSerialSQL); err != nil {
+				return fmt.Errorf("list records: serial plans: %w", err)
+			}
+		}
 		def, curVersion, err := h.store.Current(ctx, tx, req.Entity)
 		if err != nil {
 			return err
@@ -546,6 +558,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			lq.Keyset, lq.KeysetArgs = pl.keyset(*pos, 2+len(lq.Args))
 		}
 		lq.BudgetCount = pl.hasIndexFilter()
+		lq.CountDriven = pl.drivenCount(lq, read.AllRows, 2+len(read.Args))
 		lq.CountDelay, lq.SkipCount = h.countDelay, h.skipCount
 		if h.listQuery != nil {
 			h.listQuery(lq, filt)
@@ -555,15 +568,30 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 				h.listStatement(stmt, stmtArgs)
 			}
 		}
+		lq.CountBudgetOverride, lq.CountParallel = h.countBudgetOverride, h.countParallel
+		// TICK-1099: the budgeted count runs beside the page, in a transaction
+		// of its own on the count pool, scoped to the principal's tenant.
+		if h.countPool != nil {
+			lq.CountIn = func(ctx, actx context.Context, fn func(pgx.Tx) error) error {
+				return tenancy.InTenantTx(ctx, h.countPool, p.TenantID, fn, tenancy.AcquireContext(actx))
+			}
+		}
 		// The ACL narrows the list unless one read policy admits every row for
 		// this caller (an admin under the seeded ACL), whatever the others
 		// render (TICK-1231).
 		narrowing := !read.AllRows
 		started := time.Now()
 		page, err := pipeline.List(ctx, tx, lq)
-		if pl.isDataFilterList() {
+		h.observeCountPath(ctx, page)
+		if pl.isDataFilterList() || pl.isNoFilterList() {
 			// The query ran: the list is watched, a timeout included (A1-4).
+			// A list with no filter is timed into its own histogram (TICK-1310).
 			watched = newDataFilterList(p.TenantID, defID, pl, narrowing, page)
+			watched.noFilter = pl.isNoFilterList()
+			if page != nil {
+				watched.page, watched.countDur, watched.counted = page.PageDuration, page.CountDuration, page.CountRan
+				watched.countAcquire, watched.countSerial = page.CountAcquire, page.CountSerial
+			}
 		}
 		if err == nil && pl.hasIndexFilter() {
 			h.observeIndexedList(ctx, time.Since(started), page, narrowing)
@@ -610,6 +638,10 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 	})
 	if watched != nil {
 		h.observeDataFilterList(ctx, time.Since(begun), watched)
+		// The edge records what lies outside this span (TICK-1306).
+		if e := listEdgeOf(ctx); e != nil {
+			e.handled(watched.rowACL, watched.noFilter)
+		}
 	}
 	if errors.Is(err, entitytypes.ErrNotFound) || errors.Is(err, pipeline.ErrNotFound) {
 		return h.notFound(ctx), nil
@@ -649,4 +681,71 @@ func (pl *listPlan) orderColumn() string {
 		return pipeline.OrderPxListAt
 	}
 	return ""
+}
+
+// drivenCount is the driver of ADR-006-A4's count, or nil. All of these must
+// hold (A4-1): the caller reads every row of the type (allRows); the filters
+// are one side-table field and nothing else, fixed columns included; no
+// Branches, CountDrivers or UnionWhere; no backfill window on the field; the
+// count is budgeted. base is the number of placeholders before the filters', so
+// the driver reuses the very arguments of the D7 EXISTS (S3, S5): the field id
+// and the values come from the compiled plan entry, never from the request.
+// hasCountDriver reports whether any term is counted from a driver. An unsplit
+// read has one term with an empty driver (authz.ReadListShaped); it counts
+// from records, as countArm does, so it does not stop the driven count
+// (TICK-1099). The slice stays positional, one entry per branch.
+func hasCountDriver(ds []pipeline.CountDriver) bool {
+	for _, d := range ds {
+		if d.From != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (pl *listPlan) drivenCount(lq pipeline.ListQuery, allRows bool, base int) *pipeline.DrivenCount {
+	if !allRows || !lq.BudgetCount || len(lq.Branches) > 0 || hasCountDriver(lq.CountDrivers) || lq.UnionWhere != "" ||
+		pl.win != nil || pl.indexTerm != nil || len(pl.filters) == 0 {
+		return nil
+	}
+	first := pl.filters[0]
+	if first.col != "" || first.idx == nil || first.idx.Storage == fieldindex.StorageSlot {
+		return nil
+	}
+	for _, f := range pl.filters {
+		if f.col != "" || f.idx == nil || f.idx.ID != first.idx.ID {
+			return nil
+		}
+	}
+	table, ok := first.idx.ValueType.SideTable()
+	if !ok {
+		return nil
+	}
+	// The placeholders existsTerm bound: the field id is $base+1, the values
+	// follow. Rendering fieldCmps again with them binds nothing new.
+	at := base + 1
+	reuse := func(_ any, cast string) string { at++; return "$" + strconv.Itoa(at) + "::" + cast }
+	cmp := fieldCmps(pl.filters, "v.value", reuse)
+	at = base + 1
+	return &pipeline.DrivenCount{
+		Table: table, FieldArg: "$" + strconv.Itoa(base+1) + "::uuid",
+		Cmp: cmp, DedupeCmp: fieldCmps(pl.filters, "w.value", reuse),
+		Shape: drivenShape(pl.filters),
+	}
+}
+
+// drivenShape is the kind of comparison fieldCmps renders for one field's
+// filters: an equality (eq, or in of one value) pins the value whatever else is
+// ANDed to it, then a longer in, then a range.
+func drivenShape(fs []listFilter) pipeline.DrivenShape {
+	shape := pipeline.DrivenRange
+	for _, f := range fs {
+		switch {
+		case f.op == "in" && len(f.values) > 1:
+			shape = pipeline.DrivenIn
+		case sqlOp(f.op) == "=":
+			return pipeline.DrivenEq
+		}
+	}
+	return shape
 }

@@ -1,0 +1,27 @@
+Timing is on.
+SET
+Time: 0.172 ms
+SET
+Time: 0.384 ms
+SELECT 1
+Time: 4.240 ms
+DO
+Time: 2.903 ms
+INSERT 0 400000
+Time: 16586.233 ms (00:16.586)
+INSERT 0 1
+Time: 0.957 ms
+SET
+Time: 0.279 ms
+RESET
+Time: 0.146 ms
+VACUUM
+Time: 515.947 ms
+              tenant_id               | incidents | priority_1 | service_desk 
+--------------------------------------+-----------+------------+--------------
+ 00000000-0000-4000-8000-0000000000a1 |    400000 |       3955 |        20137
+ 00000000-0000-4000-8000-0000000000b1 |        50 |         50 |            0
+(2 rows)
+
+Time: 174.350 ms
+seed took 18 s

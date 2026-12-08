@@ -1,0 +1,134 @@
+[
+  {
+    "name": "admin_p1",
+    "tenant": "00000000-0000-4000-8000-0000000000a1",
+    "page": {
+      "sql": "SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,\n\t       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),\n\t       r.updated_at::text FROM records r\n\tJOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id\n\tLEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $8",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "1",
+        "51"
+      ]
+    },
+    "count": {
+      "sql": "SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) LIMIT 1001) c",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "1"
+      ]
+    },
+    "field_arg": 6,
+    "value_arg": 7,
+    "limit": 51
+  },
+  {
+    "name": "alice_p1",
+    "tenant": "00000000-0000-4000-8000-0000000000a1",
+    "page": {
+      "sql": "SELECT x.tenant_id, x.id, x.entity_definition_id, d.key, x.version, x.schema_version, x.number, x.state,\n\t       x.requester_id, x.assignee_id, x.assignment_group_id, x.org_unit_id, x.created_by, x.created_at, x.updated_at,\n\t       x.data, x.causation_origin_id, coalesce(x.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),\n\t       x.sort_key::text FROM (\n\t(SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,\n\t  r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t  r.data, r.causation_origin_id, r.causation_depth, r.updated_at AS sort_key FROM records r\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $9)\n\tUNION ALL\n\t(SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,\n\t  r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t  r.data, r.causation_origin_id, r.causation_depth, r.updated_at AS sort_key FROM records r\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $9)\n\tUNION ALL\n\t(SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,\n\t  r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t  r.data, r.causation_origin_id, r.causation_depth, r.updated_at AS sort_key FROM records r\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $5::uuid) AND (r.state = ANY($6::text[]))) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid)) AND NOT ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $9)\n\tORDER BY sort_key DESC NULLS FIRST, id DESC LIMIT $9\n\t) x\n\tJOIN entity_definitions d ON d.tenant_id = x.tenant_id AND d.id = x.entity_definition_id\n\tLEFT JOIN groups g ON g.tenant_id = x.tenant_id AND g.id = x.assignment_group_id\n\tORDER BY x.sort_key DESC NULLS FIRST, x.id DESC",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5ca1-75da-babf-e826a9d9e612",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "1",
+        "51"
+      ]
+    },
+    "count": {
+      "sql": "SELECT count(*) FROM (SELECT 1 FROM ((SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) LIMIT 1001) UNION ALL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) LIMIT 1001) UNION ALL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $5::uuid) AND (r.state = ANY($6::text[]))) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid)) AND NOT ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))) LIMIT 1001)) u LIMIT 1001) c",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5ca1-75da-babf-e826a9d9e612",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "1"
+      ]
+    },
+    "field_arg": 7,
+    "value_arg": 8,
+    "limit": 51
+  },
+  {
+    "name": "admin_p3",
+    "tenant": "00000000-0000-4000-8000-0000000000a1",
+    "page": {
+      "sql": "SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,\n\t       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),\n\t       r.updated_at::text FROM records r\n\tJOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id\n\tLEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $8",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "3",
+        "51"
+      ]
+    },
+    "count": {
+      "sql": "SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) LIMIT 1001) c",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "01a24b7f-5c99-7bc0-b688-4a8bc226cedd",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "3"
+      ]
+    },
+    "field_arg": 6,
+    "value_arg": 7,
+    "limit": 51
+  },
+  {
+    "name": "alice_p3",
+    "tenant": "00000000-0000-4000-8000-0000000000a1",
+    "page": {
+      "sql": "SELECT x.tenant_id, x.id, x.entity_definition_id, d.key, x.version, x.schema_version, x.number, x.state,\n\t       x.requester_id, x.assignee_id, x.assignment_group_id, x.org_unit_id, x.created_by, x.created_at, x.updated_at,\n\t       x.data, x.causation_origin_id, coalesce(x.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),\n\t       x.sort_key::text FROM (\n\t(SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,\n\t  r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t  r.data, r.causation_origin_id, r.causation_depth, r.updated_at AS sort_key FROM records r\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $9)\n\tUNION ALL\n\t(SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,\n\t  r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t  r.data, r.causation_origin_id, r.causation_depth, r.updated_at AS sort_key FROM records r\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $9)\n\tUNION ALL\n\t(SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,\n\t  r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,\n\t  r.data, r.causation_origin_id, r.causation_depth, r.updated_at AS sort_key FROM records r\n\tWHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $5::uuid) AND (r.state = ANY($6::text[]))) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid)) AND NOT ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $9)\n\tORDER BY sort_key DESC NULLS FIRST, id DESC LIMIT $9\n\t) x\n\tJOIN entity_definitions d ON d.tenant_id = x.tenant_id AND d.id = x.entity_definition_id\n\tLEFT JOIN groups g ON g.tenant_id = x.tenant_id AND g.id = x.assignment_group_id\n\tORDER BY x.sort_key DESC NULLS FIRST, x.id DESC",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5ca1-75da-babf-e826a9d9e612",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "3",
+        "51"
+      ]
+    },
+    "count": {
+      "sql": "SELECT count(*) FROM (SELECT 1 FROM ((SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) LIMIT 1001) UNION ALL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid)) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid))) LIMIT 1001) UNION ALL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $7::uuid AND v.value = $8::double precision) AND (((r.requester_id IS NOT NULL AND r.requester_id = $5::uuid) AND (r.state = ANY($6::text[]))) AND NOT ((r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $3::uuid)) AND NOT ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid))) LIMIT 1001)) u LIMIT 1001) c",
+      "args": [
+        "00000000-0000-4000-8000-0000000000a1",
+        "3615a881-d1d5-4d44-af2c-a22a56c70699",
+        "01a24b7f-5ca1-75da-babf-e826a9d9e612",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "01a24b7f-5c99-7bfa-914b-c82b8684997c",
+        "{new}",
+        "01a24b81-7c66-760b-8308-6d6d18cb7536",
+        "3"
+      ]
+    },
+    "field_arg": 7,
+    "value_arg": 8,
+    "limit": 51
+  }
+]
