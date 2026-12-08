@@ -161,7 +161,7 @@ Client p95 in ms against each cell's budget:</p>
 <p><strong>Per-phase lines in the kit.</strong> Since TICK-1298 and TICK-1099 (PR #1126),
 <code>tools/kit.mjs report</code> writes into each run's <code>p95.txt</code>, beside the client p95,
 the server's per-phase p50 / p95 for every S21.19 cell (<code>page</code>, <code>count</code>,
-<code>request</code>, <code>serve</code>, <code>count_acquire</code>), the <code>count_serial</code> fallback count, the
+<code>request</code>, <code>serve</code>, <code>auth</code>, <code>write</code>, <code>acquire</code>, <code>count_acquire</code>), the <code>count_serial</code> fallback count, the
 <code>unknown</code> share, the stack's own Postgres CPU and a run-conditions line. A noisy
 probe or a slow control is printed as a flagged line and does not void the run.
 They are recorded, not gated.</p>

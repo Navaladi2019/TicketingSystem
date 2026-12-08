@@ -149,8 +149,9 @@ the response (ADR-006-A1 A1-4,
   adds the request's `trace_id`, `span_id`, `request_id`, `principal_id`
   and a second `tenant_id` with the same value. None is request content.
 
-**The request path (S21c).** Two changes made every list cheaper, filtered
-or not:
+**The request path (S21c).** Two changes cut list cost. The compile cache
+helps every list; the statistic helps only lists whose row ACL renders a group
+clause:
 
 - **The type version is compiled once, not per list** (TICK-1245, PR #1037).
   The list handler used to run `metadata.Compile` on the entity-type version

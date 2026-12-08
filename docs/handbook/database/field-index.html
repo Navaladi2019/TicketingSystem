@@ -287,7 +287,7 @@ TICK-1099. Delivery:
 <p>The count's own SQL depends on who reads. For a caller who reads every row of
 the type (<code>read.AllRows</code>, for example an admin), a list that filters on
 exactly <strong>one side-table field</strong> with nothing beside it (a two-bound range is
-still one field) (no region shape,
+still one field; no region shape,
 no D12 window, no branches), the budgeted count starts from the value index
 <code>rfv_&lt;t&gt;_value</code> instead of scanning <code>records</code> (A4-1;
 <code>drivenCountStatement</code>):</p>

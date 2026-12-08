@@ -241,7 +241,7 @@ TICK-1099. Delivery:
 The count's own SQL depends on who reads. For a caller who reads every row of
 the type (`read.AllRows`, for example an admin), a list that filters on
 exactly **one side-table field** with nothing beside it (a two-bound range is
-still one field) (no region shape,
+still one field; no region shape,
 no D12 window, no branches), the budgeted count starts from the value index
 `rfv_<t>_value` instead of scanning `records` (A4-1;
 `drivenCountStatement`):

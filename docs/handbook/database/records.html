@@ -713,8 +713,9 @@ reviewed against this list.</li>
 adds the request's <code>trace_id</code>, <code>span_id</code>, <code>request_id</code>, <code>principal_id</code>
 and a second <code>tenant_id</code> with the same value. None is request content.</li>
 </ul>
-<p><strong>The request path (S21c).</strong> Two changes made every list cheaper, filtered
-or not:</p>
+<p><strong>The request path (S21c).</strong> Two changes cut list cost. The compile cache
+helps every list; the statistic helps only lists whose row ACL renders a group
+clause:</p>
 <ul>
 <li><strong>The type version is compiled once, not per list</strong> (TICK-1245, PR #1037).
 The list handler used to run <code>metadata.Compile</code> on the entity-type version
