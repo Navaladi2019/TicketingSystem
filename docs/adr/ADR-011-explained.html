@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ADR-011 explained: how callers without a login prove who they are</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2933; }
+  h1 { font-size: 1.6rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #d9e2ec; padding-bottom: .3rem; }
+  .status { display: inline-block; background: #fff3c4; border: 1px solid #f0b429; padding: .15rem .6rem; border-radius: 4px; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .93rem; }
+  th, td { border: 1px solid #d9e2ec; padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; }
+  .flow { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 1rem 0; }
+  .box { border: 2px solid #486581; border-radius: 6px; padding: .5rem .7rem; background: #f0f4f8; font-size: .9rem; }
+  .box.bad { border-color: #ba2525; background: #ffeeee; }
+  .box.good { border-color: #2f8132; background: #e3f9e5; }
+  .arrow { font-size: 1.3rem; color: #627d98; }
+  .note { background: #f0f4f8; border-left: 4px solid #486581; padding: .6rem .9rem; margin: 1rem 0; }
+  dfn { font-style: normal; font-weight: 600; }
+  code { background: #f0f4f8; padding: 0 .25rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>How callers without a login prove who they are</h1>
+<p><span class="status" style="background:#e3f9e5;border-color:#2f8132">ACCEPTED 2026-12-08</span> &nbsp; ADR-011 · decision D27 · issue TICK-37 · from RFC-029 rev 1 · 2026-12-08</p>
+
+<h2>In plain words</h2>
+<table>
+<tr><th>Goal</th><td>Let three kinds of outside system send us information safely: another product telling us something happened (a <dfn>webhook</dfn>, an automatic message one system posts to another), an approval service such as Teams sending back a person's answer (a <dfn>provider callback</dfn>), and people emailing a customer's support address. Each message must land in the right customer's space and nowhere else.</td></tr>
+<tr><th>Today</th><td>Every caller signs in through our login service and carries a pass (a <dfn>token</dfn>) naming its customer (its <dfn>tenant</dfn>). These three callers cannot sign in, so today we cannot accept them at all.</td></tr>
+<tr><th>What's new</th><td>Each customer gets a receiving address per connected product. Each address has its own proof of identity: a shared secret used to sign each message, a client certificate (a digital ID card) we recorded in advance, or a token (a signed pass) issued by the provider. The database refuses to give the same proof to two addresses. So when a proof checks out, it can belong to exactly one address, and so to exactly one customer. Whatever the message itself says about the customer is ignored. For email, our own mail-receiving component (the mail gateway) proves itself to us, and the address the mail was delivered to decides the customer. Addresses and mailbox names are never handed to another customer, even after they are retired. A small separate service does the checking and only records the message. Our existing workflow system then turns it into ticket changes, using that customer's integration account (a non-human account with its own permissions).</td></tr>
+<tr><th>Who is affected</th><td><b>Customer admins</b> connect outside products themselves, with no code change from us. <b>End users</b> can email support addresses. <b>Operators</b> run one more small service. <b>Engineers</b> building the planned integration and approval features get a fixed contract to build against.</td></tr>
+<tr><th>Risks</th><td>A leaked secret lets someone send fake events into that one customer, limited to what its integration account may do. Rotating the secret stops it. A Teams-style token, if someone intercepts it on its way to us, can be reused for about an hour against that one customer. A customer could register another customer's certificate (which is not secret) first, which blocks the other customer without exposing any data. Email proves the address, not the sender. Attachments are not stored yet.</td></tr>
+<tr><th>How we'll know it worked</th><td>Thirteen automated isolation tests, which check that one customer's data can never reach another (CI-D1 to CI-D14; number 10 was dropped in review). Among other cases, they send messages signed for customer A that claim to be for B, replay old messages, use the wrong certificate, register the same proof twice, try to take a retired or look-alike mailbox name (<code>X</code>, <code>x+r-1</code>, <code>x.</code>), and email two customers at once. Each must land in the right customer or be refused with one identical answer that stores nothing; a repeat of an accepted message is answered "OK, duplicate" and has no effect.</td></tr>
+</table>
+
+<h2>The flow</h2>
+<div class="flow">
+  <div class="box">Outside system posts<br>to its own address</div><span class="arrow">→</span>
+  <div class="box">Look up which proof<br>belongs to that address</div><span class="arrow">→</span>
+  <div class="box">Check the proof<br>(no database held open)</div><span class="arrow">→</span>
+  <div class="box good">Proof OK: the customer is known.<br>Record once, store the event</div><span class="arrow">→</span>
+  <div class="box">Existing workflow updates tickets<br>as the customer's integration account</div>
+</div>
+<div class="flow">
+  <div class="box">Wrong proof, unknown or retired address,<br>too old, or the account is disabled</div><span class="arrow">→</span>
+  <div class="box bad">Same "not authenticated" answer.<br>Nothing written.</div>
+</div>
+<div class="flow">
+  <div class="box">Email to <code>Acme-Support+r-123@…</code></div><span class="arrow">→</span>
+  <div class="box">Our mail gateway proves itself</div><span class="arrow">→</span>
+  <div class="box">Name tidied: lower case, cut at "+"<br>→ <code>acme-support</code></div><span class="arrow">→</span>
+  <div class="box good">The customer that owns <code>acme-support</code>;<br><code>r-123</code> finds the ticket being replied to</div>
+</div>
+
+<h2>The two holes the review closed</h2>
+<table>
+<tr><th>Hole</th><th>How it is closed</th></tr>
+<tr><td><b>One proof, two customers.</b> Some products use one certificate or one app secret for all their customers. If customers A and B both registered it, A could point the product at B's address.</td><td>A one-way fingerprint of every proof is stored. A fingerprint is a short code computed from the proof, and the proof cannot be recovered from it. The database refuses a second copy anywhere. Such products must use a per-address secret instead.</td></tr>
+<tr><td><b>A retired or look-alike mailbox name.</b> If B retired <code>acme-support</code>, or A registered <code>Acme-Support</code> or <code>acme-support+r-x</code>, B's customers' mail could reach A.</td><td>A name is never released. A permanent marker, called a <dfn>tombstone</dfn>, keeps it with its first customer. Names must be lower-case letters, digits and hyphens. Every incoming address is tidied the same way before lookup, so look-alike names either cannot be registered or lead back to the original owner.</td></tr>
+</table>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Outcome</th><th>Why</th></tr>
+<tr><td>A separate small service that can only record events</td><td>Chosen</td><td>The only internet-facing part that accepts strangers cannot read customer data, even if it has a bug.</td></tr>
+<tr><td>Put these routes in the main API service</td><td>Rejected</td><td>Cheaper to run, but parsing untrusted input would happen next to access to every ticket.</td></tr>
+<tr><td>A gateway that logs in on the caller's behalf</td><td>Rejected</td><td>One place would hold every customer's login secret.</td></tr>
+<tr><td>Put the customer id in the address</td><td>Rejected</td><td>Our rules forbid taking the customer from the address, and it would invite trusting it.</td></tr>
+<tr><td>Free retired names, or let one shared proof serve many customers</td><td>Rejected</td><td>These are exactly the two holes above.</td></tr>
+<tr><td>Audit every refused message</td><td>Rejected</td><td>Strangers could fill the audit log. Refusals are counted in monitoring instead. Configuration changes are audited.</td></tr>
+<tr><td>Store email attachments now</td><td>Rejected for now</td><td>There is no file storage component yet. Attachment names, sizes and fingerprints are recorded.</td></tr>
+</table>
+
+<h2>The fix, in brief</h2>
+<ul>
+<li><b>Proof methods</b> are chosen per product from a fixed list we control: a shared-secret signature (<dfn>HMAC</dfn>), a pinned client certificate (<dfn>mTLS</dfn>), or a provider-signed token, only where each customer has its own app registration.</li>
+<li><b>Replays</b> are stopped by a 5-minute time window and by remembering each delivery for 7 days, because providers retry for days. A repeat gets "OK, duplicate" and does nothing.</li>
+<li><b>Messages we cannot read</b> are kept for an operator to reprocess, not lost.</li>
+<li><b>Email</b> is capped at 1 MiB of text plus attachment details. The gateway must sign what it sends us or present a certificate.</li>
+</ul>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Severity</th><th>Mitigation / revisit</th></tr>
+<tr><td>A leaked secret allows fake events into one customer</td><td>Medium</td><td>One secret per address, rotation with overlap, and disabling takes effect on the next message</td></tr>
+<tr><td>A Teams-style token seen in transit can be reused for about an hour against one customer</td><td>Medium</td><td>Tokens are never logged, and duplicates are remembered longer than a token lives</td></tr>
+<tr><td>Squatting: registering another customer's public certificate or app id first blocks them</td><td>Low</td><td>No data leaks. Fix later with an operator release step or proof of ownership at registration</td></tr>
+<tr><td>Email proves the address, not the sender</td><td>Low</td><td>Senders get no permissions. A sender is matched to a contact only when the email passes DMARC, the standard anti-spoofing check</td></tr>
+<tr><td>A future customer-removal design could delete the name markers</td><td>—</td><td>Recorded as a requirement on that design</td></tr>
+<tr><td>Attachments are not stored</td><td>Info</td><td>Revisit when file storage exists</td></tr>
+<tr><td>One more service to operate, and it must be able to decrypt customers' secrets</td><td>—</td><td>Its own minimal account. The key-storage decision for the adapter epic must cover it</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>Design review: three reviewers (security, technical, database) found two blocking holes and four other blocking issues in round 1. All were fixed in revision 1 and approved in round 2.</li>
+<li>Checked against sources: Microsoft's Bot Connector documentation (the token is a bearer token and the message body is unsigned), the Standard Webhooks specification (signing format, and retries that run for days), and Go's TLS source code (a client certificate always comes with proof that the sender holds its key).</li>
+<li>Planned: spikes S1 (certificate listener), S2 (Teams model, approvals epic) and S3 (mail vendor), and the 14 isolation tests. No code exists yet, so there are no red-to-green results.</li>
+</ul>
+
+<h2>Open decision (not blocking this ADR)</h2>
+<p>Before the email work starts, the founder chooses how mail reaches us: <b>A</b>, run our own mail receiver (no new vendor, more to operate), or <b>B</b>, use an email provider that signs what it sends us (less to operate, a new vendor that handles customer mail). The CTO recommends B if the provider passes the S3 check. The design holds either way.</p>
+</body>
+</html>

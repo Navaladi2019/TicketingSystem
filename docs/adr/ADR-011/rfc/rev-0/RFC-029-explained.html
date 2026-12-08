@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RFC-029 explained: how callers without a login prove who they are (D27)</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; max-width: 880px; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2933; }
+  h1 { font-size: 1.6rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #d9e2ec; padding-bottom: .3rem; }
+  .status { display: inline-block; background: #fff3c4; border: 1px solid #f0b429; padding: .15rem .6rem; border-radius: 4px; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .93rem; }
+  th, td { border: 1px solid #d9e2ec; padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #f0f4f8; }
+  .flow { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 1rem 0; }
+  .box { border: 2px solid #486581; border-radius: 6px; padding: .5rem .7rem; background: #f0f4f8; font-size: .9rem; }
+  .box.bad { border-color: #ba2525; background: #ffeeee; }
+  .box.good { border-color: #2f8132; background: #e3f9e5; }
+  .arrow { font-size: 1.3rem; color: #627d98; }
+  .note { background: #f0f4f8; border-left: 4px solid #486581; padding: .6rem .9rem; margin: 1rem 0; }
+  dfn { font-style: normal; font-weight: 600; }
+  code { background: #f0f4f8; padding: 0 .25rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>How callers without a login prove who they are</h1>
+<p><span class="status">DRAFT — RFC-029, rev 0, for critique</span> &nbsp; Issue TICK-37 · decision D27 · target ADR-011 · 2026-12-08</p>
+
+<h2>In plain words</h2>
+<table>
+<tr><th>Goal</th><td>Let three kinds of outside system send us information safely: another product telling us something happened (a <dfn>webhook</dfn>, an automatic message one system posts to another), an approval service such as Teams sending back a person's answer (a <dfn>provider callback</dfn>), and customers emailing a support address. Each message must land in the right customer's space and nowhere else.</td></tr>
+<tr><th>Today</th><td>Every caller signs in through our login service and carries a pass (a token) that says which customer (a <dfn>tenant</dfn>) it belongs to. These three callers cannot sign in, so today we simply have no way to accept them.</td></tr>
+<tr><th>What's new</th><td>Each customer gets its own receiving address per connected product. Each address has its own secret (or a pinned certificate) that only that customer and the sending product know. When a message arrives, we check the proof first; only a correct proof tells us which customer it is for. Anything the message itself <em>says</em> about the customer is ignored. For email, our mail gateway proves itself to us, and the address the mail was delivered to decides the customer. Messages are recorded once and then handed to the existing, already-tested machinery that changes tickets.</td></tr>
+<tr><th>Who is affected</th><td>Customer admins can connect outside products without asking us for code changes. Operators run one more small service. Customers' end users can email support addresses. Engineers building integrations (later epics 18 and 21) get a fixed contract to build against.</td></tr>
+<tr><th>Risks</th><td>If a customer leaks a secret, someone could send fake events into <em>that one customer</em>, limited to what the connected product is allowed to do; rotating the secret stops it on the next message. Anyone can email a public support address, as with a web form. Choosing an email provider is a cost decision for the founder.</td></tr>
+<tr><th>How we'll know it worked</th><td>Automated tests send messages signed for customer A that claim to be for customer B, replay old messages, use the wrong certificate, and email two customers at once. Every one must land correctly or be refused with an identical answer, and a refused message must leave no trace in the database.</td></tr>
+</table>
+
+<h2>The flow</h2>
+<div class="flow">
+  <div class="box">Outside system<br>posts to its address</div><span class="arrow">→</span>
+  <div class="box">Inbound service looks up<br>which secret to try</div><span class="arrow">→</span>
+  <div class="box">Checks the proof<br>(signature / certificate / signed token)</div><span class="arrow">→</span>
+  <div class="box good">Proof OK: customer known.<br>Record once, store event</div><span class="arrow">→</span>
+  <div class="box">Existing workflow changes tickets<br>as the connected product's account</div>
+</div>
+<div class="flow">
+  <div class="box">Proof wrong, unknown address,<br>too old, or already disabled</div><span class="arrow">→</span>
+  <div class="box bad">Same "not authenticated" answer every time.<br>Nothing written.</div>
+</div>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Outcome</th><th>Why</th></tr>
+<tr><td>Separate small inbound service that can only record events (chosen)</td><td>Chosen</td><td>The only part of the system open to anyone on the internet cannot read customer data, even if it has a bug.</td></tr>
+<tr><td>Put the receiving routes in the main API service</td><td>Rejected</td><td>Cheaper to run, but a bug in reading unauthenticated input would sit next to access to every ticket.</td></tr>
+<tr><td>A gateway that logs in on the caller's behalf</td><td>Rejected</td><td>It would hold every customer's login secret in one place.</td></tr>
+<tr><td>Put the customer id in the receiving address</td><td>Rejected</td><td>The address would become something people are tempted to trust; our rules forbid taking the customer from the address.</td></tr>
+<tr><td>Write an audit entry for every refused message</td><td>Rejected</td><td>An attacker could fill the audit log at will. Refusals are counted in monitoring instead; configuration changes are audited.</td></tr>
+<tr><td>Decide the email customer from the To: line or sender</td><td>Rejected</td><td>The sender writes those. Only the delivery address our gateway vouches for counts.</td></tr>
+</table>
+
+<h2>The decision in brief</h2>
+<ul>
+<li><b>Proof methods</b>, chosen per connected product from a fixed list we control: a shared-secret signature (<dfn>HMAC</dfn>), a client certificate we have pinned (<dfn>mTLS</dfn>), or a token signed by the provider (for services like Teams).</li>
+<li><b>Replays</b> are stopped two ways: a signed time must be within 5 minutes, and each delivery id is remembered so a repeat does nothing.</li>
+<li><b>Acting identity</b>: each receiving address is tied to one existing "integration" account in that customer, so normal permissions and field hiding apply and the audit trail names it.</li>
+<li><b>Hand-off</b>: the inbound service writes an event and a work item in one step; the existing workflow machinery does the rest.</li>
+</ul>
+
+<h2>What we would accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Mitigation</th></tr>
+<tr><td>A leaked secret allows fake events into one customer.</td><td>One secret per address, rotation with overlap, disable works on the next message, rate limits.</td></tr>
+<tr><td>Email proves only the address, not the sender.</td><td>Senders get no permissions; a sender is matched to a known contact only when the email passes standard anti-spoofing checks (DMARC).</td></tr>
+<tr><td>The inbound service must decrypt customers' secrets.</td><td>It has its own account with minimal rights; the key-storage decision for Epic 17 must cover it.</td></tr>
+<tr><td>One more service to operate.</td><td>Same codebase and pipeline as the rest.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<p>None yet: this is a proposal. Five assumptions are marked for desk checks or short experiments (certificate handling in Go, how email providers report the delivery address, Teams token format, secret decryption cost, the Standard Webhooks signing format). Ten automated tests (CI-D1 to CI-D10) are specified in the RFC.</p>
+
+<h2>Open questions</h2>
+<ol>
+<li>Run our own mail receiver, or pay an email provider? (founder, via CTO)</li>
+<li>Does the "proof selects the customer" rule fit our existing tenant rule as written? (security reviewer, technical architect)</li>
+<li>Is answering "OK, duplicate" to a repeated message acceptable as "rejected"? (security reviewer)</li>
+<li>Table shape for the address lookup. (Postgres specialist)</li>
+</ol>
+</body>
+</html>
