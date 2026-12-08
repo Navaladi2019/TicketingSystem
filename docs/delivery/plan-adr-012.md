@@ -1,0 +1,290 @@
+---
+type: plan
+id: PLAN-013
+title: Implementing ADR-012 (AI in durable workflows)
+adr: "[[ADR-012-ai-in-workflows]] (ACCEPTED 2026-12-08, TICK-1311; docs PR #1166, `main` at `0506faa3d`)"
+issue: TICK-1327 (plan), TICK-1311 (design record)
+status: DRAFT, awaiting the Solution Architect's plan verdict
+date: 2026-12-08
+owner: Technical Lead
+---
+
+# PLAN-013: ADR-012, AI in durable workflows
+
+## Summary
+
+**What ships, and in what order.** Three phases. Milestone 1 is the walking skeleton from ADR-012's "What you'll see": an incident is created and its workflow starts, an agent step suggests category and priority, the workflow branches on the answer, and an admin opens the AI run view. Phases 2 and 3 are created now as parked stories, so nothing is dropped silently; their tasks are written when their gating spike reports (D-13-6).
+
+| Phase | Story / issue | What | ADR-012 |
+|---|---|---|---|
+| 0 | P13-01 **SP-0** | Google ADK host against our own loop, on the RFC-030 §10 criteria (a) to (h) and the GA rule. **Lands the D9 allow-list entry for `nava.agent` and the per-pin `nava-agent-<pin>` queue first, in the same task** | D1, D1a, D37 |
+| 0 | P13-02 SP-3 | Crashes, continue-as-new, mixed-version rollout on the host SP-0 picks | D2, D3, D4 |
+| 0 | P13-03 SP-6 | A2A v1.x round trips, pins the Go SDK | D4, D5 |
+| 0 | P13-04 SP-1 (**CPU slot**) | The OpenAI-compatible adapter against a real local model | D7 |
+| 1 | **S36** | Per-target signal sequence (D11 / RFC D35), **its own release, before any AI producer** | D11 |
+| 1 | **S37** | AI tables, the `ModelProvider` port (OpenAI-compatible), model and AI settings API | D2, D7, D10, D37 storage |
+| 1 | **S38** | Agent loop host (ADK or fallback, per SP-0) and the claim-check converter; engine learns AI steps (release N) | D1, D1a, D2, D3, D37 |
+| 1 | **S39** | AI run view API, with masked-field handling | D10 (run view), D9 masks |
+| 1 | **S40** | Walking skeleton: AI triage on an incident. Gates, `suggest`/`apply` writes, approvals, masks, platform agent with its eval and injection set; publish accepts AI steps (release N+1) | D3, D8, D9, D10 evals, bounds |
+| 2 | P13-06 | A2A client library `internal/ai/a2a` (pure, `main`), starts after SP-6 | D4 |
+| 2 | **S41** | External agents over A2A, sync: registrations, run tokens, REST tool surface | D4 (sync), D6 |
+| 2 | **S42** | `act` autonomy, tenant-authored agent versions, publish-time eval gate, tenant eval sets | D8 `act`, D10 evals |
+| 3 | **S43** | A2A async: deadline loop, poll, doorbell through `nava-inbound` | D4 async, D5 |
+| 3 | **S44** | Azure OpenAI and Bedrock adapters (after SP-5, **CPU slot**) | D7 |
+| 3 | **S45** | Shadow runs, feedback, calibration, drift | D10 (D32) |
+
+**The one risk that matters most: SP-0 is a large spike on the critical path, and its GA rule can fail for a reason outside our control.** If Temporal's Go ADK module is not GA at the pinned version, ADK fails SP-0 and we build the fallback loop (D3). The plan is written so that both outcomes lead to the same S38 task list; only the bodies of P13-15 and P13-16 differ, and both variants are in the bodies now. Unblock owner if SP-0 stalls: Technical Lead, with the Technical Architect as reviewer.
+
+**Second risk: Epic 17 (secrets port) is not built** (D21 RFC TICK-1325 parked in `backlog`). Tenant-entered model credentials (S37), agent registration credentials (S41) and the ADR-011 doorbell (S43, through S34) all need it. Milestone 1 avoids it: the skeleton runs on an installation-configured model or a model endpoint that needs no secret (D-13-4). Phases 2 and 3 cannot finish without it. Unblock owner: the CTO (D21 RFC), priority by the owner. This is the same gate as PLAN-012 (contract C1 there).
+
+**Third risk: there is no admin web app.** The repository has the embedding widget and SDKs, but no admin console. Milestone 1's run view is an API that an admin opens through the Bruno collection; the screen waits for an admin UI (D-13-7, said out loud in the cut). This is a product-visible cut: the Solution Architect's verdict decides whether it stands, and the owner is told.
+
+## Issue map
+
+All created in `backlog` on 2026-12-08. Feature, stories and spikes are assigned to the Technical Lead; tasks to the Delivery squad with their role label; handbook tasks to the Technical Lead. `P13-NN` is TICK-(1338 + NN).
+
+| Issue | Title |
+|---|---|
+| TICK-1328 | Feature: AI in durable workflows (ADR-012) |
+| TICK-1339 | P13-01 SP-0: Google ADK host vs our own loop (plus D9 entry for nava.agent) |
+| TICK-1340 | P13-02 SP-3: crashes, continue-as-new and mixed-version rollout on the chosen loop host |
+| TICK-1341 | P13-03 SP-6: A2A v1.x round trips and the Go SDK pin |
+| TICK-1342 | P13-04 SP-1: OpenAI-compatible ModelProvider against a real local model (CPU slot) |
+| TICK-1343 | P13-05 SP-5: model conformance on vLLM, Ollama, Azure OpenAI and Bedrock (CPU slot, phase 3) |
+| TICK-1344 | P13-06 A2A client library internal/ai/a2a (pure, into main) |
+| TICK-1329 | S36: Workflow signals keep their order on a per-workflow sequence (ADR-012 D11) |
+| TICK-1345 | P13-07 workflow_ref.signal_seq: migration, producers and CI-17 |
+| TICK-1346 | P13-08 S36 acceptance kit and recorded-history replay |
+| TICK-1347 | P13-09 Handbook update (S36) |
+| TICK-1330 | S37: AI foundation: AI tables, the model port and per-tenant model settings (ADR-012) |
+| TICK-1348 | P13-10 AI tables: RLS, grants, keys and purge rules (agent_run, agent_turn, agent_payload, ...) |
+| TICK-1349 | P13-11 ModelProvider port, OpenAI-compatible adapter and fake model |
+| TICK-1350 | P13-12 Model configuration and AI settings API (/api/v1/ai/models, /api/v1/ai/settings) |
+| TICK-1351 | P13-13 S37 acceptance kit and fake model on the stack |
+| TICK-1352 | P13-14 Handbook update (S37) |
+| TICK-1331 | S38: The workflow engine can run an AI agent step durably (loop host, release N) |
+| TICK-1353 | P13-15 Claim-check converter for nava.agent (D37) with CI-11 |
+| TICK-1354 | P13-16 Agent loop host and AI step kinds in the interpreter (release N) |
+| TICK-1355 | P13-17 Crash and replay CI (CI-2, CI-3), pin replay gate and S38 kit |
+| TICK-1356 | P13-18 Handbook update (S38) |
+| TICK-1332 | S39: AI run view API: what each AI step read, said, did and cost |
+| TICK-1357 | P13-19 Run view API GET /api/v1/ai/runs with read-set rule (CI-16) and chain verify (CI-15) |
+| TICK-1358 | P13-20 S39 acceptance kit (seeded AI runs) |
+| TICK-1359 | P13-21 Handbook update (S39) |
+| TICK-1333 | S40: Walking skeleton: an incident's workflow gets AI triage (ADR-012 milestone 1) |
+| TICK-1360 | P13-22 Output gates, AI writes through the pipeline and the suggestions accept/reject API |
+| TICK-1361 | P13-23 Agent principal, masked model context and subject-scoped builtin tools |
+| TICK-1362 | P13-24 Publish accepts AI steps (release N+1), platform triage agent and CI evals with the injection set |
+| TICK-1363 | P13-25 Adversarial and leak suite: CI-6, CI-7 (builtin), CI-11 telemetry |
+| TICK-1364 | P13-26 S40 walking-skeleton acceptance kit |
+| TICK-1365 | P13-27 Handbook update (S40) |
+| TICK-1334 | S41: A customer's own agent works a ticket over A2A (sync), with run tokens and our tool surface (phase 2) |
+| TICK-1335 | S42: Agents that act, tenant-authored agent versions and the eval gate (phase 2) |
+| TICK-1336 | S43: A customer's agent can answer hours or days later (A2A async, poll and doorbell) (phase 3) |
+| TICK-1337 | S44: Tenants can use Azure OpenAI and Amazon Bedrock models (phase 3) |
+| TICK-1338 | S45: Shadow runs, feedback and confidence calibration (phase 3) |
+
+## Task graph
+
+```mermaid
+flowchart LR
+  E17[Epic 17 secrets port<br/>TICK-1325, parked]:::ext
+  S34x[ADR-011 S34 nava-inbound<br/>TICK-1313, parked]:::ext
+  SP0[P13-01 SP-0 + D9 nava.agent<br/>core-dev, TA reviews]
+  SP3[P13-02 SP-3<br/>TA]
+  SP6[P13-03 SP-6<br/>TA]
+  SP1[P13-04 SP-1 CPU slot<br/>backend-dev]
+  SP5[P13-05 SP-5 CPU slot<br/>backend-dev]:::later
+  A2AL[P13-06 A2A client lib<br/>backend-dev, main]
+  subgraph S36[S36 signal sequence, own release]
+    T07[P13-07 migration, producers, CI-17<br/>postgres-dev]
+    T08[P13-08 kit, replay<br/>qa]
+    T09[P13-09 handbook<br/>TL]
+  end
+  subgraph S37[S37 AI tables, models]
+    T10[P13-10 AI tables, purge<br/>postgres-dev]
+    T11[P13-11 ModelProvider + OpenAI-compat<br/>backend-dev]
+    T12[P13-12 models + AI settings API<br/>backend-dev]
+    T13[P13-13 kit<br/>qa]
+    T14[P13-14 handbook<br/>TL]
+  end
+  subgraph S38[S38 loop host, release N]
+    T15[P13-15 claim-check converter<br/>core-dev]
+    T16[P13-16 loop host, AI step kinds<br/>core-dev]
+    T17[P13-17 crash/replay CI, kit<br/>qa]
+    T18[P13-18 handbook<br/>TL]
+  end
+  subgraph S39[S39 run view API]
+    T19[P13-19 run view API, CI-15, CI-16<br/>backend-dev]
+    T20[P13-20 kit<br/>qa]
+    T21[P13-21 handbook<br/>TL]
+  end
+  subgraph S40[S40 walking skeleton, release N+1]
+    T22[P13-22 gates, writes, suggestions API<br/>backend-dev]
+    T23[P13-23 agent principal, masks, tools<br/>backend-dev]
+    T24[P13-24 publish AI steps, platform agent, evals<br/>core-dev]
+    T25[P13-25 adversarial CI-6, CI-7, CI-11<br/>security]
+    T26[P13-26 kit<br/>qa]
+    T27[P13-27 handbook<br/>TL]
+  end
+  S41[S41 A2A sync]:::later
+  S42[S42 act + evals]:::later
+  S43[S43 A2A async]:::later
+  S44[S44 Azure, Bedrock]:::later
+  S45[S45 shadow, calibration]:::later
+
+  T07 --> T08 --> T09
+  T10 --> T12
+  T11 --> SP1 --> T12
+  T12 --> T13 --> T14
+  SP0 --> SP3
+  SP0 --> T15
+  SP3 --> T16
+  T15 --> T16
+  T10 --> T15
+  SP1 --> T16
+  T09 --> T16
+  T16 --> T17 --> T18
+  T10 --> T19
+  T14 --> T19
+  T19 --> T20 --> T21
+  T18 --> T22 & T23 & T24
+  T21 --> T22
+  T22 & T23 & T24 --> T25
+  T25 --> T26 --> T27
+  SP6 --> A2AL
+  A2AL & SP3 & T27 & E17 --> S41
+  T27 --> S42
+  S41 & S34x --> S43
+  SP5 & E17 --> S44
+  S42 --> S45
+  classDef ext fill:#eee,stroke:#999,stroke-dasharray: 4 3
+  classDef later fill:#f6f6ff,stroke:#99c,stroke-dasharray: 2 2
+```
+
+**Critical path (milestone 1):** SP-0 → SP-3 → P13-16 → P13-17 → P13-18 → P13-22/23/24 → P13-25 → P13-26 → P13-27 → S40 accepted. A second path runs P13-11 → SP-1 (CPU slot) → P13-16; if the owner's slot is late, SP-1 becomes critical.
+
+**Parallel from the owner's go-ahead (D-13-14; no loop-host dependency, as the CTO asked):** S36 (all of it), S37 (tables, models port, model API), SP-6 then the A2A client library P13-06, and S39 (the run view API) once S37 merges. Only S38 and S40 wait for SP-0.
+
+## Sequence
+
+```mermaid
+gantt
+  dateFormat YYYY-MM-DD
+  axisFormat %d %b
+  title PLAN-013 milestone 1 (agent-days; SP-0 and the CPU slot are guesses)
+  section Spikes
+  P13-01 SP-0 + D9 entry   :crit, sp0, 2026-12-09, 6d
+  P13-02 SP-3              :crit, sp3, after sp0, 2d
+  P13-03 SP-6              :sp6, 2026-12-09, 2d
+  P13-04 SP-1 (CPU slot)   :sp1, after t11, 2d
+  section S36
+  P13-07 signal_seq        :t07, 2026-12-09, 3d
+  P13-08 kit               :t08, after t07, 1d
+  P13-09 handbook          :t09, after t08, 1d
+  section S37
+  P13-10 tables            :t10, 2026-12-09, 3d
+  P13-11 ModelProvider     :t11, 2026-12-09, 3d
+  P13-12 models API        :t12, after sp1, 3d
+  P13-13 kit + P13-14      :t13, after t12, 2d
+  section S38
+  P13-15 claim-check       :t15, after sp0, 3d
+  P13-16 loop host         :crit, t16, after sp3, 5d
+  P13-17 + P13-18          :crit, t17, after t16, 3d
+  section S39
+  P13-19 run view API      :t19, after t13, 3d
+  P13-20 + P13-21          :t20, after t19, 2d
+  section S40
+  P13-22/23/24             :crit, t22, after t17, 5d
+  P13-25 adversarial       :crit, t25, after t22, 2d
+  P13-26 + P13-27          :crit, t26, after t25, 2d
+```
+
+**Estimates.** Milestone 1: about 25 to 35 agent-days end to end, driven by SP-0 (4 to 8 days, a guess: it builds two small hosts and the D9 policy PR) and by CI and review rounds, not by code size. Tasks are 1 to 2 runs each; P13-16 (the loop host) is the largest and the one most likely to need a second run. SP-1's date depends on the owner's CPU slot and is not an estimate. Phases 2 and 3 are not estimated: S41 and S43 wait for Epic 17, which is not designed.
+
+## Interface contracts
+
+**C1 · AI tables** (P13-10 → P13-12, P13-15, P13-16, P13-19, P13-22). Columns are in TICK body of P13-10; RFC-030 §6 is normative. All tenant tables: ENABLE and FORCE RLS, `tenant_id` leading every PK, UNIQUE and FK, composite FKs. `agent_run` `UNIQUE (tenant_id, run_key)`; `agent_turn` PK `(tenant_id, run_id, turn_no)` with `prev_hash`, `hash`; `agent_action` PK `(tenant_id, run_id, call_no)`; `agent_payload` PK `(tenant_id, sha256)`. Tables of phases 2 and 3 (`agent_registration`, `agent_run_token`, `agent_feedback`, `eval_*`) are created by their stories.
+
+**C2 · `ModelProvider` port** (P13-11 → SP-1, P13-16, P13-24). Package `internal/ai/model` (port) and `internal/ai/model/openaicompat` (the one adapter), plus `internal/ai/model/fake` (scripted, deterministic, also served over HTTP for the stack):
+
+```go
+type Provider interface {
+    Chat(ctx context.Context, req ChatRequest) (ChatResponse, error)
+}
+type ChatRequest struct {
+    Model        ModelRef          // resolved from ai_model_config (pinned version)
+    Messages     []Message         // already masked (D9 / RFC D24)
+    Tools        []ToolSpec        // name, description, JSON Schema params
+    OutputSchema json.RawMessage   // nil = free text
+    MaxOutputTokens int            // <= 4096 (bounds)
+}
+type ChatResponse struct {
+    Message   Message
+    ToolCalls []ToolCall           // id, name, JSON arguments
+    Usage     Usage                // input, output tokens; cost micro-units
+    Finish    FinishReason         // enum
+}
+// Every error is *ProviderError{Code ErrorCode}; ErrorCode is an enum
+// (timeout, rate_limited, auth, bad_request, schema, too_large, upstream).
+// No provider text is ever in Error(). Retryable() is false for schema, 4xx, budget.
+```
+
+SP-1 may change field names or add a field; it may not remove the error rule. A change is made on SP-1's branch into the S37 story branch, never as a new issue.
+
+**C3 · loop host → gates and tools** (P13-16 → P13-22, P13-23). The host never applies anything itself. Each model output goes through `gate.Check(ctx, run RunRef, out ModelOutput) (Decision, error)` (D8 / RFC D18); each tool call through `tools.Executor.Call(ctx, run RunRef, call ToolCall) (ToolResult, error)` (RFC D15, D21). P13-16 ships both interfaces with a stub that refuses everything; P13-22 and P13-23 implement them. The exact signatures are pinned in P13-16's PR description and copied into P13-22/23 by the Technical Lead before those tasks are released.
+
+**C4 · run view API** (P13-19 → P13-26, Epic 25, a later admin UI). `GET /api/v1/ai/runs/{id}` and `GET /api/v1/ai/runs?workflow_id=` return a timeline of steps, turns, tool calls, actions, suggestions, approvals, usage and cost. A turn's `text` and tool `arguments`/`result` fields are present only when the reader's field read set ⊇ the agent role's read set; otherwise those fields are absent and `content_hash` is present. Each run carries `chain_head` and `chain_verified` (CI-15).
+
+**C5 · Epic 17 secrets port** (consumed by S37's credential column, S41, S43, S44). Same as PLAN-012 contract C1: `Put` / `Resolve` with the tenant from the RLS context. Until it exists, `ai_model_config.credential_ref` is nullable and a credentialed config is refused with `422 secret_store_not_available` (D-13-4).
+
+## Files each story is expected to change
+
+| Story | Files and packages |
+|---|---|
+| SP-0 (P13-01) | `temporal-server/authz/**` (policy and golden: `nava.agent` type, `nava-agent-<pin>` queue), `cmd/nava-worker/**` (registration behind a build tag or flag); spike code under `internal/ai/spike/**`, `docs/quality/ai-loop-host-spike.md` |
+| S36 | `db/migrations/*` (new file), the signal producers (`internal/records/**` write path, `internal/outbox/outbox.go`, `internal/onboard/store.go`, `internal/fieldindex/coordinator.go`), `internal/relay/**` (tests only; claim rule unchanged), `internal/tenancy/isolation/testdata/seed.sql`, `docs/acceptance/S36/**` |
+| S37 | `db/migrations/*` (new files), `db/grants.yaml`, `db/audited-tables.yaml`, `internal/purge/**`, `internal/tenancy/isolation/registry.go`, `internal/ai/model/**`, `internal/ai/settings/**`, `internal/server/ai_models*.go` + route registration, `api/` (OpenAPI, `errors.yaml`), Bruno collection, `deploy/compose/*` (fake model service), `docs/acceptance/S37/**` |
+| S38 | `internal/workflow/def/**` (step kinds, `schema.json`), `internal/workflow/interp/**`, `internal/workerguard/**`, `cmd/nava-worker/**`, `temporal-server/authz/**` (activity types golden), `internal/ai/agent/**`, `internal/ai/claimcheck/**`, `.github/workflows/ci.yml` (replay gate), `docs/acceptance/S38/**` |
+| S39 | `internal/ai/runview/**`, `internal/server/ai_runs*.go` + route registration, `api/`, Bruno collection, `docs/acceptance/S39/**` |
+| S40 | `internal/ai/gate/**`, `internal/ai/tools/**`, `internal/ai/agents/triage/**`, `internal/ai/eval/**`, `internal/server/ai_suggestions*.go` + routes, `api/`, `internal/workflowdefs/**` (publish), `internal/workflow/def/**`, `internal/tenancy/isolation/**`, `.github/workflows/ci.yml`, `docs/acceptance/S40/**` |
+
+**Overlaps and how they are ordered.** S36 and S37 share only new migration files and the isolation seed: they run in parallel, and whichever merges second rebases (the two touch different lines). S37 and S39 share `api/`, route registration and Bruno, and S39 needs S37's tables: **S39 waits for S37 to merge**. S38 needs S36 (the `nava.agent` child's `workflow_ref` takes D11 sequences) and S37 (tables, port): **S38 waits for both**. S38 and S39 share nothing and run in parallel. S40 shares `internal/workflow/def` with S38 and `api/` with S39: **S40 waits for both**. Phase 2 and 3 stories are checked when released.
+
+## Decisions this plan makes
+
+| # | Decision |
+|---|---|
+| **D-13-1** | **Three phases.** Milestone 1 = S36 to S40 (walking skeleton). Phase 2 = S41 (A2A sync, run tokens, tool surface), S42 (`act`, tenant agent versions, publish eval gate, tenant eval sets per Q4). Phase 3 = S43 (A2A async and doorbell), S44 (Azure OpenAI, Bedrock), S45 (shadow runs, feedback, calibration, drift). Milestone 1 uses only `suggest` and `apply` autonomy and builtin agents. |
+| **D-13-2** | **SP-0 carries the Temporal allow-list work.** P13-01 first lands, as its own PR into `main` reviewed by Security, the D9 entry for workflow type `nava.agent` and one queue `nava-agent-<pin>` for the pin SP-0 tests, so SP-0 runs against the real authorizer. If SP-0 picks the fallback (D3, no child workflow), P13-16 removes the entry in the same PR that lands the loop. No separate issue (CTO). |
+| **D-13-3** | **S36 ships in its own release, before any AI producer** (Technical Architect's condition). S36's story → `main` PR merges and is deployed before S38's story → `main` PR is opened. The `greatest(signal_seq + 1, records.version)` cut-over rule stays until every open run started before S36 has closed; removing it is a later one-line change, trigger: the 30-day bound after S36's deploy, owner Technical Lead. |
+| **D-13-4** | **Milestone 1 needs no secrets port.** The skeleton runs on an installation-configured model (D7: "on-premise models are installation configuration") or a tenant endpoint that needs no credential, and on the fake model in CI and on the stack. `ai_model_config.credential_ref` exists and is nullable; a credentialed config returns `422 secret_store_not_available` until Epic 17's port exists (C5). No stand-in secret store is built (same reasoning as PLAN-012 D-12-3). |
+| **D-13-5** | **Platform agent versions ship in the repository, gated in CI.** Milestone 1's triage agent version (prompt, model role, tools, output schema) is in `internal/ai/agents/triage`, immutable per release, and its eval set, including the mandatory prompt-injection set, runs in CI against the fake model (RFC D31, D33); a failure fails CI, which is the publish gate for a platform agent. Tenant-authored agent versions and the publish-time eval API come with S42. |
+| **D-13-6** | **Phase 2 and 3 stories are created now, in `backlog`, without tasks.** Each lists its expected task split, the CI cases it owns and its gates. Tasks are written when the gating spike reports (SP-3 for S41, SP-6 for S41/S43, SP-5 for S44) or when milestone 1 is accepted (S42, S45), so their bodies use what we learned. Precedent: PLAN-012 D-12-6. |
+| **D-13-7** | **Cut: the run view screen.** No admin web app exists. S39 ships the API (C4), tried by an admin through the Bruno collection. The screen is built by whichever story first delivers an admin console, or by Epic 25's assistant UI on top of C4. Trigger: an admin-console story is planned; owner Technical Lead. Flagged to the owner in the plan comment. |
+| **D-13-8** | **Isolation work sits inside the story it protects, with its CI cases, and is never the cut:** CI-17 in S36 (P13-07); `nava_purge` never deletes an `agent_payload` blob an open run references, and `agent_turn` text retention starts only after close, in S37 (P13-10); D37 claim-check tenancy and fail-closed, CI-11, in S38 (P13-15); signal-only-wakes (CI-5 mechanics, late signals) in S38 (P13-16); masked fields in the run view, CI-16, and chain verify, CI-15, in S39 (P13-19); masks before the model, CI-6, approver rights (CI-5), the injection eval set and CI-7 for builtin agents, CI-10, in S40 (P13-22 to P13-25); the run-token binding (D6, RFC D14) with the `agent_run_token` lookup policy pinned in `AllowList()` with column-restricted access, and CI-13 cross-tenant cases against real Postgres with RLS, in S41; the doorbell on `nava-inbound` (D5) and CI-12 in S43; CI-7 for `act` and external agents in S41 and S42. |
+| **D-13-9** | **SP-3 runs on SP-0's winning host,** reusing SP-0's sample, with a stub A2A server for the mid-async-wait case. It gates S38's loop task and S41/S43's async work. SP-1 runs the adapter built in P13-11 (it cannot run before an adapter exists); its fixes go on the S37 branch from SP-1's own task. |
+| **D-13-10** | **A2A client library early (P13-06).** After SP-6 pins the Go SDK, the pure client (`SendMessage`, `GetTask`, `CancelTask`, card fetch and pin, version negotiation) lands in `main` with no story and no database, so S41 starts with it. Released after SP-6, at lower priority than milestone 1. |
+| **D-13-11** | **Epic 25 boundary (Q4).** ADR-012's stories own the AI tables, the `ModelProvider` port and the run view API. Epic 25 (TICK-28) has **no child stories yet**, so nothing overlaps today. When Epic 25 is planned: its "AI/LLM port" scope item is S37's `ModelProvider` (reuse, not a second port); its "async triage via the durable path" acceptance is met by S40; its "recording of AI decisions" is `agent_run`/`agent_turn`; its "Out: autonomous agents" is replaced by ADR-012 D8. Epic 25 keeps retrieval and similar tickets (embeddings), form assist and the assistant UI. Owner: Technical Lead, at Epic 25 planning. |
+| **D-13-12** | **No grooming meeting** (as D-11-10, D-12-9). The tests are ADR-012's CI-1 to CI-17 and the SP-0 criteria, reviewed in two rounds by Security and the Technical Architect plus a narrow check. The Solution Architect's plan verdict is the check. The comprehension Goldfish runs on each story, and the readiness Goldfish on each task, before release. |
+| **D-13-13** | **Handbook.** The ADR-012 page is on `main` (PR #1166); this plan's PR adds the PLAN-013 pointer. Each story's last task is its Handbook update, assigned to the Technical Lead: S36 updates the outbox/relay and interpreter workflow pages (signal order); S37 the database pages; S38 `workflows/nava-interpreter.md`, a new `workflows/nava-agent.md` and `security/05-temporal.md`; S39 and S40 the security pages (masks, integration principals) and a new AI section. |
+| **D-13-14** | **Release trigger: the owner's go-ahead (vknavaladi on TICK-1311, relayed by the Solution Architect on TICK-1327).** "We can plan it but implementation and spike can be done later." After `PLAN VERDICT: APPROVED`, every story, spike and task stays in `backlog`, including SP-0, SP-1, SP-3, SP-5 and SP-6. Nothing moves to `todo` and no CPU slot is requested. The plan issue is set `done` with the stories parked. The release trigger is vknavaladi's explicit go-ahead on TICK-1327. When it comes, SP-0 (TICK-1339) is released first, then SP-6, S36 and S37, as in this plan. Owner of the release: Technical Lead. |
+
+## The cut, said out loud
+
+- **The run view screen** (D-13-7). The API ships in milestone 1.
+- **Credentialed tenant models** until Epic 17 (D-13-4).
+- **Phase 2:** A2A sync, run tokens, tool surface (S41); `act`, tenant agent versions, the publish eval API, tenant eval sets (S42).
+- **Phase 3:** A2A async and the doorbell (S43, also waits for ADR-011 S34); Azure OpenAI and Bedrock (S44, SP-5 needs a CPU slot); shadow runs, feedback, calibration and drift (S45).
+- **Later, no issue yet (ADR-012 Consequences: no data-model change):** the MCP tool transport (trigger: a tenant asks for MCP), private links (Q6 default no; trigger: a tenant needs one), the monthly cost-cap UI (the per-step `max_cost` bound ships in S40; trigger: the first admin console story).
+- Nothing from I1 to I9 is cut. Every CI case is placed (D-13-8). CI-1, CI-2, CI-3 (builtin), CI-4, CI-5, CI-6, CI-7 (builtin), CI-9 (per-step bounds), CI-10, CI-11, CI-14 (platform agent), CI-15, CI-16, CI-17 are in milestone 1. CI-3 (external), CI-7 (external, `act`), CI-8 (card URLs), CI-9 (per-endpoint breaker), CI-13 in S41 and S42; CI-12 in S43; CI-8 for model URLs is in S37.
+
+## Open items
+
+| Item | Owner | Needed for |
+|---|---|---|
+| D21 RFC (TICK-1325) for the secrets port | CTO; priority by the owner (vknavaladi) | S37 credentialed models, S41, S43, S44 |
+| CPU slot for SP-1 (P13-04) | Owner (vknavaladi) | S37 acceptance, S38 |
+| Run view screen cut (D-13-7) | Solution Architect at verdict; owner informed | Milestone 1 scope |
+| Copy C3's final signatures into P13-22/23 | Technical Lead | Releasing S40 |
+| Go-ahead to start SP-0 and milestone 1 (D-13-14) | Owner (vknavaladi), on TICK-1327 | Releasing anything from `backlog` |
