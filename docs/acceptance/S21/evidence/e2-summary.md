@@ -209,3 +209,31 @@ Another task's lint (up to 30 `go.exe`) also ran 07:09–07:16, during the backf
 - The miss is the `priority=1` cells: `page` plus `count` run in sequence and add up to most of `request`. `acquire` stays flat at 13/24, so the pool is not the wait.
 - On final-1, admin `priority=1` hit the 170 ms count budget often enough that 5.7% of answers came back `unknown`.
 - The slot is kept for one agreed fix and a rerun from this task.
+
+## Rerun after the fix (2026-12-07 22:49Z to 2026-12-08 00:06Z): GREEN, two consecutive scored runs
+
+**Build:** `TICK-1159/s21c-e2` at `ae77d03b827fa9ed52e9f3518020ccb40accfea8`: #1149 (ADR-006-A6 rev 2, erratum E2-2a) and #1150 (count leg on the `nava_count` pool, live through `NAVA_COUNT_DATABASE_URL`; driven count for reads that aren't split; workers off for the whole list tx). `CountBudget` 170 ms. Kit from this branch's merge `eb5a4bfc0`, which has the own-Postgres CPU line and #1150's `count_acquire` / `count_serial` lines. `wait-quiet.sh` before each run. CI on #1126 was green before the first run.
+
+| Run | Folder | Conditions | Result | admin / Alice `priority=1` (350) | ≥ 40% cell (350) | worst `unknown` | this stack's Postgres CPU (median / max) |
+|---|---|---|---|---|---|---|---|
+| smoke (unscored) | `a4-r2-smoke/` | clean; controls 61 / 70 | PASS | 244 / 260 | 120 | 0.9% (Alice `priority=1`) | 113% / 560% |
+| scored 1 | `a4-r2-1/` | clean; controls 54 / 62 | **PASS** | 151 / 204 | **120** (0% unknown) | 0.7% (Alice `priority=1`) | 95% / 618% |
+| scored 2 | `a4-r2-2/` | clean; controls 67 / 64 | **PASS** | 187 / 186 | **119** (0% unknown) | 0% | 103% / 434% |
+
+**Server phases on the `priority=1` cells, p50/p95 in ms** (bucket-interpolated):
+
+| Run | Cell | `page` | `count` | `request` | `serve` | `count_acquire` | `count_serial` n |
+|---|---|---|---|---|---|---|---|
+| smoke | admin | 64/107 | 31/50 | 85/150 | 98/175 | 13/24 | 2 of 624 |
+| smoke | Alice | 64/105 | 71/120 | 106/184 | 123/219 | 13/24 | 0 of 641 |
+| scored 1 | admin | 50/87 | 18/46 | 66/109 | 73/122 | 13/24 | 0 of 646 |
+| scored 1 | Alice | 46/93 | 52/96 | 72/148 | 85/174 | 13/24 | 0 of 653 |
+| scored 2 | admin | 48/99 | 19/49 | 66/138 | 71/154 | 13/24 | 3 of 625 |
+| scored 2 | Alice | 40/88 | 45/93 | 64/137 | 71/160 | 13/24 | 0 of 678 |
+
+**Reading:**
+- `request` is now close to the larger of `page` and `count`, not their sum: the count leg overlaps.
+- Admin's count p95 fell from 181 ms to 46–50 ms (the driven count), and its `unknown` from 5.7% to 0%.
+- `count_serial` fell back on at most 3 of about 3,200 counts a run; `count_acquire` stayed at the lowest bucket.
+- **Cancelled share: not measurable.** A6-7's `count_path_total{leg|fallback|cancelled}` counter was not built in #1150, so the kit can show fallbacks (`count_serial`) but not cancelled legs. Every S21.19 cell returns a full first page, so no short-page cancel is expected here.
+- **E2-2a check:** the `page` p95 on the `priority=1` cells is 87–107 ms. That is above A2-2's 94 ms term on the smoke run and on scored run 2 (admin 107 and 99 ms, Alice 105 ms on smoke). Per E2-2a, A2-2's formula is rerun with the measured number.
