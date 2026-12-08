@@ -8,3 +8,5 @@
 - **Trigger to revisit:** a tenant reports slow filtered lists, `RecordsListTotalUnknown` fires in production, or the owner prioritises S21c.
 - **Delivery rules adopted with it:** a timing target is a budget, not an acceptance gate; at most one design change per story, after which the Technical Lead cuts scope; story branches live no longer than about 5 days; a story whose acceptance depends on a timing number on large data starts with a feasibility spike; a story's long tail does not block the next stories.
 - **Dissent:** none recorded. Earlier rounds held the cell as a gate under ADR-006-A1, A2 and E2.
+
+**Closed 2026-12-08 (TICK-1099, Story S21c).** The S21 kit's ≥ 40% ACL cell read 120 / 119 ms p95 against 350 ms on two consecutive scored fresh stacks at `ae77d03b8` (`CountBudget` 170 ms, ADR-006-A6 count leg, ADR-006-A4/A5 driven count). `AR-S21-01` is removed from `docs/security/accepted-risks.md` (TICK-1249).
