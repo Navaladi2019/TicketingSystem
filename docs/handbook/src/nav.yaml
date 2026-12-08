@@ -318,6 +318,8 @@
         children:
           - page: adr/adr-011-e1.md
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
+      - page: adr/adr-012.md
+        label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
     - page: stories/index.md
       label: "Stories"
       children:
