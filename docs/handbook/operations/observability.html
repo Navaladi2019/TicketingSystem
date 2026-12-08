@@ -252,7 +252,7 @@ other signals have no rule yet and their log lines carry <code>alert=true</code>
 </tr>
 <tr>
 <td><code>nava.records.list.data_filter</code> (Prometheus: <code>nava_records_list_data_filter_seconds</code>), S21b, phases S21c</td>
-<td>Duration of every list with a data-field filter, indexed or legacy scan. Two labels: <code>row_acl</code> (<code>true</code> or <code>false</code>) and <code>phase</code>; no tenant, type, field or value label. <code>phase=&quot;request&quot;</code> is the whole list, from entering <code>ListRecords</code> to the end of its transaction: <strong>the R-a alert reads only this phase</strong>. <code>page</code> and <code>count</code> are the store's two statements (ADR-006-A4 A4-5). <code>count_acquire</code> is the count leg's pool acquire and <code>BEGIN</code>, observed when the count ran beside the page; <code>count_serial</code> is a count that never got a leg connection and ran after the page, so its observation count is the number of serial fallbacks (ADR-006-A6, TICK-1099). The edge phases (TICK-1306) time what lies outside <code>request</code>: <code>serve</code> (the whole tenant handler chain to the response written), <code>auth</code>, <code>write</code> (encoding and writing the body) and <code>acquire</code> (every pool wait in the request). Observed only once the list query ran: a list that fails after it (timeout, store error, cursor encode error) is observed; one refused before it (<code>field_not_filterable</code>, <code>masked_field</code>, <code>field_not_ready</code>, invalid input) is not. 350 ms is a bucket edge; 25 ms steps from 50 to 200 ms resolve the 150 ms cells</td>
+<td>Duration of every list with an indexed data-field filter. Two labels: <code>row_acl</code> (<code>true</code> or <code>false</code>) and <code>phase</code>; no tenant, type, field or value label. <code>phase=&quot;request&quot;</code> is the whole list, from entering <code>ListRecords</code> to the end of its transaction: <strong>the R-a alert reads only this phase</strong>. <code>page</code> and <code>count</code> are the store's two statements (ADR-006-A4 A4-5). <code>count_acquire</code> is the count leg's pool acquire and <code>BEGIN</code>, observed when the count ran beside the page; <code>count_serial</code> is a count that never got a leg connection and ran after the page, so its observation count is the number of serial fallbacks (ADR-006-A6, TICK-1099). The edge phases (TICK-1306) time what lies outside <code>request</code>: <code>serve</code> (the whole tenant handler chain to the response written), <code>auth</code>, <code>write</code> (encoding and writing the body) and <code>acquire</code> (every pool wait in the request). Observed only once the list query ran: a list that fails after it (timeout, store error, cursor encode error) is observed; one refused before it (<code>field_not_filterable</code>, <code>masked_field</code>, <code>field_not_ready</code>, invalid input) is not. 350 ms is a bucket edge; 25 ms steps from 50 to 200 ms resolve the 150 ms cells</td>
 <td>Prometheus. See <a href="../database/records.html#watching-slow-filtered-lists-s21b-story-branch">Records</a> and <a href="../database/field-index.html#totals-on-a-filtered-list-adr-006-a2">Field index</a></td>
 </tr>
 <tr>
@@ -283,7 +283,10 @@ shipping budget is 170 ms
 (<a href="../database/field-index.html#totals-on-a-filtered-list-adr-006-a2">Field index</a>).
 To tell a slow count from a slow page, compare the <code>page</code> and <code>count</code> phases
 of <code>nava_records_list_data_filter_seconds</code>; a rising <code>count_serial</code> rate means
-the count pool is full.</p>
+counts are running after their page because the leg had no connection when
+the page finished: a full count pool, a slow or failing connect, or a very
+fast page. With <code>NAVA_COUNT_DATABASE_URL</code> unset, every count runs after its
+page and neither <code>count_serial</code> nor <code>count_acquire</code> is recorded.</p>
 <p><strong>Runbook, <code>RecordsDataFilterListSlow</code></strong> (the rule's annotation, A1-4). The
 series has no tenant label, so go from the alert to the tenant through the
 log:</p>

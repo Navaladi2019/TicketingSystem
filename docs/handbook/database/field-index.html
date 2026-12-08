@@ -285,8 +285,9 @@ TICK-1099. Delivery:
 <a href="../stories/s21c.html">S21c</a>.</p>
 <h3 id="the-driven-count-adr-006-a4-and-a5">The driven count (ADR-006-A4 and A5)</h3>
 <p>The count's own SQL depends on who reads. For a caller who reads every row of
-the type (<code>read.AllRows</code>, for example an admin), a list whose data filter is
-exactly <strong>one side-table predicate</strong> with nothing beside it (no region shape,
+the type (<code>read.AllRows</code>, for example an admin), a list that filters on
+exactly <strong>one side-table field</strong> with nothing beside it (a two-bound range is
+still one field) (no region shape,
 no D12 window, no branches), the budgeted count starts from the value index
 <code>rfv_&lt;t&gt;_value</code> instead of scanning <code>records</code> (A4-1;
 <code>drivenCountStatement</code>):</p>
@@ -312,7 +313,7 @@ the <code>NOT EXISTS</code> dedupe sub-select. A range adds <code>OFFSET 0</code
 dedupe up into an anti-join that reads every match first (E7).</li>
 <li><strong>Reading the result (A4-2).</strong> <code>passed = 1001</code> gives <code>capped</code>; <code>driven &lt; 1001</code> gives <code>exact</code> with <code>passed</code>; otherwise <code>unknown</code>.</li>
 <li><strong>The bound (A5-2).</strong> The 1,001 limit counts <strong>index entries</strong>. For a
-scalar field the driver reads exactly at most 1,001 entries and runs at
+scalar field the driver reads at most 1,001 entries and runs at
 most 1,001 <code>records_pkey</code> lookups, whatever the tenant's size. For an
 array field the driver can read up to 1,001 × the most matching elements
 in one record before the dedupe keeps 1,001; the 170 ms <code>CountBudget</code> caps

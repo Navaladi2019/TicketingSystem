@@ -34,8 +34,8 @@ read by an agent whose row access rule narrows what they see, answers within
 350 ms p95. S21 shipped that list correct and isolated, but measured it at
 578–983 ms and recorded the miss as <code>AR-S21-01</code>. On the S21 kit's 400k-ticket
 type the cell now reads <strong>120 / 119 ms</strong> on two consecutive fresh stacks.</p>
-<p>The other S21 cells got faster too, and <code>total</code> is still <code>exact</code>, <code>capped</code> or
-<code>unknown</code> as A2 defined it. The worst <code>unknown</code> share in a scored run was 0.7%.</p>
+<p>Every other S21 cell stays within its budget, and <code>total</code> is still <code>exact</code>,
+<code>capped</code> or <code>unknown</code> as A2 defined it. The worst <code>unknown</code> share in a scored run was 0.7%.</p>
 <h2 id="how-it-works">How it works</h2>
 <p>A data-filter list runs two statements: the page and the budgeted count
 (<a href="../database/field-index.html#totals-on-a-filtered-list-adr-006-a2">Field index</a>).
@@ -56,7 +56,7 @@ S21c changed three things about the count and added the timing to see them.</p>
 </tr>
 <tr>
 <td>The request path stops recompiling the type version on every list</td>
-<td><a href="../database/records.html">Records</a></td>
+<td><a href="../database/records.html#watching-slow-filtered-lists-s21b-story-branch">Records</a></td>
 <td>TICK-1245 (PR #1037)</td>
 </tr>
 <tr>
@@ -71,7 +71,7 @@ S21c changed three things about the count and added the timing to see them.</p>
 </tr>
 <tr>
 <td>The planner's MCV statistic for the group ACL leaf</td>
-<td><a href="../database/records.html">Records</a></td>
+<td><a href="../database/records.html#watching-slow-filtered-lists-s21b-story-branch">Records</a></td>
 <td>TICK-1309 (PR #1148, from TICK-1292)</td>
 </tr>
 <tr>
@@ -158,6 +158,13 @@ Client p95 in ms against each cell's budget:</p>
 </tr>
 </tbody>
 </table>
+<p><strong>Per-phase lines in the kit.</strong> Since TICK-1298 and TICK-1099 (PR #1126),
+<code>tools/kit.mjs report</code> writes into each run's <code>p95.txt</code>, beside the client p95,
+the server's per-phase p50 / p95 for every S21.19 cell (<code>page</code>, <code>count</code>,
+<code>request</code>, <code>serve</code>, <code>count_acquire</code>), the <code>count_serial</code> fallback count, the
+<code>unknown</code> share, the stack's own Postgres CPU and a run-conditions line. A noisy
+probe or a slow control is printed as a flagged line and does not void the run.
+They are recorded, not gated.</p>
 <p>The overlap did its job: the <code>request</code> phase now follows the longer of <code>page</code>
 and <code>count</code>, not their sum. The count fell back to the serial path 0–3 times
 in about 650 counts per cell. The stack's own Postgres ran at a median of about

@@ -671,23 +671,33 @@ field share the one <code>EXISTS</code>, so on an array field a single element m
 satisfy every bound. See the <a href="../stories/s21.html">S21 story page</a>.</p>
 <h2 id="watching-slow-filtered-lists-s21b-story-branch">Watching slow filtered lists (S21b, story branch)</h2>
 <p>On the <code>TICK-1006/d13-watch</code> branch (not yet on <code>main</code>), every list with at
-least one data-field filter, through the field index or the legacy JSONB scan,
-is timed from the start of the handler to the response (ADR-006-A1 A1-4,
+least one indexed data-field filter is timed from the start of the handler to
+the response (ADR-006-A1 A1-4,
 <code>internal/server/records_list_watch.go</code>, TICK-1007):</p>
 <ul>
 <li><strong>Histogram</strong> <code>nava.records.list.data_filter</code>, in Prometheus
-<code>nava_records_list_data_filter_seconds</code>. Its one label is <code>row_acl</code>
-(<code>true</code> or <code>false</code>): <code>false</code> when one read policy admits every row for this
-caller (an admin under the seeded ACL, TICK-1231), <code>true</code> otherwise. No
-tenant, type, field or value label. The buckets are 25, 50, 100, 150, 250,
-350, 500 ms, 1 s and 2 s; 350 ms must stay an edge, because the alert reads
-<code>le=&quot;0.35&quot;</code>.</li>
+<code>nava_records_list_data_filter_seconds</code>. Two labels. <code>row_acl</code> (<code>true</code> or
+<code>false</code>): <code>false</code> when one read policy admits every row for this caller (an
+admin under the seeded ACL, TICK-1231), <code>true</code> otherwise. <code>phase</code> (S21c,
+ADR-006-A4 A4-5, TICK-1298, TICK-1306, TICK-1099): <code>request</code> (the whole
+list; the only phase the alert reads), <code>page</code> and <code>count</code> (the store's two
+statements), <code>count_acquire</code> and <code>count_serial</code> (the count leg's wait, and
+a count that ran after the page instead), and the edge phases <code>serve</code>,
+<code>auth</code>, <code>write</code> and <code>acquire</code>; see the
+<a href="../operations/observability.html#field-index-s21-story-branch">observability page</a>.
+No tenant, type, field or value label. The buckets are 25, 50, 75, 100,
+125, 150, 175, 200, 250, 350, 500 ms, 1 s and 2 s; 350 ms must stay an
+edge, because the alert reads <code>le=&quot;0.35&quot;</code>.</li>
 <li><strong>Which lists are observed.</strong> Only a list whose list query ran. A request
 refused before any SQL (<code>masked_field</code>, <code>field_not_filterable</code>,
 <code>field_not_ready</code>, invalid input) is not observed. A list that fails after
 its query, for the data-filter timeout or for another reason (a store
-error, a cursor that cannot be encoded), is observed. A list with no data
-filter, or with only fixed-column filters such as <code>filter[state]</code>, is not.</li>
+error, a cursor that cannot be encoded), is observed. A list with only
+fixed-column filters such as <code>filter[state]</code> is not. A list with no filter
+at all is timed into its own histogram,
+<code>nava_records_list_no_data_filter_seconds</code>, with the same labels, phases
+and buckets, so the alert never reads it (TICK-1310; the kit's no-filter
+controls).</li>
 <li><strong>Slow line.</strong> A watched list slower than 350 ms writes one nava-core WARN
 line, <code>records list slow</code>, with <code>tenant_id</code>, <code>entity_definition_id</code>, <code>op</code>
 (the operators, sorted and comma-joined: <code>eq</code>, <code>in</code>, <code>lt</code>, <code>lte</code>, <code>gt</code>,
@@ -702,6 +712,24 @@ reviewed against this list.</li>
 <li><strong>What else is on the line.</strong> In production the logger's context handler
 adds the request's <code>trace_id</code>, <code>span_id</code>, <code>request_id</code>, <code>principal_id</code>
 and a second <code>tenant_id</code> with the same value. None is request content.</li>
+</ul>
+<p><strong>The request path (S21c).</strong> Two changes made every list cheaper, filtered
+or not:</p>
+<ul>
+<li><strong>The type version is compiled once, not per list</strong> (TICK-1245, PR #1037).
+The list handler used to run <code>metadata.Compile</code> on the entity-type version
+for every request; it is now cached. The no-filter control fell to 72.3 /
+76.1 ms (ACL / no ACL), and the 0.25% <code>in</code> cell without an ACL went from
+156.9 to 125.4 ms (<code>docs/reviews/tick-1245-list-request-path.md</code>).</li>
+<li><strong>An MCV statistic for the group ACL leaf</strong> (TICK-1292, brought onto the
+S21c branch by TICK-1309, PR #1148). Migration
+<code>20261206140000_records_acl_group_mcv.sql</code> adds <code>CREATE STATISTICS records_acl_group_mcv (mcv) ON entity_definition_id, assignment_group_id</code>.
+Per-column statistics counted the group grant's non-NULL fraction twice
+and estimated Alice's 20,137-row group at 1,000, so her AND-filter page
+walked the whole group first. With the MCV list the estimate is the
+group's true share and the page reads the side rows first. <code>tenant_id</code> is
+left out on purpose, so plain tenant-and-type lists keep their plans
+(<code>docs/data/tick-1292-acl-group-estimate.md</code>).</li>
 </ul>
 <p>The <code>RecordsDataFilterListSlow</code> alert reads the histogram; its runbook, from
 the alert to the tenant, is on the <a href="../operations/observability.html#field-index-s21-story-branch">observability

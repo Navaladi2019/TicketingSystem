@@ -239,8 +239,9 @@ TICK-1099. Delivery:
 ### The driven count (ADR-006-A4 and A5)
 
 The count's own SQL depends on who reads. For a caller who reads every row of
-the type (`read.AllRows`, for example an admin), a list whose data filter is
-exactly **one side-table predicate** with nothing beside it (no region shape,
+the type (`read.AllRows`, for example an admin), a list that filters on
+exactly **one side-table field** with nothing beside it (a two-bound range is
+still one field) (no region shape,
 no D12 window, no branches), the budgeted count starts from the value index
 `rfv_<t>_value` instead of scanning `records` (A4-1;
 `drivenCountStatement`):
@@ -269,7 +270,7 @@ FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r
 - **Reading the result (A4-2).** `passed = 1001` gives `capped`; `driven <
   1001` gives `exact` with `passed`; otherwise `unknown`.
 - **The bound (A5-2).** The 1,001 limit counts **index entries**. For a
-  scalar field the driver reads exactly at most 1,001 entries and runs at
+  scalar field the driver reads at most 1,001 entries and runs at
   most 1,001 `records_pkey` lookups, whatever the tenant's size. For an
   array field the driver can read up to 1,001 × the most matching elements
   in one record before the dedupe keeps 1,001; the 170 ms `CountBudget` caps
