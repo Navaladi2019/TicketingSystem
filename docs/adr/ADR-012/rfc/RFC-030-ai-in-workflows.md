@@ -2,7 +2,7 @@
 type: rfc
 id: RFC-030
 title: AI in durable workflows - agent steps, external agents (A2A, sync and async), own models, evals and audit
-status: rev-2 (response to round-1 critique; final unless round-2 re-check reopens a blocking item)
+status: rev-2.1 (rev-2 plus round-2 fold-ins and the ADK loop host)
 date: 2026-12-08
 issue: TICK-1311
 adr: ADR-012
@@ -46,7 +46,8 @@ author: Solution Architect
 |---|---|---|
 | **D1** | `nava.workflow/v1` gains four AI step types: `ai_classify`, `ai_decide` (picks one of the step's literal out-edges), `ai_draft` (writes a draft a person sends), and `agent` (multi-turn, tools). Common fields: `agent` (builtin agent version or external registration), `autonomy`, `threshold`, `budget`, `apply.fields`, `apply.actions`, `approval_timeout`. Out-edges: `next`, `on_suggested`, `on_needs_input`, `on_timeout`, `on_error`. Each AI step gets **one signal id derived from its step id** (TA-B1). | AI anywhere, with no expression language. |
 | **D2** | Temporal is the single durable engine. Framework persistence, checkpointers and Temporal integrations are never used by us. | Two engines, worker certificates for AI processes (A.2), text in histories (R1). |
-| **D3** | **The agent loop is driven by `NextStep` (TA-N2).** New `Directive` kinds: `agent_turn`, `agent_tool`, `agent_apply`, `agent_wait`, `ext_start`, `ext_poll`, `ext_continue`, `ext_cancel`. The workflow runs the named activity and calls `NextStep` again. `NextStep` reads `agent_run`, `agent_turn`, `agent_action` and `ai_suggestion` under RLS and returns the next Directive or an exit edge. Workflow code never branches on AI content. Continue-as-new works between any two Directives with today's `Refs`. | Workflow code stays "act on a Directive". No AI arrays in history. Resumable long agents. |
+| **D3-ADK** | **Loop host, preferred: Google ADK for Go, through Temporal's official Go integration (`go.temporal.io/googleadk`), added after round 2 at the founder's request (rev-2.1).** The `agent` step starts a child workflow of a new type `nava.agent` (D9 allow-list entry, RS5 policy PR) on `nava-tq`, registered in our worker behind our guards. Inside it, ADK's loop runs as workflow code. Model calls go through the integration's `InvokeModel` activity, backed by our `ModelProvider`. Tools are our tool-executor activities through `ActivityAsTool` (no in-workflow function tools). ADK tool confirmation is fed from our D5 path: our signal wakes the workflow, the workflow reads `ai_suggestion` through an activity, then calls `googleadk.ConfirmationResponse`. Every payload of `nava.agent` goes through the D37 claim-check codec. ADK and plugin versions are pinned; an upgrade is a workflow definition change, so open `nava.agent` runs drain on the old build first (Temporal states that pending confirmations get new ids across an upgrade). **SP-0 decides** ADK against D3 using the TA-N9 criterion plus four ADK checks (§10). If ADK fails, D3 is used. All other decisions are the same for both hosts. | We use a maintained loop instead of writing our own (founder, 2026-12-08), keeping one engine, Go, and our guards. |
+| **D3** | **Loop host, fallback: our own loop, driven by `NextStep` (TA-N2).** New `Directive` kinds: `agent_turn`, `agent_tool`, `agent_apply`, `agent_wait`, `ext_start`, `ext_poll`, `ext_continue`, `ext_cancel`. The workflow runs the named activity and calls `NextStep` again. `NextStep` reads `agent_run`, `agent_turn`, `agent_action` and `ai_suggestion` under RLS and returns the next Directive or an exit edge. Workflow code never branches on AI content. Continue-as-new works between any two Directives with today's `Refs`. | Workflow code stays "act on a Directive". No AI arrays in history. Resumable long agents. |
 | **D4** | **Keys.** `agent_run` has `UNIQUE (tenant_id, run_key)` with `run_key = wf:<workflow id>:<step id>` and insert-or-get, so a retry never creates a second run (TA-N5). `agent_turn` is insert-or-get on `(tenant_id, run_id, turn_no)`, and `call_no` is assigned in the same transaction. Writes use `wf:<id>:<step>:<call_no>`. | I7. The only window left is a crash between a model answer and the commit of its row: the model is called again and nothing is applied twice (R2). |
 | **D5** | **A signal only wakes the run (TA-B1).** Approve, reject, edit, callback and poll each change a row. The signal carries the outbox id only. After every wake, `NextStep` decides from the rows: continue, feed "rejected by <role>" to the model as the tool result, wait again, or exit. `approval_timeout` takes `on_timeout`, or counts as a rejection if the step says so. | A rejection running the action. A late unrelated signal satisfying a later wait. |
 | **D6** | **Activity options (TA-N4).** `AgentTurn` and external calls: `StartToClose` = the step's per-call budget (≤ 120 s), heartbeat 15 s from a ticker, 3 attempts. Schema, 4xx and budget errors are non-retryable. Each attempt records its usage, including failed ones. Provider errors are mapped to an enum plus an `agent_turn` ref before they are thrown, so no provider text reaches history, logs or spans (SEC-N4). | Model calls do not fit the 10 s / 10-attempt interpreter defaults. Prompt text leaking through error messages. |
@@ -113,7 +114,8 @@ author: Solution Architect
 | # | Decision | Why / what it prevents |
 |---|---|---|
 | **D34** | **Bounds.** Per step: `max_turns` 50, `max_tool_calls` 100, 32k input / 4k output tokens per turn, 120 s per call, 30 d per async step, and `max_cost`. Per tenant: concurrency caps and a breaker per endpoint. At most 10 AI steps per definition. AI writes carry I9 causation. | Runaway cost, noisy neighbours, cascades. |
-| **D35** | **Amends ADR-001 A.2: a per-target signal sequence (TA-N1, SEC-N8).** `workflow_ref` gains `signal_seq bigint`. Every producer that signals a target takes `target_seq` from `workflow_ref.signal_seq + 1` under a lock on that `workflow_ref` row. That includes record-write producers, so FIFO still holds on one sequence. An AI callback, an approval or an `input-required` answer writes only `agent_run` / `ai_suggestion` plus the outbox row. The ticket row and its `version` are untouched. The relay's claim rule stays as it is: predecessor-gated per `(tenant_id, target_key)`. | 412s on users' saves. Spurious `record_changed` wakes and update triggers. An endpoint with no user token getting write effects on tickets. |
+| **D35** | **Amends ADR-001 A.2: a per-target signal sequence (TA-N1, SEC-N8).** `workflow_ref` gains `signal_seq bigint`. Every producer that signals a target takes `target_seq` from `workflow_ref.signal_seq + 1` under a lock on that `workflow_ref` row. That includes record-write producers, so FIFO still holds on one sequence. An AI callback, an approval or an `input-required` answer writes only `agent_run` / `ai_suggestion` plus the outbox row. The ticket row and its `version` are untouched. The relay's claim rule stays as it is: predecessor-gated per `(tenant_id, target_key)`. **Ordering rules (TA round-2 check):** a start inserts its `workflow_ref` with `signal_seq = 0` and takes `target_seq = 0`. The migration seeds `signal_seq = records.version` for every open `workflow_ref`. In the release that introduces D35, record-write producers take `target_seq = greatest(signal_seq + 1, records.version)`. Locks are always taken record row first, then `workflow_ref` rows in ascending id order; AI producers lock only the `workflow_ref`. | 412s on users' saves. Spurious `record_changed` wakes and update triggers. An endpoint with no user token getting write effects on tickets. |
+| **D37** | **Claim-check codec for AI workflows (needed by D3-ADK).** A data converter codec on `nava.agent` stores every payload over 0 bytes in `agent_payload(tenant_id, id, sha256, bytes)` under the activity's tenant transaction and RLS, and puts only `{tenant ref, id, sha256}` in history. The worker resolves payloads only in the header tenant. This keeps ticket text, prompts and model replies out of Temporal history (R1, CI-11). Text retention follows D28; an expired payload makes that run non-replayable, so retention starts only after the run closes. | Text in histories, which AR-002 does not cover for AI content. |
 | **D36** | **Amends ADR-001 I8's wording.** "AI is advisory" becomes "AI reaches data only through the API or tool surface with a scoped token, and changes data only within the autonomy a tenant admin sets for that step, through the write pipeline, recorded". The founder confirms this at sign-off. | Keeps I8 true now that agents can act. |
 
 ## 3. Context
@@ -121,6 +123,7 @@ author: Solution Architect
 - Desk checks of 2026-12-08, unverified until SP-0 and SP-6:
   - **Pydantic AI, LangGraph, Mastra:** their Temporal integrations make the framework a workflow of its own. LangGraph's is in preview and Mastra's is experimental.
   - **A2A:** v1.0 was reported in March 2026, with a 1.0.1 patch, under the Linux Foundation. It has JSON-RPC, gRPC and HTTP+JSON bindings, task states including `input-required`, optional push notifications, and `A2A-Version` negotiation.
+- **Google ADK for Go** (read 2026-12-08, docs.temporal.io Go Google ADK page, updated 2026-12-01): module `go.temporal.io/googleadk`, versioned separately from the SDK, needs Go 1.26.10+ and ADK v2.6.0+. The loop runs in workflow code, LLM calls run in an `InvokeModel` activity, existing activities become tools through `ActivityAsTool`, confirmations use a signal plus a query, continue-as-new uses `ExportSession`/`ImportSession`, and the plugin uses the default JSON converter (so text would reach history without D37). Overall GA status of the Go module is not stated on the page; Temporal's announcement calls the ADK integration generally available. Unverified until SP-0.
 - **ADR-011 (D27, merged 2026-12-08)** already supplies the inbound edge D12 needs: `nava-inbound`, endpoint-unique credentials, the uniform 401, replay windows, `inbound_correlation` and the event → relay → consumer → outbox signal hand-off.
 - **The interpreter today** (`internal/workflow/interp`): `waitSignal` runs one relative timer, continue-as-new happens only between `NextStep`s, unknown Directive kinds fail the run, and activities take 10 s and 10 attempts. D3, D6, D7 and D11 are shaped by these facts (TA citations `workflow.go:20,28,100-104,138,160-163,190-241`).
 
@@ -130,7 +133,8 @@ author: Solution Architect
 |---|---|---|
 | Go-native loop driven by `NextStep`, plus A2A external agents (chosen) | Default | One engine. Every call is visible before it runs. One external protocol. |
 | Framework runtime as our default, behind our own protocol (rev-0) | Rejected | Mid-run approvals and per-call audit need the engine to see each call. |
-| Framework Temporal integrations | Rejected | A second workflow engine in `nava`, worker certificates for AI processes, text in history. |
+| Google ADK for Go through Temporal's Go integration | **Preferred, SP-0 decides** | Go, inside our worker and guards, maintained by Google and Temporal. Needs D37 and drained upgrades. |
+| Framework Temporal integrations (Python or TypeScript) | Rejected | A second workflow engine in `nava`, worker certificates for AI processes, text in history. |
 | Two external protocols, our own ARP plus A2A (rev-1) | Rejected (TA-N7) | A2A already covers sync, async, push, poll, input-required and cancel. ARP becomes an A2A profile. |
 | Callback payload as the result (rev-1) | Rejected (SEC-B1) | A forged or replayed callback would choose the answer. |
 | Callback resolved by a new `SECURITY DEFINER` resolver (SEC-B1 option 2) | Rejected in favour of ADR-011 | ADR-011 already decides inbound identity. One edge, one rule. |
@@ -221,7 +225,7 @@ All tables are tenant tables with RLS and FORCE, `tenant_id` leading every prima
 | R4 | Injection can still steer an `act` agent within its subject scope and non-leaving actions | Security reviewer | Any CI-7 failure |
 | R5 | A leaked run token works until the run closes (at most 30 days), limited to its subject, tools and attempt | Security reviewer | Any token-leak incident; then sender-constrained (mTLS) tokens |
 | R6 | A2A moves; the adapter pins a version | Technical Lead | Next A2A major release |
-| R7 | We maintain our own agent loop | Technical Lead | SP-0 meets the TA-N9 criterion |
+| R7 | With ADK: ADK and plugin upgrades are workflow definition changes and need a drain (pending approvals lose their ids across an upgrade). With the fallback: we maintain our own loop | Technical Lead | Each ADK upgrade; SP-0 result |
 | R8 | An agent that cannot use any D27 scheme is poll-only, so its completion is seen up to 15 min late | Solution Architect | A tenant needs faster completion from such an agent |
 
 ## 8. Invariants
@@ -247,7 +251,7 @@ Epic 25's "no autonomous agents" becomes this rule: an agent may act up to the l
 
 | Spike | Question | CPU slot |
 |---|---|---|
-| SP-0 | Go-native loop against **one** framework (Pydantic AI) in plain mode behind A2A, on the same sample. **Overturn criterion (TA-N9):** the framework must pass CI-2, CI-3 and CI-5 (including a mid-run approval resumed in another process), expose every tool call before it runs, **and** either use ≤ 50 % of the glue lines or score ≥ 10 points higher on schema-valid output with the same model. Also checks the OTel GenAI status. | No (fake model) |
+| SP-0 | **ADK host (D3-ADK) against our own loop (D3)** on the same sample: classify, one `needs_approval` write approved and one rejected, a worker kill, continue-as-new mid-agent. ADK is adopted if it meets the TA-N9 criterion (CI-2, CI-3, CI-5 pass; every tool call visible before it runs) **and** four ADK checks: (a) with the D37 codec, no ticket or prompt text appears in any history; (b) our tenant guards apply to `nava.agent` (missing header fails, cross-tenant child or signal denied); (c) a rejection never runs the action and an approval resumes in another process; (d) replay of a recorded history passes after a patch-level ADK bump, and a minor bump is drained, never replayed. Also checks the OTel GenAI status. Pydantic AI is dropped from SP-0: ADK is the only framework that runs in Go inside our engine. | No (fake model) |
 | SP-1 | OpenAI-compatible `ModelProvider` against a real local model | Yes, short |
 | SP-3 | Crashes in every activity. Continue-as-new forced mid-agent and mid-async-wait, with the deadline still on time. Mixed-version rollout. A sync crash with remote staging applies exactly one effect. Confirms the history limits. | No |
 | SP-5 | Model conformance on vLLM, Ollama, Azure OpenAI and Bedrock | Yes, short |
@@ -275,7 +279,7 @@ SP-2 is dropped. D14 chooses opaque tokens, so nothing depends on Keycloak token
 | CI-14 | The eval gate blocks a version that fails or regresses. |
 | CI-15 | The hash chain verifies, and still verifies after the text expires. |
 | CI-16 | A run-view reader without read on field F never sees F's value. |
-| CI-17 | D35: an AI callback does not change the ticket `version`. Record writes and AI signals stay FIFO on one target. |
+| CI-17 | D35: an AI callback does not change the ticket `version`. Record writes and AI signals stay FIFO on one target. An approval signal enqueued right after the start is delivered after it, not marked dead. On an open run with a pending record-era signal, a new signal is delivered after it. |
 
 ## 12. Delivery shape (for the plan; the Technical Lead decides)
 
@@ -332,6 +336,12 @@ SP-2 is dropped. D14 chooses opaque tokens, so nothing depends on Keycloak token
 | TA-N8 hash encoding | **Accepted.** | D26, CI-15 |
 | TA-N9 SP-0 criterion | **Accepted.** One framework (Pydantic AI) in the bake-off. Running all three is the Technical Lead's cost call. | SP-0 |
 | CTO scope note | Shape-changing items are settled in this revision. The later items are listed in §12 step 8. | §12 |
+
+## Changelog from rev-2 (rev-2.1, after round 2)
+
+- D3-ADK: Google ADK for Go through Temporal's Go integration is the preferred loop host (founder's question on TICK-1311). Our own loop (D3) is the fallback. SP-0 decides between them.
+- D37: claim-check codec for `nava.agent` payloads.
+- D35: the Technical Architect's round-2 ordering rules (start at 0, cut-over seed, lock order), and the CI-17 additions.
 
 ## Changelog from rev-1
 

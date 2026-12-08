@@ -97,7 +97,7 @@ figure.diagram svg{max-width:100%;height:auto;display:block;margin:0 auto}
 </tr>
 <tr>
   <td><strong>I8</strong></td>
-  <td><strong>Contracts are the boundary. Configuration, not code. AI is advisory.</strong> Tenant code, plugins and AI reach data only through the capability contract or the public API, with a scoped token, and never reach the database or Temporal directly. A tenant change never needs DDL. The <strong>only</strong> tenant-motivated DDL is an operator-approved, measured, audited <em>indexed attribute</em> (<code>CREATE INDEX CONCURRENTLY … WHERE tenant_id = …</code>). It runs as a migrator-class job outside the tenant's change set (D25). Per-tenant numbering uses a counter table, not sequences. AI changes data only above an explicit confidence threshold, and the decision is recorded.</td>
+  <td><strong>Contracts are the boundary. Configuration, not code. AI is advisory.</strong> Tenant code, plugins and AI reach data only through the capability contract or the public API, with a scoped token, and never reach the database or Temporal directly. A tenant change never needs DDL. The <strong>only</strong> tenant-motivated DDL is an operator-approved, measured, audited <em>indexed attribute</em> (<code>CREATE INDEX CONCURRENTLY … WHERE tenant_id = …</code>). It runs as a migrator-class job outside the tenant's change set (D25). Per-tenant numbering uses a counter table, not sequences. AI changes data only above an explicit confidence threshold, and the decision is recorded. <strong>Amended by <a href="ADR-012-explained.html">ADR-012</a> D12 (pending acceptance):</strong> &quot;AI is advisory&quot; becomes &quot;AI reaches data only through the API or tool surface with a scoped token, and changes data only within the autonomy a tenant admin sets for that step, through the write pipeline, recorded&quot;.</td>
   <td>P1, P3, P14, P16, P20, P21; D25</td>
 </tr>
 <tr>
@@ -366,6 +366,7 @@ temporal custom server module: go.temporal.io/server v1.28.4 + go.temporal.io/ap
 </ul>
 <p><strong>Why bind on the id, not the alias:</strong> the alias is immutable (spike: 400 &quot;Cannot change the alias&quot;). The id is still the binding key, because a deleted and recreated organization could reuse an alias.</p>
 <h3>A.2 D22: Temporal access and the tenant path</h3>
+<p class="note"><strong>Amended by <a href="ADR-012-explained.html">ADR-012</a> D11 (pending acceptance):</strong> signal <code>target_seq</code> comes from a per-target <code>workflow_ref.signal_seq</code>, not from the record <code>version</code>. Producers that only signal no longer lock the record or bump its <code>version</code>. The ordering rules are in ADR-012 D11.</p>
 <p><strong>Network and TLS:</strong></p>
 <ul>
 <li>The frontend (7233) requires client certificates from the installation CA. A rogue CA fails at the handshake.</li>
