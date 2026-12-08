@@ -26,8 +26,7 @@ owner's approval. Design: <a href="../adr/adr-006-a2.html">ADR-006-A2</a> as cor
 E2-2a. Two more amendments, ADR-006-A4 (the driven count) and ADR-006-A5 (its
 range and <code>in</code> forms), were accepted on <code>main</code> and their code is on this
 story's branch. Story branch <code>TICK-1159/s21c-e2</code>. **In progress: the gate is
-green, and the story waits on two small A6 drift items in TICK-1099 and on its
-merge with <code>main</code>.**</p>
+green and every task is merged; the story waits on its merge with <code>main</code>.**</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>A list filtered on a value that matches 40% or more of a large ticket type,
 read by an agent whose row access rule narrows what they see, answers within
@@ -181,16 +180,23 @@ record can use up the budget and show "N+"; R-A5-2: retest the <code>in</code>
 ordering after a PostgreSQL ≥ 17 upgrade. All are cases of
 <code>AR-TICK-1022-01</code>.</li>
 </ul>
+<h2 id="closed-after-the-gate-tick-1099">Closed after the gate (TICK-1099)</h2>
+<ul>
+<li><strong>A6-7's counter</strong> <code>nava_records_list_count_path_total{path=&quot;leg&quot;|&quot;fallback&quot;|&quot;cancelled&quot;}</code>
+(PR #1155): one per list with a side count, labelled by path only. It
+carries R-A6-2's production trigger (cancelled share &gt; 50%) and E8-3's
+fallback share. The kit prints a <code>count_path</code> line per filtered cell.</li>
+<li><strong>ADR-006-E8</strong> (PR #1151, <a href="../adr/adr-006-e8.html">E8</a>): A2-2 rerun with the
+measured <code>page</code> p95. The count-leg formula gives 171 ms, so <code>CountBudget</code>
+stays 170 ms; the serial formula's 92 ms applies only to the fallback.
+Trigger E8-3: fallbacks plus leg acquires over 25 ms above 1% of budgeted
+counts.</li>
+</ul>
 <h2 id="still-open-before-acceptance">Still open before acceptance</h2>
 <ul>
-<li><strong>TICK-1099, two drift items against A6 / E2-2a:</strong>
-<code>nava_records_list_count_path_total{path}</code> (A6-7, so R-A6-2's trigger can
-be watched), and a rerun of A2-2's formula with the measured <code>page</code> p95
-(87–107 ms against the 94 ms term) to say whether 170 ms still holds.</li>
 <li><strong>Merge <code>main</code> into the story branch.</strong> <code>main</code> is ahead with the A4, A5 and
 E7 records and their handbook pages; the merge also turns those pages'
 status from "not built" to built.</li>
-<li>This page's handbook task, TICK-1249.</li>
 </ul>
 <p><a href="../stories/index.html">Back to the stories</a></p>
 </article>

@@ -63,8 +63,8 @@
 <li><strong>Overlap:</strong> server <code>request</code> p95 follows the larger of <code>page</code> and <code>count</code>, not their sum (Alice run 1: <code>page</code> 93, <code>count</code> 96, <code>request</code> 148 ms).</li>
 <li><strong><code>count_acquire</code>:</strong> 13 / 24 ms p50 / p95. <strong>Serial fallbacks (<code>count_serial</code>):</strong> 0–3 in about 650 counts per cell.</li>
 <li><strong>Postgres CPU (R-A6-1):</strong> a median of about 1 core with peaks of 4–6; not CPU-bound at the kit's concurrency.</li>
-<li><strong>E2-2a check:</strong> the <code>page</code> p95 on the <code>priority=1</code> cells read 87–107 ms against A2-2's 94 ms term. The A2-2 rerun is open in TICK-1099.</li>
-<li><strong>Not shipped yet:</strong> A6-7's <code>nava_records_list_count_path_total{path=&quot;leg&quot;|&quot;fallback&quot;|&quot;cancelled&quot;}</code> counter, needed to watch R-A6-2 (cancelled share &gt; 50%). Open in TICK-1099.</li>
+<li><strong>E2-2a check:</strong> the <code>page</code> p95 on the <code>priority=1</code> cells read 87–107 ms against A2-2's 94 ms term. <a href="../adr/adr-006-e8.html">E8</a> reran A2-2: 171 ms on the count-leg path, so <code>CountBudget</code> stays 170 ms.</li>
+<li><strong>A6-7's counter</strong>, <code>nava_records_list_count_path_total{path=&quot;leg&quot;|&quot;fallback&quot;|&quot;cancelled&quot;}</code>, shipped in PR #1155. It watches R-A6-2 (cancelled share &gt; 50%).</li>
 </ul>
 <h2 id="accepted-risk">Accepted risk</h2>
 <p>None new. The residuals are tracked in the A6 record:</p>
