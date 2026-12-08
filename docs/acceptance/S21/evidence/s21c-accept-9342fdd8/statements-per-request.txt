@@ -1,0 +1,154 @@
+Every statement logged during the probe window (one line each: UTC time, backend pid, ms, query start). Keycloak (CLIENT/USER tables) and the relay's outbox poll are other services.
+04:44:15.060 6666     0.60  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:15.358 6636     0.06  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:15.359 6636     0.04  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:15.565 6666     0.39  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:15.569 6636     0.13  select ue1_0.ID,ue1_0.CREATED_TIMESTAMP,ue1_0.EMAIL,ue1_0.EMAIL_CONSTRAINT,ue1_0.EMAIL_VERIFIED,ue1_0.ENABLED,ue1_0.FEDERATION_LINK,ue1_0.FIRST_NAME,ue1_0.LA
+04:44:15.572 6636     0.04  select puse1_0.OFFLINE_FLAG,puse1_0.USER_SESSION_ID,puse1_0.BROKER_SESSION_ID,puse1_0.CREATED_ON,puse1_0.DATA,puse1_0.LAST_SESSION_REFRESH,puse1_0.LAST_SESSI
+04:44:15.580 6636     0.07  select pcse1_0.CLIENT_ID,pcse1_0.CLIENT_STORAGE_PROVIDER,pcse1_0.EXTERNAL_CLIENT_ID,pcse1_0.OFFLINE_FLAG,pcse1_0.USER_SESSION_ID,pcse1_0.DATA,pcse1_0.REALM_I
+04:44:15.594 6636     0.07  select re1_0.ID,re1_0.CLIENT,re1_0.CLIENT_REALM_CONSTRAINT,re1_0.CLIENT_ROLE,re1_0.DESCRIPTION,re1_0.NAME,re1_0.REALM_ID from KEYCLOAK_ROLE re1_0 where re1_0
+04:44:15.603 6636     0.06  select puse1_0.OFFLINE_FLAG,puse1_0.USER_SESSION_ID,puse1_0.BROKER_SESSION_ID,puse1_0.CREATED_ON,puse1_0.DATA,puse1_0.LAST_SESSION_REFRESH,puse1_0.LAST_SESSI
+04:44:15.605 6636     0.05  select pcse1_0.CLIENT_ID,pcse1_0.CLIENT_STORAGE_PROVIDER,pcse1_0.EXTERNAL_CLIENT_ID,pcse1_0.OFFLINE_FLAG,pcse1_0.USER_SESSION_ID,pcse1_0.DATA,pcse1_0.REALM_I
+04:44:15.606 6636     0.15  insert into OFFLINE_USER_SESSION (BROKER_SESSION_ID,CREATED_ON,DATA,LAST_SESSION_REFRESH,LAST_SESSION_REFRESH_COARSE,REALM_ID,REMEMBER_ME,SESSION_BUCKET,USER
+04:44:15.607 6636     0.10  insert into OFFLINE_CLIENT_SESSION (DATA,REALM_ID,TIMESTAMP,VERSION,CLIENT_ID,CLIENT_STORAGE_PROVIDER,EXTERNAL_CLIENT_ID,OFFLINE_FLAG,USER_SESSION_ID) values
+04:44:15.655 6674     0.10  SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2 Query Parameters: $1 = 'http://localhost:18081/realms/nava', $2 
+04:44:15.658 6674     0.05  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:15.660 6674     0.05  SELECT state FROM tenants WHERE id = $1 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.15..8.17 rows=1 width=32) (actual time=0
+04:44:15.664 6674     0.03  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:15.667 6674     0.40  SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
+04:44:15.669 6674     0.02  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.016..0.017 ro
+04:44:15.676 6674     0.17  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:15.678 6674     0.05  SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'incident' Result (co
+04:44:15.684 6674     0.26  SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d
+04:44:15.687 6674     0.04  SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2 Query Parameters
+04:44:15.692 6674     0.02  SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM (
+04:44:15.694 6682     0.05  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.040..0.041 ro
+04:44:15.732 6682    22.43  WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precision AND NOT EXISTS 
+04:44:15.735 6674     3.66  SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.assignment_group_id
+04:44:15.738 6674     0.10  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:16.069 6666     0.29  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:16.355 6636     0.06  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:16.359 6636     0.14  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:16.574 6666     0.34  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:17.080 6666     0.99  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:17.276 6674     0.07  SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2 Query Parameters: $1 = 'http://localhost:18081/realms/nava', $2 
+04:44:17.279 6674     0.03  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:17.282 6674     0.10  SELECT state FROM tenants WHERE id = $1 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.15..8.17 rows=1 width=32) (actual time=0
+04:44:17.284 6674     0.02  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:17.286 6674     0.10  SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
+04:44:17.289 6674     0.03  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.021..0.022 ro
+04:44:17.299 6674     0.23  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:17.301 6674     0.06  SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'incident' Result (co
+04:44:17.304 6674     0.35  SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d
+04:44:17.307 6674     0.06  SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2 Query Parameters
+04:44:17.311 6674     0.04  SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM (
+04:44:17.311 6682     0.03  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.018..0.018 ro
+04:44:17.342 6682    21.96  WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precision AND NOT EXISTS 
+04:44:17.345 6674     3.78  SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.assignment_group_id
+04:44:17.349 6674     0.24  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:17.356 6636     0.05  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:17.360 6636     0.07  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:17.586 6666     0.47  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:18.091 6666     0.23  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:18.357 6636     0.05  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:18.359 6636     0.13  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:18.594 6666     0.21  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:18.876 6692     0.08  SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2 Query Parameters: $1 = 'http://localhost:18081/realms/nava', $2 
+04:44:18.881 6692     0.13  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:18.882 6692     0.04  SELECT state FROM tenants WHERE id = $1 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.15..8.17 rows=1 width=32) (actual time=0
+04:44:18.884 6692     0.01  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:18.886 6692     0.09  SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
+04:44:18.887 6692     0.02  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.011..0.012 ro
+04:44:18.893 6692     0.11  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:18.895 6692     0.04  SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'incident' Result (co
+04:44:18.898 6692     0.12  SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d
+04:44:18.900 6692     0.03  SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2 Query Parameters
+04:44:18.903 6682     0.02  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.011..0.012 ro
+04:44:18.903 6692     0.02  SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM (
+04:44:18.919 6682    11.73  WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precision AND NOT EXISTS 
+04:44:18.920 6692     2.03  SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.assignment_group_id
+04:44:18.922 6692     0.07  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:19.055 6636     0.01  SELECT 1 Result (cost=0.00..0.01 rows=1 width=4) (actual time=0.002..0.003 rows=1 loops=1)
+04:44:19.099 6666     0.21  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:19.354 6636     0.05  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:19.356 6636     0.05  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:19.602 6666     0.21  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:20.106 6666     0.36  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:20.357 6636     0.06  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:20.360 6636     0.05  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:20.438 6692     0.05  SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2 Query Parameters: $1 = 'http://localhost:18081/realms/nava', $2 
+04:44:20.439 6692     0.02  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:20.441 6692     0.04  SELECT state FROM tenants WHERE id = $1 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.15..8.17 rows=1 width=32) (actual time=0
+04:44:20.443 6692     0.02  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:20.445 6692     0.09  SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
+04:44:20.448 6692     0.02  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.014..0.015 ro
+04:44:20.452 6692     0.19  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:20.455 6692     0.08  SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'incident' Result (co
+04:44:20.459 6692     0.17  SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d
+04:44:20.461 6692     0.06  SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2 Query Parameters
+04:44:20.466 6692     0.04  SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM (
+04:44:20.467 6682     0.02  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.014..0.015 ro
+04:44:20.485 6682    11.72  SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester
+04:44:20.490 6692    17.29  SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.assignment_group_id
+04:44:20.493 6692     0.09  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:20.611 6666     0.33  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:21.116 6666     0.31  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:21.354 6636     0.04  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:21.356 6636     0.02  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:21.620 6666     0.31  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:22.027 6692     0.12  SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2 Query Parameters: $1 = 'http://localhost:18081/realms/nava', $2 
+04:44:22.029 6692     0.02  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:22.031 6692     0.05  SELECT state FROM tenants WHERE id = $1 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.15..8.17 rows=1 width=32) (actual time=0
+04:44:22.032 6692     0.01  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:22.034 6692     0.08  SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
+04:44:22.035 6692     0.02  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.015..0.015 ro
+04:44:22.039 6692     0.07  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:22.040 6692     0.05  SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'incident' Result (co
+04:44:22.043 6692     0.13  SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d
+04:44:22.046 6692     0.06  SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2 Query Parameters
+04:44:22.052 6692     0.14  SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM (
+04:44:22.053 6682     0.01  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.011..0.011 ro
+04:44:22.068 6682    10.27  SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester
+04:44:22.069 6692    12.30  SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.assignment_group_id
+04:44:22.072 6692     0.09  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:22.122 6666     0.23  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:22.355 6636     0.06  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:22.357 6636     0.04  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:22.427 6636     0.03  select re1_0.ID from REALM re1_0 Seq Scan on realm re1_0 (cost=0.00..10.10 rows=10 width=90) (actual time=0.017..0.021 rows=3 loops=1) Buffers: shared hit=2
+04:44:22.430 6636     0.17  select sce1_0.SERVER_CONFIG_KEY from SERVER_CONFIG sce1_0 Seq Scan on server_config sce1_0 (cost=0.00..11.40 rows=140 width=516) (actual time=0.154..0.156 ro
+04:44:22.438 6636     0.11  select sce1_0.SERVER_CONFIG_KEY,sce1_0.VALUE,sce1_0.VERSION from SERVER_CONFIG sce1_0 where sce1_0.SERVER_CONFIG_KEY=$1 Query Parameters: $1 = 'exp-realm-log
+04:44:22.438 6636     0.08  update SERVER_CONFIG set VALUE=$1,VERSION=$2 where SERVER_CONFIG_KEY=$3 and VERSION=$4 Query Parameters: $1 = '1796705062', $2 = '4', $3 = 'exp-realm-login-f
+04:44:22.440 6636     0.04  select VERSION as version_ from SERVER_CONFIG where SERVER_CONFIG_KEY=$1 Query Parameters: $1 = 'exp-realm-login-failure-689f0ccb-b033-424e-b45f-68fdbcaf7c6d
+04:44:22.444 6636     0.01  select lfe1_0.USER_ID from LOGIN_FAILURE lfe1_0 where lfe1_0.REALM_ID=$1 and lfe1_0.LAST_FAILURE<$2 fetch first $3 rows only Query Parameters: $1 = '689f0ccb
+04:44:22.450 6636     0.04  select sce1_0.SERVER_CONFIG_KEY,sce1_0.VALUE,sce1_0.VERSION from SERVER_CONFIG sce1_0 where sce1_0.SERVER_CONFIG_KEY=$1 Query Parameters: $1 = 'exp-realm-log
+04:44:22.450 6636     0.06  update SERVER_CONFIG set VALUE=$1,VERSION=$2 where SERVER_CONFIG_KEY=$3 and VERSION=$4 Query Parameters: $1 = '1796705062', $2 = '4', $3 = 'exp-realm-login-f
+04:44:22.451 6636     0.03  select VERSION as version_ from SERVER_CONFIG where SERVER_CONFIG_KEY=$1 Query Parameters: $1 = 'exp-realm-login-failure-b6def09b-4622-44b2-bf3a-363306f2a4ac
+04:44:22.453 6636     0.01  select lfe1_0.USER_ID from LOGIN_FAILURE lfe1_0 where lfe1_0.REALM_ID=$1 and lfe1_0.LAST_FAILURE<$2 fetch first $3 rows only Query Parameters: $1 = 'b6def09b
+04:44:22.455 6636     0.03  select sce1_0.SERVER_CONFIG_KEY,sce1_0.VALUE,sce1_0.VERSION from SERVER_CONFIG sce1_0 where sce1_0.SERVER_CONFIG_KEY=$1 Query Parameters: $1 = 'exp-realm-log
+04:44:22.456 6636     0.08  update SERVER_CONFIG set VALUE=$1,VERSION=$2 where SERVER_CONFIG_KEY=$3 and VERSION=$4 Query Parameters: $1 = '1796705062', $2 = '4', $3 = 'exp-realm-login-f
+04:44:22.457 6636     0.02  select VERSION as version_ from SERVER_CONFIG where SERVER_CONFIG_KEY=$1 Query Parameters: $1 = 'exp-realm-login-failure-d5d27dbe-1ef9-4b85-a62b-2c7d6b37d56b
+04:44:22.459 6636     0.02  select lfe1_0.USER_ID from LOGIN_FAILURE lfe1_0 where lfe1_0.REALM_ID=$1 and lfe1_0.LAST_FAILURE<$2 fetch first $3 rows only Query Parameters: $1 = 'd5d27dbe
+04:44:22.627 6666     0.68  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:23.131 6666     0.18  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:23.354 6636     0.05  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:23.357 6636     0.03  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:23.598 6692     0.04  SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2 Query Parameters: $1 = 'http://localhost:18081/realms/nava', $2 
+04:44:23.599 6692     0.01  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:23.599 6692     0.03  SELECT state FROM tenants WHERE id = $1 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.15..8.17 rows=1 width=32) (actual time=0
+04:44:23.600 6692     0.01  SELECT set_config('app.tenant_id', $1, true) Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1' Result (cost=0.00..0.01 rows=1 width=32) (actual t
+04:44:23.601 6692     0.06  SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_id = p.id
+04:44:23.602 6692     0.01  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.008..0.008 ro
+04:44:23.605 6692     0.07  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:23.608 6692     0.06  SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2 Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = 'incident' Result (co
+04:44:23.611 6692     0.15  SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d
+04:44:23.612 6692     0.04  SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2 Query Parameters
+04:44:23.614 6692     0.02  SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM (
+04:44:23.614 6682     0.01  BEGIN; SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', true) Result (cost=0.00..0.01 rows=1 width=32) (actual time=0.010..0.010 ro
+04:44:23.627 6682     9.77  SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester
+04:44:23.630 6692    10.70  SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.assignment_group_id
+04:44:23.631 6692     0.06  SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.states, v.compat, 
+04:44:23.634 6666     0.20  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:24.138 6666     0.34  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)
+04:44:24.356 6636     0.06  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:24.358 6636     0.04  select ce1_0.ID from CLIENT ce1_0 where ce1_0.CLIENT_ID=$1 and ce1_0.REALM_ID=$2 Query Parameters: $1 = 'nava-health-probe', $2 = 'd5d27dbe-1ef9-4b85-a62b-2c
+04:44:24.644 6666     0.66  WITH RECURSIVE tenants AS ( (SELECT tenant_id FROM outbox WHERE dispatched_at IS NULL AND dead_at IS NULL ORDER BY tenant_id LIMIT 1)

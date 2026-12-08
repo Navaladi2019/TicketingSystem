@@ -4597,6 +4597,24 @@ test("tenant A's list is the tenant A scan, short of the all-tenant scan by tena
 // keep-alive socket from S21.18 closed under this request: socket hang up,
 // no tests, no cells in the evidence (TICK-1195 rerun, 2026-11-27).
 """ + S21_T + """
+// Settle gate (TICK-1159, 2026-12-08): in every run a field backfill
+// finished a few seconds into the cells, adding write load the kit did not
+// control. With s21_settle_dir set (run-kit.sh sets it), announce that the
+// cells are next and wait for run-kit.sh to release them once every field
+// index is ready and idle and the tables are analysed. Waiting here, after
+// this request, keeps the keep-alive socket problem above out of it.
+const gate = N.v('s21_settle_dir');
+if (gate) {
+  const fs = require('fs');
+  const path = require('path');
+  fs.writeFileSync(path.join(gate, '.s21-at-cells'), new Date().toISOString());
+  const g0 = Date.now();
+  while (!fs.existsSync(path.join(gate, '.s21-settled'))) {
+    if (Date.now() - g0 > 1800 * 1000) throw new Error('s21: run-kit.sh did not release the settle gate within 1800 s');
+    await bru.sleep(2000);
+  }
+  console.log(`S21.19 settle gate released after ${Math.round((Date.now() - g0) / 1000)} s`);
+}
 const secs = Number(N.v('s21_p95_seconds') || 15);
 const a = Number(N.v('s21_a_n'));
 const share = (n) => Math.round((Number(N.v(n)) / a) * 10000) / 100 + '%';

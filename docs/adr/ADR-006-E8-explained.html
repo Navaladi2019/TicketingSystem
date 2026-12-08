@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADR-006 erratum E8 explained: the count's 170 ms budget, recomputed with the measured page time</title>
+<style>
+  :root { --fg:#1f2933; --muted:#52606d; --bg:#ffffff; --card:#f5f7fa; --line:#d9e2ec; --ok:#2f7d4f; --bad:#b42318; --warn:#9a6700; --accent:#3b5bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e4e7eb; --muted:#9aa5b1; --bg:#14181d; --card:#1f252c; --line:#323f4b; --ok:#5fc48a; --bad:#f97066; --warn:#e3b341; --accent:#8da2fb; } }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); max-width: 880px; margin: 2rem auto; padding: 0 1.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .status { display:inline-block; padding:.15rem .6rem; border-radius: 999px; background: var(--card); border:1px solid var(--line); color: var(--warn); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding: .9rem 1.1rem; margin: 1rem 0; }
+  table { border-collapse: collapse; width:100%; margin: .8rem 0; font-size: .95rem; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align: top; }
+  th { background: var(--card); }
+  .ok { color: var(--ok); font-weight:600; } .bad { color: var(--bad); font-weight:600; } .warn { color: var(--warn); font-weight:600; }
+  code { font-size: .9em; background: var(--card); padding: 0 .25rem; border-radius: 4px; }
+  svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+  svg .h { fill: var(--muted); opacity:.55; } svg .pg { fill: var(--accent); opacity:.75; } svg .ct { fill: var(--warn); opacity:.75; } svg .os { fill: var(--bad); opacity:.6; } svg .mg { fill: var(--ok); opacity:.45; } svg .ac { fill: var(--muted); opacity:.9; }
+  svg .lim { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 5 4; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>ADR-006 erratum E8: the count's 170 ms budget, recomputed with the measured page time</h1>
+<p><span class="status" style="color:var(--ok)">ACCEPTED, rev 1</span> &nbsp; 2026-12-08 &nbsp;·&nbsp; issue TICK-1099 &nbsp;·&nbsp; amends A2-2 (as re-derived by E2-1) &nbsp;·&nbsp; <code>CountBudget</code> stays 170 ms</p>
+
+<div class="card">
+<strong>The decision in one paragraph.</strong> A filtered ticket list has a 350 ms limit. Part of it goes to the <dfn>count</dfn> (the "how many match" query), which may run for at most 170 ms before the list shows "N+" instead of a number. That 170 ms was worked out assuming the count runs <em>after</em> the page and the page takes 94 ms. The latest test run measured the page at up to 107 ms, and the old sum no longer fits. But since amendment A6 the count runs <em>at the same time</em> as the page on its own connection, so the page time is no longer added on. Recomputed for how the system actually runs, the budget comes out at 171 ms, so <strong>170 ms stays</strong>. The condition: almost every count must keep getting its own connection (today 99.5% or more do).
+</div>
+
+<h2>1. The problem in plain words</h2>
+<p>When amendment A2 set the count's time limit, it split the 350 ms like a bill: the rest of the request (94 ms), a few database round trips (6 ms), a safety margin (35 ms), the time a cancelled query takes to actually stop (40 ms), and what is left for the count. Last week's change E2-2a stopped the page query from using extra worker processes, and said the 94 ms figure had to be re-checked. The S21c test run on 2026-12-08 measured it.</p>
+<table>
+<tr><th>Run (all on a quiet machine)</th><th>Page, slowest cell, p95</th><th>Times the count had to wait and run after the page</th><th>Slowest 350 ms list, p95</th></tr>
+<tr><td>Smoke (unscored)</td><td>107 ms</td><td>2 of 624</td><td>260 ms</td></tr>
+<tr><td>Scored 1</td><td>93 ms</td><td>1 of 567</td><td>204 ms</td></tr>
+<tr><td>Scored 2</td><td>99 ms</td><td>3 of 625</td><td>187 ms</td></tr>
+</table>
+<p><dfn>p95</dfn>: 95% of requests were at least this fast.</p>
+
+<h2>2. Two ways to do the sum</h2>
+<svg viewBox="0 0 820 170" width="100%" role="img" aria-label="Old serial sum: 70 + 107 + 6 + 40 + 35 leaves 92 ms. New overlapped sum: 70 + 25 + 9 + 40 + 35 leaves 171 ms">
+  <text x="10" y="30" style="font-weight:600">Old (count after page)</text>
+  <rect class="h" x="200" y="15" width="70" height="22"/><text x="203" y="31">rest 70</text>
+  <rect class="pg" x="270" y="15" width="107" height="22"/><text x="273" y="31">page 107</text>
+  <rect class="ct" x="383" y="15" width="92" height="22"/><text x="386" y="31">count 92</text>
+  <rect class="os" x="475" y="15" width="40" height="22"/><text x="477" y="31" style="font-size:10px">stop 40</text>
+  <rect class="mg" x="515" y="15" width="35" height="22"/><text x="517" y="31" style="font-size:10px">margin</text>
+  <text x="560" y="31" class="muted">92 ms is below the 100 ms floor</text>
+  <text x="10" y="90" style="font-weight:600">New (count beside page)</text>
+  <rect class="h" x="200" y="75" width="70" height="22"/><text x="203" y="91">rest 70</text>
+  <rect class="ac" x="270" y="75" width="25" height="22"/><text x="271" y="91" style="font-size:9px">wait</text>
+  <rect class="ct" x="304" y="75" width="171" height="22"/><text x="310" y="91">count 171 → 170</text>
+  <rect class="os" x="475" y="75" width="40" height="22"/><text x="477" y="91" style="font-size:10px">stop 40</text>
+  <rect class="mg" x="515" y="75" width="35" height="22"/><text x="517" y="91" style="font-size:10px">margin</text>
+  <rect class="pg" x="270" y="102" width="107" height="12"/><text x="380" y="112" style="font-size:10px">page runs at the same time (107), hidden under the count</text>
+  <line class="lim" x1="550" y1="5" x2="550" y2="125"/><text x="556" y="140">350 ms limit (the small gaps are database round trips: 6 ms old, 9 ms new)</text>
+</svg>
+<table>
+<tr><th>Option</th><th>Result</th><th>Call</th></tr>
+<tr><td>A. Recompute for the overlapped path (how 99.5%+ of requests run)</td><td>171 ms, so 170 ms stays</td><td class="ok">Chosen</td></tr>
+<tr><td>B. Recompute the old way (count after page)</td><td>92 ms, below the 100 ms floor; would go to the CTO</td><td class="bad">Rejected: it prices the rare fallback as if every request took it</td></tr>
+<tr><td>C. Lower the budget to 140 ms anyway</td><td>More "N+" totals, no measured benefit</td><td class="bad">Rejected</td></tr>
+<tr><td>D. Keep 94 ms and ignore the measurement</td><td>The measured runs were clean</td><td class="bad">Rejected</td></tr>
+</table>
+
+<h2>3. The decision</h2>
+<ul>
+<li><strong>The count's budget stays 170 ms.</strong> No code changes.</li>
+<li><strong>The page time leaves the budget sum.</strong> It becomes a condition instead: the page must stay under 244 ms at p95 (measured: 107 ms or less).</li>
+<li><strong>It is a budget for the slowest 5% of requests, not a promise for every single one.</strong> The 25 ms "wait" is what almost every count waits for its connection, not a hard cap; a count that gets its connection late behaves like the old serial path. So the rare slow cases (counts that run after the page, plus counts that waited more than 25 ms) must together stay within 1% of requests, inside the 5% that p95 allows. The final check is always the measured list time, which came in at 151–204 ms against 350.</li>
+<li><strong>Condition:</strong> if counts that ran after the page plus counts that waited more than 25 ms for their connection go above 1% (in a test cell or in production), the old sum applies again and the decision goes back to the CTO, with options: a bigger count pool, a cheaper page, or a lower budget. Measured: at most 0.48% + 0.23%.</li>
+</ul>
+
+<h2>4. What we are accepting</h2>
+<div class="card">
+<strong>Thin slack on paper (R-E8-2).</strong> The sum leaves 1 ms before rounding. We look again if the no-filter list gets slower than 70 ms at p95, or the slow-case share above passes 1%. Each part is a deliberately high estimate, though: the "rest" figure includes about 24 ms of that list's own database work, and the "stop" figure is 40 ms where the cleanest measurement was 22 ms. In practice the slowest 350 ms list ran at 260 ms or less.<br><br>
+<strong>Depends on the count pool (R-E8-1).</strong> The budget now relies on almost every count getting its own connection. The fallback share is watched (in the test kit today; a production counter is being added in the same task).
+</div>
+
+<h2>5. Evidence</h2>
+<ul>
+<li>S21c gate runs on build <code>ae77d03b8</code>: <code>docs/acceptance/S21/evidence/a4-r2-smoke/</code>, <code>a4-r2-1/</code>, <code>a4-r2-2/</code> (the <code>p95.txt</code> server phase lines).</li>
+<li>Inputs and arithmetic: <code>docs/adr/ADR-006/E8/source.md</code>.</li>
+</ul>
+<p class="muted">Accepted 2026-12-08 after the Technical Architect's critique (no blocking items; three text changes taken as written).</p>
+</body>
+</html>

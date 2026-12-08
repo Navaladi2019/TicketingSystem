@@ -1,0 +1,2 @@
+{"time":"2026-12-06T11:42:02.011097272Z","level":"INFO","msg":"Started Worker","Namespace":"nava","TaskQueue":"schema-backfill","WorkerID":"1@349e6e95e5cc@"}
+{"time":"2026-12-06T11:42:49.150559658Z","level":"INFO","msg":"field index removed","tenant_id":"00000000-0000-4000-8000-0000000000a1","field_id":"78d7c9cd-da4a-4b9c-9027-44dcc2c27e7b","workflow_id":"t:00000000-0000-4000-8000-0000000000a1:field_index.remove.run:78d7c9cd-da4a-4b9c-9027-44dcc2c27e7b:2","trace_id":"6d808383772e38dd68cd0c4116303fa1","span_id":"1d2a45385001f285"}

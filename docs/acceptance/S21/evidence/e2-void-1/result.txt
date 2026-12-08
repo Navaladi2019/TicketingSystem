@@ -1,0 +1,1 @@
+s21: VOID (admin no-filter control p95 97 ms > 80 ms) at 924f2c785bd7dc654fc2808cb7ac2382a7f48842; kit FAILED: S21, not counted; evidence in docs/acceptance/S21/evidence (2026-12-06T10:26:49Z)

@@ -1,0 +1,46 @@
+pg_stat_statements on the 9342fdd8 quiet-host run stack (preloaded from boot through compose.override.yaml; covers the whole run). Captured 2026-12-08T06:27:37Z.
+CREATE EXTENSION
+ rolname  | calls | total_ms | mean_ms | max_ms | shared_blks_hit | shared_blks_read |                                                                    query                                                                     
+----------+-------+----------+---------+--------+-----------------+------------------+----------------------------------------------------------------------------------------------------------------------------------------------
+ nava_app |  1330 |  50508.3 |   37.98 |  104.7 |        13453909 |           158230 | SELECT count(*) FROM (SELECT $9 FROM ((SELECT $10 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT $
+ nava_app |  1331 |  30919.4 |   23.23 |  118.7 |        10980306 |             4714 | SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.as
+ nava_app |  1330 |  26354.2 |   19.82 |  123.2 |        13029049 |             2944 | SELECT x.tenant_id, x.id, x.entity_definition_id, d.key, x.version, x.schema_version, x.number, x.state, x.requester_id, x.assignee_id, x.as
+ nava_app |  1350 |  18508.5 |   13.71 |   49.3 |        10477253 |             2581 | WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precisio
+ nava_app |   666 |   8687.6 |   13.04 |   55.6 |         3033758 |              538 | SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.as
+ nava_app |   668 |   6912.1 |   10.35 |   52.2 |         3039743 |              993 | SELECT count(*) FROM (SELECT $10 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ($11 OR (r.requester_id IS NOT NU
+ nava_app |   664 |   4831.8 |    7.28 |   23.7 |         1682175 |              401 | SELECT x.tenant_id, x.id, x.entity_definition_id, d.key, x.version, x.schema_version, x.number, x.state, x.requester_id, x.assignee_id, x.as
+ nava_app |   664 |   4103.6 |    6.18 |   18.7 |          488539 |            46642 | SELECT count(*) FROM (SELECT $7 FROM ((SELECT $8 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND $9 AND (((r.assig
+ nava_app |   664 |    804.8 |    1.21 |    8.3 |          162016 |                0 | SELECT x.tenant_id, x.id, x.entity_definition_id, d.key, x.version, x.schema_version, x.number, x.state, x.requester_id, x.assignee_id, x.as
+ nava_app |  5561 |    519.8 |    0.09 |    1.9 |           22221 |               50 | SELECT a.entity_definition_id, a.version, a.rules, a.masks FROM entity_definitions d JOIN acl_versions a ON a.tenant_id = d.tenant_id AND a.
+ nava_app |    19 |    494.2 |   26.01 |   48.6 |          307350 |               13 | SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.as
+ nava_app |   665 |    452.9 |    0.68 |    4.5 |           11570 |            15725 | SELECT count(*) FROM (SELECT $6 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ($7 OR (r.requester_id IS NOT NULL
+ nava_app |   665 |    449.1 |    0.68 |    4.3 |            7302 |                8 | SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.as
+ nava_app |  5564 |    446.2 |    0.08 |    2.0 |           33230 |               51 | SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.s
+ nava_app |  5351 |    426.3 |    0.08 |    2.4 |           21404 |                1 | SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text, v.schema_sha256, v.fixed_columns, v.s
+ nava_app |  5562 |    370.2 |    0.07 |    1.7 |           22157 |               91 | SELECT p.id, p.enabled, p.federated_links, ARRAY(SELECT gm.group_id FROM group_members gm WHERE gm.tenant_id = p.tenant_id AND gm.principal_
+ nava_app |  5562 |    245.0 |    0.04 |    1.6 |           11076 |               48 | SELECT tenant_id, idp_aliases FROM tenant_identity_binding WHERE issuer = $1 AND org_id = $2
+ nava_app |  5503 |    214.7 |    0.04 |    4.2 |           11006 |                0 | SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2
+ nava_app |    22 |    207.5 |    9.43 |   19.6 |           53180 |              368 | SELECT count(*) FROM (SELECT $11 FROM ((SELECT $12 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND EXISTS (SELECT 
+ nava_app |  9411 |    159.6 |    0.02 |    1.4 |               0 |                0 | SELECT set_config($1, $2, $3)
+ nava_app |  9264 |    154.2 |    0.02 |   13.5 |               0 |                0 | SET LOCAL max_parallel_workers_per_gather = 0
+ nava_app |  5562 |    149.6 |    0.03 |    0.7 |           11082 |               42 | SELECT state FROM tenants WHERE id = $1
+ nava_app | 11292 |    146.6 |    0.01 |    1.0 |               0 |                0 | SELECT set_config($2, $1, $3)
+ nava_app |  4163 |    136.9 |    0.03 |    0.9 |            4195 |                7 | SELECT id, field_key, value_type, state, progress, storage, slot FROM record_index_fields WHERE tenant_id = $1 AND entity_definition_id = $2
+ nava_app |    56 |    107.6 |    1.92 |    8.8 |            4621 |               55 | WITH ins AS ( INSERT INTO records (tenant_id, id, version, entity_definition_id, schema_version, number, state, requester_id, assignee_id, a
+ nava_app |  4056 |     85.9 |    0.02 |    2.5 |            8112 |                0 | SELECT b.state, b.target_version, b.default_keys, b.rewritten, b.skipped, b.failed, b.started_at, b.finished_at, (SELECT count(*) FROM ( SEL
+ nava_app |  3771 |     67.2 |    0.02 |    1.9 |               0 |                0 | SET LOCAL statement_timeout = '170'
+ nava_app |    56 |     46.7 |    0.83 |    2.5 |            1575 |                8 | INSERT INTO rfv_num (tenant_id, field_id, record_id, ord, value) SELECT NEW.tenant_id, f.id, NEW.id, c.ord, c.value_num FROM record_field_co
+ nava_app | 20591 |     37.6 |    0.00 |    1.3 |               0 |                0 | BEGIN
+ nava_app |    67 |     29.3 |    0.44 |    2.7 |            1603 |               31 | INSERT INTO audit_log ( tenant_id, id, domain, action, subject_type, subject_id, entity_definition_id, version_before, version_after, actor_
+ nava_app | 16643 |     28.2 |    0.00 |    0.4 |               0 |                0 | commit
+ nava_app |    12 |     19.2 |    1.60 |    3.3 |             360 |               11 | INSERT INTO rfv_ts (tenant_id, field_id, record_id, ord, value) SELECT NEW.tenant_id, f.id, NEW.id, c.ord, c.value_ts FROM record_field_coer
+ nava_app |     6 |     17.2 |    2.86 |    4.5 |             459 |               40 | UPDATE records SET schema_version = $3, state = $4, requester_id = $5, assignee_id = $6, assignment_group_id = $7, updated_at = $8, data = $
+ nava_app |   356 |     16.4 |    0.05 |    2.0 |             356 |                0 | SELECT r.rolname, r.rolsuper, r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user
+ nava_app |     3 |     11.1 |    3.69 |    7.6 |             685 |                0 | INSERT INTO acl_versions (tenant_id, entity_definition_id, version, rules, masks, published_by) VALUES ($1, $2, $3, $4::text::jsonb, $5::tex
+ nava_app |     2 |     10.9 |    5.43 |    6.2 |            6708 |                0 | SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.as
+ nava_app |  3605 |      8.3 |    0.00 |    0.3 |               0 |                0 | rollback
+ nava_app |    56 |      7.0 |    0.13 |    0.9 |             440 |                4 | INSERT INTO record_counters (tenant_id, entity_definition_id, scope_key, next) VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, entity_defini
+ nava_app |    65 |      6.1 |    0.09 |    0.3 |             322 |               10 | INSERT INTO idempotency_keys (tenant_id, principal_id, key, request_hash, lease_until, expires_at) VALUES ($1, $2, $3, $4, now() + $5::doubl
+ nava_app |    38 |      4.0 |    0.11 |    0.4 |             147 |              103 | SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state, r.requester_id, r.assignee_id, r.as
+(40 rows)
+

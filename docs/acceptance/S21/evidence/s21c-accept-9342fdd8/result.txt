@@ -1,0 +1,1 @@
+s21: FAILED: S21 at 9342fdd8e9b73fa91a8dc25e8a9f81ea49226ee4; flagged (admin no-filter control p95 99 ms > 80 ms; Alice no-filter control p95 110 ms > 80 ms); the run counts on its cells; evidence in docs/acceptance/S21/evidence/s21c-accept-9342fdd8 (2026-12-08T04:39:11Z)

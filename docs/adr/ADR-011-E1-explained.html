@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-011 erratum E1 explained: the certificate-pinned webhook scheme uses tls.RequestClientCert</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-08</span> <span class="src">ADR-011-E1 · issue TICK-1315 · amends ADR-011 D7 (wording) · source: Spike S1, Technical Architect</span>
+
+<h1>The certificate-pinned webhook scheme uses <code>tls.RequestClientCert</code>, checked on every request</h1>
+
+<blockquote><strong>In three sentences.</strong>
+(1) ADR-011 told engineers to configure our inbound webhook server with a Go setting called <code>RequestAnyClientCert</code>, which does not exist.
+(2) The setting that does what the ADR meant is <code>tls.RequestClientCert</code>, and a one-hour experiment (spike S1) showed the design is safe with it, including in three tricky cases.
+(3) We correct one sentence of the ADR and spell out where the check must sit; the design itself does not change.</blockquote>
+
+<h2>1. The problem in plain words</h2>
+<p><code>nava-inbound</code> is the service that receives calls from outside systems (<em>webhooks</em>: a provider calling us when something happens). One way a caller proves who it is, the <code>mtls-pinned</code> scheme, is a <em>client certificate</em>: during the encrypted-connection setup (the <em>TLS handshake</em>), the caller shows a certificate and proves it holds the matching private key. We do not trust any certificate authority; instead each endpoint stores one or two <em>pins</em>, the SHA-256 fingerprint of the certificate's public key (its <em>SPKI</em>). If the fingerprint matches the endpoint's pin, the caller is that endpoint's caller.</p>
+<p>The same server also serves endpoints that use other schemes (a shared-secret signature, or a provider-signed token) whose callers send no certificate. So the server must <em>ask</em> for a certificate but not <em>require</em> one, and not check it against a certificate authority. ADR-011 named that mode <code>RequestAnyClientCert</code>. Go's actual name for it is <code>tls.RequestClientCert</code>; code copied from the ADR does not compile.</p>
+<p>The spike also asked whether three real-world situations could fool the check:</p>
+<ul>
+<li><strong>Session resumption</strong>: a returning caller skips the full handshake by showing a ticket from an earlier connection. Is its certificate still visible?</li>
+<li><strong>Connection reuse</strong>: one connection carries many requests (HTTP keep-alive, HTTP/2), possibly for different endpoints.</li>
+<li><strong>PROXY protocol v2</strong>: our load balancer passes the connection through and prepends a small header saying who the original caller was. Could that header smuggle in a certificate?</li>
+</ul>
+
+<figure><svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<rect x="10" y="20" width="140" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="80" y="42" text-anchor="middle">Provider</text><text x="80" y="60" text-anchor="middle" font-size="11">client cert A</text>
+<rect x="190" y="20" width="140" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="260" y="42" text-anchor="middle">Load balancer</text><text x="260" y="60" text-anchor="middle" font-size="11">L4 pass-through + PROXY v2</text>
+<rect x="370" y="20" width="150" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="445" y="38" text-anchor="middle">PROXY v2 reader</text><text x="445" y="56" text-anchor="middle" font-size="11">ingress only, drops all TLVs</text>
+<rect x="550" y="20" width="140" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="620" y="38" text-anchor="middle">TLS handshake</text><text x="620" y="56" text-anchor="middle" font-size="11">RequestClientCert</text>
+<line x1="150" y1="45" x2="190" y2="45" stroke="#59636e"/><line x1="330" y1="45" x2="370" y2="45" stroke="#59636e"/><line x1="520" y1="45" x2="550" y2="45" stroke="#59636e"/>
+<line x1="620" y1="70" x2="620" y2="110" stroke="#59636e"/>
+<rect x="250" y="110" width="440" height="60" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="470" y="132" text-anchor="middle" font-weight="700">Every request: route by endpoint_id, then compare</text>
+<text x="470" y="152" text-anchor="middle">SHA-256(cert SPKI) with THIS endpoint's 1–2 pins</text>
+<rect x="250" y="190" width="200" height="44" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="350" y="217" text-anchor="middle" font-weight="700">match → 202</text>
+<rect x="490" y="190" width="200" height="44" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="590" y="217" text-anchor="middle" font-weight="700">no match → uniform 401</text>
+<line x1="350" y1="170" x2="350" y2="190" stroke="#59636e"/><line x1="590" y1="170" x2="590" y2="190" stroke="#59636e"/>
+<text x="20" y="130" font-size="12" fill="#cf222e">Never: a header,</text><text x="20" y="148" font-size="12" fill="#cf222e">a PROXY TLV, or a</text><text x="20" y="166" font-size="12" fill="#cf222e">per-connection cache</text>
+</svg><figcaption>Where the certificate comes from, and where it is checked.</figcaption></figure>
+
+<h2>2. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong><code>tls.RequestClientCert</code>, pin checked per request in the handler</strong></td><td class="good">Chosen: what D7 meant; proved safe by S1.</td></tr>
+<tr><td><code>tls.RequireAnyClientCert</code></td><td class="bad">Rejected: callers of the other schemes send no certificate and would be cut off.</td></tr>
+<tr><td>Verify against a certificate authority (<code>VerifyClientCertIfGiven</code>)</td><td class="bad">Rejected: D7 trusts pins, not authorities; any certificate from a public authority would otherwise pass.</td></tr>
+<tr><td>Check the pin inside the handshake callback (<code>VerifyPeerCertificate</code>)</td><td class="bad">Rejected: Go skips it on resumed connections, and it cannot know which endpoint the request is for.</td></tr>
+<tr><td>Turn off session resumption</td><td class="bad">Rejected: not needed, and slower for callers.</td></tr>
+</tbody></table>
+
+<h2>3. The decision</h2>
+<blockquote><strong><code>mtls-pinned</code></strong> uses <code>tls.RequestClientCert</code> (the certificate is requested, no chain is verified) and one or two SPKI SHA-256 pins, checked per request in the handler. There is no CA trust and no certificate header. Only per-endpoint certificates qualify.</blockquote>
+<dl>
+<dt>E1-1: the mode is <code>tls.RequestClientCert</code></dt><dd>Asked for, not required, not checked against an authority.</dd>
+<dt>E1-2: the pin is checked on every request</dt><dd>After choosing the endpoint, from the certificate the TLS layer saw, in constant time; never cached per connection, never in a handshake callback. A miss is the same 401 every other failure gets.</dd>
+<dt>E1-3: PROXY v2 is read below TLS and its extras are thrown away</dt><dd>Only from the load balancer's addresses; a connection without the header is closed; no certificate information from it is ever used. A third-party parser library needs Solution Architect approval.</dd>
+</dl>
+
+<h2>4. The fix and migration</h2>
+<p>None in running code: the service is not built yet. TICK-1319 (P12-05) builds it from the reference configuration in the spike report and may keep the spike's tests as its regression suite.</p>
+
+<h2>5. What we are accepting</h2>
+<p>No new residual risk. Session tickets stay on with Go's automatic daily key rotation; each server copy has its own keys, so a ticket only resumes on the copy that issued it, which costs a full handshake and nothing else.</p>
+
+<h2>6. Evidence (spike S1, Go 1.27.4, 12 tests, all pass under the race detector)</h2>
+<table><thead><tr><th>Case</th><th>Result</th></tr></thead><tbody>
+<tr><td>Resumed TLS 1.2 and 1.3 connections</td><td class="good">Certificate present; resumed session with cert A refused on endpoint B; refused after A's pin is removed.</td></tr>
+<tr><td>Resumed session that never sent a certificate</td><td class="good">Resumes with no certificate → 401.</td></tr>
+<tr><td>6 requests, 2 endpoints, 1 keep-alive or HTTP/2 connection</td><td class="good">Correct verdict on each request.</td></tr>
+<tr><td>200 simultaneous HTTP/2 requests, mixed endpoints, 1 connection</td><td class="good">0 wrong verdicts.</td></tr>
+<tr><td>Forged PROXY certificate field plus five certificate headers, no real certificate</td><td class="good">401.</td></tr>
+<tr><td>Handshake callback on 1 full + 2 resumed connections</td><td class="bad">Ran once: why the check cannot live there.</td></tr>
+</tbody></table>
+<p><strong>Red to green:</strong> making the check cache its answer per connection turns the three reuse tests red; accepting a certificate header turns the PROXY test red. Report and test code: <code>docs/adr/ADR-011/E1/technical-architect-spike/</code>.</p>
+</main></body></html>

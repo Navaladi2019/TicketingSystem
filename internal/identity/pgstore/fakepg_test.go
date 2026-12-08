@@ -100,45 +100,21 @@ func (f *fakePG) serve(c net.Conn) {
 		case *pgproto3.Terminate:
 			return
 		case *pgproto3.Query:
-			sql := m.String
+			// One Query message is one round trip. A batch in simple-protocol
+			// mode is several statements joined by ';' (a BeginInFirstBatch
+			// transaction's BEGIN, tenant and read). PostgreSQL answers each in
+			// turn and skips the rest after an error; so does the fake. The
+			// statements under test hold no ';' of their own.
 			f.mu.Lock()
-			f.seen = append(f.seen, sql)
+			f.seen = append(f.seen, m.String)
 			f.mu.Unlock()
-			lower := strings.ToLower(strings.TrimSpace(sql))
-			switch {
-			case strings.HasPrefix(lower, "begin"):
-				status = 'T'
-				b.Send(&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")})
-			case strings.HasPrefix(lower, "commit"):
-				status = 'I'
-				b.Send(&pgproto3.CommandComplete{CommandTag: []byte("COMMIT")})
-			case strings.HasPrefix(lower, "rollback"):
-				status = 'I'
-				b.Send(&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")})
-			// The tenant scoping call that tenancy.InTenantTx sends. The fake answers it
-			// blindly: these tests prove error mapping, not tenant scoping, which the
-			// real-Postgres RLS tests (dbtest, identitystack, tenancy/isolation) prove.
-			case strings.HasPrefix(lower, "select set_"):
-				b.Send(&pgproto3.RowDescription{Fields: fields(oidText)})
-				b.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("")}})
-				b.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
-			default:
-				r := f.handler(sql)
-				if r.err != "" {
-					b.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "XX000", Message: r.err})
+			for _, sql := range strings.Split(m.String, ";") {
+				if strings.TrimSpace(sql) == "" {
+					continue
+				}
+				if !f.answer(b, sql, &status) {
 					break
 				}
-				b.Send(&pgproto3.RowDescription{Fields: fields(r.cols...)})
-				for _, row := range r.rows {
-					vals := make([][]byte, len(row))
-					for i, v := range row {
-						if v != nil {
-							vals[i] = []byte(*v)
-						}
-					}
-					b.Send(&pgproto3.DataRow{Values: vals})
-				}
-				b.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT")}) // INSERT/UPDATE report 0 rows too
 			}
 			b.Send(&pgproto3.ReadyForQuery{TxStatus: status})
 			if b.Flush() != nil {
@@ -148,6 +124,55 @@ func (f *fakePG) serve(c net.Conn) {
 			return
 		}
 	}
+}
+
+// answer sends one statement's response and reports whether the statement
+// succeeded. An error inside a transaction leaves it aborted ('E').
+func (f *fakePG) answer(b *pgproto3.Backend, sql string, status *byte) bool {
+	lower := strings.ToLower(strings.TrimSpace(sql))
+	switch {
+	case strings.HasPrefix(lower, "begin"):
+		*status = 'T'
+		b.Send(&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")})
+	case strings.HasPrefix(lower, "commit"):
+		tag := "COMMIT"
+		if *status == 'E' {
+			tag = "ROLLBACK"
+		}
+		*status = 'I'
+		b.Send(&pgproto3.CommandComplete{CommandTag: []byte(tag)})
+	case strings.HasPrefix(lower, "rollback"):
+		*status = 'I'
+		b.Send(&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")})
+	// The tenant scoping call that tenancy.InTenantTx sends. The fake answers it
+	// blindly: these tests prove error mapping, not tenant scoping, which the
+	// real-Postgres RLS tests (dbtest, identitystack, tenancy/isolation) prove.
+	case strings.HasPrefix(lower, "select set_"):
+		b.Send(&pgproto3.RowDescription{Fields: fields(oidText)})
+		b.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("")}})
+		b.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+	default:
+		r := f.handler(sql)
+		if r.err != "" {
+			if *status == 'T' {
+				*status = 'E'
+			}
+			b.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "XX000", Message: r.err})
+			return false
+		}
+		b.Send(&pgproto3.RowDescription{Fields: fields(r.cols...)})
+		for _, row := range r.rows {
+			vals := make([][]byte, len(row))
+			for i, v := range row {
+				if v != nil {
+					vals[i] = []byte(*v)
+				}
+			}
+			b.Send(&pgproto3.DataRow{Values: vals})
+		}
+		b.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT")}) // INSERT/UPDATE report 0 rows too
+	}
+	return true
 }
 
 func fields(oids ...uint32) []pgproto3.FieldDescription {

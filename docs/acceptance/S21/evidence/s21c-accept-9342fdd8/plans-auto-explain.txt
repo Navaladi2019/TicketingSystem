@@ -1,0 +1,575 @@
+auto_explain (log_analyze, log_buffers, log_nested_statements, min_duration 0) on kept stack nava-s21 (9342fdd8), 2026-12-08T04:44:14Z onwards, idle stack, one client.
+Requests (client time, status, latency with auto_explain overhead, total_state, items):
+2026-12-08T04:44:15.746Z admin priority=3 0 200 118.5ms capped 50
+2026-12-08T04:44:17.360Z admin priority=3 1 200 96.1ms capped 50
+2026-12-08T04:44:18.929Z admin priority=3 2 200 66.6ms capped 50
+2026-12-08T04:44:20.499Z admin AND 0 200 68.6ms exact 50
+2026-12-08T04:44:22.077Z admin AND 1 200 63.9ms exact 50
+2026-12-08T04:44:23.636Z admin AND 2 200 49.7ms exact 50
+
+Plans of every statement that reads records or rfv_* (page on the main pool, count leg on nava_count), in log order:
+
+2026-12-08 04:44:15.732 UTC [6682] LOG:  duration: 22.433 ms  plan:
+	Query Text: WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precision AND NOT EXISTS (SELECT 1 FROM rfv_num w WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id AND w.field_id = v.field_id AND w.ord < v.ord AND w.value = $7::double precision) LIMIT 1001) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision)) x
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $7 = '3'
+	Aggregate  (cost=17342.61..17342.62 rows=1 width=16) (actual time=22.408..22.414 rows=1 loops=1)
+	  Buffers: shared hit=7118
+	  CTE d
+	    ->  Limit  (cost=0.86..345.62 rows=1001 width=16) (actual time=0.096..2.598 rows=1001 loops=1)
+	          Buffers: shared hit=90
+	          ->  Result  (cost=0.86..55394.55 rows=160834 width=16) (actual time=0.094..2.423 rows=1001 loops=1)
+	                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                Buffers: shared hit=90
+	                ->  Merge Anti Join  (cost=0.86..55394.55 rows=160834 width=16) (actual time=0.077..2.182 rows=1001 loops=1)
+	                      Merge Cond: (v_1.record_id = w.record_id)
+	                      Join Filter: (w.ord < v_1.ord)
+	                      Rows Removed by Join Filter: 1001
+	                      Buffers: shared hit=90
+	                      ->  Index Scan using rfv_num_value on rfv_num v_1  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.042..0.390 rows=1001 loops=1)
+	                            Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision))
+	                            Buffers: shared hit=45
+	                      ->  Result  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.024..0.822 rows=1002 loops=1)
+	                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                            Buffers: shared hit=45
+	                            ->  Index Scan using rfv_num_value on rfv_num w  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.019..0.515 rows=1002 loops=1)
+	                                  Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision))
+	                                  Buffers: shared hit=45
+	  InitPlan 2 (returns $1)
+	    ->  Aggregate  (cost=22.52..22.53 rows=1 width=8) (actual time=0.277..0.278 rows=1 loops=1)
+	          ->  CTE Scan on d d_1  (cost=0.00..20.02 rows=1001 width=0) (actual time=0.001..0.142 rows=1001 loops=1)
+	  ->  Nested Loop  (cost=0.86..16971.95 rows=1001 width=0) (actual time=0.198..21.833 rows=1001 loops=1)
+	        Buffers: shared hit=7118
+	        ->  CTE Scan on d  (cost=0.00..20.02 rows=1001 width=16) (actual time=0.101..3.245 rows=1001 loops=1)
+	              Buffers: shared hit=90
+	        ->  Result  (cost=0.86..16.91 rows=1 width=4) (actual time=0.017..0.018 rows=1 loops=1001)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=7028
+	              ->  Nested Loop Semi Join  (cost=0.86..16.91 rows=1 width=0) (actual time=0.016..0.016 rows=1 loops=1001)
+	                    Buffers: shared hit=7028
+	                    ->  Index Scan using records_pkey on records r  (cost=0.42..8.44 rows=1 width=32) (actual time=0.011..0.011 rows=1 loops=1001)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = d.record_id))
+	                          Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                          Buffers: shared hit=4004
+	                    ->  Index Only Scan using rfv_num_value on rfv_num v  (cost=0.42..8.45 rows=1 width=32) (actual time=0.004..0.004 rows=1 loops=1001)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision) AND (record_id = d.record_id))
+	                          Heap Fetches: 20
+	                          Buffers: shared hit=3024
+
+2026-12-08 04:44:15.735 UTC [6674] LOG:  duration: 3.657 ms  plan:
+	Query Text: SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
+	       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+	       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),
+	       r.updated_at::text FROM records r
+	JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
+	LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
+	WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $8
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $7 = '3', $8 = '51'
+	Limit  (cost=5.19..84.72 rows=51 width=409) (actual time=0.392..2.444 rows=51 loops=1)
+	  Buffers: shared hit=339
+	  ->  Result  (cost=5.19..298183.54 rows=191203 width=409) (actual time=0.390..2.419 rows=51 loops=1)
+	        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	        Buffers: shared hit=339
+	        ->  Nested Loop Left Join  (cost=5.19..296749.51 rows=191203 width=382) (actual time=0.360..2.303 rows=51 loops=1)
+	              Join Filter: (g.id = r.assignment_group_id)
+	              Rows Removed by Join Filter: 203
+	              Buffers: shared hit=339
+	              ->  Nested Loop  (cost=0.99..288135.14 rows=191203 width=374) (actual time=0.315..2.133 rows=51 loops=1)
+	                    Buffers: shared hit=337
+	                    ->  Nested Loop Semi Join  (cost=0.84..285736.94 rows=191203 width=342) (actual time=0.285..2.023 rows=51 loops=1)
+	                          Buffers: shared hit=335
+	                          ->  Index Scan using records_list_updated on records r  (cost=0.42..76085.93 rows=399810 width=342) (actual time=0.063..0.305 rows=106 loops=1)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                Buffers: shared hit=10
+	                          ->  Index Only Scan using rfv_num_value on rfv_num v  (cost=0.42..0.52 rows=1 width=32) (actual time=0.015..0.015 rows=0 loops=106)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision) AND (record_id = r.id))
+	                                Heap Fetches: 6
+	                                Buffers: shared hit=325
+	                    ->  Materialize  (cost=0.15..8.17 rows=1 width=64) (actual time=0.001..0.001 rows=1 loops=51)
+	                          Buffers: shared hit=2
+	                          ->  Index Scan using entity_definitions_pkey on entity_definitions d  (cost=0.15..8.17 rows=1 width=64) (actual time=0.019..0.020 rows=1 loops=1)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                Buffers: shared hit=2
+	              ->  Materialize  (cost=4.19..11.31 rows=3 width=40) (actual time=0.001..0.001 rows=4 loops=51)
+	                    Buffers: shared hit=2
+	                    ->  Result  (cost=4.19..11.29 rows=3 width=40) (actual time=0.034..0.038 rows=4 loops=1)
+	                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                          Buffers: shared hit=2
+	                          ->  Bitmap Heap Scan on groups g  (cost=4.19..11.29 rows=3 width=40) (actual time=0.030..0.032 rows=4 loops=1)
+	                                Recheck Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                Heap Blocks: exact=1
+	                                Buffers: shared hit=2
+	                                ->  Bitmap Index Scan on groups_live_key  (cost=0.00..4.17 rows=3 width=0) (actual time=0.018..0.018 rows=4 loops=1)
+	                                      Index Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                      Buffers: shared hit=1
+
+2026-12-08 04:44:17.342 UTC [6682] LOG:  duration: 21.965 ms  plan:
+	Query Text: WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precision AND NOT EXISTS (SELECT 1 FROM rfv_num w WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id AND w.field_id = v.field_id AND w.ord < v.ord AND w.value = $7::double precision) LIMIT 1001) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision)) x
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $7 = '3'
+	Aggregate  (cost=17342.61..17342.62 rows=1 width=16) (actual time=21.939..21.946 rows=1 loops=1)
+	  Buffers: shared hit=7118
+	  CTE d
+	    ->  Limit  (cost=0.86..345.62 rows=1001 width=16) (actual time=0.089..3.255 rows=1001 loops=1)
+	          Buffers: shared hit=90
+	          ->  Result  (cost=0.86..55394.55 rows=160834 width=16) (actual time=0.087..3.043 rows=1001 loops=1)
+	                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                Buffers: shared hit=90
+	                ->  Merge Anti Join  (cost=0.86..55394.55 rows=160834 width=16) (actual time=0.071..2.756 rows=1001 loops=1)
+	                      Merge Cond: (v_1.record_id = w.record_id)
+	                      Join Filter: (w.ord < v_1.ord)
+	                      Rows Removed by Join Filter: 1001
+	                      Buffers: shared hit=90
+	                      ->  Index Scan using rfv_num_value on rfv_num v_1  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.037..0.552 rows=1001 loops=1)
+	                            Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision))
+	                            Buffers: shared hit=45
+	                      ->  Result  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.023..1.033 rows=1002 loops=1)
+	                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                            Buffers: shared hit=45
+	                            ->  Index Scan using rfv_num_value on rfv_num w  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.018..0.662 rows=1002 loops=1)
+	                                  Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision))
+	                                  Buffers: shared hit=45
+	  InitPlan 2 (returns $1)
+	    ->  Aggregate  (cost=22.52..22.53 rows=1 width=8) (actual time=0.296..0.297 rows=1 loops=1)
+	          ->  CTE Scan on d d_1  (cost=0.00..20.02 rows=1001 width=0) (actual time=0.001..0.150 rows=1001 loops=1)
+	  ->  Nested Loop  (cost=0.86..16971.95 rows=1001 width=0) (actual time=0.137..21.260 rows=1001 loops=1)
+	        Buffers: shared hit=7118
+	        ->  CTE Scan on d  (cost=0.00..20.02 rows=1001 width=16) (actual time=0.093..4.225 rows=1001 loops=1)
+	              Buffers: shared hit=90
+	        ->  Result  (cost=0.86..16.91 rows=1 width=4) (actual time=0.015..0.016 rows=1 loops=1001)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=7028
+	              ->  Nested Loop Semi Join  (cost=0.86..16.91 rows=1 width=0) (actual time=0.013..0.014 rows=1 loops=1001)
+	                    Buffers: shared hit=7028
+	                    ->  Index Scan using records_pkey on records r  (cost=0.42..8.44 rows=1 width=32) (actual time=0.007..0.008 rows=1 loops=1001)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = d.record_id))
+	                          Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                          Buffers: shared hit=4004
+	                    ->  Index Only Scan using rfv_num_value on rfv_num v  (cost=0.42..8.45 rows=1 width=32) (actual time=0.005..0.005 rows=1 loops=1001)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision) AND (record_id = d.record_id))
+	                          Heap Fetches: 20
+	                          Buffers: shared hit=3024
+
+2026-12-08 04:44:17.345 UTC [6674] LOG:  duration: 3.784 ms  plan:
+	Query Text: SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
+	       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+	       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),
+	       r.updated_at::text FROM records r
+	JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
+	LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
+	WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $8
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $7 = '3', $8 = '51'
+	Limit  (cost=5.19..84.72 rows=51 width=409) (actual time=0.785..2.659 rows=51 loops=1)
+	  Buffers: shared hit=339
+	  ->  Result  (cost=5.19..298183.54 rows=191203 width=409) (actual time=0.778..2.625 rows=51 loops=1)
+	        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	        Buffers: shared hit=339
+	        ->  Nested Loop Left Join  (cost=5.19..296749.51 rows=191203 width=382) (actual time=0.704..2.460 rows=51 loops=1)
+	              Join Filter: (g.id = r.assignment_group_id)
+	              Rows Removed by Join Filter: 203
+	              Buffers: shared hit=339
+	              ->  Nested Loop  (cost=0.99..288135.14 rows=191203 width=374) (actual time=0.617..2.234 rows=51 loops=1)
+	                    Buffers: shared hit=337
+	                    ->  Nested Loop Semi Join  (cost=0.84..285736.94 rows=191203 width=342) (actual time=0.547..2.083 rows=51 loops=1)
+	                          Buffers: shared hit=335
+	                          ->  Index Scan using records_list_updated on records r  (cost=0.42..76085.93 rows=399810 width=342) (actual time=0.142..0.350 rows=106 loops=1)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                Buffers: shared hit=10
+	                          ->  Index Only Scan using rfv_num_value on rfv_num v  (cost=0.42..0.52 rows=1 width=32) (actual time=0.015..0.015 rows=0 loops=106)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision) AND (record_id = r.id))
+	                                Heap Fetches: 6
+	                                Buffers: shared hit=325
+	                    ->  Materialize  (cost=0.15..8.17 rows=1 width=64) (actual time=0.001..0.002 rows=1 loops=51)
+	                          Buffers: shared hit=2
+	                          ->  Index Scan using entity_definitions_pkey on entity_definitions d  (cost=0.15..8.17 rows=1 width=64) (actual time=0.041..0.043 rows=1 loops=1)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                Buffers: shared hit=2
+	              ->  Materialize  (cost=4.19..11.31 rows=3 width=40) (actual time=0.001..0.002 rows=4 loops=51)
+	                    Buffers: shared hit=2
+	                    ->  Result  (cost=4.19..11.29 rows=3 width=40) (actual time=0.061..0.068 rows=4 loops=1)
+	                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                          Buffers: shared hit=2
+	                          ->  Bitmap Heap Scan on groups g  (cost=4.19..11.29 rows=3 width=40) (actual time=0.045..0.048 rows=4 loops=1)
+	                                Recheck Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                Heap Blocks: exact=1
+	                                Buffers: shared hit=2
+	                                ->  Bitmap Index Scan on groups_live_key  (cost=0.00..4.17 rows=3 width=0) (actual time=0.023..0.023 rows=4 loops=1)
+	                                      Index Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                      Buffers: shared hit=1
+
+2026-12-08 04:44:18.919 UTC [6682] LOG:  duration: 11.733 ms  plan:
+	Query Text: WITH d AS MATERIALIZED (SELECT v.record_id FROM rfv_num v WHERE v.tenant_id = $1 AND v.field_id = $6::uuid AND v.value = $7::double precision AND NOT EXISTS (SELECT 1 FROM rfv_num w WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id AND w.field_id = v.field_id AND w.ord < v.ord AND w.value = $7::double precision) LIMIT 1001) SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND r.id = d.record_id AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision)) x
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $7 = '3'
+	Aggregate  (cost=17342.61..17342.62 rows=1 width=16) (actual time=11.713..11.717 rows=1 loops=1)
+	  Buffers: shared hit=7118
+	  CTE d
+	    ->  Limit  (cost=0.86..345.62 rows=1001 width=16) (actual time=0.066..1.811 rows=1001 loops=1)
+	          Buffers: shared hit=90
+	          ->  Result  (cost=0.86..55394.55 rows=160834 width=16) (actual time=0.064..1.686 rows=1001 loops=1)
+	                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                Buffers: shared hit=90
+	                ->  Merge Anti Join  (cost=0.86..55394.55 rows=160834 width=16) (actual time=0.050..1.515 rows=1001 loops=1)
+	                      Merge Cond: (v_1.record_id = w.record_id)
+	                      Join Filter: (w.ord < v_1.ord)
+	                      Rows Removed by Join Filter: 1001
+	                      Buffers: shared hit=90
+	                      ->  Index Scan using rfv_num_value on rfv_num v_1  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.029..0.301 rows=1001 loops=1)
+	                            Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision))
+	                            Buffers: shared hit=45
+	                      ->  Result  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.012..0.545 rows=1002 loops=1)
+	                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                            Buffers: shared hit=45
+	                            ->  Index Scan using rfv_num_value on rfv_num w  (cost=0.42..26647.04 rows=191335 width=50) (actual time=0.008..0.324 rows=1002 loops=1)
+	                                  Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision))
+	                                  Buffers: shared hit=45
+	  InitPlan 2 (returns $1)
+	    ->  Aggregate  (cost=22.52..22.53 rows=1 width=8) (actual time=0.198..0.199 rows=1 loops=1)
+	          ->  CTE Scan on d d_1  (cost=0.00..20.02 rows=1001 width=0) (actual time=0.001..0.119 rows=1001 loops=1)
+	  ->  Nested Loop  (cost=0.86..16971.95 rows=1001 width=0) (actual time=0.109..11.322 rows=1001 loops=1)
+	        Buffers: shared hit=7118
+	        ->  CTE Scan on d  (cost=0.00..20.02 rows=1001 width=16) (actual time=0.072..2.176 rows=1001 loops=1)
+	              Buffers: shared hit=90
+	        ->  Result  (cost=0.86..16.91 rows=1 width=4) (actual time=0.008..0.009 rows=1 loops=1001)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=7028
+	              ->  Nested Loop Semi Join  (cost=0.86..16.91 rows=1 width=0) (actual time=0.007..0.007 rows=1 loops=1001)
+	                    Buffers: shared hit=7028
+	                    ->  Index Scan using records_pkey on records r  (cost=0.42..8.44 rows=1 width=32) (actual time=0.004..0.004 rows=1 loops=1001)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = d.record_id))
+	                          Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                          Buffers: shared hit=4004
+	                    ->  Index Only Scan using rfv_num_value on rfv_num v  (cost=0.42..8.45 rows=1 width=32) (actual time=0.003..0.003 rows=1 loops=1001)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision) AND (record_id = d.record_id))
+	                          Heap Fetches: 20
+	                          Buffers: shared hit=3024
+
+2026-12-08 04:44:18.920 UTC [6692] LOG:  duration: 2.032 ms  plan:
+	Query Text: SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
+	       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+	       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),
+	       r.updated_at::text FROM records r
+	JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
+	LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
+	WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value = $7::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $8
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $7 = '3', $8 = '51'
+	Limit  (cost=5.19..84.72 rows=51 width=409) (actual time=0.334..1.279 rows=51 loops=1)
+	  Buffers: shared hit=339
+	  ->  Result  (cost=5.19..298183.54 rows=191203 width=409) (actual time=0.332..1.264 rows=51 loops=1)
+	        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	        Buffers: shared hit=339
+	        ->  Nested Loop Left Join  (cost=5.19..296749.51 rows=191203 width=382) (actual time=0.317..1.197 rows=51 loops=1)
+	              Join Filter: (g.id = r.assignment_group_id)
+	              Rows Removed by Join Filter: 203
+	              Buffers: shared hit=339
+	              ->  Nested Loop  (cost=0.99..288135.14 rows=191203 width=374) (actual time=0.276..1.061 rows=51 loops=1)
+	                    Buffers: shared hit=337
+	                    ->  Nested Loop Semi Join  (cost=0.84..285736.94 rows=191203 width=342) (actual time=0.254..0.990 rows=51 loops=1)
+	                          Buffers: shared hit=335
+	                          ->  Index Scan using records_list_updated on records r  (cost=0.42..76085.93 rows=399810 width=342) (actual time=0.045..0.204 rows=106 loops=1)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                Buffers: shared hit=10
+	                          ->  Index Only Scan using rfv_num_value on rfv_num v  (cost=0.42..0.52 rows=1 width=32) (actual time=0.007..0.007 rows=0 loops=106)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid) AND (value = '3'::double precision) AND (record_id = r.id))
+	                                Heap Fetches: 6
+	                                Buffers: shared hit=325
+	                    ->  Materialize  (cost=0.15..8.17 rows=1 width=64) (actual time=0.000..0.001 rows=1 loops=51)
+	                          Buffers: shared hit=2
+	                          ->  Index Scan using entity_definitions_pkey on entity_definitions d  (cost=0.15..8.17 rows=1 width=64) (actual time=0.015..0.016 rows=1 loops=1)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                Buffers: shared hit=2
+	              ->  Materialize  (cost=4.19..11.31 rows=3 width=40) (actual time=0.001..0.001 rows=4 loops=51)
+	                    Buffers: shared hit=2
+	                    ->  Result  (cost=4.19..11.29 rows=3 width=40) (actual time=0.030..0.038 rows=4 loops=1)
+	                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                          Buffers: shared hit=2
+	                          ->  Bitmap Heap Scan on groups g  (cost=4.19..11.29 rows=3 width=40) (actual time=0.027..0.029 rows=4 loops=1)
+	                                Recheck Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                Heap Blocks: exact=1
+	                                Buffers: shared hit=2
+	                                ->  Bitmap Index Scan on groups_live_key  (cost=0.00..4.17 rows=3 width=0) (actual time=0.017..0.017 rows=4 loops=1)
+	                                      Index Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                      Buffers: shared hit=1
+
+2026-12-08 04:44:20.485 UTC [6682] LOG:  duration: 11.725 ms  plan:
+	Query Text: SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_ts v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value < $7::timestamptz) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $8::uuid AND v.value >= $9::double precision) LIMIT 1001) c
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6a7-7276-bdb9-45e6b8913a41', $7 = '2026-01-01 12:00:00+00', $8 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $9 = '2'
+	Aggregate  (cost=4678.42..4678.43 rows=1 width=8) (actual time=11.705..11.709 rows=1 loops=1)
+	  Buffers: shared hit=4505
+	  ->  Limit  (cost=110.77..4671.90 rows=522 width=4) (actual time=0.862..11.559 rows=555 loops=1)
+	        Buffers: shared hit=4505
+	        ->  Result  (cost=110.77..4671.90 rows=522 width=4) (actual time=0.859..11.435 rows=555 loops=1)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=4505
+	              ->  Nested Loop Semi Join  (cost=110.77..4671.90 rows=522 width=0) (actual time=0.845..11.257 rows=555 loops=1)
+	                    Join Filter: (v.record_id = v_1.record_id)
+	                    Buffers: shared hit=4505
+	                    ->  Nested Loop  (cost=110.34..4370.05 rows=527 width=48) (actual time=0.827..6.986 rows=556 loops=1)
+	                          Buffers: shared hit=2281
+	                          ->  HashAggregate  (cost=109.92..115.19 rows=527 width=32) (actual time=0.801..1.020 rows=556 loops=1)
+	                                Group Key: v.tenant_id, v.record_id
+	                                Batches: 1  Memory Usage: 105kB
+	                                Buffers: shared hit=57
+	                                ->  Index Only Scan using rfv_ts_value on rfv_ts v  (cost=0.42..107.28 rows=527 width=32) (actual time=0.095..0.487 rows=556 loops=1)
+	                                      Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6a7-7276-bdb9-45e6b8913a41'::uuid) AND (value < '2026-01-01 12:00:00+00'::timestamp with time zone))
+	                                      Heap Fetches: 46
+	                                      Buffers: shared hit=57
+	                          ->  Index Scan using records_pkey on records r  (cost=0.42..8.09 rows=1 width=32) (actual time=0.010..0.010 rows=1 loops=556)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = v.record_id))
+	                                Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                                Buffers: shared hit=2224
+	                    ->  Index Scan using rfv_num_pkey on rfv_num v_1  (cost=0.42..0.56 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=556)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (record_id = r.id) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid))
+	                          Filter: (value >= '2'::double precision)
+	                          Rows Removed by Filter: 0
+	                          Buffers: shared hit=2224
+
+2026-12-08 04:44:20.490 UTC [6692] LOG:  duration: 17.286 ms  plan:
+	Query Text: SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
+	       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+	       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),
+	       r.updated_at::text FROM records r
+	JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
+	LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
+	WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_ts v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value < $7::timestamptz) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $8::uuid AND v.value >= $9::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $10
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6a7-7276-bdb9-45e6b8913a41', $7 = '2026-01-01 12:00:00+00', $8 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $9 = '2', $10 = '51'
+	Limit  (cost=472.61..472.73 rows=51 width=409) (actual time=16.526..16.570 rows=51 loops=1)
+	  Buffers: shared hit=4515
+	  ->  Sort  (cost=472.61..473.91 rows=522 width=409) (actual time=16.522..16.554 rows=51 loops=1)
+	        Sort Key: r.updated_at DESC, r.id DESC
+	        Sort Method: top-N heapsort  Memory: 66kB
+	        Buffers: shared hit=4515
+	        ->  Result  (cost=122.25..455.19 rows=522 width=409) (actual time=1.035..15.770 rows=555 loops=1)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=4509
+	              ->  Hash Left Join  (cost=122.25..451.28 rows=522 width=382) (actual time=1.007..15.107 rows=555 loops=1)
+	                    Hash Cond: (r.assignment_group_id = g.id)
+	                    Buffers: shared hit=4509
+	                    ->  Nested Loop Semi Join  (cost=110.91..438.56 rows=522 width=374) (actual time=0.955..14.639 rows=555 loops=1)
+	                          Join Filter: (v.record_id = v_1.record_id)
+	                          Buffers: shared hit=4507
+	                          ->  Nested Loop  (cost=110.48..136.73 rows=527 width=390) (actual time=0.923..9.672 rows=556 loops=1)
+	                                Buffers: shared hit=2283
+	                                ->  Nested Loop  (cost=110.06..128.62 rows=1 width=96) (actual time=0.879..1.372 rows=556 loops=1)
+	                                      Buffers: shared hit=59
+	                                      ->  Index Scan using entity_definitions_pkey on entity_definitions d  (cost=0.15..8.17 rows=1 width=64) (actual time=0.020..0.024 rows=1 loops=1)
+	                                            Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                            Buffers: shared hit=2
+	                                      ->  HashAggregate  (cost=109.92..115.19 rows=527 width=32) (actual time=0.855..1.148 rows=556 loops=1)
+	                                            Group Key: v.tenant_id, v.record_id
+	                                            Batches: 1  Memory Usage: 105kB
+	                                            Buffers: shared hit=57
+	                                            ->  Index Only Scan using rfv_ts_value on rfv_ts v  (cost=0.42..107.28 rows=527 width=32) (actual time=0.151..0.507 rows=556 loops=1)
+	                                                  Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6a7-7276-bdb9-45e6b8913a41'::uuid) AND (value < '2026-01-01 12:00:00+00'::timestamp with time zone))
+	                                                  Heap Fetches: 46
+	                                                  Buffers: shared hit=57
+	                                ->  Index Scan using records_pkey on records r  (cost=0.42..8.09 rows=1 width=342) (actual time=0.013..0.013 rows=1 loops=556)
+	                                      Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = v.record_id))
+	                                      Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                                      Buffers: shared hit=2224
+	                          ->  Index Scan using rfv_num_pkey on rfv_num v_1  (cost=0.42..0.56 rows=1 width=32) (actual time=0.008..0.008 rows=1 loops=556)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (record_id = r.id) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid))
+	                                Filter: (value >= '2'::double precision)
+	                                Rows Removed by Filter: 0
+	                                Buffers: shared hit=2224
+	                    ->  Hash  (cost=11.29..11.29 rows=3 width=40) (actual time=0.035..0.038 rows=4 loops=1)
+	                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+	                          Buffers: shared hit=2
+	                          ->  Result  (cost=4.19..11.29 rows=3 width=40) (actual time=0.027..0.032 rows=4 loops=1)
+	                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                Buffers: shared hit=2
+	                                ->  Bitmap Heap Scan on groups g  (cost=4.19..11.29 rows=3 width=40) (actual time=0.015..0.018 rows=4 loops=1)
+	                                      Recheck Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                      Heap Blocks: exact=1
+	                                      Buffers: shared hit=2
+	                                      ->  Bitmap Index Scan on groups_live_key  (cost=0.00..4.17 rows=3 width=0) (actual time=0.008..0.008 rows=4 loops=1)
+	                                            Index Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                            Buffers: shared hit=1
+
+2026-12-08 04:44:22.068 UTC [6682] LOG:  duration: 10.273 ms  plan:
+	Query Text: SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_ts v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value < $7::timestamptz) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $8::uuid AND v.value >= $9::double precision) LIMIT 1001) c
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6a7-7276-bdb9-45e6b8913a41', $7 = '2026-01-01 12:00:00+00', $8 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $9 = '2'
+	Aggregate  (cost=4678.42..4678.43 rows=1 width=8) (actual time=10.257..10.260 rows=1 loops=1)
+	  Buffers: shared hit=4505
+	  ->  Limit  (cost=110.77..4671.90 rows=522 width=4) (actual time=0.463..10.158 rows=555 loops=1)
+	        Buffers: shared hit=4505
+	        ->  Result  (cost=110.77..4671.90 rows=522 width=4) (actual time=0.460..10.071 rows=555 loops=1)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=4505
+	              ->  Nested Loop Semi Join  (cost=110.77..4671.90 rows=522 width=0) (actual time=0.450..9.953 rows=555 loops=1)
+	                    Join Filter: (v.record_id = v_1.record_id)
+	                    Buffers: shared hit=4505
+	                    ->  Nested Loop  (cost=110.34..4370.05 rows=527 width=48) (actual time=0.437..5.547 rows=556 loops=1)
+	                          Buffers: shared hit=2281
+	                          ->  HashAggregate  (cost=109.92..115.19 rows=527 width=32) (actual time=0.410..0.633 rows=556 loops=1)
+	                                Group Key: v.tenant_id, v.record_id
+	                                Batches: 1  Memory Usage: 105kB
+	                                Buffers: shared hit=57
+	                                ->  Index Only Scan using rfv_ts_value on rfv_ts v  (cost=0.42..107.28 rows=527 width=32) (actual time=0.031..0.249 rows=556 loops=1)
+	                                      Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6a7-7276-bdb9-45e6b8913a41'::uuid) AND (value < '2026-01-01 12:00:00+00'::timestamp with time zone))
+	                                      Heap Fetches: 46
+	                                      Buffers: shared hit=57
+	                          ->  Index Scan using records_pkey on records r  (cost=0.42..8.09 rows=1 width=32) (actual time=0.008..0.008 rows=1 loops=556)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = v.record_id))
+	                                Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                                Buffers: shared hit=2224
+	                    ->  Index Scan using rfv_num_pkey on rfv_num v_1  (cost=0.42..0.56 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=556)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (record_id = r.id) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid))
+	                          Filter: (value >= '2'::double precision)
+	                          Rows Removed by Filter: 0
+	                          Buffers: shared hit=2224
+
+2026-12-08 04:44:22.069 UTC [6692] LOG:  duration: 12.302 ms  plan:
+	Query Text: SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
+	       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+	       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),
+	       r.updated_at::text FROM records r
+	JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
+	LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
+	WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_ts v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value < $7::timestamptz) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $8::uuid AND v.value >= $9::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $10
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6a7-7276-bdb9-45e6b8913a41', $7 = '2026-01-01 12:00:00+00', $8 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $9 = '2', $10 = '51'
+	Limit  (cost=472.61..472.73 rows=51 width=409) (actual time=11.694..11.738 rows=51 loops=1)
+	  Buffers: shared hit=4509
+	  ->  Sort  (cost=472.61..473.91 rows=522 width=409) (actual time=11.691..11.725 rows=51 loops=1)
+	        Sort Key: r.updated_at DESC, r.id DESC
+	        Sort Method: top-N heapsort  Memory: 66kB
+	        Buffers: shared hit=4509
+	        ->  Result  (cost=122.25..455.19 rows=522 width=409) (actual time=0.712..11.180 rows=555 loops=1)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=4509
+	              ->  Hash Left Join  (cost=122.25..451.28 rows=522 width=382) (actual time=0.679..10.734 rows=555 loops=1)
+	                    Hash Cond: (r.assignment_group_id = g.id)
+	                    Buffers: shared hit=4509
+	                    ->  Nested Loop Semi Join  (cost=110.91..438.56 rows=522 width=374) (actual time=0.607..10.385 rows=555 loops=1)
+	                          Join Filter: (v.record_id = v_1.record_id)
+	                          Buffers: shared hit=4507
+	                          ->  Nested Loop  (cost=110.48..136.73 rows=527 width=390) (actual time=0.578..5.926 rows=556 loops=1)
+	                                Buffers: shared hit=2283
+	                                ->  Nested Loop  (cost=110.06..128.62 rows=1 width=96) (actual time=0.530..0.926 rows=556 loops=1)
+	                                      Buffers: shared hit=59
+	                                      ->  Index Scan using entity_definitions_pkey on entity_definitions d  (cost=0.15..8.17 rows=1 width=64) (actual time=0.045..0.049 rows=1 loops=1)
+	                                            Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                            Buffers: shared hit=2
+	                                      ->  HashAggregate  (cost=109.92..115.19 rows=527 width=32) (actual time=0.480..0.776 rows=556 loops=1)
+	                                            Group Key: v.tenant_id, v.record_id
+	                                            Batches: 1  Memory Usage: 105kB
+	                                            Buffers: shared hit=57
+	                                            ->  Index Only Scan using rfv_ts_value on rfv_ts v  (cost=0.42..107.28 rows=527 width=32) (actual time=0.049..0.289 rows=556 loops=1)
+	                                                  Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6a7-7276-bdb9-45e6b8913a41'::uuid) AND (value < '2026-01-01 12:00:00+00'::timestamp with time zone))
+	                                                  Heap Fetches: 46
+	                                                  Buffers: shared hit=57
+	                                ->  Index Scan using records_pkey on records r  (cost=0.42..8.09 rows=1 width=342) (actual time=0.008..0.008 rows=1 loops=556)
+	                                      Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = v.record_id))
+	                                      Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                                      Buffers: shared hit=2224
+	                          ->  Index Scan using rfv_num_pkey on rfv_num v_1  (cost=0.42..0.56 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=556)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (record_id = r.id) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid))
+	                                Filter: (value >= '2'::double precision)
+	                                Rows Removed by Filter: 0
+	                                Buffers: shared hit=2224
+	                    ->  Hash  (cost=11.29..11.29 rows=3 width=40) (actual time=0.049..0.052 rows=4 loops=1)
+	                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+	                          Buffers: shared hit=2
+	                          ->  Result  (cost=4.19..11.29 rows=3 width=40) (actual time=0.041..0.044 rows=4 loops=1)
+	                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                Buffers: shared hit=2
+	                                ->  Bitmap Heap Scan on groups g  (cost=4.19..11.29 rows=3 width=40) (actual time=0.026..0.028 rows=4 loops=1)
+	                                      Recheck Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                      Heap Blocks: exact=1
+	                                      Buffers: shared hit=2
+	                                      ->  Bitmap Index Scan on groups_live_key  (cost=0.00..4.17 rows=3 width=0) (actual time=0.011..0.012 rows=4 loops=1)
+	                                            Index Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                            Buffers: shared hit=1
+
+2026-12-08 04:44:23.627 UTC [6682] LOG:  duration: 9.766 ms  plan:
+	Query Text: SELECT count(*) FROM (SELECT 1 FROM records r WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_ts v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value < $7::timestamptz) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $8::uuid AND v.value >= $9::double precision) LIMIT 1001) c
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6a7-7276-bdb9-45e6b8913a41', $7 = '2026-01-01 12:00:00+00', $8 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $9 = '2'
+	Aggregate  (cost=4678.42..4678.43 rows=1 width=8) (actual time=9.746..9.749 rows=1 loops=1)
+	  Buffers: shared hit=4505
+	  ->  Limit  (cost=110.77..4671.90 rows=522 width=4) (actual time=0.366..9.630 rows=555 loops=1)
+	        Buffers: shared hit=4505
+	        ->  Result  (cost=110.77..4671.90 rows=522 width=4) (actual time=0.365..9.526 rows=555 loops=1)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=4505
+	              ->  Nested Loop Semi Join  (cost=110.77..4671.90 rows=522 width=0) (actual time=0.357..9.385 rows=555 loops=1)
+	                    Join Filter: (v.record_id = v_1.record_id)
+	                    Buffers: shared hit=4505
+	                    ->  Nested Loop  (cost=110.34..4370.05 rows=527 width=48) (actual time=0.348..4.982 rows=556 loops=1)
+	                          Buffers: shared hit=2281
+	                          ->  HashAggregate  (cost=109.92..115.19 rows=527 width=32) (actual time=0.336..0.565 rows=556 loops=1)
+	                                Group Key: v.tenant_id, v.record_id
+	                                Batches: 1  Memory Usage: 105kB
+	                                Buffers: shared hit=57
+	                                ->  Index Only Scan using rfv_ts_value on rfv_ts v  (cost=0.42..107.28 rows=527 width=32) (actual time=0.030..0.158 rows=556 loops=1)
+	                                      Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6a7-7276-bdb9-45e6b8913a41'::uuid) AND (value < '2026-01-01 12:00:00+00'::timestamp with time zone))
+	                                      Heap Fetches: 46
+	                                      Buffers: shared hit=57
+	                          ->  Index Scan using records_pkey on records r  (cost=0.42..8.09 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=556)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = v.record_id))
+	                                Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                                Buffers: shared hit=2224
+	                    ->  Index Scan using rfv_num_pkey on rfv_num v_1  (cost=0.42..0.56 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=556)
+	                          Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (record_id = r.id) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid))
+	                          Filter: (value >= '2'::double precision)
+	                          Rows Removed by Filter: 0
+	                          Buffers: shared hit=2224
+
+2026-12-08 04:44:23.630 UTC [6692] LOG:  duration: 10.700 ms  plan:
+	Query Text: SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
+	       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+	       r.data, r.causation_origin_id, coalesce(r.causation_depth, 0), coalesce(g.deleted_at IS NOT NULL, false),
+	       r.updated_at::text FROM records r
+	JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
+	LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
+	WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND (true OR (r.requester_id IS NOT NULL AND r.requester_id = $3::uuid) OR ((r.requester_id IS NOT NULL AND r.requester_id = $4::uuid) AND (r.state = ANY($5::text[])))) AND EXISTS (SELECT 1 FROM rfv_ts v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $6::uuid AND v.value < $7::timestamptz) AND EXISTS (SELECT 1 FROM rfv_num v WHERE v.tenant_id = r.tenant_id AND v.record_id = r.id AND v.field_id = $8::uuid AND v.value >= $9::double precision) ORDER BY r.updated_at DESC NULLS FIRST, r.id DESC LIMIT $10
+	Query Parameters: $1 = '00000000-0000-4000-8000-0000000000a1', $2 = '8802624b-3d82-4485-9332-40805ecd7edc', $3 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $4 = '01a253d3-bcc1-7884-a5a1-9a2fdb40182e', $5 = '{new}', $6 = '01a253d7-d6a7-7276-bdb9-45e6b8913a41', $7 = '2026-01-01 12:00:00+00', $8 = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6', $9 = '2', $10 = '51'
+	Limit  (cost=472.61..472.73 rows=51 width=409) (actual time=10.224..10.248 rows=51 loops=1)
+	  Buffers: shared hit=4509
+	  ->  Sort  (cost=472.61..473.91 rows=522 width=409) (actual time=10.222..10.239 rows=51 loops=1)
+	        Sort Key: r.updated_at DESC, r.id DESC
+	        Sort Method: top-N heapsort  Memory: 66kB
+	        Buffers: shared hit=4509
+	        ->  Result  (cost=122.25..455.19 rows=522 width=409) (actual time=0.541..9.729 rows=555 loops=1)
+	              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	              Buffers: shared hit=4509
+	              ->  Hash Left Join  (cost=122.25..451.28 rows=522 width=382) (actual time=0.523..9.233 rows=555 loops=1)
+	                    Hash Cond: (r.assignment_group_id = g.id)
+	                    Buffers: shared hit=4509
+	                    ->  Nested Loop Semi Join  (cost=110.91..438.56 rows=522 width=374) (actual time=0.490..8.897 rows=555 loops=1)
+	                          Join Filter: (v.record_id = v_1.record_id)
+	                          Buffers: shared hit=4507
+	                          ->  Nested Loop  (cost=110.48..136.73 rows=527 width=390) (actual time=0.475..4.979 rows=556 loops=1)
+	                                Buffers: shared hit=2283
+	                                ->  Nested Loop  (cost=110.06..128.62 rows=1 width=96) (actual time=0.454..0.851 rows=556 loops=1)
+	                                      Buffers: shared hit=59
+	                                      ->  Index Scan using entity_definitions_pkey on entity_definitions d  (cost=0.15..8.17 rows=1 width=64) (actual time=0.021..0.025 rows=1 loops=1)
+	                                            Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid))
+	                                            Buffers: shared hit=2
+	                                      ->  HashAggregate  (cost=109.92..115.19 rows=527 width=32) (actual time=0.431..0.670 rows=556 loops=1)
+	                                            Group Key: v.tenant_id, v.record_id
+	                                            Batches: 1  Memory Usage: 105kB
+	                                            Buffers: shared hit=57
+	                                            ->  Index Only Scan using rfv_ts_value on rfv_ts v  (cost=0.42..107.28 rows=527 width=32) (actual time=0.020..0.218 rows=556 loops=1)
+	                                                  Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (field_id = '01a253d7-d6a7-7276-bdb9-45e6b8913a41'::uuid) AND (value < '2026-01-01 12:00:00+00'::timestamp with time zone))
+	                                                  Heap Fetches: 46
+	                                                  Buffers: shared hit=57
+	                                ->  Index Scan using records_pkey on records r  (cost=0.42..8.09 rows=1 width=342) (actual time=0.007..0.007 rows=1 loops=556)
+	                                      Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (id = v.record_id))
+	                                      Filter: (entity_definition_id = '8802624b-3d82-4485-9332-40805ecd7edc'::uuid)
+	                                      Buffers: shared hit=2224
+	                          ->  Index Scan using rfv_num_pkey on rfv_num v_1  (cost=0.42..0.56 rows=1 width=32) (actual time=0.006..0.006 rows=1 loops=556)
+	                                Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (record_id = r.id) AND (field_id = '01a253d7-d6b8-794d-b5de-3c47e0c0dee6'::uuid))
+	                                Filter: (value >= '2'::double precision)
+	                                Rows Removed by Filter: 0
+	                                Buffers: shared hit=2224
+	                    ->  Hash  (cost=11.29..11.29 rows=3 width=40) (actual time=0.024..0.026 rows=4 loops=1)
+	                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+	                          Buffers: shared hit=2
+	                          ->  Result  (cost=4.19..11.29 rows=3 width=40) (actual time=0.018..0.021 rows=4 loops=1)
+	                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                Buffers: shared hit=2
+	                                ->  Bitmap Heap Scan on groups g  (cost=4.19..11.29 rows=3 width=40) (actual time=0.011..0.013 rows=4 loops=1)
+	                                      Recheck Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                      Heap Blocks: exact=1
+	                                      Buffers: shared hit=2
+	                                      ->  Bitmap Index Scan on groups_live_key  (cost=0.00..4.17 rows=3 width=0) (actual time=0.006..0.006 rows=4 loops=1)
+	                                            Index Cond: (tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid)
+	                                            Buffers: shared hit=1
+

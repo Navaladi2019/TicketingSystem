@@ -1,0 +1,48 @@
+S21-12: 10 items, total 10, total_state exact (short result)
+S21-13: 50 items, total 1000, total_state capped
+S21-14: 50 items, total 203, total_state exact
+S21-15: 50 items, total 555, total_state exact
+S21-16: 25 items, total 25, total_state exact (short result)
+S21-17: 0 items, total 0, total_state exact (short result)
+S21-18: 50 items, total 50, total_state exact (short result)
+
+S21.19 cells (client latency, 8 clients, ms):
+who    filter                                                          p50   p95   max     n  total_state                          unknown
+admin  filter[priority]=1                                               189   343   477   515  {"capped":515}                       0%
+       server page 90/216, count 40/97, request 127/271, serve 150/313, auth 16/47, write 13/24, acquire 13/24, count_acquire 13/24, count_serial n 2 of 562 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+       count_path leg 559, fallback 2, cancelled 0 of 561 (cancelled share 0.0%)
+       E8-3 combined share 0.71% (count_serial 2 + count_acquire > 25 ms 2 of 562 counts; trigger > 1%)
+admin  filter[priority]=3                                                82   277   382   558  {"capped":558}                       0%
+       server page 14/38, count 24/71, request 48/141, serve 61/176, auth 14/40, write 13/24, acquire 13/24, count_acquire 13/24, count_serial n 8 of 648 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+       count_path leg 641, fallback 8, cancelled 0 of 649 (cancelled share 0.0%)
+       E8-3 combined share 1.70% (count_serial 8 + count_acquire > 25 ms 3 of 648 counts; trigger > 1%)
+admin  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   61   163   272   579  {"exact":579}                        0%
+       server page 18/74, count 15/79, request 40/128, serve 47/159, auth 13/25, write 13/24, acquire 13/24, count_acquire 13/24, count_serial n 0 of 610 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+       count_path leg 610, fallback 0, cancelled 0 of 610 (cancelled share 0.0%)
+       E8-3 combined share 0.16% (count_serial 0 + count_acquire > 25 ms 1 of 610 counts; trigger > 1%)
+Alice  filter[priority]=1                                               191   309   547   531  {"exact":505,"unknown":26}           4.9%
+       server page 70/140, count 87/170, request 132/240, serve 155/289, auth 17/48, write 13/24, acquire 13/24, count_acquire 13/24, count_serial n 0 of 678 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+       count_path leg 677, fallback 0, cancelled 0 of 677 (cancelled share 0.0%)
+       E8-3 combined share 0.29% (count_serial 0 + count_acquire > 25 ms 2 of 678 counts; trigger > 1%)
+Alice  filter[priority]=3                                               110   200   273   579  {"capped":579}                       0%
+       server page 14/41, count 53/94, request 72/138, serve 86/158, auth 13/28, write 13/24, acquire 13/24, count_acquire 13/24, count_serial n 2 of 528 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+       count_path leg 526, fallback 2, cancelled 120 of 648 (cancelled share 18.5%)
+       E8-3 combined share 0.57% (count_serial 2 + count_acquire > 25 ms 1 of 528 counts; trigger > 1%)
+Alice  filter[priority][gte]=2&filter[due_at][lt]=2026-01-01T12:00:00Z   76   129   307   578  {"exact":578}                        0%
+       server page 15/43, count n/a (no observations), request 45/79, serve 60/97, auth 13/24, write 13/24, acquire 13/31, count_acquire n/a (no observations), count_serial n 0 of 0 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+       count_path leg 0, fallback 0, cancelled 538 of 538 (cancelled share 100.0%)
+       E8-3 combined share 0.00% (count_serial 0 + count_acquire > 25 ms 0 of 0 counts; trigger > 1%)
+admin  (none)                                                            48    99   227   579  {"capped":579}                       0%
+       server page 13/24, count 13/24, request 18/47, serve 34/65, auth 13/24, write 13/24, acquire 13/24, count_acquire n/a, count_serial n 0 of 675 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+Alice  (none)                                                            57   110   210   580  {"capped":580}                       0%
+       server page 13/24, count 13/24, request 33/65, serve 42/78, auth 13/24, write 13/24, acquire 13/24, count_acquire n/a, count_serial n 0 of 580 counts (ms, bucket-interpolated: 25 ms buckets from 50 to 200 ms since TICK-1306, coarser elsewhere, read as a range)
+
+>= 40% ACL cell (Alice filter[priority]=3): p95 200 ms (recorded, not asserted: S21c TICK-1159), unknown 0% of 579, total_state {"capped":579}, from 2026-12-08T04:37:19.368Z
+rfv_num at 2026-12-08T04:37:09Z: relpages 4217, relallvisible 4216 (100.0% all-visible), last autovacuum 2026-12-08 04:35:19.918743+00, last autoanalyze 2026-12-08 04:35:20.186146+00
+no-filter control (admin): p50 48 p95 99 ms (P3-36's idle host: 73 ms; 1.1x is 80 ms)
+no-filter control (Alice): p50 57 p95 110 ms
+host during S21.19: quiet (other stacks' CPU median 1%, max 14% at 2026-12-08T04:37:46Z (multica-postgres-1=12.97 multica-backend-1=0.63 multica-frontend-1=0.01); this stack's Postgres CPU median 212%, max 623% (11 samples); 11 samples 2026-12-08T04:35:45Z to 2026-12-08T04:38:16Z)
+
+run conditions: FLAGGED (admin no-filter control p95 99 ms > 80 ms; Alice no-filter control p95 110 ms > 80 ms); the run counts on its cells
+
+kit report: PASS

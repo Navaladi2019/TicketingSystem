@@ -1,0 +1,10 @@
+started: 2026-12-06T13:50:53Z
+build: e291a855a12de82cec27cb11e08ad5f83cc9ceff 0 modified files
+docker VM: 16 CPUs, 26260877312 bytes, 29.9.3, kernel 5.15.167.4-microsoft-standard-WSL2, x86_64
+postgres: PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+settings: default_statistics_target=100 effective_cache_size=524288 fsync=off jit=off max_parallel_workers_per_gather=2 random_page_cost=4 shared_buffers=16384 work_mem=4096
+other containers: multica-backend-1 multica-frontend-1 multica-postgres-1 
+CYCLES=10 B_CYCLES=3 SECONDS=20 clients=8 CountBudget=170ms
+nava-worker stopped: 2026-12-06T13:50:55Z
+priority field 01a24b81-7c66-760b-8308-6d6d18cb7536, k = 8001 (2% of the type)
+finished: 2026-12-06T14:12:51Z

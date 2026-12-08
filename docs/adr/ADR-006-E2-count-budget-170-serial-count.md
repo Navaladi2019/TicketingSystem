@@ -43,6 +43,12 @@ deciders: Solution Architect (author; verdict ACCEPTED 2026-11-22); Technical Ar
 
 **If E2-2 falls away** ((3e) fails): the parallel term applies. A parallel-only S-A2-cancel rerun with clean host gates (about 10 min, `NAVA_PERF_SPIKE_CELLS=parallel`) sets it, because run 6's parallel cell was gate-flagged. At run 6's figure, `CountBudget` is about 140 ms (350 − 94 − 6 − 35 − 66 = 149). E2-1 and E2-3 stand either way.
 
+## Erratum to E2-2 (2026-12-07, TICK-1099, carried by [[ADR-006-A6-count-leg-overlaps-page]] rev 2)
+
+| # | Correction |
+|---|---|
+| **E2-2a** | **Workers off for the whole list transaction.** `SET LOCAL max_parallel_workers_per_gather = 0` now covers **the whole list transaction (the page statement included) and the A6 count leg's transaction**, not only the budgeted count. It stays **scoped to the transaction** (`SET LOCAL`), never set on the server or on a role, so it ends with each transaction and leaves the pooled connection at the server default (A2-8 (3c) as amended by A6-4 checks this). **A2-2's 94 ms page term is unverified with workers off** until TICK-1099's rerun reports the `page` p95 for the S21.19 cells; QA checks it from that line. If the page p95 with workers off exceeds the term, A2-2's formula is rerun with the measured number, as A2-8 (2) already provides. Why: the Postgres & Data Modeling Specialist's plans on `8ee8d8fc` (TICK-1099 comment 01a251dc-181d) show Alice's `priority=1` page launching 2 workers (3 backends per request, about 24 busy backends at 8 clients on 16 CPUs); workers off halved it single-client (36.0 → 18.8 ms, 36.8k → 19.0k buffers). Ruling: Technical Architect, comment 01a251dc-dad0. This supersedes "the page statement and the rest of the transaction keep the server's settings" in E2-2, "the page statement" in "Not changed" below, and narrows the rejected option "Turn parallel off server-wide or for the `nava_app` role", which stays rejected. |
+
 ## Interim (until E2's plan lands)
 
 S21's PR #827 sets `CountBudget` = 140 ms before it merges, or it waits for E2's plan. At its current 200 ms, the serial spill shape is over the bound even on the clean run (+27.8 ms against +15). 170 ms ships only together with E2-2 and after (3e) passes. If (3e) fails, 140 ms stays and the parallel-only rerun sets the final term.

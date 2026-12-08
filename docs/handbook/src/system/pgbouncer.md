@@ -16,13 +16,15 @@ The connection pooler between every `nava-*` service and PostgreSQL, in transact
 | Network | `internal` |
 | Listener | `:5432` |
 | Host port | none |
-| Pools | `nava` and `nava_alloc` (the record-number allocator, `pool_size=4`), transaction mode, and `nava_slots` (the schema backfill's job slots, `pool_mode=session`, `max_db_connections=8`, TICK-1208), all on database `nava`. A session advisory lock needs a session-pooled connection: through `nava` it would stay on a pooled server connection after `Close` |
+| Pools | `nava`, `nava_alloc` (the record-number allocator, `pool_size=4`) and `nava_count` (the list count pool, `pool_size=8`, ADR-006-A6, TICK-1099), transaction mode, and `nava_slots` (the schema backfill's job slots, `pool_mode=session`, `max_db_connections=8`, TICK-1208), all on database `nava`. A session advisory lock needs a session-pooled connection: through `nava` it would stay on a pooled server connection after `Close` |
 | DB role | `pgbouncer_auth`, which may only call `pgbouncer.get_auth(text)` (the `auth_query`) |
 | Introduced by | PLAN-001 T02 (TICK-51) |
 
 ## What talks to it
 
 `nava-core`, `nava-onboard`, `nava-groupsync`, `nava-relay`, `nava-worker` and `nava-purge`. It talks to `postgres:5432`. It starts only after `migrate` completes.
+
+**The count pool.** nava-core opens a second `nava_app` pool, `NAVA_COUNT_DATABASE_URL` (width `countMaxConns` = 8, `cmd/nava-core/countpool.go`), through `nava_count`. A data-filter list runs its budgeted count there, beside its page. It needs its own entry: the page's transaction holds a `nava` connection while the count waits, so on the same server pool a full pool would wait on itself. A count with no connection by the time its page is read runs after the page on the page's transaction. The pool is built with `tenancy.AllocPoolConfig`, so every connection is checked for `SUPERUSER` and `BYPASSRLS` (ADR-006-A6 S7). `TestCountPoolSizing` keeps `nava_count`'s `pool_size` at `countMaxConns × replicas`, and the connection budget in `docs/budgets.md` counts it: 238 of 247 at one replica.
 
 ## Boundary it enforces
 

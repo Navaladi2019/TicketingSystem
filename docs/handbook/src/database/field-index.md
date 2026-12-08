@@ -184,35 +184,121 @@ backfill or bulk edits leave poor (TICK-1022). [ADR-006-A2](../adr/adr-006-a2.md
 caps the cost of the count instead of trying to predict it.
 `internal/records/store/list.go` does this:
 
-1. **The page runs first** and is read to the end (A2-3).
+1. **The page always completes** and is read to the end (A2-3). A list
+   transaction runs with `SET LOCAL max_parallel_workers_per_gather = 0`,
+   page included (ADR-006-E2 E2-2, extended to the whole list by erratum
+   E2-2a), scoped to the transaction only.
 2. **First-page shortcut (A2-4).** On a first page (no cursor) with at most
    `limit` rows, the page is the whole result: `total` is its length,
    `total_state` is `exact`, and no count runs.
-3. **Otherwise the count runs under a budget.** For a list with an indexed
-   data filter: `SAVEPOINT list_count; SET LOCAL
-   statement_timeout = '<CountBudget>'`, the one capped count statement, then
-   `ROLLBACK TO SAVEPOINT list_count` on both paths, which undoes the `SET
-   LOCAL` and recovers the transaction after a cancel. Lists with no data
-   filter count without a budget. (The legacy JSONB scan and its own
-   statement timeout are retired on the S22 branch, P7-12.)
-4. **A 57014 (statement timeout) on the count** answers `200` with the
+3. **Otherwise the count runs under a budget, beside the page
+   ([ADR-006-A6](../adr/adr-006-a6.md)).** For a list with an indexed data
+   filter, the count starts at the same time as the page, as a *leg* in a
+   transaction of its own (`tenancy.InTenantTx`, tenant from the resolved
+   principal, never from input) on nava-core's **count pool**
+   (`NAVA_COUNT_DATABASE_URL`, `countMaxConns` = 8, through PgBouncer's
+   `nava_count` entry, see [PgBouncer](../system/pgbouncer.md)). The leg runs
+   `BEGIN`, the tenant, `SET LOCAL statement_timeout = '<CountBudget>'` and
+   the worker setting, the one capped count statement, then `ROLLBACK`; no
+   savepoint. Latency is about `handler + max(page, leg acquire + count)`,
+   not the sum.
+4. **Serial fallback (A6-3).** If the leg has no connection by the time the
+   page has been read, the count runs after the page on the request's own
+   transaction, as before A6: `SAVEPOINT list_count; SET LOCAL
+   statement_timeout ...`, the count, `ROLLBACK TO SAVEPOINT list_count` on
+   both paths. A full count pool costs time, never an error or a deadlock
+   (a page connection never waits on a page connection). With
+   `NAVA_COUNT_DATABASE_URL` unset every count takes this path.
+5. **A short first page stops the leg (A6-5)** with a PostgreSQL
+   `CancelRequest`, never by cancelling a context. A leg whose connection
+   was sent a cancel is closed, not returned to the pool, so a late cancel
+   can't reach the next transaction (S9, review M1). No leg outlives its
+   request (A6-6). Lists with no data filter count after the page, without a
+   budget.
+6. **A 57014 (statement timeout) on the count** answers `200` with the
    complete page, `total: null` and `total_state: unknown`. Any other error,
    or a cancelled request, still fails the list.
-5. **Otherwise** `total` is the count capped at 1,000: `exact` at or below,
+7. **Otherwise** `total` is the count capped at 1,000: `exact` at or below,
    `capped` (with the deprecated `total_capped: true`) above.
 
-**The budget that ships.** `CountBudget` is a platform constant, not a
-setting (I8). On the story branch it is **140 ms with the server's parallel
-settings**, the interim value of [ADR-006-E2](../adr/adr-006-e2.md) (PLAN-007-E2
-D-7E2-1, `TestCountBudgetFor` pins it). A2 derived 200 ms; E2 corrected it to
-170 ms with the count run without parallel workers (`SET LOCAL
-max_parallel_workers_per_gather = 0`), gated on the A2-8 (3e) run. That change
-(TICK-1097) and its (3e) verdict (TICK-1098) are deferred to Story S21c
-(TICK-1159); on a (3e) FAIL 140 ms stays. Delivery:
+**The budget that ships: `CountBudget` = 170 ms** (`store.CountBudget`), a
+platform constant, not a setting (I8): E2-1's 350 − 94 − 6 − 35 − 40 = 175,
+rounded down, with the count run without parallel workers. It replaced S21's
+interim 140 ms with the server's parallel settings once the (3a) leak check
+and the (3e) ABBA run passed (TICK-1097, TICK-1098; (3e) PASS in window 8,
+2026-12-05, 0% `unknown` in both arms). A6-8 keeps 170 ms, and
+[ADR-006-E8](../adr/adr-006-e8.md) confirms it: with the count beside the page,
+A2-2's formula is 350 − 35 − 70 − 25 (leg acquire) − 9 − 40 = 171 ms, and the
+page becomes a condition (p95 ≤ 244 ms; measured 87–107). If serial fallbacks
+plus leg acquires over 25 ms pass 1% of budgeted counts (E8-3, read from
+`count_serial`, `count_acquire` above `le="0.025"` and
+`nava_records_list_count_path_total{path="fallback"}`), the serial formula's
+92 ms governs and the decision goes to the CTO. Delivery:
 [PLAN-007-A2](../../../delivery/plan-adr-006-a2.md),
 [PLAN-007-E2](../../../delivery/plan-adr-006-e2.md). Measurements:
-[A2 gate](../../../data/adr-006-a2-gate.md) and the
-[benchmarks page](../benchmarks/index.md).
+[A2 gate](../../../data/adr-006-a2-gate.md), the
+[benchmarks page](../benchmarks/index.md) and the S21c gate on
+[S21c](../stories/s21c.md).
+
+### The driven count (ADR-006-A4 and A5)
+
+The count's own SQL depends on who reads. For a caller who reads every row of
+the type (`read.AllRows`, for example an admin), a list that filters on
+exactly **one side-table field** with nothing beside it (a two-bound range is
+still one field; no region shape,
+no D12 window, no branches), the budgeted count starts from the value index
+`rfv_<t>_value` instead of scanning `records` (A4-1;
+`drivenCountStatement`):
+
+```sql
+WITH d AS MATERIALIZED (
+  SELECT v.record_id FROM rfv_<t> v
+  WHERE v.tenant_id = $1 AND v.field_id = <field> AND <cmp on v.value>
+    AND NOT EXISTS (SELECT 1 FROM rfv_<t> w
+                    WHERE w.tenant_id = v.tenant_id AND w.record_id = v.record_id
+                      AND w.field_id = v.field_id AND w.ord < v.ord AND <cmp on w.value>
+                    [OFFSET 0])                 -- range and in (A5-1)
+  [ORDER BY v.value, v.record_id]               -- range only (A5-1)
+  LIMIT 1001)
+SELECT (SELECT count(*) FROM d) AS driven, count(*) AS passed
+FROM d CROSS JOIN LATERAL (SELECT 1 FROM records r
+  WHERE r.tenant_id = $1 AND r.entity_definition_id = $2
+    AND r.id = d.record_id AND <full CountWhere>) x
+```
+
+- **Three forms (A5-1).** An equality, including a one-value `in`, keeps
+  A4-1's text unchanged. An `in` of two or more values adds `OFFSET 0` inside
+  the `NOT EXISTS` dedupe sub-select. A range adds `OFFSET 0` and
+  `ORDER BY v.value, v.record_id`. `OFFSET 0` stops PostgreSQL 16 pulling the
+  dedupe up into an anti-join that reads every match first (E7).
+- **Reading the result (A4-2).** `passed = 1001` gives `capped`; `driven <
+  1001` gives `exact` with `passed`; otherwise `unknown`.
+- **The bound (A5-2).** The 1,001 limit counts **index entries**. For a
+  scalar field the driver reads at most 1,001 entries and runs at
+  most 1,001 `records_pkey` lookups, whatever the tenant's size. For an
+  array field the driver can read up to 1,001 × the most matching elements
+  in one record before the dedupe keeps 1,001; the 170 ms `CountBudget` caps
+  that case.
+- **Who keeps the walk (A4-4, R-A4-2).** A caller whose row ACL narrows the
+  list keeps today's count statement; the driven form doubled Alice's count
+  in the spike. Both legs bind `tenant_id = $1` and run under RLS, and the
+  field id, operators and casts come from D7's compiled plan, never from the
+  client (S6 (a)–(d), `TestDrivenCountTenantIsolation`,
+  `TestDrivenCountNarrowingCallerKeepsTodaysStatement`).
+- **Residuals.** R-A4-3 (a) an `in` matching nearly every row and (c) an
+  array field with many matching elements per record may use up the budget
+  and show "N+"; `rfv_text` / `rfv_ts` are not plan-checked. R-A5-1: broad
+  range and `in` counts read about 3,100 buffers instead of 130–200.
+  R-A5-2: retest `ORDER BY` for `in` after a PostgreSQL ≥ 17 upgrade. A
+  driven count can also answer `unknown` right after a large backfill, until
+  the side tables are analysed. All are cases of `AR-TICK-1022-01`; no new
+  row.
+
+Tests: `TestDrivenCountStates`, `TestDrivenCountArrays`,
+`TestDrivenCountPlan` (A5-3: 2 `eq`, ranges of 1%, 33% and 100%, 2 `in`, in
+three visibility states), `TestDrivenCountSelector`,
+`TestSideCountLateCancelStaysWithItsList` (S9, also run through PgBouncer in
+CI).
 
 `unknown` is a threshold on the count's duration, which latency already shows,
 so it adds no isolation signal (A2-6, `AR-TICK-1022-01`). Indexed lists label

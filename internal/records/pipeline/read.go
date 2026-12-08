@@ -73,6 +73,19 @@ type ListQuery = store.ListQuery
 // CountDriver is the store's count driver of a region term.
 type CountDriver = store.CountDriver
 
+// DrivenCount is the store's driven count of an all-rows caller (ADR-006-A4).
+type DrivenCount = store.DrivenCount
+
+// DrivenShape is the store's kind of driven comparison.
+type DrivenShape = store.DrivenShape
+
+// The shapes, as the store names them.
+const (
+	DrivenEq    = store.DrivenEq
+	DrivenIn    = store.DrivenIn
+	DrivenRange = store.DrivenRange
+)
+
 // ListPage is one page of a list and its total (capped at store.TotalCap).
 type ListPage = store.ListPage
 
@@ -84,6 +97,16 @@ const (
 	TotalExact   = store.TotalExact
 	TotalCapped  = store.TotalCapped
 	TotalUnknown = store.TotalUnknown
+)
+
+// CountPath is the way a list's side count went (ADR-006-A6 A6-7).
+type CountPath = store.CountPath
+
+// The side count's paths, the store's.
+const (
+	CountPathLeg       = store.CountPathLeg
+	CountPathFallback  = store.CountPathFallback
+	CountPathCancelled = store.CountPathCancelled
 )
 
 // List reads one page of the transaction's tenant's records. It reads only.
