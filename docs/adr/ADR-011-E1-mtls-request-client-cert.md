@@ -61,6 +61,10 @@ Mutation checks: caching the verdict per connection fails the three reuse tests;
 | Disable session tickets "to be safe" | Rejected: not needed (S1 Q1), and costs a full handshake per connection. |
 | Edit ADR-011 or RFC-029 in place | Rejected: signed and archived text stays as written; errata record corrections. |
 
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. A wording erratum: it corrects a Go constant name and states where an already-decided check runs. It changes no access decision and moves no product axis.
+
 ## Consequences
 
 - No ADR plan or new task. TICK-1319 P12-05 copies the `tls.Config` and the per-request check from the S1 report into its interface notes before release (TICK-1315 acceptance criterion 2, Technical Lead), and may keep `internal/inbound/spike/mtls_spike_test.go` as its regression suite.
