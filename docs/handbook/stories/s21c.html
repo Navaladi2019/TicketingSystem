@@ -17,7 +17,6 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S21c: The 40% filter under a row access rule lists within 350 ms</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S21c: The 40% filter under a row access rule lists within 350 ms</h1>
 <p>Story TICK-1159, split from <a href="../stories/s21.html">S21</a> criterion 2 on 2026-11-26 with the
@@ -25,8 +24,9 @@ owner's approval. Design: <a href="../adr/adr-006-a2.html">ADR-006-A2</a> as cor
 <a href="../adr/adr-006-e2.html">E2</a>, and <a href="../adr/adr-006-a6.html">ADR-006-A6</a> with erratum
 E2-2a. Two more amendments, ADR-006-A4 (the driven count) and ADR-006-A5 (its
 range and <code>in</code> forms), were accepted on <code>main</code> and their code is on this
-story's branch. Story branch <code>TICK-1159/s21c-e2</code>. **In progress: the gate is
-green and every task is merged; the story waits on its merge with <code>main</code>.**</p>
+story's branch. Story branch <code>TICK-1159/s21c-e2</code>. **Delivered: accepted by
+the Technical Lead on 2026-12-08 after a fresh-stack run of the merged build
+<code>9342fdd8</code> (see <a href="#acceptance-2026-12-08">Acceptance</a>).**</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>A list filtered on a value that matches 40% or more of a large ticket type,
 read by an agent whose row access rule narrows what they see, answers within
@@ -82,6 +82,11 @@ S21c changed three things about the count and added the timing to see them.</p>
 <td>Kit: per-phase lines in <code>p95.txt</code>, flag-don't-void run conditions</td>
 <td><a href="../../../docs/acceptance/S21/README.md"><code>docs/acceptance/S21/README.md</code></a></td>
 <td>TICK-1099 (PR #1126)</td>
+</tr>
+<tr>
+<td>Kit: settle gate, so no backfill or autovacuum overlaps the timed cells (<code>settle.txt</code>)</td>
+<td><a href="../../../docs/acceptance/S21/README.md"><code>docs/acceptance/S21/README.md</code></a></td>
+<td>TICK-1159 (PR #1157)</td>
 </tr>
 </tbody>
 </table>
@@ -192,12 +197,71 @@ stays 170 ms; the serial formula's 92 ms applies only to the fallback.
 Trigger E8-3: fallbacks plus leg acquires over 25 ms above 1% of budgeted
 counts.</li>
 </ul>
-<h2 id="still-open-before-acceptance">Still open before acceptance</h2>
-<ul>
-<li><strong>Merge <code>main</code> into the story branch.</strong> <code>main</code> is ahead with the A4, A5 and
-E7 records and their handbook pages; the merge also turns those pages'
-status from "not built" to built.</li>
-</ul>
+<h2 id="acceptance-2026-12-08">Acceptance (2026-12-08)</h2>
+<p><code>main</code> was merged into the story branch (PR #1156). The merged build
+<code>9342fdd8</code> was then run on a fresh stack with the settle gate (PR #1157).
+Client p95 in ms:</p>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>Budget</th>
+<th>busy host, 05:58Z (flagged)</th>
+<th><strong>quiet host, 06:27Z</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>admin <code>priority=1</code></td>
+<td>350</td>
+<td>319</td>
+<td><strong>134</strong></td>
+</tr>
+<tr>
+<td>admin <code>priority=3</code></td>
+<td>150</td>
+<td>259</td>
+<td><strong>71</strong></td>
+</tr>
+<tr>
+<td>admin AND</td>
+<td>150</td>
+<td>288</td>
+<td><strong>108</strong></td>
+</tr>
+<tr>
+<td>Alice <code>priority=1</code></td>
+<td>350</td>
+<td>311</td>
+<td><strong>139</strong></td>
+</tr>
+<tr>
+<td><strong>Alice <code>priority=3</code> (≥ 40%, ACL)</strong></td>
+<td>350</td>
+<td>189</td>
+<td><strong>115</strong></td>
+</tr>
+<tr>
+<td>Alice AND</td>
+<td>150</td>
+<td>106</td>
+<td><strong>98</strong></td>
+</tr>
+<tr>
+<td>no-filter controls admin / Alice</td>
+<td>80</td>
+<td>122 / 391</td>
+<td><strong>60 / 66</strong></td>
+</tr>
+</tbody>
+</table>
+<p>On the busy host both controls broke their limit, so that run is flagged,
+not scored. The old build <code>ae77d03b8</code>, rerun there the same morning, missed
+two 150 ms cells as well. <code>pg_stat_statements</code> showed the same statements,
+the same calls and the same buffers per call on both builds and both hosts;
+only the time per statement changed (about half on the quiet host). The merge
+added no work. Evidence: <code>docs/acceptance/S21/evidence/s21c-accept-9342fdd8-quiet/</code>
+(scored) and <code>s21c-accept-9342fdd8-settled/</code>, <code>rerun-ae77d03b8/</code> (flagged).</p>
 <p><a href="../stories/index.html">Back to the stories</a></p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../stories/s21b.html">&larr; S21b: Slow filtered lists are watched, and the unmeasured D13 bands are measured</a><a class="next" href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan &rarr;</a></nav>

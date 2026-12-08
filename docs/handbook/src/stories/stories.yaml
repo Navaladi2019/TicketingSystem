@@ -272,11 +272,16 @@ stories:
   - id: S21c
     issue: TICK-1159
     title: The 40% filter under a row access rule lists within 350 ms
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-08
+    verdict_comment: "TICK-1159 VERDICT: ACCEPTED; fresh-stack run of 9342fdd8 on a quiet host, every cell in budget (PR #1157)"
+    bruno: [S21]
     evidence:
       - docs/acceptance/S21/README.md
       - docs/acceptance/S21/evidence/e2-summary.md
       - docs/data/adr-006-a2-gate.md
+      - docs/acceptance/S21/evidence/s21c-accept-9342fdd8-quiet/p95.txt
   - id: S22
     issue: TICK-740
     title: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan
