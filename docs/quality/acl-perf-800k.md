@@ -8,13 +8,13 @@ the D25 escalation. The question: with the real compiled ACL predicate
 
 ## Final verdict (P3-36)
 
-**P3-36 meets its targets, apart from the `data` filters, which the CTO accepted as a known miss.** This block is the record. The dated sections below it are history, newest first, and a later section supersedes an earlier one.
+**P3-36 meets its targets.** The `data`-filter miss that the CTO accepted on 2026-11-09 (TICK-646) has since been closed by ADR-006 and stories S21, S21b, S21c, S21d and S22. Those numbers are now recorded in `docs/budgets.md`, not here. This block is the record. The dated sections below it are history, newest first, and a later section supersedes an earlier one.
 
 | Area | Result | Target | Verdict | Where measured |
 | --- | --- | --- | --- | --- |
 | List, fixed columns: agent by group page 1 / 20, agent `filter[state]=new`, admin `state in` | 73.5 / 71.2, 76.2, 68.2 ms p95 | 150 ms | **met** | Closed at `9da6f7e1` (TICK-656 state index), 2026-11-10 13:11 UTC |
 | List, other rows: agent `sort=-updated_at` / `sort=assignee`, admin page 1 / 20, requester page 1 / 20, small tenant agent / admin | 146.2 / 117.5, 66.6 / 59.8, 75.4 / 76.8, 111.5 / 70.4 ms p95 | 150 ms | **met** | Final re-run at `45635f89`, 2026-11-09 |
-| List, `data` filters: `priority=1` / `site=s7` | 223.8 / 224.4 ms p95; a timeout returns 422 `filter_too_expensive`, none hang | 150 ms | **known miss, accepted by the CTO** (TICK-646) | Final re-run at `45635f89`, 2026-11-09 |
+| List, `data` filters: `priority=1` / `site=s7` | 223.8 / 224.4 ms p95 on the unindexed scan (history); a timeout returns 422 `filter_too_expensive`, none hang | 150 ms (ADR-006 D13, as amended by ADR-006-A1) | **superseded; met within the ADR-006-A1 limits.** ADR-006 replaced the D25 deferral (TICK-646). For flagged fields at 800k (one 400k tenant, 8 clients), 0 of 40 cells miss: 150 ms in most bands, 350 ms for 0.5–2% and for ≥ 40% under a row ACL. With promoted slots (S21d), p95 is 36–47 ms. Band notes from ADR-006-A3 T9 are in `docs/budgets.md` | `docs/budgets.md`, rows "List with one data filter" (TICK-992, TICK-1002, TICK-1245) and ADR-006-A3 T9 (TICK-1214); S21d kit run 4 (TICK-1248), 2026-12-03 |
 | Single read: agent / admin / small tenant | 25.0 / 21.0 / 16.1 ms p95 | 50 ms | **met**, no waiver | Final re-run at `45635f89`, 2026-11-09 |
 | Create, 1 client | 23.0 ms p95 | 50 ms | **met** | `9975568b`, idle machine, 2026-11-11 |
 | Create, 8 clients on `gaps` types: agent / admin / small tenant | 42.4 / 42.1 / 47.2 ms p95 | 50 ms | **met**. Small tenant by only 2.8 ms | `9975568b`, idle machine, 2026-11-11, every gate passed on the first attempt |
