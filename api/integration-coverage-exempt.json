@@ -109,8 +109,7 @@
   "getTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is.",
-    "403": "Unreachable since TICK-1393: every authenticated member reads the zone (ADR-013 D6). The response stays documented, because removing one breaks the additive-only rule (check-openapi)."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
   "putTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
