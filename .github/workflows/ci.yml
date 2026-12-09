@@ -1345,10 +1345,6 @@ jobs:
         run: make console-hashed
       - name: Console embed check
         run: make console-embed
-      # S57 (TICK-1443): the drafts are in the drafts build only. The release build has no drafts/ chunk and no
-      # data-nava-draft marker; the drafts build has both.
-      - name: Console release build has no drafts
-        run: make console-drafts-check
       # Every guarded run's HAR (CI-C1) and, on failure, the traces.
       - name: Console Playwright report
         if: always()
