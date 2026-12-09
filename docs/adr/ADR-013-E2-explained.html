@@ -24,9 +24,11 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill">PROPOSED · 2026-12-09</span> <span class="src">ADR-013-E2 · issue TICK-1438 · corrects ADR-013 D6 (time zone), RFC-031 §5 and PLAN-014 C3 · RFC-035 rev 0 · source: Solution Architect review on TICK-1367</span>
+<span class="pill">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-E2 · issue TICK-1438 · corrects ADR-013 D6 (time zone), RFC-031 §5 and PLAN-014 C3 · RFC-035 rev 0 · PR #1191 · source: Solution Architect review on TICK-1367</span>
 
 <h1>The design promised everyone would see ticket times in their company's time zone. Only admins do. We fix that by adding one field to an answer every user already loads</h1>
+
+<blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The security reviewer approved it. The technical architect found nothing blocking, and a run of our API contract checker confirmed the new field breaks no client. Nobody disagreed, so no tie-break was needed. The reviewers' small notes (mainly how to write two of the tests) went into the delivery task, TICK-1440.</blockquote>
 
 <h2>The problem, in plain words</h2>
 <p>Each customer of the platform (a <b>tenant</b>) has a time zone, for example <code>Europe/Berlin</code>. The console design (ADR-013, decision <b>D6</b>) says every time on screen is shown in that zone, with the zone named next to it, so two people looking at the same ticket read the same time.</p>
@@ -74,7 +76,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </dl>
 
 <h2>The fix</h2>
-<p>One task under story S46 (TICK-1369), one pull request with server and console together: <b>"P14-04c: Me.tenant_time_zone, console reads the zone from Me"</b>. No database migration and no data change. Nothing to roll back beyond the code.</p>
+<p>One task under story S46 (TICK-1369), one pull request with server and console together: <b>TICK-1440, "P14-04c: Me.tenant_time_zone, console reads the zone from Me"</b>. It lands before the story's handbook update, which then documents the new field. No database migration and no data change. Nothing to roll back beyond the code.</p>
 
 <h2>What we accept (residual risks)</h2>
 <table>
@@ -86,6 +88,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>Evidence</h2>
 <ul>
 <li>Code read on the S46 story branch (commit ea1e0f541): the console hook maps "forbidden" to UTC; <code>/me</code> already reads the tenant row in one query; the database role already has read access to the zone column (<code>db/grants.yaml</code> line 64).</li>
+<li>Reviews, archived in <code>docs/adr/ADR-013/E2/critique/</code>: the security review approved it. The technical architect ran the API contract checker with the new field added: it passed. With an existing field removed, it failed as expected.</li>
 <li>Tests that will go from red to green in the delivery task: <code>/me</code> returns the zone for requester, fulfiller and admin; tenant A never sees tenant B's zone and the reverse; a hidden row gives an error, not UTC; the API contract check reports the change as additive; the console shows a non-admin the tenant zone without calling the admin route.</li>
 </ul>
 

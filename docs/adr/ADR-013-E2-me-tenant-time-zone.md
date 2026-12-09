@@ -2,20 +2,21 @@
 type: adr-erratum
 id: ADR-013-E2
 title: "Erratum E2 to ADR-013 D6: every member reads the tenant time zone from Me.tenant_time_zone; the time-zone settings route stays tenant-admin only"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-09 (Solution Architect verdict, TICK-1438, PR #1191)
 date: 2026-12-09
 issue: TICK-1438
 rfc: docs/adr/ADR-013/E2/rfc/rev-0/RFC-035-adr-013-e2-me-tenant-time-zone.md (rev 0)
 supersedes: none
 amends: "[[ADR-013-console-frontend-stack]] D6 ('The tenant time zone only, with the zone shown'), the `GET /api/v1/me` row of the API test scenarios; RFC-031 §5 (which role reads the zone, and from where); PLAN-014 C3 (`Me` gains `tenant_time_zone`)"
 source: "Solution Architect ADR-013 review of the Epic 26 Iteration 3 designs (TICK-1367). `console/src/hooks/useTenantTimeZone.ts` on `TICK-1369/s46-console-foundation` (ea1e0f541) falls back to UTC on 403 for every non-admin."
-evidence: "Code read at `TICK-1369/s46-console-foundation` ea1e0f541: `internal/server/principals.go` callerNames, `api/paths/me.yaml`, `db/grants.yaml:64`, `db/migrations/20261113210400_tenants_time_zone.sql`, `console/src/hooks/useTenantTimeZone.ts`, `console/src/hooks/useMe.ts`, `console/src/i18n/TenantDateTime.tsx`."
-deciders: "Solution Architect (author); Technical Architect (critique pending); Security & Multi-Tenancy Reviewer (review pending); CTO (tie-break, if needed)"
+evidence: "docs/adr/ADR-013/E2/critique/ (Security round 1 APPROVE; Technical Architect round 1, no blocking findings, apidiff run). Code read at `TICK-1369/s46-console-foundation` ea1e0f541: `internal/server/principals.go` callerNames, `api/paths/me.yaml`, `db/grants.yaml:64`, `db/migrations/20261113210400_tenants_time_zone.sql`, `console/src/hooks/useTenantTimeZone.ts`, `console/src/hooks/useMe.ts`, `console/src/i18n/TenantDateTime.tsx`."
+deciders: "Solution Architect (author, verdict); Technical Architect (round 1: no blocking findings; Q1, Q2, Q4 confirmed); Security & Multi-Tenancy Reviewer (round 1: VERDICT: APPROVE); CTO (no tie-break needed)"
 ---
 
 # ADR-013 erratum E2: every role sees ticket times in the tenant's time zone
 
-> **Status: PROPOSED.** Awaiting the Technical Architect critique and the Security & Multi-Tenancy review on TICK-1438.
+> **Status: ACCEPTED** on 2026-12-09 by the Solution Architect (TICK-1438, PR #1191). Security & Multi-Tenancy round 1: APPROVE. Technical Architect round 1: no blocking findings. Q1 (fail closed), Q2 (apidiff treats a new required response property as additive; checked with a run) and Q4 (S46 placement) are confirmed. Nothing was contested, so no CTO tie-break was needed. The reviewers' non-blocking notes are folded into the delivery task, not the rules. Delivery: TICK-1440 (P14-04c).
 >
 > **Invariants source.** The project description is empty. This erratum is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1, as ADR-013-E1 was.
 
@@ -88,14 +89,15 @@ sequenceDiagram
 
 ## Delivery
 
-One task under S46 (TICK-1369), on the story branch `TICK-1369/s46-console-foundation`: **"P14-04c: Me.tenant_time_zone, console reads the zone from Me"**. One PR, TDD, Go and console together, because the change is one contract with one producer and one consumer. The Technical Lead names the owner. The task description carries E2-1 to E2-6 and these tests:
+One task under S46 (TICK-1369), on the story branch `TICK-1369/s46-console-foundation`: **TICK-1440, "P14-04c: Me.tenant_time_zone, console reads the zone from Me"**. One PR, TDD, Go and console together, because the change is one contract with one producer and one consumer. **P14-04c merges before P14-08 (Handbook update) starts, and P14-08 covers the new `Me` field and the console's new time-zone source** (TA Q4 condition). The task description carries E2-1 to E2-6 and these tests:
 
 1. **Integration** (`internal/server/tenantsettings_displayname_integration_test.go` or a sibling): `/me` for a requester, a fulfiller and a tenant admin returns the tenant's zone. After the admin `PUT`s a new zone, `/me` returns it.
-2. **Cross-tenant:** tenant A is set to `Asia/Kolkata`, tenant B to `America/New_York`. Each tenant's `/me` returns only its own zone, checked in both directions.
-3. **NULL is an error (E2-3):** a principal whose tenant row is not visible gets `500` from `/me`, never `"UTC"`. The log line carries `tenant_id` and no row data.
-4. **Contract:** `apidiff` reports the `Me` change as additive. The regenerated `api.gen.go` and SDK type carry `tenant_time_zone` as a non-null string.
-5. **Console unit tests:** a non-admin `Me` with `Europe/Berlin` renders the time in Berlin and names the zone. The hook makes no request to `/tenant/settings/time-zone` (asserted on the mock API). An invalid zone string renders `UTC` and says so.
-6. **Handbook flag in the PR description:** `Me` gains a field, and the console time-zone source changes.
+2. **Cross-tenant:** tenant A is set to `Asia/Kolkata`, tenant B to `America/New_York`. Each tenant's `/me` returns only its own zone, checked in both directions. A client-override probe (A's token sends `?tenant_id=<B>` and `X-Tenant-Id: <B>`) still returns A's zone and A's `tenant_id` (Security note 3).
+3. **NULL is an error (E2-3):** run at handler level against real Postgres, not over HTTP: the resolver rejects such a token before `/me` runs (TA N1). A hand-built `identity.Principal` whose `TenantID` has no `tenants` row gets a named error, scanned through `*string` rather than a driver error (Security note 1). That error becomes a `500` problem body with no zone in it, never `"UTC"`. The log line carries `tenant_id` and no row data.
+4. **Contract:** `apidiff` reports the `Me` change as additive, and `internal/platform/apidiff/matrix_test.go` gains a row that pins "new required response property is additive". The regenerated `api.gen.go` and SDK type carry `tenant_time_zone` as a non-null string.
+5. **Console fixtures (TA N2):** every `/me` fixture in `console/e2e` and `console/test` carries `tenant_time_zone` and is typed as the SDK `Me`. Without this, a stale fixture would pass by quietly rendering UTC.
+6. **Console unit tests:** a non-admin `Me` with `Europe/Berlin` renders the time in Berlin and names the zone. The hook makes no request to `/tenant/settings/time-zone` (asserted on the mock API). An invalid zone string renders `UTC` and says so.
+7. **Handbook flag in the PR description:** `Me` gains a field, and the console time-zone source changes.
 
 It does not block S47–S49. Until it lands, the UTC fallback stays correct and labelled.
 

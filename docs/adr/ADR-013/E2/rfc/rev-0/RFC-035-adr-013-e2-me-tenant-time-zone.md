@@ -2,13 +2,13 @@
 type: rfc
 id: RFC-035
 title: "ADR-013 erratum E2: every member reads the tenant time zone from Me"
-status: DRAFT (rev 0)
+status: ACCEPTED (rev 0, no revision needed)
 date: 2026-12-09
 issue: TICK-1438
 amends: ADR-013 D6 (time-zone clause); RFC-031 §5; PLAN-014 C3
 target: ADR-013-E2 (erratum)
 author: Solution Architect
-critique: "round 1 requested: Technical Architect, Security & Multi-Tenancy Reviewer"
+critique: "round 1: Technical Architect (no blocking findings), Security & Multi-Tenancy (APPROVE); see ../../critique/"
 ---
 
 # RFC-035 rev 0: `Me.tenant_time_zone` (ADR-013 erratum E2)
