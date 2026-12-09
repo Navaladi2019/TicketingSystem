@@ -71,10 +71,16 @@ export interface ContractOptions {
    * when the issuer is on another origin than the console. They are Keycloak's, not the console's.
    */
   providerPageRequests?: ReadonlySet<string>
+  /**
+   * URLs the browser loaded as navigations (Playwright's request.isNavigationRequest()). When given,
+   * only these are documents, so a fetch() that sends `Accept: text/html` is not a navigation.
+   * Without it (the unit tests), the Accept header decides.
+   */
+  navigations?: ReadonlySet<string>
 }
 
 const header = (e: HarEntry, name: string) => e.request.headers.find((h) => h.name.toLowerCase() === name)?.value ?? ""
-const isDocument = (e: HarEntry) => /text\/html/.test(header(e, "accept"))
+const isDocument = (e: HarEntry, navigations?: ReadonlySet<string>) => (navigations ? navigations.has(e.request.url) : /text\/html/.test(header(e, "accept")))
 
 /** Every request of the HAR that breaks the contract, one line each. Empty means clean. */
 export function checkHar(har: Har, contract: Operation[], opts: ContractOptions): string[] {
@@ -104,7 +110,7 @@ export function checkHar(har: Har, contract: Operation[], opts: ContractOptions)
     if (url.origin === issuer.origin && (url.pathname === issuerPath || url.pathname.startsWith(`${issuerPath}/`))) {
       const rest = url.pathname.slice(issuerPath.length)
       if (method === "POST" && (rest === "/protocol/openid-connect/token" || rest === "/protocol/openid-connect/logout")) continue
-      if (isDocument(e)) continue
+      if (isDocument(e, opts.navigations)) continue
       problems.push(`${where}: only the token and end-session calls (and navigations) may reach the issuer`)
       continue
     }
@@ -123,7 +129,7 @@ export function checkHar(har: Har, contract: Operation[], opts: ContractOptions)
       continue
     }
     if (method === "GET" && (url.pathname === "/console/config.json" || url.pathname.startsWith("/assets/") || url.pathname === "/favicon.ico")) continue
-    if ((method === "GET" || method === "HEAD") && isDocument(e)) continue
+    if ((method === "GET" || method === "HEAD") && isDocument(e, opts.navigations)) continue
     problems.push(`${where}: neither the bundle, a navigation nor an API operation`)
   }
   return problems

@@ -59,7 +59,10 @@ export const test = base.extend<{ guard: Guard }>({
     const states = { a11y: [] as string[], storage: [] as string[] }
     // Which document asked for each URL: Keycloak's own pages are judged by Keycloak, not by CI-C1.
     const frameOrigins = new Map<string, Set<string>>()
+    // What the browser loaded as a document: CI-C1 never takes a request's own Accept header for it.
+    const navigations = new Set<string>()
     context.on("request", (r) => {
+      if (r.isNavigationRequest()) navigations.add(r.url())
       let origin = ""
       try {
         origin = new URL(r.frame().url()).origin
@@ -97,7 +100,7 @@ export const test = base.extend<{ guard: Guard }>({
     const issuerOrigin = new URL(checked.issuer).origin
     // Only URLs that no console document ever asked for.
     const providerPageRequests = new Set([...frameOrigins].filter(([, o]) => o.has(issuerOrigin) && !o.has(checked.consoleOrigin)).map(([u]) => u))
-    for (const f of checkHar(har, contract, { ...checked, forbidden, providerPageRequests })) problems.push(`CI-C1: ${f}`)
+    for (const f of checkHar(har, contract, { ...checked, forbidden, providerPageRequests, navigations })) problems.push(`CI-C1: ${f}`)
     for (const f of checkLogs(logs, forbidden)) problems.push(`CI-C1: ${f}`)
     expect(problems, "console guards (CI-C1, CI-C3, CI-C7, CSP, page errors)").toEqual([])
   },

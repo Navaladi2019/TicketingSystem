@@ -163,6 +163,9 @@ steps:
     run: make console-airgap
     why: the console bundle can load from a CDN or evaluate strings, which breaks air-gapped installs and the D4 CSP (CI-C10)
   - job: console
+    run: make console-embed
+    why: the console build stops being copied into internal/consolebundle/assets and checked the way nava-core checks it at start-up (index.html with the csp-nonce meta tag), so a build nava-core refuses to serve passes CI (ADR-013 D4)
+  - job: console
     run: make console-hashed
     why: a Vite upgrade that changes the asset hash shape turns every asset no-cache with nothing going red (TICK-1377 PR #1180 review)
 

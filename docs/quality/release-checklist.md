@@ -21,5 +21,3 @@ On a fresh stack (`docs/acceptance/S46/README.md`, "Try it"), as `alice@tenant-a
 6. Every state of a screen added in this release, as its task lists them (later P14 tasks add rows here).
 
 **Passes when** every step is announced with a clear name and role, the focus is never lost or trapped, and nothing is announced twice. **Record** the reader and browser versions, the date, and each step's result in the release's acceptance notes. A failed step becomes a fix task before the release ships.
-
-**Known open item (TICK-1378):** Enter on "Sign out" and "Switch tenant" does nothing until the fix lands (see `docs/acceptance/S46/README.md`, "Known limits").

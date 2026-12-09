@@ -26,12 +26,16 @@ test("CI-C1 turns red on a raw fetch to an unlisted path, an operator call and t
   const harPath = info.outputPath("negative.har")
   const context = await browser.newContext({ recordHar: { path: harPath, content: "omit" } })
   const page = await context.newPage()
+  const navigations = new Set<string>()
+  context.on("request", (r) => void (r.isNavigationRequest() && navigations.add(r.url())))
   const logs: string[] = []
   page.on("console", (m) => logs.push(m.text()))
   await signedIn(page, stub)
   await page.evaluate(async (name) => {
     /* eslint-disable no-restricted-globals -- the raw fetch calls CI-C1 exists to catch */
     await fetch("/internal/debug").catch(() => {})
+    // Claims to be a page load: CI-C1 decides navigations from the browser, not from this header.
+    await fetch("/internal/page", { headers: { Accept: "text/html" } }).catch(() => {})
     await fetch("/api/v1/operator/tenants", { method: "POST" }).catch(() => {})
     await fetch(`/api/v1/me?who=${encodeURIComponent(name)}`).catch(() => {})
     /* eslint-enable no-restricted-globals */
@@ -39,13 +43,14 @@ test("CI-C1 turns red on a raw fetch to an unlisted path, an operator call and t
   }, TENANTS.acme.tenant_display_name)
   await context.close()
   const har = JSON.parse(readFileSync(harPath, "utf8")) as Har
-  const problems = checkHar(har, loadContractFile(SPEC), { consoleOrigin: stub.url, issuer: `${stub.url}/realms/nava`, forbidden: [TENANTS.acme.tenant_display_name] })
+  const problems = checkHar(har, loadContractFile(SPEC), { consoleOrigin: stub.url, issuer: `${stub.url}/realms/nava`, forbidden: [TENANTS.acme.tenant_display_name], navigations })
   expect(problems.some((p) => p.includes("/internal/debug") && p.includes("neither the bundle"))).toBe(true)
+  expect(problems.some((p) => p.includes("/internal/page") && p.includes("neither the bundle"))).toBe(true)
   expect(problems.some((p) => p.includes("/api/v1/operator/tenants") && p.includes("operator API"))).toBe(true)
   expect(problems.some((p) => p.includes("/api/v1/me") && p.includes('carries "Acme Corp"'))).toBe(true)
   expect(checkLogs(logs, [TENANTS.acme.tenant_display_name])).toHaveLength(1)
   // The clean part of the same run passes: config.json, assets, the OIDC calls, /api/v1/me.
-  expect(problems).toHaveLength(3)
+  expect(problems).toHaveLength(4)
 })
 
 test("CI-C3 turns red on a token written to sessionStorage, the PKCE record in localStorage, a cookie and IndexedDB", async ({ page }) => {

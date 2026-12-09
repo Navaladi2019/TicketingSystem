@@ -24,7 +24,7 @@ You should see `PASS` on every line and a closing `s46: PASS`. The exit status i
 `s46.sh` does this, in order:
 
 1. Seeds tenants A and B (`docs/acceptance/guide/tools/seed.sh`).
-2. As `admin@tenant-a.test`, reads `GET /api/v1/tenant/settings/display-name`, then sends `PUT` with `{"display_name":"Acme Corp"}` and that response's `ETag` in `If-Match` (ADR-013-E1). As `admin@tenant-b.test`, sets tenant B's name to `null`, so tenant B has no name.
+2. As `admin@tenant-a.test`, reads `GET /api/v1/tenant/settings/display-name`, then sends `PUT` with `{"display_name":"Acme Corp"}` and that response's `ETag` in `If-Match` (ADR-013-E1). Then checks, with bob's `GET /api/v1/me`, that tenant B has no name. A fresh stack never sets one, and the realm has no tenant B admin who could. A stack where it is set stops here with exit 2.
 3. Creates one tenant A incident as `admin@tenant-a.test`. Its id is "the old tenant's record id" in AC3.
 4. Runs the API checks (AC3 API part, AC4) with `curl`. Tokens come from the `nava-test` client (password grant, dev-only users).
 5. Runs `console/e2e/s46-kit.spec.ts` in Chromium against `CONSOLE_URL`, with the HAR contract, storage and axe guards on. It saves the screenshots.
@@ -55,5 +55,4 @@ Every browser test runs through `console/e2e/guards/fixture.ts`. On the real sta
 
 ## Known limits
 
-- **Keyboard: Enter on "Sign out" or "Switch tenant" does nothing.** The guard suite found that Enter (or Space) on these account-menu items closes the menu without running the action, in Chromium, Firefox and WebKit. The mouse works, and so do the link items (Portal, Workspace). The suite keeps it as an expected failure (`test.fail`) that goes red the moment it is fixed. It is reported on TICK-1378 for routing.
 - **Firefox and WebKit on the stack.** `s46.sh` runs Chromium only. The `console_e2e` stack case runs `session.spec.ts` in all three engines, on the full tier.

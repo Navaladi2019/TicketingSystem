@@ -30,9 +30,9 @@ The negative tests stay in the suite, so a guard that stops catching its breach 
 | CI-C10 | A CDN `url()` (bare, quoted, protocol-relative), `@import`, `@import url()`, `import()`, `src=` in HTML, `.src=` in code, `eval`, `new Function`: each is one finding; the configured issuer and plain strings such as the SVG namespace are not |
 | hashed assets | `assets/index.js`, a nine-character hash, a nested asset, no `assets/` at all: each exits 1 (`tools/ci/consoleembed/main_test.go`) |
 
-## Known finding
+## Found by the suite
 
-The keyboard journey found that Enter (or Space) on "Sign out" and "Switch tenant" in the account menu closes the menu and does nothing, in all three engines. The link items work, and so does the mouse. `guards.spec.ts` keeps both as `test.fail`, so the fix PR sees them "unexpectedly pass" and removes the mark.
+The keyboard journey found that Enter (or Space) on "Sign out" and "Switch tenant" closed the account menu and did nothing, in all three engines: the items ran their action on `onClick`, which the menu primitive does not fire for the keyboard. Fixed in the same PR (`onSelect`). The two tests ("keyboard only: Enter on ... activates it") now guard it in all three engines.
 
 ## Fixtures
 

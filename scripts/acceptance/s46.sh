@@ -3,8 +3,9 @@
 # seeded users (fulfiller, requester, tenant admin) and tenant B's. See docs/acceptance/S46/README.md.
 #
 #   setup  seed both tenants; as tenant A's admin set A's display name to "Acme Corp" through
-#          PUT /api/v1/tenant/settings/display-name (If-Match from a GET, ADR-013-E1); make sure tenant B
-#          has none; create one tenant A incident (its id is tenant A's record for AC3)
+#          PUT /api/v1/tenant/settings/display-name (If-Match from a GET, ADR-013-E1); check that tenant B
+#          has none (bob's GET /api/v1/me; a fresh stack never set one); create one tenant A incident
+#          (its id is tenant A's record for AC3)
 #   AC3    (API) tenant B reading that record gets the same 404 as an id that does not exist
 #   AC4    GET /api/v1/principals?id=<own>,<tenant B's> returns only the caller's;
 #          GET /api/v1/entity-types/incident/capabilities matches what the API lets the caller do
@@ -35,11 +36,14 @@ token() { # <username> <password>
 		-d scope=openid --data-urlencode "username=$1" --data-urlencode "password=$2" -o "$tmp/tok.json" || die "no token for $1 from $KC"
 	json "$tmp/tok.json" j.access_token
 }
+# A fresh key per request. call runs in $(...), so a shell counter would not survive between calls,
+# and date +%N prints a literal N on macOS.
+key() { od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; }
 # call <token> <method> <path> [body]: writes $tmp/body and $tmp/headers, prints the status.
 call() {
 	set -- "$@" ""
 	curl -sS -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' -X "$2" -H "Authorization: Bearer $1" \
-		-H "Content-Type: application/json" -H "Idempotency-Key: s46-$RUN-$(date +%s%N)" ${IFMATCH:+-H "If-Match: $IFMATCH"} \
+		-H "Content-Type: application/json" -H "Idempotency-Key: s46-$RUN-$(key)" ${IFMATCH:+-H "If-Match: $IFMATCH"} \
 		${4:+--data "$4"} "$CORE$3"
 }
 
@@ -47,7 +51,6 @@ echo "== setup"
 curl -fsS -o /dev/null "$CORE/readyz" || die "nava-core is not ready at $CORE: start a fresh stack first"
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 ADMIN_A=$(token admin@tenant-a.test dev-only-admin-a)
-ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
 ALICE=$(token alice@tenant-a.test dev-only-alice)
 BOB=$(token bob@tenant-b.test dev-only-bob)
 
@@ -59,7 +62,11 @@ set_name() { # <admin token> <json value> <label>
 	[ "$(call "$1" GET /api/v1/tenant/settings/display-name)" = 200 ] && echo "  $3 display_name: $(json "$tmp/body" j.display_name)"
 }
 set_name "$ADMIN_A" '"Acme Corp"' "tenant A"
-set_name "$ADMIN_B" null "tenant B"
+# Tenant B has no display name on a fresh stack (the realm has no tenant B admin to set one). AC1 relies on it.
+[ "$(call "$BOB" GET /api/v1/me)" = 200 ] || die "bob /me: $(cat "$tmp/body")"
+[ "$(json "$tmp/body" 'String(j.tenant_display_name ?? null)')" = null ] ||
+	die "tenant B already has a display name: AC1 needs a fresh stack"
+echo "  tenant B display_name: null"
 
 [ "$(call "$ADMIN_A" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"S46 kit $RUN\",\"state\":\"new\"}}")" = 201 ] ||
 	die "create a tenant A incident: $(cat "$tmp/body")"
