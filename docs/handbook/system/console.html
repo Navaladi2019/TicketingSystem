@@ -247,7 +247,7 @@ Cross-Origin-Opener-Policy: same-origin
 </tbody>
 </table>
 <p>Both use Vite's <code>drafts</code> mode, which reads <code>VITE_NAVA_DRAFTS=1</code> from <code>console/.env.drafts</code>. Do not set that variable in an environment that makes a release build.</p>
-<p><strong>Known problem:</strong> sign-in from the dev server does not work on the compose stack yet; see <a href="../stories/s57.html#known-problem-sign-in-on-port-5173">S57</a>.</p>
+<p>The development realm allows <code>http://localhost:5173</code> as a web origin of <code>nava-web</code>, so sign-in from the dev server works on the compose stack. Re-import the realm (or recreate the stack) if you started it before S57.</p>
 <h3 id="why-a-release-build-has-none-of-it">Why a release build has none of it</h3>
 <p><code>console/src/main.tsx</code> imports <code>./drafts</code> only inside a test of <code>import.meta.env.VITE_NAVA_DRAFTS</code>. Without the flag the bundler removes that branch, and everything behind it. CI proves it on each run of the <code>console</code> job (<code>make console-drafts-check</code>):</p>
 <ol>

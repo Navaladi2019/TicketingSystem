@@ -101,8 +101,8 @@ cd console
 npm run dev:drafts
 </code></pre>
 <p>Open <code>http://localhost:5173</code>, sign in, and choose a screen under <strong>Drafts</strong> in the side menu.</p>
-<h3 id="known-problem-sign-in-on-port-5173">Known problem: sign-in on port 5173</h3>
-<p>On the compose stack this sign-in fails today. The development realm's <code>nava-web</code> client lists only <code>http://localhost:18080</code> as a web origin, so Keycloak answers the dev server's token request with <code>403 Invalid origin</code>. The fix belongs to this story and is needed before acceptance.</p>
+<h3 id="sign-in-on-port-5173">Sign-in on port 5173</h3>
+<p>The development realm's <code>nava-web</code> client lists <code>http://localhost:5173</code> among its web origins (<code>deploy/compose/keycloak/import/realm-nava.json</code>), so Keycloak accepts the dev server's token request. The production template does not list it. <code>console/test/dev-realm.test.mjs</code> fails if either half changes.</p>
 <h2 id="verdict-and-evidence">Verdict and evidence</h2>
 <ul>
 <li>Not yet accepted. The Technical Lead's verdict will be posted on TICK-1443 after fresh-stack verification; this page moves to <code>delivered</code> with the merge to <code>main</code>.</li>

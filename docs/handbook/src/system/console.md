@@ -112,7 +112,7 @@ A **drafts build** is the console plus five screens the platform does not have y
 
 Both use Vite's `drafts` mode, which reads `VITE_NAVA_DRAFTS=1` from `console/.env.drafts`. Do not set that variable in an environment that makes a release build.
 
-**Known problem:** sign-in from the dev server does not work on the compose stack yet; see [S57](../stories/s57.md#known-problem-sign-in-on-port-5173).
+The development realm allows `http://localhost:5173` as a web origin of `nava-web`, so sign-in from the dev server works on the compose stack. Re-import the realm (or recreate the stack) if you started it before S57.
 
 ### Why a release build has none of it
 
