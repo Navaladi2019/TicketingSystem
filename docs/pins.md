@@ -36,6 +36,23 @@ item 16, condition 3).
 | `govulncheck` (`golang.org/x/vuln`) | v1.9.0 | `make vulncheck` and `make vulncheck-temporal-server` run locally the command the scan jobs of the `govulncheck` workflow run directly (ADR-001-A7), `go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...`: no reachable vulnerability in either module. Local targets need the installed Go to be at least the module's `go` line (go1.27); `go run` otherwise picks govulncheck's own toolchain and fails to load our packages. | TICK-94 item 16, T05 |
 | `mermaid` (`docs/handbook/assets/mermaid.min.js`) | 12.3.0, sha256 `336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3` | Diagram renderer of the product handbook, committed (not fetched) so the pages open from `file://` offline. Taken from `https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.min.js`. `task handbook:check` fails when the file's sha256 differs from this row; a bump changes the file and this row together. The viewer initialises it with `securityLevel: 'strict'`. The file contains `http(s)` strings (XML namespaces, upstream doc links) that are never fetched; the offline test skips it. | TICK-718, TICK-719 |
 
+## Frontend (npm workspaces)
+
+Exact versions, locked in the root `package-lock.json`. `scripts/ci/check-ui-pins.mjs` (CI-C15, run by `make lint`) enforces the rows marked CI-C15.
+
+| Component | Version | Why | Source |
+| --- | --- | --- | --- |
+| `@ui-sdk/react`, `@ui-sdk/core` | 0.1.0-beta.24 | Component primitives; always the same beta, exact. `@ui-sdk/web` is not used (CI-C15). | ADR-013 D1 |
+| `shadcn` CLI | 4.24.1 | Run with `npx` only, never a dependency. After each `add`, reset `@ui-sdk/*` to the row above. | ADR-013 D1, PLAN-014 D-14-1 |
+| `tailwindcss`, `@tailwindcss/vite`, `tw-animate-css` | 4.3.5, 4.3.5, 1.4.0 | Build-time CSS only (CI-C15). | ADR-013 D1 |
+| `cn`, `class-variance-authority`, `lucide-react` | 0.5.2, 0.7.1, 1.89.0 | Imported by the vendored components (CI-C15). | ADR-013 D1 |
+| `react`, `react-dom` | 19.3.1 | UI framework. | ADR-013 D1 |
+| `vite`, `@vitejs/plugin-react`, `typescript` | 8.4.2, 6.3.1, 5.9.3 | Build and type-check. | ADR-013 D1 |
+| `@tanstack/react-router`, `@tanstack/react-query`, `@tanstack/react-table` | 1.171.0, 5.108.7, 8.21.3 | Routing, data, tables. Table stays on v8, the API the data-table recipe uses. | ADR-013 D1 |
+| `@playwright/test`, `@axe-core/playwright` | 1.65.2, 4.14.1 | Browser tests and accessibility checks. | ADR-013 D7 |
+| `vitest` | ≥ 4 | Unit and component tests; added with the first one (P14-05). | ADR-013 D7 |
+| `eslint`, `typescript-eslint`, `stylelint` | 9.39.5, 8.75.0, 16.26.1 | CI-C2 and the colour-literal ban. ESLint 10 and stylelint 18 need a newer Node than 22.12.0. | ADR-013 D1 |
+
 ## Images
 
 | Component | Version | Why | Source |

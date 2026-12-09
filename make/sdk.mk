@@ -1,7 +1,7 @@
 # TICK-827 (PLAN-008 P8-22, ADR-007 D10, RFC-017 CI-E10): the TypeScript SDK
 # in sdk/ts, as the ci workflow's sdk job runs it. Node is the version pinned
-# in sdk/ts/.nvmrc; the toolchain is pinned by sdk/ts/package-lock.json
-# (npm ci). Same commands as task sdk:gen, sdk:test and sdk:build (TICK-826).
+# in sdk/ts/.nvmrc; the toolchain is pinned by the root package-lock.json
+# (npm workspaces, npm ci). Same commands as task sdk:gen, sdk:test and sdk:build (TICK-826).
 
 SDK_DIR := sdk/ts
 

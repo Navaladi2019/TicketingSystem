@@ -2,6 +2,23 @@
   "name": "nava-platform",
   "private": true,
   "license": "UNLICENSED",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["sdk/ts", "widget", "ui", "forms-core", "console"]
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "sdk/ts",
+    "widget",
+    "ui",
+    "forms-core",
+    "console"
+  ],
+  "scripts": {
+    "lint": "npm run typecheck -w @nava/ui && eslint --no-error-on-unmatched-pattern ui console forms-core && stylelint \"ui/**/*.css\""
+  },
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "stylelint": "16.26.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0"
+  }
 }
