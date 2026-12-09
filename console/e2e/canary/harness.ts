@@ -179,12 +179,17 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
   const w = watch(page)
   const path = typeof screen.path === "function" ? screen.path(c) : screen.path
   await page.goto(path)
-  await screen.steps(page, c)
+  const v: string[] = []
+  const where = `screen ${screen.name}`
+  try {
+    await screen.steps(page, c)
+  } catch (e) {
+    // A screen's own assertions (each part shows CANARY-V) fail the walk; they never abort it unseen.
+    v.push(`${where}: steps failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`)
+  }
   await page.waitForLoadState("networkidle")
   const state = await browserState(page)
   await w.stop()
-  const v: string[] = []
-  const where = `screen ${screen.name}`
   for (const r of w.seen.responses) {
     const enc = found(r.body, c.masked)
     if (enc) v.push(`${where}: CANARY-M (${enc === c.masked ? "plain" : "encoded"}) in the response body of ${r.url}`)

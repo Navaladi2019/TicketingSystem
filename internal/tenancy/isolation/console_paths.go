@@ -33,6 +33,7 @@ func consolePaths() []Path {
 		browser(PathCanaryWalk, "CI-C5 canary: the masked role's walk is green"),
 		browser(PathCanaryMaskRemoved, "CI-C5 canary red path: mask removed turns the walk red"),
 		browser(PathCanaryNotLoaded, "CI-C5 canary red path: record not loaded turns the walk red"),
+		browser(PathCanaryRecordFails, "CI-C5 canary red path: a failed record call alone turns the walk red"),
 		browser(PathCanaryBundle, "CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build"),
 	}
 }
@@ -53,6 +54,7 @@ const (
 	PathCanaryWalk        = "console canary: as the masked role, no screen's responses, downloads, DOM or storage hold the masked value, and every screen shows the readable sibling"
 	PathCanaryMaskRemoved = "console canary red path: a server that forgets the mask turns the walk red"
 	PathCanaryNotLoaded   = "console canary red path: a screen that never loaded the record turns the walk red"
+	PathCanaryRecordFails = "console canary red path: a screen whose record call failed, though its history and audit loaded, turns the walk red"
 	PathCanaryBundle      = "console canary: the production bundle holds no test-only canary route"
 )
 

@@ -14,7 +14,7 @@ import (
 // canary with both red paths and the bundle check (CI-C5, TICK-1379).
 func TestConsolePathsRegistered(t *testing.T) {
 	paths := Paths()
-	for _, name := range []string{PathPrincipals, PathCapabilities, PathCanaryWalk, PathCanaryMaskRemoved, PathCanaryNotLoaded, PathCanaryBundle} {
+	for _, name := range []string{PathPrincipals, PathCapabilities, PathCanaryWalk, PathCanaryMaskRemoved, PathCanaryNotLoaded, PathCanaryRecordFails, PathCanaryBundle} {
 		if !slices.ContainsFunc(paths, func(p Path) bool { return p.Name == name }) {
 			t.Errorf("isolation registry has no path %q", name)
 		}
@@ -59,7 +59,7 @@ func TestBrowserPathsExist(t *testing.T) {
 	if m := skipOrOnly.FindAllString(src.String(), -1); len(m) > 0 {
 		t.Errorf("console/e2e/canary/*.spec.ts skips or focuses tests: %q", m)
 	}
-	if n < 4 {
-		t.Errorf("%d Browser paths, want the walk, both red paths and the bundle check", n)
+	if n < 5 {
+		t.Errorf("%d Browser paths, want the walk, the three red paths and the bundle check", n)
 	}
 }

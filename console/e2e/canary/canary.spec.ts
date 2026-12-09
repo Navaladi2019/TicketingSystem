@@ -48,6 +48,13 @@ test("CI-C5 canary red path: record not loaded turns the walk red", async ({ pag
   expect(violations.some((v) => v.includes("CANARY-M"))).toBe(false) // red for the positive control alone
 })
 
+test("CI-C5 canary red path: a failed record call alone turns the walk red", async ({ page }) => {
+  const { violations } = await run(page, "record get fails")
+  expect(violations.some((v) => v.includes("steps failed") && v.includes("canary-record shows CANARY-V"))).toBe(true)
+  expect(violations.some((v) => v.includes("canary-history") || v.includes("canary-audit"))).toBe(false) // they still loaded
+  expect(violations.some((v) => v.includes("CANARY-M"))).toBe(false)
+})
+
 test("CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build", () => {
   expect(canaryRouteHits(dist)).toEqual([])
   expect(canaryRouteHits(distCanary).length).toBeGreaterThan(0)

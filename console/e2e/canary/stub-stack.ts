@@ -3,11 +3,13 @@
 // drops it from before/after/changed, listAuditEntries keeps the op's path with {"redacted":"mask"}).
 // The two negative fixtures break exactly one half of the check each:
 //   - "mask removed": the server forgets the mask, so CANARY-M and the key reach the browser;
-//   - "record not loaded": the record is not there (404), so CANARY-V never reaches the screen.
+//   - "record not loaded": the record is not there (404), so CANARY-V never reaches the screen;
+//   - "record get fails": only GET /records/{type}/{id} fails (500); history and audit still carry
+//     CANARY-V, so only the screen's per-part check can turn the walk red.
 import type { StubOptions } from "../stub-server.ts"
 import type { Canary, CanaryStack } from "./harness.ts"
 
-export type Fixture = "masked" | "mask removed" | "record not loaded"
+export type Fixture = "masked" | "mask removed" | "record not loaded" | "record get fails"
 
 export interface StubCanaryStack extends CanaryStack {
   /** The /api/v1 hook to pass to startStub. */
@@ -72,6 +74,7 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
       if (!c) return undefined
       const rec = `/api/v1/records/${c.type}/${c.recordId}`
       if (fixture === "record not loaded" && path.startsWith(rec)) return { status: 404, body: notFound }
+      if (path === rec && fixture === "record get fails") return { status: 500, body: { ...notFound, type: "urn:nava:problem:internal", title: "internal", status: 500, code: "internal" } }
       if (path === rec) return { status: 200, body: record() }
       if (path === rec + "/history") return { status: 200, body: history() }
       if (path === "/api/v1/audit/entries" && query.get("subject_id") === c.recordId) {

@@ -29,7 +29,9 @@ registerScreen(
   (c) => `/workspace/${c.type}/${c.recordId}`,     // the console path, built from the canary
   async (page, c) => {
     // Do what a user does on this screen: open each tab, expand each panel, download the export.
-    // Then wait until the screen has settled. The walk also waits for network idle.
+    // Then wait until the screen has settled, and assert CANARY-V in each part that shows the record
+    // (detail, history, audit), so one failed call cannot hide behind another. A failed assertion turns
+    // the walk red. The walk also waits for network idle.
     await page.getByRole("tab", { name: "History" }).click()
     await expect(page.getByTestId("history-list")).toBeVisible()
   },
@@ -52,9 +54,10 @@ nava-core does for the masked role:
 | the masked role's walk is green | `masked` | green |
 | mask removed turns the walk red | `mask removed`: the server returns `secret` | red: `CANARY-M` and the key are found |
 | record not loaded turns the walk red | `record not loaded`: the record is a 404 | red: `CANARY-V` is missing |
+| a failed record call alone turns the walk red | `record get fails`: only `GET /records/{type}/{id}` fails; history and audit still load | red: the screen's own check that `canary-record` shows `CANARY-V` |
 | the production bundle has no test-only route | `dist/` and `dist-canary/` | `dist/` clean, `dist-canary/` flagged |
 
-These four tests are registered as `Browser` paths in `internal/tenancy/isolation`
+These tests are registered as `Browser` paths in `internal/tenancy/isolation`
 (`console_paths.go`). `TestBrowserPathsExist` fails if one is renamed, removed or skipped.
 
 ## The test-only route
