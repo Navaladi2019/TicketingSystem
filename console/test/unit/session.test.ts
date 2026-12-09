@@ -293,3 +293,47 @@ describe("storage", () => {
     expect(everything).not.toMatch(/eyJ|\.[A-Za-z0-9_-]{20,}\./)
   })
 })
+
+// Adversarial (TICK-1377 security review): a refresh that was already in flight when the session
+// was cleared must not bring the session back. Shared-computer case: the user signs out in tab A
+// while tab B is refreshing; tab B must stay signed out, with no token to hand out.
+describe("adversarial: a late refresh never revives a cleared session", () => {
+  async function refreshInFlight() {
+    const { h } = await signedIn({ expires_in: 300 })
+    let release!: (t: TokenSet) => void
+    h.refreshTokens.mockReturnValue(new Promise<TokenSet>((r) => (release = r)))
+    h.clock.t += 280 * 1000
+    const pending = h.session.getToken().catch((e: unknown) => e)
+    await vi.waitFor(() => expect(h.refreshTokens).toHaveBeenCalledTimes(1))
+    return { h, pending, release }
+  }
+
+  it("after another tab signs out", async () => {
+    const { h, pending, release } = await refreshInFlight()
+    h.fromOtherTab({ type: "logout" })
+    release(tokenSet())
+    expect(await pending).toBeInstanceOf(SessionEndedError)
+    expect(h.session.getSnapshot().phase).toBe("signed-out")
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+  })
+
+  it("after this tab signs out", async () => {
+    const { h, pending, release } = await refreshInFlight()
+    h.session.signOut()
+    release(tokenSet())
+    expect(await pending).toBeInstanceOf(SessionEndedError)
+    expect(h.session.getSnapshot().phase).toBe("signed-out")
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+  })
+
+  it("after a tenant switch: the old tenant's token is never handed out", async () => {
+    const { h, pending, release } = await refreshInFlight()
+    const switching = h.session.switchTenant("globex")
+    const oldTenant = tokenSet()
+    release(oldTenant)
+    await switching
+    expect(await pending).toBeInstanceOf(SessionEndedError)
+    expect(h.session.getSnapshot().phase).toBe("redirecting")
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+  })
+})
