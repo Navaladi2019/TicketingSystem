@@ -180,7 +180,7 @@ for (const scan of [false, true]) {
   })
 }
 
-// Negative test: the guard above must see both failure modes.
+// Negative tests: the guard above must see both failure modes, each on its own.
 test("the guard catches an injected style element", async ({ page }) => {
   const check = await open(page)
   await page.evaluate(() => {
@@ -189,6 +189,44 @@ test("the guard catches an injected style element", async ({ page }) => {
     document.head.append(style)
   })
   await expect(check("injected style")).rejects.toThrow(/CSP violations|<style> elements/)
+})
+
+// Security review (PR #1174): the page is really under the exact D4 policy. Written out here, not
+// imported from server.ts, so loosening or dropping the served header turns this file red.
+const D4 =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+  "connect-src 'self' http://localhost:8081; form-action 'self' http://localhost:8081; " +
+  "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+
+test("the page is served with the exact D4 headers and an empty csp-nonce meta", async ({ page }) => {
+  const response = await page.goto(url)
+  const headers = response!.headers()
+  expect(headers["content-security-policy"]).toBe(D4)
+  expect(headers["content-security-policy"]).not.toMatch(/unsafe-|nonce-|sha(256|384|512)-|\*/)
+  expect(headers["x-content-type-options"]).toBe("nosniff")
+  expect(headers["referrer-policy"]).toBe("no-referrer")
+  expect(headers["cross-origin-opener-policy"]).toBe("same-origin")
+  // One meta, no value: UI SDK must take the constructed-style-sheet path (ADR-013 D4).
+  const metas = await page.evaluate(() =>
+    [...document.querySelectorAll('meta[property="csp-nonce"]')].map((m) => [m.getAttribute("content"), m.getAttribute("nonce")]),
+  )
+  expect(metas).toEqual([[null, null]])
+})
+
+test("the browser enforces the policy: injected style and script raise violations and do not apply", async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => {
+    const style = document.createElement("style")
+    style.textContent = "body{outline:3px solid red}"
+    document.head.append(style)
+    const script = document.createElement("script")
+    script.textContent = "window.__inlineRan = true"
+    document.head.append(script)
+  })
+  const directives = () => page.evaluate(() => (window as unknown as Violations).__violations.map((v) => v.split(" ")[0]))
+  await expect.poll(directives).toEqual(expect.arrayContaining([expect.stringMatching(/^style-src/), expect.stringMatching(/^script-src/)]))
+  expect(await page.evaluate(() => getComputedStyle(document.body).outlineStyle)).toBe("none")
+  expect(await page.evaluate(() => (window as unknown as { __inlineRan?: boolean }).__inlineRan)).toBeUndefined()
 })
 
 test("built CSS has no @import url() and no remote url()", () => {
