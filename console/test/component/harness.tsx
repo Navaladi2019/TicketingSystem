@@ -11,7 +11,7 @@ import { ApiProvider } from "~/api/context"
 import { I18nProvider, createTranslator, uiLabels } from "~/i18n/i18n"
 import { createAppRouter } from "~/routes/router"
 
-type Me = components["schemas"]["Me"] & { tenant_display_name?: string | null }
+type Me = components["schemas"]["Me"]
 
 export const ME: Me = {
   user_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff",
@@ -21,11 +21,12 @@ export const ME: Me = {
   idp_alias: "acme",
   group_paths: [{ id: "g1", path: "service-desk" }],
   tenant_display_name: "Acme Corp",
+  tenant_time_zone: "Europe/Berlin",
 }
 
 /** An SDK stand-in typed from the generated schema: every method exists, calls are recorded. */
 export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Error; principals?: components["schemas"]["PrincipalName"][] } = {}) {
-  const calls = { principals: [] as string[][] }
+  const calls = { principals: [] as string[][], timeZone: 0 }
   const api: NavaClient = {
     me: {
       get: async () => {
@@ -41,6 +42,7 @@ export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Er
     },
     tenantSettings: {
       getTimeZone: async () => {
+        calls.timeZone++
         if (over.timeZone instanceof Error) throw over.timeZone
         return { time_zone: over.timeZone ?? "Europe/Berlin" }
       },
