@@ -1,4 +1,5 @@
-import { createRootRoute, createRoute, createRouter, redirect, type RouterHistory } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, redirect, type AnyRoute, type RouterHistory } from "@tanstack/react-router"
+import type * as React from "react"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
@@ -23,9 +24,27 @@ function AreaPage({ area }: { area: Area }) {
   )
 }
 
-export function createAppRouter(_queryClient: QueryClient, history?: RouterHistory, navSections?: NavSections) {
+/** Extra routes and nav sections from a build-time module (the drafts build, S57); the release build passes none. */
+export interface RouterExtras {
+  navSections?: NavSections
+  routes?: (root: AnyRoute) => AnyRoute[]
+}
+
+export function createAppRouter(_queryClient: QueryClient, history?: RouterHistory, navSectionsArg?: NavSections, extras: RouterExtras = {}) {
+  // Build-time extras add to an area's own sections; they never replace them.
+  const navSections: NavSections = { ...navSectionsArg }
+  for (const [key, node] of Object.entries(extras.navSections ?? {}) as [keyof NavSections, React.ReactNode][]) {
+    navSections[key] = navSections[key] ? (
+      <>
+        {navSections[key]}
+        {node}
+      </>
+    ) : (
+      node
+    )
+  }
   const root = createRootRoute({
-    component: () => <Shell {...(navSections ? { navSections } : {})} />,
+    component: () => <Shell navSections={navSections} />,
     notFoundComponent: NotFoundState,
     errorComponent: ({ error, reset }) => <ApiErrorState error={error} onRetry={reset} onSignIn={() => void signIn("/")} />,
   })
@@ -36,6 +55,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   const children = [index, portal, workspace, admin]
   // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
   if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
+  if (extras.routes) children.push(...(extras.routes(root) as never[]))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }
 

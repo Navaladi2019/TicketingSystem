@@ -106,7 +106,7 @@ function Header({ me, areas }: { me: ConsoleMe; areas: Area[] }) {
 }
 
 /** Area-specific sidebar content (Queues, Entity types...). Each later area supplies its own sections. */
-export type NavSections = Partial<Record<Area, React.ReactNode>>
+export type NavSections = Partial<Record<Area | "drafts", React.ReactNode>>
 
 function Nav({ areas, me, sections }: { areas: Area[]; me: ConsoleMe; sections: React.ReactNode }) {
   const t = useT()
@@ -131,7 +131,7 @@ function Nav({ areas, me, sections }: { areas: Area[]; me: ConsoleMe; sections: 
 export function Shell({ navSections = {} }: { navSections?: NavSections }) {
   const me = useMe()
   const path = useRouterState({ select: (s) => s.location.pathname })
-  const currentArea = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
+  const currentArea: Area | "drafts" | undefined = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to)) ?? (path.startsWith("/drafts") ? "drafts" : undefined)
   if (me.isPending) {
     return (
       <div className="grid min-h-svh place-items-center">

@@ -9,7 +9,7 @@ import { render } from "vitest-browser-react"
 
 import { ApiProvider } from "~/api/context"
 import { I18nProvider, createTranslator, uiLabels } from "~/i18n/i18n"
-import { createAppRouter } from "~/routes/router"
+import { createAppRouter, type RouterExtras } from "~/routes/router"
 
 type Me = components["schemas"]["Me"] & { tenant_display_name?: string | null }
 
@@ -88,8 +88,8 @@ export function Providers({ api, children }: { api: NavaClient; children: React.
   )
 }
 
-export function renderApp(api: NavaClient, path = "/portal") {
-  const router = createAppRouter(new QueryClient(), createMemoryHistory({ initialEntries: [path] }))
+export function renderApp(api: NavaClient, path = "/portal", extras?: RouterExtras) {
+  const router = createAppRouter(new QueryClient(), createMemoryHistory({ initialEntries: [path] }), undefined, extras)
   return render(
     <Providers api={api}>
       <RouterProvider router={router} />
