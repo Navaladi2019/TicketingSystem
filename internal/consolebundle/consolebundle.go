@@ -39,8 +39,10 @@ func Embedded() fs.FS {
 var metaNonce = regexp.MustCompile(`<meta\s+property="csp-nonce"\s*/?>`)
 
 // hashed matches a build output file name that carries a content hash, such
-// as assets/index-4f3a9c1b.js. Only these may be cached for a year.
-var hashed = regexp.MustCompile(`^assets/.+[-.][0-9A-Za-z_]{8,}\.[0-9A-Za-z]+$`)
+// as assets/index-4f3a9c1b.js. Only these may be cached for a year. Vite's
+// default shape is name-hash.ext with an 8-character base64url hash, directly
+// under assets/; a long file name alone is not a hash.
+var hashed = regexp.MustCompile(`^assets/[^/]+-[0-9A-Za-z_-]{8}\.[0-9A-Za-z]+$`)
 
 // Config is the runtime configuration for the console.
 type Config struct {
