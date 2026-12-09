@@ -30,6 +30,7 @@ erDiagram
         jsonb federated_links "NULL = unknown; no default"
         timestamptz synced_at
         text kind "user | integration; INSERT only (TICK-821)"
+        text display_name "nullable; groupsync; never email or username (TICK-1375)"
     }
     groups {
         uuid tenant_id PK,FK
@@ -99,7 +100,7 @@ catalogue gate checks the 15 new ones.
 
 | Table | `nava_app` | `nava_groupsync` |
 | --- | --- | --- |
-| `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`, `deleted_at`; never `kind`) |
+| `principals` | SELECT | SELECT, INSERT, UPDATE (`email`, `enabled`, `federated_links`, `synced_at`, `deleted_at`, `display_name`; never `kind`) |
 | `embedding_client_registry` (platform table, TICK-821) | SELECT (`client_id`, `display_name`, `kind`, `state`) | SELECT (`client_id`, `kind`, `state`) |
 | `groups` | SELECT | SELECT, INSERT, UPDATE (`path`), DELETE |
 | `group_members` | SELECT | SELECT, INSERT, DELETE |

@@ -498,6 +498,8 @@ roles:
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
       # TICK-821: kind is written on INSERT only; no UPDATE, so a principal's
       # kind (user or integration) never changes after sync records it.
+      # TICK-1375: display_name is updatable because a rename, a cleared name
+      # and a returning user are each an UPDATE (ADR-013 D8).
       principals: { SELECT: [], INSERT: [], UPDATE: [email, enabled, federated_links, synced_at, deleted_at, display_name] }
       # TICK-821 (ADR-007 D4, plan contract C4): sync confirms a service account
       # against the operator-written registry. Its public kind and state only.

@@ -245,6 +245,13 @@ func TestCapabilitiesOpsFollowTheRules(t *testing.T) {
 	e.publishACL(t, e.a.id, "job",
 		authz.Rule{ID: "agents", Ops: []string{authz.OpRead, authz.OpWrite, authz.OpInternal}, Who: authz.Subject{Groups: []uuid.UUID{e.a.lookalikeGroup}}},
 		authz.Rule{ID: "own", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true}})
+	audits := func() (n int) {
+		if err := e.super.QueryRow(t.Context(), "SELECT count(*) FROM audit_log").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := audits()
 	for token, want := range map[string][]string{
 		"lookalike-a": {"read", "create", "write", "internal"},
 		"user-a":      {"read"},
@@ -252,6 +259,9 @@ func TestCapabilitiesOpsFollowTheRules(t *testing.T) {
 		if got := e.capabilities(t, token, "job"); !slices.Equal(got.Ops, want) {
 			t.Errorf("%s: ops = %v, want %v", token, got.Ops, want)
 		}
+	}
+	if after := audits(); after != before {
+		t.Errorf("capabilities wrote %d audit rows, want none", after-before)
 	}
 	// The pipeline agrees on create.
 	if rec := e.createRec(t, "user-a", "job", "cap-c1", `{"short_description": "s"}`); rec.Code != http.StatusForbidden {
@@ -275,6 +285,15 @@ func TestCapabilitiesForeignKeyIsTheUnknownKey404(t *testing.T) {
 		return rec.Body.String()
 	}
 	foreign, unknown := get("/api/v1/entity-types/only_b/capabilities"), get("/api/v1/entity-types/nope/capabilities")
+	// A forged X-Tenant-Id naming tenant B changes nothing.
+	forged := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/entity-types/only_b/capabilities", nil)
+	forged.Header.Set("Authorization", "Bearer user-a")
+	forged.Header.Set("X-Tenant-Id", e.b.id.String())
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, forged)
+	if rec.Code != http.StatusNotFound || rec.Body.String() != unknown {
+		t.Errorf("forged X-Tenant-Id = %d %s, want the unknown key's 404 %s", rec.Code, rec.Body, unknown)
+	}
 	if foreign != unknown || foreign != get("/api/v1/entity-types/nope") {
 		t.Errorf("foreign %s, unknown %s: want the one reference 404", foreign, unknown)
 	}

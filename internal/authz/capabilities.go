@@ -42,6 +42,7 @@ func Ops(ctx context.Context, tx pgx.Tx, pol *Policy, p identity.Principal, shap
 func opsOf(pol *Policy, p identity.Principal, shape NewRecordShape) []string {
 	granting := func(op string) []plannedPolicy {
 		planned := plan(pol, p, op)
+		// Counts a voided policy once per op (up to three per call), like CanWrite.
 		countVoided(pol, planned)
 		return slices.DeleteFunc(planned, func(pp plannedPolicy) bool { return pp.err != nil })
 	}
