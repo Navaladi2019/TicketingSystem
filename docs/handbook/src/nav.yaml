@@ -285,6 +285,10 @@
         children:
           - page: adr/adr-007-a1.md
             label: "A1: embedding clients always name the organization"
+          - page: adr/adr-007-a2.md
+            label: "A2: requester widget v2, design tokens, tenant theme"
+          - page: adr/adr-007-e1.md
+            label: "E1: the 3:1 check guards control outlines; border is decorative"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -305,6 +309,8 @@
             label: "A4: R's count reads a covering records_list_updated"
           - page: adr/adr-010-a5.md
             label: "A5: a selective text filter drives the region count (driver F)"
+          - page: adr/adr-010-a6.md
+            label: "A6: the transition rule op (allow-only, Go-only)"
           - page: adr/adr-010-e1.md
             label: "E1: CI-6 SQL text equal up to two named rewrites"
           - page: adr/adr-010-e2.md
@@ -320,8 +326,16 @@
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
       - page: adr/adr-012.md
         label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
+        children:
+          - page: adr/adr-012-a1.md
+            label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
+        children:
+          - page: adr/adr-013-e1.md
+            label: "E1: tenant display name, versioned tenant settings (If-Match)"
+      - page: adr/adr-014.md
+        label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
     - page: stories/index.md
       label: "Stories"
       children:
