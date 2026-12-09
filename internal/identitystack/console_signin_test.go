@@ -49,6 +49,11 @@ func TestConsoleSessionLimitsMatchTheTemplate(t *testing.T) {
 // authorizeError sends one authorization request, without following the
 // redirect, and returns its "error" parameter.
 func authorizeError(t *testing.T, redirect string) func(string, bool) string {
+	return authorizeErrorIn(t, "nava", redirect)
+}
+
+// authorizeErrorIn is authorizeError against another realm.
+func authorizeErrorIn(t *testing.T, realm, redirect string) func(string, bool) string {
 	return func(client string, challenge bool) string {
 		t.Helper()
 		q := url.Values{"client_id": {client}, "response_type": {"code"}, "scope": {"openid"}, "redirect_uri": {redirect}}
@@ -58,7 +63,7 @@ func authorizeError(t *testing.T, redirect string) func(string, bool) string {
 		c := newJarClient(t)
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet,
-			baseURL()+"/realms/nava/protocol/openid-connect/auth?"+q.Encode(), nil)
+			baseURL()+"/realms/"+realm+"/protocol/openid-connect/auth?"+q.Encode(), nil)
 		resp, err := c.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -82,6 +87,37 @@ func TestConsoleClientRequiresPKCEAndRefusesThePasswordGrant(t *testing.T) {
 	})
 	if code == http.StatusOK || out["error"] != "unauthorized_client" {
 		t.Errorf("CI-C12: password grant on nava-web = %d %v, want unauthorized_client", code, out["error"])
+	}
+}
+
+// The upgrade window ADR-013-E3 records (TICK-1442): a realm that predates
+// TICK-1374 keeps its old nava-web, a public client with no PKCE and the
+// password grant on, until tools/realm-upgrade step 4 runs. The step must close
+// both. The pre-S23 fixture holds that old nava-web shape.
+func TestConsoleClientRequiresPKCEAfterTheRealmUpgrade(t *testing.T) {
+	const realm, redirect = "nava-upgrade-web", "http://localhost:18080/callback"
+	importRealmAs(t, realm, preS23Realm)
+	authorize := authorizeErrorIn(t, realm, redirect)
+	password := func() string {
+		_, out := tokenForm(t, realm, url.Values{
+			"grant_type": {"password"}, "client_id": {"nava-web"}, "scope": {"openid"},
+			"username": {"alice@tenant-a.test"}, "password": {"dev-only-alice"},
+		})
+		e, _ := out["error"].(string)
+		return e
+	}
+	// The fixture must show the window, or the assertions below prove nothing.
+	if e := authorize("nava-web", false); e != "" {
+		t.Fatalf("the old nava-web already requires PKCE: %s", e)
+	}
+	if e := password(); e == "unauthorized_client" {
+		t.Fatal("the old nava-web already refuses the password grant")
+	}
+
+	runUpgrade(t, realm)
+	contracttest.PKCERequired(t, "nava-web", authorize)
+	if e := password(); e != "unauthorized_client" {
+		t.Errorf("CI-C12: password grant on nava-web after the upgrade step = %q, want unauthorized_client", e)
 	}
 }
 

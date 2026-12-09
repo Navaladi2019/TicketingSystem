@@ -1,14 +1,14 @@
 == setup
 NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
- Container nava-t1378-nava-groupsync-run-250185932f15 Creating 
- Container nava-t1378-nava-groupsync-run-250185932f15 Created 
+ Container nava-t1369-nava-groupsync-run-bc9fcc0a5f6c Creating 
+ Container nava-t1369-nava-groupsync-run-bc9fcc0a5f6c Created 
   tenant A display_name: Acme Corp
   tenant B display_name: null
-  tenant A incident: 01a25ae4-30fc-7cab-a46f-07a7674f0175
+  tenant A incident: 01a25bec-1f2d-72f4-85fd-6a6eaab2045a
 == AC3 (API): tenant A's record id is the reference 404 for tenant B
 PASS AC3 api: 404 not_found, the same as an id that does not exist
 == AC4: principals and capabilities
-PASS AC4 principals: only the caller's own id (01a25ae4-1af6-79d4-91be-44ed9f83375f), not tenant B's
+PASS AC4 principals: only the caller's own id (01a25beb-da2c-7072-8e96-c1ffad1400e0), not tenant B's
 PASS AC4 capabilities ALICE: ops=["read","create","write","internal"]; create -> 201, read its own probe -> 200
 PASS AC4 capabilities ADMIN_A: ops=["read","create","write","internal"]; create -> 201, read its own probe -> 200
 == AC1-AC3 (browser): console/e2e/s46-kit.spec.ts
@@ -21,11 +21,11 @@ npm warn deprecated eslint@9.39.5: This version is no longer supported. Please s
 
 Running 3 tests using 1 worker
 
-  ok 1 [s46-kit] › e2e\s46-kit.spec.ts:52:1 › AC1: each tenant A user sees their name and the tenant's display name, never an email; tenant B shows no tenant label (12.7s)
-  ok 2 [s46-kit] › e2e\s46-kit.spec.ts:77:1 › AC2: reload and a second tab need no sign-in prompt while the Keycloak session lives (2.4s)
-  ok 3 [s46-kit] › e2e\s46-kit.spec.ts:93:1 › AC3: signing out in one tab signs out the other; tenant A's record id is the reference 404 for tenant B (5.9s)
+  ok 1 [s46-kit] › e2e\s46-kit.spec.ts:52:1 › AC1: each tenant A user sees their name and the tenant's display name, never an email; tenant B shows no tenant label (18.7s)
+  ok 2 [s46-kit] › e2e\s46-kit.spec.ts:77:1 › AC2: reload and a second tab need no sign-in prompt while the Keycloak session lives (7.7s)
+  ok 3 [s46-kit] › e2e\s46-kit.spec.ts:93:1 › AC3: signing out in one tab signs out the other; tenant A's record id is the reference 404 for tenant B (10.6s)
 
-  3 passed (23.7s)
+  3 passed (41.7s)
 PASS AC1-AC3 browser: screenshots in docs/acceptance/S46/evidence, HARs in console/test-results
 == AC5: the console job of the story PR's ci run (not run here): gh pr checks <story PR>
 s46: PASS

@@ -1114,9 +1114,9 @@ paths:
   /api/v1/tenant/settings/time-zone:
     get:
       operationId: getTenantTimeZone
-      summary: Read the tenant's numbering time zone (any member)
+      summary: Read the tenant's numbering time zone (tenant admin)
       description: >
-        Any authenticated member of the tenant (ADR-013 D6: the console shows dates in this zone to every user); setting it stays tenant admin only. The tenant is the token's; nothing in the request names another one. The default is `UTC`.
+        Tenant admins only. The tenant is the token's; nothing in the request names another one. The default is `UTC`.
 
       responses:
         "200":
@@ -2720,7 +2720,7 @@ components:
           description: Present when more entity types follow; pass it as `cursor`.
     Me:
       type: object
-      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name]
+      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name, tenant_time_zone]
       properties:
         user_id:
           type: string
@@ -2742,6 +2742,11 @@ components:
           type: [string, "null"]
           description: >
             The tenant's display name (ADR-013-E1), or null when none is set. Every member of the tenant sees it. Never an email.
+
+        tenant_time_zone:
+          type: string
+          description: >
+            The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag.
 
         idp_alias:
           type: string

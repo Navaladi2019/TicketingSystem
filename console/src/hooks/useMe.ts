@@ -3,14 +3,12 @@ import type { Me } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
 
-/** `Me` plus the field TICK-1393 adds; drop this widening once the SDK type carries it (E1-10). */
-export type ConsoleMe = Me & { tenant_display_name?: string | null }
 
 export const ME_KEY = ["me"] as const
 
 export function useMe() {
   const api = useApi()
-  return useQuery<ConsoleMe>({ queryKey: ME_KEY, queryFn: () => api.me.get(), staleTime: 60_000 })
+  return useQuery<Me>({ queryKey: ME_KEY, queryFn: () => api.me.get(), staleTime: 60_000 })
 }
 
 export type Area = "portal" | "workspace" | "admin"

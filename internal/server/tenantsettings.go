@@ -130,8 +130,10 @@ func (h *handlers) GetTenantTimeZone(ctx context.Context, _ api.GetTenantTimeZon
 	}
 	var zone string
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
-		// Every authenticated member reads the zone (ADR-013 D6: the console
-		// shows dates in it); only PUT is admin-only. The tenant is the token's.
+		// Tenant admin only (ADR-013-E2 E2-4); members get the zone from Me.
+		if err = authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
+			return err
+		}
 		zone, err = h.tsStore.TimeZone(ctx, tx, p.TenantID)
 		return err
 	})

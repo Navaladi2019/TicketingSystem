@@ -1,0 +1,113 @@
+---
+title: "The console: the platform's web app"
+section: system
+status: in-progress
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, docs/quality/console-guards.md]
+adrs: [ADR-013, ADR-013-E1, ADR-013-E2, ADR-007]
+stories: [S46]
+operations: [getMe, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
+packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
+invariants: [I1, I2, I5]
+tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName]
+---
+
+Delivered by [S46](../stories/s46.md) (story PR #1198). The screens of the three areas follow in S47 (portal), S48 (workspace) and S49 (admin).
+
+## In plain words
+
+The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. The areas are empty routes so far; the side menu shows only the areas your role may use.
+
+There is no separate web server. `nava-core`, the API service, serves the app from files built into its binary, on the same address as the API. The app talks only to the public API and to Keycloak.
+
+## What it is made of
+
+| Part | Where | What it does |
+|---|---|---|
+| The app | `console/` (`@nava/console`) | React 19, TypeScript strict, Vite. TanStack Router and Query (in memory only). Every API call goes through the TypeScript SDK (`@nava/sdk`) with the session's `getToken()`. |
+| Sign-in and session | `console/src/auth/` | Keycloak auth code with PKCE S256; tokens in memory only. See [Console sign-in](../security/13-console-sign-in.md). |
+| Design system | `ui/` (`@nava/ui`) | `tokens.css` and the vendored shadcn/ui components. See [Design system](design-system.md). |
+| Form model | `forms-core/` (`@nava/forms-core`) | The schema-to-field model shared with the widget. |
+| Serving | `internal/consolebundle` in `nava-core` | The built app, the CSP and cache headers, `/console/config.json`. |
+| Text | `console/src/i18n/en.json` | One ICU catalogue. English only, ready for more. No literal strings in components (lint). |
+
+## How `nava-core` serves it
+
+`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build, never a production one). `nava-core` runs the same check at start-up and does not start with a bad bundle.
+
+`nava-core` mounts the console only when `NAVA_CONSOLE_ISSUER` is set:
+
+| Variable | Meaning |
+|---|---|
+| `NAVA_CONSOLE_ISSUER` | The Keycloak realm URL the browser signs in against, for example `http://localhost:18081/realms/nava`. Empty: no console. The value must be an `http`/`https` URL whose host is a DNS name, an IPv4 address or a bracketed IPv6 address and whose port is digits only, because its origin is written into the CSP. Anything else stops `nava-core` at start-up. |
+| `NAVA_BUILD_ID` | Any build label. Served to the app for the reload guard below. Not a secret. |
+
+What answers what, for `GET` and `HEAD` (every other method is `405`):
+
+| Path | Answer | `Cache-Control` |
+|---|---|---|
+| `/api/…`, `/embed/…`, `/healthz`, `/readyz`, `/metrics` | Never the console: the API, the widget bundle or a `404`. The mount cannot stand in for an API route. | as the route sets it |
+| `/console/config.json` | `{"issuer", "client_id": "nava-web", "build_id"}` | `no-cache` |
+| `/assets/<name>-<8-char hash>.<ext>` | The file | `public, max-age=31536000, immutable` |
+| Any other file in the bundle | The file | `no-cache` |
+| A missing path with a file extension | `404` (a chunk from an older build is gone) | |
+| Any other path (`/`, `/workspace/…`) | `index.html`: the router takes over in the browser | `no-cache` |
+
+CI fails if any file under `console/dist/assets/` does not match the hashed-name pattern (`make console-hashed`), so a Vite upgrade that changed the hash shape cannot quietly turn every asset `no-cache`.
+
+### The security headers
+
+Every console response carries:
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+  font-src 'self'; connect-src 'self' <issuer origin>; form-action 'self' <issuer origin>;
+  frame-ancestors 'none'; base-uri 'none'; object-src 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cross-Origin-Opener-Policy: same-origin
+```
+
+No inline script, no inline style, no third-party origin except Keycloak. The empty `csp-nonce` meta tag makes the UI SDK adopt constructed style sheets instead of writing `<style>` elements, so `style-src 'self'` holds. Fonts (Inter) are bundled. The app loads nothing from a CDN, so it works air-gapped; CI scans `console/dist` and `widget/dist` for any remote `url()`, CSS import rule, `import()` or `src`, and for `eval` or `new Function` (CI-C10, `make console-airgap`).
+
+### The build-id reload
+
+After a deploy, an open tab may ask for a chunk the new build no longer has, and gets `404`. The app then reloads once and records the build id under `nava.reloaded-build` in storage (the one app-owned key besides the PKCE record). If the same build id fails again, it shows **Update available** instead of looping.
+
+## API the console reads
+
+S46 added three reads and three `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
+
+<!-- gen:operations ids=getMe,listPrincipals,getEntityTypeCapabilities,getTenantDisplayName,putTenantDisplayName,putTenantTimeZone -->
+
+- **`GET /api/v1/me`** gains `display_name` (the caller's name from the identity provider) and `tenant_display_name` (the tenant's name, ADR-013-E1). Both are nullable and never an email; both are read in the one statement `/me` already runs. A tenant with no name shows no tenant label at all.
+- **`GET /api/v1/principals?id=a,b,…`** (at most 100 ids) returns `{items: [{id, kind, display_name}]}` for the ids that resolve in the caller's tenant, sorted by id. Another tenant's id, an unknown id, a malformed id and a disabled principal are all simply absent. A removed principal or group still resolves, because records keep naming them. A service account comes back as `kind: "user"`. There is no search: `q`, `name`, `email`, `user` or `group` is `400`. It reads `principals` and `groups` only, never Keycloak. Any tenant user may resolve any same-tenant id it holds (AR-TICK-1366-01).
+- **`GET /api/v1/entity-types/{key}/capabilities`** answers for the caller only: `ops` lists each of `read`, `create`, `write`, `internal` the caller has on at least one record, and `readable`/`writable` list the schema properties the field masks leave open. It is computed by the same planner the record routes enforce (`authz.Ops`), so it changes no rule and returns no rule text. It is a hint for a screen: every record request is still authorized on its own row. No published ACL means no ops and no fields. An unknown key and another tenant's key give the same `404`.
+- **`GET`/`PUT /api/v1/tenant/settings/display-name`** (tenant admin only) read and set the tenant's display name. `PUT` takes `{display_name}`: a string sets it, `null` clears it. The value is NFC-normalised and trimmed, 1 to 128 code points, with no control, format, private-use or line-separator character and no `@` (also in its NFKC form). `If-Match` is required: missing or `*` is `428 if_match_required`, stale is `412 version_conflict`. `Idempotency-Key` is required too (at most 255 characters). A change writes one `tenant_setting` audit entry. See [Tenancy](../database/tenancy.md#display-name-and-versioned-settings-s46).
+- **`PUT /api/v1/tenant/settings/time-zone`** now requires `If-Match` as well (**breaking** for callers that did not send it), with the `ETag` from `GET`.
+
+- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), P14-04c TICK-1440): the tenant's IANA zone, required and never null, so every role sees times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). UTC is used only when the zone string is not a valid IANA name, and the screen still names the zone. It never falls back to the browser's zone.
+
+## The screens and the UX boards
+
+The Penpot boards are the screen spec. Frames are named `Flow / Screen / State`; the per-screen spec is `epic26-ux-spec.md` (Final), attached on TICK-1367.
+
+| Built in S46 | Penpot file and frames |
+|---|---|
+| The shell: side menu (areas per role, tenant name and role), header, account menu with sign out and switch tenant | [Fulfiller Workspace](https://design.penpot.app/?screen=workspace&team-id=42288968-6e5e-808d-8008-f7b2dccf0ab7&file-id=eefcddd4-c46e-813b-8009-10ebb6b57b37) and [Admin Console](https://design.penpot.app/?screen=workspace&team-id=42288968-6e5e-808d-8008-f7b2dccf0ab7&file-id=7d5e2cb5-c062-80eb-8009-10ebb70ff300), the shell frames |
+| The door states (signed out, session ended, no access, a failed callback, a token bound to several tenants): one centred 440 px card | the `Sign in` frames |
+| The shared states: forbidden (403), the reference not-found (404), update available, offline or server error, `412` conflict, `field_not_ready` | the shared-state frames (UX gap G5) |
+
+The `Requester Portal` file link and the `Design System` library link are still to be added by the UX Design Lead (TICK-1367); S47 needs them, S46 does not.
+
+## Proving tests
+
+- `internal/consolebundle`: the exact CSP, the headers on every response, cache rules, `config.json`, the fallback, the reserved prefixes, and refusal of a bad bundle or a bad issuer. `TestConsoleIsServedByNavaCore` runs the same against the real binary on the stack.
+- The three reads: `internal/server/console_reads_integration_test.go` and the isolation suite's console paths (`internal/tenancy/isolation/console_paths.go`): tenant A aiming at tenant B gets nothing, with a forged tenant header too.
+- The browser: the guard suite in three engines (`console/e2e/guards.spec.ts`, [console-guards.md](../../../quality/console-guards.md)) and the masks canary ([ACL and masks on reads](../security/09-acl-masks-read.md#the-browser-canary-ci-c5-s46-story-branch)).
+
+## Related
+
+- [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
+- [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md)
+
+[Back to the system map](index.md)

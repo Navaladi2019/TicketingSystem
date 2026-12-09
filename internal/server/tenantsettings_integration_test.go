@@ -215,27 +215,25 @@ func TestTenantTimeZoneConcurrentChangesFromOneETag(t *testing.T) {
 	}
 }
 
-// Every authenticated member reads the zone (ADR-013 D6); a non-admin gets
-// the same value and ETag as the admin, a lookalike group member too, and the
-// other tenant's members read their own zone only. PUT stays admin-only.
-func TestTenantTimeZoneReadableByEveryMemberAndOnlyOwnTenant(t *testing.T) {
+// covers: getTenantTimeZone 403
+// GET is tenant admin only (ADR-013-E2 E2-4): a non-admin and a lookalike
+// group member get 403, tenant B's admin reads its own zone only, and PUT
+// stays admin-only. Members read the zone from Me.tenant_time_zone.
+func TestTenantTimeZoneGetIsAdminOnlyAndOwnTenant(t *testing.T) {
 	e := newETEnv(t)
 	if r := e.putTZ(t, "admin-a", "m1", `{"time_zone":"Asia/Tokyo"}`); r.Code != 200 {
 		t.Fatal(r.Body)
 	}
 	adm := e.do(t, http.MethodGet, tzPath, "admin-a", "", "")
-	for _, tok := range []string{"user-a", "lookalike-a"} {
-		r := e.do(t, http.MethodGet, tzPath, tok, "", "")
-		if r.Code != 200 || tzBody(t, r) != "Asia/Tokyo" || r.Header().Get("ETag") != adm.Header().Get("ETag") {
-			t.Errorf("%s reads = %d %s", tok, r.Code, r.Body)
-		}
+	if adm.Code != 200 || tzBody(t, adm) != "Asia/Tokyo" {
+		t.Fatalf("admin reads = %d %s", adm.Code, adm.Body)
 	}
-	for _, tok := range []string{"user-b", "admin-b"} {
-		if r := e.do(t, http.MethodGet, tzPath, tok, "", ""); r.Code != 200 || tzBody(t, r) != "UTC" {
-			t.Errorf("%s (tenant B) reads = %d %s, want its own UTC", tok, r.Code, r.Body)
-		}
+	for _, tok := range []string{"user-a", "lookalike-a", "user-b"} {
+		nfProblem(t, e.do(t, http.MethodGet, tzPath, tok, "", ""), 403, "forbidden")
 	}
-	// A non-admin still cannot write, and nothing changed.
+	if r := e.do(t, http.MethodGet, tzPath, "admin-b", "", ""); r.Code != 200 || tzBody(t, r) != "UTC" {
+		t.Errorf("admin-b reads = %d %s, want its own UTC", r.Code, r.Body)
+	}
 	nfProblem(t, e.doIfMatch(t, http.MethodPut, tzPath, "user-a", "m2", adm.Header().Get("ETag"), `{"time_zone":"Europe/Berlin"}`), 403, "forbidden")
 	if tzOf(t, e, e.a.id) != "Asia/Tokyo" || tzOf(t, e, e.b.id) != "UTC" {
 		t.Error("a zone changed")

@@ -121,6 +121,12 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 
 Runs `setup-schema.sh` from the `nava/temporal-server` image once per `up`. It connects straight to PostgreSQL as `temporal` (not through PgBouncer) and creates or upgrades the schema in the `temporal` and `temporal_visibility` databases, then exits. It is on `temporal-backplane` only; `temporal-server` waits for it to complete.
 
+## Served by nava-core, not a service
+
+The browser console has no container of its own: [nava-core](nava-core.md)
+serves it from its binary when `NAVA_CONSOLE_ISSUER` is set. See [The
+console](console.md) and its [design system](design-system.md) (S46).
+
 ## Binaries that are not services
 
 | Binary | What it is | Covered on |

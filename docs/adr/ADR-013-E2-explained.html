@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 erratum E2 explained: ticket times in the tenant time zone for every role</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-E2 · issue TICK-1438 · corrects ADR-013 D6 (time zone), RFC-031 §5 and PLAN-014 C3 · RFC-035 rev 0 · PR #1191 · source: Solution Architect review on TICK-1367</span>
+
+<h1>The design promised everyone would see ticket times in their company's time zone. Only admins do. We fix that by adding one field to an answer every user already loads</h1>
+
+<blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The security reviewer approved it. The technical architect found nothing blocking, and a run of our API contract checker confirmed the new field breaks no client. Nobody disagreed, so no tie-break was needed. The reviewers' small notes (mainly how to write two of the tests) went into the delivery task, TICK-1440.</blockquote>
+
+<h2>The problem, in plain words</h2>
+<p>Each customer of the platform (a <b>tenant</b>) has a time zone, for example <code>Europe/Berlin</code>. The console design (ADR-013, decision <b>D6</b>) says every time on screen is shown in that zone, with the zone named next to it, so two people looking at the same ticket read the same time.</p>
+<p>The console asks the server for the zone through an <b>admin settings page's API</b>. Only tenant admins may call it; everyone else is told "forbidden". So the console falls back to <b>UTC</b> for requesters and fulfillers. It labels the time "UTC", so nothing is wrong or misleading, but a fulfiller in Berlin reads every ticket time an hour or two off their working day.</p>
+
+<blockquote><b>Decision.</b> The server's "who am I" answer (<code>GET /api/v1/me</code>), which every signed-in user loads at sign-in, also returns the tenant's time zone as <code>tenant_time_zone</code>. The console reads it from there for everyone. Changing the zone stays admin-only.</blockquote>
+
+<figure>
+<svg viewBox="0 0 760 220" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13">
+<text x="10" y="20" font-weight="700" fill="#cf222e">Today</text>
+<rect x="10" y="30" width="150" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="85" y="55" text-anchor="middle">Fulfiller's console</text>
+<rect x="290" y="30" width="230" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="405" y="55" text-anchor="middle">admin settings: time zone</text>
+<line x1="160" y1="50" x2="290" y2="50" stroke="#59636e" marker-end="url(#a)"/><text x="225" y="44" text-anchor="middle" fill="#cf222e">403 forbidden</text>
+<rect x="580" y="30" width="170" height="40" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="665" y="55" text-anchor="middle">shows "09:30 UTC"</text>
+<line x1="520" y1="50" x2="580" y2="50" stroke="#59636e" marker-end="url(#a)"/>
+<text x="10" y="120" font-weight="700" fill="#1a7f37">After E2</text>
+<rect x="10" y="130" width="150" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="85" y="155" text-anchor="middle">Fulfiller's console</text>
+<rect x="290" y="130" width="230" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="405" y="150" text-anchor="middle">GET /me (already loaded)</text><text x="405" y="165" text-anchor="middle" font-size="11">+ tenant_time_zone</text>
+<line x1="160" y1="150" x2="290" y2="150" stroke="#59636e" marker-end="url(#a)"/><text x="225" y="144" text-anchor="middle" fill="#1a7f37">200</text>
+<rect x="580" y="130" width="170" height="40" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="665" y="155" text-anchor="middle">"10:30 Europe/Berlin"</text>
+<line x1="520" y1="150" x2="580" y2="150" stroke="#59636e" marker-end="url(#a)"/>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>Same ticket, same moment. Today a non-admin sees UTC; after the fix every role sees the tenant's zone.</figcaption>
+</figure>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><b>A. Add the zone to <code>/me</code></b></td><td class="good">Chosen</td><td>Every user already loads <code>/me</code>. The database role already may read the column, and row-level security (<b>RLS</b>, the database rule that limits a session to its own tenant's row) already applies. No new route, permission or database change.</td></tr>
+<tr><td>B. Let every member call the admin settings route</td><td class="bad">Rejected</td><td>Mixes member reads into an admin page and hands out the version tag admins use to save changes. One more request per screen.</td></tr>
+<tr><td>C. A new member-only route for the zone</td><td class="bad">Rejected</td><td>A whole new public route, contract entry and isolation test for one string <code>/me</code> carries for free.</td></tr>
+<tr><td>D. Put the zone in the sign-in token</td><td class="bad">Rejected</td><td>The zone is company data, not identity. It would need sign-in server configuration per tenant and stay stale until tokens refresh.</td></tr>
+<tr><td>E. Use the browser's own zone</td><td class="bad">Rejected</td><td>D6 says tenant zone only. Two colleagues in different cities would read different times for the same ticket.</td></tr>
+</table>
+
+<h2>The rules</h2>
+<dl>
+<dt>E2-1 The field</dt><dd><code>tenant_time_zone</code>: a time-zone name, always present, never empty. The database column always has a value (default <code>UTC</code>).</dd>
+<dt>E2-2 How it is read</dt><dd>As one more column in the single query <code>/me</code> already runs. No extra trip to the database. The tenant comes only from the user's token.</dd>
+<dt>E2-3 A missing value is an error</dt><dd>If the query returns nothing, the user's own company row is invisible, which means something is broken. <code>/me</code> then fails rather than quietly showing UTC, so the fault is seen.</dd>
+<dt>E2-4 Changing the zone stays admin-only</dt><dd>The admin settings route is untouched, including its "prove you saw the current value" check from erratum E1.</dd>
+<dt>E2-5 The console</dt><dd>Reads the zone from <code>/me</code> for everyone and never calls the admin route for it. UTC remains only if the stored name is not a valid zone, and the screen still names the zone it used.</dd>
+<dt>E2-6 Freshness</dt><dd>The console keeps <code>/me</code> for up to a minute. After an admin changes the zone, others see it within about a minute, or at once on reload.</dd>
+</dl>
+
+<h2>The fix</h2>
+<p>One task under story S46 (TICK-1369), one pull request with server and console together: <b>TICK-1440, "P14-04c: Me.tenant_time_zone, console reads the zone from Me"</b>. It lands before the story's handbook update, which then documents the new field. No database migration and no data change. Nothing to roll back beyond the code.</p>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
+<tr><td>After an admin changes the zone, other users can see the old zone for up to about a minute.</td><td>Low</td><td>Zone changes are rare. Every time is labelled with its zone, so a stale screen is never ambiguous. A reload fixes it.</td></tr>
+<tr><td>If a user's company row ever becomes invisible, <code>/me</code> fails and that user cannot use the console.</td><td>Accepted on purpose</td><td>That situation is a fault in tenant isolation or setup. Failing loudly beats showing a silent wrong default.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>Code read on the S46 story branch (commit ea1e0f541): the console hook maps "forbidden" to UTC; <code>/me</code> already reads the tenant row in one query; the database role already has read access to the zone column (<code>db/grants.yaml</code> line 64).</li>
+<li>Reviews, archived in <code>docs/adr/ADR-013/E2/critique/</code>: the security review approved it. The technical architect ran the API contract checker with the new field added: it passed. With an existing field removed, it failed as expected.</li>
+<li>Tests that will go from red to green in the delivery task: <code>/me</code> returns the zone for requester, fulfiller and admin; tenant A never sees tenant B's zone and the reverse; a hidden row gives an error, not UTC; the API contract check reports the change as additive; the console shows a non-admin the tenant zone without calling the admin route.</li>
+</ul>
+
+<h2>Invariants</h2>
+<p>Checked against the nine platform invariants in ADR-001 §1 (the project description lists none). Tenant isolation, tenant-from-token and least exposure hold: the read is limited to the caller's own company by the existing database rule, and the zone is already printed beside every time on screen. Database permissions, versioned writes, events, idempotency and schema rules are not touched.</p>
+
+</main></body></html>

@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
@@ -526,3 +527,100 @@ func (r sqlRecorder) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.Tra
 }
 
 func (sqlRecorder) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// meTZ reads Me.tenant_time_zone and tenant_id for token.
+func meTZ(t *testing.T, e *etEnv, path, token string, hdr map[string]string) (tz, tenantID string) {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me = %d %s", rec.Code, rec.Body)
+	}
+	var v struct {
+		TZ *string `json:"tenant_time_zone"`
+		ID string  `json:"tenant_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v.TZ == nil {
+		t.Fatalf("me body %s: %v", rec.Body, err)
+	}
+	return *v.TZ, v.ID
+}
+
+// ADR-013-E2 E2-1, E2-4: every role reads the zone from /me; a PUT shows up.
+// Tokens by role: user-a is the requester, lookalike-a the fulfiller (a member
+// of a group that only looks like admins), admin-a the tenant admin.
+func TestMeTenantTimeZoneEveryRoleAndAfterPut(t *testing.T) {
+	e := newETEnv(t)
+	for _, tok := range []string{"user-a", "lookalike-a", "admin-a"} {
+		if tz, _ := meTZ(t, e, "/api/v1/me", tok, nil); tz != "UTC" {
+			t.Errorf("%s: tenant_time_zone = %q, want UTC", tok, tz)
+		}
+	}
+	if r := e.putTZ(t, "admin-a", "me1", `{"time_zone":"Europe/Berlin"}`); r.Code != 200 {
+		t.Fatal(r.Body)
+	}
+	for _, tok := range []string{"user-a", "lookalike-a", "admin-a"} {
+		if tz, _ := meTZ(t, e, "/api/v1/me", tok, nil); tz != "Europe/Berlin" {
+			t.Errorf("%s after PUT: tenant_time_zone = %q, want Europe/Berlin", tok, tz)
+		}
+	}
+	// The settings route stays admin-only for writes (E2-4).
+	nfProblem(t, e.doIfMatch(t, http.MethodPut, tzPath, "user-a", "me2", "", `{"time_zone":"Asia/Tokyo"}`), 403, "forbidden")
+}
+
+// ADR-013-E2 I1, I2: each tenant reads only its own zone, and a client-named
+// tenant is ignored.
+func TestMeTenantTimeZoneCrossTenant(t *testing.T) {
+	e := newETEnv(t)
+	for _, c := range []struct{ tok, zone string }{{"admin-a", "Asia/Kolkata"}, {"admin-b", "America/New_York"}} {
+		if r := e.putTZ(t, c.tok, "x-"+c.tok, `{"time_zone":"`+c.zone+`"}`); r.Code != 200 {
+			t.Fatal(r.Body)
+		}
+	}
+	for _, c := range []struct {
+		tok, zone string
+		own       uuid.UUID
+	}{{"user-a", "Asia/Kolkata", e.a.id}, {"user-b", "America/New_York", e.b.id}} {
+		tz, id := meTZ(t, e, "/api/v1/me", c.tok, nil)
+		if tz != c.zone || id != c.own.String() {
+			t.Errorf("%s: zone %q tenant %s, want %q %s", c.tok, tz, id, c.zone, c.own)
+		}
+	}
+	// Client-override probe: A's token naming B in the query and a header.
+	tz, id := meTZ(t, e, "/api/v1/me?tenant_id="+e.b.id.String(), "user-a", map[string]string{"X-Tenant-Id": e.b.id.String()})
+	if tz != "Asia/Kolkata" || id != e.a.id.String() {
+		t.Errorf("override probe: zone %q tenant %s, want A's", tz, id)
+	}
+}
+
+// ADR-013-E2 E2-3: a caller whose tenant row is not visible gets a 500, never
+// "UTC". The stub resolver hands /me a principal whose tenant has no row,
+// which the real resolver would reject first.
+func TestMeTenantTimeZoneNullIs500(t *testing.T) {
+	e := newETEnv(t)
+	ghost := uuid.New()
+	e.tokens["ghost"] = identity.Principal{TenantID: ghost, PrincipalID: uuid.New()}
+	e.level.Set(slog.LevelError)
+	rec := e.do(t, http.MethodGet, "/api/v1/me", "ghost", "", "")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("me = %d %s, want 500", rec.Code, rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), "UTC") || strings.Contains(rec.Body.String(), "tenant_time_zone") {
+		t.Errorf("500 body carries a zone: %s", rec.Body)
+	}
+	logs := e.logs.String()
+	// The named-error branch ran: its message is logged with tenant_id only.
+	if !strings.Contains(logs, "tenant time zone not visible") || !strings.Contains(logs, "tenant_id="+ghost.String()) || strings.Contains(logs, "UTC") {
+		t.Errorf("log line = %q, want the named-error message and tenant_id, no row data", logs)
+	}
+	// Handler level against the real pool: the named error itself, not any scan error.
+	missing, err := server.CallerTimeZoneErr(t.Context(), e.pool, identity.Principal{TenantID: ghost, PrincipalID: uuid.New()})
+	if !missing {
+		t.Errorf("callerNames error = %v, want errTenantTimeZoneMissing", err)
+	}
+}

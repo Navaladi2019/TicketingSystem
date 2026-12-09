@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -116,23 +117,34 @@ func (h *handlers) ListPrincipals(ctx context.Context, req api.ListPrincipalsReq
 	return resp, nil
 }
 
-// callerNames is the caller's own principals.display_name and the tenant's
-// display name, each nil when unset or when the process has no database. One
+// errTenantTimeZoneMissing means the caller's own tenant row was not visible
+// when /me read its time zone. The column is NOT NULL, so a NULL is a broken
+// tenant context, never a reason to answer "UTC" (ADR-013-E2 E2-3).
+var errTenantTimeZoneMissing = errors.New("server: tenant time zone not visible to the caller")
+
+// callerNames is the caller's own principals.display_name, the tenant's
+// display name (each nil when unset) and the tenant's time zone. With no
+// database the names are nil and the zone is "UTC", the column default. One
 // statement in the one transaction /me already opens: the scalar subqueries
 // always return one row, and a row the caller cannot see is NULL (ADR-013-E1
-// E1-10).
-func (h *handlers) callerNames(ctx context.Context, p identity.Principal) (name, tenantName *string, err error) {
+// E1-10). A NULL zone is errTenantTimeZoneMissing (ADR-013-E2 E2-2, E2-3).
+func (h *handlers) callerNames(ctx context.Context, p identity.Principal) (name, tenantName *string, timeZone string, err error) {
 	if h.pool == nil {
-		return nil, nil, nil
+		return nil, nil, "UTC", nil
 	}
+	var tz *string
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT
 			(SELECT NULLIF(display_name, '') FROM principals WHERE tenant_id = $1 AND id = $2),
-			(SELECT display_name FROM tenants WHERE id = $1)`,
-			p.TenantID, p.PrincipalID).Scan(&name, &tenantName)
+			(SELECT display_name FROM tenants WHERE id = $1),
+			(SELECT time_zone FROM tenants WHERE id = $1)`,
+			p.TenantID, p.PrincipalID).Scan(&name, &tenantName, &tz)
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("server: caller names: %w", err)
+		return nil, nil, "", fmt.Errorf("server: caller names: %w", err)
 	}
-	return name, tenantName, nil
+	if tz == nil {
+		return nil, nil, "", errTenantTimeZoneMissing
+	}
+	return name, tenantName, *tz, nil
 }
