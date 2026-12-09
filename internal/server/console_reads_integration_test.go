@@ -273,6 +273,7 @@ func TestCapabilitiesOpsFollowTheRules(t *testing.T) {
 // covers: getEntityTypeCapabilities 200
 func TestCapabilitiesWithNoPublishedACLAreEmpty(t *testing.T) {
 	e := newETEnv(t)
+	e.noTestACL = true // do would publish the allow-all test ACL; this type has none, so the policy is nil
 	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "cap-bare", recTypeBody("bare", "BAR")); rec.Code != http.StatusCreated {
 		t.Fatalf("seed type = %d: %s", rec.Code, rec.Body)
 	}
