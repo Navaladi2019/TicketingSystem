@@ -24,6 +24,7 @@ function harness(opts: { search?: string; path?: string; now?: { t: number } } =
   const clock = opts.now ?? { t: 1_000_000 }
   const stored: { value: string | null; writes: string[] } = { value: null, writes: [] }
   const redirects: string[] = []
+  const posts: Array<{ url: string; fields: Record<string, string> }> = []
   const replaced: string[] = []
   const posted: unknown[] = []
   let onMessage: (m: { type?: unknown }) => void = () => {}
@@ -35,6 +36,7 @@ function harness(opts: { search?: string; path?: string; now?: { t: number } } =
     origin: ORIGIN,
     now: () => clock.t,
     redirect: (u) => void redirects.push(u),
+    postForm: (url, fields) => void posts.push({ url, fields }),
     replaceUrl: (p) => void replaced.push(p),
     location: () => ({ path: opts.path ?? "/workspace", search: opts.search ?? "" }),
     pending: {
@@ -53,7 +55,7 @@ function harness(opts: { search?: string; path?: string; now?: { t: number } } =
     refreshTokens,
   }
   const session = createSession(deps)
-  return { session, clock, stored, redirects, replaced, posted, clearCache, exchangeCode, refreshTokens, fromOtherTab: (m: { type?: unknown }) => onMessage(m) }
+  return { session, clock, stored, redirects, posts, replaced, posted, clearCache, exchangeCode, refreshTokens, fromOtherTab: (m: { type?: unknown }) => onMessage(m) }
 }
 
 /** Runs the redirect out and the callback in, as the browser would; returns the signed-in harness. */
@@ -210,6 +212,19 @@ describe("getToken: lazy single-flight refresh", () => {
     expect(h.refreshTokens).toHaveBeenCalledTimes(1)
   })
 
+  it("a refused refresh starts exactly one sign-in redirect, however many callers wait", async () => {
+    const { h } = await signedIn({ expires_in: 300 })
+    h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
+    h.clock.t += 280 * 1000
+    h.redirects.length = 0
+    const results = await Promise.all(Array.from({ length: 5 }, () => h.session.getToken().catch((e: unknown) => e)))
+    results.forEach((r) => expect(r).toBeInstanceOf(SessionEndedError))
+    await new Promise((r) => setTimeout(r, 20))
+    await h.session.getToken().catch(() => {})
+    await new Promise((r) => setTimeout(r, 20))
+    expect(h.redirects).toHaveLength(1)
+  })
+
   it("after a 401 refreshes once, then hands out the new token", async () => {
     const { h } = await signedIn({ expires_in: 300 })
     const stale = await h.session.getToken()
@@ -245,10 +260,12 @@ describe("sign-out and tenant switch", () => {
     h.session.signOut()
     expect(h.clearCache).toHaveBeenCalled()
     expect(h.posted).toEqual([{ type: "logout" }])
-    const url = new URL(h.redirects[0]!)
-    expect(url.pathname).toBe("/realms/nava/protocol/openid-connect/logout")
-    expect(url.searchParams.get("id_token_hint")).toBe(idToken)
-    expect(url.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/`)
+    // A form POST: the ID token is in the body, never in a URL.
+    expect(h.redirects).toEqual([])
+    expect(h.posts).toHaveLength(1)
+    expect(h.posts[0]!.url).toBe("http://kc.test/realms/nava/protocol/openid-connect/logout")
+    expect(h.posts[0]!.url).not.toContain(idToken)
+    expect(h.posts[0]!.fields).toEqual({ client_id: "nava-web", id_token_hint: idToken, post_logout_redirect_uri: `${ORIGIN}/` })
     await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
   })
 

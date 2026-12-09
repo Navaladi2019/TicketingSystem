@@ -103,7 +103,11 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
       return void json(res, 400, { error: "unsupported_grant_type" })
     }
     if (u.pathname === "/realms/nava/protocol/openid-connect/logout") {
-      res.writeHead(302, { location: u.searchParams.get("post_logout_redirect_uri") ?? "/" })
+      // RP-initiated logout is a form POST: the ID token must not be in the URL.
+      if (req.method !== "POST" || u.search !== "") return void json(res, 400, { error: "logout must be a POST with no query" })
+      const f = await body(req)
+      if (!f.get("id_token_hint")) return void json(res, 400, { error: "no id_token_hint" })
+      res.writeHead(302, { location: f.get("post_logout_redirect_uri") ?? "/" })
       return void res.end()
     }
     if (u.pathname.startsWith("/api/v1/")) {

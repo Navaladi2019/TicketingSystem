@@ -100,7 +100,7 @@ export function authorizeUrl(config: ConsoleConfig, p: AuthorizeParams): string 
   return `${authorizeEndpoint(config.issuer)}?${q}`
 }
 
-export function endSessionUrl(config: ConsoleConfig, p: { idTokenHint: string; postLogoutRedirectUri: string }): string {
-  const q = new URLSearchParams({ client_id: config.client_id, id_token_hint: p.idTokenHint, post_logout_redirect_uri: p.postLogoutRedirectUri })
-  return `${endSessionEndpoint(config.issuer)}?${q}`
+/** The form fields of RP-initiated logout. Sent as a top-level POST: id_token_hint never goes in a URL. */
+export function endSessionFields(config: ConsoleConfig, p: { idTokenHint: string; postLogoutRedirectUri: string }): Record<string, string> {
+  return { client_id: config.client_id, id_token_hint: p.idTokenHint, post_logout_redirect_uri: p.postLogoutRedirectUri }
 }

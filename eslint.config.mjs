@@ -72,7 +72,9 @@ export default [
     // CI-C2 (TICK-1377): the OIDC module is the one place in console/ that may call the network:
     // /console/config.json and Keycloak's token endpoint. Everything else goes through @nava/sdk.
     files: ["console/src/auth/oidc.ts"],
-    rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
+    // Only bare `fetch` is allowed there: XMLHttpRequest, WebSocket, EventSource, window.fetch and
+    // sendBeacon stay banned.
+    rules: { "no-restricted-globals": ["error", ...NETWORK.filter((name) => name !== "fetch").map((name) => ({ name, message }))] },
   },
   // D1 "only ui/ imports @ui-sdk/*": hoisting lets these resolve it too. No network ban: the SDK uses fetch.
   {

@@ -44,6 +44,12 @@ test("lint lets the OIDC module call fetch", async () => {
   assert.deepEqual(await rules("console/src/auth/oidc.ts", 'export const a = () => fetch("/console/config.json")'), [])
 })
 
+test("lint bans everything but bare fetch even in the OIDC module", async () => {
+  for (const code of ['window.fetch("/x")', "new XMLHttpRequest()", "new WebSocket('ws://x')", "navigator.sendBeacon('/x')"]) {
+    assert.ok((await rules("console/src/auth/oidc.ts", code)).some((r) => r?.startsWith("no-restricted-")), code)
+  }
+})
+
 test("lint still bans fetch in the session module next to the OIDC module", async () => {
   assert.ok((await rules("console/src/auth/session.ts", 'fetch("/x")')).includes("no-restricted-globals"))
 })

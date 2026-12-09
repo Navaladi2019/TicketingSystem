@@ -8,7 +8,8 @@ import { useSyncExternalStore } from "react"
 
 import {
   authorizeUrl,
-  endSessionUrl,
+  endSessionEndpoint,
+  endSessionFields,
   exchangeCode,
   loadConfig,
   refreshTokens,
@@ -60,6 +61,8 @@ export interface SessionDeps {
   now(): number
   /** Top-level navigation. */
   redirect(url: string): void
+  /** Top-level navigation by form POST, so no parameter appears in a URL (RP-initiated logout). */
+  postForm(url: string, fields: Record<string, string>): void
   /** history.replaceState, to strip `code` and `state`. */
   replaceUrl(pathAndQuery: string): void
   location(): { path: string; search: string }
@@ -102,6 +105,9 @@ function organizationCount(claim: unknown): number {
 export function createSession(deps: SessionDeps) {
   let tokens: { access: string; refresh: string; id: string; expiresAt: number } | null = null
   let refreshing: Promise<void> | null = null
+  // Bumped whenever the session is cleared (sign-out, another tab's logout, expiry, tenant switch,
+  // a refused refresh). A refresh that finishes under an older generation is discarded.
+  let generation = 0
   let started: Promise<void> | null = null
   let state: SessionState = { phase: "starting", claims: {} }
   const listeners = new Set<() => void>()
@@ -112,6 +118,7 @@ export function createSession(deps: SessionDeps) {
   }
 
   const dropTokens = () => {
+    generation++
     tokens = null
     refreshing = null
   }
@@ -189,7 +196,11 @@ export function createSession(deps: SessionDeps) {
 
   function endedBy(redirectBack: boolean): SessionEndedError {
     dropTokens()
-    if (redirectBack) void signIn(here())
+    if (redirectBack && state.phase !== "redirecting") {
+      // Mark it now, not after signIn's first await, so a second caller sees one redirect under way.
+      set({ phase: "redirecting", claims: {} })
+      void signIn(here())
+    }
     return new SessionEndedError()
   }
 
@@ -198,8 +209,18 @@ export function createSession(deps: SessionDeps) {
     if (!current) throw endedBy(true)
     // The refresh token is consumed by this one request. Whatever happens, it is never used again.
     tokens = null
+    const mine = generation
+    let fresh: TokenSet
     try {
-      adopt(await deps.refreshTokens(deps.config, current.refresh))
+      fresh = await deps.refreshTokens(deps.config, current.refresh)
+    } catch {
+      // Cleared meanwhile (sign-out, tenant switch...): that path already owns the next step.
+      throw mine === generation ? endedBy(true) : new SessionEndedError()
+    }
+    // A refresh that lands after the session was cleared must not bring it back.
+    if (mine !== generation) throw new SessionEndedError()
+    try {
+      adopt(fresh)
     } catch {
       throw endedBy(true)
     }
@@ -232,11 +253,9 @@ export function createSession(deps: SessionDeps) {
     const idToken = tokens?.id
     clearEverything("signed-out")
     deps.channel?.post({ type: "logout" })
-    deps.redirect(
-      idToken
-        ? endSessionUrl(deps.config, { idTokenHint: idToken, postLogoutRedirectUri: `${deps.origin}/` })
-        : `${deps.origin}/`,
-    )
+    // A form POST, so the ID token never appears in a URL, history entry or log.
+    if (idToken) deps.postForm(endSessionEndpoint(deps.config.issuer), endSessionFields(deps.config, { idTokenHint: idToken, postLogoutRedirectUri: `${deps.origin}/` }))
+    else deps.redirect(`${deps.origin}/`)
   }
 
   async function switchTenant(alias?: string): Promise<void> {
@@ -303,6 +322,20 @@ export async function initSession(config?: ConsoleConfig): Promise<{ session: Se
     origin: window.location.origin,
     now: () => Date.now(),
     redirect: (url) => window.location.assign(url),
+    postForm: (url, fields) => {
+      const form = document.createElement("form")
+      form.method = "POST"
+      form.action = url
+      for (const [name, value] of Object.entries(fields)) {
+        const input = document.createElement("input")
+        input.type = "hidden"
+        input.name = name
+        input.value = value
+        form.append(input)
+      }
+      document.body.append(form)
+      form.submit()
+    },
     replaceUrl: (p) => window.history.replaceState(null, "", p),
     location: () => ({ path: window.location.pathname, search: window.location.search }),
     pending: {
