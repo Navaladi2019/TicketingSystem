@@ -7,6 +7,7 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2026-12-09: PLAN-014-E1 drafted: ADR-013-E1 lands as one backend task (TICK-1393) inside S46, after PR #1175](decisions/2026-12-09-plan-014-e1-adr-013-e1.md)
+- [2026-12-09: PLAN-014-A1 drafted: ADR-013-A1 lands as one task (TICK-1451) in a new story S58 (TICK-1450) after S46 merges](decisions/2026-12-09-plan-014-a1-adr-013-a1.md)
 - [2026-12-09: PLAN-013-A1 drafted: ADR-012-A1 and ADR-014 land as SP-T2 now, then S53 (two-person approval and dry run, after S50), S54 (layout API), S55 (console), S56 (AI drafters, after S37 and S40)](decisions/2026-12-09-plan-013-a1-adr-012-a1-adr-014.md)
 - [2026-12-09: PLAN-008-A2 drafted: ADR-007-A2 and ADR-010-A6 land as tokens inside S47, then S50 (API), then S51 (widget v2) beside S52 (branded portal)](decisions/2026-12-09-plan-008-a2-adr-007-a2.md)
 - [2026-12-08: PLAN-014 drafted: ADR-013 lands as four serial stories, S46 console foundation (spikes S2 and S1 first), S47 portal, S48 workspace, S49 admin](decisions/2026-12-08-plan-014-adr-013.md)
