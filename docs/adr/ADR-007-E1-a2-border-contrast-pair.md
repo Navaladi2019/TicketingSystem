@@ -1,8 +1,9 @@
 ---
 type: adr-erratum
 id: ADR-007-E1
-title: "Erratum E1 to ADR-007-A2 § Theme: the 3:1 pair `border`/`surface` becomes `border-strong`/`bg`, and `border` is decorative only"
-status: PROPOSED
+title: "Erratum E1 to ADR-007-A2 § Theme: drops the 3:1 pair `border`/`surface`, adds `border-strong`/`bg`, and `border` is decorative only"
+status: ACCEPTED
+accepted: 2026-12-09
 date: 2026-12-09
 issue: TICK-1402 (found while exporting the tokens); plan TICK-1398 (PLAN-008-A2)
 rfc: none (an erratum; the evidence is the ratio check in docs/adr/ADR-007/E1/)
@@ -14,14 +15,14 @@ deciders: "Solution Architect (author; verdict after critique); Technical Archit
 
 # ADR-007 erratum E1: the border contrast pair
 
-> **Status: PROPOSED (2026-12-09).** Waiting for the Technical Architect's critique on TICK-1402. The Solution Architect gives the verdict afterwards; the CTO breaks a tie only if one arises.
+> **Status: ACCEPTED (2026-12-09).** Technical Architect critique: APPROVE on TICK-1402 (no blocking findings; both nits applied: clearer title and "In plain words", dead code removed from `ratio.py`). Verdict by the Solution Architect; no tie-break was needed.
 >
 > **Invariants source.** The project description defines no invariants, so the invariant check is **incomplete** against the project. Checked against [[ADR-001-platform-blueprint]] §1 I1–I9: this erratum touches none of them (it changes one design-token contrast rule, no data, no tenancy, no authorisation).
 
 ## In plain words
 
 - **Problem:** ADR-007-A2 requires the default and every tenant theme to pass a 3:1 contrast check between the `border` colour and the `surface` colour. Our own `Final` design fails it in both modes (1.28:1 light, 1.30:1 dark). The rule was written as if `border` outlined controls. It does not: `border` draws hairline dividers and card edges, and every control outline already uses `border-strong`.
-- **Decision:** replace the pair `border`/`surface` with `border-strong`/`bg` in the 3:1 group, and write down that `color-border` is decorative only.
+- **Decision:** in the 3:1 group, drop the pair `border`/`surface` and add `border-strong`/`bg` (`border-strong`/`surface` is already there), and write down that `color-border` is decorative only.
 - **Effect:** the check now guards what WCAG 1.4.11 cares about, control boundaries, on both backgrounds a tenant can recolour. The design keeps its light hairlines.
 
 ## Decision
@@ -54,6 +55,14 @@ The UX Design Lead confirmed from the Design System file that Text field, Select
 - P8A2-07/08 (TICK-1408, TICK-1409): the widget's `input` part and outlined `button`s fall back to `--nava-color-border-strong`. One widget test checks the computed border colour of the `input` part against that token.
 - A2 test 9 ("every failing contrast pair → 422") runs over the amended list.
 - No migration, no API shape change, no new risk row. `AR-TICK-1397-01` is unchanged.
+
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. A correction to one contrast rule of the theme check in ADR-007-A2; it moves no competitive axis and adds no tier limit.
+1. **Axis moved:** none. ADR-007-A2's X2 claim (tenant branding by configuration) is unchanged.
+2. **Pain points:** none new. A tenant theme still gets a typed 422 `theme_contrast` before any write; the check now guards control outlines on both tenant-settable backgrounds.
+3. **Measured by:** the ratio check in `docs/adr/ADR-007/E1/` and the Technical Architect's grey sweep on TICK-1402; A2 test 9 runs over the amended list.
+4. **Parity:** I1–I9 unchanged (see Invariants).
 
 ## Invariants
 

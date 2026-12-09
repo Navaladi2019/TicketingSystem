@@ -15,7 +15,7 @@ def lum(h):
 def r(a,b):
     la,lb=sorted([lum(a),lum(b)],reverse=True); return (la+.05)/(lb+.05)
 for mode in ('light','dark'):
-    m={k.split('/')[-1].split('.')[-1] if False else k:v for k,v in cols.items() if mode in k}
+    m={k:v for k,v in cols.items() if mode in k}
     get=lambda n: next(v for k,v in m.items() if k.endswith(n) and not k.endswith('-'+n) and not k.endswith(n+'-strong'))
     for a,b in [('border','surface'),('border','bg'),('border-strong','surface'),('border-strong','bg'),('border-strong','surface-sunken')]:
         print(mode,a,b,get(a),get(b),round(r(get(a),get(b)),2))
