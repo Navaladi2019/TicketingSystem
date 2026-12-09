@@ -2,7 +2,7 @@
 title: "Design system: tokens and @nava/ui"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, ui/tokens.css, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
 adrs: [ADR-013, ADR-007-A2]
 stories: [S46]
 ---
@@ -13,7 +13,7 @@ Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). Used by the console n
 
 Every screen draws from one shared look: one list of named colours, sizes and spacings, and one set of controls (buttons, inputs, menus, the side menu, tables). Both live in the `ui/` package, `@nava/ui`. A screen never picks a colour of its own; it names a token, so a theme or dark mode changes the whole app at once.
 
-## The tokens: `ui/tokens.css`
+## The tokens: `@nava/tokens` (generated into `ui/`)
 
 - The only file in the repository that may hold a colour literal. stylelint (`color-no-hex`, `color-named`) fails on one anywhere else.
 - Every token is a CSS custom property named `--nava-*`: spacing (`--nava-space-4` to `-64`), radius, font size and weight, the font family (Inter, bundled), border width, motion, and the colours. Dark mode is the same names redefined under `prefers-color-scheme: dark`.
