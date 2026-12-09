@@ -11,6 +11,9 @@
 // caller's id under the other kind) are in the database too, so a compiler
 // that ignores the pair, or the caller, admits rows the Go check does not.
 //
+// OpTransition (ADR-010-A6) is left out on purpose: it has no SQL form
+// (TestI5TransitionRulesChangeNoOtherOp checks it leaves the others alone).
+//
 // Each property is a named row in isolation-report.md under I5. The world is
 // seeded inside one superuser transaction that switches to nava_app for the
 // reads and is rolled back, so the deferred commit checks never run and

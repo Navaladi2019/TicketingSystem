@@ -456,9 +456,17 @@ paths:
         `AccessDocument`). Either is stored as format 2, and every response
         returns format 2. A format-1 rule with an empty `who` is refused
         (`child_count` at its `who`). `ops` holds `read`, `write` and
-        `internal`; `internal` lets the rule's subject read and add work notes
+        `internal`, or `transition` alone; `internal` lets the rule's subject read and add work notes
         (internal comments) on the records it matches, and no rule grants it
         unless it names it.
+
+
+        `transition` (ADR-010-A6) lets the rule's subject move the records it
+        matches into one of the states of the rule's `to` list, and nothing
+        else. It needs a non-empty `to` (`required`, `empty`), no other op may
+        be beside it (`value` at `ops`) or have a `to` (`value` at `to`), and
+        every entry must be a state of the entity type (`unknown_state` at the
+        entry). `to` entries count as leaves in the limits below.
 
 
         The platform's limits on a format-2 document, checked on save, each a
@@ -674,7 +682,16 @@ components:
                 type: array
                 items:
                   type: string
-                  enum: [read, write, internal]
+                  enum: [read, write, internal, transition]
+              to:
+                type: array
+                minItems: 1
+                items:
+                  type: string
+                description: >
+                  The states a `transition` policy lets its subject move a
+                  record into. Only a policy whose one op is `transition` has
+                  it.
               when:
                 type: object
     CreateEntityTypeRequest:

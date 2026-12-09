@@ -12,6 +12,24 @@ document. `authz.Decode` reads both kinds and always returns a format-2
  "policies":   [{"name": "requesters", "ops": ["read"], "when": {"any": [{"ref": "is_requester"}, {"shared": true}]}}]}
 ```
 
+A policy may grant `transition` instead (ADR-010-A6, TICK-1404). It lets its
+subject move a matching record into one of the states of its `to` list, and
+grants nothing else:
+
+```json
+{"name": "reopen", "ops": ["transition"], "to": ["in_progress"],
+ "when": {"all": [{"ref": "is_requester"}, {"cmp": {"column": "state", "op": "in", "values": ["resolved"]}}]}}
+```
+
+- `transition` is the policy's only op and needs a non-empty `to`; no other
+  policy has one. The publish check, `acl_versions_rules_check` and the planner
+  (which voids the policy) all refuse a malformed pair. The route and onboarding
+  also refuse a `to` state the entity type does not have (`unknown_state`).
+- `to` entries count as leaves in the 128-leaf caps.
+- `authz.AllowsTo(pol, p, row, to)` decides it, on the row before the change.
+  There is no SQL form: `CompileOp(transition)` is `false`, and `Allows` denies
+  the op because it has no target.
+
 Masks are not part of the document. They stay in their own column, unchanged.
 
 ```mermaid

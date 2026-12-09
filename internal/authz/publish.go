@@ -182,6 +182,11 @@ func (PolicyStore) PublishIfNone(ctx context.Context, tx pgx.Tx, entityKey strin
 	if err != nil {
 		return false, err
 	}
+	states, err := currentStates(ctx, tx, tenant, def)
+	if err != nil {
+		return false, err
+	}
+	scope = append(scope, prep.CheckTargets(states)...)
 	if scope = append(scope, nested...); len(scope) > 0 {
 		return false, &InvalidPolicyError{Problems: sortProblems(scope)}
 	}
@@ -190,6 +195,22 @@ func (PolicyStore) PublishIfNone(ctx context.Context, tx pgx.Tx, entityKey strin
 		return false, nil
 	}
 	return err == nil, err
+}
+
+const currentStatesSQL = `
+SELECT v.states -> 'states'
+FROM entity_definitions d
+JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
+WHERE d.tenant_id = $1 AND d.id = $2`
+
+// currentStates is the states of the entity type's published state model, none
+// when it has no published version.
+func currentStates(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID) ([]string, error) {
+	var states []string
+	if err := tx.QueryRow(ctx, currentStatesSQL, tenant, def).Scan(&states); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("authz: read state model: %w", err)
+	}
+	return states, nil
 }
 
 // publishLocked encodes format-1 rules and masks without checking them: the

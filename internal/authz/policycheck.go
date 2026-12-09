@@ -45,6 +45,9 @@ const (
 	RuleMaskWrite   = "mask_write"
 	RuleField       = "field"
 	RuleNotTenant   = "not_in_tenant"
+	// RuleUnknownState: a to entry is not a state of the entity type's
+	// published state model (ADR-010-A6 A6-3).
+	RuleUnknownState = "unknown_state"
 )
 
 // Problem is one thing wrong with a publish body. Pointer is a JSON pointer
@@ -199,7 +202,7 @@ func (c *policyCheck) object(ptr string, v any, keys ...string) (map[string]any,
 }
 
 func (c *policyCheck) rule(ptr string, v any, seen map[string]bool) {
-	obj, ok := c.object(ptr, v, "id", "ops", "who", "where")
+	obj, ok := c.object(ptr, v, "id", "ops", "to", "who", "where")
 	if !ok {
 		return
 	}
@@ -239,6 +242,7 @@ func (c *policyCheck) rule(ptr string, v any, seen map[string]bool) {
 			}
 		}
 	}
+	c.to(obj, ptr)
 	if who, present := obj["who"]; !present {
 		c.bad(child(ptr, "who"), RuleRequired)
 	} else {
@@ -254,6 +258,61 @@ func (c *policyCheck) rule(ptr string, v any, seen map[string]bool) {
 			c.cond(child(child(ptr, "where"), i), cd)
 		}
 	}
+}
+
+// to checks obj["to"] against obj["ops"] (ADR-010-A6 A6-3) and returns the
+// target states. Which of them the entity type's state model has is checked
+// by Prepared.CheckTargets.
+func (c *policyCheck) to(obj map[string]any, ptr string) []string {
+	v, present := obj["to"]
+	arr, isArr := v.([]any)
+	if present && !isArr {
+		c.bad(child(ptr, "to"), RuleType)
+		return nil
+	}
+	var ops []string
+	if os, ok := obj["ops"].([]any); ok {
+		for _, o := range os {
+			s, _ := o.(string)
+			ops = append(ops, s)
+		}
+	}
+	if key, rule := toProblem(ops, present, len(arr)); rule != "" {
+		c.bad(child(ptr, key), rule)
+		return nil
+	}
+	var out []string
+	for i, e := range arr {
+		s, isStr := e.(string)
+		if !isStr {
+			c.bad(child(child(ptr, "to"), i), RuleType)
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// toProblem is the pairing rule of ADR-010-A6 A6-3: transition is a rule's
+// only op and has a non-empty to; no other rule has one. present is whether to
+// is there, n how many states it lists. It returns the offending key ("ops" or
+// "to") and the problem code, or "" twice. The publish check refuses with it
+// and the planner voids with it.
+func toProblem(ops []string, present bool, n int) (key, rule string) {
+	transition := slices.Contains(ops, OpTransition)
+	switch {
+	case !transition && present:
+		return "to", RuleValue
+	case !transition:
+		return "", ""
+	case slices.ContainsFunc(ops, func(o string) bool { return o != OpTransition }):
+		return "ops", RuleValue
+	case !present:
+		return "to", RuleRequired
+	case n == 0:
+		return "to", RuleEmpty
+	}
+	return "", ""
 }
 
 // subject checks a Subject and records its ids as tenant references.

@@ -36,9 +36,10 @@ func (e AccessDocumentFormat) Valid() bool {
 
 // Defines values for AccessDocumentPoliciesOps.
 const (
-	Internal AccessDocumentPoliciesOps = "internal"
-	Read     AccessDocumentPoliciesOps = "read"
-	Write    AccessDocumentPoliciesOps = "write"
+	Internal   AccessDocumentPoliciesOps = "internal"
+	Read       AccessDocumentPoliciesOps = "read"
+	Transition AccessDocumentPoliciesOps = "transition"
+	Write      AccessDocumentPoliciesOps = "write"
 )
 
 // Valid indicates whether the value is a known member of the AccessDocumentPoliciesOps enum.
@@ -47,6 +48,8 @@ func (e AccessDocumentPoliciesOps) Valid() bool {
 	case Internal:
 		return true
 	case Read:
+		return true
+	case Transition:
 		return true
 	case Write:
 		return true
@@ -596,7 +599,10 @@ type AccessDocument struct {
 	Policies []struct {
 		Name string                      `json:"name"`
 		Ops  []AccessDocumentPoliciesOps `json:"ops"`
-		When map[string]interface{}      `json:"when"`
+
+		// To The states a `transition` policy lets its subject move a record into. Only a policy whose one op is `transition` has it.
+		To   *[]string              `json:"to,omitempty"`
+		When map[string]interface{} `json:"when"`
 	} `json:"policies"`
 }
 

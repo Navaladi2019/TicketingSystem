@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +36,8 @@ const (
 	// MaxPolicies is the most policies a document holds.
 	MaxPolicies = 64
 	// MaxDocumentLeaves is the most leaves the policies of a document have in
-	// all, after refs expand. Conditions no policy uses are not counted.
+	// all, after refs expand, a transition policy's to entries included (A6-3).
+	// Conditions no policy uses are not counted.
 	MaxDocumentLeaves = 128
 )
 
@@ -151,6 +153,25 @@ func Prepare(body []byte, maxBytes int) (*Prepared, []Problem) {
 	}
 	slices.SortFunc(p.Warnings, func(a, b Warning) int { return strings.Compare(a.Pointer, b.Pointer) })
 	return p, nil
+}
+
+// CheckTargets returns a problem for every to entry that is not one of states,
+// the states of the entity type's published state model (ADR-010-A6 A6-3). The
+// pointers are into the body.
+func (p *Prepared) CheckTargets(states []string) []Problem {
+	at := "/rules/policies"
+	if p.Format == 1 {
+		at = "/rules" // a format-1 rule converts to the policy at its index
+	}
+	var out []Problem
+	for i, np := range p.Document.Policies {
+		for j, to := range np.To {
+			if !slices.Contains(states, to) {
+				out = append(out, Problem{fmt.Sprintf("%s/%d/to/%d", at, i, j), RuleUnknownState})
+			}
+		}
+	}
+	return out
 }
 
 // sortProblems orders problems the way the database's foreign_id is ordered:
@@ -513,7 +534,8 @@ func checkDocument(d Document) *docCheck {
 	totalReported := false
 	for i, in := range pols {
 		ptr := "/policies/" + strconv.Itoa(i) + "/when"
-		pl, pd, ok := in.leaves, in.depth, true
+		// A transition policy's target states count as leaves (A6-3).
+		pl, pd, ok := satAdd(in.leaves, int64(len(d.Policies[i].To))), in.depth, true
 		for _, r := range in.refs {
 			j, found := idx[r.name]
 			if !found || !done[j] {

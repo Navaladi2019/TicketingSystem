@@ -516,6 +516,7 @@ func TestPublishIfNoneRefusesWhatTheRouteRefuses(t *testing.T) {
 		{"empty who", []authz.Rule{{ID: "r", Ops: []string{authz.OpRead}}}, nil, "/rules/0/who child_count"},
 		{"a mask", []authz.Rule{ok}, []authz.Mask{{Field: "note", Read: authz.Subject{Groups: []uuid.UUID{e.a.adminGroup}}}}, "/masks value"},
 		{"another tenant's group", []authz.Rule{{ID: "r", Ops: []string{authz.OpRead}, Who: authz.Subject{Groups: []uuid.UUID{e.b.adminGroup}}}}, nil, "/rules/0/who/groups/0 foreign_id"},
+		{"a transition to a state the type does not have", []authz.Rule{{ID: "r", Ops: []string{authz.OpTransition}, To: []string{"new", "gone"}, Who: authz.Subject{Requester: true}}}, nil, "/rules/0/to/1 unknown_state"},
 		{"a group of no tenant", []authz.Rule{{ID: "r", Ops: []string{authz.OpRead}, Who: authz.Subject{Groups: []uuid.UUID{uuid.MustParse(foreignGroup)}}}}, nil, "/rules/0/who/groups/0 foreign_id"},
 	} {
 		versions, entries := e.aclCounts(t)
@@ -537,7 +538,8 @@ func TestPublishIfNoneRefusesWhatTheRouteRefuses(t *testing.T) {
 		}
 	}
 	// A valid policy publishes once, and a second call is a no-op.
-	if done, err := publish([]authz.Rule{ok}, nil); err != nil || !done {
+	reopen := authz.Rule{ID: "reopen", Ops: []string{authz.OpTransition}, To: []string{"new"}, Who: authz.Subject{Requester: true}}
+	if done, err := publish([]authz.Rule{ok, reopen}, nil); err != nil || !done {
 		t.Fatalf("valid publish = %v, %v", done, err)
 	}
 	if done, err := publish([]authz.Rule{ok}, nil); err != nil || done {
