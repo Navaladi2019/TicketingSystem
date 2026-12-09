@@ -10,7 +10,7 @@ const message = "Call the platform through @nava/sdk (ADR-013 D2)."
 // stylelint only sees .css: this covers Tailwind arbitrary values and inline styles in scripts.
 // esquery drops backslashes in selector regexes, so no backslash escapes here.
 const COLOUR = "/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_])|(^|[^a-zA-Z])(rgb|hsl|oklch)a?[(]/"
-const colourMessage = "Use a --nava-* token; colour literals belong in ui/tokens.css."
+const colourMessage = "Use a --nava-* token; colour literals belong in @nava/tokens (tokens/src/nava.tokens.json)."
 // ADR-013 D6: no literal user-facing strings in components; labels come from console/src/i18n/en.json.
 // Attribute names that carry text a user reads or a screen reader speaks.
 const TEXT_ATTRIBUTES = "/^(aria-label|aria-description|aria-roledescription|aria-placeholder|aria-valuetext|title|placeholder|alt|label)$/"

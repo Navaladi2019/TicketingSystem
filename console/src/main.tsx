@@ -8,8 +8,11 @@ import { createQueryClient } from "./api/query"
 import { initSession, setCacheCleaner } from "./auth/session"
 import { I18nProvider, resolveLocale, useT } from "./i18n/i18n"
 import { onChunkLoadFailure } from "./reload-guard"
+import { followSystemTheme } from "./theme-mode"
 import { StatePanel } from "./states/states"
 import { TriangleAlertIcon } from "lucide-react"
+
+followSystemTheme()
 
 const root = createRoot(document.getElementById("root")!)
 
