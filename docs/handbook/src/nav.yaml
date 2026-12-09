@@ -287,6 +287,8 @@
             label: "A1: embedding clients always name the organization"
           - page: adr/adr-007-a2.md
             label: "A2: requester widget v2, design tokens, tenant theme"
+          - page: adr/adr-007-e1.md
+            label: "E1: the 3:1 check guards control outlines; border is decorative"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
