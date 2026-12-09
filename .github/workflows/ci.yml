@@ -1282,6 +1282,8 @@ jobs:
           path: |
             widget/playwright-report
             widget/test-results
+            console/playwright-report
+            console/test-results
           if-no-files-found: warn
           retention-days: 14
 
