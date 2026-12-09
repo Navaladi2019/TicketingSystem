@@ -338,6 +338,8 @@
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
+          - page: adr/adr-013-a1.md
+            label: "A1: per-user display time zone; business time uses a calendar zone"
           - page: adr/adr-013-e1.md
             label: "E1: tenant display name, versioned tenant settings (If-Match)"
           - page: adr/adr-013-e2.md
