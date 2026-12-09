@@ -1,0 +1,28 @@
+meta {
+  name: S18T.22 Set the name without an Idempotency-Key: 400
+  type: http
+  seq: 22
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  If-Match: "any"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": "X"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

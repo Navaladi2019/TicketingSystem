@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/principals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Display names of users and groups by id
+         * @description Returns only the ids that resolve in the caller's tenant. Another tenant's id, an unknown id, a malformed id and a disabled principal are all absent, in the same way. A removed principal or group still resolves. A service account (`integration` principal) comes back as `kind: "user"`; the contract has only `user` and `group`. There is no search: a `q`, `name`, `email`, `user` or `group` parameter is 400. Read-only.
+         */
+        get: operations["listPrincipals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants": {
         parameters: {
             query?: never;
@@ -280,6 +300,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entity-types/{key}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller can do with records of this type
+         * @description Answers for the caller only: a `user` or `group` parameter is 400. `ops` holds each of `read`, `create`, `write` and `internal` (work notes) the caller has on at least one record; `readable` and `writable` are the schema properties the field masks leave open to the caller. A hint for a screen: every record request is still authorized on its own. An unknown key and another tenant's key give the same 404.
+         */
+        get: operations["getEntityTypeCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/number-formats": {
         parameters: {
             query?: never;
@@ -386,9 +426,33 @@ export interface paths {
         get: operations["getTenantTimeZone"];
         /**
          * Set the tenant's numbering time zone (tenant admin)
-         * @description Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{time_zone}`, an IANA name that the server knows; anything else (empty, `Local`, an unknown or malformed name, a value that is not a string) answers 422 `invalid_time_zone` with `errors[].pointer` `/time_zone`, and writes nothing. Other fields of the body, a `tenant_id` among them, are ignored: the tenant is always the token's. A change affects the scope keys of future allocations only. A change writes one audit entry (`subject_type` `tenant_setting`, domain `config`, `subject_id` the tenant id) in the same transaction; actor and source come from the token. Setting the value the tenant already has writes nothing and answers 200. `Idempotency-Key` is required.
+         * @description Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{time_zone}`, an IANA name that the server knows; anything else (empty, `Local`, an unknown or malformed name, a value that is not a string) answers 422 `invalid_time_zone` with `errors[].pointer` `/time_zone`, and writes nothing. Other fields of the body, a `tenant_id` among them, are ignored: the tenant is always the token's. A change affects the scope keys of future allocations only. A change writes one audit entry (`subject_type` `tenant_setting`, domain `config`, `subject_id` the tenant id) in the same transaction; actor and source come from the token. Setting the value the tenant already has writes nothing and answers 200. `Idempotency-Key` is required. `If-Match` is required (ADR-013-E1, ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag` and writes nothing. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412).
          */
         put: operations["putTenantTimeZone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/settings/display-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant's display name (tenant admin)
+         * @description Tenant admins only. The tenant is the token's; nothing in the request names another one. `display_name` is `null` when no name is set. The `ETag` is the one `PUT` takes in `If-Match`.
+         */
+        get: operations["getTenantDisplayName"];
+        /**
+         * Set, change or clear the tenant's display name (tenant admin)
+         * @description Tenant admins only. The body is `{display_name}`: a string sets or changes the name, `null` clears it. A missing key, `{}`, an empty string or any other type is 422 on `/display_name`, never a clear. A value is NFC-normalised and trimmed; it must be 1 to 128 code points, hold no control, format, private-use or line-separator character and no `@` (also in its NFKC form). A refusal never echoes the value. Other fields are ignored. `If-Match` is required (ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag`; nothing is written or audited. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412). Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction and no outbox row. `Idempotency-Key` is required.
+         */
+        put: operations["putTenantDisplayName"];
         post?: never;
         delete?: never;
         options?: never;
@@ -781,6 +845,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Capabilities: {
+            ops: string[];
+            readable: string[];
+            writable: string[];
+        };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
         PutAccessPolicyRequest: {
             /** @description Either a format-1 array of `{id, ops, who, where?}` (may be empty: nobody is allowed) or a format-2 object `AccessDocument`. */
@@ -929,6 +998,12 @@ export interface components {
             tenant_id: string;
             /** @description Platform group ids of the tenant, never IdP group names. */
             groups: string[];
+            /** @description The caller's name from the identity provider, or null; never an email. */
+            display_name: string | null;
+            /** @description The tenant's display name (ADR-013-E1), or null when none is set. Every member of the tenant sees it. Never an email. */
+            tenant_display_name: string | null;
+            /** @description The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag. */
+            tenant_time_zone: string;
             /** @description Alias of the brokering IdP bound to the tenant; empty for a local login. */
             idp_alias: string;
             /** @description The caller's groups in this tenant, with each path relative to the tenant root. For display only: authorization keys on `groups` ids, never on a path. Paths are not unique across tenants and change when a group is renamed. Sorted by id; match entries by `id`, never by position. */
@@ -1075,6 +1150,8 @@ export interface components {
             /** @description Email domains the operator attests the tenant owns. Public email-provider domains are refused. */
             email_domains: string[];
             identity_provider: components["schemas"]["OnboardIdP"];
+            /** @description Optional display name for the tenant (ADR-013-E1), shown by the console. NFC-normalised and trimmed; 1 to 128 code points; no control, format, private-use or line-separator characters; no "@" (also in its NFKC form). A refused value is 422 on /display_name and is never echoed. Absent means no name. */
+            display_name?: string;
         };
         OnboardIdP: {
             /** @enum {string} */
@@ -1093,6 +1170,17 @@ export interface components {
             tenant_id: string;
             /** @enum {string} */
             state: "active";
+        };
+        PrincipalNames: {
+            items: components["schemas"]["PrincipalName"][];
+        };
+        PrincipalName: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "user" | "group";
+            /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
+            display_name: string | null;
         };
         /** @description Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`. */
         CreateRecordRequest: {
@@ -1244,6 +1332,15 @@ export interface components {
             /** @description An IANA time zone name. */
             time_zone: string;
         };
+        /** @description Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
+        PutTenantDisplayNameRequest: {
+            /** @description The name, or `null` to clear it. */
+            display_name?: unknown;
+        };
+        TenantDisplayName: {
+            /** @description The tenant's display name; `null` when none is set. */
+            display_name: string | null;
+        };
         /** @description A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte. */
         PublishWorkflowDefinitionRequest: Record<string, never>;
         WorkflowDefinitionVersion: {
@@ -1328,6 +1425,35 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listPrincipals: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated principal or group ids, at most 100. */
+                id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ids that resolved, sorted by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrincipalNames"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
@@ -1854,6 +1980,36 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getEntityTypeCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's capabilities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     listNumberFormats: {
         parameters: {
             query?: {
@@ -2137,6 +2293,8 @@ export interface operations {
             /** @description The tenant's time zone. */
             200: {
                 headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`. */
+                    ETag: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2155,6 +2313,8 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing. */
+                "If-Match"?: string;
             };
             path?: never;
             cookie?: never;
@@ -2168,6 +2328,8 @@ export interface operations {
             /** @description The time zone now in force. */
             200: {
                 headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`. */
+                    ETag: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2177,7 +2339,95 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            /** @description The setting is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current value. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getTenantDisplayName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's display name. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDisplayName"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putTenantDisplayName: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTenantDisplayNameRequest"];
+            };
+        };
+        responses: {
+            /** @description The display name now in force. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDisplayName"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The setting is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current value. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

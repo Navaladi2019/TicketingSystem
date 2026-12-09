@@ -30,7 +30,7 @@ Needs Docker, Go 1.26 (for `make dev-ca`) and Python 3, from the repository root
 3. Optional, by hand: get Alice's token and call the API.
    ```sh
    TOKEN=$(curl -s "${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}/realms/nava/protocol/openid-connect/token" \
-     -d grant_type=password -d client_id=nava-web -d scope=openid \
+     -d grant_type=password -d client_id=nava-test -d scope=openid \
      -d username=alice@tenant-a.test -d password=dev-only-alice | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
    curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:18080/api/v1/me
    curl -s -H "Authorization: Bearer $TOKEN" -H 'X-Tenant-Id: 00000000-0000-4000-8000-0000000000b1' \
@@ -63,7 +63,7 @@ In production, onboarding (T15) and group sync (T25) write these rows. Neither r
 
 ### Criterion 1
 
-Alice's access token has `iss ${KEYCLOAK_PUBLIC_URL}/realms/nava`, `aud nava-api`, `typ Bearer`, `azp nava-web` and `organization {"tenant-a": {"id": "...a1"}}`.
+Alice's access token has `iss ${KEYCLOAK_PUBLIC_URL}/realms/nava`, `aud nava-api`, `typ Bearer`, `azp nava-test` and `organization {"tenant-a": {"id": "...a1"}}`.
 
 ```
 GET /api/v1/me   (Alice)
@@ -98,7 +98,7 @@ The reason was matched to each response through its request id in the `nava-core
 
 | Token | Claims | Response | Logged reason |
 |---|---|---|---|
-| Alice's **ID token** as the bearer | `typ ID`, `aud nava-web` | 401 `invalid_token` | `audience` |
+| Alice's **ID token** as the bearer | `typ ID`, `aud nava-test` | 401 `invalid_token` | `audience` |
 | Alice's access token from the same realm, fetched under another `Host` | the pinned `iss` (TICK-160), a valid tenant A token | 200, tenant A | n/a |
 | Keycloak admin token, realm `master` | `iss ${KEYCLOAK_PUBLIC_URL}/realms/master` | 401 `invalid_token` | `issuer` |
 

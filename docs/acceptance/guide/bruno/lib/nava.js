@@ -3,7 +3,7 @@
 // Load it in a request with:
 //   const N = require('./lib/nava')({ test, expect, res, bru });
 // Every code in api/errors.yaml, filled in by build/collection.py.
-const REGISTERED = ['tenant_unresolved', 'invalid_token', 'idempotency_key_reuse', 'client_not_enabled', 'origin_not_allowed', 'forbidden', 'invalid_idp_config', 'domain_claimed', 'onboarding_conflict', 'idempotency_in_flight', 'invalid_cursor', 'retry_later', 'rate_limited', 'not_found', 'validation_failed', 'method_not_allowed', 'not_implemented', 'internal_error', 'invalid_definition', 'entity_type_exists', 'number_prefix_taken', 'schema_breaking_change', 'workflow_definition_invalid', 'record_invalid', 'if_match_required', 'version_conflict', 'illegal_transition', 'unique_violation', 'config_secret_in_content', 'definition_secret_required', 'assignment_group_removed', 'history_too_long', 'masked_field', 'field_not_writable', 'field_immutable', 'invalid_access_policy', 'export_in_progress', 'chain_alive', 'filterable_field_not_top_level', 'filterable_field_type_change', 'searchable_not_available', 'field_not_filterable', 'field_not_ready', 'index_quota_exceeded', 'field_index_busy', 'field_not_promotable', 'number_format_exists', 'number_format_prefix_required', 'number_format_invalid', 'numbering_templates_unavailable', 'invalid_time_zone', 'invalid_tenant_limits', 'invalid_field_index_change', 'number_format_overlap', 'number_format_not_found', 'mask_conflicts_number_format', 'number_space_exhausted', 'link_target_not_found', 'link_exists', 'embedding_client_exists', 'invalid_embedding_client', 'embedding_client_not_registered', 'unknown_field', 'embedding_client_invalid'];
+const REGISTERED = ['tenant_unresolved', 'invalid_token', 'idempotency_key_reuse', 'client_not_enabled', 'origin_not_allowed', 'forbidden', 'invalid_idp_config', 'domain_claimed', 'onboarding_conflict', 'idempotency_in_flight', 'invalid_cursor', 'retry_later', 'rate_limited', 'not_found', 'validation_failed', 'method_not_allowed', 'not_implemented', 'internal_error', 'invalid_definition', 'entity_type_exists', 'number_prefix_taken', 'schema_breaking_change', 'workflow_definition_invalid', 'record_invalid', 'if_match_required', 'version_conflict', 'illegal_transition', 'unique_violation', 'config_secret_in_content', 'definition_secret_required', 'assignment_group_removed', 'history_too_long', 'masked_field', 'field_not_writable', 'field_immutable', 'invalid_access_policy', 'export_in_progress', 'chain_alive', 'filterable_field_not_top_level', 'filterable_field_type_change', 'searchable_not_available', 'field_not_filterable', 'field_not_ready', 'index_quota_exceeded', 'field_index_busy', 'field_not_promotable', 'number_format_exists', 'number_format_prefix_required', 'number_format_invalid', 'numbering_templates_unavailable', 'invalid_time_zone', 'invalid_display_name', 'invalid_tenant_limits', 'invalid_field_index_change', 'number_format_overlap', 'number_format_not_found', 'mask_conflicts_number_format', 'number_space_exhausted', 'link_target_not_found', 'link_exists', 'embedding_client_exists', 'invalid_embedding_client', 'embedding_client_not_registered', 'unknown_field', 'embedding_client_invalid'];
 
 const b64url = (s) => Buffer.from(s, 'base64url');
 
@@ -104,9 +104,17 @@ module.exports = ({ test, expect, res, bru } = {}) => {
         throw e;
       }
     },
+    // Sets If-Match on the request being built to the current ETag of a tenant
+    // setting (ADR-013-E1): a GET with the token in the runtime variable.
+    async ifMatch(req, path, tokenVar) {
+      const g = await N.send({ url: N.url('{{core_url}}' + path), method: 'GET', headers: { Authorization: 'Bearer ' + N.v(tokenVar) } });
+      const et = g.headers && (g.headers.etag || g.headers.ETag);
+      if (g.status !== 200 || !et) throw new Error('GET ' + path + ': HTTP ' + g.status + ', no ETag');
+      req.setHeader('If-Match', et);
+    },
     // A password-grant token from the nava realm (or another realm).
     // timeout (ms), when given, bounds the call (a poll loop must never hang).
-    async token(user, password, { client = 'nava-web', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
+    async token(user, password, { client = 'nava-test', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
       return N.send({
         url: N.url(`{{keycloak_url}}/realms/${realm}/protocol/openid-connect/token`),
         method: 'POST',

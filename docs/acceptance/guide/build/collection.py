@@ -129,9 +129,17 @@ module.exports = ({ test, expect, res, bru } = {}) => {
         throw e;
       }
     },
+    // Sets If-Match on the request being built to the current ETag of a tenant
+    // setting (ADR-013-E1): a GET with the token in the runtime variable.
+    async ifMatch(req, path, tokenVar) {
+      const g = await N.send({ url: N.url('{{core_url}}' + path), method: 'GET', headers: { Authorization: 'Bearer ' + N.v(tokenVar) } });
+      const et = g.headers && (g.headers.etag || g.headers.ETag);
+      if (g.status !== 200 || !et) throw new Error('GET ' + path + ': HTTP ' + g.status + ', no ETag');
+      req.setHeader('If-Match', et);
+    },
     // A password-grant token from the nava realm (or another realm).
     // timeout (ms), when given, bounds the call (a poll loop must never hang).
-    async token(user, password, { client = 'nava-web', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
+    async token(user, password, { client = 'nava-test', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
       return N.send({
         url: N.url(`{{keycloak_url}}/realms/${realm}/protocol/openid-connect/token`),
         method: 'POST',
@@ -295,7 +303,7 @@ def req(name, method, url, *, desc="", headers=None, body=None, form=None, tests
             "post": post.strip("\n")}
 
 
-def token(name, user, pwd, store, *, client="nava-web", scope="openid", desc="", extra=""):
+def token(name, user, pwd, store, *, client="nava-test", scope="openid", desc="", extra=""):
     """A Keycloak password-grant token request that keeps the access token."""
     return req(
         name, "POST", "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
@@ -504,7 +512,7 @@ bru.setVar('tampered_token', N.rewrite(bru.getVar('alice_token'), c => {{ c.orga
                         extra=f"N.noLeak('{B}');"),
             problem_req("S3.8 Negative: Alice's ID token used as an access token", "GET", "{{core_url}}/api/v1/me",
                         "invalid_token", 401, auth="alice_token_id",
-                        desc="The ID token from S3.1 (`typ ID`, audience `nava-web`) is refused."),
+                        desc="The ID token from S3.1 (`typ ID`, audience `nava-test`) is refused."),
             req("S3.9 Get a token from another issuer (Keycloak master realm)", "POST",
                 "{{keycloak_url}}/realms/master/protocol/openid-connect/token",
                 desc="A real, validly signed token, but from realm `master`, which is not on nava-core's issuer allow-list.",
@@ -884,7 +892,7 @@ test('group_paths includes /service-desk', () => expect(N.paths()).to.include('/
             req("S5.12 Negative: Alice cannot sign in again", "POST",
                 "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
                 desc="Keycloak refuses at once: 400 `invalid_grant`, Account disabled.",
-                form=[("grant_type", "password"), ("client_id", "nava-web"), ("scope", "openid"),
+                form=[("grant_type", "password"), ("client_id", "nava-test"), ("scope", "openid"),
                       ("username", "{{alice_username}}"), ("password", "{{alice_password}}")],
                 tests="""test('HTTP 400 invalid_grant', () => { expect(res.getStatus()).to.eql(400); expect(N.json().error).to.eql('invalid_grant'); });
 test('Account disabled', () => expect(N.json().error_description).to.match(/disabled/i));"""),
@@ -1553,6 +1561,40 @@ test('the link shows on the other end', () => expect(N.json().items.some(l => l.
             req("S12.32 Bob lists A's links: 404", "GET", one + "/links", auth="bob_token", tests=no404),
             req("S12.33 No token: 401", "GET", one + "/links", tests="N.problem('invalid_token', 401);"),
         ] + kits_s12.criteria(req, token, problem_req),
+    }
+
+
+# --------------------------------------------------------------------------- S46
+def s46():
+    me = "{{core_url}}/api/v1/me"
+    names = "{{core_url}}/api/v1/principals"
+    caps = "{{core_url}}/api/v1/entity-types/incident/capabilities"
+    return {
+        "dir": "S46", "name": "S46 console reads",
+        "desc": "Story S46, TICK-1375: the names and capabilities the console reads. Needs `tools/seed.sh`. Reads only.",
+        "items": [
+            token("S46.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            token("S46.2 Sign in as agent@tenant-b (Bob)", "bob_username", "bob_password", "bob_token"),
+            req("S46.3 Bob's principal id", "GET", me, auth="bob_token",
+                tests=f"N.me('{B}');\nbru.setVar('s46_bob', N.json().user_id);"),
+            req("S46.4 Alice's /me has display_name and no email", "GET", me, auth="alice_token",
+                tests=f"""N.me('{A}');
+test('display_name is present', () => expect(N.json()).to.have.property('display_name'));
+test('no email', () => expect(N.text()).to.not.include('@'));
+bru.setVar('s46_alice', N.json().user_id);"""),
+            req("S46.5 Names: Alice resolves, Bob is absent", "GET", names + "?id={{s46_alice}},{{s46_bob}}", auth="alice_token",
+                tests="""N.status(200);
+test('only Alice', () => expect(N.json().items.map(i => i.id)).to.eql([bru.getVar('s46_alice')]));"""),
+            problem_req("S46.6 A name search: 400", "GET", names + "?q=a", "validation_failed", 400, auth="alice_token"),
+            problem_req("S46.7 Names with no token: 401", "GET", names, "invalid_token", 401),
+            req("S46.8 Alice's capabilities on incident", "GET", caps, auth="alice_token",
+                tests="""N.status(200);
+test('ops, readable, writable', () => expect(N.json()).to.have.all.keys('ops', 'readable', 'writable'));"""),
+            problem_req("S46.9 Capabilities for another user: 400", "GET", caps + "?user={{s46_bob}}", "validation_failed", 400, auth="alice_token"),
+            problem_req("S46.10 Capabilities of an unknown type: 404", "GET",
+                        "{{core_url}}/api/v1/entity-types/no_such_type/capabilities", "not_found", 404, auth="alice_token"),
+            problem_req("S46.11 Capabilities with no token: 401", "GET", caps, "invalid_token", 401),
+        ],
     }
 
 
@@ -2801,9 +2843,9 @@ LIB_S15 = r"""// S15 acceptance (TICK-443): fresh access tokens for requests tha
 // Generated by docs/acceptance/guide/build/collection.py; edit it there.
 const USERS = {
   operator_token: ['operator_username', 'operator_password', 'nava-operator-cli'],
-  auditor_token: ['auditor_a_username', 'auditor_a_password', 'nava-web'],
-  alice_token: ['alice_username', 'alice_password', 'nava-web'],
-  bob_token: ['bob_username', 'bob_password', 'nava-web'],
+  auditor_token: ['auditor_a_username', 'auditor_a_password', 'nava-test'],
+  alice_token: ['alice_username', 'alice_password', 'nava-test'],
+  bob_token: ['bob_username', 'bob_password', 'nava-test'],
 };
 
 module.exports = (N, bru) => ({
@@ -3339,7 +3381,7 @@ if (wait > 0) {{ console.log(`waiting ${{Math.round(wait / 1000)}} s for the tok
             problem_req("S3.22 Negative: expired token", "GET", "{{core_url}}/api/v1/me", "invalid_token", 401,
                         auth="expiring_token",
                         desc="Alice's token from S3.1, now expired. nava-core allows 30 s of clock skew, so by hand send it more than 5 min 30 s after S3.1.",
-                        pre=LOAD_PRE + "\n" + wait.format(v="expiring_token", user="alice_username", pwd="alice_password", client="nava-web"),
+                        pre=LOAD_PRE + "\n" + wait.format(v="expiring_token", user="alice_username", pwd="alice_password", client="nava-test"),
                         extra=past.format(v="expiring_token")),
             problem_req("X2.23 onboardTenant 401: an expired operator token", "POST",
                         "{{onboard_url}}/api/v1/operator/tenants", "invalid_token", 401,
@@ -3934,13 +3976,17 @@ console.log('S28.2 clock start', new Date().toISOString(), 'tenant', b.tenant_id
                 "{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token",
                 desc="Tour step 2, first sign-in on the local stack. The admin opens the platform's sign-in with the tenant's IdP (`kc_idp_hint=idp-<tenant_id>`), is sent to the stand-in company login (realm `standin-company`), creates their own user there with the invited email and a password they choose, and is sent back: Keycloak creates the platform user at the first brokered login (`nava-first-broker-login`) and adds it to the tenant's organization. The request script walks those redirects as a browser would; the request itself trades the resulting code for tokens. No master-realm credential is used.",
                 form=[("grant_type", "authorization_code"), ("client_id", "nava-web"), ("code", "{{s28_code}}"),
-                      ("redirect_uri", "http://localhost:3000/cb")],
+                      ("redirect_uri", "http://localhost:3000/cb"), ("code_verifier", "{{s28_verifier}}")],
                 pre=LOAD_PRE + r"""
+const crypto = require('crypto');
+const verifier = crypto.randomBytes(32).toString('base64url');
+bru.setVar('s28_verifier', verifier);
 const cb = 'http://localhost:3000/cb';
 const B = N.browser((u) => u.startsWith(cb));
 const email = N.v('s28_admin_email'), pw = N.v('s28_admin_password');
 const auth = N.url('{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/auth') + '?' + N.form({
-  client_id: 'nava-web', redirect_uri: cb, response_type: 'code', scope: 'openid', kc_idp_hint: 'idp-' + bru.getVar('s28_tenant') });
+  client_id: 'nava-web', redirect_uri: cb, response_type: 'code', scope: 'openid', kc_idp_hint: 'idp-' + bru.getVar('s28_tenant'),
+  code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
 const login = await B.go(auth);
 const reg = B.link(login.html, /registration/);
 if (!reg) throw new Error('S28.3: no registration link on the page the sign-in reached' + B.where(login));
@@ -4786,6 +4832,8 @@ N.status(200);"""),
 # (TICK-677) extends this folder.
 def s18_tz():
     tz = "{{core_url}}/api/v1/tenant/settings/time-zone"
+    dn = "{{core_url}}/api/v1/tenant/settings/display-name"
+    DNPRE = LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/display-name', 'admin_a_token');"
     key = lambda k: {"Idempotency-Key": "tick672-tz-{{s18tz_run}}-" + k}
     return {
         "dir": "S18-TZ", "name": "S18 tenant time zone",
@@ -4794,7 +4842,7 @@ def s18_tz():
             token("S18T.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
                   extra="bru.setVar('s18tz_run', Math.random().toString(16).slice(2, 10));"),
             token("S18T.2 Sign in as Alice (not an admin)", "alice_username", "alice_password", "alice_token"),
-            req("S18T.3 Set the zone: 200", "PUT", tz, auth="admin_a_token", headers=key("set"), body={"time_zone": "Europe/Berlin"},
+            req("S18T.3 Set the zone: 200", "PUT", tz, auth="admin_a_token", headers=key("set"), body={"time_zone": "Europe/Berlin"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 desc="An IANA name. A change affects the scope keys of future allocations only, and is audited as `tenant_setting`.",
                 tests="""
 test('HTTP 200, the zone is in force', () => {
@@ -4810,21 +4858,70 @@ test('HTTP 200, Europe/Berlin', () => {
 });
 N.status(200);"""),
             problem_req("S18T.5 An unknown zone: 422", "PUT", tz, "invalid_time_zone", 422, auth="admin_a_token", headers=key("bad"),
-                        body={"time_zone": "Mars/Base"}, desc="`errors[].pointer` is `/time_zone`; nothing is written."),
-            problem_req("S18T.6 Set without a token: 401", "PUT", tz, "invalid_token", 401, headers=key("anon"), body={"time_zone": "UTC"}),
-            problem_req("S18T.7 Alice sets the zone: 403", "PUT", tz, "forbidden", 403, auth="alice_token", headers=key("alice"),
-                        body={"time_zone": "UTC"}, desc="The admin check runs first."),
+                        body={"time_zone": "Mars/Base"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');", desc="`errors[].pointer` is `/time_zone`; nothing is written."),
+            problem_req("S18T.6 Set without a token: 401", "PUT", tz, "invalid_token", 401, headers={**key("anon"), "If-Match": '"any"'}, body={"time_zone": "UTC"}),
+            problem_req("S18T.7 Alice sets the zone: 403", "PUT", tz, "forbidden", 403, auth="alice_token", headers={**key("alice"), "If-Match": '"any"'},
+                        body={"time_zone": "UTC"}, desc="The admin check runs first, before If-Match."),
             problem_req("S18T.8 Set without an Idempotency-Key: 400", "PUT", tz, "validation_failed", 400, auth="admin_a_token",
-                        body={"time_zone": "UTC"}),
+                        body={"time_zone": "UTC"}, headers={"If-Match": '"any"'}),
             problem_req("S18T.9 Read without a token: 401", "GET", tz, "invalid_token", 401),
-            problem_req("S18T.10 Alice reads the zone: 403", "GET", tz, "forbidden", 403, auth="alice_token"),
-            req("S18T.11 Set the zone back to UTC: 200", "PUT", tz, auth="admin_a_token", headers=key("reset"), body={"time_zone": "UTC"},
+            req("S18T.10 Alice reads the zone: 200", "GET", tz, auth="alice_token",
+                desc="Every member of the tenant reads the zone (ADR-013 D6); only setting it is admin-only.",
+                tests="""
+test('HTTP 200, a non-admin reads the zone', () => expect(res.getStatus()).to.eql(200));
+N.status(200);"""),
+            req("S18T.11 Set the zone back to UTC: 200", "PUT", tz, auth="admin_a_token", headers=key("reset"), body={"time_zone": "UTC"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 tests="""
 test('HTTP 200, UTC again', () => {
   expect(res.getStatus()).to.eql(200);
   expect(N.json().time_zone).to.eql('UTC');
 });
 N.status(200);"""),
+            # ADR-013-E1 (TICK-1393): the tenant display name.
+            req("S18T.12 Read the display name: 200", "GET", dn, auth="admin_a_token",
+                desc="`display_name` is `null` until a name is set. The `ETag` header is the value `PUT` takes in `If-Match`.",
+                tests="""
+test('HTTP 200, a quoted ETag, display_name is null', () => {
+  expect(res.getStatus()).to.eql(200);
+  expect(N.header('ETag')).to.match(/^"[0-9a-f]{64}"$/);
+  expect(N.json().display_name).to.eql(null);
+});
+N.status(200);"""),
+            problem_req("S18T.13 Set the name without If-Match: 428", "PUT", dn, "if_match_required", 428, auth="admin_a_token",
+                        headers=key("dn-428"), body={"display_name": "Acme Corp"}, desc="Missing, or `*`, is 428. Nothing is written."),
+            req("S18T.14 Set the display name: 200", "PUT", dn, auth="admin_a_token", headers=key("dn-set"), body={"display_name": "Acme Corp"},
+                pre=DNPRE, desc="The value is stored NFC and trimmed. The answer carries the new `ETag`.",
+                tests="""
+test('HTTP 200, the name is in force', () => {
+  expect(res.getStatus()).to.eql(200);
+  expect(N.json().display_name).to.eql('Acme Corp');
+  expect(N.header('ETag')).to.match(/^"[0-9a-f]{64}"$/);
+});
+N.status(200);"""),
+            problem_req("S18T.15 A stale ETag: 412", "PUT", dn, "version_conflict", 412, auth="admin_a_token", headers={**key("dn-412"), "If-Match": '"stale"'},
+                        body={"display_name": "Other"}, desc="The answer carries the current `ETag`; nothing is written or audited."),
+            problem_req("S18T.16 A name with an @: 422", "PUT", dn, "invalid_display_name", 422, auth="admin_a_token", pre=DNPRE,
+                        headers=key("dn-422"), body={"display_name": "a@b"}, desc="`errors[].pointer` is `/display_name`; the value is never echoed."),
+            problem_req("S18T.17 Alice reads the display name: 403", "GET", dn, "forbidden", 403, auth="alice_token"),
+            problem_req("S18T.18 Set the name without a token: 401", "PUT", dn, "invalid_token", 401, headers={**key("dn-anon"), "If-Match": '"any"'},
+                        body={"display_name": "X"}),
+            req("S18T.19 Clear the display name: 200", "PUT", dn, auth="admin_a_token", headers=key("dn-clear"), body={"display_name": None},
+                pre=DNPRE, desc="`null` clears the name, so the folder can run again.",
+                tests="""
+test('HTTP 200, no name', () => {
+  expect(res.getStatus()).to.eql(200);
+  expect(N.json().display_name).to.eql(null);
+});
+N.status(200);"""),
+            problem_req("S18T.20 Read the display name without a token: 401", "GET", dn, "invalid_token", 401),
+            problem_req("S18T.21 Alice sets the display name: 403", "PUT", dn, "forbidden", 403, auth="alice_token",
+                        headers={**key("dn-alice"), "If-Match": '"any"'}, body={"display_name": "X"}, desc="The admin check runs first, before If-Match."),
+            problem_req("S18T.22 Set the name without an Idempotency-Key: 400", "PUT", dn, "validation_failed", 400, auth="admin_a_token",
+                        headers={"If-Match": '"any"'}, body={"display_name": "X"}),
+            problem_req("S18T.23 Set the zone without If-Match: 428", "PUT", tz, "if_match_required", 428, auth="admin_a_token",
+                        headers=key("tz-428"), body={"time_zone": "UTC"}, desc="ADR-013-E1, ADR-001 I4: the time-zone `PUT` needs `If-Match` too. Missing, or `*`, is 428."),
+            problem_req("S18T.24 Set the zone with a stale ETag: 412", "PUT", tz, "version_conflict", 412, auth="admin_a_token",
+                        headers={**key("tz-412"), "If-Match": '"stale"'}, body={"time_zone": "UTC"}, desc="The answer carries the current `ETag`; nothing is written."),
         ],
     }
 
@@ -5030,7 +5127,7 @@ console.log('S18 {k}:', n);""")
                 desc="run-kit.sh seeded admin@tenant-b.test into tenant B's admins group.",
                 tests=f"N.me('{B}');\ntest('in /admins', () => expect(N.paths()).to.include('/admins'));"),
             req("S18N.5 AC1: admin@tenant-a sets the tenant's numbering time zone", "PUT", "{{core_url}}/api/v1/tenant/settings/time-zone",
-                auth="admin_a_token", headers=key("tz"), body={"time_zone": "{{s18_tz}}"},
+                auth="admin_a_token", headers=key("tz"), body={"time_zone": "{{s18_tz}}"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 desc="The month in the number is the month in this zone (`s18_tz`; run-kit.sh uses `Pacific/Kiritimati`, UTC+14).",
                 tests="N.status(200);\ntest('the zone is in force', () => expect(N.json().time_zone).to.eql(N.v('s18_tz')));"),
             fmt("S18N.6 AC1: admin@tenant-a writes and publishes {prefix}-{yyyy}{MM}{seq:4}", "visa", "{prefix}-{yyyy}{MM}{seq:4}", "refuse", "s18n_visa_fmt",
@@ -6097,7 +6194,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

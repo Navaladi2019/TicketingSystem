@@ -7,6 +7,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -52,7 +53,7 @@ func TestTenantTimeZoneSetAndRead(t *testing.T) {
 	if r := e.do(t, http.MethodGet, tzPath, "admin-a", "", ""); r.Code != 200 || tzBody(t, r) != "UTC" {
 		t.Fatalf("default = %d %s", r.Code, r.Body)
 	}
-	r := e.do(t, http.MethodPut, tzPath, "admin-a", "tz1", `{"time_zone":"Europe/Berlin"}`)
+	r := e.putTZ(t, "admin-a", "tz1", `{"time_zone":"Europe/Berlin"}`)
 	if r.Code != 200 || tzBody(t, r) != "Europe/Berlin" {
 		t.Fatalf("put = %d %s", r.Code, r.Body)
 	}
@@ -75,7 +76,7 @@ func TestTenantTimeZoneSetAndRead(t *testing.T) {
 		t.Errorf("audit = %s %s %s %v %v %v", action, domain, source, actor, vb, va)
 	}
 	// The same value again writes nothing and audits nothing.
-	if r := e.do(t, http.MethodPut, tzPath, "admin-a", "tz2", `{"time_zone":"Europe/Berlin"}`); r.Code != 200 {
+	if r := e.putTZ(t, "admin-a", "tz2", `{"time_zone":"Europe/Berlin"}`); r.Code != 200 {
 		t.Fatalf("same value = %d %s", r.Code, r.Body)
 	}
 	if n := tzAudit(t, e, e.a.id); n != 1 {
@@ -90,7 +91,7 @@ func TestTenantTimeZoneInvalidWritesNothing(t *testing.T) {
 		`{"time_zone":"Mars/Base"}`, `{"time_zone":""}`, `{"time_zone":"Local"}`, `{"time_zone":" UTC"}`,
 		`{"time_zone":1}`, `{}`, `{"time_zone":"` + strings.Repeat("A", 80) + `"}`,
 	} {
-		r := e.do(t, http.MethodPut, tzPath, "admin-a", "bad"+string(rune('a'+i)), body)
+		r := e.putTZ(t, "admin-a", "bad"+string(rune('a'+i)), body)
 		nfProblem(t, r, 422, "invalid_time_zone")
 		if strings.Contains(r.Body.String(), "Mars") {
 			t.Errorf("the value was echoed: %s", r.Body)
@@ -111,7 +112,7 @@ func TestTenantTimeZoneInvalidWritesNothing(t *testing.T) {
 func TestTenantTimeZoneNonObjectBodyIsRefusedByTheContract(t *testing.T) {
 	e := newETEnv(t)
 	for i, body := range []string{`[]`, `"UTC"`, `1`} {
-		nfProblem(t, e.do(t, http.MethodPut, tzPath, "admin-a", "arr"+string(rune('a'+i)), body), 400, "validation_failed")
+		nfProblem(t, e.putTZ(t, "admin-a", "arr"+string(rune('a'+i)), body), 400, "validation_failed")
 	}
 	if got := tzOf(t, e, e.a.id); got != "UTC" {
 		t.Errorf("stored %q", got)
@@ -121,17 +122,16 @@ func TestTenantTimeZoneNonObjectBodyIsRefusedByTheContract(t *testing.T) {
 	}
 }
 
-// covers: getTenantTimeZone 401 403
+// covers: getTenantTimeZone 401
 // covers: putTenantTimeZone 400 401 403
 func TestTenantTimeZoneAuthAndContract(t *testing.T) {
 	e := newETEnv(t)
 	body := `{"time_zone":"Asia/Tokyo"}`
 	nfProblem(t, e.do(t, http.MethodGet, tzPath, "", "", ""), 401, "invalid_token")
-	nfProblem(t, e.do(t, http.MethodGet, tzPath, "user-a", "", ""), 403, "forbidden")
-	nfProblem(t, e.do(t, http.MethodPut, tzPath, "", "k1", body), 401, "invalid_token")
-	nfProblem(t, e.do(t, http.MethodPut, tzPath, "user-a", "k2", body), 403, "forbidden")
-	nfProblem(t, e.do(t, http.MethodPut, tzPath, "lookalike-a", "k3", body), 403, "forbidden")
-	nfProblem(t, e.do(t, http.MethodPut, tzPath, "admin-a", "", body), 400, "validation_failed")
+	nfProblem(t, e.putTZ(t, "", "k1", body), 401, "invalid_token")
+	nfProblem(t, e.putTZ(t, "user-a", "k2", body), 403, "forbidden")
+	nfProblem(t, e.putTZ(t, "lookalike-a", "k3", body), 403, "forbidden")
+	nfProblem(t, e.putTZ(t, "admin-a", "", body), 400, "validation_failed")
 	if got := tzOf(t, e, e.a.id); got != "UTC" || tzAudit(t, e, e.a.id) != 0 {
 		t.Errorf("a refused request wrote: %q", got)
 	}
@@ -140,8 +140,8 @@ func TestTenantTimeZoneAuthAndContract(t *testing.T) {
 // Idempotent replay writes once and returns the same body.
 func TestTenantTimeZoneReplay(t *testing.T) {
 	e := newETEnv(t)
-	first := e.do(t, http.MethodPut, tzPath, "admin-a", "same", `{"time_zone":"Asia/Tokyo"}`)
-	second := e.do(t, http.MethodPut, tzPath, "admin-a", "same", `{"time_zone":"Asia/Tokyo"}`)
+	first := e.putTZ(t, "admin-a", "same", `{"time_zone":"Asia/Tokyo"}`)
+	second := e.putTZ(t, "admin-a", "same", `{"time_zone":"Asia/Tokyo"}`)
 	if first.Code != 200 || second.Code != 200 || first.Body.String() != second.Body.String() {
 		t.Fatalf("replay = %d %d\n%s\n%s", first.Code, second.Code, first.Body, second.Body)
 	}
@@ -155,7 +155,7 @@ func TestTenantTimeZoneReplay(t *testing.T) {
 func TestTenantTimeZoneIsolation(t *testing.T) {
 	e := newETEnv(t)
 	forged := `{"tenant_id":"` + e.b.id.String() + `","time_zone":"Asia/Tokyo"}`
-	if r := e.do(t, http.MethodPut, tzPath, "admin-a", "f1", forged); r.Code != 200 {
+	if r := e.putTZ(t, "admin-a", "f1", forged); r.Code != 200 {
 		t.Fatalf("put = %d %s", r.Code, r.Body)
 	}
 	if a, b := tzOf(t, e, e.a.id), tzOf(t, e, e.b.id); a != "Asia/Tokyo" || b != "UTC" {
@@ -176,63 +176,66 @@ func TestTenantTimeZoneIsolation(t *testing.T) {
 	}
 }
 
-// Two admins change the zone at once with different Idempotency-Keys. The
-// row is locked while the old value is read, so each change is audited
-// against the value it really replaced (C12).
-func TestTenantTimeZoneConcurrentChangesAreAuditedOnce(t *testing.T) {
-	put := func(e *etEnv, keys []string, zones []string) {
-		t.Helper()
-		codes := make(chan int, len(keys))
-		for i := range keys {
-			go func() {
-				codes <- e.do(t, http.MethodPut, tzPath, "admin-a", keys[i], `{"time_zone":"`+zones[i]+`"}`).Code
-			}()
-		}
-		for range keys {
-			if c := <-codes; c != 200 {
-				t.Errorf("put = %d", c)
+// Several admins change the zone at once from the same ETag, each with its
+// own Idempotency-Key. The row is locked while the ETag is compared, so
+// exactly one wins and every other is a 412 that wrote and audited nothing
+// (ADR-013-E1 E1-7): there is no lost update.
+func TestTenantTimeZoneConcurrentChangesFromOneETag(t *testing.T) {
+	for name, zones := range map[string][]string{
+		"same value":       {"Europe/Berlin", "Europe/Berlin", "Europe/Berlin", "Europe/Berlin"},
+		"different values": {"Europe/Berlin", "Asia/Tokyo", "Asia/Seoul", "Asia/Dubai"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newETEnv(t)
+			etag := e.do(t, http.MethodGet, tzPath, "admin-a", "", "").Header().Get("ETag")
+			codes := make(chan int, len(zones))
+			for i, z := range zones {
+				go func() {
+					codes <- e.doIfMatch(t, http.MethodPut, tzPath, "admin-a", fmt.Sprintf("c%d", i), etag, `{"time_zone":"`+z+`"}`).Code
+				}()
 			}
-		}
+			var ok, stale int
+			for range zones {
+				switch c := <-codes; c {
+				case http.StatusOK:
+					ok++
+				case http.StatusPreconditionFailed:
+					stale++
+				default:
+					t.Errorf("put = %d", c)
+				}
+			}
+			if ok != 1 || stale != len(zones)-1 {
+				t.Errorf("%d x 200, %d x 412; want 1 and %d", ok, stale, len(zones)-1)
+			}
+			if n := tzAudit(t, e, e.a.id); n != 1 {
+				t.Errorf("%d audit entries for one change, want 1", n)
+			}
+		})
 	}
-	t.Run("same value", func(t *testing.T) {
-		e := newETEnv(t)
-		put(e, []string{"c1", "c2", "c3", "c4"}, []string{"Europe/Berlin", "Europe/Berlin", "Europe/Berlin", "Europe/Berlin"})
-		if got := tzOf(t, e, e.a.id); got != "Europe/Berlin" {
-			t.Errorf("stored %q", got)
-		}
-		if n := tzAudit(t, e, e.a.id); n != 1 {
-			t.Errorf("%d audit entries for one change, want 1", n)
-		}
-	})
-	t.Run("different values", func(t *testing.T) {
-		e := newETEnv(t)
-		put(e, []string{"d1", "d2"}, []string{"Europe/Berlin", "Asia/Tokyo"})
-		if n := tzAudit(t, e, e.a.id); n != 2 {
-			t.Fatalf("%d audit entries for two changes, want 2", n)
-		}
-		// The later entry's diff names the value now stored, and the entries
-		// differ: the second change replaced the first one's value, not UTC.
-		rows, err := e.super.Query(t.Context(), `SELECT diff::text, content_sha256 FROM audit_log
-			WHERE tenant_id = $1 AND subject_type = 'tenant_setting' ORDER BY txid, occurred_at, id`, e.a.id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var diffs []string
-		var sums [][]byte
-		for rows.Next() {
-			var d string
-			var sum []byte
-			if err := rows.Scan(&d, &sum); err != nil {
-				t.Fatal(err)
-			}
-			diffs, sums = append(diffs, d), append(sums, sum)
-		}
-		if len(diffs) != 2 || string(sums[0]) == string(sums[1]) {
-			t.Fatalf("entries = %v", diffs)
-		}
-		if got := tzOf(t, e, e.a.id); !strings.Contains(diffs[1], got) || strings.Contains(diffs[0], got) {
-			t.Errorf("stored %q; first diff %s, second diff %s", got, diffs[0], diffs[1])
-		}
-	})
+}
+
+// covers: getTenantTimeZone 403
+// GET is tenant admin only (ADR-013-E2 E2-4): a non-admin and a lookalike
+// group member get 403, tenant B's admin reads its own zone only, and PUT
+// stays admin-only. Members read the zone from Me.tenant_time_zone.
+func TestTenantTimeZoneGetIsAdminOnlyAndOwnTenant(t *testing.T) {
+	e := newETEnv(t)
+	if r := e.putTZ(t, "admin-a", "m1", `{"time_zone":"Asia/Tokyo"}`); r.Code != 200 {
+		t.Fatal(r.Body)
+	}
+	adm := e.do(t, http.MethodGet, tzPath, "admin-a", "", "")
+	if adm.Code != 200 || tzBody(t, adm) != "Asia/Tokyo" {
+		t.Fatalf("admin reads = %d %s", adm.Code, adm.Body)
+	}
+	for _, tok := range []string{"user-a", "lookalike-a", "user-b"} {
+		nfProblem(t, e.do(t, http.MethodGet, tzPath, tok, "", ""), 403, "forbidden")
+	}
+	if r := e.do(t, http.MethodGet, tzPath, "admin-b", "", ""); r.Code != 200 || tzBody(t, r) != "UTC" {
+		t.Errorf("admin-b reads = %d %s, want its own UTC", r.Code, r.Body)
+	}
+	nfProblem(t, e.doIfMatch(t, http.MethodPut, tzPath, "user-a", "m2", adm.Header().Get("ETag"), `{"time_zone":"Europe/Berlin"}`), 403, "forbidden")
+	if tzOf(t, e, e.a.id) != "Asia/Tokyo" || tzOf(t, e, e.b.id) != "UTC" {
+		t.Error("a zone changed")
+	}
 }

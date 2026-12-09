@@ -96,7 +96,7 @@ func TestMeReturnsResolvedPrincipal(t *testing.T) {
 	for _, scheme := range []string{"Bearer", "bearer", "BEARER"} {
 		me := decodeMe(t, get(t, h, "/api/v1/me", http.Header{"Authorization": {scheme + " token-a"}}))
 		want := api.Me{
-			UserId: principalA, TenantId: tenantA, Groups: []uuid.UUID{groupA}, IdpAlias: "idp-a",
+			UserId: principalA, TenantId: tenantA, Groups: []uuid.UUID{groupA}, IdpAlias: "idp-a", TenantTimeZone: "UTC",
 			GroupPaths: []api.GroupPath{{Id: groupA, Path: "/service-desk"}},
 		}
 		if fmt.Sprint(me) != fmt.Sprint(want) {

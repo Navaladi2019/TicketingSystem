@@ -26,8 +26,8 @@ import (
 // time zone), and A's value is untouched.
 func TestTenantTimeZoneIsolationIdempotencyKeyIsPerTenant(t *testing.T) {
 	e := newETEnv(t)
-	a := e.do(t, http.MethodPut, tzPath, "admin-a", "shared-key", `{"time_zone":"Asia/Tokyo"}`)
-	b := e.do(t, http.MethodPut, tzPath, "admin-b", "shared-key", `{"time_zone":"Europe/Berlin"}`)
+	a := e.putTZ(t, "admin-a", "shared-key", `{"time_zone":"Asia/Tokyo"}`)
+	b := e.putTZ(t, "admin-b", "shared-key", `{"time_zone":"Europe/Berlin"}`)
 	if a.Code != http.StatusOK || b.Code != http.StatusOK {
 		t.Fatalf("puts = %d %d\n%s\n%s", a.Code, b.Code, a.Body, b.Body)
 	}
@@ -48,7 +48,7 @@ func TestTenantTimeZoneIsolationAuditActorFromPrincipalOnly(t *testing.T) {
 	e := newETEnv(t)
 	body := fmt.Sprintf(`{"time_zone":"America/New_York","tenant_id":%q,"actor":{"principal_id":%q,"system":"importer"},"actor_principal_id":%q,"source":"system"}`,
 		e.b.id, e.b.admin.PrincipalID, e.a.user.PrincipalID)
-	if r := e.do(t, http.MethodPut, tzPath, "admin-a", "c1", body); r.Code != http.StatusOK {
+	if r := e.putTZ(t, "admin-a", "c1", body); r.Code != http.StatusOK {
 		t.Fatalf("put = %d %s", r.Code, r.Body)
 	}
 	var (

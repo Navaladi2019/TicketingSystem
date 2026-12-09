@@ -68,11 +68,11 @@ func (s *errStore) Lock(ctx context.Context, id uuid.UUID) (func(), error) {
 	return s.fakeStore.Lock(ctx, id)
 }
 
-func (s *errStore) Begin(ctx context.Context, id uuid.UUID, h []byte, d []string) (State, error) {
+func (s *errStore) Begin(ctx context.Context, id uuid.UUID, h []byte, d []string, n string) (State, error) {
 	if s.beginErr != nil {
 		return State{}, s.beginErr
 	}
-	return s.fakeStore.Begin(ctx, id, h, d)
+	return s.fakeStore.Begin(ctx, id, h, d, n)
 }
 
 func (s *errStore) Activate(ctx context.Context, id uuid.UUID) error {
@@ -327,7 +327,7 @@ func TestPGStoreDatabaseErrorsAreWrappedNotAbsence(t *testing.T) {
 			t.Errorf("%s: want an error from a dead database", name)
 		}
 	}
-	if st, err := s.Begin(ctx, tenant, []byte("h"), []string{"a.test"}); err == nil || st.Active ||
+	if st, err := s.Begin(ctx, tenant, []byte("h"), []string{"a.test"}, ""); err == nil || st.Active ||
 		errors.Is(err, ErrKeyReuse) || errors.Is(err, ErrDomainClaimed) {
 		t.Errorf("Begin = %+v, %v", st, err)
 	}

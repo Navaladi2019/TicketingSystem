@@ -45,6 +45,7 @@ or `invalid_utf8`.
 | `PUT /api/v1/number-formats/{id}` (publishNumberFormatVersion) | `number_format_invalid` |
 | `POST /api/v1/number-formats/{id}/republish-linked` (republishLinkedTypes) | `number_format_invalid` |
 | `PUT /api/v1/tenant/settings/time-zone` (putTenantTimeZone) | `invalid_time_zone` |
+| `PUT /api/v1/tenant/settings/display-name` (putTenantDisplayName) | `invalid_display_name` |
 | `POST /api/v1/records/{entity}` (createRecord) | `record_invalid` |
 | `PATCH /api/v1/records/{entity}/{id}` (patchRecord) | `record_invalid` |
 

@@ -82,7 +82,7 @@ async function tok(user, pass) {
   if (t && t.exp - Date.now() > 90000) return t.v;
   const r = await fetch(`${KC}/realms/nava/protocol/openid-connect/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'nava-web', scope: 'openid', username: user, password: pass }),
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'nava-test', scope: 'openid', username: user, password: pass }),
   });
   if (r.status !== 200) throw new Error(`sign-in ${user}: HTTP ${r.status}`);
   const j = await r.json();

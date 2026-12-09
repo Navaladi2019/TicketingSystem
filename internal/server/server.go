@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/embedbundle"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
@@ -51,8 +52,26 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 			api.ServeHTTP(w, r)
 		})
 	}
+	if o.console != nil && !o.operatorOnly {
+		// The console owns every path the API does not (ADR-013 D4). Reserved
+		// prefixes stay with the API handler, so its 404 is never index.html.
+		api, console := h, o.console
+		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if consolebundle.IsReserved(r.URL.Path) || consolebundle.IsReserved(r.URL.EscapedPath()) {
+				api.ServeHTTP(w, r)
+				return
+			}
+			r.Pattern = "/" // the access log's route (httpobs)
+			console.ServeHTTP(w, r)
+		})
+	}
 	return httpobs.Middleware(log, tel, h), nil
 }
+
+// WithConsole serves the browser console (consolebundle.Handler) at every
+// path the API, the widget bundle, health and metrics do not own. Without it
+// those paths answer 404 like any unknown one.
+func WithConsole(c http.Handler) Option { return func(o *options) { o.console = c } }
 
 // WithEmbedBundle serves the widget bundle (embedbundle.Handler) under
 // /embed/v1/. Without it the path answers 404 like any unknown one.

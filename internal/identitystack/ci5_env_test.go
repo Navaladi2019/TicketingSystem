@@ -134,7 +134,7 @@ func newCI5Env(t *testing.T) *ci5Env {
 	}
 
 	e := &ci5Env{
-		iss:   claims(t, passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice"))["iss"].(string),
+		iss:   claims(t, passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice"))["iss"].(string),
 		orgA:  orgID(t, masterToken(t), "tenant-a"),
 		orgB:  orgID(t, masterToken(t), "tenant-b"),
 		super: super,
@@ -417,6 +417,7 @@ type pickerResult struct {
 	Choices []string // the organizations it offered (ids)
 	Token   string   // the access token, if the flow ended with one
 	Page    string   // the last page, for the failure message
+	Refresh string   // the refresh token that came with Token
 }
 
 // orgPicker signs user in to realm through the browser flow of client with
@@ -434,6 +435,7 @@ func orgPicker(t *testing.T, c *http.Client, base, realm, client, user, pass, pi
 		return nil
 	}
 	q := url.Values{"client_id": {client}, "response_type": {"code"}, "scope": {"openid organization"}, "redirect_uri": {redirect}}
+	verifier := addPKCE(q)
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/realms/"+realm+"/protocol/openid-connect/auth?"+q.Encode(), nil)
 	_, page := do(t, c, req)
 	var res pickerResult
@@ -473,15 +475,16 @@ func orgPicker(t *testing.T, c *http.Client, base, realm, client, user, pass, pi
 	}
 	tr, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, base+"/realms/"+realm+"/protocol/openid-connect/token",
 		strings.NewReader(url.Values{
-			"grant_type": {"authorization_code"}, "client_id": {client}, "code": {final.Query().Get("code")}, "redirect_uri": {redirect},
+			"grant_type": {"authorization_code"}, "client_id": {client}, "code": {final.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier},
 		}.Encode()))
 	tr.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	code, body := do(t, c, tr)
 	var out struct {
-		AccessToken string `json:"access_token"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
 	}
 	if code == http.StatusOK && json.Unmarshal(body, &out) == nil {
-		res.Token = out.AccessToken
+		res.Token, res.Refresh = out.AccessToken, out.RefreshToken
 	}
 	return res
 }

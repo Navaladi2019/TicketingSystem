@@ -169,9 +169,20 @@
   "getTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "403": "Unreachable since TICK-1393: every authenticated member reads the zone (ADR-013 D6). The response stays documented, because removing one breaks the additive-only rule."
   },
   "putTenantTimeZone": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "getTenantDisplayName": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "putTenantDisplayName": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
@@ -218,5 +229,17 @@
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
     "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813)."
+  },
+  "listPrincipals": {
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the kit's tokens are first-party. TestConsoleReadsNeedAnEnabledClient asserts it.",
+    "429": "The per-tenant limiter is shared by every route and S6.12 asserts it; TestConsoleReadsRefusals asserts it here.",
+    "500": "Needs an internal failure; TestConsoleReadsDatabaseDownIs500 asserts it.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "getEntityTypeCapabilities": {
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the kit's tokens are first-party. TestConsoleReadsNeedAnEnabledClient asserts it.",
+    "429": "The per-tenant limiter is shared by every route and S6.12 asserts it; TestConsoleReadsRefusals asserts it here.",
+    "500": "Needs an internal failure; TestConsoleReadsDatabaseDownIs500 asserts it.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   }
 }

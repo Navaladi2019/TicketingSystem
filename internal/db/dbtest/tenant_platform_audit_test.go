@@ -133,7 +133,7 @@ func TestTick1270PA7OnboardingWritesOneEntryPerChangingStep(t *testing.T) {
 		run  func() error
 		want string // actions after the step
 	}{
-		{"Begin", func() error { _, err := s.Begin(ctx, id, []byte("h"), []string{"pa7.test"}); return err }, "create"},
+		{"Begin", func() error { _, err := s.Begin(ctx, id, []byte("h"), []string{"pa7.test"}, ""); return err }, "create"},
 		{"Bind", func() error { return s.Bind(ctx, id, "https://kc/realms/nava", "org-pa7", "idp-x") }, "create,update"},
 		{"RecordAdminGroup", func() error { return s.RecordAdminGroup(ctx, id, "kc-admins") }, "create,update,update"},
 		{"RecordAuditorGroup", func() error { return s.RecordAuditorGroup(ctx, id, "kc-auditors") }, "create,update,update,update"},
@@ -165,7 +165,7 @@ func TestTick1270PA7OnboardingWritesOneEntryPerChangingStep(t *testing.T) {
 	// second reconcile, and one on a linked tenant, call nothing and write none.
 	other := uuid.New()
 	for _, f := range []func() error{
-		func() error { _, err := s.Begin(ctx, other, []byte("h"), nil); return err },
+		func() error { _, err := s.Begin(ctx, other, []byte("h"), nil, ""); return err },
 		func() error { return s.Bind(ctx, other, "https://kc/realms/nava", "org-other", "idp-y") },
 		func() error { return s.RecordAdminGroup(ctx, other, "kc-admins-other") },
 		func() error { return s.Activate(ctx, other) },
@@ -194,7 +194,7 @@ func TestTick1270PA7OnboardingWritesOneEntryPerChangingStep(t *testing.T) {
 
 	// ReleaseDomains: an entry only when a domain was deleted.
 	stuck := uuid.New()
-	if _, err := s.Begin(ctx, stuck, []byte("h"), []string{"stuck.test"}); err != nil {
+	if _, err := s.Begin(ctx, stuck, []byte("h"), []string{"stuck.test"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	n := count(stuck)

@@ -1,0 +1,28 @@
+meta {
+  name: S18T.18 Set the name without a token: 401
+  type: http
+  seq: 18
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick672-tz-{{s18tz_run}}-dn-anon
+  If-Match: "any"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": "X"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

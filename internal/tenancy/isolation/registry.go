@@ -212,7 +212,7 @@ type Token struct {
 const DefaultStackTarget = "make stack-test-identity"
 
 // Path is one registered route to tenant data. Exactly one of SQL, HTTP,
-// Check, DB, API and Stack is set.
+// Check, DB, API, Stack and Browser is set.
 type Path struct {
 	Name string
 	// Case is the ADR-001 Annex B test id the path proves ("CI-2", "CI-8",
@@ -241,6 +241,11 @@ type Path struct {
 	// StackTarget is the make target that runs Stack, when it is not
 	// make stack-test-identity (DefaultStackTarget); the report names it.
 	StackTarget string
+	// Browser is the title of a Playwright test in console/e2e/canary/*.spec.ts
+	// (ADR-013 D5, CI-C5, TICK-1379): the browser canary check for field
+	// masks, run by make console-test in the widget job's console steps. The
+	// suite lists it and TestBrowserPathsExist fails when the test is gone.
+	Browser string
 	// Pending names the task that makes the path runnable. A pending path is
 	// listed in the report and not run.
 	Pending string
@@ -262,6 +267,7 @@ func Coverage() map[string]string {
 		caseReaderMasks:  "full (ADR-004-A1, TICK-558): GET /api/v1/audit/entries on the reader pool masks an x-nava-secret property for an auditor with no mask permission; red without nava_audit_reader in entity_definition_versions_select",
 		"CI-A10":         "full (ADR-004, P5-19): the nava-core and nava-worker pools from compose.yaml log in as nava_app and nava_worker and rerun the P5-10b matrix; nava_onboard and nava_groupsync are TestP510b* in internal/db/dbtest",
 		"I5":             "partial → P3-34 (S10): the record ACL's SQL list predicate (authz.CompileRead) and Go check (authz.Allows) agree for random policies, principals and records under RLS, with pair-matched shares and mutant compilers that must be caught (P3-32, TestI5Agreement); format-2 documents (random trees of depth 4 over every node kind, under included, read from org_unit_closure with authz.ResolveUnder checked against the reference tree (TICK-950, TICK-1034), the SP-2 cap cases and format-1 equivalence, D12) agree through CompileRead, ReadBranches and a reference evaluator, with five format-2 mutants caught (P11-10, TestI5Format2Agreement); data filters and the list route wait for P3-34",
+		"CI-C5":          "partial → P14-10, P14-17: S46 harness (ADR-013 D5, TICK-1379): the browser canary walk of the masked role over every registered console screen, green on the test-only route, red on the mask-removed and record-not-loaded fixtures and on a production bundle that holds the test-only route (console/e2e/canary, make console-test); the full walk of every M1 screen and the export body is P14-17",
 		"CI-5":           "full in make identity-attacks (real Keycloak, the CI stack job, ci5-report artifact); here every case is registered: token shapes through the API handler (401 for the stated reason), the duplicate binding on this database, Keycloak-only cases as Stack paths on TestCI5",
 	}
 }
@@ -679,5 +685,6 @@ func Paths() []Path {
 	paths = append(paths, closurePaths()...)
 	paths = append(paths, orgUnitFKPaths()...)
 	paths = append(paths, s12AttackPaths()...)
+	paths = append(paths, consolePaths()...)
 	return append(paths, boundaryPaths()...)
 }

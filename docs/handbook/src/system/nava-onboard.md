@@ -67,6 +67,27 @@ a lifecycle row without its entry fails with `23514 platform_audit_missing`.
 Operators read the entries in the database as `nava_onboard`; there is no
 read route yet (ADR-004-A3 Task C). See [S33](../stories/s33.md).
 
+## Tenant display name (S46)
+
+`onboardTenant` takes an optional `display_name` (ADR-013-E1, TICK-1393),
+validated as the tenant admin's `PUT /api/v1/tenant/settings/display-name`
+validates it (NFC, trimmed, 1 to 128 code points, no `@`, no control or
+format character); a refused value is `422` on `/display_name` and is never
+echoed. Absent means no name. The `create` entry of the platform audit log
+carries it as `TenantDetail.display_name`. See
+[Tenancy](../database/tenancy.md#display-name-and-versioned-settings-s46).
+
+## First-party clients (S46)
+
+Since S46 (PR #1173) `nava-onboard` **refuses to start without
+`NAVA_FIRST_PARTY_CLIENTS`**. It uses the list to refuse registering a host
+app or an integration client under a platform client's id (`409
+embedding_client_exists`). The value must be **identical** on `nava-core` and
+`nava-onboard`: they read it separately, so an id missing from
+`nava-onboard`'s list could be registered as a host app and would then pass
+`nava-core`'s first-party gate with no tenant opt-in. See
+[Host apps](../security/11-host-apps.md).
+
 ## Boundary it enforces
 
 **I2.** Only allow-listed operators from the pinned issuer may onboard, and a tenant id in the request is ignored: `TestOnboardIgnoresSuppliedTenantID`, `TestForgedIssuerTokenRejectedByOnboard`, and `TestOnboardDeploymentSeparation` for the separate process.

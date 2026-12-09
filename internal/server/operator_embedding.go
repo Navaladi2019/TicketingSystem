@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -75,6 +76,11 @@ func (h *handlers) RegisterEmbeddingClient(ctx context.Context, req api.Register
 	}
 	if len(refused) > 0 {
 		return nil, &problemError{problem.InvalidEmbeddingClient, refused, errors.New("embedding client refused")}
+	}
+	// A first-party id skips the client gate (tenant opt-in and origin check),
+	// so no host app may take one, whether or not the realm holds it.
+	if slices.Contains(h.firstParty, b.ClientId) {
+		return nil, &problemError{problem.EmbeddingClientExists, nil, errors.New("client_id is a first-party client")}
 	}
 	if string(b.Kind) == embedding.KindIntegration {
 		return h.registerIntegrationClient(ctx, call, req.Params.IdempotencyKey, b)

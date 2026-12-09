@@ -5,9 +5,9 @@
 // docs/acceptance/guide/build/kits_s21d.py; edit it there.
 const crypto = require('crypto');
 const USERS = {
-  admin_a_token: ['admin_a_username', 'admin_a_password', 'nava-web'],
-  alice_token: ['alice_username', 'alice_password', 'nava-web'],
-  admin_b_token: ['admin_b_username', 'admin_b_password', 'nava-web'],
+  admin_a_token: ['admin_a_username', 'admin_a_password', 'nava-test'],
+  alice_token: ['alice_username', 'alice_password', 'nava-test'],
+  admin_b_token: ['admin_b_username', 'admin_b_password', 'nava-test'],
   operator_token: ['operator_username', 'operator_password', 'nava-operator-cli'],
 };
 const TENANT = { a: '00000000-0000-4000-8000-0000000000a1', b: '00000000-0000-4000-8000-0000000000b1' };

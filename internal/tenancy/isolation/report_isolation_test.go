@@ -126,7 +126,8 @@ func (r report) markdown(result, setupErr string) string {
 	}
 	b.WriteString("Statuses: PASS (0 rows or an error), FAIL (a row was reached), " +
 		"ALLOWLISTED (reached by an ADR-001 A.3 policy that does not test the tenant, by design), PENDING (registered, not runnable yet), " +
-		"RUNNING (under way when the binary stopped), NOT RUN (registered, no result in this run).\n")
+		"RUNNING (under way when the binary stopped), NOT RUN (registered, no result in this run), " +
+		"STACK (proved on the real Keycloak by the named make target), BROWSER (proved by the named Playwright test of console/e2e/canary in make console-test).\n")
 
 	cov := Coverage()
 	ids := make([]string, 0, len(cov))

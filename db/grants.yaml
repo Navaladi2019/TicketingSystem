@@ -59,9 +59,9 @@ roles:
     database: [CONNECT]
     schemas: { public: [USAGE] }
     tables:
-      # TICK-795 (for TICK-672, ADR-005 §3.6): the tenant admin route reads and
-      # sets its own tenant's time_zone; tenants_time_zone_update scopes the row.
-      tenants: { SELECT: [id, state, time_zone], UPDATE: [time_zone] }
+      # TICK-795 / TICK-1393 (ADR-005 §3.6, ADR-013-E1): the tenant admin routes read and
+      # set their own tenant's time_zone and display_name; tenants_own_row_update scopes the row.
+      tenants: { SELECT: [id, state, time_zone, display_name], UPDATE: [time_zone, display_name] }
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
       # P3-09 (TICK-353): UPDATE leaves out tenant_id, id and the columns set
       # once at insert (entity_definition_id, number, created_by, created_at),
@@ -436,7 +436,7 @@ roles:
       # UPDATE, DELETE or TRUNCATE for any role; FORCE RLS with the two
       # allow-listed TO nava_onboard policies.
       platform_audit_log: { SELECT: [], INSERT: [id, action, subject_type, subject_key, actor_system, source, request_id, detail] }
-      tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash], UPDATE: [state] }
+      tenants: { SELECT: [id, state, onboarding_request_hash, created_at], INSERT: [id, state, onboarding_request_hash, display_name], UPDATE: [state] }
       tenant_identity_binding: { INSERT: [tenant_id, issuer, org_id, idp_aliases] }
       # T18a claims domains next to the binding; TICK-280 releases a
       # provisioning tenant's (DELETE ... WHERE tenant_id = $1).
@@ -498,7 +498,9 @@ roles:
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
       # TICK-821: kind is written on INSERT only; no UPDATE, so a principal's
       # kind (user or integration) never changes after sync records it.
-      principals: { SELECT: [], INSERT: [], UPDATE: [email, enabled, federated_links, synced_at, deleted_at] }
+      # TICK-1375: display_name is updatable because a rename, a cleared name
+      # and a returning user are each an UPDATE (ADR-013 D8).
+      principals: { SELECT: [], INSERT: [], UPDATE: [email, enabled, federated_links, synced_at, deleted_at, display_name] }
       # TICK-821 (ADR-007 D4, plan contract C4): sync confirms a service account
       # against the operator-written registry. Its public kind and state only.
       embedding_client_registry: { SELECT: [client_id, kind, state] }

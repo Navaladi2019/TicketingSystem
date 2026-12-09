@@ -839,3 +839,35 @@ func (b *etLogBuf) String() string {
 	defer b.mu.Unlock()
 	return b.sb.String()
 }
+
+// doIfMatch is do with an If-Match header ("" sends none).
+func (e *etEnv) doIfMatch(t *testing.T, method, path, token, idemKey, ifMatch, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if idemKey != "" {
+		req.Header.Set("Idempotency-Key", idemKey)
+	}
+	if ifMatch != "" {
+		req.Header.Set("If-Match", ifMatch)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return rec
+}
+
+// putTZ sets the time zone the way a client does: a GET for the ETag, then a
+// PUT with it in If-Match. A caller that cannot read it (a non-admin) sends none.
+func (e *etEnv) putTZ(t *testing.T, token, idemKey, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	etag := ""
+	if g := e.do(t, http.MethodGet, tzPath, token, "", ""); g.Code == http.StatusOK {
+		etag = g.Header().Get("ETag")
+	}
+	return e.doIfMatch(t, http.MethodPut, tzPath, token, idemKey, etag, body)
+}

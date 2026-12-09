@@ -24,12 +24,12 @@ export const ALICE: SeededUser = { username: "alice@tenant-a.test", password: en
 export const ADMIN_A: SeededUser = { username: "admin@tenant-a.test", password: env("NAVA_ADMIN_A_PASSWORD", "dev-only-admin-a") };
 export const BOB: SeededUser = { username: "bob@tenant-b.test", password: env("NAVA_BOB_PASSWORD", "dev-only-bob") };
 
-/** A password-grant access token from realm nava, client nava-web (as the acceptance guide signs in). */
+/** A password-grant access token from realm nava, client nava-test (as the acceptance guide signs in). */
 export async function passwordToken(u: SeededUser): Promise<string> {
   const res = await fetch(`${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "password", client_id: "nava-web", scope: "openid", username: u.username, password: u.password }),
+    body: new URLSearchParams({ grant_type: "password", client_id: "nava-test", scope: "openid", username: u.username, password: u.password }),
     signal: AbortSignal.timeout(REQUEST_MS),
   });
   if (res.status !== 200) throw new Error(`token for ${u.username}: Keycloak answered HTTP ${res.status}`);

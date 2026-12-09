@@ -216,7 +216,7 @@ pointer_missing() {
 echo "seed: tenant A's admin group, incident/request/change at version 1 in A and B"
 dc exec -T postgres sh -c \
   'PGPASSWORD=$(cat /run/pg_superuser_password) psql -q -v ON_ERROR_STOP=1 -U pgadmin -d nava' <<SQL
--- The two group pointers (A3-15: `update`), in one transaction with each
+-- The two group pointers (A3-15: update), in one transaction with each
 -- tenant's entry, written only for a tenant that gets a new pointer row.
 BEGIN;
 $(platform_entry update "$A" "$(pointer_missing "$A")")

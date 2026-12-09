@@ -340,6 +340,40 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/entity-types/{key}/capabilities:
+    get:
+      operationId: getEntityTypeCapabilities
+      summary: What the caller can do with records of this type
+      description: >
+        Answers for the caller only: a `user` or `group` parameter is 400.
+        `ops` holds each of `read`, `create`, `write` and `internal` (work
+        notes) the caller has on at least one record; `readable` and `writable`
+        are the schema properties the field masks leave open to the caller. A
+        hint for a screen: every record request is still authorized on its own.
+        An unknown key and another tenant's key give the same 404.
+      parameters:
+        - $ref: "#/components/parameters/Key"
+      responses:
+        "200":
+          description: The caller's capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/entity-types/{key}/access:
     get:
       operationId: getEntityTypeAccess
@@ -533,6 +567,22 @@ components:
       schema:
         type: string
   schemas:
+    Capabilities:
+      type: object
+      required: [ops, readable, writable]
+      properties:
+        ops:
+          type: array
+          items:
+            type: string
+        readable:
+          type: array
+          items:
+            type: string
+        writable:
+          type: array
+          items:
+            type: string
     PutAccessPolicyRequest:
       type: object
       description: >

@@ -85,6 +85,12 @@ func TestWidgetChanged(t *testing.T) {
 		{"the script", appendTo("scripts/ci/widget-changed.sh"), pr(yes)},
 		{"ci.yml", appendTo(".github/workflows/ci.yml"), pr(yes)},
 		{"an API source, not the SDK", appendTo("api/openapi.yaml"), pr(no)},
+		// TICK-1378: the console job runs on this rule; its HAR contract reads the bundled spec, and
+		// its hashed-asset and embed checks run consolebundle and consoleembed.
+		{"the bundled OpenAPI spec (the console's HAR contract)", appendTo("api/openapi.bundled.yaml"), pr(yes)},
+		{"the console's session module", appendTo("console/src/auth/session.ts"), pr(yes)},
+		{"internal/consolebundle", appendTo("internal/consolebundle/consolebundle.go"), pr(yes)},
+		{"tools/ci/consoleembed", appendTo("tools/ci/consoleembed/main.go"), pr(yes)},
 		{"another make fragment", appendTo("make/sdk.mk"), pr(no)},
 		{"documentation", appendTo("docs/pins.md"), pr(no)},
 	} {

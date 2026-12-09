@@ -20,6 +20,7 @@ func onboardEnv() map[string]string {
 		"NAVA_DIRECTORY_CLIENT_SECRET": "dir-secret",
 		"NAVA_ONBOARD_CLIENT_ID":       "onb",
 		"NAVA_ONBOARD_CLIENT_SECRET":   "onboard-secret-value",
+		"NAVA_FIRST_PARTY_CLIENTS":     "nava-web,nava-api",
 	}
 }
 
