@@ -35,6 +35,44 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/principals:
+    get:
+      operationId: listPrincipals
+      summary: Display names of users and groups by id
+      description: >
+        Returns only the ids that resolve in the caller's tenant. Another tenant's id, an unknown id, a malformed id and a disabled principal are all absent, in the same way. A removed principal or group still resolves. A service account (`integration` principal) comes back as `kind: "user"`; the contract has only `user` and `group`. There is no search: a `q`, `name`, `email`, `user` or `group` parameter is 400. Read-only.
+
+      parameters:
+        - name: id
+          in: query
+          required: false
+          style: form
+          explode: false
+          description: Comma-separated principal or group ids, at most 100.
+          schema:
+            type: array
+            maxItems: 100
+            items:
+              type: string
+      responses:
+        "200":
+          description: The ids that resolved, sorted by id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrincipalNames"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/operator/tenants:
     post:
       operationId: onboardTenant
@@ -684,6 +722,36 @@ paths:
           $ref: "#/components/responses/Problem"
         "428":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/entity-types/{key}/capabilities:
+    get:
+      operationId: getEntityTypeCapabilities
+      summary: What the caller can do with records of this type
+      description: >
+        Answers for the caller only: a `user` or `group` parameter is 400. `ops` holds each of `read`, `create`, `write` and `internal` (work notes) the caller has on at least one record; `readable` and `writable` are the schema properties the field masks leave open to the caller. A hint for a screen: every record request is still authorized on its own. An unknown key and another tenant's key give the same 404.
+
+      parameters:
+        - $ref: "#/components/parameters/Key"
+      responses:
+        "200":
+          description: The caller's capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
         "429":
           $ref: "#/components/responses/Problem"
         "500":
@@ -2246,6 +2314,22 @@ components:
         updated_at:
           type: string
           format: date-time
+    Capabilities:
+      type: object
+      required: [ops, readable, writable]
+      properties:
+        ops:
+          type: array
+          items:
+            type: string
+        readable:
+          type: array
+          items:
+            type: string
+        writable:
+          type: array
+          items:
+            type: string
     PutAccessPolicyRequest:
       type: object
       description: >
@@ -2495,7 +2579,7 @@ components:
           description: Present when more entity types follow; pass it as `cursor`.
     Me:
       type: object
-      required: [user_id, tenant_id, groups, idp_alias, group_paths]
+      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name]
       properties:
         user_id:
           type: string
@@ -2510,6 +2594,9 @@ components:
           items:
             type: string
             format: uuid
+        display_name:
+          type: [string, "null"]
+          description: The caller's name from the identity provider, or null; never an email.
         idp_alias:
           type: string
           description: Alias of the brokering IdP bound to the tenant; empty for a local login.
@@ -2822,6 +2909,29 @@ components:
         state:
           type: string
           enum: [active]
+    PrincipalNames:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrincipalName"
+    PrincipalName:
+      type: object
+      required: [id, kind, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [user, group]
+        display_name:
+          type: [string, "null"]
+          description: >
+            For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root.
+
     CreateRecordRequest:
       type: object
       description: >

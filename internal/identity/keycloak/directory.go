@@ -31,6 +31,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -235,6 +236,48 @@ type kcGroup struct {
 	Name          string `json:"name"`
 	Path          string `json:"path"`
 	SubGroupCount int    `json:"subGroupCount"`
+}
+
+// displayNameAttribute is the user attribute read when a user has no first or
+// last name.
+const displayNameAttribute = "displayName"
+
+// maxDisplayNameRunes bounds a stored name: it is IdP input shown on screens.
+const maxDisplayNameRunes = 200
+
+// dropControl removes Unicode format characters (Cf: bidi overrides, zero-width
+// joiners, the BOM) and turns control characters (Cc: NUL, tab, newline) into
+// spaces, so a name cannot reorder or hide the text around it on a screen.
+func dropControl(r rune) rune {
+	switch {
+	case unicode.Is(unicode.Cf, r):
+		return -1
+	case unicode.Is(unicode.Cc, r):
+		return ' '
+	}
+	return r
+}
+
+// displayName is the name the platform stores for u: the first and last name,
+// else the displayName attribute, else empty. A value holding "@" or equal to
+// the username is dropped: an IdP that fills the name from the email or the
+// username must not put either on a screen (ADR-013 D8).
+func displayName(u kcUser) string {
+	candidates := []string{u.FirstName + " " + u.LastName}
+	if v := u.Attributes[displayNameAttribute]; len(v) == 1 {
+		candidates = append(candidates, v[0])
+	}
+	for _, c := range candidates {
+		name := strings.Join(strings.Fields(strings.Map(dropControl, strings.ToValidUTF8(c, ""))), " ")
+		if name == "" || strings.Contains(name, "@") || strings.EqualFold(name, u.Username) {
+			continue
+		}
+		if r := []rune(name); len(r) > maxDisplayNameRunes {
+			name = string(r[:maxDisplayNameRunes])
+		}
+		return name
+	}
+	return ""
 }
 
 // ---- subtree rules ---------------------------------------------------------
@@ -838,7 +881,7 @@ func (d *Directory) snapshot(ctx context.Context, tenantID uuid.UUID) (identity.
 		if err != nil {
 			return snap, err
 		}
-		du := identity.DirectoryUser{KeycloakUserID: id, Email: u.Email, Enabled: u.Enabled}
+		du := identity.DirectoryUser{KeycloakUserID: id, Email: u.Email, Enabled: u.Enabled, DisplayName: displayName(u)}
 		if v := u.Attributes[PrimaryOrgUnitAttribute]; len(v) == 1 {
 			du.PrimaryOrgUnitPath = v[0]
 		}

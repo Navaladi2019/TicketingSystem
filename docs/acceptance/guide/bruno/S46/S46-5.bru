@@ -1,0 +1,21 @@
+meta {
+  name: S46.5 Names: Alice resolves, Bob is absent
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{core_url}}/api/v1/principals?id={{s46_alice}},{{s46_bob}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('only Alice', () => expect(N.json().items.map(i => i.id)).to.eql([bru.getVar('s46_alice')]));
+}

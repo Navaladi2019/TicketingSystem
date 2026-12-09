@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -122,6 +123,31 @@ type etIso struct {
 	// cluster is the suite's database, for cases that also drive it as
 	// another role (the audit paths seal as nava_worker).
 	cluster Cluster
+	// logs holds what the handler logged, so a failing control can say why.
+	logs *logBuffer
+}
+
+// logBuffer is a goroutine-safe buffer for the handler's slog output.
+type logBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// String is the last 2000 bytes logged.
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s := l.b.String()
+	if len(s) > 2000 {
+		s = s[len(s)-2000:]
+	}
+	return s
 }
 
 // opts are added after the harness's own options (the I5 mutants pass one).
@@ -168,13 +194,14 @@ func newETIso(ctx context.Context, c Cluster, opts ...server.Option) (*etIso, er
 		return nil, err
 	}
 	fpTokens, fpOpt := firstParty(tokens)
-	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, fpTokens, pgstore.New(pool),
+	logs := &logBuffer{}
+	h, err := server.NewHandler(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})), tel, fpTokens, pgstore.New(pool),
 		append([]server.Option{fpOpt, server.WithPool(pool), server.WithAllocatorPool(alloc), server.WithAuditReader(reader), server.WithCursors(kr)}, opts...)...)
 	if err != nil {
 		_ = tel.Shutdown(context.Background())
 		return nil, err
 	}
-	return &etIso{h: h, pool: pool, tokens: tokens, super: super, stop: func() { _ = tel.Shutdown(context.Background()) }, cluster: c}, nil
+	return &etIso{h: h, pool: pool, tokens: tokens, super: super, stop: func() { _ = tel.Shutdown(context.Background()) }, cluster: c, logs: logs}, nil
 }
 
 // cleanup deletes every row the cases write, as the superuser.

@@ -1,0 +1,20 @@
+meta {
+  name: S46.6 A name search: 400
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/principals?q=a
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

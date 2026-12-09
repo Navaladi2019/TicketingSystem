@@ -73,6 +73,7 @@ func seedNumberFormats(t *testing.T, super *pgx.Conn, tenants ...string) {
 // list would be a table-level grant.
 func beforeNumberFormats(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	m = beforeTenantsTimeZone(fsys, m)
+	m = beforePrincipalDisplayName(fsys, m)
 	if _, err := fs.Stat(fsys, numberFormatTablesMigration); err == nil {
 		return m, a
 	}
