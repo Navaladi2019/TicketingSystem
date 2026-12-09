@@ -24,6 +24,8 @@ export interface FieldDef {
   title: string
   type: FieldType
   required: boolean
+  /** The property has a default, so L2 does not force it into the portal. */
+  default?: boolean
   /** True when a field mask hides the field from the caller: it keeps its lock in the palette and is dropped from previews (L4). */
   masked?: boolean
   /** Mapped to a fixed column (`state`, `requester_id`): exempt from the "required fields are in the portal" check (L2). */

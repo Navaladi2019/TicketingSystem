@@ -3,7 +3,7 @@
 // Move down) as well as drag (WCAG 2.5.7), both through model.ts. Publish stays disabled, with a reason, while a field is unplaced.
 import * as React from "react"
 import { Button, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input } from "@nava/ui"
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, EyeOffIcon, GripVerticalIcon, LockIcon, PinIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowDownIcon, CalendarIcon, CheckCircle2Icon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, EyeOffIcon, GripVerticalIcon, LockIcon, PinIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react"
 
 import { Spinner } from "~/states/states"
 import { DraftTag } from "../DraftTag"
@@ -62,14 +62,18 @@ function Preview({ t, layout, fields, mode, step, setStep }: { t: DraftTranslate
         <span className="text-xs text-muted-foreground">{t("drafts.layout.preview.slots")}</span>
       </div>
     ) : (
-      <label key={f.key} className="flex flex-col gap-1 text-sm" data-testid={`preview-${f.key}`}>
+      <div key={f.key} className="flex flex-col gap-1 text-sm" data-testid={`preview-${f.key}`}>
         <span className="font-medium">
           {f.title}
           {f.required ? <span aria-hidden="true"> *</span> : null}
           {f.required ? <span className="sr-only"> ({t("drafts.layout.preview.required")})</span> : null}
         </span>
-        <Input disabled type="text" />
-      </label>
+        {/* A wireframe of the control, not a control: nothing to focus or fill in a preview. */}
+        <div aria-hidden="true" className="flex h-9 items-center justify-between rounded-md border bg-card px-2 text-muted-foreground">
+          <span className="text-xs">{t(`drafts.layout.type.${f.type}`)}</span>
+          {f.type === "date" ? <CalendarIcon className="size-4" /> : f.type === "select" ? <ChevronDownIcon className="size-4" /> : null}
+        </div>
+      </div>
     )
 
   if (mode === "workspace") {
@@ -170,7 +174,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
   if (loadFailed) {
     return (
       <p role="alert" data-testid="drafts-layout-error" className="p-4 text-destructive">
-        {t("drafts.layout.ai.failed")}
+        {t("drafts.layout.loadFailed")}
       </p>
     )
   }
@@ -271,8 +275,12 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
             </h1>
             <DraftTag />
             <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">{t("drafts.layout.keyBadge", { key: type.key })}</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">{t("drafts.layout.version", { version: type.version })}</span>
-            <span data-testid="compat-badge" className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums">{t("drafts.layout.version", { version: type.version })}</span>
+            <span
+              data-testid="compat-badge"
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${type.compat === "compatible" ? "border-transparent bg-accent text-accent-foreground" : "border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)] text-[var(--nava-color-warning)]"}`}
+            >
+              {type.compat === "compatible" ? <CheckCircle2Icon aria-hidden="true" className="size-3.5" /> : <AlertTriangleIcon aria-hidden="true" className="size-3.5" />}
               {t(`drafts.layout.compat.${type.compat}`)}
             </span>
           </div>
@@ -281,7 +289,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label={t("drafts.layout.preview.label")} className="flex overflow-hidden rounded-md border">
             {(["portal", "workspace"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm ${mode === m ? "bg-accent font-semibold" : ""}`}>
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm ${mode === m ? "bg-accent font-semibold" : "bg-card"}`}>
                 {t(`drafts.layout.preview.${m}`)}
               </button>
             ))}
@@ -318,7 +326,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
         </div>
       ) : null}
 
-      <form onSubmit={(e) => void draftLayout(e)} className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-primary p-3" data-testid="ai-bar">
+      <form onSubmit={(e) => void draftLayout(e)} className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-primary bg-card p-3" data-testid="ai-bar">
         <SparklesIcon aria-hidden="true" className="size-4 text-primary" />
         <h2 className="text-sm font-semibold text-primary">{t("drafts.layout.ai.title")}</h2>
         <label className="min-w-64 flex-1">
@@ -383,7 +391,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section aria-labelledby="drafts-layout-palette" className="flex flex-col gap-2 rounded-xl border p-3" data-testid="palette">
+        <section aria-labelledby="drafts-layout-palette" className="flex flex-col gap-2 rounded-xl border bg-card p-3" data-testid="palette">
           <h2 id="drafts-layout-palette" className="text-sm font-semibold">
             {t("drafts.layout.palette.title", { n: fields.length })}
           </h2>
@@ -392,7 +400,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
             <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("drafts.layout.palette.filterPlaceholder")} autoComplete="off" />
           </label>
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span data-testid="unplaced-count">{t("drafts.layout.palette.unplaced", { n: loose.length })}</span>
+            <span data-testid="unplaced-count" className="tabular-nums">{t("drafts.layout.palette.unplaced", { n: loose.length })}</span>
             <span>{t("drafts.layout.palette.hint")}</span>
           </div>
           {shownFields.length === 0 ? <p className="text-sm text-muted-foreground">{t("drafts.layout.palette.none")}</p> : null}
@@ -400,7 +408,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
             {shownFields.map((f) => {
               const placed = placedKeys(layout).has(f.key)
               return (
-                <li key={f.key} data-testid={`palette-${f.key}`} draggable onDragStart={startDrag({ kind: "field", key: f.key })} className={`flex items-center gap-2 rounded-lg border p-2`}>
+                <li key={f.key} data-testid={`palette-${f.key}`} draggable onDragStart={startDrag({ kind: "field", key: f.key })} className="flex items-center gap-2 rounded-lg border bg-card p-2">
                   <GripVerticalIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{f.key}</p>
@@ -418,7 +426,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
           </ul>
         </section>
 
-        <section aria-labelledby="drafts-layout-structure" className="flex flex-col gap-3 rounded-xl border p-3" data-testid="structure">
+        <section aria-labelledby="drafts-layout-structure" className="flex flex-col gap-3 rounded-xl border bg-card p-3" data-testid="structure">
           <div className="flex items-center justify-between">
             <h2 id="drafts-layout-structure" className="text-sm font-semibold">
               {t("drafts.layout.structure.title")}
@@ -459,7 +467,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
                 <PinIcon aria-hidden="true" className="size-4 text-primary" />
                 {t("drafts.layout.pinned.title")}
               </h3>
-              <span data-testid="pinned-count" className="text-xs text-muted-foreground">
+              <span data-testid="pinned-count" className="text-xs tabular-nums text-muted-foreground">
                 {t("drafts.layout.pinned.count", { n: layout.pinned.length })}
               </span>
             </div>
@@ -468,7 +476,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
               {layout.pinned.map((k) => (
                 <li key={k} className="inline-flex items-center gap-1 rounded-md border bg-background py-0.5 pl-2 pr-0.5 text-sm" draggable onDragStart={startDrag({ kind: "field", key: k })}>
                   {k}
-                  <button type="button" aria-label={t("drafts.layout.pinned.remove", { field: k })} className="rounded p-1 hover:bg-accent" onClick={() => move(k, { to: "unplaced" })}>
+                  <button type="button" aria-label={t("drafts.layout.pinned.remove", { field: k })} className="inline-flex size-[24px] shrink-0 items-center justify-center rounded hover:bg-accent" onClick={() => move(k, { to: "unplaced" })}>
                     <XIcon aria-hidden="true" className="size-3" />
                   </button>
                 </li>
@@ -485,24 +493,27 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
             const open = !collapsed.has(s.key)
             const stepNo = stepOf(s.key)
             return (
-              <div key={s.key} data-testid={`section-${s.key}`} className="rounded-lg border" onDragOver={allowDrop} onDrop={dropOnSection(s.key)}>
-                <div className="flex flex-wrap items-center gap-2 bg-muted/40 p-2" draggable onDragStart={startDrag({ kind: "section", key: s.key })}>
+              <div key={s.key} data-testid={`section-${s.key}`} className="rounded-lg border bg-card" onDragOver={allowDrop} onDrop={dropOnSection(s.key)}>
+                <div className="flex items-center gap-2 bg-muted/40 p-2" draggable onDragStart={startDrag({ kind: "section", key: s.key })}>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                   <GripVerticalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
                   <button type="button" aria-expanded={open} aria-label={t(open ? "drafts.layout.section.collapse" : "drafts.layout.section.expand", { title: s.title })} className="rounded p-1 hover:bg-accent" onClick={() => toggle(s.key)}>
                     {open ? <ChevronDownIcon aria-hidden="true" className="size-4" /> : <ChevronRightIcon aria-hidden="true" className="size-4" />}
                   </button>
-                  <h3 className="text-sm font-semibold">{s.title}</h3>
-                  <span className="text-xs text-muted-foreground">{t("drafts.layout.fieldCount", { n: s.fields.length })}</span>
+                  <h3 className="min-w-0 truncate text-sm font-semibold">{s.title}</h3>
+                  <span className="text-xs tabular-nums text-muted-foreground">{t("drafts.layout.fieldCount", { n: s.fields.length })}</span>
                   {stepNo > 0 ? <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">{t("drafts.layout.section.step", { n: stepNo })}</span> : null}
-                  <div className="flex-1" />
-                  <Button variant="outline" size="sm" disabled={i === 0} aria-label={t("drafts.layout.section.moveUpLabel", { title: s.title })} onClick={() => apply(moveSection(layout, s.key, -1))}>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                  <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={i === 0} aria-label={t("drafts.layout.section.moveUpLabel", { title: s.title })} onClick={() => apply(moveSection(layout, s.key, -1))}>
                     <ArrowUpIcon aria-hidden="true" />
                     {t("drafts.layout.section.moveUp")}
                   </Button>
-                  <Button variant="outline" size="sm" disabled={i === layout.sections.length - 1} aria-label={t("drafts.layout.section.moveDownLabel", { title: s.title })} onClick={() => apply(moveSection(layout, s.key, 1))}>
+                  <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={i === layout.sections.length - 1} aria-label={t("drafts.layout.section.moveDownLabel", { title: s.title })} onClick={() => apply(moveSection(layout, s.key, 1))}>
                     <ArrowDownIcon aria-hidden="true" />
                     {t("drafts.layout.section.moveDown")}
                   </Button>
+                  </div>
                 </div>
                 {open ? (
                   <ul>
@@ -514,7 +525,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
                       return (
                         <li key={k} data-testid={`row-${k}`} draggable onDragStart={startDrag({ kind: "field", key: k })} className="flex flex-wrap items-center gap-2 border-t px-2 py-1.5">
                           <GripVerticalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-                          <span className="flex-1 text-sm">
+                          <span className="flex-1 text-sm font-medium">
                             {f.key}
                             {f.masked ? <LockIcon aria-hidden="true" className="ml-1 inline size-3 text-muted-foreground" /> : null}
                           </span>
@@ -542,7 +553,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
           </p>
         </section>
 
-        <section aria-labelledby="drafts-layout-preview" className="flex flex-col rounded-xl border" data-testid="preview">
+        <section aria-labelledby="drafts-layout-preview" className="flex flex-col rounded-xl border bg-card" data-testid="preview">
           <h2 id="drafts-layout-preview" className="border-b px-4 py-3 text-sm font-semibold">
             {mode === "portal" ? t("drafts.layout.preview.portalTitle", { n: Math.min(step, stepsCount - 1) + 1, total: stepsCount }) : t("drafts.layout.preview.workspaceTitle")}
           </h2>

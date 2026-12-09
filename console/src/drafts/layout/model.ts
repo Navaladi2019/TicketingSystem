@@ -124,7 +124,7 @@ export function validate(l: Layout, fields: FieldDef[]): LayoutProblem[] {
   })
   const portal = new Set(l.portal.fields)
   l.portal.fields.forEach((k, i) => known.has(k) || out.push({ pointer: `/portal/fields/${i}`, message: `${k} is not a property of this type` }))
-  for (const f of fields) if (f.required && !f.fixed && !portal.has(f.key)) out.push({ pointer: "/portal/fields", message: `${f.key} is required, so it must be in the portal` })
+  for (const f of fields) if (f.required && !f.fixed && !f.default && !portal.has(f.key)) out.push({ pointer: "/portal/fields", message: `${f.key} is required, so it must be in the portal` })
   const steps = new Set<string>()
   l.portal.steps.forEach((k, i) => {
     if (!keys.has(k) || steps.has(k)) out.push({ pointer: `/portal/steps/${i}`, message: "steps list existing section keys once each" })

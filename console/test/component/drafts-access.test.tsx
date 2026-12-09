@@ -183,6 +183,42 @@ describe("draft: access policy AI draft and dry run", () => {
     await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Stale")
   })
 
+  it("the mock fails closed and follows the A1 status codes (412 stale base, 409 not_widening, unknown document is widening, 404 and 403 codes)", async () => {
+    const client = createMockAccessClient()
+    const wide = await client.draft({ prompt: WIDEN })
+    const narrow = await client.draft({ prompt: NARROW })
+    await expect(client.createRequest({ document: wide.document, masks: wide.masks, ai_run_id: null, base_acl_version: 2 })).rejects.toMatchObject({ status: 412 })
+    await expect(client.createRequest({ document: narrow.document, masks: narrow.masks, ai_run_id: null, base_acl_version: 3 })).rejects.toMatchObject({ status: 409, code: "not_widening" })
+    const unknown = { format: 1 as const, policies: [{ name: "x", ops: ["read" as const], when: { member_of: ["g-support"] } }] }
+    expect((await client.evaluate({ document: unknown, masks: [] })).classification).toBe("widening")
+    await expect(client.publish({ document: unknown, masks: [], ai_run_id: null })).rejects.toMatchObject({ status: 409, code: "second_approval_required" })
+    await expect(client.approve("nope")).rejects.toMatchObject({ status: 404, code: "not_found" })
+    const req = await client.createRequest({ document: wide.document, masks: wide.masks, ai_run_id: null, base_acl_version: 3 })
+    client.actAs?.("a-sam")
+    await expect(client.withdraw(req.id)).rejects.toMatchObject({ status: 403, code: "forbidden" })
+  })
+
+  it("Generate again after a decided request replaces the request panel with the draft actions", async () => {
+    await renderAccess()
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    await page.getByRole("button", { name: "Withdraw" }).click()
+    await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Withdrawn")
+    await page.getByRole("button", { name: "Generate again" }).click()
+    await expect.element(page.getByRole("button", { name: "Request 2nd admin approval" })).toBeVisible()
+    expect(page.getByTestId("access-request").elements().length).toBe(0)
+  })
+
+  it("an expired request frees the prompt again", async () => {
+    const client = (await renderAccess()) as ReturnType<typeof createMockAccessClient>
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    client.advance(8 * 86_400_000)
+    await page.getByRole("button", { name: "Check status" }).click()
+    await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Expired")
+    await expect.element(page.getByRole("textbox", { name: "Describe the access you want" })).toBeEnabled()
+  })
+
   it("mock shapes: draft, evaluate and groups answer the ADR-012-A1 members", async () => {
     const client = createMockAccessClient()
     const d = await client.draft({ prompt: WIDEN })

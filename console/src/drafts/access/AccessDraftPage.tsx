@@ -41,7 +41,7 @@ function PolicyRow({ t, n, p, name }: { t: DraftTranslate; n: number; p: AccessP
         <span className={`${code} font-semibold`}>{p.name}</span>
         <span className={`${code} text-primary`}>{whenText(t, name, p.when)}</span>
         <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-        <span className={code}>{opsText(t, p)}</span>
+        <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs text-accent-foreground">{opsText(t, p)}</span>
       </p>
     </li>
   )
@@ -96,13 +96,15 @@ function Impact({ t, draft }: { t: DraftTranslate; draft: DraftResponse }) {
               <th scope="row" className="px-3 py-2 text-left font-medium">
                 {o.to ? t("drafts.access.impact.op.transition", { to: o.to }) : t(`drafts.access.impact.op.${o.op}`)}
               </th>
-              <td className="flex flex-wrap items-center justify-end gap-2 px-3 py-2 text-right">
-                <Count t={t} r={o.before} />
-                <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                <span className="sr-only">{t("drafts.access.impact.to")}</span>
-                <strong>
-                  <Count t={t} r={o.after} />
-                </strong>
+              <td className="px-3 py-2 text-right">
+                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  <Count t={t} r={o.before} />
+                  <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                  <span className="sr-only">{t("drafts.access.impact.to")}</span>
+                  <strong>
+                    <Count t={t} r={o.after} />
+                  </strong>
+                </span>
               </td>
             </tr>
           ))}
@@ -162,6 +164,10 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
     setPhase("generating")
     setNotice(null)
     setLateWidening(null)
+    if (!withAnswers) {
+      setRequest(null)
+      setPublished(null)
+    }
     try {
       const res = await client.draft({ prompt: text, previous: draft ? { document: draft.document, masks: draft.masks } : undefined, answers: withAnswers })
       if (!alive.current) return
@@ -212,8 +218,9 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
   const unanswered = draft ? draft.questions.filter((q) => !answers[q.id]) : []
   const problems = draft?.evaluate.problems ?? []
   const blocked = unanswered.length > 0 || problems.length > 0
-  const locked = request?.state === "pending" || phase === "generating"
   const status = request ? stateOf(request) : null
+  // An expired or stale request is still "pending" on the wire but can no longer be decided: the prompt is free again.
+  const locked = status === "pending" || phase === "generating"
   const isRequester = !!(me && request && request.requested_by.id === me.id)
 
   const refresh = (r: ChangeRequest) => setRequest(r)
@@ -259,7 +266,7 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
           e.preventDefault()
           void generate(undefined)
         }}
-        className="flex flex-col gap-3 rounded-xl border-2 border-primary p-4"
+        className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4 shadow-sm"
         data-testid="describe-box"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -324,7 +331,7 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
       {draft && (phase === "ready" || phase === "published") ? (
         <>
           {draft.questions.length > 0 ? (
-            <section aria-labelledby="drafts-access-questions" data-testid="access-questions" className="flex flex-col gap-3 rounded-xl border p-4">
+            <section aria-labelledby="drafts-access-questions" data-testid="access-questions" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
               <h2 id="drafts-access-questions" className="font-semibold">
                 {t("drafts.access.questions.title")}
               </h2>
@@ -347,15 +354,15 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
             </section>
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section aria-labelledby="drafts-access-rules" className="overflow-hidden rounded-xl border">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <section aria-labelledby="drafts-access-rules" className="overflow-hidden rounded-xl border bg-card">
               <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
                 <h2 id="drafts-access-rules" className="font-semibold">
                   {t("drafts.access.rules.title")}
                 </h2>
                 <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs text-accent-foreground">{t("drafts.access.rules.draftId", { id: draft.ai_run_id })}</span>
                 <div className="flex-1" />
-                <span className="text-sm text-muted-foreground">{t("drafts.access.rules.changes", { n: draft.changes.length })}</span>
+                <span className="text-sm tabular-nums text-muted-foreground">{t("drafts.access.rules.changes", { n: draft.changes.length })}</span>
               </div>
               {draft.document.policies.length + draft.masks.length === 0 ? (
                 <p className="px-4 py-3 text-sm text-muted-foreground">{t("drafts.access.rules.noRules")}</p>
@@ -371,7 +378,7 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
               )}
             </section>
 
-            <section aria-labelledby="drafts-access-impact" className="flex flex-col gap-3 rounded-xl border p-0">
+            <section aria-labelledby="drafts-access-impact" className="flex flex-col overflow-hidden rounded-xl border bg-card">
               <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
                 <h2 id="drafts-access-impact" className="font-semibold">
                   {t("drafts.access.impact.title")}
@@ -380,7 +387,7 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
                 <div className="flex-1" />
                 <span className="text-sm text-muted-foreground">{t("drafts.access.impact.reads")}</span>
               </div>
-              <div className="flex flex-col gap-3 px-4">
+              <div className="flex flex-col gap-3 px-4 py-4">
                 {widening ? (
                   <div role="note" data-testid="widening-warning" className="flex items-start gap-2 rounded-md border border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)] px-3 py-2 text-sm font-semibold text-[var(--nava-color-warning)]">
                     <AlertTriangleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

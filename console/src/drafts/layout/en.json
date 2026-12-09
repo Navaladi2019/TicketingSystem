@@ -1,5 +1,7 @@
 {
   "drafts.nav.layout": "Form layout designer",
+  "drafts.layout.loadFailed": "The layout could not be loaded. Reload the page to try again.",
+  "drafts.layout.loadFailed": "The layout could not be loaded. Reload the page to try again.",
   "drafts.layout.breadcrumb": "Entity types",
   "drafts.layout.fieldCount": "{n, plural, one {# field} other {# fields}}",
   "drafts.layout.keyBadge": "key: {key}",

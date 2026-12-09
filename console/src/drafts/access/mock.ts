@@ -5,7 +5,7 @@
 // Replaced by the real client (S55 TICK-1429, S56 TICK-1434); delete this file then.
 import { AccessApiError, type AccessClient } from "./client"
 import { FIXTURE_NAMES, GROUPS, HR_QUESTION, NARROWING, PRIYA, SAM, WIDENING, hrDocument, type Canned, type FixtureName } from "./fixtures"
-import type { Admin, ChangeRequest, Classification, DraftResponse } from "./types"
+import type { AccessDocument, Admin, ChangeRequest, DraftResponse } from "./types"
 
 export { FIXTURE_NAMES, type FixtureName }
 
@@ -57,14 +57,14 @@ export function createMockAccessClient(opts: MockAccessOptions = {}): MockAccess
   })
   const find = (id: string) => {
     const r = requests.find((x) => x.id === id)
-    if (!r) throw new AccessApiError(404, "request_decided")
+    if (!r) throw new AccessApiError(404, "not_found")
     return r
   }
   const decide = (id: string, state: "approved" | "rejected" | "withdrawn") => {
     const r = find(id)
     const v = view(r)
     if (r.state !== "pending") throw new AccessApiError(409, "request_decided")
-    if (state === "withdrawn" && me.id !== r.requested_by.id) throw new AccessApiError(403, "approver_is_requester")
+    if (state === "withdrawn" && me.id !== r.requested_by.id) throw new AccessApiError(403, "forbidden")
     if (state === "approved") {
       if (me.id === r.requested_by.id) throw new AccessApiError(403, "approver_is_requester")
       if (v.expired) throw new AccessApiError(409, "request_expired")
@@ -79,6 +79,10 @@ export function createMockAccessClient(opts: MockAccessOptions = {}): MockAccess
     }
     return view(r)
   }
+  // Fail closed (A1-6): only the mock's own narrowing document is narrowing. The second_approval_required fixture
+  // is a draft the AI called narrowing that the server then finds widening.
+  const isWidening = (document: AccessDocument) => opts.fixture === "second_approval_required" || JSON.stringify(document) !== JSON.stringify(NARROWING.document)
+  const known = () => [WIDENING, NARROWING, ...GROUPS.filter((g) => g.name === "HR").map((g) => hrDocument(g.id))]
   const respond = (c: Canned): DraftResponse => ({ ai_run_id: `da:${String(++runs).padStart(4, "0")}`, ...structuredClone(c), questions: [] })
 
   return {
@@ -111,21 +115,21 @@ export function createMockAccessClient(opts: MockAccessOptions = {}): MockAccess
     },
     async evaluate({ document, masks }) {
       await wait()
-      // The mock does not fold the planner: it recognises its own documents.
-      const canned = [WIDENING, NARROWING].find((c) => JSON.stringify(c.document) === JSON.stringify(document) && JSON.stringify(c.masks) === JSON.stringify(masks))
-      return structuredClone((canned ?? NARROWING).evaluate)
+      // The mock does not fold the planner: it recognises its own documents. Anything else fails closed as widening (A1-6).
+      const canned = known().find((c) => JSON.stringify(c.document) === JSON.stringify(document) && JSON.stringify(c.masks) === JSON.stringify(masks))
+      return structuredClone(canned ? canned.evaluate : { ...NARROWING.evaluate, classification: "widening" as const })
     },
     async publish({ document, masks }) {
       await wait()
-      const widening: Classification = JSON.stringify(document) === JSON.stringify(WIDENING.document) || opts.fixture === "second_approval_required" ? "widening" : "narrowing"
-      if (widening === "widening") throw new AccessApiError(409, "second_approval_required", ["Read reach goes up for at least one group"])
       void masks
+      if (isWidening(document)) throw new AccessApiError(409, "second_approval_required", ["Read reach goes up for at least one group"])
       acl += 1
       return { version: acl }
     },
     async createRequest({ document, masks, ai_run_id, base_acl_version }) {
       await wait()
-      if (base_acl_version !== acl) throw new AccessApiError(409, "request_stale")
+      if (base_acl_version !== acl) throw new AccessApiError(412, "precondition_failed")
+      if (!isWidening(document)) throw new AccessApiError(409, "not_widening")
       const r: ChangeRequest = {
         id: `cr-${++ids}`,
         kind: "acl",

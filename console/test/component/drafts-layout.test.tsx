@@ -131,6 +131,18 @@ describe("draft: form layout designer", () => {
     await expect.poll(() => page.getByTestId("unplaced-count").element().textContent).toContain("1 unplaced")
   })
 
+  it("the pinned remove button is at least 24 by 24 pixels (WCAG 2.5.8)", async () => {
+    await renderLayout()
+    const box = page.getByRole("button", { name: "Remove expected_stay from the pinned bar" }).element().getBoundingClientRect()
+    expect(box.width).toBeGreaterThanOrEqual(24)
+    expect(box.height).toBeGreaterThanOrEqual(24)
+  })
+
+  it("the preview is a wireframe, not a form: nothing in it can be focused", async () => {
+    await renderLayout()
+    expect(document.querySelectorAll("[data-testid='preview-portal'] input, [data-testid='preview-portal'] [tabindex]").length).toBe(0)
+  })
+
   it("Add section adds an empty section at the end", async () => {
     await renderLayout()
     await page.getByRole("button", { name: "Add section" }).click()

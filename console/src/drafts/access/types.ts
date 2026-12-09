@@ -179,3 +179,6 @@ export type AccessErrorCode =
   | "request_expired"
   | "request_stale"
   | "request_decided"
+  | "precondition_failed"
+  | "not_found"
+  | "forbidden"
