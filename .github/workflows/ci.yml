@@ -372,7 +372,10 @@ jobs:
     needs: runner
     if: (github.event_name != 'schedule' || github.event.schedule == '41 2 * * *') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full')
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 10 }}
+    # TICK-1379: 20 on a GitHub-hosted runner. A story-branch pull request starts
+    # from a cold Go and golangci-lint cache (golangci-lint ~5 min against 36 s on
+    # main), and 10 cut lint off on PR #1183 twice and on TICK-1393.
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
     env:
       # check-openapi and review-paths diff against the pull request's base.
       BASE: origin/${{ github.base_ref || 'main' }}
@@ -1279,6 +1282,8 @@ jobs:
           path: |
             widget/playwright-report
             widget/test-results
+            console/playwright-report
+            console/test-results
           if-no-files-found: warn
           retention-days: 14
 
