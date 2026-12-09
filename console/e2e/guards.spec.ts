@@ -156,16 +156,13 @@ test("keyboard only: sign in, reach the account menu, move between areas", async
   await expect(page).toHaveURL(/\/portal$/)
 })
 
-// Found by this suite (TICK-1378): Enter (or Space) on "Sign out" and "Switch tenant" closes the menu
-// and does nothing; a mouse click works. The link items (Portal, Workspace) work. Marked as an
-// expected failure until the fix lands: when it does, this test "unexpectedly passes", goes red, and
-// the fix PR removes the test.fail line.
+// Found by this suite (TICK-1378), fixed in the same PR: the menu items ran their action on onClick,
+// which the menu primitive does not fire for Enter/Space; they use onSelect (pointer and keyboard).
 for (const [item, done] of [
   ["Sign out", (s: Stub, before: number) => s.stats.authorizes > before],
   ["Switch tenant", (s: Stub, before: number) => s.stats.scopes.length > before],
 ] as const) {
   test(`keyboard only: Enter on "${item}" activates it`, async ({ guard }) => {
-    test.fail(true, "Enter on a non-link account-menu item closes the menu without running it (TICK-1378 finding)")
     const s = await begin(guard)
     const { page } = guard
     await page.goto(s.url + "/")
