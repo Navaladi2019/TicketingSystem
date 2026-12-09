@@ -36,6 +36,8 @@ func TestTick1404ACLOpTransition(t *testing.T) {
 		`"ops": ["transition"], "to": null`,
 		`"ops": ["transition"], "to": "in_progress"`,
 		`"ops": ["transition"], "to": [1]`,
+		`"ops": ["transition"], "to": [["in_progress"]]`,
+		`"ops": ["transition"], "to": [[]]`,
 		`"ops": ["transition", "read"], "to": ["in_progress"]`,
 		`"ops": ["transitions"], "to": ["in_progress"]`,
 	} {

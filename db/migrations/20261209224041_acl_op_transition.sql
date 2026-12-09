@@ -50,7 +50,7 @@ BEGIN
            OR ((r -> 'ops') ? 'transition') <> (r ? 'to')
            OR ((r -> 'ops') ? 'transition' AND NOT (r -> 'ops') <@ '["transition"]'::jsonb)
            OR (r ? 'to' AND (jsonb_typeof(r -> 'to') <> 'array' OR r -> 'to' = '[]'::jsonb
-               OR jsonb_path_exists(r -> 'to', '$[*] ? (@.type() != "string")')))
+               OR jsonb_path_exists(r -> 'to', '$[*].type() ? (@ != "string")')))
            OR NOT public.acl_subject_valid(r -> 'who') THEN
             RETURN false;
         END IF;
