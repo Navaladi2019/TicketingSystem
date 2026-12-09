@@ -11,6 +11,7 @@ import {
   InputGroupButton,
 } from "@/components/ui/input-group"
 import { ChevronDownIcon, XIcon, CheckIcon } from "lucide-react"
+import { useUiLabels } from "@/labels"
 
 const Combobox = ComboboxPrimitive.Combobox
 
@@ -275,6 +276,7 @@ function ComboboxChip({
 } & {
   showRemove?: boolean
 }) {
+  const labels = useUiLabels()
   return (
     <ComboboxPrimitive.ComboboxChip
       className={cn(
@@ -288,7 +290,7 @@ function ComboboxChip({
         <ComboboxPrimitive.ComboboxChipRemove
           render={<Button variant="ghost" size="icon-xs" />}
           className="-ml-1 opacity-50 hover:opacity-100"
-          aria-label="Remove"
+          aria-label={labels.removeChip}
         >
           <XIcon className="pointer-events-none" />
         </ComboboxPrimitive.ComboboxChipRemove>

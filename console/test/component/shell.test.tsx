@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from "vitest"
+import { page } from "vitest/browser"
+
+import { axeViolations, fakeApi, ME, renderApp } from "./harness"
+
+const auth = vi.hoisted(() => ({ signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn(), signIn: vi.fn() }))
+vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), ...auth }))
+
+describe("the shell", () => {
+  it("shows the user's name, the tenant's display name and the tenant time zone", async () => {
+    const { api } = fakeApi({ timeZone: "Europe/Berlin" })
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toHaveTextContent("Ada Lovelace")
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp")
+    await expect.element(page.getByText("Times are shown in Europe/Berlin")).toBeVisible()
+  })
+
+  it("shows no tenant label when tenant_display_name is null: never the id, alias or an email", async () => {
+    const { api } = fakeApi({ me: { tenant_display_name: null } })
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toBeVisible()
+    expect(document.querySelector('[data-testid="tenant-name"]')).toBeNull()
+    expect(document.body.textContent).not.toContain(ME.tenant_id)
+    expect(document.body.textContent).not.toContain(ME.idp_alias)
+  })
+
+  it("shows no tenant label before TICK-1393: the field is absent", async () => {
+    const { api } = fakeApi({ me: { tenant_display_name: undefined } })
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toBeVisible()
+    expect(document.querySelector('[data-testid="tenant-name"]')).toBeNull()
+  })
+
+  it("renders a display name that holds markup as text, never as elements", async () => {
+    const evil = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script>'
+    const { api } = fakeApi({ me: { display_name: evil, tenant_display_name: "<b>Acme</b>" } })
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toHaveTextContent(evil)
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("<b>Acme</b>")
+    expect(document.querySelector('[data-testid="user-name"] img, [data-testid="user-name"] script')).toBeNull()
+    expect(document.querySelector('[data-testid="tenant-name"] b')).toBeNull()
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined()
+  })
+
+  it("never uses the display name as an identity: not in an attribute, a link or an id", async () => {
+    const { api } = fakeApi({ me: { display_name: "Zed Unique" } })
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toHaveTextContent("Zed Unique")
+    // aria-label is the control's accessible name, a label like the visible text; anything else would be identity.
+    const attrs = [...document.querySelectorAll("*")].flatMap((e) => [...e.attributes].filter((a) => a.name !== "aria-label").map((a) => a.value))
+    expect(attrs.filter((v) => v.includes("Zed Unique"))).toEqual([])
+  })
+
+  it("falls back to User + short id for a null display name", async () => {
+    const { api } = fakeApi({ me: { display_name: null } })
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toHaveTextContent("User 0b9f1c2e")
+  })
+
+  it("shows nav areas per role", async () => {
+    const asRequester = fakeApi({ me: { group_paths: [] } })
+    await renderApp(asRequester.api)
+    await expect.element(page.getByRole("link", { name: "Portal" })).toBeVisible()
+    expect(document.querySelector('a[href="/workspace"]')).toBeNull()
+    expect(document.querySelector('a[href="/admin"]')).toBeNull()
+  })
+
+  it("shows all three areas to an admin who is also in a group", async () => {
+    const { api } = fakeApi({ me: { group_paths: [{ id: "a", path: "admins" }, { id: "b", path: "service-desk" }] } })
+    await renderApp(api)
+    await expect.element(page.getByRole("link", { name: "Portal" })).toBeVisible()
+    await expect.element(page.getByRole("link", { name: "Workspace" })).toBeVisible()
+    await expect.element(page.getByRole("link", { name: "Admin" })).toBeVisible()
+  })
+
+  it("opening an area the caller lacks shows the 403 state", async () => {
+    const { api } = fakeApi({ me: { group_paths: [] } })
+    await renderApp(api, "/admin")
+    await expect.element(page.getByTestId("state-forbidden")).toBeVisible()
+  })
+
+  it("an unknown path shows the reference 404", async () => {
+    const { api } = fakeApi()
+    await renderApp(api, "/nope")
+    await expect.element(page.getByTestId("state-not-found")).toBeVisible()
+  })
+
+  it("signs out and switches tenant from the account menu", async () => {
+    const { api } = fakeApi()
+    await renderApp(api)
+    await page.getByRole("button", { name: /account menu/ }).click()
+    await page.getByRole("menuitem", { name: "Switch tenant" }).click()
+    expect(auth.switchTenant).toHaveBeenCalled()
+    await page.getByRole("button", { name: /account menu/ }).click()
+    await page.getByRole("menuitem", { name: "Sign out" }).click()
+    expect(auth.signOut).toHaveBeenCalled()
+  })
+
+  it("falls back to UTC, named, for a caller who cannot read the tenant time zone", async () => {
+    const { NavaProblem } = await import("@nava/sdk")
+    const { api } = fakeApi({ timeZone: new NavaProblem({ status: 403, code: "forbidden", title: "forbidden", detail: "" }) })
+    await renderApp(api)
+    await expect.element(page.getByText("Times are shown in UTC")).toBeVisible()
+  })
+
+  it("passes axe on the signed-in shell", async () => {
+    const { api } = fakeApi()
+    await renderApp(api)
+    await expect.element(page.getByTestId("user-name")).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it("shows the server error state with retry when /me fails", async () => {
+    const { NavaProblem } = await import("@nava/sdk")
+    const { api } = fakeApi({ me: new NavaProblem({ status: 500, code: "internal", title: "boom", detail: "" }) })
+    await renderApp(api)
+    await expect.element(page.getByTestId("state-server-error")).toBeVisible()
+  })
+})

@@ -1,0 +1,344 @@
+// PLAN-014 contract C2: the console's whole session, in memory only.
+//
+// Tokens live in the closure of createSession(); nothing here writes one to localStorage,
+// sessionStorage, IndexedDB, a cookie or a URL. The one storage write is the single-use PKCE
+// "pending sign-in" record (verifier, state, nonce), needed to survive the top-level redirect to
+// Keycloak and deleted the moment the redirect returns. It holds no token.
+import { useSyncExternalStore } from "react"
+
+import {
+  authorizeUrl,
+  endSessionUrl,
+  exchangeCode,
+  loadConfig,
+  refreshTokens,
+  type ConsoleConfig,
+  type TokenSet,
+} from "./oidc"
+import { challengeS256, encodeState, randomString, returnPathFromState, safeReturnPath } from "./pkce"
+
+/** The only storage keys the console may ever write (CI-C3 allowlist). */
+export const PENDING_KEY = "nava.oidc.pending"
+export const RELOAD_GUARD_KEY = "nava.reloaded-build"
+export const STORAGE_ALLOWLIST: readonly string[] = [PENDING_KEY, RELOAD_GUARD_KEY]
+
+/** Refresh when fewer than this many ms remain (T9). */
+export const REFRESH_WINDOW_MS = 60_000
+const PENDING_TTL_MS = 10 * 60_000
+export const CHANNEL_NAME = "nava-session"
+
+export type SessionPhase = "starting" | "authenticated" | "redirecting" | "signed-out" | "error"
+export type SessionError = "callback" | "organization" | "config"
+
+export interface Claims {
+  locale?: string
+  name?: string
+}
+
+export interface SessionState {
+  phase: SessionPhase
+  error?: SessionError
+  claims: Claims
+}
+
+/** Thrown by getToken() when the session is gone; a sign-in redirect is already under way. */
+export class SessionEndedError extends Error {
+  constructor() {
+    super("the session ended; signing in again")
+    this.name = "SessionEndedError"
+  }
+}
+
+export interface SessionChannel {
+  post(message: { type: "logout" }): void
+  onMessage(listener: (message: { type?: unknown }) => void): void
+}
+
+export interface SessionDeps {
+  config: ConsoleConfig
+  origin: string
+  now(): number
+  /** Top-level navigation. */
+  redirect(url: string): void
+  /** history.replaceState, to strip `code` and `state`. */
+  replaceUrl(pathAndQuery: string): void
+  location(): { path: string; search: string }
+  pending: { get(): string | null; set(value: string): void; clear(): void }
+  channel: SessionChannel | null
+  /** Drops the whole query cache. */
+  clearCache(): void
+  exchangeCode: typeof exchangeCode
+  refreshTokens: typeof refreshTokens
+}
+
+interface Pending {
+  state: string
+  verifier: string
+  nonce: string
+  expires: number
+}
+
+function decodeClaims(jwt: string): Record<string, unknown> {
+  const payload = jwt.split(".")[1]
+  if (!payload) return {}
+  try {
+    const bin = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))))
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** More than one organization in the token: the console never guesses a tenant. */
+class OrganizationError extends Error {}
+
+function organizationCount(claim: unknown): number {
+  if (Array.isArray(claim)) return claim.length
+  if (typeof claim === "object" && claim !== null) return Object.keys(claim).length
+  return 0
+}
+
+export function createSession(deps: SessionDeps) {
+  let tokens: { access: string; refresh: string; id: string; expiresAt: number } | null = null
+  let refreshing: Promise<void> | null = null
+  let started: Promise<void> | null = null
+  let state: SessionState = { phase: "starting", claims: {} }
+  const listeners = new Set<() => void>()
+
+  const set = (next: SessionState) => {
+    state = next
+    listeners.forEach((l) => l())
+  }
+
+  const dropTokens = () => {
+    tokens = null
+    refreshing = null
+  }
+
+  function adopt(set_: TokenSet, expectedNonce?: string): void {
+    const claims = decodeClaims(set_.id_token)
+    if (expectedNonce !== undefined && claims.nonce !== expectedNonce) throw new Error("nonce mismatch")
+    if (organizationCount(claims.organization) > 1) throw new OrganizationError()
+    tokens = { access: set_.access_token, refresh: set_.refresh_token, id: set_.id_token, expiresAt: deps.now() + set_.expires_in * 1000 }
+    const next: Claims = {}
+    if (typeof claims.locale === "string") next.locale = claims.locale
+    if (typeof claims.name === "string") next.name = claims.name
+    set({ phase: "authenticated", claims: next })
+  }
+
+  async function signIn(returnPath: string, opts: { tenantAlias?: string; forceLogin?: boolean } = {}): Promise<void> {
+    const verifier = randomString(48)
+    const nonce = randomString(16)
+    const state_ = encodeState(randomString(16), safeReturnPath(returnPath, deps.origin))
+    const challenge = await challengeS256(verifier)
+    const record: Pending = { state: state_, verifier, nonce, expires: deps.now() + PENDING_TTL_MS }
+    deps.pending.set(JSON.stringify(record))
+    set({ phase: "redirecting", claims: {} })
+    deps.redirect(
+      authorizeUrl(deps.config, { redirectUri: `${deps.origin}/`, state: state_, nonce, challenge, tenantAlias: opts.tenantAlias, forceLogin: opts.forceLogin }),
+    )
+  }
+
+  const here = () => {
+    const l = deps.location()
+    return `${l.path}${l.search}`
+  }
+
+  async function complete(code: string, returnedState: string): Promise<void> {
+    const raw = deps.pending.get()
+    deps.pending.clear() // single use, whatever happens next
+    // The code is single-use too: strip it from the address bar before anything can fail.
+    deps.replaceUrl(returnPathFromState(returnedState, deps.origin))
+    let pending: Pending | null = null
+    try {
+      pending = raw ? (JSON.parse(raw) as Pending) : null
+    } catch {
+      pending = null
+    }
+    if (!pending || pending.state !== returnedState || pending.expires < deps.now()) {
+      set({ phase: "error", error: "callback", claims: {} })
+      return
+    }
+    try {
+      adopt(await deps.exchangeCode(deps.config, { code, verifier: pending.verifier, redirectUri: `${deps.origin}/` }), pending.nonce)
+    } catch (e) {
+      dropTokens()
+      set({ phase: "error", error: e instanceof OrganizationError ? "organization" : "callback", claims: {} })
+    }
+  }
+
+  function start(): Promise<void> {
+    started ??= (async () => {
+      const { search } = deps.location()
+      const q = new URLSearchParams(search)
+      const code = q.get("code")
+      const returned = q.get("state")
+      if (code && returned) return complete(code, returned)
+      if (q.get("error")) {
+        deps.pending.clear()
+        deps.replaceUrl("/")
+        set({ phase: "error", error: "callback", claims: {} })
+        return
+      }
+      // A reload or a new tab has no tokens: go to Keycloak with no prompt; the path rides in `state`.
+      return signIn(here())
+    })()
+    return started
+  }
+
+  function endedBy(redirectBack: boolean): SessionEndedError {
+    dropTokens()
+    if (redirectBack) void signIn(here())
+    return new SessionEndedError()
+  }
+
+  async function doRefresh(): Promise<void> {
+    const current = tokens
+    if (!current) throw endedBy(true)
+    // The refresh token is consumed by this one request. Whatever happens, it is never used again.
+    tokens = null
+    try {
+      adopt(await deps.refreshTokens(deps.config, current.refresh))
+    } catch {
+      throw endedBy(true)
+    }
+  }
+
+  function refreshOnce(): Promise<void> {
+    refreshing ??= doRefresh().finally(() => {
+      refreshing = null
+    })
+    return refreshing
+  }
+
+  async function getToken(ctx?: { rejected: string }): Promise<string> {
+    if (refreshing) await refreshing
+    if (!tokens) throw endedBy(state.phase === "authenticated")
+    const stale = deps.now() > tokens.expiresAt - REFRESH_WINDOW_MS
+    // After a 401 refresh once, unless someone already did while this call waited.
+    if (stale || (ctx !== undefined && ctx.rejected === tokens.access)) await refreshOnce()
+    if (!tokens) throw new SessionEndedError()
+    return tokens.access
+  }
+
+  function clearEverything(next: SessionPhase): void {
+    dropTokens()
+    deps.clearCache()
+    set({ phase: next, claims: {} })
+  }
+
+  function signOut(): void {
+    const idToken = tokens?.id
+    clearEverything("signed-out")
+    deps.channel?.post({ type: "logout" })
+    deps.redirect(
+      idToken
+        ? endSessionUrl(deps.config, { idTokenHint: idToken, postLogoutRedirectUri: `${deps.origin}/` })
+        : `${deps.origin}/`,
+    )
+  }
+
+  async function switchTenant(alias?: string): Promise<void> {
+    clearEverything("redirecting")
+    await signIn("/", alias ? { tenantAlias: alias, forceLogin: true } : { forceLogin: true })
+  }
+
+  /** A 401 that survived the one retry: the session is not good any more. */
+  function expire(): void {
+    if (state.phase !== "authenticated") return
+    dropTokens()
+    deps.clearCache()
+    void signIn(here())
+  }
+
+  deps.channel?.onMessage((m) => {
+    if (m.type === "logout") clearEverything("signed-out")
+  })
+
+  return {
+    start,
+    signIn,
+    signOut,
+    switchTenant,
+    getToken,
+    expire,
+    getSnapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+export type Session = ReturnType<typeof createSession>
+
+// ---- the browser singleton -------------------------------------------------------------------
+
+let current: Session | null = null
+let cacheCleaner: () => void = () => {}
+
+/** main.tsx hands over the QueryClient's clear(). */
+export function setCacheCleaner(fn: () => void): void {
+  cacheCleaner = fn
+}
+
+/** Builds the browser session from /console/config.json. Called once, by main.tsx. */
+export async function initSession(config?: ConsoleConfig): Promise<{ session: Session; config: ConsoleConfig }> {
+  const cfg = config ?? (await loadConfig())
+  const channel =
+    typeof BroadcastChannel === "undefined"
+      ? null
+      : (() => {
+          const bc = new BroadcastChannel(CHANNEL_NAME)
+          return {
+            post: (m: { type: "logout" }) => bc.postMessage(m),
+            onMessage: (l: (m: { type?: unknown }) => void) => {
+              bc.onmessage = (e: MessageEvent<{ type?: unknown }>) => l(e.data ?? {})
+            },
+          }
+        })()
+  current = createSession({
+    config: cfg,
+    origin: window.location.origin,
+    now: () => Date.now(),
+    redirect: (url) => window.location.assign(url),
+    replaceUrl: (p) => window.history.replaceState(null, "", p),
+    location: () => ({ path: window.location.pathname, search: window.location.search }),
+    pending: {
+      get: () => window.sessionStorage.getItem(PENDING_KEY),
+      set: (v) => window.sessionStorage.setItem(PENDING_KEY, v),
+      clear: () => window.sessionStorage.removeItem(PENDING_KEY),
+    },
+    channel,
+    clearCache: () => cacheCleaner(),
+    exchangeCode,
+    refreshTokens,
+  })
+  return { session: current, config: cfg }
+}
+
+function need(): Session {
+  if (!current) throw new Error("session: initSession() has not run")
+  return current
+}
+
+export const getToken = (ctx?: { rejected: string }) => need().getToken(ctx)
+export const signIn = (returnPath: string) => need().signIn(returnPath)
+export const signOut = () => need().signOut()
+export const switchTenant = (alias?: string) => need().switchTenant(alias)
+export const expireSession = () => need().expire()
+
+export function useSession(): SessionState {
+  const s = need()
+  return useSyncExternalStore(s.subscribe, s.getSnapshot)
+}
+
+/** Warn on `beforeunload` while a form has unsaved changes (for later screens). */
+export function guardUnsavedChanges(isDirty: () => boolean): () => void {
+  const handler = (e: BeforeUnloadEvent) => {
+    if (isDirty()) e.preventDefault()
+  }
+  window.addEventListener("beforeunload", handler)
+  return () => window.removeEventListener("beforeunload", handler)
+}

@@ -11,6 +11,15 @@ const message = "Call the platform through @nava/sdk (ADR-013 D2)."
 // esquery drops backslashes in selector regexes, so no backslash escapes here.
 const COLOUR = "/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_])|(^|[^a-zA-Z])(rgb|hsl|oklch)a?[(]/"
 const colourMessage = "Use a --nava-* token; colour literals belong in ui/tokens.css."
+// ADR-013 D6: no literal user-facing strings in components; labels come from console/src/i18n/en.json.
+// Attribute names that carry text a user reads or a screen reader speaks.
+const TEXT_ATTRIBUTES = "/^(aria-label|aria-description|aria-roledescription|aria-placeholder|aria-valuetext|title|placeholder|alt|label)$/"
+const literalMessage = "No literal strings in components: add a message to console/src/i18n/en.json (ADR-013 D6)."
+const LITERALS = [
+  { selector: "JSXText[value=/[A-Za-z]/]", message: literalMessage },
+  { selector: "JSXExpressionContainer > Literal[value=/[A-Za-z]/]", message: literalMessage },
+  { selector: `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > Literal`, message: literalMessage },
+]
 
 export default [
   { ignores: ["**/dist/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"] },
@@ -45,6 +54,25 @@ export default [
         { selector: `TemplateElement[value.raw=${COLOUR}]`, message: colourMessage },
       ],
     },
+  },
+  {
+    // Components of the console and the vendored @nava/ui: strings come from the catalog. The gallery
+    // page and the tests are not product UI.
+    files: ["{ui,console}/src/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: `Literal[value=${COLOUR}]`, message: colourMessage },
+        { selector: `TemplateElement[value.raw=${COLOUR}]`, message: colourMessage },
+        ...LITERALS,
+      ],
+    },
+  },
+  {
+    // CI-C2 (TICK-1377): the OIDC module is the one place in console/ that may call the network:
+    // /console/config.json and Keycloak's token endpoint. Everything else goes through @nava/sdk.
+    files: ["console/src/auth/oidc.ts"],
+    rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
   },
   // D1 "only ui/ imports @ui-sdk/*": hoisting lets these resolve it too. No network ban: the SDK uses fetch.
   {

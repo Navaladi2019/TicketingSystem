@@ -45,3 +45,8 @@ node_modules/
 /ui/dist/
 /ui/test-results/
 /ui/playwright-report/
+
+# TICK-1377: the console's test and build output.
+/console/.vitest/
+/console/playwright-report/
+/console/test-results/

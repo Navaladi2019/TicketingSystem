@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest"
+
+import { areasFor } from "~/hooks/useMe"
+import { safeLabel, shortId } from "~/hooks/names"
+import { chunk, nameOrFallback } from "~/hooks/usePrincipalNames"
+import { createTranslator, labelOf, resolveLocale } from "~/i18n/i18n"
+import { formatTenantDateTime } from "~/i18n/time"
+import { onChunkLoadFailure } from "~/reload-guard"
+import { RELOAD_GUARD_KEY } from "~/auth/session"
+
+describe("display names", () => {
+  it("strips control and bidi-override characters and caps the length", () => {
+    expect(safeLabel("Ada‮Evil\u0000\n")).toBe("AdaEvil")
+    expect(safeLabel("x".repeat(300))).toHaveLength(101)
+    expect(safeLabel("   ")).toBe("")
+    expect(safeLabel(null)).toBe("")
+  })
+
+  it("keeps markup as text: nothing is removed or interpreted", () => {
+    expect(safeLabel('<img src=x onerror=alert(1)>')).toBe('<img src=x onerror=alert(1)>')
+  })
+
+  it("falls back to User + short id for null, blank and unresolved names", () => {
+    const t = createTranslator("en")
+    const id = "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff"
+    expect(shortId(id)).toBe("0b9f1c2e")
+    expect(nameOrFallback(t, id, null)).toBe("User 0b9f1c2e")
+    expect(nameOrFallback(t, id, undefined)).toBe("User 0b9f1c2e")
+    expect(nameOrFallback(t, id, "‮")).toBe("User 0b9f1c2e")
+    expect(nameOrFallback(t, id, "Ada")).toBe("Ada")
+  })
+
+  it("batches principal ids at most 100 per call", () => {
+    const ids = Array.from({ length: 250 }, (_, i) => String(i))
+    expect(chunk(ids, 100).map((c) => c.length)).toEqual([100, 100, 50])
+    expect(chunk([], 100)).toEqual([])
+  })
+})
+
+describe("i18n", () => {
+  it("resolves the locale: ID token, then browser, then en", () => {
+    expect(resolveLocale("de-DE", ["fr"])).toBe("de-DE")
+    expect(resolveLocale(undefined, ["fr-CA", "en"])).toBe("fr-CA")
+    expect(resolveLocale("not a tag!!", [])).toBe("en")
+    expect(resolveLocale(undefined, [])).toBe("en")
+  })
+
+  it("formats ICU messages", () => {
+    const t = createTranslator("en")
+    expect(t("header.timeZone", { zone: "CET" })).toBe("Times are shown in CET")
+  })
+
+  it("labelOf returns the schema label, or the key", () => {
+    expect(labelOf({ key: "assignment_group", label: "Group" })).toBe("Group")
+    expect(labelOf({ key: "assignment_group" })).toBe("assignment_group")
+    expect(labelOf({ key: "k", label: " " })).toBe("k")
+  })
+})
+
+describe("tenant time zone", () => {
+  const instant = "2026-07-01T12:00:00Z"
+  it("shows the tenant's zone and names it, whatever the browser's zone is", () => {
+    expect(formatTenantDateTime(instant, { zone: "Europe/Berlin", locale: "en" })).toMatch(/2:00\s?PM.*(GMT\+2|CEST)/)
+    expect(formatTenantDateTime(instant, { zone: "America/New_York", locale: "en" })).toMatch(/8:00\s?AM.*(EDT|GMT-4)/)
+  })
+  it("uses UTC for an unknown zone and says so", () => {
+    expect(formatTenantDateTime(instant, { zone: "Mars/Olympus", locale: "en" })).toMatch(/12:00\s?PM.*UTC/)
+  })
+})
+
+describe("nav areas", () => {
+  const groups = (...paths: string[]) => ({ group_paths: paths.map((path, i) => ({ id: String(i), path })) })
+  it("shows Portal to everyone, Workspace to group members, Admin to admins", () => {
+    expect(areasFor(groups())).toEqual(["portal"])
+    expect(areasFor(groups("/service-desk"))).toEqual(["portal", "workspace"])
+    expect(areasFor(groups("admins"))).toEqual(["portal", "admin"])
+    expect(areasFor(groups("/admins", "/service-desk"))).toEqual(["portal", "workspace", "admin"])
+  })
+})
+
+describe("chunk-load reload guard", () => {
+  const make = () => {
+    const store = new Map<string, string>()
+    let reloads = 0
+    return { deps: { storage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }, reload: () => void reloads++ }, store, reloads: () => reloads }
+  }
+  it("reloads once per build id, then shows Update available", () => {
+    const g = make()
+    expect(onChunkLoadFailure("b1", g.deps)).toBe("reloading")
+    expect(onChunkLoadFailure("b1", g.deps)).toBe("update-available")
+    expect(g.reloads()).toBe(1)
+    expect([...g.store.keys()]).toEqual([RELOAD_GUARD_KEY])
+    expect(onChunkLoadFailure("b2", g.deps)).toBe("reloading")
+  })
+})

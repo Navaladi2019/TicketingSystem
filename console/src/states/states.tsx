@@ -1,0 +1,143 @@
+// G5 shared states: 403, the reference 404, session expired / refresh refused, 412 conflict,
+// "Update available", offline / 5xx, field_not_ready. Plain text from the catalog, one layout.
+import * as React from "react"
+import { Link } from "@tanstack/react-router"
+import { Button } from "@nava/ui"
+import { NavaProblem, VersionConflict } from "@nava/sdk"
+import {
+  CloudOffIcon,
+  FileSearchIcon,
+  GitCompareIcon,
+  HourglassIcon,
+  Loader2Icon,
+  LockKeyholeIcon,
+  RefreshCwIcon,
+  ServerCrashIcon,
+  ShieldAlertIcon,
+} from "lucide-react"
+
+import { useT, type MessageId } from "~/i18n/i18n"
+
+interface PanelProps {
+  icon: React.ReactNode
+  title: string
+  body: string
+  /** Announce at once (an error), or politely. */
+  alert?: boolean
+  children?: React.ReactNode
+  testId: string
+}
+
+export function StatePanel({ icon, title, body, alert = false, children, testId }: PanelProps) {
+  return (
+    <section data-testid={testId} role={alert ? "alert" : "status"} className="mx-auto flex max-w-md flex-col items-center gap-3 p-8 text-center">
+      <div aria-hidden="true" className="text-muted-foreground">
+        {icon}
+      </div>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-muted-foreground">{body}</p>
+      {children ? <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div> : null}
+    </section>
+  )
+}
+
+function useText(id: MessageId) {
+  return useT()(id)
+}
+
+/** Loading indicator. Its spin is the one infinite animation the e2e `settled()` helper allows. */
+export function Spinner() {
+  const label = useText("app.loading")
+  return (
+    <span role="status" className="inline-flex items-center gap-2">
+      <Loader2Icon aria-hidden="true" className="size-5 motion-safe:animate-spin" />
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
+
+export function ForbiddenState() {
+  const t = useT()
+  return <StatePanel testId="state-forbidden" icon={<ShieldAlertIcon className="size-10" />} title={t("state.forbidden.title")} body={t("state.forbidden.body")} alert />
+}
+
+/** The reference 404: the record or page is not there, or the caller cannot see it (the API does not say which). */
+export function NotFoundState() {
+  const t = useT()
+  return (
+    <StatePanel testId="state-not-found" icon={<FileSearchIcon className="size-10" />} title={t("state.notFound.title")} body={t("state.notFound.body")}>
+      <Button variant="outline" render={<Link to="/" />}>
+        {t("state.notFound.home")}
+      </Button>
+    </StatePanel>
+  )
+}
+
+export function SessionExpiredState({ onSignIn }: { onSignIn: () => void }) {
+  const t = useT()
+  return (
+    <StatePanel testId="state-session-expired" icon={<LockKeyholeIcon className="size-10" />} title={t("state.sessionExpired.title")} body={t("state.sessionExpired.body")} alert>
+      <Button onClick={onSignIn}>{t("state.sessionExpired.action")}</Button>
+    </StatePanel>
+  )
+}
+
+/** 412: for later edit screens. `onReload` loads the newest version; the user's edits stay on screen. */
+export function ConflictState({ onReload }: { onReload: () => void }) {
+  const t = useT()
+  return (
+    <StatePanel testId="state-conflict" icon={<GitCompareIcon className="size-10" />} title={t("state.conflict.title")} body={t("state.conflict.body")} alert>
+      <Button onClick={onReload}>{t("state.conflict.reload")}</Button>
+    </StatePanel>
+  )
+}
+
+export function UpdateAvailableState({ onReload }: { onReload: () => void }) {
+  const t = useT()
+  return (
+    <StatePanel testId="state-update-available" icon={<RefreshCwIcon className="size-10" />} title={t("state.updateAvailable.title")} body={t("state.updateAvailable.body")}>
+      <Button onClick={onReload}>{t("state.updateAvailable.action")}</Button>
+    </StatePanel>
+  )
+}
+
+export function OfflineState({ onRetry }: { onRetry?: () => void }) {
+  const t = useT()
+  return (
+    <StatePanel testId="state-offline" icon={<CloudOffIcon className="size-10" />} title={t("state.offline.title")} body={t("state.offline.body")} alert>
+      {onRetry ? <Button onClick={onRetry}>{t("state.retry")}</Button> : null}
+    </StatePanel>
+  )
+}
+
+export function ServerErrorState({ onRetry }: { onRetry?: () => void }) {
+  const t = useT()
+  return (
+    <StatePanel testId="state-server-error" icon={<ServerCrashIcon className="size-10" />} title={t("state.server.title")} body={t("state.server.body")} alert>
+      {onRetry ? <Button onClick={onRetry}>{t("state.retry")}</Button> : null}
+    </StatePanel>
+  )
+}
+
+export function FieldNotReadyState() {
+  const t = useT()
+  return <StatePanel testId="state-field-not-ready" icon={<HourglassIcon className="size-10" />} title={t("state.fieldNotReady.title")} body={t("state.fieldNotReady.body")} />
+}
+
+export const FIELD_NOT_READY_CODE = "field_not_ready"
+
+/** Picks the shared state for an error from the SDK or the network. */
+export function ApiErrorState({ error, onRetry, onSignIn }: { error: unknown; onRetry?: () => void; onSignIn: () => void }) {
+  if (error instanceof VersionConflict) return <ConflictState onReload={onRetry ?? onSignIn} />
+  if (error instanceof NavaProblem) {
+    if (error.code === FIELD_NOT_READY_CODE) return <FieldNotReadyState />
+    if (error.status === 401) return <SessionExpiredState onSignIn={onSignIn} />
+    if (error.status === 403) return <ForbiddenState />
+    if (error.status === 404) return <NotFoundState />
+    if (error.status === 412) return <ConflictState onReload={onRetry ?? onSignIn} />
+    return <ServerErrorState {...(onRetry ? { onRetry } : {})} />
+  }
+  // fetch() rejects with a TypeError when the network is unreachable.
+  if (error instanceof TypeError) return <OfflineState {...(onRetry ? { onRetry } : {})} />
+  return <ServerErrorState {...(onRetry ? { onRetry } : {})} />
+}

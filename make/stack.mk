@@ -190,6 +190,7 @@ image-ci:
 ci-binaries:
 	$(MAKE) --no-print-directory widget-build
 	$(MAKE) --no-print-directory widget-embed
+	$(MAKE) --no-print-directory console-embed
 	go version
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -o $(CI_BIN_DIR)/ $(addprefix ./cmd/,$(CI_BINARIES))
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -tags interptest -o $(CI_BIN_DIR)/nava-worker-interptest ./cmd/nava-worker
