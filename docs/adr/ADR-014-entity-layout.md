@@ -2,8 +2,9 @@
 type: adr
 id: ADR-014
 title: "Form layout in the entity definition (`definition.layout`: pinned fields, sections, portal fields and steps), always compatible, with an optional AI layout drafter"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-09
+accepted: 2026-12-09 (Solution Architect verdict, TICK-1395, PR #1185)
 issue: TICK-1395
 rfc: "docs/adr/ADR-012/A1/rfc/RFC-034-ai-drafted-access-and-layout.md §2.4 (D17–D20, rev-1, final). One RFC produced ADR-012-A1 and this ADR."
 supersedes: none
@@ -13,7 +14,7 @@ deciders: "Solution Architect (author; verdict); Technical Architect (APPROVE); 
 
 # ADR-014: Form layout in the entity definition
 
-**Status: PROPOSED.** Decided in the same RFC as [[ADR-012-A1-ai-drafted-access-two-person]]. Neither reviewer raised an item on the layout decisions in round 1, and both returned APPROVE in round 2.
+**Status: ACCEPTED** on 2026-12-09 by the Solution Architect (TICK-1395, PR #1185), after the comprehension Goldfish. Decided in the same RFC as [[ADR-012-A1-ai-drafted-access-two-person]]. Neither reviewer raised an item on the layout decisions in round 1, and both returned APPROVE in round 2.
 
 > **Invariants source.** The project description defines no invariants, so the invariant check against the project is **incomplete**. Checked against ADR-001 I1–I9: this touches I4 (the layout is published through the normal definition publish), I5 (a layout names keys, never values) and I8 (configuration, no DDL). The others are unchanged.
 

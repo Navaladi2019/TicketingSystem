@@ -2,8 +2,9 @@
 type: adr-amendment
 id: ADR-012-A1
 title: "Amendment A1 to ADR-012: AI may draft (never change) access rules and masks; two-person approval for every widening access change; ACL dry run (G7); admin group list"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-09
+accepted: 2026-12-09 (Solution Architect verdict, TICK-1395, PR #1185)
 issue: TICK-1395
 rfc: "docs/adr/ADR-012/A1/rfc/RFC-034-ai-drafted-access-and-layout.md (rev-1, final; rev-0/ and rev-1/ archived). Posted on TICK-1395 as \"RFC-033\" and renumbered on archiving: RFC-033 is ADR-007-A2's."
 supersedes: none
@@ -14,7 +15,7 @@ deciders: "Solution Architect (author; verdict); Technical Architect (round 1 CH
 
 # ADR-012 amendment A1: AI-drafted access, two-person approval, ACL dry run
 
-**Status: PROPOSED.** Round 1: Security returned CHANGES (S1 blocking), and the Technical Architect returned CHANGES (F4, F10, F11 blocking). Rev-1 accepted every item, and both reviewers returned APPROVE in round 2 with nothing blocking. No tie-break was needed. The form layout half of the same RFC is [[ADR-014-entity-layout]].
+**Status: ACCEPTED** on 2026-12-09 by the Solution Architect (TICK-1395, PR #1185), under the merge and close policy set by vknavaladi, after the comprehension Goldfish. OQ1 (the default for single-admin tenants) is configuration and is put to the owner without blocking. Round 1: Security returned CHANGES (S1 blocking), and the Technical Architect returned CHANGES (F4, F10, F11 blocking). Rev-1 accepted every item, and both reviewers returned APPROVE in round 2 with nothing blocking. No tie-break was needed. The form layout half of the same RFC is [[ADR-014-entity-layout]].
 
 > **Invariants source.** The project description defines no invariants, so the invariant check against the project is **incomplete**. This amendment was checked against ADR-001 I1–I9 as amended by ADR-012 D12. It touches I1 (new tenant table), I4 (one publish path), I5 (masks, the dry run) and I8 (AI drafts only). I2, I3, I6, I7 and I9 are unchanged.
 
