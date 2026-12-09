@@ -11,7 +11,7 @@
     "profile",
     "email"
   ],
-  "sslRequired": "external",
+  "sslRequired": "all",
   "revokeRefreshToken": true,
   "refreshTokenMaxReuse": 0,
   "ssoSessionIdleTimeout": 1800,

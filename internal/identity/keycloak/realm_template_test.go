@@ -79,6 +79,9 @@ func TestProductionRealmTemplate(t *testing.T) {
 	if p := templateProblems(prod); len(p) != 0 {
 		t.Errorf("CI-C14: the production template holds %v", p)
 	}
+	if got := prod.Raw["sslRequired"]; got != "all" {
+		t.Errorf("sslRequired = %v, want all", got)
+	}
 	if want := contracttest.ConsoleSessionPolicy(); prod.Policy != want {
 		t.Errorf("session policy = %+v, want %+v", prod.Policy, want)
 	}
@@ -107,6 +110,9 @@ func TestProductionRealmTemplateFollowsTheDevRealm(t *testing.T) {
 	}
 	mappings := slices.DeleteFunc(dev.Raw["scopeMappings"].([]any), func(m any) bool { return m.(map[string]any)["client"] == "nava-test" })
 	dev.Raw["scopeMappings"] = mappings
+	// Production refuses plain HTTP from every address; dev serves it.
+	delete(dev.Raw, "sslRequired")
+	delete(prod.Raw, "sslRequired")
 	// Seed data and what carries the clients is compared above or left out.
 	for _, k := range []string{"clients", "users", "groups", "organizations", "identityProviders", "identityProviderMappers"} {
 		delete(dev.Raw, k)
