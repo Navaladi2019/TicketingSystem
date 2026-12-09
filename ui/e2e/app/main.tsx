@@ -192,10 +192,18 @@ function Gallery() {
   )
 }
 
+const LABELS: UI.UiLabels = {
+  close: "Close", closeToast: "Close toast", removeChip: "Remove", resizeDrawer: "Resize", pagination: "pagination",
+  previousPage: "Go to previous page", nextPage: "Go to next page", previous: "Previous", next: "Next", morePages: "More pages",
+  sidebar: "Sidebar", sidebarDescription: "Displays the mobile sidebar.", toggleSidebar: "Toggle Sidebar",
+}
+
 const router = createRouter({ routeTree: createRootRoute({ component: Gallery, notFoundComponent: Gallery }) })
 
 createRoot(document.getElementById("root")!).render(
-  <QueryClientProvider client={new QueryClient()}>
-    <RouterProvider router={router} />
-  </QueryClientProvider>
+  <UI.UiLabelsProvider labels={LABELS}>
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </UI.UiLabelsProvider>
 )

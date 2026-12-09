@@ -1261,6 +1261,16 @@ jobs:
         run: make widget-e2e
       - name: "@nava/ui under the console CSP in three browsers (ADR-013 S2)"
         run: make ui-e2e
+      # TICK-1377 (PLAN-014 P14-05): the console app. Typecheck, the gate and unit tests, the
+      # component tests (Vitest browser mode, Chromium), the vite build and the embed check
+      # (task console:embed). Lint is in the lint job (make lint -> ui-lint.sh). Its Playwright
+      # run against the real stack is the console_e2e stack case.
+      - name: Console typecheck, unit and component tests
+        run: make console-test
+      - name: Console build and embed check
+        run: |
+          npm run build -w @nava/console
+          make console-embed
       - name: Widget Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

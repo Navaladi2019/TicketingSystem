@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { useUiLabels } from "@/labels"
 
 function Dialog({
   ...props
@@ -52,6 +53,7 @@ function DialogContent({
   children?: React.ReactNode
   showCloseButton?: boolean
 }) {
+  const labels = useUiLabels()
   return (
     <>
       <DialogOverlay />
@@ -75,7 +77,7 @@ function DialogContent({
           >
             <XIcon
             />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{labels.close}</span>
           </DialogPrimitive.DialogClose>
         )}
       </DialogPrimitive.DialogContent>
@@ -101,6 +103,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
 }) {
+  const labels = useUiLabels()
   return (
     <div
       data-slot="dialog-footer"
@@ -113,7 +116,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.DialogClose render={<Button variant="outline" />}>
-          Close
+          {labels.close}
         </DialogPrimitive.DialogClose>
       )}
     </div>

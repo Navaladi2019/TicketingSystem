@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
+import { useUiLabels } from "@/labels"
 
 function Sheet({
   ...props
@@ -55,6 +56,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const labels = useUiLabels()
   return (
     <>
       <SheetOverlay />
@@ -79,7 +81,7 @@ function SheetContent({
           >
             <XIcon
             />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{labels.close}</span>
           </SheetPrimitive.DialogClose>
         )}
       </SheetPrimitive.DialogContent>

@@ -6,6 +6,7 @@ import { AxeBuilder } from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 
 import { serve } from "./server.ts"
+import { settled, SPINNER_ANIMATION } from "./settled.ts"
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url))
 let url: string
@@ -41,29 +42,8 @@ async function open(page: Page) {
   }
 }
 
-/**
- * Resolves once nothing is moving: no running or pending animation, and no element still in its
- * starting or ending style, on three frames in a row. A popover that has just opened can show an
- * empty getAnimations() for a frame before its enter transition begins (seen in WebKit on a slow
- * runner); axe would then measure half-faded colours.
- */
-async function settled(page: Page) {
-  await page.evaluate(async () => {
-    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const moving = () =>
-      document.getAnimations().some((a) => a.pending || a.playState === "running") ||
-      document.querySelector("[data-starting-style], [data-ending-style]") !== null
-    let still = 0
-    for (let i = 0; i < 300 && still < 3; i++) {
-      await frame()
-      still = moving() ? 0 : still + 1
-    }
-    if (still < 3) throw new Error("the page never stopped animating")
-  })
-}
-
 async function axe(page: Page, step: string) {
-  await settled(page)
+  await settled(page, [SPINNER_ANIMATION])
   const { violations } = await new AxeBuilder({ page }).analyze()
   const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical")
   expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), `axe after ${step}`).toEqual([])

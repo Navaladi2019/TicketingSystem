@@ -9,3 +9,5 @@ npm ci --silent --no-audit --no-fund
 node scripts/ci/check-ui-pins.mjs
 npm run --silent lint
 npm run --silent test -w @nava/ui
+npm run --silent typecheck -w @nava/console
+node --test console/test/*.test.mjs

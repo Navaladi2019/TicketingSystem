@@ -195,3 +195,33 @@ test("list works detached from records, and a null filter value is skipped", asy
   assert.equal(url.searchParams.has("filter[a]"), false);
   assert.equal(url.searchParams.get("filter[b]"), "x");
 });
+
+test("me, principals and tenant time zone use the console read endpoints", async () => {
+  const h = harness([
+    () => json(200, { user_id: "u", tenant_id: "t", groups: [], display_name: null, idp_alias: "", group_paths: [] }),
+    () => json(200, { items: [{ id: "a", kind: "user", display_name: null }] }),
+    () => json(200, { time_zone: "Europe/Berlin" }),
+  ]);
+  assert.equal((await h.client.me.get()).tenant_id, "t");
+  assert.deepEqual(await h.client.principals.list(["a", "b"]), [{ id: "a", kind: "user", display_name: null }]);
+  assert.deepEqual(await h.client.principals.list([]), []);
+  assert.equal((await h.client.tenantSettings.getTimeZone()).time_zone, "Europe/Berlin");
+  assert.deepEqual(h.calls.map((c) => new URL(c.url).pathname), ["/api/v1/me", "/api/v1/principals", "/api/v1/tenant/settings/time-zone"]);
+  assert.equal(new URL(h.calls[1]!.url).searchParams.get("id"), "a,b");
+  await assert.rejects(h.client.principals.list(Array.from({ length: 101 }, (_, i) => String(i))), RangeError);
+});
+
+test("the retry after a 401 tells getToken which token was refused", async () => {
+  const seen: Array<{ rejected: string } | undefined> = [];
+  const responses = [() => json(401, problem(401, "unauthorized")), () => json(200, rec("a"))];
+  const client = createClient({
+    baseUrl: "http://sdk.invalid",
+    getToken: async (ctx) => {
+      seen.push(ctx);
+      return ctx ? "fresh" : "stale";
+    },
+    fetch: (async () => responses.shift()!()) as typeof globalThis.fetch,
+  });
+  await client.records.get("incident", "a");
+  assert.deepEqual(seen, [undefined, { rejected: "stale" }]);
+});

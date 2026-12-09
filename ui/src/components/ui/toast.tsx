@@ -4,6 +4,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { XIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { useUiLabels } from "@/labels"
 
 const toast = ToastPrimitive.toast
 const createToaster = ToastPrimitive.createToaster
@@ -109,9 +110,10 @@ function ToastClose({
   render = <Button variant="ghost" size="icon-sm" />,
   ...props
 }: React.ComponentProps<typeof ToastPrimitive.ToastClose>) {
+  const labels = useUiLabels()
   return (
     <ToastPrimitive.ToastClose
-      aria-label="Close toast"
+      aria-label={labels.closeToast}
       render={render}
       className={cn(
         "relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
