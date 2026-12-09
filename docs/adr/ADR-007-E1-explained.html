@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-007 erratum E1 explained: which border colour the contrast check guards</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--accbg:#ddf4ff;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--accbg:#0c2d6b;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pill{font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left;overflow-wrap:break-word}
+th{background:var(--soft)}
+table.front th{width:120px}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px;margin-top:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:44px}
+h3{font-size:18px;margin-top:28px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--soft);border:1px solid var(--bd);border-radius:6px;padding:10px 12px;overflow-x:auto}
+pre code{background:none;padding:0}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure.diagram{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure.diagram svg{width:100%;min-width:600px;height:auto;display:block;margin:0 auto;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.tag.red{color:var(--bad);background:var(--badbg);border:1px solid var(--bad)}
+.tag.green{color:var(--good);background:var(--goodbg);border:1px solid var(--good)}
+.tag.amber{color:var(--warn);background:var(--warnbg);border:1px solid var(--warn)}
+.verbatim{border:1px solid var(--acc);border-left:5px solid var(--acc);background:var(--accbg);border-radius:6px;padding:8px 14px;margin:12px 0}
+.vlabel{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.callout{border:1px solid var(--warn);background:var(--warnbg);border-radius:8px;padding:10px 14px;margin:14px 0}
+dl.gloss{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:6px 18px}
+dl.gloss dt{font-weight:700} dl.gloss dd{margin:0}
+@media (max-width:640px){dl.gloss{grid-template-columns:minmax(0,1fr)} dl.gloss dd{margin-bottom:8px}}
+@media print{table{display:table}}
+</style></head>
+<body><main>
+<div class="banner"><span class="pill">READING GUIDE &middot; ADR-007 E1 ACCEPTED</span>
+<span class="src">This companion explains <code>ADR-007-E1-a2-border-contrast-pair.md</code>. It is not a decision record and changes nothing. The blue "decision text" box is copied word for word from the erratum.</span></div>
+<table class="front"><tbody>
+<tr><th>title</th><td>ADR-007 erratum E1 explained: the contrast check guards the border colour that outlines controls, not the one that draws decorative lines</td></tr>
+<tr><th>type</th><td>explainer for the decision-maker (not a decision record)</td></tr>
+<tr><th>explains</th><td>ADR-007-E1 (status ACCEPTED, 2026-12-09, after the Technical Architect's APPROVE), an erratum to ADR-007-A2 &sect; Theme, raised on TICK-1402</td></tr>
+<tr><th>date</th><td>2026-12-09</td></tr>
+<tr><th>audience</th><td>the person signing off. It assumes no knowledge of colour-contrast rules or of the design tokens.</td></tr>
+</tbody></table>
+
+<h1>ADR-007 erratum E1, explained</h1>
+
+<blockquote><strong>The whole decision in three sentences.</strong>
+(1) ADR-007-A2 says our light grey border colour must stand out at least 3:1 against white cards, and our own approved design fails that (about 1.3:1). (2) That grey only draws decorative divider lines; every input, checkbox and dialog is outlined with a darker grey, which passes. (3) We move the check to the darker grey, on both backgrounds a tenant can recolour, and write down that the light grey is decorative only.</blockquote>
+
+<div class="callout"><strong>How serious is this?</strong> A wording error in a rule, found before any code was written. No security or tenant-isolation effect. Without the fix, the token work (TICK-1402, TICK-1403) cannot finish, because the rule would reject our own default design.</div>
+
+<h2 id="terms">1. Words used here</h2>
+<dl class="gloss">
+<dt>Design token</dt><dd>A named design value, such as a colour or a size, shared by the console, the hosted portal and the widget. Example: <code>--nava-color-border</code>.</dd>
+<dt>Contrast ratio</dt><dd>How much two colours differ in lightness, from 1:1 (identical) to 21:1 (black on white). Accessibility rules (WCAG) ask 4.5:1 for normal text and 3:1 for the edges of controls.</dd>
+<dt>WCAG 1.4.11</dt><dd>The accessibility rule for non-text contrast. It applies to the parts of a control a user needs to see to find and use it. It explicitly does not apply to decoration.</dd>
+<dt>Tenant theme</dt><dd>A customer's brand colours for our hosted portal. The server checks the contrast pairs every time a tenant admin saves one, and refuses an unreadable theme.</dd>
+<dt><code>surface</code> / <code>bg</code></dt><dd>The colour of cards and panels, and the colour of the page behind them. A tenant may change both.</dd>
+</dl>
+
+<h2 id="problem">2. The problem in plain words</h2>
+<p>We have two border colours:</p>
+<table><thead><tr><th>Token</th><th>Light</th><th>Dark</th><th>Used for</th></tr></thead><tbody>
+<tr><td><code>border</code></td><td><span style="display:inline-block;width:14px;height:14px;border:1px solid #59636e;vertical-align:middle;background:#E1E4E8"></span> #E1E4E8</td><td><span style="display:inline-block;width:14px;height:14px;border:1px solid #59636e;vertical-align:middle;background:#2A2F37"></span> #2A2F37</td><td>hairline dividers, card and table edges (decoration)</td></tr>
+<tr><td><code>border-strong</code></td><td><span style="display:inline-block;width:14px;height:14px;border:1px solid #59636e;vertical-align:middle;background:#858C97"></span> #858C97</td><td><span style="display:inline-block;width:14px;height:14px;border:1px solid #59636e;vertical-align:middle;background:#6B7380"></span> #6B7380</td><td>outlines of text fields, selects, checkboxes, radios, chips, dialogs</td></tr>
+</tbody></table>
+<p>ADR-007-A2 lists the colour pairs the server checks. It required <code>border</code> on <code>surface</code> to reach 3:1. When the UX Design Lead exported our approved <code>Final</code> design, that pair measured 1.28:1 (light) and 1.30:1 (dark). A light grey divider is <em>meant</em> to be faint; the rule had named the wrong colour.</p>
+
+<figure class="diagram"><svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A white card with a faint divider and an input with a darker outline">
+<rect x="0" y="0" width="760" height="200" fill="#F6F7F9"/>
+<rect x="30" y="20" width="700" height="160" rx="10" fill="#FFFFFF" stroke="#E1E4E8"/>
+<text x="56" y="56" font-size="16" font-weight="700" fill="#15171A">Request details</text>
+<line x1="56" y1="74" x2="704" y2="74" stroke="#E1E4E8" stroke-width="1"/>
+<text x="560" y="96" font-size="12" fill="#cf222e">divider: border, 1.28:1</text>
+<rect x="56" y="110" width="360" height="40" rx="6" fill="#FFFFFF" stroke="#858C97"/>
+<text x="70" y="135" font-size="14" fill="#59636e">Subject</text>
+<text x="430" y="135" font-size="12" fill="#1a7f37">input outline: border-strong, 3.39:1</text>
+</svg><figcaption>The faint divider is decoration. The input's outline is what a user must see, and it already passes 3:1.</figcaption></figure>
+
+<h2 id="options">3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Result</th></tr></thead><tbody>
+<tr><td><strong>Move the check to <code>border-strong</code>, on both <code>surface</code> and <code>bg</code> (chosen)</strong></td><td>Checks what accessibility actually needs. Keeps the approved look. Also closes a gap: a tenant could otherwise pick a page background that hides input outlines.</td></tr>
+<tr><td>Darken <code>border</code> to about #959BA4</td><td>Passes the old rule, but every divider becomes as heavy as an input outline. Changes the approved design for a rule WCAG does not ask for.</td></tr>
+<tr><td>Only drop the failing pair</td><td>Leaves input outlines on the page background unchecked while tenants can recolour that background.</td></tr>
+<tr><td>Stop tenants from setting <code>border</code></td><td>Takes away a harmless brand choice and gains nothing.</td></tr>
+</tbody></table>
+
+<h2 id="decision">4. The decision</h2>
+<div class="verbatim"><div class="vlabel">ADR-007-E1, E1-1 and E1-2</div>
+<p>&ldquo;In ADR-007-A2 &sect; Theme, <em>Contrast check on PUT</em>, the 3:1 group reads: <code>focus</code>/<code>surface</code>, <code>focus</code>/<code>bg</code>, <code>border-strong</code>/<code>surface</code>, <code>border-strong</code>/<code>bg</code>. The pair <code>border</code>/<code>surface</code> is removed. The 4.5:1 group is unchanged.&rdquo;</p>
+<p>&ldquo;<strong><code>color-border</code> is decorative only.</strong> It may draw dividers, card and panel edges, and table rules. Any line that identifies a control or its state (inputs, selects, checkboxes, radios, chips, buttons with an outline, dialog edges) uses <code>color-border-strong</code>, <code>color-focus</code> or <code>color-danger</code>.&rdquo;</p></div>
+
+<h2 id="fix">5. What changes in the work</h2>
+<ul>
+<li>One list of pairs, kept in the <code>@nava/tokens</code> package, drives the server's save check, the release gate and the admin preview. The fix is one edit to that list, done in TICK-1403.</li>
+<li>The package README states the "decorative only" rule. The widget gets a test that its input outline uses <code>border-strong</code> (TICK-1408).</li>
+<li>No database change, no API change, no migration.</li>
+</ul>
+
+<h2 id="evidence">6. Evidence</h2>
+<table><thead><tr><th>Pair</th><th>Needs</th><th>Light</th><th>Dark</th></tr></thead><tbody>
+<tr><td><code>border</code> on <code>surface</code> (old rule)</td><td>3</td><td><span class="tag red">1.28</span></td><td><span class="tag red">1.30</span></td></tr>
+<tr><td><code>border-strong</code> on <code>surface</code></td><td>3</td><td><span class="tag green">3.39</span></td><td><span class="tag green">3.65</span></td></tr>
+<tr><td><code>border-strong</code> on <code>bg</code> (added)</td><td>3</td><td><span class="tag green">3.16</span></td><td><span class="tag green">3.95</span></td></tr>
+</tbody></table>
+<p>Measured by the UX Design Lead on TICK-1402 and recomputed by the Solution Architect with <code>docs/adr/ADR-007/E1/ratio.py</code> on the draft token export (archived beside it).</p>
+
+<h2 id="accepting">7. What is being accepted</h2>
+<ul>
+<li>Decorative lines may be faint, and tenants may set them to any hex colour without a contrast check. This is what WCAG allows.</li>
+<li>The "decorative only" rule depends on our components following it. A future component that outlines a control with <code>border</code> would break it. The widget test and design review guard against that.</li>
+<li>The light-mode <code>border-strong</code> on <code>bg</code> is 3.16:1, close to the 3:1 line. A tenant who darkens <code>bg</code> slightly will be refused with the pair named, which is the intended behaviour.</li>
+</ul>
+</main></body></html>
