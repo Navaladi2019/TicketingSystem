@@ -57,9 +57,13 @@ test("sign in through the redirect, reload, sign out; no token in storage; CSP c
   expect(stub.stats.authorizes).toBe(before + 1) // a top-level redirect, answered with no prompt
 
   await page.getByRole("button", { name: /account menu/ }).click()
+  const beforeSignOut = stub.stats.authorizes
   await page.getByRole("menuitem", { name: "Sign out" }).click()
-  await expect(page).toHaveURL(stub.url + "/")
-  await expect(page.getByTestId("account-menu")).toBeVisible() // the stub's SSO session is always alive; the point is the round trip
+  // The end-session POST lands on "/", and the stub's SSO session (always alive) signs straight back in,
+  // so "/" may already be gone by the time it is asserted (TICK-1378: a race in three engines). The
+  // round trip is the new authorize request.
+  await expect.poll(() => stub!.stats.authorizes).toBeGreaterThan(beforeSignOut)
+  await expect(page.getByTestId("account-menu")).toBeVisible()
 
   expect(await violations()).toEqual([])
   expect(pageErrors).toEqual([])

@@ -1,27 +1,29 @@
-// TICK-1377: sign-in, reload without a prompt, and sign-out, in a real browser against the real stack
-// (nava-core serving the embedded console, Keycloak realm nava), as tenant A's seeded users. The
-// seed passwords are the realm's dev-only values (docs/acceptance/guide/bruno/environments/local.bru).
+// TICK-1377, TICK-1378: the console in a real browser against the real stack (nava-core serving the
+// embedded console, Keycloak realm nava), as tenant A's seeded user, in Chromium, Firefox and WebKit.
+// Every journey runs through the guarded fixture (e2e/guards/fixture.ts): the HAR contract (CI-C1),
+// storage at each state (CI-C3), axe at each console state (CI-C7), CSP and page errors. The seed
+// passwords are the realm's dev-only values (docs/acceptance/guide/bruno/environments/local.bru).
 // Run by the console_e2e stack case: CONSOLE_URL=http://localhost:18080.
-import { AxeBuilder } from "@axe-core/playwright"
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
 
-import { settled, SPINNER_ANIMATION } from "../../ui/e2e/settled.ts"
+import { expect, test, type Guard } from "./guards/fixture.ts"
+import { arrowTo, secondTabDropped, tabTo } from "./guards/session.ts"
+import { dumpStorage, pendingIn } from "./guards/storage.ts"
 
 const ALICE = { username: process.env.NAVA_ALICE_USER ?? "alice@tenant-a.test", password: process.env.NAVA_ALICE_PASSWORD ?? "dev-only-alice" }
-const ALLOWED_STORAGE_KEYS = ["nava.oidc.pending", "nava.reloaded-build"]
-const JWT = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./
 
-async function watch(page: Page) {
-  const problems: string[] = []
-  await page.addInitScript(() => {
-    ;(window as unknown as { __csp: string[] }).__csp = []
-    document.addEventListener("securitypolicyviolation", (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
-  })
-  page.on("pageerror", (e) => problems.push(e.message))
-  return {
-    problems,
-    csp: () => page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []),
-  }
+/** Reads the issuer from the console's runtime config, then points the guard at both origins. */
+async function guarded(guard: Guard) {
+  const res = await guard.page.request.get("/console/config.json")
+  const { issuer } = (await res.json()) as { issuer: string }
+  guard.setOrigins(new URL(res.url()).origin, issuer)
+}
+
+/** Forbids the tenant display name the header shows (ADR-013-E1: never in a URL or a log line). */
+async function forbidTenantName(guard: Guard, page: Page) {
+  if ((await page.getByTestId("tenant-name").count()) === 0) return
+  const label = (await page.getByTestId("tenant-name").innerText()).split(" · ")[0]!.trim()
+  if (label) guard.forbid(label)
 }
 
 async function signIn(page: Page) {
@@ -35,41 +37,29 @@ async function signIn(page: Page) {
   await expect(page.getByTestId("account-menu")).toBeVisible()
 }
 
-async function storageDump(page: Page) {
-  return page.evaluate(async () => ({
-    local: Object.entries(localStorage),
-    session: Object.entries(sessionStorage),
-    cookie: document.cookie,
-    dbs: (await indexedDB.databases?.())?.map((d) => d.name) ?? [],
-  }))
-}
-
-test("sign in, see the shell, reload with no prompt, sign out", async ({ page }) => {
-  const w = await watch(page)
+test("sign in, see the shell, reload with no prompt, sign out", async ({ guard }) => {
+  const { page } = guard
+  await guarded(guard)
 
   await signIn(page)
   await expect(page).toHaveURL(/\/portal$/)
-  // code and state are stripped from the address bar
-  expect(page.url()).not.toMatch(/[?&](code|state)=/)
-
-  // CI-C3 at the browser: no token anywhere, no key outside the allowlist.
-  const dump = await storageDump(page)
-  expect(JSON.stringify(dump)).not.toMatch(JWT)
-  for (const [key] of [...dump.local, ...dump.session]) expect(ALLOWED_STORAGE_KEYS).toContain(key)
-  expect(dump.dbs).toEqual([])
-  expect(dump.session.find(([k]) => k === "nava.oidc.pending")).toBeUndefined() // single use, gone after the redirect
-
-  // Accessible, with the spinner as the one allowed infinite animation.
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await settled(page, [SPINNER_ANIMATION])
-  const { violations } = await new AxeBuilder({ page }).analyze()
-  expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([])
+  expect(page.url()).not.toMatch(/[?&](code|state)=/) // code and state are stripped from the address bar
+  await forbidTenantName(guard, page)
+  // The tenant label is the display name or nothing: never the org alias or an email (ADR-013-E1 E1-10).
+  if ((await page.getByTestId("tenant-name").count()) > 0) await expect(page.getByTestId("tenant-name")).not.toContainText("@")
+  expect(pendingIn(await dumpStorage(page))).toEqual([]) // single use, gone after the redirect
+  await guard.storage(page, "signed in")
+  await guard.a11y(page, "signed in: portal")
+  await page.getByRole("button", { name: /account menu/ }).click()
+  await guard.a11y(page, "account menu open")
+  await page.keyboard.press("Escape")
 
   // Reload: tokens are gone from memory, so the console goes to Keycloak and back with no prompt.
   await page.reload()
   await expect(page.getByTestId("account-menu")).toBeVisible()
   await expect(page.locator("#username")).toHaveCount(0)
   await expect(page).toHaveURL(/\/portal$/) // the deep link survived
+  await guard.storage(page, "after reload")
 
   // Sign out: Keycloak's session ends, so the next visit asks for credentials again.
   await page.getByRole("button", { name: /account menu/ }).click()
@@ -78,14 +68,15 @@ test("sign in, see the shell, reload with no prompt, sign out", async ({ page })
   await page.goto("/")
   await expect(page.locator("#username")).toBeVisible()
   await expect(page.getByTestId("account-menu")).toHaveCount(0)
-
-  expect(await w.csp()).toEqual([])
-  expect(w.problems).toEqual([])
 })
 
-test("signing out in one tab signs out the other", async ({ page, context }) => {
+test("signing out in one tab signs out the other", async ({ guard }) => {
+  const { page, context } = guard
+  await guarded(guard)
   await signIn(page)
+  await forbidTenantName(guard, page)
   const other = await context.newPage()
+  await guard.watch(other)
   await other.goto("/")
   await expect(other.getByTestId("account-menu")).toBeVisible() // SSO session: no prompt in the second tab
 
@@ -93,12 +84,49 @@ test("signing out in one tab signs out the other", async ({ page, context }) => 
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await expect(page.locator("#username")).toBeVisible()
 
-  await expect(other.getByTestId("state-signed-out")).toBeVisible()
-  await expect(other.getByTestId("account-menu")).toHaveCount(0)
+  expect(await secondTabDropped(other)).toEqual([])
+  await guard.storage(other, "second tab after the first signed out")
+  await guard.a11y(other, "signed out by another tab")
 })
 
-test("an unknown path shows the reference 404 inside the signed-in shell", async ({ page }) => {
+test("an unknown path shows the reference 404 inside the signed-in shell", async ({ guard }) => {
+  const { page } = guard
+  await guarded(guard)
   await signIn(page)
+  await forbidTenantName(guard, page)
   await page.goto("/no/such/page")
   await expect(page.getByTestId("state-not-found")).toBeVisible()
+  await guard.a11y(page, "reference 404")
+})
+
+test("keyboard only: sign in with the Keycloak form, then move between areas", async ({ guard }) => {
+  const { page } = guard
+  await guarded(guard)
+  await page.goto("/")
+  await expect(page.locator("#username")).toBeVisible()
+  await page.locator("#username").focus() // Keycloak autofocuses it; this only makes the start deterministic
+  await page.keyboard.type(ALICE.username)
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#password")).toBeVisible()
+  await expect(page.locator("#password")).toBeFocused()
+  await page.keyboard.type(ALICE.password)
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("account-menu")).toBeVisible()
+  await forbidTenantName(guard, page)
+
+  await tabTo(page, (el) => el.testid === "account-menu")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("menu")).toBeVisible()
+  const here = new URL(page.url()).pathname
+  const items = await page.getByRole("menuitem").evaluateAll((els) => els.map((e) => ({ text: (e as HTMLElement).innerText.trim(), href: e.getAttribute("href") })))
+  const target = items.find((i) => i.href && i.href !== here)
+  if (target) {
+    await arrowTo(page, target.text)
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(new RegExp(`${target.href}$`))
+    await guard.a11y(page, `${target.text}, reached by keyboard`)
+  } else {
+    test.info().annotations.push({ type: "note", description: "the seeded user has one area: no area to move to" })
+    await page.keyboard.press("Escape")
+  }
 })

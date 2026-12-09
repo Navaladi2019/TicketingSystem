@@ -13,8 +13,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.mjs && vitest run --project unit",
     "test:component": "vitest run --project component",
-    "e2e": "vite build && vite build --mode canary && playwright test --project stub --project canary",
-    "e2e:stack": "playwright test --project stack"
+    "e2e": "vite build && vite build --mode canary && playwright test --project stub-chromium --project stub-firefox --project stub-webkit --project negative --project canary",
+    "e2e:stack": "playwright test --project stack-chromium --project stack-firefox --project stack-webkit",
+    "airgap": "node scripts/airgap.mjs dist"
   },
   "dependencies": {
     "@nava/sdk": "*",

@@ -148,6 +148,23 @@ steps:
   - job: widget
     run: make widget-e2e
     why: the widget stops being run in Chromium, Firefox and WebKit under the strict host CSP, so an inline style or script, or a false nava-error during element upgrade, ships unnoticed (CI-E9)
+  - job: widget
+    run: make widget-airgap
+    why: the widget bundle can load from a CDN or evaluate strings, which breaks air-gapped installs and the CSP (CI-C10, TICK-1378)
+
+  # The console app (TICK-1378, PLAN-014 P14-06; ADR-013 D2, D3, D4, D6, D7).
+  - job: console
+    run: make console-test
+    why: the console's session state machine (the generation guards), the guard checkers' unit tests and the component tests stop running
+  - job: console
+    run: make console-e2e
+    why: the HAR contract (CI-C1), the storage scan (CI-C3), logout and tenant switch (CI-C4), axe and the keyboard journey (CI-C7) stop running in Chromium, Firefox and WebKit, so a token in storage or a call outside api/openapi.bundled.yaml ships unnoticed
+  - job: console
+    run: make console-airgap
+    why: the console bundle can load from a CDN or evaluate strings, which breaks air-gapped installs and the D4 CSP (CI-C10)
+  - job: console
+    run: make console-hashed
+    why: a Vite upgrade that changes the asset hash shape turns every asset no-cache with nothing going red (TICK-1377 PR #1180 review)
 
   # The stages step that decides every job condition, the full output among
   # them (TICK-1031).

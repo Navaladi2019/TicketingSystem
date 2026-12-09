@@ -151,6 +151,24 @@ func Check(fsys fs.FS) error {
 	})
 }
 
+// Unhashed lists the files under assets/ in fsys whose names do not carry a
+// content hash (the hashed pattern), so assetCache would serve them no-cache.
+// CI fails on any (TICK-1378): a Vite upgrade that changed the hash shape
+// would otherwise quietly turn every asset into no-cache.
+func Unhashed(fsys fs.FS) ([]string, error) {
+	var bad []string
+	err := fs.WalkDir(fsys, "assets", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && !hashed.MatchString(p) {
+			bad = append(bad, p)
+		}
+		return nil
+	})
+	return bad, err
+}
+
 // Handler serves fsys. Every response carries the CSP and the other D4
 // headers. Reserved prefixes answer 404 here, so the mount can never stand in
 // for an API route.

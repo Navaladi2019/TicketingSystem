@@ -133,3 +133,32 @@ func TestUnreadableOutAndDistFail(t *testing.T) {
 		t.Errorf("a stale file in the way is replaced: %v", err)
 	}
 }
+
+// TICK-1378: -check-hashed turns red on an asset whose name lost its content hash.
+func TestCheckHashed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		files []string
+		code  int
+	}{
+		{"every asset hashed", []string{"assets/index-AbC_12-x.js", "assets/inter-12345678.woff2"}, 0},
+		{"an unhashed asset", []string{"assets/index-AbC_12-x.js", "assets/index.js"}, 1},
+		{"a nine-character hash (another hash shape)", []string{"assets/index-123456789.js"}, 1},
+		{"a nested asset", []string{"assets/fonts/inter-12345678.woff2"}, 1},
+		{"no assets directory", nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dist := t.TempDir()
+			write(t, dist, "index.html", good)
+			for _, f := range tc.files {
+				write(t, dist, f, "x")
+			}
+			var stderr bytes.Buffer
+			if code := realMain([]string{"-check-hashed", "-dist", dist}, &bytes.Buffer{}, &stderr); code != tc.code {
+				t.Errorf("exit %d, want %d (%s)", code, tc.code, stderr.String())
+			}
+		})
+	}
+}

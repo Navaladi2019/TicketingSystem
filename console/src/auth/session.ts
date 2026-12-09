@@ -167,9 +167,15 @@ export function createSession(deps: SessionDeps) {
       set({ phase: "error", error: "callback", claims: {} })
       return
     }
+    // Same guard as doRefresh(): a sign-out (here or in another tab) or a tenant switch while the
+    // code is being exchanged owns the next step, and the late token set must not revive the session.
+    const mine = generation
     try {
-      adopt(await deps.exchangeCode(deps.config, { code, verifier: pending.verifier, redirectUri: `${deps.origin}/` }), pending.nonce)
+      const fresh = await deps.exchangeCode(deps.config, { code, verifier: pending.verifier, redirectUri: `${deps.origin}/` })
+      if (mine !== generation) return
+      adopt(fresh, pending.nonce)
     } catch (e) {
+      if (mine !== generation) return
       dropTokens()
       set({ phase: "error", error: e instanceof OrganizationError ? "organization" : "callback", claims: {} })
     }

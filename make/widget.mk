@@ -54,6 +54,12 @@ widget-e2e-stack:
 	$(MAKE) --no-print-directory widget-browsers WIDGET_BROWSERS=chromium
 	cd $(WIDGET_DIR) && npm run build --silent && WIDGET_E2E=stack UPSTREAM="$(NAVA_CORE_URL)" KEYCLOAK_URL="$(NAVA_KEYCLOAK_URL)" npx playwright test
 
+# TICK-1378 (CI-C10, ADR-013 D4): the built widget loads nothing from another host and evaluates no
+# strings (console/scripts/airgap.mjs, the same guard as the console's). Needs make widget-build first.
+.PHONY: widget-airgap
+widget-airgap:
+	node console/scripts/airgap.mjs $(WIDGET_DIR)/dist
+
 # TICK-1373 (ADR-013 spike S2): the @nava/ui gallery under the console's CSP, three engines.
 .PHONY: ui-e2e
 ui-e2e: widget-browsers
