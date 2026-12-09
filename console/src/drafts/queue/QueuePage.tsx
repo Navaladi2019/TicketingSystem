@@ -24,6 +24,7 @@ import { useDraftT, type DraftMessageId, type DraftTranslate } from "../i18n"
 import type { QueueColumn, QueueCount, QueueFilter, QueuePerson, QueueRow, QueueSort, QueueState, QueueTab, QueueView } from "../provisional"
 import type { QueueClient } from "./client"
 
+const HEAD = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
 const TABS: QueueTab[] = ["all", "unassigned", "high_urgency", "on_hold"]
 const DEFAULT_STATES: QueueState[] = ["new", "in_progress", "on_hold"]
 const ALL_STATES: QueueState[] = ["new", "in_progress", "on_hold", "resolved"]
@@ -42,16 +43,39 @@ function ago(t: DraftTranslate, minutes: number) {
   return minutes < 60 ? t("drafts.queue.agoMinutes", { n: minutes }) : t("drafts.queue.agoHours", { n: Math.floor(minutes / 60) })
 }
 
+const URGENCY_TONE = {
+  high: { text: "text-destructive", bar: "bg-destructive" },
+  medium: { text: "text-[var(--nava-color-warning)]", bar: "bg-[var(--nava-color-warning)]" },
+  low: { text: "text-muted-foreground", bar: "bg-muted-foreground" },
+} as const
+
+const STATE_DOT: Record<QueueState, string> = {
+  new: "bg-[var(--nava-color-accent)]",
+  in_progress: "bg-[var(--nava-color-accent)]",
+  on_hold: "bg-[var(--nava-color-warning)]",
+  resolved: "bg-[var(--nava-color-success)]",
+}
+
 function Urgency({ t, row }: { t: DraftTranslate; row: QueueRow }) {
   const level = row.urgency === "high" ? 3 : row.urgency === "medium" ? 2 : 1
+  const tone = URGENCY_TONE[row.urgency]
   return (
-    <span className="inline-flex items-center gap-2">
-      <span aria-hidden="true" className="inline-flex gap-0.5">
-        {[1, 2, 3].map((i) => (
-          <span key={i} className={`h-3 w-1 rounded-sm ${i <= level ? "bg-primary" : "bg-muted"}`} />
+    <span className={`inline-flex items-center gap-2 ${tone.text}`}>
+      <span aria-hidden="true" className="inline-flex items-end gap-0.5">
+        {(["h-1.5", "h-2", "h-3"] as const).map((h, i) => (
+          <span key={h} className={`w-1 rounded-sm ${h} ${i < level ? tone.bar : "bg-muted"}`} />
         ))}
       </span>
       {t(`drafts.queue.urgency.${row.urgency}`)}
+    </span>
+  )
+}
+
+function Avatar({ name }: { name: string }) {
+  const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0] ?? "").join("").toUpperCase()
+  return (
+    <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-accent text-[10px] font-semibold text-accent-foreground">
+      {letters}
     </span>
   )
 }
@@ -103,8 +127,11 @@ export function QueuePage({ client }: { client: QueueClient }) {
   const rows = view?.rows ?? []
 
   // Ctrl K focuses jump-to; J / K move the active row, Enter opens it.
+  const latest = React.useRef({ rows, activeId })
+  latest.current = { rows, activeId }
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { rows, activeId } = latest.current
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
         jumpRef.current?.focus()
@@ -125,7 +152,8 @@ export function QueuePage({ client }: { client: QueueClient }) {
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  })
+    // Bound once: reads rows and activeId through `latest`; open() only sets state
+  }, [])
 
   function open(number: string) {
     setMessage({ text: t("drafts.queue.jumpOpened", { number }) })
@@ -147,8 +175,12 @@ export function QueuePage({ client }: { client: QueueClient }) {
     const from = anchor.current ? rows.findIndex((r) => r.id === anchor.current) : -1
     const to = rows.findIndex((r) => r.id === id)
     if (shift.current && from >= 0 && to >= 0) {
-      for (const r of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) checked ? next.add(r.id) : next.delete(r.id)
-    } else checked ? next.add(id) : next.delete(id)
+      for (const r of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+        if (checked) next.add(r.id)
+        else next.delete(r.id)
+      }
+    } else if (checked) next.add(id)
+    else next.delete(id)
     anchor.current = id
     setSelected(next)
   }
@@ -182,21 +214,21 @@ export function QueuePage({ client }: { client: QueueClient }) {
       <div>
         <p className="text-sm text-muted-foreground">{t("drafts.queue.breadcrumb")}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 id="drafts-queue-title" className="text-2xl font-semibold">
+          <h1 id="drafts-queue-title" className="text-xl font-semibold">
             {t("drafts.queue.title")}
           </h1>
           <DraftTag />
-          {view ? <span className="rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground">{t("drafts.queue.open", { n: view.counts.all.value })}</span> : null}
+          {view ? <span className="rounded-full bg-muted px-2 py-0.5 text-sm tabular-nums text-muted-foreground">{t("drafts.queue.open", { n: view.counts.all.value })}</span> : null}
           <div className="flex-1" />
           <form onSubmit={(e) => void jump(e)} role="search" className="flex items-center gap-2">
             <label className="relative flex items-center">
               <span className="sr-only">{t("drafts.queue.jumpLabel")}</span>
               <SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2 size-4 text-muted-foreground" />
-              <Input ref={jumpRef} value={jumpValue} onChange={(e) => setJumpValue(e.target.value)} placeholder={t("drafts.queue.jump")} autoComplete="off" className="w-64 pl-8" />
+              <Input ref={jumpRef} value={jumpValue} onChange={(e) => setJumpValue(e.target.value)} placeholder={t("drafts.queue.jump")} autoComplete="off" className="h-8 w-64 pl-8" />
             </label>
             <kbd className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground">{t("drafts.queue.jumpHint")}</kbd>
           </form>
-          <Button variant="outline" onClick={() => setReload((n) => n + 1)}>
+          <Button variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
             <RefreshCwIcon aria-hidden="true" />
             {t("drafts.queue.refresh")}
           </Button>
@@ -210,11 +242,11 @@ export function QueuePage({ client }: { client: QueueClient }) {
             type="button"
             aria-pressed={filter.tab === tab}
             onClick={() => filter.tab !== tab && setFilter({ ...filter, tab })}
-            className={`-mb-px flex items-center gap-2 border-b-2 px-1 py-2 text-sm ${filter.tab === tab ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}
+            className={`-mb-px flex items-center gap-2 border-b-2 px-1 py-2 text-sm ${filter.tab === tab ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}
           >
             {t(`drafts.queue.tab.${tab}`)}
-            <span className="rounded-full bg-muted px-1.5 text-xs" data-testid={`count-${tab}`}>
-              {view ? count(t, view.counts[tab]) : ""}
+            <span className="text-xs tabular-nums" data-testid={`count-${tab}`}>
+              {view ? count(t, view.counts[tab]) : null}
             </span>
           </button>
         ))}
@@ -263,7 +295,7 @@ export function QueuePage({ client }: { client: QueueClient }) {
             />
           ) : null}
           {view?.indexing ? (
-            <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm text-muted-foreground" title={t("drafts.queue.indexingHint")}>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)] px-2 py-0.5 text-sm text-[var(--nava-color-warning)]" title={t("drafts.queue.indexingHint")}>
               {t("drafts.queue.indexing", { field: view.indexing.field, percent: view.indexing.percent })}
               <InfoIcon aria-hidden="true" className="size-3.5" />
             </span>
@@ -306,7 +338,8 @@ export function QueuePage({ client }: { client: QueueClient }) {
                 key={c}
                 onSelect={() => {
                   const next = new Set(columns)
-                  next.has(c) ? next.delete(c) : next.add(c)
+                  if (next.has(c)) next.delete(c)
+                    else next.add(c)
                   setColumns(next)
                 }}
               >
@@ -318,7 +351,7 @@ export function QueuePage({ client }: { client: QueueClient }) {
         </DropdownMenu>
       </div>
 
-      <div role="status" aria-live="polite" data-testid="queue-status" className="flex min-h-6 items-center gap-3 text-sm">
+      <div role="status" aria-live="polite" data-testid="queue-status" className={message ? "flex items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm" : "sr-only"}>
         {message ? (
           <>
             <span className={message.alert ? "text-destructive" : ""}>{message.text}</span>
@@ -350,9 +383,9 @@ export function QueuePage({ client }: { client: QueueClient }) {
       ) : (
         <div className="rounded-lg border bg-card">
           <Table aria-label={t("drafts.queue.table")}>
-            <TableHeader>
+            <TableHeader className="bg-muted/60">
               <TableRow>
-                <TableHead className="w-10">
+                <TableHead className={`${HEAD} w-10`}>
                   <Checkbox
                     aria-label={t("drafts.queue.selectAll")}
                     checked={allSelected ? true : selected.size > 0 ? "indeterminate" : false}
@@ -362,18 +395,18 @@ export function QueuePage({ client }: { client: QueueClient }) {
                     }}
                   />
                 </TableHead>
-                <TableHead>{t("drafts.queue.col.number")}</TableHead>
-                {col("summary") ? <TableHead>{t("drafts.queue.col.summary")}</TableHead> : null}
-                {col("state") ? <TableHead>{t("drafts.queue.col.state")}</TableHead> : null}
-                {col("urgency") ? <TableHead>{t("drafts.queue.col.urgency")}</TableHead> : null}
-                {col("assignee") ? <TableHead>{t("drafts.queue.col.assignee")}</TableHead> : null}
-                {col("requester") ? <TableHead>{t("drafts.queue.col.requester")}</TableHead> : null}
-                {col("updated") ? <TableHead>{t("drafts.queue.col.updated")}</TableHead> : null}
+                <TableHead className={HEAD}>{t("drafts.queue.col.number")}</TableHead>
+                {col("summary") ? <TableHead className={HEAD}>{t("drafts.queue.col.summary")}</TableHead> : null}
+                {col("state") ? <TableHead className={HEAD}>{t("drafts.queue.col.state")}</TableHead> : null}
+                {col("urgency") ? <TableHead className={HEAD}>{t("drafts.queue.col.urgency")}</TableHead> : null}
+                {col("assignee") ? <TableHead className={HEAD}>{t("drafts.queue.col.assignee")}</TableHead> : null}
+                {col("requester") ? <TableHead className={HEAD}>{t("drafts.queue.col.requester")}</TableHead> : null}
+                {col("updated") ? <TableHead className={`${HEAD} text-right`}>{t("drafts.queue.col.updated")}</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.id} data-row-id={r.id} data-active={activeId === r.id ? "" : undefined} aria-current={activeId === r.id ? "true" : undefined} data-state={selected.has(r.id) ? "selected" : undefined} className={activeId === r.id ? "border-l-2 border-l-primary bg-muted" : ""}>
+                <TableRow key={r.id} data-row-id={r.id} data-active={activeId === r.id ? "" : undefined} aria-current={activeId === r.id ? "true" : undefined} data-state={selected.has(r.id) ? "selected" : undefined} onClick={() => setActiveId(r.id)} className={activeId === r.id ? "border-l-[3px] border-l-primary bg-accent/50" : ""}>
                   <TableCell>
                     <Checkbox
                       aria-label={t("drafts.queue.selectRow", { number: r.number })}
@@ -384,22 +417,40 @@ export function QueuePage({ client }: { client: QueueClient }) {
                       onCheckedChange={(next) => toggle(r.id, next === true)}
                     />
                   </TableCell>
-                  <TableCell className="font-medium">{r.number}</TableCell>
+                  <TableCell className={`tabular-nums ${activeId === r.id ? "font-semibold text-primary" : "font-medium"}`}>{r.number}</TableCell>
                   {col("summary") ? (
                     <TableCell>
                       <div>{r.summary}</div>
                       <div className="text-xs text-muted-foreground">{r.group}</div>
                     </TableCell>
                   ) : null}
-                  {col("state") ? <TableCell>{t(`drafts.queue.state.${r.state}` as DraftMessageId)}</TableCell> : null}
+                  {col("state") ? (
+                    <TableCell>
+                      <span className="inline-flex items-center gap-2">
+                        <span aria-hidden="true" className={`size-2 rounded-full ${STATE_DOT[r.state]}`} />
+                        {t(`drafts.queue.state.${r.state}` as DraftMessageId)}
+                      </span>
+                    </TableCell>
+                  ) : null}
                   {col("urgency") ? (
                     <TableCell>
                       <Urgency t={t} row={r} />
                     </TableCell>
                   ) : null}
-                  {col("assignee") ? <TableCell>{r.assignee ? r.assignee.name : <span className="text-muted-foreground">{t("drafts.queue.unassigned")}</span>}</TableCell> : null}
+                  {col("assignee") ? (
+                    <TableCell>
+                      {r.assignee ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Avatar name={r.assignee.name} />
+                          {r.assignee.name}
+                        </span>
+                      ) : (
+                        <span className="italic text-muted-foreground">{t("drafts.queue.unassigned")}</span>
+                      )}
+                    </TableCell>
+                  ) : null}
                   {col("requester") ? <TableCell>{r.requester}</TableCell> : null}
-                  {col("updated") ? <TableCell className="text-muted-foreground">{ago(t, r.updated_minutes_ago)}</TableCell> : null}
+                  {col("updated") ? <TableCell className="text-right tabular-nums text-muted-foreground">{ago(t, r.updated_minutes_ago)}</TableCell> : null}
                 </TableRow>
               ))}
             </TableBody>
