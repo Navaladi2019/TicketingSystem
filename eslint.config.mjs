@@ -7,6 +7,10 @@ const AXIOS = { regex: "^axios(/|$)", message: "Call the platform through @nava/
 const UI_SDK = { regex: "^@ui-sdk/", message: "Only ui/ imports @ui-sdk/*; import from @nava/ui (ADR-013 D1)." }
 const NETWORK = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"]
 const message = "Call the platform through @nava/sdk (ADR-013 D2)."
+// stylelint only sees .css: this covers Tailwind arbitrary values and inline styles in scripts.
+// esquery drops backslashes in selector regexes, so no backslash escapes here.
+const COLOUR = "/#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_])|(^|[^a-zA-Z])(rgb|hsl|oklch)a?[(]/"
+const colourMessage = "Use a --nava-* token; colour literals belong in ui/tokens.css."
 
 export default [
   { ignores: ["**/dist/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"] },
@@ -29,5 +33,24 @@ export default [
   {
     files: ["ui/**/*.{ts,tsx,js,jsx,mjs}"],
     rules: { "no-restricted-imports": ["error", { patterns: [AGENT, AXIOS] }] },
+  },
+  {
+    files: ["{ui,console}/**/*.{ts,tsx,js,jsx,mjs}"],
+    // The gate tests hold the banned literals on purpose.
+    ignores: ["ui/test/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: `Literal[value=${COLOUR}]`, message: colourMessage },
+        { selector: `TemplateElement[value.raw=${COLOUR}]`, message: colourMessage },
+      ],
+    },
+  },
+  // D1 "only ui/ imports @ui-sdk/*": hoisting lets these resolve it too. No network ban: the SDK uses fetch.
+  {
+    files: ["{widget,sdk/ts}/src/**/*.ts"],
+    languageOptions: { parser: tseslint.parser },
+    linterOptions: { reportUnusedDisableDirectives: "off" },
+    rules: { "no-restricted-imports": ["error", { patterns: [UI_SDK, AGENT] }] },
   },
 ]

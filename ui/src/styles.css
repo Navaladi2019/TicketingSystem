@@ -9,6 +9,8 @@
 @source "./";
 
 :root {
+  /* UI SDK's native ::backdrop would add its own colour under the shadcn overlay. */
+  --sheet-backdrop: transparent;
   --background: var(--nava-color-bg);
   --foreground: var(--nava-color-text);
   --card: var(--nava-color-surface);

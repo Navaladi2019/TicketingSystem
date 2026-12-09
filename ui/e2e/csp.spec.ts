@@ -97,7 +97,7 @@ test("keyboard open and close of Dialog, Drawer, Menu, Select", async ({ page })
   }
 })
 
-// axe has its own page per overlay: Playwright's Firefox crashes the page when a modal is closed
+// axe has its own page per overlay: Playwright 1.65.2 Firefox crashes the page when a modal is closed
 // after an axe scan of it (not reproducible without the scan, so the close is checked above).
 for (const overlay of OVERLAYS) {
   test(`axe on the open ${overlay.name} overlay`, async ({ page }) => {

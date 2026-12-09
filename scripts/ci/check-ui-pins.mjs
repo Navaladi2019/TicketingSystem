@@ -13,7 +13,8 @@ const read = (path) => JSON.parse(readFileSync(join(root, path), "utf8"))
 const problems = []
 
 for (const [path, entry] of Object.entries(read("package-lock.json").packages)) {
-  const name = path.split("node_modules/").pop()
+  // An npm: alias installs under another path and records the real package in entry.name.
+  const name = entry.name ?? path.split("node_modules/").pop()
   if (!path.includes("node_modules/") || !name.startsWith("@ui-sdk/")) continue
   if (name === "@ui-sdk/web") problems.push("package-lock.json: @ui-sdk/web is not used in M1")
   else if (entry.version !== UI_SDK) problems.push(`package-lock.json: ${name} is ${entry.version}, want ${UI_SDK}`)

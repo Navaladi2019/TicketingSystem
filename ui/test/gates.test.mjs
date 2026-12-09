@@ -36,6 +36,7 @@ for (const [name, mutate, want] of [
   ["a bumped @ui-sdk/react in the lockfile", (edit) => edit("package-lock.json", (l) => (l.packages["node_modules/@ui-sdk/react"].version = "0.1.0-beta.25")), /@ui-sdk\/react is 0\.1\.0-beta\.25/],
   ["a caret pin on @ui-sdk/react", (edit) => edit("ui/package.json", (p) => (p.dependencies["@ui-sdk/react"] = "^0.1.0-beta.24")), /want exactly/],
   ["a caret pin on tailwindcss", (edit) => edit("ui/package.json", (p) => (p.devDependencies.tailwindcss = "^4.3.5")), /want an exact version/],
+  ["an npm: alias of @ui-sdk/web", (edit) => edit("package-lock.json", (l) => (l.packages["node_modules/x"] = { name: "@ui-sdk/web", version: "0.1.0-beta.24" })), /@ui-sdk\/web/],
   ["@ui-sdk/web", (edit) => edit("package-lock.json", (l) => (l.packages["node_modules/@ui-sdk/web"] = { version: "0.1.0-beta.24" })), /@ui-sdk\/web/],
 ]) {
   test(`CI-C15 fails on ${name}`, () => {
@@ -62,6 +63,30 @@ for (const [filePath, code, want] of [
     assert.ok((await ruleIds(filePath, code)).includes(want))
   })
 }
+
+for (const filePath of ["widget/src/x.ts", "sdk/ts/src/x.ts"]) {
+  test(`CI-C2 rejects @ui-sdk imports in ${filePath} and allows fetch there`, async () => {
+    for (const specifier of ["@ui-sdk/react/button", "@ui-sdk/core/agent", "@ui-sdk/core/observe"]) {
+      assert.ok((await ruleIds(filePath, `import "${specifier}"`)).includes("no-restricted-imports"), specifier)
+    }
+    assert.deepEqual(await ruleIds(filePath, 'fetch("/api")'), [])
+  })
+}
+
+for (const [filePath, code] of [
+  ["ui/src/x.tsx", 'export const a = <div className="bg-[#fff]" />'],
+  ["ui/src/x.tsx", 'export const a = <div style={{ color: "#1F5FBF" }} />'],
+  ["console/src/x.ts", "export const a = `rgba(0, 0, 0, ${0.5})`"],
+  ["console/src/x.ts", 'export const a = "oklch(0.5 0.1 200)"'],
+]) {
+  test(`CI-C15 rejects the colour literal in ${code}`, async () => {
+    assert.ok((await ruleIds(filePath, code)).includes("no-restricted-syntax"))
+  })
+}
+
+test("the colour ban leaves tokens and fragment links alone", async () => {
+  assert.deepEqual(await ruleIds("ui/src/x.ts", 'export const a = ["var(--nava-color-bg)", "#page-1", "oklab"]'), [])
+})
 
 test("CI-C2 lets ui/ import @ui-sdk", async () => {
   assert.deepEqual(await ruleIds("ui/src/x.ts", 'import "@ui-sdk/react/button"'), [])
