@@ -373,7 +373,7 @@ func TestLoadConsole(t *testing.T) {
 	if err != nil || cfg.ConsoleIssuer != "https://id.example.test/realms/nava" || cfg.BuildID != "abc123" {
 		t.Errorf("set: %q %q, %v", cfg.ConsoleIssuer, cfg.BuildID, err)
 	}
-	for _, bad := range []string{"id.example.test", "ftp://id.test/x", "https://u:p@id.test/x", "https://id.test/x?a=b"} {
+	for _, bad := range []string{"id.example.test", "ftp://id.test/x", "https://u:p@id.test/x", "https://id.test/x?a=b", "https://*.example.com/realms/nava", "https://x.test;/r"} {
 		_, err := config.Load(env(map[string]string{"NAVA_CONSOLE_ISSUER": bad}))
 		if err == nil || !strings.Contains(err.Error(), "NAVA_CONSOLE_ISSUER") || strings.Contains(err.Error(), bad) {
 			t.Errorf("%q: err = %v, want one naming the key, not the value", bad, err)

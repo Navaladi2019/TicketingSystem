@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
@@ -52,14 +53,68 @@ type Config struct {
 // CSP returns the exact Content-Security-Policy for issuer, a realm URL; only
 // its origin enters the policy.
 func CSP(issuer string) (string, error) {
-	u, err := url.Parse(issuer)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return "", errors.New("consolebundle: issuer must be an http or https URL")
+	origin, err := Origin(issuer)
+	if err != nil {
+		return "", err
 	}
-	origin := u.Scheme + "://" + u.Host
 	return "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
 		"connect-src 'self' " + origin + "; form-action 'self' " + origin + "; " +
 		"frame-ancestors 'none'; base-uri 'none'; object-src 'none'", nil
+}
+
+var (
+	dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+	digits   = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// Origin returns the scheme://host[:port] of issuer, a realm URL, with the host
+// lower-cased. The host must be a plain DNS name, an IPv4 literal or a bracketed
+// IPv6 literal and the port all digits, so the value can never add a source
+// expression or a directive to the CSP it is written into.
+func Origin(issuer string) (string, error) {
+	bad := errors.New("consolebundle: issuer must be an http or https URL with a DNS name, IPv4 or bracketed IPv6 host")
+	u, err := url.Parse(issuer)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return "", bad
+	}
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	switch {
+	case strings.HasPrefix(u.Host, "["):
+		ip, perr := netip.ParseAddr(host)
+		if perr != nil || !ip.Is6() {
+			return "", bad
+		}
+		host = "[" + host + "]"
+	default:
+		if ip, perr := netip.ParseAddr(host); perr == nil {
+			if !ip.Is4() {
+				return "", bad
+			}
+		} else if !validDNS(host) {
+			return "", bad
+		}
+	}
+	hostPort := host
+	if strings.HasSuffix(u.Host, ":") || (port != "" && !digits.MatchString(port)) {
+		return "", bad
+	}
+	if port != "" {
+		hostPort += ":" + port
+	}
+	return u.Scheme + "://" + hostPort, nil
+}
+
+func validDNS(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	for l := range strings.SplitSeq(h, ".") {
+		if len(l) > 63 || !dnsLabel.MatchString(l) {
+			return false
+		}
+	}
+	return true
 }
 
 // Check fails unless fsys holds an index.html that carries the csp-nonce meta

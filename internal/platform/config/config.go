@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
 )
 
 // Config is the full nava-core configuration.
@@ -193,7 +195,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
 	cfg.Dev = r.str("NAVA_ENV") == "dev"
-	cfg.ConsoleIssuer = strings.TrimRight(r.httpURL("NAVA_CONSOLE_ISSUER"), "/")
+	cfg.ConsoleIssuer = r.consoleIssuer("NAVA_CONSOLE_ISSUER")
 	cfg.BuildID = r.str("NAVA_BUILD_ID")
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
@@ -312,6 +314,20 @@ func (r *reader) httpURL(key string) string {
 	}
 	if !isBaseURL(v) {
 		r.errs = append(r.errs, fmt.Errorf("%s: want an http or https URL without credentials or query", key))
+		return ""
+	}
+	return v
+}
+
+// consoleIssuer reads the console's realm URL. Its origin is written into the
+// console's CSP, so the host must be a plain DNS name or IP literal.
+func (r *reader) consoleIssuer(key string) string {
+	v := strings.TrimRight(r.httpURL(key), "/")
+	if v == "" {
+		return ""
+	}
+	if _, err := consolebundle.Origin(v); err != nil {
+		r.errs = append(r.errs, fmt.Errorf("%s: want an http or https URL whose host is a DNS name, IPv4 or bracketed IPv6 literal and whose port is numeric", key))
 		return ""
 	}
 	return v

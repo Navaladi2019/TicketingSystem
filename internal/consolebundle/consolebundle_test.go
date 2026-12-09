@@ -87,7 +87,8 @@ func TestCSPDirectiveGroups(t *testing.T) {
 
 func TestCSPRejectsBadIssuer(t *testing.T) {
 	t.Parallel()
-	for _, in := range []string{"", "not a url", "ftp://x", "https://", "https://user:pw@id.test/realms/x", "javascript:alert(1)"} {
+	for _, in := range []string{"", "not a url", "ftp://x", "https://", "https://user:pw@id.test/realms/x", "javascript:alert(1)",
+		"https://*.example.com/realms/nava", "https://x.test;/r", "https://a b.test/r", "https://x.test:80a/r", "https://x.test:/r", "https://-x.test/r", "https://x..test/r", "https://[::1/r", "https://x.test,evil.test/r"} {
 		if _, err := consolebundle.CSP(in); err == nil {
 			t.Errorf("CSP(%q) = nil error, want an error", in)
 		}
@@ -254,5 +255,20 @@ func TestEmbeddedBundleIsValid(t *testing.T) {
 	b, _ := io.ReadAll(rec.Body)
 	if rec.Code != 200 || !strings.Contains(string(b), `<meta property="csp-nonce"`) {
 		t.Errorf("embedded /: %d", rec.Code)
+	}
+}
+
+func TestOriginLowercasesAndAcceptsLiterals(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://ID.Example.TEST/realms/nava": "https://id.example.test",
+		"http://localhost:18081/realms/nava":  "http://localhost:18081",
+		"http://127.0.0.1:8080/r":             "http://127.0.0.1:8080",
+		"https://[::1]:8443/r":                "https://[::1]:8443",
+		"https://[2001:DB8::1]/r":             "https://[2001:db8::1]",
+	} {
+		if got, err := consolebundle.Origin(in); err != nil || got != want {
+			t.Errorf("Origin(%q) = %q, %v; want %q", in, got, err, want)
+		}
 	}
 }
