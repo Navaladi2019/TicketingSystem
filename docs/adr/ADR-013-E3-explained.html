@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 erratum E3 explained: older partner sign-in clients get PKCE from the upgrade tool</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-E3 · issue TICK-1442 · corrects ADR-013 D3 (host clients), Consequences ("Realm change") and the CI-C3 storage list · no RFC round · PR #1193 · source: TICK-1380 handbook review</span>
+
+<h1>The design said the platform would switch on a sign-in safety check for older partner apps. The safer build leaves that to the operator's upgrade tool. We fix the text, not the code</h1>
+
+<blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The security reviewer and the technical architect both approved. Security corrected which sign-in client is exposed until the upgrade tool runs (the console's own, not partner apps'); the technical architect tightened how the registration account's rights are described. Both fixes are in this text. Nobody disagreed, so no tie-break was needed. Docs only: no code changes and nothing in the console story (S46) is rebuilt.</blockquote>
+
+<h2>The problem, in plain words</h2>
+<p>A <b>host app</b> is a customer's own website that embeds our ticket widget. Each one has its own <b>sign-in client</b>: an entry in our login server (<b>Keycloak</b>) that says which web addresses may sign users in. <b>PKCE</b> ("pixie") is a check that stops someone who steals a one-time sign-in code from turning it into a login; <b>S256</b> is its secure variant. Our console design (ADR-013, decision <b>D3</b>) requires it on every browser sign-in client.</p>
+<p>D3 says that when the platform registers a host app and finds its sign-in client already there, it <b>switches PKCE on</b>. The built code does not. It <b>refuses</b> to take over a client that lacks PKCE, and a tool the operator runs during an upgrade (<code>tools/realm-upgrade</code>) switches PKCE on for those older clients.</p>
+<p>Why the code is right: switching PKCE on means <i>editing</i> a client. The account the platform uses to register host apps may <i>create</i> clients and read them, never edit them. That limit was a security decision (story S23, TICK-814): if the platform's credential leaked, an attacker still could not change the sign-in settings that every customer depends on. Giving it edit rights to match the old text would undo that.</p>
+<p>A second, smaller mismatch: D3's test list says the console stores exactly one thing in the browser (a guard against endless reloads). It stores two: that guard, and a one-time sign-in record that must survive the trip to the login page and back. It is deleted on return and never holds a login token.</p>
+
+<blockquote><b>Decision.</b> ADR-013 now describes what ships: the platform sets PKCE on clients it creates, refuses to take over one without it, and the operator's upgrade tool sets it on older clients. Running that tool is a required step when upgrading to S46. The browser may hold two named, token-free entries.</blockquote>
+
+<figure>
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<text x="10" y="20" font-weight="700">Registering a host app</text>
+<rect x="10" y="32" width="160" height="44" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="90" y="58" text-anchor="middle">Operator registers app</text>
+<rect x="230" y="32" width="170" height="44" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="315" y="52" text-anchor="middle">Client exists</text><text x="315" y="68" text-anchor="middle">already?</text>
+<line x1="170" y1="54" x2="230" y2="54" stroke="#59636e" marker-end="url(#a)"/>
+<rect x="470" y="10" width="280" height="40" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="35" text-anchor="middle">No: create it with PKCE on</text>
+<rect x="470" y="60" width="280" height="40" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="85" text-anchor="middle">Yes, ours and PKCE on: reuse it</text>
+<rect x="470" y="110" width="280" height="40" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="610" y="135" text-anchor="middle">Yes, no PKCE: refuse (conflict), change nothing</text>
+<line x1="400" y1="54" x2="470" y2="30" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="400" y1="54" x2="470" y2="80" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="400" y1="54" x2="470" y2="130" stroke="#59636e" marker-end="url(#a)"/>
+<text x="10" y="195" font-weight="700">Upgrading the stack</text>
+<rect x="10" y="205" width="250" height="40" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="135" y="230" text-anchor="middle">Operator runs tools/realm-upgrade</text>
+<rect x="320" y="205" width="430" height="40" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="535" y="230" text-anchor="middle">PKCE on for every client the platform made; others untouched</text>
+<line x1="260" y1="225" x2="320" y2="225" stroke="#59636e" marker-end="url(#a)"/>
+</svg>
+<figcaption>The platform only ever creates sign-in clients. Older ones are fixed by the operator's upgrade tool, which already runs with full login-server rights.</figcaption>
+</figure>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><b>A. Fix the text: refuse, then the upgrade tool reconciles</b></td><td class="good">Chosen</td><td>The platform's registration account keeps create-only rights. The upgrade tool already needs full login-server rights for an earlier upgrade, so no new credential is added. Security accepted this design when it reviewed the code (PR #1173).</td></tr>
+<tr><td>B. Fix the code: let the platform edit clients</td><td class="bad">Rejected</td><td>Edit rights cover every sign-in client in the login server, including the console's own and the API's. A leaked platform credential could then weaken sign-in for every customer, all to automate a one-time upgrade step.</td></tr>
+<tr><td>C. The always-running server fixes clients at start-up with an admin password</td><td class="bad">Rejected</td><td>Same reach as B, and the admin secret sits in the running service for good instead of being used once by an operator.</td></tr>
+<tr><td>D. Leave the text and call the code a deviation</td><td class="bad">Rejected</td><td>Someone reading D3 later would "fix" the code towards option B.</td></tr>
+</table>
+
+<h2>The corrected rules</h2>
+<dl>
+<dt>E3-1 Create sets PKCE</dt><dd>Every sign-in client the platform creates has PKCE S256 on and a marker (<code>nava.registered</code>) saying the platform made it.</dd>
+<dt>E3-2 Taking over never edits</dt><dd>An existing client is reused only if it carries the marker and already matches, PKCE included. Anything else is refused with a conflict and nothing is written. The registration account is never given edit rights.</dd>
+<dt>E3-3 The upgrade tool fixes older clients</dt><dd><code>tools/realm-upgrade</code> switches PKCE on for every marked client and touches no unmarked one. It is safe to run twice. Running it is required when upgrading to S46 or later.</dd>
+<dt>E3-4 Two browser entries, no tokens</dt><dd>The console may keep exactly two entries in the tab's temporary storage: the reload guard and the one-time sign-in record. Nothing in long-lived storage, cookies or the address bar, and never a token. A test fails if that changes.</dd>
+</dl>
+
+<h2>The fix</h2>
+<p>No code change: the code already does this and is tested. This record and a pointer in ADR-013 are the whole change. After acceptance the Technical Lead updates the handbook (the ADR-013 page, the S46 story page, a decision-log entry) and the operator upgrade note, so it says to run the tool when upgrading to S46, not only from before S23.</p>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
+<tr><td>Between upgrading an older stack to S46 and running the upgrade tool, the console's own sign-in client still accepts a sign-in without PKCE and still lets someone sign in by sending a password straight to the login server. Partner-app clients are not affected: the platform has created them with PKCE since S23. No customer can reach another customer's data through this.</td><td>Low before M1; medium if an upgraded system ran in production without the tool</td><td>No production install exists before the first milestone release (M1). The upgrade note makes the step required, and the tool is safe to rerun. The security reviewer ruled the upgrade note enough. Two follow-ups are recorded: a test of this exact upgrade step, and a start-up check that warns if the step was forgotten.</td></tr>
+<tr><td>Re-registering an older host app before running the tool gives a conflict.</td><td>Low</td><td>It fails safely with nothing changed. For a client the platform made, run the tool and retry; it succeeds if the rest of its settings match the request. A client the platform did not make is never taken over; register the app under a new name.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>Code read on the S46 story branch (commit 66b4df9d0): <code>internal/identity/keycloak/hostclient.go</code> creates with PKCE, adopts only a matching marked client, otherwise returns a conflict, and states it never edits; <code>tools/realm-upgrade/realm-upgrade.mjs</code> steps 4 and 5; <code>console/src/auth/session.ts</code> lists the two allowed storage keys.</li>
+<li>Tests already green on the branch: <code>TestHostClientsRequirePKCE</code> shows an older marked client accepts a sign-in without PKCE before the tool runs and refuses it after, while an unmarked client is left alone. The console guard test goes red on any extra storage key, a token-shaped value, or the sign-in record in long-lived storage.</li>
+</ul>
+
+<h2>Invariants</h2>
+<p>Checked against the nine platform invariants in ADR-001 §1 (the project description lists none). Tenant isolation and least exposure hold and are the reason for the choice: no credential gains rights, and no browser entry holds a token. The others are not touched.</p>
+
+</main></body></html>

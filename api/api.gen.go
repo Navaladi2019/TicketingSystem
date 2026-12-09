@@ -966,6 +966,9 @@ type Me struct {
 	TenantDisplayName *string            `json:"tenant_display_name"`
 	TenantId          openapi_types.UUID `json:"tenant_id"`
 
+	// TenantTimeZone The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag.
+	TenantTimeZone string `json:"tenant_time_zone"`
+
 	// UserId The platform principal id, not the IdP user id.
 	UserId openapi_types.UUID `json:"user_id"`
 }
@@ -1731,7 +1734,7 @@ type ServerInterface interface {
 	// PutTenantDisplayName Set, change or clear the tenant's display name (tenant admin)
 	// (PUT /api/v1/tenant/settings/display-name)
 	PutTenantDisplayName(w http.ResponseWriter, r *http.Request, params PutTenantDisplayNameParams)
-	// GetTenantTimeZone Read the tenant's numbering time zone (any member)
+	// GetTenantTimeZone Read the tenant's numbering time zone (tenant admin)
 	// (GET /api/v1/tenant/settings/time-zone)
 	GetTenantTimeZone(w http.ResponseWriter, r *http.Request)
 	// PutTenantTimeZone Set the tenant's numbering time zone (tenant admin)
@@ -10344,7 +10347,7 @@ type StrictServerInterface interface {
 	// PutTenantDisplayName Set, change or clear the tenant's display name (tenant admin)
 	// (PUT /api/v1/tenant/settings/display-name)
 	PutTenantDisplayName(ctx context.Context, request PutTenantDisplayNameRequestObject) (PutTenantDisplayNameResponseObject, error)
-	// GetTenantTimeZone Read the tenant's numbering time zone (any member)
+	// GetTenantTimeZone Read the tenant's numbering time zone (tenant admin)
 	// (GET /api/v1/tenant/settings/time-zone)
 	GetTenantTimeZone(ctx context.Context, request GetTenantTimeZoneRequestObject) (GetTenantTimeZoneResponseObject, error)
 	// PutTenantTimeZone Set the tenant's numbering time zone (tenant admin)

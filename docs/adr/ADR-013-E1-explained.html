@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 erratum E1 explained: where the tenant's name in the console header comes from</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-E1 · issue TICK-1391 · corrects ADR-013 D8 ("Names") and PLAN-014 C3 · RFC-032 rev 1 · source: TICK-1375 (P14-04, PR #1175)</span>
+
+<h1>The design promised the console would show the customer's name, but nothing stores that name. We add it, and make edits to it safe</h1>
+
+<h2>In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>The top bar of the new web console should show which customer organisation (a <em>tenant</em>) the user is working in, by name.</dd>
+<dt>Today</dt><dd>The design (ADR-013) said that name is read "from the tenant's own row" in the database. That row has no name, and the sign-up step for a new customer never asks for one. The sign-in system (Keycloak) cannot help: it stores each customer under a machine name like <code>t-1f3e…</code>. The engineer building the screens' data left the name out rather than make one up.</dd>
+<dt>What's new</dt><dd>Each tenant gets an optional name. The platform operator can give it when creating the tenant. The tenant's own administrator can set or change it later. The console shows it when it is set, and shows nothing for the tenant when it is not. It never shows an email address or an internal id instead.</dd>
+<dt>Also new</dt><dd>Changing the name, or the tenant's time zone (an existing setting), now requires the browser to send back a fingerprint of the value it last saw. If someone else changed it in the meantime, the save is refused with a clear "it changed" answer instead of silently overwriting their change. This is a rule every write on the platform must follow (invariant I4). The time-zone setting did not follow it yet.</dd>
+<dt>Who is affected</dt><dd>Users see a name in the header once their admin sets it. Tenant admins get one new setting. Callers of the time-zone setting must now send the fingerprint. Today those callers are only our own test scripts, which are updated in the same change.</dd>
+<dt>Risks</dt><dd>An admin could choose a misleading name, for example "Nava Support". Only that tenant's own users see it, so it is rated Low and recorded as <code>AR-TICK-1391-01</code>.</dd>
+<dt>How we'll know it worked</dt><dd>The delivery task's tests: the program and the database refuse exactly the same names; a stale save is refused; one tenant's admin cannot read or change another tenant's name; old sign-up requests still replay.</dd>
+</dl>
+
+<h2>1. The problem we faced</h2>
+<p>Words used below:</p>
+<ul>
+<li><strong>Onboarding</strong> is the operator's one call that creates a tenant.</li>
+<li><strong>Replay</strong> is sending that same call again after a failure. It must never create a second tenant or change the first one. The system recognises a replay by a fingerprint (<em>hash</em>) of the request body.</li>
+<li><strong>RLS</strong> (row-level security) is the database rule that lets a request see only its own tenant's rows.</li>
+</ul>
+<table><thead><tr><th>The design said</th><th>What exists</th></tr></thead><tbody>
+<tr><td>The header shows <code>Me.tenant_display_name</code>, "from the tenant's own row".</td><td>The <code>tenants</code> table holds an id, a state, the onboarding hash, a creation time and a time zone. It has no name.</td></tr>
+<tr><td>(implied) the sign-in system knows the tenant's name</td><td>Its organisation name is the machine alias <code>t-&lt;tenant id&gt;</code>.</td></tr>
+<tr><td>The field is always a string.</td><td>Tenants created before this change would have no honest value.</td></tr>
+</tbody></table>
+
+<h2>2. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>A. A name column on the tenant row</strong>, optional at onboarding and editable by the tenant admin</td><td class="good">Chosen. It copies how the time-zone setting already works, and costs one delivery task.</td></tr>
+<tr><td>B. Read the name from the sign-in system</td><td class="bad">Rejected. That system holds only a machine name. We would still have to collect the name, write it in two places, and only the operator could edit it, unless tenant admins got access to the sign-in system's admin interface, which the design forbids.</td></tr>
+<tr><td>C. Leave the name out for now</td><td class="bad">Rejected, but kept as the fallback if the task slips. It is free today, but it reopens an accepted design later and leaves users without a cue about where they are.</td></tr>
+<tr><td>D. Reuse the label of the customer's login button</td><td class="bad">Rejected. It usually says "Okta" or "Corporate SSO", not the company name, and a tenant can have more than one.</td></tr>
+<tr><td>Declare settings exempt from the "no silent overwrite" rule</td><td class="bad">Rejected by the CTO. Narrowing a platform invariant needs a new superseding decision. The fix is cheap.</td></tr>
+</tbody></table>
+
+<h2>3. The decision</h2>
+<figure><svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="10" y="20" width="150" height="54" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="85" y="43" text-anchor="middle">Operator</text><text x="85" y="61" text-anchor="middle" font-size="11">creates tenant, name optional</text>
+<rect x="10" y="200" width="150" height="54" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="85" y="223" text-anchor="middle">Tenant admin</text><text x="85" y="241" text-anchor="middle" font-size="11">sets or changes name</text>
+<rect x="285" y="105" width="170" height="80" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="370" y="132" text-anchor="middle" font-weight="700">tenants row</text><text x="370" y="152" text-anchor="middle" font-size="12">display_name (may be empty)</text><text x="370" y="170" text-anchor="middle" font-size="11">own row only (RLS)</text>
+<rect x="560" y="105" width="150" height="80" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="635" y="132" text-anchor="middle">Console header</text><text x="635" y="152" text-anchor="middle" font-size="11">shows the name, or</text><text x="635" y="168" text-anchor="middle" font-size="11">nothing if not set</text>
+<line x1="160" y1="47" x2="285" y2="125" stroke="#59636e" marker-end="url(#a)"/><text x="190" y="78" font-size="11" fill="#59636e">onboarding (audited)</text>
+<line x1="160" y1="227" x2="285" y2="165" stroke="#59636e" marker-end="url(#a)"/><text x="170" y="208" font-size="11" fill="#59636e">PUT + If-Match (audited)</text>
+<line x1="455" y1="145" x2="560" y2="145" stroke="#59636e" marker-end="url(#a)"/><text x="470" y="137" font-size="11" fill="#59636e">GET /me</text>
+<text x="370" y="225" text-anchor="middle" font-size="11" fill="#cf222e">stale fingerprint → 412 "it changed"; none → 428</text>
+<text x="370" y="243" text-anchor="middle" font-size="11" fill="#cf222e">no '@', no hidden or control characters, max 128</text>
+</svg><figcaption>Two writers, one reader. Every write is checked against the value the writer saw, and every write is audited.</figcaption></figure>
+
+<table><thead><tr><th>Rule</th><th>In plain words</th></tr></thead><tbody>
+<tr><td>E1-1 Column</td><td>A new, optional <code>display_name</code> on the tenant row. Two tenants may have the same name. A "names must be unique" rule is banned, because the "name taken" answer would reveal that another customer exists.</td></tr>
+<tr><td>E1-2, E1-3 What a name may contain</td><td>1–128 characters. No <code>@</code>, including look-alikes such as <code>＠</code>, so it can never look like an email. No invisible or control characters that could reverse or hide text in the header. No spaces at either end. Stored in one standard Unicode form. The program checks this first, and the database checks the same rules again as a backstop. A test proves the two agree on every sample.</td></tr>
+<tr><td>E1-4, E1-5 Database change</td><td>A quick change that adds the column without rewriting data. The existing "own row only" rule is renamed <code>tenants_own_row_update</code> to say what it does. Database permissions are listed in the one permissions file (<code>db/grants.yaml</code>) and the audit list. The background worker gets no access to the name.</td></tr>
+<tr><td>E1-6 Onboarding</td><td>Optional field. It is part of the request fingerprint: resending the same request is safe, and resending the same request with a different name is refused. An old request with no name still completes. The first name is written into the onboarding audit entry.</td></tr>
+<tr><td>E1-7, E1-8 Editing</td><td>Only the tenant's admins, only their own tenant. Each read returns a fingerprint (an <em>ETag</em>) of the current value, and a save must send it back (<code>If-Match</code>). A missing fingerprint gives <code>428</code>. A stale one gives <code>412</code>, and nothing changes. A successful save returns the new fingerprint. Resending a save is never applied twice. The time-zone setting gets exactly the same treatment.</td></tr>
+<tr><td>E1-9 Time-zone break</td><td>Recorded in the API changelog (<code>api/CHANGELOG.md</code>) as a breaking change. Our own test scripts are updated in the same change.</td></tr>
+<tr><td>E1-10 What the console shows</td><td><code>/me</code> returns the name, or nothing. The header shows it as plain text, never as HTML. When there is no name it shows nothing for the tenant, never an id or an email.</td></tr>
+<tr><td>E1-11 Standing rules</td><td>A rename sends no event to other systems. The name is never written to logs. A list showing the names of several tenants (a "switch tenant" picker) is out of scope and needs its own security review.</td></tr>
+</tbody></table>
+
+<h2>4. The fix and how it is delivered</h2>
+<p>There is one delivery task under the console story S46: <strong>"P14-04b: tenant display name + settings If-Match"</strong>. It is one pull request, with its tests written first. The console-shell task (P14-05) does not wait: it already handles "no name", and needs P14-04b merged only before its final acceptance run. If P14-04b slips, the header simply shows no tenant name (option C), and the shell still works.</p>
+
+<h2>5. What we are accepting</h2>
+<table><thead><tr><th>Risk</th><th>Rating</th><th>Why accepted</th></tr></thead><tbody>
+<tr><td>An admin picks a misleading name (AR-TICK-1391-01)</td><td>Low</td><td>Only that tenant's own users see it, and the name is the admin's choice.</td></tr>
+<tr><td>Existing tenants show no name until their admin sets one</td><td>Low</td><td>The header degrades honestly, and the admin can fix it in the settings.</td></tr>
+<tr><td>Time-zone callers that do not send the fingerprint get <code>428</code></td><td>Low</td><td>Only our own scripts call it, and they are fixed in the same change. The rule allows no softer option.</td></tr>
+<tr><td>A value changed A→B→A lets a save based on the first A through</td><td>Accepted</td><td>For a single value nothing is lost: the admin overwrites exactly what they saw.</td></tr>
+</tbody></table>
+
+<h2>6. Evidence</h2>
+<ul>
+<li>Code read at <code>main</code> 9dce5c2b4: the <code>tenants</code> table migration; <code>CreateTenantOrg</code>, which sets the organisation name to its alias; <code>idempotency.RequestHash</code>, which hashes the raw request body; <code>SetTimeZone</code>, which locks the row and then overwrites with no version check.</li>
+<li>Reviews (archived under <code>docs/adr/ADR-013/E1/critique/</code>):
+<ul>
+<li>Technical Architect: round 1 changes (I4 blocking), then the re-check approved.</li>
+<li>Security &amp; Multi-Tenancy: approved, with the content policy and the tests.</li>
+<li>Postgres: no new blocking issue; lock profile, constraint and policy rename.</li>
+<li>CTO: rulings on each point.</li>
+</ul></li>
+<li>No spike was needed: every finding came from source and documentation. The one open fact is whether the database accepts its Unicode normalise function inside a constraint. The migration settles that in CI, and a fallback is written down.</li>
+<li>Tests red → green arrive with P14-04b.</li>
+</ul>
+<p class="src">Design record: <code>docs/adr/ADR-013-E1-tenant-display-name.md</code>. RFC: <code>docs/adr/ADR-013/E1/rfc/</code> (rev 0, rev 1).</p>
+</main></body></html>

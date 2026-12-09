@@ -6,6 +6,8 @@ Changes to the `/api/v1` contract (`api/openapi.yaml`, `api/paths/`, `api/errors
 
 ### Added
 
+- `Me.tenant_time_zone` (`string`, an IANA zone, required, never null; read by every member): the console takes the tenant time zone from `GET /api/v1/me` for every role (ADR-013-E2). `GET` and `PUT /api/v1/tenant/settings/time-zone` are unchanged and stay tenant-admin only. The spec diff is additive, so `api/approved-breaking-changes.txt` has no entry. (TICK-1440)
+
 - Tenant display name (ADR-013-E1): `GET` and `PUT /api/v1/tenant/settings/display-name` (`getTenantDisplayName`, `putTenantDisplayName`), tenant admin only; `Me.tenant_display_name` (`string | null`, read by every member); an optional `display_name` on `POST /api/v1/operator/tenants` (`OnboardTenantRequest`). New problem code `invalid_display_name` (422, pointer `/display_name`, the value is never echoed). Both `GET` answers and every `PUT` 200 carry an `ETag` header, and `PUT` needs `If-Match`. (TICK-1393)
 - Console reads (ADR-013): `GET /api/v1/principals` (`listPrincipals`), `GET /api/v1/entity-types/{key}/capabilities` (`getEntityTypeCapabilities`) and `Me.display_name`. (TICK-1375)
 - `GET` and `PUT /api/v1/embedding-clients/{client_id}` (`getEmbeddingClient`, `putEmbeddingClient`): a tenant admin enables a registered host app for the tenant with its state, allowed origins and rate-limit share, and reads the row back. Both answers carry the read-only pair `organization_alias` and `idp_hint`. New problem codes `embedding_client_not_registered` (404) and `unknown_field` (400). (TICK-815)
