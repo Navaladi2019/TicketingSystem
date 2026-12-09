@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { signIn } from "~/auth/session"
 import { areasFor, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
-import { Shell } from "~/shell/Shell"
+import { exitFrom, Shell, tenantLabel } from "~/shell/Shell"
 import { ApiErrorState, ForbiddenState, NotFoundState, StatePanel } from "~/states/states"
 import { InboxIcon } from "lucide-react"
 
@@ -15,7 +15,8 @@ function AreaPage({ area }: { area: Area }) {
   const t = useT()
   const me = useMe()
   if (!me.data) return null
-  if (!areasFor(me.data).includes(area)) return <ForbiddenState />
+  const areas = areasFor(me.data)
+  if (!areas.includes(area)) return <ForbiddenState admin={area === "admin"} tenant={tenantLabel(me.data)} {...(exitFrom(areas, area) ? { exit: exitFrom(areas, area)! } : {})} />
   return (
     <StatePanel testId={`area-${area}`} icon={<InboxIcon className="size-10" />} title={t(TITLES[area])} body={t("area.empty")} />
   )

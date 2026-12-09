@@ -56,9 +56,41 @@ export function Spinner() {
   )
 }
 
-export function ForbiddenState() {
+export type AreaPath = "/portal" | "/workspace" | "/admin"
+
+/** A way out of a dead end: the first area the caller can open. */
+export interface Exit {
+  to: AreaPath
+  label: MessageId
+}
+
+/**
+ * 403. For the Admin area it uses the design's copy and names the tenant (text only; nothing when the
+ * tenant has no display name). `exit` is a button to the first area the caller can open.
+ */
+export function ForbiddenState({ admin = false, tenant = "", exit }: { admin?: boolean; tenant?: string; exit?: Exit }) {
   const t = useT()
-  return <StatePanel testId="state-forbidden" icon={<ShieldAlertIcon className="size-10" />} title={t("state.forbidden.title")} body={t("state.forbidden.body")} alert />
+  const title = admin ? t("state.forbidden.admin.title") : t("state.forbidden.title")
+  const body = admin ? (tenant ? t("state.forbidden.admin.body", { tenant }) : t("state.forbidden.admin.bodyNoTenant")) : t("state.forbidden.body")
+  return (
+    <StatePanel testId="state-forbidden" icon={<ShieldAlertIcon className="size-10" />} title={title} body={body} alert>
+      {exit ? (
+        <Button variant="outline" render={<Link to={exit.to} />}>
+          {t("state.forbidden.goTo", { area: t(exit.label) })}
+        </Button>
+      ) : null}
+    </StatePanel>
+  )
+}
+
+/** Sign-in could not finish (a failed callback, or a token bound to several tenants): not "session ended". */
+export function SignInErrorState({ error, onSignIn }: { error: "callback" | "organization" | "config"; onSignIn: () => void }) {
+  const t = useT()
+  return (
+    <StatePanel testId="state-sign-in-error" icon={<LockKeyholeIcon className="size-10" />} title={t("state.signInError.title")} body={t(`state.error.${error}`)} alert>
+      <Button onClick={onSignIn}>{t("state.error.action")}</Button>
+    </StatePanel>
+  )
 }
 
 /** The reference 404: the record or page is not there, or the caller cannot see it (the API does not say which). */

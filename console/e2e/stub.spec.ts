@@ -29,8 +29,14 @@ test("sign in through the redirect, reload, sign out; no token in storage; CSP c
   page.on("pageerror", (e) => pageErrors.push(e.message))
 
   await page.goto(stub.url + "/")
+  // The account button is a 44px hit area (UX), in an unscaled viewport.
+  const box = await page.getByTestId("account-menu").boundingBox()
+  expect(box!.width).toBeGreaterThanOrEqual(44)
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  await page.getByTestId("account-menu").click()
   await expect(page.getByTestId("user-name")).toHaveText("Ada Lovelace")
-  await expect(page.getByTestId("tenant-name")).toHaveText("Acme Corp")
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("tenant-name")).toHaveText("Acme Corp · Fulfiller")
   await expect(page).toHaveURL(/\/portal$/)
   expect(page.url()).not.toMatch(/code=|state=/)
   expect(stub.stats.scopes).toEqual(["openid organization"])
@@ -47,13 +53,13 @@ test("sign in through the redirect, reload, sign out; no token in storage; CSP c
 
   const before = stub.stats.authorizes
   await page.reload()
-  await expect(page.getByTestId("user-name")).toBeVisible()
+  await expect(page.getByTestId("account-menu")).toBeVisible()
   expect(stub.stats.authorizes).toBe(before + 1) // a top-level redirect, answered with no prompt
 
   await page.getByRole("button", { name: /account menu/ }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await expect(page).toHaveURL(stub.url + "/")
-  await expect(page.getByTestId("user-name")).toBeVisible() // the stub's SSO session is always alive; the point is the round trip
+  await expect(page.getByTestId("account-menu")).toBeVisible() // the stub's SSO session is always alive; the point is the round trip
 
   expect(await violations()).toEqual([])
   expect(pageErrors).toEqual([])
@@ -62,9 +68,9 @@ test("sign in through the redirect, reload, sign out; no token in storage; CSP c
 test("refresh rotation: every call refreshes once, a rotated token is never reused", async ({ page }) => {
   stub = await startStub({ dist, expiresIn: 30 }) // under 60 s left, so every getToken() refreshes
   await page.goto(stub.url + "/")
-  await expect(page.getByTestId("user-name")).toBeVisible()
-  // /me and the time zone are fetched together: single-flight, one refresh serves both.
-  await expect.poll(() => stub!.stats.apiCalls.length).toBeGreaterThanOrEqual(2)
+  await expect(page.getByTestId("account-menu")).toBeVisible()
+  // The token has under 60 s left, so the first API call refreshes before it is sent.
+  await expect.poll(() => stub!.stats.apiCalls.length).toBeGreaterThanOrEqual(1)
   expect(stub.stats.reusedRefreshTokens).toBe(0)
   expect(stub.stats.refreshes).toBeGreaterThanOrEqual(1)
   expect(stub.stats.badVerifiers).toBe(0)
@@ -73,16 +79,17 @@ test("refresh rotation: every call refreshes once, a rotated token is never reus
 test("a display name with markup is text, not elements", async ({ page }) => {
   stub = await startStub({ dist, me: { display_name: '<img src=x onerror="window.__pwned=1">', tenant_display_name: "<b>Acme</b>" } })
   await page.goto(stub.url + "/")
+  await page.getByTestId("account-menu").click()
   await expect(page.getByTestId("user-name")).toHaveText('<img src=x onerror="window.__pwned=1">')
-  await expect(page.getByTestId("tenant-name")).toHaveText("<b>Acme</b>")
-  expect(await page.locator("header img, header b").count()).toBe(0)
+  await expect(page.getByTestId("tenant-name")).toHaveText("<b>Acme</b> · Fulfiller")
+  expect(await page.locator("header img, header b, aside b, [role=menu] img").count()).toBe(0)
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
 })
 
 test("no tenant label when tenant_display_name is null", async ({ page }) => {
   stub = await startStub({ dist, me: { tenant_display_name: null } })
   await page.goto(stub.url + "/")
-  await expect(page.getByTestId("user-name")).toBeVisible()
+  await expect(page.getByTestId("account-menu")).toBeVisible()
   await expect(page.getByTestId("tenant-name")).toHaveCount(0)
   expect(await page.locator("body").innerText()).not.toContain("acme")
 })

@@ -47,7 +47,7 @@ describe("i18n", () => {
 
   it("formats ICU messages", () => {
     const t = createTranslator("en")
-    expect(t("header.timeZone", { zone: "CET" })).toBe("Times are shown in CET")
+    expect(t("time.zoneCaption", { zone: "CET" })).toBe("Times are shown in CET")
   })
 
   it("labelOf returns the schema label, or the key", () => {

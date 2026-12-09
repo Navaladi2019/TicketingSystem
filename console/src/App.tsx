@@ -8,7 +8,7 @@ import { ApiProvider } from "~/api/context"
 import { signIn, useSession, type Session } from "~/auth/session"
 import { I18nProvider, resolveLocale, uiLabels, useI18n, useT } from "~/i18n/i18n"
 import { createAppRouter } from "~/routes/router"
-import { SessionExpiredState, Spinner, StatePanel, UpdateAvailableState } from "~/states/states"
+import { SignInErrorState, Spinner, StatePanel, UpdateAvailableState } from "~/states/states"
 import { LogOutIcon } from "lucide-react"
 
 function Gate({ queryClient, updateAvailable }: { queryClient: QueryClient; updateAvailable: boolean }) {
@@ -26,9 +26,7 @@ function Gate({ queryClient, updateAvailable }: { queryClient: QueryClient; upda
         </StatePanel>
       )
     case "error":
-      return (
-        <SessionExpiredState onSignIn={() => void signIn("/")} />
-      )
+      return <SignInErrorState error={session.error ?? "callback"} onSignIn={() => void signIn("/")} />
     default:
       return (
         <div className="grid min-h-svh place-items-center">

@@ -6,19 +6,32 @@ import { axeViolations, fakeApi, ME, renderApp } from "./harness"
 const auth = vi.hoisted(() => ({ signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn(), signIn: vi.fn() }))
 vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), ...auth }))
 
+async function openMenu() {
+  await page.getByTestId("account-menu").click()
+}
+
 describe("the shell", () => {
-  it("shows the user's name, the tenant's display name and the tenant time zone", async () => {
+  it("shows the brand and area in the top bar, the name in the menu, the tenant and role in the sidebar", async () => {
+    const { api } = fakeApi()
+    await renderApp(api)
+    await expect.element(page.getByTestId("account-menu")).toBeVisible()
+    expect(document.querySelector('[data-testid="account-menu"]')!.textContent).toContain("AL")
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Fulfiller")
+    await openMenu()
+    await expect.element(page.getByTestId("user-name")).toHaveTextContent("Ada Lovelace")
+  })
+
+  it("does not put a permanent time-zone line in the header", async () => {
     const { api } = fakeApi({ timeZone: "Europe/Berlin" })
     await renderApp(api)
-    await expect.element(page.getByTestId("user-name")).toHaveTextContent("Ada Lovelace")
-    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp")
-    await expect.element(page.getByText("Times are shown in Europe/Berlin")).toBeVisible()
+    await expect.element(page.getByTestId("account-menu")).toBeVisible()
+    expect(document.body.textContent).not.toContain("Times are shown")
   })
 
   it("shows no tenant label when tenant_display_name is null: never the id, alias or an email", async () => {
     const { api } = fakeApi({ me: { tenant_display_name: null } })
     await renderApp(api)
-    await expect.element(page.getByTestId("user-name")).toBeVisible()
+    await expect.element(page.getByTestId("account-menu")).toBeVisible()
     expect(document.querySelector('[data-testid="tenant-name"]')).toBeNull()
     expect(document.body.textContent).not.toContain(ME.tenant_id)
     expect(document.body.textContent).not.toContain(ME.idp_alias)
@@ -27,7 +40,7 @@ describe("the shell", () => {
   it("shows no tenant label before TICK-1393: the field is absent", async () => {
     const { api } = fakeApi({ me: { tenant_display_name: undefined } })
     await renderApp(api)
-    await expect.element(page.getByTestId("user-name")).toBeVisible()
+    await expect.element(page.getByTestId("account-menu")).toBeVisible()
     expect(document.querySelector('[data-testid="tenant-name"]')).toBeNull()
   })
 
@@ -35,8 +48,9 @@ describe("the shell", () => {
     const evil = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script>'
     const { api } = fakeApi({ me: { display_name: evil, tenant_display_name: "<b>Acme</b>" } })
     await renderApp(api)
+    await openMenu()
     await expect.element(page.getByTestId("user-name")).toHaveTextContent(evil)
-    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("<b>Acme</b>")
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("<b>Acme</b> · Fulfiller")
     expect(document.querySelector('[data-testid="user-name"] img, [data-testid="user-name"] script')).toBeNull()
     expect(document.querySelector('[data-testid="tenant-name"] b')).toBeNull()
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined()
@@ -45,6 +59,7 @@ describe("the shell", () => {
   it("never uses the display name as an identity: not in an attribute, a link or an id", async () => {
     const { api } = fakeApi({ me: { display_name: "Zed Unique" } })
     await renderApp(api)
+    await openMenu()
     await expect.element(page.getByTestId("user-name")).toHaveTextContent("Zed Unique")
     // aria-label is the control's accessible name, a label like the visible text; anything else would be identity.
     const attrs = [...document.querySelectorAll("*")].flatMap((e) => [...e.attributes].filter((a) => a.name !== "aria-label").map((a) => a.value))
@@ -54,6 +69,7 @@ describe("the shell", () => {
   it("falls back to User + short id for a null display name", async () => {
     const { api } = fakeApi({ me: { display_name: null } })
     await renderApp(api)
+    await openMenu()
     await expect.element(page.getByTestId("user-name")).toHaveTextContent("User 0b9f1c2e")
   })
 
@@ -79,6 +95,22 @@ describe("the shell", () => {
     await expect.element(page.getByTestId("state-forbidden")).toBeVisible()
   })
 
+  it("the admin 403 uses the design copy, names the tenant and offers a way out", async () => {
+    const { api } = fakeApi({ me: { group_paths: [{ id: "b", path: "service-desk" }] } })
+    await renderApp(api, "/admin")
+    await expect.element(page.getByText("You don't have access to the admin console")).toBeVisible()
+    await expect.element(page.getByText("Ask an admin of Acme Corp to add you.", { exact: false })).toBeVisible()
+    await expect.element(page.getByRole("link", { name: "Go to Portal" })).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it("the admin 403 names no tenant when there is no display name", async () => {
+    const { api } = fakeApi({ me: { group_paths: [], tenant_display_name: null } })
+    await renderApp(api, "/admin")
+    await expect.element(page.getByText("Ask a tenant admin to add you.", { exact: false })).toBeVisible()
+    expect(document.body.textContent).not.toContain(ME.idp_alias)
+  })
+
   it("an unknown path shows the reference 404", async () => {
     const { api } = fakeApi()
     await renderApp(api, "/nope")
@@ -96,17 +128,10 @@ describe("the shell", () => {
     expect(auth.signOut).toHaveBeenCalled()
   })
 
-  it("falls back to UTC, named, for a caller who cannot read the tenant time zone", async () => {
-    const { NavaProblem } = await import("@nava/sdk")
-    const { api } = fakeApi({ timeZone: new NavaProblem({ status: 403, code: "forbidden", title: "forbidden", detail: "" }) })
-    await renderApp(api)
-    await expect.element(page.getByText("Times are shown in UTC")).toBeVisible()
-  })
-
   it("passes axe on the signed-in shell", async () => {
     const { api } = fakeApi()
     await renderApp(api)
-    await expect.element(page.getByTestId("user-name")).toBeVisible()
+    await expect.element(page.getByTestId("account-menu")).toBeVisible()
     expect(await axeViolations()).toEqual([])
   })
 

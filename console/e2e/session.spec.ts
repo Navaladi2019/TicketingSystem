@@ -29,7 +29,7 @@ async function signIn(page: Page) {
   await page.locator("#username").fill(ALICE.username)
   await page.locator("#password").fill(ALICE.password)
   await page.locator("#kc-login").click()
-  await expect(page.getByTestId("user-name")).toBeVisible()
+  await expect(page.getByTestId("account-menu")).toBeVisible()
 }
 
 async function storageDump(page: Page) {
@@ -65,7 +65,7 @@ test("sign in, see the shell, reload with no prompt, sign out", async ({ page })
 
   // Reload: tokens are gone from memory, so the console goes to Keycloak and back with no prompt.
   await page.reload()
-  await expect(page.getByTestId("user-name")).toBeVisible()
+  await expect(page.getByTestId("account-menu")).toBeVisible()
   await expect(page.locator("#username")).toHaveCount(0)
   await expect(page).toHaveURL(/\/portal$/) // the deep link survived
 
@@ -75,7 +75,7 @@ test("sign in, see the shell, reload with no prompt, sign out", async ({ page })
   await expect(page.locator("#username")).toBeVisible()
   await page.goto("/")
   await expect(page.locator("#username")).toBeVisible()
-  await expect(page.getByTestId("user-name")).toHaveCount(0)
+  await expect(page.getByTestId("account-menu")).toHaveCount(0)
 
   expect(await w.csp()).toEqual([])
   expect(w.problems).toEqual([])
@@ -85,14 +85,14 @@ test("signing out in one tab signs out the other", async ({ page, context }) => 
   await signIn(page)
   const other = await context.newPage()
   await other.goto("/")
-  await expect(other.getByTestId("user-name")).toBeVisible() // SSO session: no prompt in the second tab
+  await expect(other.getByTestId("account-menu")).toBeVisible() // SSO session: no prompt in the second tab
 
   await page.getByRole("button", { name: /account menu/ }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await expect(page.locator("#username")).toBeVisible()
 
   await expect(other.getByTestId("state-signed-out")).toBeVisible()
-  await expect(other.getByTestId("user-name")).toHaveCount(0)
+  await expect(other.getByTestId("account-menu")).toHaveCount(0)
 })
 
 test("an unknown path shows the reference 404 inside the signed-in shell", async ({ page }) => {

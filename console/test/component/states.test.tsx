@@ -11,6 +11,7 @@ import {
   OfflineState,
   ServerErrorState,
   SessionExpiredState,
+  SignInErrorState,
   Spinner,
   UpdateAvailableState,
 } from "~/states/states"
@@ -34,6 +35,8 @@ describe("shared states (G5)", () => {
   const cases: Array<[string, React.ReactNode, string]> = [
     ["403", <ForbiddenState />, "state-forbidden"],
     ["session expired", <SessionExpiredState onSignIn={() => {}} />, "state-session-expired"],
+    ["sign-in failed", <SignInErrorState error="callback" onSignIn={() => {}} />, "state-sign-in-error"],
+    ["more than one tenant", <SignInErrorState error="organization" onSignIn={() => {}} />, "state-sign-in-error"],
     ["412 conflict", <ConflictState onReload={() => {}} />, "state-conflict"],
     ["update available", <UpdateAvailableState onReload={() => {}} />, "state-update-available"],
     ["offline", <OfflineState onRetry={() => {}} />, "state-offline"],
@@ -57,6 +60,19 @@ describe("shared states (G5)", () => {
     )
     await expect.element(page.getByTestId("state-not-found")).toBeVisible()
     expect(await axeViolations()).toEqual([])
+  })
+
+  it("session expired says only what to do; a failed sign-in says what failed", async () => {
+    await show(<SessionExpiredState onSignIn={() => {}} />)
+    await expect.element(page.getByText("Sign in again to continue.")).toBeVisible()
+    expect(document.body.textContent).not.toContain("not saved")
+  })
+
+  it("sign-in errors are not shown as 'session ended'", async () => {
+    await show(<SignInErrorState error="organization" onSignIn={() => {}} />)
+    await expect.element(page.getByText("Switch to a single tenant", { exact: false })).toBeVisible()
+    expect(document.body.textContent).not.toContain("session has ended")
+    await expect.element(page.getByRole("button", { name: "Sign in again" })).toBeVisible()
   })
 
   it("the spinner is a named status", async () => {
