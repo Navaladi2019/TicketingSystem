@@ -138,6 +138,14 @@ changed locally goes back to the shipped value. Check the step's output and
 apply your local changes again. A second run, or a run on a fresh realm, prints
 `no changes`.
 
+**Upgrading an existing installation to S46: running this step is
+required.** Host clients the platform registered before S46 accept an
+authorization-code flow **without PKCE** until it runs, and `nava-web` keeps
+its password grant and its old token settings. `nava-core` cannot fix them
+itself: `EnsureHostClient` refuses to adopt a client without S256
+(`ErrClientConflict`) instead of editing it, because the onboarding account
+has no `manage-clients` right (TICK-814).
+
 Since ADR-013 (TICK-1374) the step also sets refresh-token rotation and the
 session limits, requires PKCE S256 on `nava-web` and turns its password grant
 off, and requires PKCE S256 on every host client the platform registered
@@ -146,6 +154,9 @@ not create `nava-test`, the password-grant client of the dev and CI realm
 only: recreate a dev stack's volumes to get it. The production realm template
 is `deploy/keycloak/realm-nava.production.json`; the installer writes
 `nava-web`'s redirect URIs and web origins.
+
+The console's client settings and why they are set so: [Console
+sign-in](../security/13-console-sign-in.md#enforcement-point).
 
 The S23 kit runs the same step; `TestRealmUpgrade*` in
 `internal/identitystack/realm_upgrade_test.go` checks it against a real

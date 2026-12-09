@@ -4,8 +4,8 @@ section: database
 status: delivered
 tables: [principals, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group]
 adrs: [ADR-001, ADR-004-E5, ADR-007]
-stories: [S24]
-sources: [db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
+stories: [S24, S46]
+sources: [db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -35,6 +35,18 @@ only from these rows.
   row of the other kind is tombstoned, never rewritten. Rules and runbook:
   [`docs/data/identity.md`](../../../data/identity.md#integration-principals-tick-821),
   boundary: [integration principals](../security/12-integration-principals.md).
+- **Display names (S46).** `principals.display_name` (`text`, nullable,
+  migration `20261208210000`, TICK-1375) is the name the console shows for a
+  person. Group sync writes it on every sync from Keycloak: the first and
+  last name, else the `displayName` attribute, with control characters
+  dropped and spaces collapsed, at most the code-point limit in
+  `internal/identity/keycloak`. A candidate that holds `@` or equals the
+  username is skipped, so an email or a login name never reaches a screen;
+  with none left the column is `NULL`, and readers send `null` with no
+  fallback. `nava_groupsync` gets the column in its column-level UPDATE
+  grant; no policy changed and there is no index (read by primary key only).
+  It is read by `GET /api/v1/me` and `GET /api/v1/principals` (see
+  [the console](../system/console.md#api-the-console-reads)).
 - **Onboarding.** `tenant_email_domain`, `pending_invite`, `tenant_admin_group`
   and `tenant_auditor_group` are written by onboarding, under policies pinned
   to the tenant while it is `provisioning`. The two group tables point at the

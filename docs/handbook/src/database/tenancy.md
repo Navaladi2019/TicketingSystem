@@ -3,11 +3,11 @@ title: "Tenancy"
 section: database
 status: delivered
 tables: [tenants, tenant_limits]
-stories: [S22]
-operations: [setTenantLimits]
-adrs: [ADR-001, ADR-001-E3]
-sources: [docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml]
-tests: [TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit]
+stories: [S22, S46]
+operations: [setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
+adrs: [ADR-001, ADR-001-E3, ADR-013-E1]
+sources: [db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml]
+tests: [TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit]
 ---
 
 `tenants` is the root of every other table. It is the one table whose tenant
@@ -21,6 +21,40 @@ A tenant starts as `provisioning` and becomes `active`. Onboarding
 (see [RLS](rls.md)) let it write the tenant only while the tenant is
 `provisioning`, and only for the tenant in `app.tenant_id`.
 `onboarding_request_hash` makes a repeated onboarding request idempotent.
+
+## Display name and versioned settings (S46)
+
+ADR-013-E1 (TICK-1393, migrations `20261209120000` and `20261209120100`)
+gives a tenant an optional **display name**, which the console shows beside
+the user's name.
+
+- **`tenants.display_name`**: `text NULL`. `NULL` means no name, and readers
+  send `null` with no fallback (the console then shows no tenant label). It
+  is **not a key**: no UNIQUE constraint and no index, ever, because two
+  tenants may share a name.
+- **`tenants_display_name_check`** is the backstop for the Go validator in
+  `internal/tenantsettings`: `NULL`, or 1 to 128 code points, NFC, no `@` in
+  the NFKC form (an email look-alike), none of the Unicode categories Cc, Cf,
+  Co, Zl, Zp, and no trim-set character at either end. The character classes
+  are generated from Go's Unicode tables at the pinned toolchain and written
+  as escapes; `TestDisplayNameClassesMatchMigration` fails on drift and
+  `TestTick1393DisplayNameAgreement` runs Go and the CHECK over one corpus.
+  The CHECK was added `NOT VALID` and validated in the second migration.
+- **The policy `tenants_time_zone_update` is renamed `tenants_own_row_update`**,
+  not duplicated: it restricts rows (`nava_app` updates its own tenant's row
+  only), and the column grants in `db/grants.yaml` restrict columns
+  (`time_zone` and `display_name`).
+- **Who writes it.** A tenant admin through `PUT
+  /api/v1/tenant/settings/display-name`, or the operator in `onboardTenant`'s
+  optional `display_name` ([nava-onboard](../system/nava-onboard.md#tenant-display-name-s46)).
+  A change writes one audit entry under subject type `tenant_setting` in the
+  same transaction and no outbox row; setting the same value writes nothing.
+- **Versioned settings.** Each tenant setting has a strong `ETag`: the quoted
+  hex SHA-256 of its canonical JSON document `{"<setting>": value}`. A `PUT`
+  of `display-name` **or `time-zone`** needs it in `If-Match`: missing or `*`
+  is `428 if_match_required`, stale is `412 version_conflict` with the
+  current `ETag`, and nothing is written or audited. For `time-zone` this is
+  a breaking change: a caller that did not send `If-Match` now gets `428`.
 
 ## Per-tenant limits: `tenant_limits` (S22)
 
