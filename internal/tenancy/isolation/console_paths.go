@@ -17,7 +17,14 @@ func consolePaths() []Path {
 				return err
 			}
 			defer e.stop()
-			return fn(ctx, e)
+			if err := e.cleanup(); err != nil { // rows a killed earlier run left
+				return err
+			}
+			err = fn(ctx, e)
+			if cerr := e.cleanup(); err == nil {
+				err = cerr
+			}
+			return err
 		}}
 	}
 	return []Path{
@@ -51,13 +58,25 @@ func principalsOtherTenant(ctx context.Context, e *etIso) error {
 	return nil
 }
 
+// capabilitiesOtherTenant: tenant B's admin creates iso_et_cap (the seeded
+// incident has no published ACL, so it is no control), and tenant A, with the
+// forged header, gets the unknown key's 404 for it.
 func capabilitiesOtherTenant(ctx context.Context, e *etIso) error {
+	const key = "iso_et_cap"
 	forged := http.Header{"X-Tenant-Id": {TenantB}}
-	if code, body := e.do(ctx, http.MethodGet, "/api/v1/entity-types/incident/capabilities", etCallerB, "", forged); code != http.StatusOK {
-		return fmt.Errorf("control: tenant B on its own key = %d %s, want 200", code, body)
+	body := etCreateBody(key, "ISC", "")
+	if code, out := e.do(ctx, http.MethodPost, "/api/v1/entity-types", etCallerBAdmin, body, nil); code != http.StatusCreated {
+		return fmt.Errorf("control: tenant B creating %s = %d %s, want 201", key, code, out)
+	}
+	if err := e.allowTenantCallers(ctx, etCallerB, body); err != nil {
+		return err
+	}
+	path := "/api/v1/entity-types/" + key + "/capabilities"
+	if code, out := e.do(ctx, http.MethodGet, path, etCallerB, "", forged); code != http.StatusOK || !strings.Contains(out, `"read"`) {
+		return fmt.Errorf("control: tenant B on its own key = %d %s, want 200 with read", code, out)
 	}
 	// Tenant A's token, the forged header and tenant B's key: the unknown key's 404.
-	return e.sameNotFoundWith(ctx, forged, "/api/v1/entity-types/incident/capabilities", "/api/v1/entity-types/iso_et_none/capabilities")
+	return e.sameNotFoundWith(ctx, forged, path, "/api/v1/entity-types/iso_et_none/capabilities")
 }
 
 // sameNotFoundWith requires tenant A's GET of other and of unknown, both with

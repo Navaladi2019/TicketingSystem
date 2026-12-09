@@ -31,6 +31,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -244,6 +245,19 @@ const displayNameAttribute = "displayName"
 // maxDisplayNameRunes bounds a stored name: it is IdP input shown on screens.
 const maxDisplayNameRunes = 200
 
+// dropControl removes Unicode format characters (Cf: bidi overrides, zero-width
+// joiners, the BOM) and turns control characters (Cc: NUL, tab, newline) into
+// spaces, so a name cannot reorder or hide the text around it on a screen.
+func dropControl(r rune) rune {
+	switch {
+	case unicode.Is(unicode.Cf, r):
+		return -1
+	case unicode.Is(unicode.Cc, r):
+		return ' '
+	}
+	return r
+}
+
 // displayName is the name the platform stores for u: the first and last name,
 // else the displayName attribute, else empty. A value holding "@" or equal to
 // the username is dropped: an IdP that fills the name from the email or the
@@ -254,7 +268,7 @@ func displayName(u kcUser) string {
 		candidates = append(candidates, v[0])
 	}
 	for _, c := range candidates {
-		name := strings.Join(strings.Fields(strings.ReplaceAll(strings.ToValidUTF8(c, ""), "\x00", "")), " ")
+		name := strings.Join(strings.Fields(strings.Map(dropControl, strings.ToValidUTF8(c, ""))), " ")
 		if name == "" || strings.Contains(name, "@") || strings.EqualFold(name, u.Username) {
 			continue
 		}
