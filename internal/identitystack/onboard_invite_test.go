@@ -185,7 +185,7 @@ func TestUninvitedLocalUserNotLinked(t *testing.T) {
 	if links := fedLinks(t, "alice@tenant-a.test"); len(links) != 0 {
 		t.Errorf("alice's federated identities = %v, want none", links)
 	}
-	if tok := passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice"); tok == "" {
+	if tok := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice"); tok == "" {
 		t.Error("alice's password login no longer works")
 	}
 	f.requirePlaced(t, ctl)
@@ -286,7 +286,7 @@ func TestInvitedUserHasNoLocalLogin(t *testing.T) {
 	}
 	passwordGrant := func() int {
 		status, _ := tokenForm(t, "nava", url.Values{
-			"grant_type": {"password"}, "client_id": {"nava-web"}, "username": {f.admin}, "password": {f.pass}, "scope": {"openid"},
+			"grant_type": {"password"}, "client_id": {"nava-test"}, "username": {f.admin}, "password": {f.pass}, "scope": {"openid"},
 		})
 		return status
 	}
@@ -487,6 +487,7 @@ func aiaSignIn(t *testing.T, f tenantFx, user, action string) (*http.Client, str
 		"client_id": {"nava-web"}, "response_type": {"code"}, "scope": {"openid"},
 		"redirect_uri": {aiaRedirect}, "kc_idp_hint": {f.idpAlias}, "kc_action": {action},
 	}
+	addPKCE(q)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, pinnedIssuer(t)+"/protocol/openid-connect/auth?"+q.Encode(), nil)
 	_, login := do(t, c, req)
 	m := formAction.FindSubmatch(login)

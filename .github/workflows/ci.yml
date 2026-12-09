@@ -423,6 +423,10 @@ jobs:
       # Every //go:build tag set, discovered by tools/ci/buildtags (TICK-320).
       - name: go vet per build-tag set
         run: make vet-tags
+      # TICK-1373: make lint also runs the frontend gates (scripts/ci/ui-lint.sh).
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: widget/.nvmrc
       - name: golangci-lint
         run: make lint
       - name: Lint fixture (exact forbidigo finding count)
@@ -957,7 +961,7 @@ jobs:
           node-version-file: sdk/ts/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
           cache-dependency-path: |
-            sdk/ts/package-lock.json
+            package-lock.json
             tools/bruno/package-lock.json
       # TICK-1003: the Bruno CLI from tools/bruno/package-lock.json (npm ci),
       # once, before any case: the cases' api-test.sh then finds it installed.
@@ -1204,7 +1208,7 @@ jobs:
         with:
           node-version-file: sdk/ts/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
-          cache-dependency-path: sdk/ts/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Generated client matches the bundle (CI-E10)
         run: make check-sdk-generated
       - name: SDK lint
@@ -1246,9 +1250,7 @@ jobs:
         with:
           node-version-file: widget/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
-          cache-dependency-path: |
-            widget/package-lock.json
-            sdk/ts/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Widget lint
         run: make widget-lint
       - name: Widget tests
@@ -1257,6 +1259,8 @@ jobs:
         run: make widget-build
       - name: Widget in three browsers under strict CSP (CI-E9)
         run: make widget-e2e
+      - name: "@nava/ui under the console CSP in three browsers (ADR-013 S2)"
+        run: make ui-e2e
       - name: Widget Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

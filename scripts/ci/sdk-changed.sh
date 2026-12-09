@@ -49,6 +49,6 @@ else
 fi
 
 files=$(git diff --name-only --no-renames "$from" HEAD -- \
-    api sdk make/sdk.mk scripts/ci/sdk-changed.sh .github/workflows/ci.yml)
+    api sdk package.json package-lock.json make/sdk.mk scripts/ci/sdk-changed.sh .github/workflows/ci.yml)
 [ -z "$files" ] || say true "changed: $(echo "$files" | paste -s -d ' ' -)"
 say false "no API or SDK input changed since $from"

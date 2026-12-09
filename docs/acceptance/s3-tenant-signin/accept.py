@@ -80,7 +80,7 @@ def show_claims(tok):
     return json.dumps(keep, sort_keys=True)
 
 
-def token(user, password, host=None, realm="nava", client="nava-web", scope="openid"):
+def token(user, password, host=None, realm="nava", client="nava-test", scope="openid"):
     st, _, b = http("POST", "%s/realms/%s/protocol/openid-connect/token" % (KC, realm),
                     headers={"Host": host} if host else None,
                     form={"grant_type": "password", "client_id": client, "username": user,

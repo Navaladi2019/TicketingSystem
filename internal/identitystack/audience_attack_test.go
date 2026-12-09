@@ -42,7 +42,7 @@ func auds(t *testing.T, tok string) []string {
 // a token whose aud contains nava-operator-api.
 func TestTenantCannotRequestOperatorAudience(t *testing.T) {
 	base := url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"},
+		"grant_type": {"password"}, "client_id": {"nava-test"},
 		"username": {"alice@tenant-a.test"}, "password": {"dev-only-alice"},
 	}
 	attempts := map[string]url.Values{
@@ -86,8 +86,8 @@ func TestTenantCannotRequestOperatorAudience(t *testing.T) {
 // in). nava-web is public and has not opted in, so the exchange must fail or,
 // at the very least, not yield the operator audience.
 func TestTenantCannotExchangeForOperatorAudience(t *testing.T) {
-	subject := passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice")
-	for _, client := range []string{"nava-web", "nava-operator-cli"} {
+	subject := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice")
+	for _, client := range []string{"nava-web", "nava-test", "nava-operator-cli"} {
 		t.Run(client, func(t *testing.T) {
 			code, out := tokenForm(t, "nava", url.Values{
 				"grant_type":           {"urn:ietf:params:oauth:grant-type:token-exchange"},
@@ -142,7 +142,7 @@ func TestOperatorTokenAudienceExact(t *testing.T) {
 		{"admin@tenant-a.test", "dev-only-admin-a"},
 		{"bob@tenant-b.test", "dev-only-bob"},
 	} {
-		a := auds(t, passwordToken(t, "nava-web", u[0], u[1]))
+		a := auds(t, passwordToken(t, "nava-test", u[0], u[1]))
 		if !slices.Contains(a, "nava-api") || slices.Contains(a, "nava-operator-api") {
 			t.Errorf("%s aud = %v, want nava-api and not nava-operator-api", u[0], a)
 		}

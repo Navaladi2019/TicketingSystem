@@ -25,7 +25,7 @@ The request chain of a tenant route is `cors -> authn -> clientgate -> ratelimit
 - **`internal/platform/cors`** is outermost, so every answer, 401, 403 and 429 included, is readable by the browser. Echoing the `Origin` is not an access decision: a preflight carries no token and touches no database. `Access-Control-Allow-Credentials` is never set: the API uses bearer tokens, not cookies.
 - **`identity.Principal.ClientID`** is the verified token's `azp`, set only by the resolver (`TestClientIDComesFromVerifiedAzp`).
 - **`internal/platform/clientgate`**:
-  1. A `ClientID` in `NAVA_FIRST_PARTY_CLIENTS` passes with no lookup. nava-core refuses to start with that list empty.
+  1. A `ClientID` in `NAVA_FIRST_PARTY_CLIENTS` passes with no lookup. nava-core refuses to start with that list empty. nava-onboard reads the same list and refuses to register a host app or integration client under one of those ids (409 `embedding_client_exists`).
   2. An empty `ClientID` is refused outright. Any other client needs an `enabled` `embedding_client` row **of the principal's tenant** whose registry entry is `active`; otherwise 403 `client_not_enabled`. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.
   3. With an `Origin` header, the origin must be exactly on `allowed_origins`; otherwise 403 `origin_not_allowed`. With no `Origin` (a server caller) there is no origin check (AR-TICK-792-03).
   4. The row is read on every request, no cache, so a disable takes effect on the next request. Only the gate writes the request's `embedding.Client` (contract C1, `TestOnlyTheGateSetsTheClient`).

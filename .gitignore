@@ -35,3 +35,9 @@ __pycache__/
 
 # S26 acceptance kit work folder (TICK-838): fixture lines with dev-only passwords.
 .s26-kit/
+
+# npm workspaces (TICK-1373)
+node_modules/
+/ui/dist/
+/ui/test-results/
+/ui/playwright-report/

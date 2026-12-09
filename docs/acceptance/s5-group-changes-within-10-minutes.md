@@ -45,7 +45,7 @@ Needs Docker, Go 1.26 and `jq`, from a fresh clone of the story branch. The seed
 4. **Story step 1.** Sign in as Alice and call the API:
    ```sh
    TOKEN=$(curl -s http://localhost:18081/realms/nava/protocol/openid-connect/token \
-     -d grant_type=password -d client_id=nava-web -d scope=openid \
+     -d grant_type=password -d client_id=nava-test -d scope=openid \
      -d username=alice@tenant-a.test -d password=<Alice's dev-only password> | jq -r .access_token)
    curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:18080/api/v1/me
    ```

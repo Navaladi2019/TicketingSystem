@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
@@ -164,5 +167,36 @@ func TestRegisterEmbeddingClientRefusesAnOperatorInTheBody(t *testing.T) {
 	}
 	if ha.calls.Load() != 0 {
 		t.Error("a body naming an operator reached the IdP")
+	}
+}
+
+// A first-party client id (NAVA_FIRST_PARTY_CLIENTS) skips the client gate, so
+// it is never registered as a host app, whether or not the realm holds it.
+func TestRegisterEmbeddingClientRefusesAFirstPartyClientID(t *testing.T) {
+	ha := &countingHostAdmin{}
+	tel, err := telemetry.New(t.Context(), config.Telemetry{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(context.WithoutCancel(t.Context())) })
+	// NewHandler directly: operatorHandler sets its own first-party list.
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, stubResolver{}, stubPaths{},
+		server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha),
+		server.WithFirstPartyClients([]string{"nava-web", "nava-test"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"nava-web", "nava-test"} {
+		named := func(s string) string { return strings.Replace(s, `"host-1"`, `"`+id+`"`, 1) }
+		integration := `{"client_id":"` + id + `","display_name":"x","kind":"integration","redirect_uris":[],"web_origins":[],"tenant_id":"0a000000-0000-4000-8000-00000000000a"}`
+		for kind, body := range map[string]string{"browser": embeddingBody(named), "integration": integration} {
+			rec := postEmbeddingClient(t, h, "op-token", "k-"+kind+id, body)
+			if rec.Code != http.StatusConflict || code(t, rec) != "embedding_client_exists" {
+				t.Errorf("%s %s = %d %s, want 409 embedding_client_exists", kind, id, rec.Code, rec.Body)
+			}
+		}
+	}
+	if n := ha.calls.Load(); n != 0 {
+		t.Errorf("the IdP was called %d times for a first-party id, want 0", n)
 	}
 }

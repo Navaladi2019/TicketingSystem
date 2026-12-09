@@ -18,7 +18,8 @@
 #                   neither the API nor the SDK skips the job; the full-suite
 #                   job accepts that skip only when this script said false.
 #
-# Inputs (whole files): widget/, sdk/ts/ (the widget builds on it), examples/host-app/
+# Inputs (whole files): widget/, sdk/ts/ (the widget builds on it), ui/ and the root
+# npm manifests (the job also runs the ui gallery, TICK-1373), examples/host-app/
 # (the sample host the cross-origin Playwright run serves, TICK-838), make/widget.mk,
 # this script, and .github/workflows/ci.yml.
 set -eu
@@ -48,6 +49,6 @@ else
 fi
 
 files=$(git diff --name-only --no-renames "$from" HEAD -- \
-    widget sdk/ts examples/host-app make/widget.mk scripts/ci/widget-changed.sh .github/workflows/ci.yml)
+    widget sdk/ts ui package.json package-lock.json examples/host-app make/widget.mk scripts/ci/widget-changed.sh .github/workflows/ci.yml)
 [ -z "$files" ] || say true "changed: $(echo "$files" | paste -s -d ' ' -)"
 say false "no widget or SDK input changed since $from"

@@ -19,7 +19,7 @@ script:pre-request {
   const exp = Number(bru.getVar('expiring_token_exp') || 0);
   if (!exp) {
     // Run on its own: sign in now and wait the full lifespan.
-    const r = await N.token(N.v('alice_username'), N.v('alice_password'), { client: 'nava-web' });
+    const r = await N.token(N.v('alice_username'), N.v('alice_password'), { client: 'nava-test' });
     bru.setVar('expiring_token', r.data.access_token);
     bru.setVar('expiring_token_exp', String(N.jwt(r.data.access_token).exp));
   }
