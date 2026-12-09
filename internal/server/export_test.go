@@ -3,16 +3,15 @@ package server
 import (
 	"context"
 	"errors"
-
-	"github.com/Navaladi2019/TicketingSystem/internal/identity"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 )
 
