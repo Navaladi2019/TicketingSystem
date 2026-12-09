@@ -29,11 +29,11 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h1>The design promised everyone would see ticket times in their company's time zone. Only admins do. We fix that by adding one field to an answer every user already loads</h1>
 
 <blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The security reviewer approved it. The technical architect found nothing blocking, and a run of our API contract checker confirmed the new field breaks no client. Nobody disagreed, so no tie-break was needed. The reviewers' small notes (mainly how to write two of the tests) went into the delivery task, TICK-1440.</blockquote>
-<span class="pill">PROPOSED · 2026-12-09</span> <span class="src">ADR-013-A1 · issue TICK-1448 · amends ADR-013 D6 and ADR-013-E2 E2-5 · RFC-036 rev 0 · source: owner question on TICK-1440</span>
+<span class="pill" style="background:#dafbe1;color:#1a7f37;border-color:#1a7f37">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-A1 · issue TICK-1448 · amends ADR-013 D6 and ADR-013-E2 E2-5 · RFC-036 rev 0 + revision 1 · PR #1196 · source: owner question on TICK-1440</span>
 
 <h1>A company that works in several countries should not force one clock on everyone. Each person can now choose their own time zone; business deadlines keep following the calendar</h1>
 
-<blockquote><b>Status: proposed.</b> Waiting for the technical architect's critique, the database specialist's review of the new table, and the security reviewer's review of the new "set my own zone" action.</blockquote>
+<blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The database specialist confirmed the new table, with one fix to how it is written. The security reviewer approved, with four conditions. The technical architect found nothing blocking and proved by experiment (a <b>spike</b>) the one trap below. Every condition is now part of the rules. No tie-break was needed.</blockquote>
 
 <h2>The problem, in plain words</h2>
 <p>Each customer of the platform (a <b>tenant</b>) has one time zone, for example <code>Asia/Kolkata</code>. Today every person in that tenant sees every time in that zone, with the zone named next to it (ADR-013, decision <b>D6</b>). That is fine for a company in one country. For a company with offices in India and Germany, the Berlin team reads every ticket time four and a half hours off their own day.</p>
@@ -83,11 +83,11 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>The rules</h2>
 <dl>
 <dt>A1-1 Display</dt><dd>Your zone if set and valid, else the tenant's, else UTC. Always named.</dd>
-<dt>A1-2 Storage</dt><dd>Table <code>principal_preferences</code>: tenant, person, optional zone. Protected by row-level security (<b>RLS</b>: the database itself hides other tenants' rows).</dd>
-<dt>A1-3 API</dt><dd>The "who am I" answer (<code>/me</code>) gains <code>time_zone</code> (may be empty). New <code>GET</code>/<code>PUT /api/v1/me/time-zone</code> to read and set your own zone. The <code>PUT</code> needs <b>If-Match</b>: a version tag from the last read, so two browser tabs cannot overwrite each other silently. Unknown zones are refused.</dd>
+<dt>A1-2 Storage</dt><dd>Table <code>principal_preferences</code>: tenant, person, optional zone. Protected by row-level security (<b>RLS</b>: the database itself hides other tenants' rows). Only people can have a row, not machine accounts: the database itself refuses one, through a link to the person's record that includes their kind. Only the web API may read or write the table; the background workflow engine cannot even read it, so a deadline can never be computed from someone's personal zone.</dd>
+<dt>A1-3 API</dt><dd>The "who am I" answer (<code>/me</code>) gains <code>time_zone</code> (may be empty). New <code>GET</code>/<code>PUT /api/v1/me/time-zone</code> to read and set your own zone. The <code>PUT</code> needs <b>If-Match</b>: a version tag from the last read, so two browser tabs cannot overwrite each other silently. Unknown zones are refused. The version check happens inside the database write itself (a <b>compare-and-set</b>: "write only if the value is still what I saw"). The obvious alternative, "lock the row, compare, then write", fails here: the first time a person sets a zone there is no row to lock, and the spike showed two simultaneous first saves both succeeding, one silently overwriting the other.</dd>
 <dt>A1-4 Console</dt><dd>A profile control to pick a zone or "use tenant default"; every time uses the chosen zone and names it.</dd>
-<dt>A1-5 Business time (binding rule for the future SLA design)</dt><dd>Business hours, SLA deadlines and ticket-number dates use a zone stored on the calendar, format or ticket, never the viewer's. Workflows receive that zone fixed at start so re-running history gives the same answer. Nothing is built now; the first SLA design must follow it.</dd>
-<dt>A1-6 Edge cases</dt><dd>A saved zone that later disappears from the zone database: show the tenant zone and tell the person. A person in two tenants: separate settings. Emails and exports (none yet): text for a person uses the recipient's zone and names it; machine files stay UTC.</dd>
+<dt>A1-5 Business time (binding rule for the future SLA design)</dt><dd>Business hours, SLA deadlines and ticket-number dates use a zone stored on the calendar, format or ticket, never the viewer's. Workflows receive that zone fixed at start so re-running history gives the same answer. The time-zone rules themselves (daylight-saving dates) are looked up in a recorded step, not in the workflow logic, because those rules change several times a year and a later program version must replay old workflows identically. Nothing is built now; the first SLA design must follow it.</dd>
+<dt>A1-6 Edge cases</dt><dd>A saved zone this browser does not know (its zone database is older or newer than the server's): show the tenant zone and tell the person. A person in two tenants: separate settings. Emails and exports (none yet): text for a person uses the recipient's zone and names it; machine files stay UTC.</dd>
 </dl>
 
 <h2>The fix</h2>
@@ -98,14 +98,17 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
 <tr><td>Two people read the same moment as different clock times</td><td>Low</td><td>Each time names its zone; that is the purpose of the change.</td></tr>
 <tr><td>A person in two tenants sets the zone twice</td><td>Low</td><td>Cheaper and safer than sharing it through the login system. Revisit if a tenant wants zones from its own directory.</td></tr>
-<tr><td>Changing your own display zone is not written to the audit log</td><td>Low</td><td>It changes no tenant data and no access. Open question for the security reviewer.</td></tr>
+<tr><td>Changing your own display zone is not written to the audit log</td><td>Low</td><td>It changes no tenant data, no access and no deadline. The security reviewer agreed, as long as only the person can change it and it is only used for display.</td></tr>
+<tr><td>Inside one company, only the application (not the database) stops one person touching another person's setting</td><td>Low</td><td>The database separates companies; within a company the API uses only the signed-in person's id and refuses any other. Tested.</td></tr>
+<tr><td>The tenant zone is both the display default and the zone for dates in ticket numbers</td><td>Low</td><td>Fewer people will change it now that each person can pick their own. If a tenant needs them to differ, we split the setting in two.</td></tr>
 </table>
 
 <h2>Evidence</h2>
 <ul>
 <li>Code read on <code>main</code> ae9f429c9 and the S46 story branch: identity table and its policies, database grants, audit table list, <code>/me</code> query, tenant-zone ETag, console hook.</li>
 <li>Vendor documentation searched on 2026-12-09 (ServiceNow, Freshdesk, Zoho Desk, SAP); Zoho's per-agent zone was not confirmed and is not used as evidence.</li>
-<li>No spike: nothing here depends on unverified runtime behaviour except the database policy shape for an upsert, which the delivery task proves with a test.</li>
+<li>Technical architect spike on PostgreSQL 16.10: "lock, compare, write" lost an update on a first-time save; both compare-and-set forms held under concurrency; a write under another tenant was refused by the database.</li>
+<li>Reviews archived in <code>docs/adr/ADR-013/A1/critique/</code> (database, security, technical architect).</li>
 </ul>
 
 <h2>Invariants</h2>

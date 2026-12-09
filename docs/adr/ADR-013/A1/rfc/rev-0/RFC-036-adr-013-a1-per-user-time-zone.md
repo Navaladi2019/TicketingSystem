@@ -2,7 +2,7 @@
 type: rfc
 id: RFC-036
 title: "Per-user display time zone with tenant fallback; business time uses a calendar zone (ADR-013-A1)"
-status: DRAFT (rev 0)
+status: ACCEPTED as ADR-013-A1 (rev 0; revision 1 is in the ADR)
 date: 2026-12-09
 issue: TICK-1448
 ---
