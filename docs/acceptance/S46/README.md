@@ -2,7 +2,7 @@
 
 Story TICK-1369 · kit task TICK-1378 (PLAN-014 P14-06) · ADR-013 D2, D3, D4, D6, D7 · ADR-013-E1 (tenant display name).
 
-**Status: handed to the reviewer, not yet run on a fresh stack.** The reviewer runs it (TICK-1378 acceptance criterion) and records the result and the transcript here (`fresh-stack-run.txt`).
+**Result: PASS** on a fresh stack: images on tag `d984fe2dabd1` (branch `TICK-1378/console-guard-suite` at `d984fe2da`), project `nava-t1378`, 13 `nava/*` containers, 2026-12-09. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Screenshots: [`evidence/`](evidence/). The reviewer re-runs it for the story's acceptance.
 
 ## What you can now do
 
