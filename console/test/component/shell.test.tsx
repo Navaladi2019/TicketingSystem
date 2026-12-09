@@ -73,20 +73,58 @@ describe("the shell", () => {
     await expect.element(page.getByTestId("user-name")).toHaveTextContent("User 0b9f1c2e")
   })
 
-  it("shows nav areas per role", async () => {
-    const asRequester = fakeApi({ me: { group_paths: [] } })
-    await renderApp(asRequester.api)
-    await expect.element(page.getByRole("link", { name: "Portal" })).toBeVisible()
-    expect(document.querySelector('a[href="/workspace"]')).toBeNull()
-    expect(document.querySelector('a[href="/admin"]')).toBeNull()
+  it("a requester has no area switcher; the avatar menu lists only what they can open", async () => {
+    const { api } = fakeApi({ me: { group_paths: [] } })
+    await renderApp(api)
+    await openMenu()
+    await expect.element(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible()
+    expect(document.querySelector('[role="menuitem"][href="/workspace"]')).toBeNull()
+    expect(document.querySelector('[role="menuitem"][href="/admin"]')).toBeNull()
   })
 
-  it("shows all three areas to an admin who is also in a group", async () => {
+  it("the avatar menu switches between all three areas for an admin in a group", async () => {
     const { api } = fakeApi({ me: { group_paths: [{ id: "a", path: "admins" }, { id: "b", path: "service-desk" }] } })
     await renderApp(api)
-    await expect.element(page.getByRole("link", { name: "Portal" })).toBeVisible()
-    await expect.element(page.getByRole("link", { name: "Workspace" })).toBeVisible()
-    await expect.element(page.getByRole("link", { name: "Admin" })).toBeVisible()
+    await openMenu()
+    await expect.element(page.getByRole("menuitem", { name: "Portal" })).toBeVisible()
+    await expect.element(page.getByRole("menuitem", { name: "Workspace" })).toBeVisible()
+    await expect.element(page.getByRole("menuitem", { name: "Admin" })).toBeVisible()
+  })
+
+  it("shows the area name next to the product mark", async () => {
+    const { api } = fakeApi()
+    await renderApp(api, "/workspace")
+    await expect.element(page.getByTestId("account-menu")).toBeVisible()
+    const bar = document.querySelector("header")!.textContent ?? ""
+    expect(bar).toContain("Nava")
+    expect(bar).toContain("Workspace")
+  })
+
+  it("renders the area's navSections slot in the sidebar", async () => {
+    const { api } = fakeApi()
+    const { QueryClient } = await import("@tanstack/react-query")
+    const { createMemoryHistory, RouterProvider } = await import("@tanstack/react-router")
+    const { createAppRouter } = await import("~/routes/router")
+    const { Providers } = await import("./harness")
+    const { render } = await import("vitest-browser-react")
+    const router = createAppRouter(new QueryClient(), createMemoryHistory({ initialEntries: ["/workspace"] }), { workspace: <p>Queues slot</p> })
+    await render(
+      <Providers api={api}>
+        <RouterProvider router={router} />
+      </Providers>,
+    )
+    await expect.element(page.getByText("Queues slot")).toBeVisible()
+  })
+
+  it("a 403 on /me shows the no-access sign-in card with a way to another account", async () => {
+    const { NavaProblem } = await import("@nava/sdk")
+    const { api } = fakeApi({ me: new NavaProblem({ status: 403, code: "forbidden", title: "forbidden", detail: "" }) })
+    await renderApp(api)
+    await expect.element(page.getByText("This account has no access here.")).toBeVisible()
+    await expect.element(page.getByText("Ask your IT team to add you, or sign in as someone else.")).toBeVisible()
+    await page.getByRole("button", { name: "Sign in with another account" }).click()
+    expect(auth.switchTenant).toHaveBeenCalled()
+    expect(await axeViolations()).toEqual([])
   })
 
   it("opening an area the caller lacks shows the 403 state", async () => {

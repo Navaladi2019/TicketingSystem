@@ -10,13 +10,13 @@ import {
   GitCompareIcon,
   HourglassIcon,
   Loader2Icon,
-  LockKeyholeIcon,
   RefreshCwIcon,
   ServerCrashIcon,
   ShieldAlertIcon,
 } from "lucide-react"
 
 import { useT, type MessageId } from "~/i18n/i18n"
+import { AuthCard } from "./AuthCard"
 
 interface PanelProps {
   icon: React.ReactNode
@@ -84,12 +84,28 @@ export function ForbiddenState({ admin = false, tenant = "", exit }: { admin?: b
 }
 
 /** Sign-in could not finish (a failed callback, or a token bound to several tenants): not "session ended". */
-export function SignInErrorState({ error, onSignIn }: { error: "callback" | "organization" | "config"; onSignIn: () => void }) {
+export function SignInErrorState({ error, tenant, onSignIn }: { error: "callback" | "organization" | "config"; tenant?: string | null; onSignIn: () => void }) {
+  const t = useT()
+  return <AuthCard testId="state-sign-in-error" tenant={tenant} banner={{ tone: "danger", text: t(`state.error.${error}`) }} action={{ label: t("state.error.action"), onClick: onSignIn }} />
+}
+
+/** The caller signed out (here or in another tab). */
+export function SignedOutState({ tenant, onSignIn }: { tenant?: string | null; onSignIn: () => void }) {
+  const t = useT()
+  return <AuthCard testId="state-signed-out" tenant={tenant} banner={{ tone: "info", text: t("auth.signedOut") }} action={{ label: t("auth.signIn"), onClick: onSignIn }} />
+}
+
+/** /me answered 403: the account signed in but has no access to this tenant's console. */
+export function NoAccessState({ tenant, onOtherAccount }: { tenant?: string | null; onOtherAccount: () => void }) {
   const t = useT()
   return (
-    <StatePanel testId="state-sign-in-error" icon={<LockKeyholeIcon className="size-10" />} title={t("state.signInError.title")} body={t(`state.error.${error}`)} alert>
-      <Button onClick={onSignIn}>{t("state.error.action")}</Button>
-    </StatePanel>
+    <AuthCard
+      testId="state-no-access"
+      tenant={tenant}
+      banner={{ tone: "danger", text: t("auth.noAccess") }}
+      help={t("auth.noAccessHelp")}
+      action={{ label: t("auth.otherAccount"), onClick: onOtherAccount }}
+    />
   )
 }
 
@@ -105,12 +121,16 @@ export function NotFoundState() {
   )
 }
 
-export function SessionExpiredState({ onSignIn }: { onSignIn: () => void }) {
+export function SessionExpiredState({ tenant, onSignIn }: { tenant?: string | null; onSignIn: () => void }) {
   const t = useT()
   return (
-    <StatePanel testId="state-session-expired" icon={<LockKeyholeIcon className="size-10" />} title={t("state.sessionExpired.title")} body={t("state.sessionExpired.body")} alert>
-      <Button onClick={onSignIn}>{t("state.sessionExpired.action")}</Button>
-    </StatePanel>
+    <AuthCard
+      testId="state-session-expired"
+      tenant={tenant}
+      banner={{ tone: "danger", text: t("auth.sessionEnded") }}
+      help={t("state.sessionExpired.body")}
+      action={{ label: t("auth.signIn"), onClick: onSignIn }}
+    />
   )
 }
 

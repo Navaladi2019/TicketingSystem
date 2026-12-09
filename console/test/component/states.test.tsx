@@ -11,6 +11,7 @@ import {
   OfflineState,
   ServerErrorState,
   SessionExpiredState,
+  SignedOutState,
   SignInErrorState,
   Spinner,
   UpdateAvailableState,
@@ -35,6 +36,7 @@ describe("shared states (G5)", () => {
   const cases: Array<[string, React.ReactNode, string]> = [
     ["403", <ForbiddenState />, "state-forbidden"],
     ["session expired", <SessionExpiredState onSignIn={() => {}} />, "state-session-expired"],
+    ["signed out", <SignedOutState onSignIn={() => {}} />, "state-signed-out"],
     ["sign-in failed", <SignInErrorState error="callback" onSignIn={() => {}} />, "state-sign-in-error"],
     ["more than one tenant", <SignInErrorState error="organization" onSignIn={() => {}} />, "state-sign-in-error"],
     ["412 conflict", <ConflictState onReload={() => {}} />, "state-conflict"],
@@ -66,6 +68,19 @@ describe("shared states (G5)", () => {
     await show(<SessionExpiredState onSignIn={() => {}} />)
     await expect.element(page.getByText("Sign in again to continue.")).toBeVisible()
     expect(document.body.textContent).not.toContain("not saved")
+  })
+
+  it("the sign-in card names the tenant when known and says Nava otherwise", async () => {
+    await show(<SignedOutState tenant="Acme Corp" onSignIn={() => {}} />)
+    await expect.element(page.getByRole("heading", { name: "Sign in to Acme Corp" })).toBeVisible()
+    await expect.element(page.getByText("You signed out.")).toBeVisible()
+    await expect.element(page.getByText("Acme Corp · Privacy · Accessibility")).toBeVisible()
+  })
+
+  it("the sign-in card shows a tenant name with markup as text", async () => {
+    await show(<SignedOutState tenant="<b>Acme</b>" onSignIn={() => {}} />)
+    await expect.element(page.getByRole("heading", { name: "Sign in to <b>Acme</b>" })).toBeVisible()
+    expect(document.querySelector("h1 b")).toBeNull()
   })
 
   it("sign-in errors are not shown as 'session ended'", async () => {

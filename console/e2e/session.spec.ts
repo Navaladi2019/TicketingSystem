@@ -27,6 +27,9 @@ async function watch(page: Page) {
 async function signIn(page: Page) {
   await page.goto("/")
   await page.locator("#username").fill(ALICE.username)
+  // Keycloak 26 with organizations enabled signs in identity-first: the username on one page, the
+  // password on the next. A single-page form (both fields at once) is handled too.
+  if (!(await page.locator("#password").isVisible())) await page.locator("#kc-login").click()
   await page.locator("#password").fill(ALICE.password)
   await page.locator("#kc-login").click()
   await expect(page.getByTestId("account-menu")).toBeVisible()
@@ -46,7 +49,6 @@ test("sign in, see the shell, reload with no prompt, sign out", async ({ page })
 
   await signIn(page)
   await expect(page).toHaveURL(/\/portal$/)
-  await expect(page.getByRole("link", { name: "Portal" })).toBeVisible()
   // code and state are stripped from the address bar
   expect(page.url()).not.toMatch(/[?&](code|state)=/)
 

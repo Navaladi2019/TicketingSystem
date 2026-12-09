@@ -11,12 +11,7 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
   SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
 } from "@nava/ui"
@@ -27,7 +22,8 @@ import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
 import { areasFor, useMe, type Area, type ConsoleMe } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
-import { ApiErrorState, Spinner } from "~/states/states"
+import { NavaProblem } from "@nava/sdk"
+import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
 
 const AREAS: Record<Area, { to: "/portal" | "/workspace" | "/admin"; label: MessageId; icon: React.ReactNode }> = {
   portal: { to: "/portal", label: "nav.portal", icon: <InboxIcon /> },
@@ -66,7 +62,7 @@ export function exitFrom(areas: Area[], current: Area): { to: (typeof AREAS)[Are
   return target ? { to: AREAS[target].to, label: AREAS[target].label } : undefined
 }
 
-function Header({ me }: { me: ConsoleMe }) {
+function Header({ me, areas }: { me: ConsoleMe; areas: Area[] }) {
   const t = useT()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const current = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
@@ -91,6 +87,16 @@ function Header({ me }: { me: ConsoleMe }) {
           <DropdownMenuGroup>
             <DropdownMenuLabel data-testid="user-name">{name}</DropdownMenuLabel>
           </DropdownMenuGroup>
+          {areas.length > 1 ? (
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t("nav.areas")}</DropdownMenuLabel>
+              {areas.map((area) => (
+                <DropdownMenuItem key={area} render={<Link to={AREAS[area].to} />}>
+                  {t(AREAS[area].label)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          ) : null}
           <DropdownMenuItem onClick={() => void switchTenant()}>{t("header.switchTenant")}</DropdownMenuItem>
           <DropdownMenuItem onClick={() => signOut()}>{t("header.signOut")}</DropdownMenuItem>
         </DropdownMenuContent>
@@ -99,32 +105,16 @@ function Header({ me }: { me: ConsoleMe }) {
   )
 }
 
-function Nav({ areas, me }: { areas: Area[]; me: ConsoleMe }) {
+/** Area-specific sidebar content (Queues, Entity types...). Each later area supplies its own sections. */
+export type NavSections = Partial<Record<Area, React.ReactNode>>
+
+function Nav({ areas, me, sections }: { areas: Area[]; me: ConsoleMe; sections: React.ReactNode }) {
   const t = useT()
-  const path = useRouterState({ select: (s) => s.location.pathname })
   const tenant = tenantLabel(me)
   return (
     <Sidebar collapsible="icon">
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <nav aria-label={t("nav.label")}>
-              <SidebarMenu>
-                {areas.map((area) => {
-                  const a = AREAS[area]
-                  return (
-                    <SidebarMenuItem key={area}>
-                      <SidebarMenuButton render={<Link to={a.to} />} isActive={path.startsWith(a.to)} tooltip={t(a.label)}>
-                        {a.icon}
-                        <span>{t(a.label)}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  )
-                })}
-              </SidebarMenu>
-            </nav>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        <nav aria-label={t("nav.label")}>{sections}</nav>
       </SidebarContent>
       {/* No tenant display name (null or absent): no label at all, never the id, alias or an email. */}
       {tenant ? (
@@ -138,8 +128,10 @@ function Nav({ areas, me }: { areas: Area[]; me: ConsoleMe }) {
   )
 }
 
-export function Shell() {
+export function Shell({ navSections = {} }: { navSections?: NavSections }) {
   const me = useMe()
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const currentArea = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
   if (me.isPending) {
     return (
       <div className="grid min-h-svh place-items-center">
@@ -148,6 +140,8 @@ export function Shell() {
     )
   }
   if (me.isError) {
+    // 403 on /me: signed in, but no access here. It gets the sign-in card, not a dead-end panel.
+    if (me.error instanceof NavaProblem && me.error.status === 403) return <NoAccessState onOtherAccount={() => void switchTenant()} />
     return (
       <div className="grid min-h-svh place-items-center">
         <ApiErrorState error={me.error} onRetry={() => void me.refetch()} onSignIn={() => void switchTenant()} />
@@ -157,9 +151,9 @@ export function Shell() {
   const areas = areasFor(me.data)
   return (
     <SidebarProvider defaultOpen={typeof window === "undefined" ? true : window.innerWidth >= 1024}>
-      <Nav areas={areas} me={me.data} />
+      <Nav areas={areas} me={me.data} sections={currentArea ? navSections[currentArea] : null} />
       <SidebarInset>
-        <Header me={me.data} />
+        <Header me={me.data} areas={areas} />
         <main className="flex-1 p-6">
           <Outlet />
         </main>

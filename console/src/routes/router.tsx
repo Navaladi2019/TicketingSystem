@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { signIn } from "~/auth/session"
 import { areasFor, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
-import { exitFrom, Shell, tenantLabel } from "~/shell/Shell"
+import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
 import { ApiErrorState, ForbiddenState, NotFoundState, StatePanel } from "~/states/states"
 import { InboxIcon } from "lucide-react"
 
@@ -22,9 +22,9 @@ function AreaPage({ area }: { area: Area }) {
   )
 }
 
-export function createAppRouter(_queryClient: QueryClient, history?: RouterHistory) {
+export function createAppRouter(_queryClient: QueryClient, history?: RouterHistory, navSections?: NavSections) {
   const root = createRootRoute({
-    component: Shell,
+    component: () => <Shell {...(navSections ? { navSections } : {})} />,
     notFoundComponent: NotFoundState,
     errorComponent: ({ error, reset }) => <ApiErrorState error={error} onRetry={reset} onSignIn={() => void signIn("/")} />,
   })

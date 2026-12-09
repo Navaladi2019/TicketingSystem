@@ -1,32 +1,31 @@
 import * as React from "react"
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query"
 import { RouterProvider } from "@tanstack/react-router"
-import { Button, UiLabelsProvider } from "@nava/ui"
+import { UiLabelsProvider } from "@nava/ui"
 import type { NavaClient } from "@nava/sdk"
 
 import { ApiProvider } from "~/api/context"
 import { signIn, useSession, type Session } from "~/auth/session"
-import { I18nProvider, resolveLocale, uiLabels, useI18n, useT } from "~/i18n/i18n"
+import { ME_KEY } from "~/hooks/useMe"
+import { I18nProvider, resolveLocale, uiLabels, useI18n } from "~/i18n/i18n"
 import { createAppRouter } from "~/routes/router"
-import { SignInErrorState, Spinner, StatePanel, UpdateAvailableState } from "~/states/states"
-import { LogOutIcon } from "lucide-react"
+import { SignedOutState, SignInErrorState, Spinner, UpdateAvailableState } from "~/states/states"
 
 function Gate({ queryClient, updateAvailable }: { queryClient: QueryClient; updateAvailable: boolean }) {
   const session = useSession()
-  const t = useT()
+  // The tenant's name for the sign-in card, kept in memory only while this page lives.
+  const lastTenant = React.useRef<string | null>(null)
+  const me = queryClient.getQueryData<{ tenant_display_name?: string | null }>(ME_KEY)
+  if (me?.tenant_display_name) lastTenant.current = me.tenant_display_name
   const router = React.useMemo(() => createAppRouter(queryClient), [queryClient])
   if (updateAvailable) return <UpdateAvailableState onReload={() => window.location.reload()} />
   switch (session.phase) {
     case "authenticated":
       return <RouterProvider router={router} />
     case "signed-out":
-      return (
-        <StatePanel testId="state-signed-out" icon={<LogOutIcon className="size-10" />} title={t("state.signedOut.title")} body={t("state.signedOut.body")}>
-          <Button onClick={() => void signIn("/")}>{t("state.sessionExpired.action")}</Button>
-        </StatePanel>
-      )
+      return <SignedOutState tenant={lastTenant.current} onSignIn={() => void signIn("/")} />
     case "error":
-      return <SignInErrorState error={session.error ?? "callback"} onSignIn={() => void signIn("/")} />
+      return <SignInErrorState error={session.error ?? "callback"} tenant={lastTenant.current} onSignIn={() => void signIn("/")} />
     default:
       return (
         <div className="grid min-h-svh place-items-center">
