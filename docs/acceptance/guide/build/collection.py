@@ -129,6 +129,14 @@ module.exports = ({ test, expect, res, bru } = {}) => {
         throw e;
       }
     },
+    // Sets If-Match on the request being built to the current ETag of a tenant
+    // setting (ADR-013-E1): a GET with the token in the runtime variable.
+    async ifMatch(req, path, tokenVar) {
+      const g = await N.send({ url: N.url('{{core_url}}' + path), method: 'GET', headers: { Authorization: 'Bearer ' + N.v(tokenVar) } });
+      const et = g.headers && (g.headers.etag || g.headers.ETag);
+      if (g.status !== 200 || !et) throw new Error('GET ' + path + ': HTTP ' + g.status + ', no ETag');
+      req.setHeader('If-Match', et);
+    },
     // A password-grant token from the nava realm (or another realm).
     // timeout (ms), when given, bounds the call (a poll loop must never hang).
     async token(user, password, { client = 'nava-test', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
@@ -4824,6 +4832,8 @@ N.status(200);"""),
 # (TICK-677) extends this folder.
 def s18_tz():
     tz = "{{core_url}}/api/v1/tenant/settings/time-zone"
+    dn = "{{core_url}}/api/v1/tenant/settings/display-name"
+    DNPRE = LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/display-name', 'admin_a_token');"
     key = lambda k: {"Idempotency-Key": "tick672-tz-{{s18tz_run}}-" + k}
     return {
         "dir": "S18-TZ", "name": "S18 tenant time zone",
@@ -4832,7 +4842,7 @@ def s18_tz():
             token("S18T.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
                   extra="bru.setVar('s18tz_run', Math.random().toString(16).slice(2, 10));"),
             token("S18T.2 Sign in as Alice (not an admin)", "alice_username", "alice_password", "alice_token"),
-            req("S18T.3 Set the zone: 200", "PUT", tz, auth="admin_a_token", headers=key("set"), body={"time_zone": "Europe/Berlin"},
+            req("S18T.3 Set the zone: 200", "PUT", tz, auth="admin_a_token", headers=key("set"), body={"time_zone": "Europe/Berlin"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 desc="An IANA name. A change affects the scope keys of future allocations only, and is audited as `tenant_setting`.",
                 tests="""
 test('HTTP 200, the zone is in force', () => {
@@ -4848,21 +4858,70 @@ test('HTTP 200, Europe/Berlin', () => {
 });
 N.status(200);"""),
             problem_req("S18T.5 An unknown zone: 422", "PUT", tz, "invalid_time_zone", 422, auth="admin_a_token", headers=key("bad"),
-                        body={"time_zone": "Mars/Base"}, desc="`errors[].pointer` is `/time_zone`; nothing is written."),
-            problem_req("S18T.6 Set without a token: 401", "PUT", tz, "invalid_token", 401, headers=key("anon"), body={"time_zone": "UTC"}),
-            problem_req("S18T.7 Alice sets the zone: 403", "PUT", tz, "forbidden", 403, auth="alice_token", headers=key("alice"),
-                        body={"time_zone": "UTC"}, desc="The admin check runs first."),
+                        body={"time_zone": "Mars/Base"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');", desc="`errors[].pointer` is `/time_zone`; nothing is written."),
+            problem_req("S18T.6 Set without a token: 401", "PUT", tz, "invalid_token", 401, headers={**key("anon"), "If-Match": '"any"'}, body={"time_zone": "UTC"}),
+            problem_req("S18T.7 Alice sets the zone: 403", "PUT", tz, "forbidden", 403, auth="alice_token", headers={**key("alice"), "If-Match": '"any"'},
+                        body={"time_zone": "UTC"}, desc="The admin check runs first, before If-Match."),
             problem_req("S18T.8 Set without an Idempotency-Key: 400", "PUT", tz, "validation_failed", 400, auth="admin_a_token",
-                        body={"time_zone": "UTC"}),
+                        body={"time_zone": "UTC"}, headers={"If-Match": '"any"'}),
             problem_req("S18T.9 Read without a token: 401", "GET", tz, "invalid_token", 401),
-            problem_req("S18T.10 Alice reads the zone: 403", "GET", tz, "forbidden", 403, auth="alice_token"),
-            req("S18T.11 Set the zone back to UTC: 200", "PUT", tz, auth="admin_a_token", headers=key("reset"), body={"time_zone": "UTC"},
+            req("S18T.10 Alice reads the zone: 200", "GET", tz, auth="alice_token",
+                desc="Every member of the tenant reads the zone (ADR-013 D6); only setting it is admin-only.",
+                tests="""
+test('HTTP 200, a non-admin reads the zone', () => expect(res.getStatus()).to.eql(200));
+N.status(200);"""),
+            req("S18T.11 Set the zone back to UTC: 200", "PUT", tz, auth="admin_a_token", headers=key("reset"), body={"time_zone": "UTC"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 tests="""
 test('HTTP 200, UTC again', () => {
   expect(res.getStatus()).to.eql(200);
   expect(N.json().time_zone).to.eql('UTC');
 });
 N.status(200);"""),
+            # ADR-013-E1 (TICK-1393): the tenant display name.
+            req("S18T.12 Read the display name: 200", "GET", dn, auth="admin_a_token",
+                desc="`display_name` is `null` until a name is set. The `ETag` header is the value `PUT` takes in `If-Match`.",
+                tests="""
+test('HTTP 200, a quoted ETag, display_name is null', () => {
+  expect(res.getStatus()).to.eql(200);
+  expect(N.header('ETag')).to.match(/^"[0-9a-f]{64}"$/);
+  expect(N.json().display_name).to.eql(null);
+});
+N.status(200);"""),
+            problem_req("S18T.13 Set the name without If-Match: 428", "PUT", dn, "if_match_required", 428, auth="admin_a_token",
+                        headers=key("dn-428"), body={"display_name": "Acme Corp"}, desc="Missing, or `*`, is 428. Nothing is written."),
+            req("S18T.14 Set the display name: 200", "PUT", dn, auth="admin_a_token", headers=key("dn-set"), body={"display_name": "Acme Corp"},
+                pre=DNPRE, desc="The value is stored NFC and trimmed. The answer carries the new `ETag`.",
+                tests="""
+test('HTTP 200, the name is in force', () => {
+  expect(res.getStatus()).to.eql(200);
+  expect(N.json().display_name).to.eql('Acme Corp');
+  expect(N.header('ETag')).to.match(/^"[0-9a-f]{64}"$/);
+});
+N.status(200);"""),
+            problem_req("S18T.15 A stale ETag: 412", "PUT", dn, "version_conflict", 412, auth="admin_a_token", headers={**key("dn-412"), "If-Match": '"stale"'},
+                        body={"display_name": "Other"}, desc="The answer carries the current `ETag`; nothing is written or audited."),
+            problem_req("S18T.16 A name with an @: 422", "PUT", dn, "invalid_display_name", 422, auth="admin_a_token", pre=DNPRE,
+                        headers=key("dn-422"), body={"display_name": "a@b"}, desc="`errors[].pointer` is `/display_name`; the value is never echoed."),
+            problem_req("S18T.17 Alice reads the display name: 403", "GET", dn, "forbidden", 403, auth="alice_token"),
+            problem_req("S18T.18 Set the name without a token: 401", "PUT", dn, "invalid_token", 401, headers={**key("dn-anon"), "If-Match": '"any"'},
+                        body={"display_name": "X"}),
+            req("S18T.19 Clear the display name: 200", "PUT", dn, auth="admin_a_token", headers=key("dn-clear"), body={"display_name": None},
+                pre=DNPRE, desc="`null` clears the name, so the folder can run again.",
+                tests="""
+test('HTTP 200, no name', () => {
+  expect(res.getStatus()).to.eql(200);
+  expect(N.json().display_name).to.eql(null);
+});
+N.status(200);"""),
+            problem_req("S18T.20 Read the display name without a token: 401", "GET", dn, "invalid_token", 401),
+            problem_req("S18T.21 Alice sets the display name: 403", "PUT", dn, "forbidden", 403, auth="alice_token",
+                        headers={**key("dn-alice"), "If-Match": '"any"'}, body={"display_name": "X"}, desc="The admin check runs first, before If-Match."),
+            problem_req("S18T.22 Set the name without an Idempotency-Key: 400", "PUT", dn, "validation_failed", 400, auth="admin_a_token",
+                        headers={"If-Match": '"any"'}, body={"display_name": "X"}),
+            problem_req("S18T.23 Set the zone without If-Match: 428", "PUT", tz, "if_match_required", 428, auth="admin_a_token",
+                        headers=key("tz-428"), body={"time_zone": "UTC"}, desc="ADR-013-E1, ADR-001 I4: the time-zone `PUT` needs `If-Match` too. Missing, or `*`, is 428."),
+            problem_req("S18T.24 Set the zone with a stale ETag: 412", "PUT", tz, "version_conflict", 412, auth="admin_a_token",
+                        headers={**key("tz-412"), "If-Match": '"stale"'}, body={"time_zone": "UTC"}, desc="The answer carries the current `ETag`; nothing is written."),
         ],
     }
 
@@ -5068,7 +5127,7 @@ console.log('S18 {k}:', n);""")
                 desc="run-kit.sh seeded admin@tenant-b.test into tenant B's admins group.",
                 tests=f"N.me('{B}');\ntest('in /admins', () => expect(N.paths()).to.include('/admins'));"),
             req("S18N.5 AC1: admin@tenant-a sets the tenant's numbering time zone", "PUT", "{{core_url}}/api/v1/tenant/settings/time-zone",
-                auth="admin_a_token", headers=key("tz"), body={"time_zone": "{{s18_tz}}"},
+                auth="admin_a_token", headers=key("tz"), body={"time_zone": "{{s18_tz}}"}, pre=LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 desc="The month in the number is the month in this zone (`s18_tz`; run-kit.sh uses `Pacific/Kiritimati`, UTC+14).",
                 tests="N.status(200);\ntest('the zone is in force', () => expect(N.json().time_zone).to.eql(N.v('s18_tz')));"),
             fmt("S18N.6 AC1: admin@tenant-a writes and publishes {prefix}-{yyyy}{MM}{seq:4}", "visa", "{prefix}-{yyyy}{MM}{seq:4}", "refuse", "s18n_visa_fmt",

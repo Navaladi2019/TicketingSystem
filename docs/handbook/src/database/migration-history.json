@@ -1723,6 +1723,14 @@
     {
       "file": "20261208210000_principal_display_name.sql",
       "on_main": false
+    },
+    {
+      "file": "20261209120000_tenants_display_name.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261209120100_tenants_display_name_validate.sql",
+      "on_main": false
     }
   ]
 }

@@ -87,6 +87,12 @@ func tenantCalls() []call {
 		{"PutTenantTimeZone", func(ctx context.Context, h *handlers) (any, error) {
 			return h.PutTenantTimeZone(ctx, api.PutTenantTimeZoneRequestObject{})
 		}},
+		{"GetTenantDisplayName", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetTenantDisplayName(ctx, api.GetTenantDisplayNameRequestObject{})
+		}},
+		{"PutTenantDisplayName", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutTenantDisplayName(ctx, api.PutTenantDisplayNameRequestObject{})
+		}},
 		{"GetEmbeddingClient", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetEmbeddingClient(ctx, api.GetEmbeddingClientRequestObject{ClientId: "kit-host"})
 		}},

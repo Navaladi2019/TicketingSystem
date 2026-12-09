@@ -28,11 +28,14 @@ func TestTick795PolicyAndGrants(t *testing.T) {
 	super := superNava(t)
 	const canon = "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
 	got := queryString(t, super, `SELECT cmd || '|' || array_to_string(roles, ',') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, '')
-		FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenants' AND policyname = 'tenants_time_zone_update'`)
+		FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenants' AND policyname = 'tenants_own_row_update'`)
 	if want := "UPDATE|nava_app|" + canon + "|" + canon; got != want {
-		t.Errorf("tenants_time_zone_update = %q, want %q", got, want)
+		t.Errorf("tenants_own_row_update = %q, want %q", got, want)
 	}
-	for priv, want := range map[string]string{"UPDATE": "time_zone", "SELECT": "id,state,time_zone"} {
+	if got := queryString(t, super, `SELECT count(*)::text FROM pg_policies WHERE tablename = 'tenants' AND policyname = 'tenants_time_zone_update'`); got != "0" {
+		t.Errorf("tenants_time_zone_update still exists (%s rows); TICK-1393 renamed it to tenants_own_row_update", got)
+	}
+	for priv, want := range map[string]string{"UPDATE": "display_name,time_zone", "SELECT": "display_name,id,state,time_zone"} {
 		got := queryString(t, super, `SELECT coalesce(string_agg(attname, ',' ORDER BY attname), '') FROM pg_attribute
 			WHERE attrelid = 'tenants'::regclass AND attnum > 0 AND NOT attisdropped
 			  AND has_column_privilege('nava_app', attrelid, attnum, $1)`, priv)
@@ -116,7 +119,7 @@ func TestTick795Migration(t *testing.T) {
 	seedTenants(t, super, []string{tenantA}, nil)
 	app := asRole(t, "nava_app")
 	const set = "UPDATE tenants SET time_zone = 'Asia/Kolkata' WHERE id = $1"
-	const policies = "SELECT count(*)::text FROM pg_policies WHERE tablename = 'tenants' AND policyname = 'tenants_time_zone_update'"
+	const policies = "SELECT count(*)::text FROM pg_policies WHERE tablename = 'tenants' AND policyname = 'tenants_own_row_update'"
 
 	sqlDB := openSQL(t, roleConfig(t, m.Owner(), m.PlatformDatabase))
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(),
@@ -129,7 +132,7 @@ func TestTick795Migration(t *testing.T) {
 		t.Fatalf("down: %v", err)
 	}
 	if got := queryString(t, super, policies); got != "0" {
-		t.Errorf("after down: %s tenants_time_zone_update policies, want 0", got)
+		t.Errorf("after down: %s tenants_own_row_update policies, want 0", got)
 	}
 	if n, err := execIn(app, tenantA, set, tenantA); err != nil || n != 0 {
 		t.Errorf("after down: nava_app sets its time_zone: %d rows, %v; want 0, nil (no UPDATE policy)", n, err)
@@ -138,7 +141,7 @@ func TestTick795Migration(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := queryString(t, super, policies); got != "1" {
-		t.Errorf("after up: %s tenants_time_zone_update policies, want 1", got)
+		t.Errorf("after up: %s tenants_own_row_update policies, want 1", got)
 	}
 	if n, err := execIn(app, tenantA, set, tenantA); err != nil || n != 1 {
 		t.Errorf("after up: nava_app sets its time_zone: %d rows, %v; want 1, nil", n, err)

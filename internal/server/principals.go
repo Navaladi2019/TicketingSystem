@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -117,23 +116,23 @@ func (h *handlers) ListPrincipals(ctx context.Context, req api.ListPrincipalsReq
 	return resp, nil
 }
 
-// callerDisplayName is the caller's own principals.display_name, nil when it
-// has none or the process has no database.
-func (h *handlers) callerDisplayName(ctx context.Context, p identity.Principal) (*string, error) {
+// callerNames is the caller's own principals.display_name and the tenant's
+// display name, each nil when unset or when the process has no database. One
+// statement in the one transaction /me already opens: the scalar subqueries
+// always return one row, and a row the caller cannot see is NULL (ADR-013-E1
+// E1-10).
+func (h *handlers) callerNames(ctx context.Context, p identity.Principal) (name, tenantName *string, err error) {
 	if h.pool == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	var name *string
-	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT NULLIF(display_name, '') FROM principals WHERE tenant_id = $1 AND id = $2`,
-			p.TenantID, p.PrincipalID).Scan(&name)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		return err
+	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT
+			(SELECT NULLIF(display_name, '') FROM principals WHERE tenant_id = $1 AND id = $2),
+			(SELECT display_name FROM tenants WHERE id = $1)`,
+			p.TenantID, p.PrincipalID).Scan(&name, &tenantName)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("server: caller display name: %w", err)
+		return nil, nil, fmt.Errorf("server: caller names: %w", err)
 	}
-	return name, nil
+	return name, tenantName, nil
 }

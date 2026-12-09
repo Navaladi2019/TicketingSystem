@@ -89,7 +89,7 @@ func (s *PGStore) Lock(ctx context.Context, tenantID uuid.UUID) (func(), error) 
 }
 
 // Begin implements Store.
-func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, domains []string) (State, error) {
+func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, domains []string, displayName string) (State, error) {
 	var st State
 	err := tenancy.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var state string
@@ -97,8 +97,12 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 		err := tx.QueryRow(ctx, "SELECT state, onboarding_request_hash FROM tenants WHERE id = $1", tenantID).Scan(&state, &stored)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
+			var name *string // "" is no name: the column stays NULL
+			if displayName != "" {
+				name = &displayName
+			}
 			_, err = tx.Exec(ctx,
-				"INSERT INTO tenants (id, state, onboarding_request_hash) VALUES ($1, 'provisioning', $2)", tenantID, hash)
+				"INSERT INTO tenants (id, state, onboarding_request_hash, display_name) VALUES ($1, 'provisioning', $2, $3)", tenantID, hash, name)
 			if err != nil {
 				return err
 			}
@@ -112,7 +116,7 @@ func (s *PGStore) Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, do
 				}
 			}
 			return appendTenant(ctx, tx, tenantID, platform.ActionCreate, nil,
-				platform.TenantDetail{State: "provisioning", EmailDomains: domains})
+				platform.TenantDetail{State: "provisioning", EmailDomains: domains, DisplayName: displayName})
 		case err != nil:
 			return err
 		}

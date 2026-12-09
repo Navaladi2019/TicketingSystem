@@ -109,12 +109,24 @@
   "getTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
-    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is.",
+    "403": "Unreachable since TICK-1393: every authenticated member reads the zone (ADR-013 D6). The response stays documented, because removing one breaks the additive-only rule (check-openapi)."
   },
   "putTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getTenantDisplayName": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putTenantDisplayName": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is.",
+    "400": "Missing Idempotency-Key and other contract violations are answered by the request validator before the handler; asserted by the Bruno request S18T.22 against a running stack."
   },
   "listEntityTypeBackfillFailures": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."

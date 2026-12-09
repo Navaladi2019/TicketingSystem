@@ -6,8 +6,13 @@ Changes to the `/api/v1` contract (`api/openapi.yaml`, `api/paths/`, `api/errors
 
 ### Added
 
+- Tenant display name (ADR-013-E1): `GET` and `PUT /api/v1/tenant/settings/display-name` (`getTenantDisplayName`, `putTenantDisplayName`), tenant admin only; `Me.tenant_display_name` (`string | null`, read by every member); an optional `display_name` on `POST /api/v1/operator/tenants` (`OnboardTenantRequest`). New problem code `invalid_display_name` (422, pointer `/display_name`, the value is never echoed). Both `GET` answers and every `PUT` 200 carry an `ETag` header, and `PUT` needs `If-Match`. (TICK-1393)
 - Console reads (ADR-013): `GET /api/v1/principals` (`listPrincipals`), `GET /api/v1/entity-types/{key}/capabilities` (`getEntityTypeCapabilities`) and `Me.display_name`. (TICK-1375)
 - `GET` and `PUT /api/v1/embedding-clients/{client_id}` (`getEmbeddingClient`, `putEmbeddingClient`): a tenant admin enables a registered host app for the tenant with its state, allowed origins and rate-limit share, and reads the row back. Both answers carry the read-only pair `organization_alias` and `idp_hint`. New problem codes `embedding_client_not_registered` (404) and `unknown_field` (400). (TICK-815)
+
+### Changed (breaking)
+
+- `PUT /api/v1/tenant/settings/time-zone` now answers `428 if_match_required` without an `If-Match` header (or with `*`), and `412 version_conflict` with the current `ETag` when it is stale. Take the `ETag` from `GET /api/v1/tenant/settings/time-zone` (or from the last `PUT`'s 200) and send it. ADR-013-E1 and ADR-001 I4 (optimistic concurrency on every mutable resource). The spec diff is additive, so `api/approved-breaking-changes.txt` has no entry; this PR updates the in-repo callers (Bruno S18-TZ, S18N.5, S19F.4, S19F.11, the integration tests). The `if_match_required` and `version_conflict` detail text now says "resource", not "record"; the codes do not change. (TICK-1393)
 
 ### Removed
 

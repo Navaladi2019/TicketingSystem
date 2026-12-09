@@ -222,7 +222,7 @@ func TestP532SealRowMatchesEnqueueSeal(t *testing.T) {
 	// Onboarding's path for a tenant created after B.
 	s := onboardStore(t, 4)
 	onboarded := uuid.New()
-	if _, err := s.Begin(ctx, onboarded, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(ctx, onboarded, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SeedAuditChain(ctx, onboarded); err != nil {

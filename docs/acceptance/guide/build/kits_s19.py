@@ -189,6 +189,7 @@ bru.setVar('s19_after_{rule}', JSON.stringify({{ version: t.data.version, number
             token("S19F.3 Sign in as admin@tenant-b", "admin_b_username", "admin_b_password", "admin_b_token"),
             req("S19F.4 AC1: admin@tenant-a sets tenant A's numbering time zone to UTC", "PUT", "{{core_url}}/api/v1/tenant/settings/time-zone",
                 auth="admin_a_token", headers=key("tz"), body={"time_zone": "UTC"},
+                pre="const N = require('./lib/nava')({ bru });\nawait N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');",
                 desc="`{yy}` and `{MM}` are the year and month in the tenant's zone; UTC lets the test compute them.",
                 tests="N.status(200);\ntest('UTC', () => expect(N.json().time_zone).to.eql('UTC'));"),
             req("S19F.5 AC1: admin@tenant-a writes the branch format", "POST", nf, auth="admin_a_token", headers=key("fmt"),
@@ -224,7 +225,8 @@ if (f.status !== 201) throw new Error('tenant B format: HTTP ' + f.status + ' ' 
 bru.setVar('s19_fmt_b', f.data.id);
 const l = await T.call('admin_b_token', 'POST', '/api/v1/entity-types/visa/versions', { definition: """ + js(definition()) + """, number_format: { id: f.data.id, version: 1 } });
 if (l.status !== 201) throw new Error('tenant B link: HTTP ' + l.status + ' ' + JSON.stringify(l.data));
-const z = await T.call('admin_b_token', 'PUT', '/api/v1/tenant/settings/time-zone', { time_zone: 'UTC' });
+const zg = await T.call('admin_b_token', 'GET', '/api/v1/tenant/settings/time-zone');
+const z = await T.call('admin_b_token', 'PUT', '/api/v1/tenant/settings/time-zone', { time_zone: 'UTC' }, { 'If-Match': zg.headers.etag });
 if (z.status !== 200) throw new Error('tenant B time zone: HTTP ' + z.status);
 bru.setVar('s19_t0', String(Date.now()));""",
                 desc="admin@tenant-b writes the same format in its own tenant and links it to its own `visa` type (pre-request), then creates a Bangalore ticket. Tenant A has issued two Bangalore numbers; tenant B's counter is its own and starts at 01.",

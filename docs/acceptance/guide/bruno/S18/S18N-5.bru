@@ -22,6 +22,11 @@ body:json {
   }
 }
 
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/time-zone', 'admin_a_token');
+}
+
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);

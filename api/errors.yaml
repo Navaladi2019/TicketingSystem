@@ -103,11 +103,11 @@ codes:
   - code: if_match_required
     status: 428
     title: If-Match required
-    detail: Updating a record needs an If-Match header with its current ETag. The value * does not count.
+    detail: Updating a resource needs an If-Match header with its current ETag. The value * does not count.
   - code: version_conflict
     status: 412
     title: Version conflict
-    detail: The record has changed since the ETag in If-Match. The current ETag is in the ETag header.
+    detail: The resource has changed since the ETag in If-Match. The current ETag is in the ETag header.
   - code: illegal_transition
     status: 422
     title: Illegal state transition
@@ -208,6 +208,10 @@ codes:
     status: 422
     title: Invalid time zone
     detail: The time zone is not an IANA name this server knows. Nothing was changed. See errors for the field.
+  - code: invalid_display_name
+    status: 422
+    title: Invalid display name
+    detail: The display name is not accepted. Nothing was changed. See errors for the field.
   - code: invalid_tenant_limits
     status: 422
     title: Invalid tenant limits

@@ -99,7 +99,7 @@ func TestP533SeedAuditChainIsIdempotent(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 2 {
@@ -180,7 +180,7 @@ func TestP533AuditedWritesThenActivateSucceedsAndRetryIsIdempotent(t *testing.T)
 	super := superNava(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	recordAdmin(t, s, id)
