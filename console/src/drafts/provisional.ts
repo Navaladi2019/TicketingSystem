@@ -55,3 +55,58 @@ export interface QueueView {
   /** A field that is still being indexed, so its filter is not ready. */
   indexing: { field: string; percent: number } | null
 }
+
+// ---- Service catalog and smart intake (Draft 3, S57-T2) ----
+// Catalogue entries are the entity types a requester may create (G4) plus a description. Smart intake
+// (Epic 25) only pre-fills: it returns a type and values, never submits.
+
+export type CatalogGroup = "IT" | "Finance" | "Gov"
+export type CatalogFieldKind = "text" | "textarea" | "urgency" | "select" | "related" | "secret"
+
+export interface CatalogField {
+  key: string
+  kind: CatalogFieldKind
+  required: boolean
+  options?: string[]
+  /** A write-only field: never shown again after submit, never put in a saved draft. */
+  write_only?: boolean
+}
+
+export interface CatalogSection {
+  id: string
+  fields: CatalogField[]
+}
+
+export interface CatalogType {
+  /** The entity type key, e.g. `incident`. */
+  key: string
+  name: string
+  prefix: string
+  description: string
+  group: CatalogGroup
+  schema_version: number
+  /** The SLA headline, e.g. "~2h SLA". */
+  sla: string
+  routing: { team: string; first_response: string; target: string; policy: string }
+  sections: CatalogSection[]
+}
+
+export interface CatalogAdvisory {
+  number: string
+  text: string
+  eta: string
+  /** The entity type the advisory is about, so the banner shows only when it could apply. */
+  type_key: string
+}
+
+/** What smart intake proposes. The requester sees each value and can change it. */
+export interface IntakeSuggestion {
+  type_key: string
+  values: Record<string, string>
+}
+
+export type CatalogValues = Record<string, string>
+
+export interface CatalogSubmitResult {
+  number: string
+}
