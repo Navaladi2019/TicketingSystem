@@ -12,5 +12,7 @@ export default defineConfig({
     { name: "stack", testMatch: "session.spec.ts", use: { ...devices["Desktop Chrome"] } },
     // The built console against a stub provider: needs only `npm run build`.
     { name: "stub", testMatch: "stub.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    // CI-C5 (ADR-013 D5): the canary build (dist-canary) against the stub stack; e2e/canary/README.md.
+    { name: "canary", testMatch: "canary/*.spec.ts", use: { ...devices["Desktop Chrome"] } },
   ],
 })

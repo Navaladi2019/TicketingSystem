@@ -14,6 +14,8 @@ export interface StubOptions {
   /** Seconds the access token lives; under 60 makes every getToken() refresh. */
   expiresIn?: number
   me?: Record<string, unknown>
+  /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
+  api?: (path: string, query: URLSearchParams) => { status: number; body: unknown } | undefined
 }
 
 export interface Stub {
@@ -126,6 +128,8 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
           ...opts.me,
         })
       }
+      const extra = opts.api?.(u.pathname, u.searchParams)
+      if (extra) return void json(res, extra.status, extra.body)
       if (u.pathname === "/api/v1/tenant/settings/time-zone") return void json(res, 200, { time_zone: "Europe/Berlin" })
       return void json(res, 404, { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "", instance: "urn:x" })
     }

@@ -119,8 +119,15 @@ func validDNS(h string) bool {
 	return true
 }
 
+// CanaryRouteMarker is in every file of the console's canary build (vite
+// --mode canary, ADR-013 D5, TICK-1379) that holds the test-only route which
+// loads a record through the SDK. A production bundle never holds it.
+const CanaryRouteMarker = "nava-canary-test-route"
+
 // Check fails unless fsys holds an index.html that carries the csp-nonce meta
-// tag: a missing bundle is an error, never an empty site.
+// tag: a missing bundle is an error, never an empty site. It also fails when
+// any file holds CanaryRouteMarker, so neither the embed step nor nava-core
+// at start-up accepts the e2e canary build.
 func Check(fsys fs.FS) error {
 	index, err := fs.ReadFile(fsys, "index.html")
 	if err != nil {
@@ -129,7 +136,19 @@ func Check(fsys fs.FS) error {
 	if !metaNonce.Match(index) {
 		return errors.New(`consolebundle: index.html has no <meta property="csp-nonce"> tag`)
 	}
-	return nil
+	return fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(fsys, p)
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(b, []byte(CanaryRouteMarker)) {
+			return fmt.Errorf("consolebundle: %s holds the e2e canary route (%s): this is the canary build, not a production one", p, CanaryRouteMarker)
+		}
+		return nil
+	})
 }
 
 // Handler serves fsys. Every response carries the CSP and the other D4

@@ -1,5 +1,5 @@
 import createOpenApiClient from "openapi-fetch";
-import type { components, paths } from "./generated/schema.js";
+import type { components, operations, paths } from "./generated/schema.js";
 import { NavaProblem, problemFromResponse } from "./errors.ts";
 import { SDK_VERSION } from "./version.ts";
 
@@ -31,6 +31,10 @@ export interface ListOptions {
 export type RecordPage = components["schemas"]["RecordList"];
 export type EntityTypeVersion = components["schemas"]["EntityTypeVersion"];
 
+export type RecordHistory = components["schemas"]["RecordHistory"];
+export type AuditEntryList = components["schemas"]["AuditEntryList"];
+export type AuditListOptions = NonNullable<operations["listAuditEntries"]["parameters"]["query"]>;
+
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
@@ -56,6 +60,12 @@ export interface NavaClient {
     get(type: string, id: string): Promise<{ record: NavaRecord; version: number }>;
     create(type: string, data: Record<string, unknown>, opts?: { idempotencyKey?: string }): Promise<NavaRecord>;
     update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
+    /** One page of a record's change history, newest first, shaped by the caller's field masks. */
+    history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
+  };
+  audit: {
+    /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
+    listPage(opts?: AuditListOptions): Promise<AuditEntryList>;
   };
   entityTypes: {
     /** The current published version, including its JSON Schema. */
@@ -172,6 +182,18 @@ export function createClient(opts: ClientOptions): NavaClient {
           headers: { "Content-Type": "application/merge-patch+json" },
         });
         return check(r).data;
+      },
+
+      async history(type, id, o = {}) {
+        const r = await api.GET("/api/v1/records/{entity}/{id}/history", {
+          params: { path: { entity: type, id }, query: { cursor: o.cursor, limit: o.limit } },
+        });
+        return check(r).data;
+      },
+    },
+    audit: {
+      async listPage(o = {}) {
+        return check(await api.GET("/api/v1/audit/entries", { params: { query: o } })).data;
       },
     },
     entityTypes: {

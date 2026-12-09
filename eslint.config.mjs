@@ -22,7 +22,7 @@ const LITERALS = [
 ]
 
 export default [
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"] },
+  { ignores: ["**/dist/**", "**/dist-canary/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"] },
   {
     files: ["{ui,console,forms-core}/**/*.{ts,tsx,js,jsx,mjs}"],
     languageOptions: { parser: tseslint.parser },

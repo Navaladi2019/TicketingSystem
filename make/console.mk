@@ -13,7 +13,8 @@ console-deps:
 	npm ci
 
 ## Typecheck, gate and unit tests (Node), the component tests in Chromium (Vitest browser mode), then the built
-## console in Chromium against a stub provider (console/e2e/stub.spec.ts).
+## console in Chromium against a stub provider (console/e2e/stub.spec.ts), and the CI-C5 browser canary for
+## field masks on the canary build (console/e2e/canary, ADR-013 D5, TICK-1379).
 console-test: console-deps console-browsers
 	npm run typecheck -w @nava/console
 	npm test -w @nava/console
