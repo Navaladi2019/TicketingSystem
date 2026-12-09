@@ -142,6 +142,25 @@ func TestHashedAssetsAreImmutable(t *testing.T) {
 			t.Errorf("%s Content-Type = %q, want %q", target, rec.Header().Get("Content-Type"), ct)
 		}
 	}
+	// Vite's real hash shape: 8 base64url characters, which may include - and _.
+	// A long unhashed name is not a hash and must not be cached for a year.
+	fsys := bundle()
+	for _, name := range []string{"assets/index-Dk3_aB-z.js", "assets/Inter-BxQ9c_Lw.woff2", "assets/my-component.js", "assets/my-componentname.js", "assets/index-4f3a9c1.js", "assets/index-4f3a9c1bd.js"} {
+		fsys[name] = &fstest.MapFile{Data: []byte("x")}
+	}
+	h = handler(t, fsys)
+	for name, want := range map[string]string{
+		"/assets/index-Dk3_aB-z.js":    "public, max-age=31536000, immutable",
+		"/assets/Inter-BxQ9c_Lw.woff2": "public, max-age=31536000, immutable",
+		"/assets/my-component.js":      "no-cache",
+		"/assets/my-componentname.js":  "no-cache",
+		"/assets/index-4f3a9c1.js":     "no-cache",
+		"/assets/index-4f3a9c1bd.js":   "no-cache",
+	} {
+		if got := do(h, http.MethodGet, name).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s Cache-Control = %q, want %q", name, got, want)
+		}
+	}
 	// An unhashed file must not be cached for a year.
 	if got := do(h, http.MethodGet, "/favicon.ico").Header().Get("Cache-Control"); got != "no-cache" {
 		t.Errorf("favicon Cache-Control = %q, want no-cache", got)

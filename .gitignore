@@ -36,6 +36,11 @@ __pycache__/
 # TICK-1376: the console build copied in for go:embed (task console:embed); the
 # committed index.html placeholder stays until P14-05 ships the real bundle.
 /console/dist/
+# console:embed replaces assets/ with the vite build. Only the placeholder
+# index.html stays tracked (a bare go build and consolebundle.Check need it);
+# never commit the copied build: restore it with git checkout -- the file.
+/internal/consolebundle/assets/*
+!/internal/consolebundle/assets/index.html
 
 # S26 acceptance kit work folder (TICK-838): fixture lines with dev-only passwords.
 .s26-kit/

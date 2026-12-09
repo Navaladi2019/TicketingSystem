@@ -94,3 +94,7 @@ Rules for a new integration:
 Prefer composition over inheritance-like embedding, keep interfaces at the
 consumer side, and keep each design choice that changes the architecture in an
 ADR under `docs/adr/`.
+
+`task console:embed` overwrites the placeholder `internal/consolebundle/assets/index.html`
+with the real console build. Never commit that change: restore it with
+`git checkout -- internal/consolebundle/assets/index.html`.
