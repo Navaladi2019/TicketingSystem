@@ -7,6 +7,7 @@ import { createApi } from "./api/client"
 import { createQueryClient } from "./api/query"
 import { initSession, setCacheCleaner } from "./auth/session"
 import { I18nProvider, resolveLocale, useT } from "./i18n/i18n"
+import type { RouterExtras } from "./routes/router"
 import { onChunkLoadFailure } from "./reload-guard"
 import { StatePanel } from "./states/states"
 import { TriangleAlertIcon } from "lucide-react"
@@ -20,7 +21,7 @@ function ConfigFailed() {
 
 function Boot() {
   const [update, setUpdate] = React.useState(false)
-  const [ready, setReady] = React.useState<null | { api: ReturnType<typeof createApi>; session: Awaited<ReturnType<typeof initSession>>["session"]; queryClient: ReturnType<typeof createQueryClient> }>(null)
+  const [ready, setReady] = React.useState<null | { extras?: RouterExtras; api: ReturnType<typeof createApi>; session: Awaited<ReturnType<typeof initSession>>["session"]; queryClient: ReturnType<typeof createQueryClient> }>(null)
   const [failed, setFailed] = React.useState(false)
 
   React.useEffect(() => {
@@ -33,11 +34,14 @@ function Boot() {
     }
     window.addEventListener("vite:preloadError", onPreloadError)
     initSession().then(
-      ({ session, config }) => {
+      async ({ session, config }) => {
         buildId = config.build_id
         const queryClient = createQueryClient()
         setCacheCleaner(() => queryClient.clear())
-        setReady({ api: createApi(), session, queryClient })
+        // S57 (TICK-1443): the drafts exist only in a `--mode drafts` build. VITE_NAVA_DRAFTS is unset in every
+        // other build, so this compiles to nothing and the release bundle has no trace of src/drafts/.
+        const extras: RouterExtras | undefined = import.meta.env.VITE_NAVA_DRAFTS ? (await import("./drafts")).draftExtras : undefined
+        setReady({ api: createApi(), session, queryClient, ...(extras ? { extras } : {}) })
         void session.start()
       },
       () => setFailed(true),
