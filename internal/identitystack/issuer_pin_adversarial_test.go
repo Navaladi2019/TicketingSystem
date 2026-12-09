@@ -113,7 +113,7 @@ func forgedRequest(t *testing.T, req *http.Request, host string, header http.Hea
 func forgedToken(t *testing.T, host string, header http.Header) string {
 	t.Helper()
 	return forgedTokenFor(t, host, header, url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"},
+		"grant_type": {"password"}, "client_id": {"nava-test"},
 		"username": {"alice@tenant-a.test"}, "password": {"dev-only-alice"}, "scope": {"openid"},
 	})
 }

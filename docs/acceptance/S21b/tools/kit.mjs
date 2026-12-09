@@ -104,7 +104,7 @@ async function token(who) {
   const r = await fetch(`${KC}/realms/nava/protocol/openid-connect/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'nava-web', scope: 'openid', username, password }),
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'nava-test', scope: 'openid', username, password }),
   });
   must(r.status === 200, `sign-in ${username}: HTTP ${r.status}`);
   tokens[who] = (await r.json()).access_token;

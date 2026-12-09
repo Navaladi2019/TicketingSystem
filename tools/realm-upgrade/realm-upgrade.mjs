@@ -11,6 +11,17 @@
 //      subType: an existing one gets the file's config, a missing one is
 //      created.
 //
+// and what ADR-013 D3 (TICK-1374) changed:
+//
+//   3. the realm's refresh rotation and session limits;
+//   4. nava-web: PKCE S256 required, password grant off;
+//   5. every public host client the platform registered (attribute
+//      nava.registered) requires PKCE S256. nava-core cannot do this: its
+//      onboarding account may create clients, never edit them.
+//
+// It does not create the dev-only nava-test client (recreate a dev stack's
+// volumes for it) and does not write redirect URIs.
+//
 // It only adds and aligns; it removes nothing. Idempotent: a second run, or a
 // run on a fresh realm, prints "no changes" and writes nothing.
 //
@@ -87,6 +98,32 @@ async function main() {
       changes++;
       console.log(`realm-upgrade: policy ${c.name} (${c.subType}): config ${canon(cur.config)} -> ${canon(c.config)}`);
     }
+  }
+  // 3. Refresh rotation and session limits.
+  const current = await kc('GET', '');
+  const keys = ['revokeRefreshToken', 'refreshTokenMaxReuse', 'ssoSessionIdleTimeout', 'ssoSessionMaxLifespan'];
+  const drift = keys.filter((k) => realm[k] !== undefined && current[k] !== realm[k]);
+  if (drift.length) {
+    await kc('PUT', '', { realm: current.realm, ...Object.fromEntries(drift.map((k) => [k, realm[k]])) });
+    changes++;
+    console.log(`realm-upgrade: realm settings: ${drift.map((k) => `${k} ${current[k]} -> ${realm[k]}`).join(', ')}`);
+  }
+
+  // 4 and 5. PKCE on nava-web and on the registered host clients.
+  const PKCE = 'pkce.code.challenge.method';
+  for (let first = 0; ; first += 100) {
+    const page = await kc('GET', `/clients?first=${first}&max=100`);
+    for (const c of page) {
+      const web = c.clientId === 'nava-web';
+      if (!web && !(c.publicClient && c.attributes?.['nava.registered'] === 'true')) continue;
+      if (c.attributes?.[PKCE] === 'S256' && !(web && c.directAccessGrantsEnabled)) continue;
+      await kc('PUT', `/clients/${c.id}`, {
+        ...c, attributes: { ...c.attributes, [PKCE]: 'S256' }, directAccessGrantsEnabled: web ? false : c.directAccessGrantsEnabled,
+      });
+      changes++;
+      console.log(`realm-upgrade: client ${c.clientId}: PKCE S256${web ? ', password grant off' : ''}`);
+    }
+    if (page.length < 100) break;
   }
   if (!changes) console.log('realm-upgrade: no changes');
 }

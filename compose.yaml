@@ -414,7 +414,7 @@ services:
       NAVA_OIDC_FETCH_BASE_URL: http://keycloak:8080
       # ADR-007 D2 (TICK-813): the platform's own Keycloak clients; the client
       # gate skips the embedding_client lookup for them. Required.
-      NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api
+      NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api,nava-test
       # TICK-390: list-endpoint cursor keyring. Without it GET /api/v1/entity-types
       # answers 501. The default is a dev-only value (not a secret); override both
       # in .env. See docs/operator/cursor-keyring.md.
@@ -562,6 +562,8 @@ services:
     image: nava/nava-onboard:${NAVA_IMAGE_TAG:-dev}
     environment:
       NAVA_ONBOARD_ADDR: ":8081"
+      # The same list as nava-core: host-app registration refuses these ids.
+      NAVA_FIRST_PARTY_CLIENTS: nava-web,nava-api,nava-test
       # nava_app for the token checks and the invite's registry reads,
       # nava_onboard for the onboarding writes; both through PgBouncer.
       NAVA_DATABASE_URL: postgres://nava_app:${NAVA_APP_DB_PASSWORD:-dev-only-app}@pgbouncer:5432/nava?sslmode=disable

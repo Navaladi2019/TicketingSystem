@@ -153,7 +153,16 @@ and creates or aligns the client-registration policies. It only adds and
 aligns, never removes. <strong>Aligning also resets:</strong> a registration policy you
 changed locally goes back to the shipped value. Check the step's output and
 apply your local changes again. A second run, or a run on a fresh realm, prints
-<code>no changes</code>. The S23 kit runs the same step; <code>TestRealmUpgrade*</code> in
+<code>no changes</code>.</p>
+<p>Since ADR-013 (TICK-1374) the step also sets refresh-token rotation and the
+session limits, requires PKCE S256 on <code>nava-web</code> and turns its password grant
+off, and requires PKCE S256 on every host client the platform registered
+(nava-core cannot: its account creates clients and never edits them). It does
+not create <code>nava-test</code>, the password-grant client of the dev and CI realm
+only: recreate a dev stack's volumes to get it. The production realm template
+is <code>deploy/keycloak/realm-nava.production.json</code>; the installer writes
+<code>nava-web</code>'s redirect URIs and web origins.</p>
+<p>The S23 kit runs the same step; <code>TestRealmUpgrade*</code> in
 <code>internal/identitystack/realm_upgrade_test.go</code> checks it against a real
 Keycloak, starting from the pre-S23 realm. Runbook: <code>docs/operator/onboarding.md</code>.</p>
 <h2 id="boundary-it-enforces">Boundary it enforces</h2>
@@ -168,7 +177,7 @@ Keycloak, starting from the pre-S23 realm. Runbook: <code>docs/operator/onboardi
 <h3>ADR ADR-007-A1</h3><ul><li><a href="../adr/adr-007-a1.html">ADR-007-A1: embedding clients always name the organization</a></li><li><a href="../adr/adr-007.html">ADR-007: embedding widget and SDK</a></li><li><a href="../database/embedding.html">Host apps (embedding clients)</a></li><li><a href="../operations/embedding.html">Embedding records in your app</a></li><li><a href="../operations/host-apps.html">Registering a host app</a></li><li><a href="../security/11-host-apps.html">11. Host apps: client gate and origin check</a></li><li><a href="../stories/s23.html">S23: A tenant admin lets a registered host app call the API from its own web origin</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li></ul>
 <h3>Invariant I2</h3><ul><li><a href="../security/01-token.html">1. Token validation</a></li><li><a href="../security/02-tenant-resolution.html">2. Tenant resolution</a></li><li><a href="../security/03-transaction.html">3. Tenant transaction</a></li><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../security/07-identity-boundary.html">7. Identity boundary and deprovisioning</a></li><li><a href="../security/11-host-apps.html">11. Host apps: client gate and origin check</a></li><li><a href="../security/12-integration-principals.html">12. Integration principals: a host backend acts as itself in one tenant</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s23.html">S23: A tenant admin lets a registered host app call the API from its own web origin</a></li><li><a href="../stories/s24.html">S24: A host backend reads and writes as its own integration principal</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/nava-core.html">nava-core</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../vision/tenant-source.html">I2: The tenant comes only from a platform-verified source</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 8246f4097e2c (2026-12-08)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ a93e7c56db7b (2026-12-09)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

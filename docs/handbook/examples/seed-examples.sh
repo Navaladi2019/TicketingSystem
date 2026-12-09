@@ -23,9 +23,9 @@ A=00000000-0000-4000-8000-0000000000a1
 CORE="http://127.0.0.1:${CORE_PORT:-18080}"
 KC="http://127.0.0.1:${KEYCLOAK_PORT:-18081}"
 
-# The admin's access token (client nava-web, password grant, as the Bruno collection does).
+# The admin's access token (client nava-test, password grant, as the Bruno collection does).
 token=$(curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" \
-  -d grant_type=password -d client_id=nava-web -d scope=openid \
+  -d grant_type=password -d client_id=nava-test -d scope=openid \
   --data-urlencode "username=admin@tenant-a.test" \
   --data-urlencode "password=${ADMIN_A_PASSWORD:-dev-only-admin-a}" |
   sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')

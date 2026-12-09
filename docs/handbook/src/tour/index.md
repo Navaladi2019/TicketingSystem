@@ -60,9 +60,9 @@ token() { curl -fsS -X POST $KC/realms/nava/protocol/openid-connect/token \
   --data-urlencode "username=$2" --data-urlencode "password=$3" \
   | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'; }
 OPERATOR=$(token nava-operator-cli operator@nava.test dev-only-operator)
-ADMIN=$(token nava-web admin@tenant-a.test dev-only-admin-a)
-AUDITOR=$(token nava-web auditor@tenant-a.test dev-only-auditor-a)
-ALICE=$(token nava-web alice@tenant-a.test dev-only-alice)
+ADMIN=$(token nava-test admin@tenant-a.test dev-only-admin-a)
+AUDITOR=$(token nava-test auditor@tenant-a.test dev-only-auditor-a)
+ALICE=$(token nava-test alice@tenant-a.test dev-only-alice)
 ```
 
 These are development-only users and passwords from the local realm; they exist nowhere else. The commands run from the repository root. The Bruno collection with the same requests is `docs/acceptance/guide/bruno/`; each step names the closest request.

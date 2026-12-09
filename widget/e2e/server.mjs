@@ -302,7 +302,7 @@ async function upstreamToken() {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "password",
-      client_id: "nava-web",
+      client_id: "nava-test",
       scope: "openid",
       username: process.env.WIDGET_USER || "alice@tenant-a.test",
       password: process.env.WIDGET_PASSWORD || "dev-only-alice",

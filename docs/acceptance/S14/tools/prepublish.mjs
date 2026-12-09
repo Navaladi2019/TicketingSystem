@@ -3,7 +3,7 @@
 const KC = 'http://127.0.0.1:18081', CORE = 'http://127.0.0.1:18080';
 const tok = await (await fetch(`${KC}/realms/nava/protocol/openid-connect/token`, { method: 'POST',
   headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-  body: new URLSearchParams({ grant_type: 'password', client_id: 'nava-web', scope: 'openid', username: 'admin@tenant-a.test', password: 'dev-only-admin-a' }) })).json();
+  body: new URLSearchParams({ grant_type: 'password', client_id: 'nava-test', scope: 'openid', username: 'admin@tenant-a.test', password: 'dev-only-admin-a' }) })).json();
 const H = { Authorization: 'Bearer ' + tok.access_token };
 const cur = await (await fetch(`${CORE}/api/v1/entity-types/incident`, { headers: H })).json();
 cur.schema.properties.impact_pre_s14 = { type: 'string', title: 'Impact (published before S14)', maxLength: 200 };
