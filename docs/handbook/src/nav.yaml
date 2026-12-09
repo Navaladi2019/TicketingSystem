@@ -322,6 +322,9 @@
         label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
+        children:
+          - page: adr/adr-013-e1.md
+            label: "E1: tenant display name, versioned tenant settings (If-Match)"
     - page: stories/index.md
       label: "Stories"
       children:
