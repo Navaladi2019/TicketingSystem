@@ -300,3 +300,12 @@ func auditSetting(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, setting st
 	}
 	return nil
 }
+
+// PrincipalTimeZoneETag is the ETag of a person's own time zone (ADR-013-A1):
+// the quoted hex SHA-256 of {"principal_time_zone": <value or null>}. The key
+// differs from every tenant setting's, so a tenant-settings ETag never
+// matches it. No row and a NULL value are one state with one ETag.
+func PrincipalTimeZoneETag(zone *string) (string, error) {
+	d, err := etagDigest("principal_time_zone", zone)
+	return quoted(d), err
+}

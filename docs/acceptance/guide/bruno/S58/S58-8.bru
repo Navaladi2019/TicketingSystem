@@ -1,0 +1,28 @@
+meta {
+  name: S58.8 No If-Match: 428
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{core_url}}/api/v1/me/time-zone
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1451-s58-{{s58_run}}-nomatch
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "time_zone": "Asia/Tokyo"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}
