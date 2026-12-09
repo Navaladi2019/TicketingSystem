@@ -6,6 +6,8 @@ import { createRoute, type AnyRoute } from "@tanstack/react-router"
 import type { Area } from "~/hooks/useMe"
 import type { RouterExtras } from "~/routes/router"
 import { useDraftT } from "./i18n"
+import { AccessDraftRoute } from "./access/route"
+import { LayoutDraftRoute } from "./layout/route"
 import { QueueDraftRoute } from "./queue/route"
 
 function DraftsNav() {
@@ -19,6 +21,16 @@ function DraftsNav() {
             {t("drafts.nav.queue")}
           </Link>
         </li>
+        <li>
+          <Link to={"/drafts/access" as never} className="block rounded-md px-2 py-1.5 text-sm hover:bg-accent [&.active]:font-semibold" activeProps={{ "aria-current": "page" }}>
+            {t("drafts.nav.access")}
+          </Link>
+        </li>
+        <li>
+          <Link to={"/drafts/layout" as never} className="block rounded-md px-2 py-1.5 text-sm hover:bg-accent [&.active]:font-semibold" activeProps={{ "aria-current": "page" }}>
+            {t("drafts.nav.layout")}
+          </Link>
+        </li>
       </ul>
     </div>
   )
@@ -29,5 +41,9 @@ const AREAS: Array<Area | "drafts"> = ["portal", "workspace", "admin", "drafts"]
 export const draftExtras: RouterExtras = {
   // The Drafts section sits in every area's side nav, and in its own.
   navSections: Object.fromEntries(AREAS.map((a) => [a, <DraftsNav key={a} />])),
-  routes: (root: AnyRoute) => [createRoute({ getParentRoute: () => root, path: "/drafts/queue", component: QueueDraftRoute })],
+  routes: (root: AnyRoute) => [
+    createRoute({ getParentRoute: () => root, path: "/drafts/queue", component: QueueDraftRoute }),
+    createRoute({ getParentRoute: () => root, path: "/drafts/access", component: AccessDraftRoute }),
+    createRoute({ getParentRoute: () => root, path: "/drafts/layout", component: LayoutDraftRoute }),
+  ],
 }
