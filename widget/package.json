@@ -22,6 +22,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@nava/forms-core": "file:../forms-core",
     "@nava/sdk": "file:../sdk/ts"
   },
   "devDependencies": {

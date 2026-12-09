@@ -8,9 +8,9 @@ const { version } = JSON.parse(readFileSync(new URL("../package.json", import.me
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist/cdn", { recursive: true });
 
-// npm package: types from tsc, JS from esbuild with the SDK left external.
+// npm package: types from tsc, JS from esbuild with the SDK left external and forms-core (private, source-only) bundled in.
 execFileSync(process.execPath, [createRequire(import.meta.url).resolve("typescript/bin/tsc"), "-p", "tsconfig.build.json", "--emitDeclarationOnly"], { stdio: "inherit" });
-await build({ entryPoints: ["src/index.ts"], outfile: "dist/index.js", bundle: true, format: "esm", target: "es2022", packages: "external", sourcemap: true });
+await build({ entryPoints: ["src/index.ts"], outfile: "dist/index.js", bundle: true, format: "esm", target: "es2022", external: ["@nava/sdk"], sourcemap: true });
 
 // CDN: one file, no splitting, no dynamic import() (CI-E13: SRI covers only the top-level script).
 await build({

@@ -76,6 +76,16 @@ export default [
     // sendBeacon stay banned.
     rules: { "no-restricted-globals": ["error", ...NETWORK.filter((name) => name !== "fetch").map((name) => ({ name, message }))] },
   },
+  {
+    // ADR-013 D1: forms-core is framework-free: no React, DOM or UI SDK, and no platform client.
+    files: ["forms-core/**/*.{ts,tsx,js,jsx,mjs}"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [UI_SDK, AGENT, AXIOS,
+        { regex: "^(react|react-dom|@nava/ui|@nava/sdk)(/|$)", message: "forms-core is framework-free: no React, UI or SDK import (ADR-013 D1)." }] }],
+      "no-restricted-globals": ["error", ...NETWORK.map((name) => ({ name, message })),
+        ...["document", "window", "HTMLElement", "Element", "Node", "navigator"].map((name) => ({ name, message: "forms-core has no DOM access (ADR-013 D1)." }))],
+    },
+  },
   // D1 "only ui/ imports @ui-sdk/*": hoisting lets these resolve it too. No network ban: the SDK uses fetch.
   {
     files: ["{widget,sdk/ts}/src/**/*.ts"],
