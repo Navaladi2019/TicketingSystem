@@ -2,9 +2,9 @@
 title: "nava-core"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml]
-adrs: [ADR-001, ADR-004-A1]
-packages: [cmd/nava-core, internal/server]
+sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml]
+adrs: [ADR-001, ADR-004-A1, ADR-013]
+packages: [cmd/nava-core, internal/server, internal/consolebundle]
 invariants: [I2]
 tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort]
 ---
@@ -21,6 +21,20 @@ The core API service: every tenant-facing `/api/v1` route. It is the only platfo
 | Introduced by | PLAN-001 T02 (TICK-51) |
 
 `/readyz` follows PostgreSQL. It never runs migrations and answers the operator onboarding routes `501`: those live in [nava-onboard](nava-onboard.md).
+
+## The console (S46)
+
+When `NAVA_CONSOLE_ISSUER` is set, `nava-core` also serves the browser
+console from files embedded in its binary (`internal/consolebundle`), on the
+public listener, at every path outside `/api/`, `/embed/`, `/healthz`,
+`/readyz` and `/metrics`, with the console's CSP. `NAVA_BUILD_ID` labels the
+build for the app's reload guard. With the variable empty there is no
+console. A missing or invalid bundle, or an issuer that is not a plain
+`http`/`https` origin, stops `nava-core` at start-up. Details:
+[The console](console.md#how-nava-core-serves-it).
+
+`NAVA_FIRST_PARTY_CLIENTS` must hold the same list as on
+[nava-onboard](nava-onboard.md#first-party-clients-s46).
 
 ## Boundary it enforces
 

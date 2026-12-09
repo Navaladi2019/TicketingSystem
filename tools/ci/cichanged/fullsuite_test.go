@@ -26,7 +26,7 @@ func TestFullSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
 	tsrv := func(result string) string {
 		return strings.Replace(green, "temporal-server=success", "temporal-server="+result, 1)
 	}
@@ -76,7 +76,7 @@ func TestFullSuiteSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"=success", job+"="+result, 1)
 	}
@@ -125,7 +125,7 @@ func TestFullSuiteIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"="+"success", job+"="+result, 1)
 	}
@@ -171,7 +171,7 @@ func TestFullSuiteWidget(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success"
+	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"=success", job+"="+result, 1)
 	}
@@ -189,6 +189,11 @@ func TestFullSuiteWidget(t *testing.T) {
 		{"widget cancelled, unchanged", with("widget", "cancelled"), "false", false},
 		{"widget missing", strings.Replace(green, " widget=success", "", 1), "false", false},
 		{"another job skipped, widget unchanged", with("stack", "skipped"), "false", false},
+		// TICK-1378: console runs on the widget rule, so it may be skipped exactly when widget may.
+		{"console skipped, frontend unchanged", strings.Replace(with("widget", "skipped"), "console=success", "console=skipped", 1), "false", true},
+		{"console skipped, frontend changed", with("console", "skipped"), "true", false},
+		{"console failed, unchanged", with("console", "failure"), "false", false},
+		{"console missing", strings.Replace(green, " console=success", "", 1), "true", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.CommandContext(context.Background(), sh, script)

@@ -74,6 +74,8 @@ tasks:
       - go run ./tools/docindex -check
       - go run ./tools/adrgate
       - go run ./tools/dupids
+      - sh scripts/ci/ui-lint.sh
+      - go run ./tools/ci/passwordgrant
       - go run ./internal/configsurface/cmd/compat
 
   vet:tags:
@@ -91,6 +93,12 @@ tasks:
     cmds:
       - go run ./tools/ci/coverage check -min {{.COVERAGE_MIN | default "95"}} -exclude tools/ci/coverage-exclude.txt -mains ./cmd/... -o coverage-total.out {{if .COVERAGE_REPORT_ONLY}}-report-only -all{{end}} {{.COVERAGE_PROFILES | default "coverage.out coverage-integration.out"}}
       - go tool cover -html=coverage-total.out -o coverage.html
+
+  console:embed:
+    desc: Build console/ (when it has a build script) and copy console/dist into internal/consolebundle/assets, failing when the bundle or its csp-nonce meta tag is missing (ADR-013 D4, TICK-1376)
+    cmds:
+      - npm run build --if-present -w @nava/console
+      - go run ./tools/ci/consoleembed
 
   check-taskfile:
     desc: Fail if a Taskfile task (build, test, lint) drifts from its Makefile twin (needs make)

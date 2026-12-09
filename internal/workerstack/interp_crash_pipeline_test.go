@@ -84,10 +84,10 @@ func newStackAPI(t *testing.T) *stackAPI {
 		hc: &http.Client{Timeout: 30 * time.Second}}
 }
 
-// token is a password-grant access token of realm nava, client nava-web.
+// token is a password-grant access token of realm nava, client nava-test.
 func (a *stackAPI) token(user, password string) string {
 	a.t.Helper()
-	form := url.Values{"grant_type": {"password"}, "client_id": {"nava-web"}, "scope": {"openid"},
+	form := url.Values{"grant_type": {"password"}, "client_id": {"nava-test"}, "scope": {"openid"},
 		"username": {user}, "password": {password}}
 	// Not t.Context(): the cleanup's retiring publish logs in after it is
 	// cancelled. The client's 30 s timeout bounds every call.

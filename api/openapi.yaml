@@ -14,6 +14,8 @@ info:
 paths:
   /api/v1/me:
     $ref: "paths/me.yaml#/paths/~1api~1v1~1me"
+  /api/v1/principals:
+    $ref: "paths/principals.yaml#/paths/~1api~1v1~1principals"
   /api/v1/operator/tenants:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
   /api/v1/operator/embedding-clients:
@@ -38,6 +40,8 @@ paths:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions~1{n}"
   /api/v1/entity-types/{key}/access:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access"
+  /api/v1/entity-types/{key}/capabilities:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1capabilities"
   /api/v1/number-formats:
     $ref: "paths/number-formats.yaml#/paths/~1api~1v1~1number-formats"
   /api/v1/number-formats/{id}:
@@ -48,6 +52,8 @@ paths:
     $ref: "paths/embedding-clients.yaml#/paths/~1api~1v1~1embedding-clients~1{client_id}"
   /api/v1/tenant/settings/time-zone:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1time-zone"
+  /api/v1/tenant/settings/display-name:
+    $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1display-name"
   /api/v1/workflow-definitions/{key}:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}"
   /api/v1/workflow-definitions/{key}/versions:

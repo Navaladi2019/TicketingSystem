@@ -1,0 +1,37 @@
+meta {
+  name: S18T.16 A name with an @: 422
+  type: http
+  seq: 16
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick672-tz-{{s18tz_run}}-dn-422
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": "a@b"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/display-name', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_display_name', 422);
+}
+
+docs {
+  `errors[].pointer` is `/display_name`; the value is never echoed.
+}

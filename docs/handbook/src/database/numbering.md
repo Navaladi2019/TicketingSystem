@@ -89,7 +89,9 @@ check runs as the owner and skips RLS).
   (23503); the API answers both with `422 number_format_not_found`.
 - **`tenants.time_zone`**: `text NOT NULL DEFAULT 'UTC'`, an IANA name. The
   CHECK pins its shape; whether the zone exists is checked in Go against the
-  binary's tzdata. `nava_app` updates it through its own policy, and the
+  binary's tzdata. `nava_app` updates it through the policy
+  `tenants_own_row_update` (named `tenants_time_zone_update` until S46) and
+  only with `If-Match` since S46 ([Tenancy](tenancy.md#display-name-and-versioned-settings-s46)), and the
   change is audited under subject type `tenant_setting`. `nava_worker` reads
   it too (`20261115100000`), because a dated create reads the zone inside the
   counter upsert.

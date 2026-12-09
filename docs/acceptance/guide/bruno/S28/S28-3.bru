@@ -15,15 +15,20 @@ body:form-urlencoded {
   client_id: nava-web
   code: {{s28_code}}
   redirect_uri: http://localhost:3000/cb
+  code_verifier: {{s28_verifier}}
 }
 
 script:pre-request {
   const N = require('./lib/nava')({ bru });
+  const crypto = require('crypto');
+  const verifier = crypto.randomBytes(32).toString('base64url');
+  bru.setVar('s28_verifier', verifier);
   const cb = 'http://localhost:3000/cb';
   const B = N.browser((u) => u.startsWith(cb));
   const email = N.v('s28_admin_email'), pw = N.v('s28_admin_password');
   const auth = N.url('{{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/auth') + '?' + N.form({
-    client_id: 'nava-web', redirect_uri: cb, response_type: 'code', scope: 'openid', kc_idp_hint: 'idp-' + bru.getVar('s28_tenant') });
+    client_id: 'nava-web', redirect_uri: cb, response_type: 'code', scope: 'openid', kc_idp_hint: 'idp-' + bru.getVar('s28_tenant'),
+    code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
   const login = await B.go(auth);
   const reg = B.link(login.html, /registration/);
   if (!reg) throw new Error('S28.3: no registration link on the page the sign-in reached' + B.where(login));

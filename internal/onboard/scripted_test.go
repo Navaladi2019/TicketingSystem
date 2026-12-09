@@ -103,7 +103,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 		t.Parallel()
 		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {err: "boom"}}, noBindings{})
-		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); err == nil || errors.Is(err, ErrDomainClaimed) {
+		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}, ""); err == nil || errors.Is(err, ErrDomainClaimed) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -112,7 +112,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {},
 			"INSERT INTO tenant_email_domain": {err: "duplicate", code: "23505", cons: "tenant_email_domain_pkey"}}, noBindings{})
-		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); !errors.Is(err, ErrDomainClaimed) {
+		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}, ""); !errors.Is(err, ErrDomainClaimed) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -121,7 +121,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {},
 			"INSERT INTO tenant_email_domain": {err: "duplicate", code: "23505", cons: "some_other_key"}}, noBindings{})
-		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); err == nil || errors.Is(err, ErrDomainClaimed) {
+		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}, ""); err == nil || errors.Is(err, ErrDomainClaimed) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -130,7 +130,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 		// platform-entry: none (scripted answer key for the fake PG server; nothing reaches Postgres)
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": noRow, "INSERT INTO tenants": {},
 			"INSERT INTO tenant_email_domain": {err: "boom"}}, noBindings{})
-		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}); err == nil {
+		if _, err := st.Begin(t.Context(), tenant, []byte("h"), []string{"a.test"}, ""); err == nil {
 			t.Fatal("want an error")
 		}
 	})
@@ -138,7 +138,7 @@ func TestPGStoreBeginBranches(t *testing.T) {
 		t.Parallel()
 		st := scriptedStore(t, map[string]scripted{"SELECT state, onboarding": {cols: []uint32{oidText, oidText},
 			rows: [][]*string{{new("provisioning"), new(`\x6f74686572`)}}}}, noBindings{})
-		if _, err := st.Begin(t.Context(), tenant, []byte("h"), nil); !errors.Is(err, ErrKeyReuse) {
+		if _, err := st.Begin(t.Context(), tenant, []byte("h"), nil, ""); !errors.Is(err, ErrKeyReuse) {
 			t.Fatalf("err = %v", err)
 		}
 	})

@@ -1,0 +1,32 @@
+import { defineConfig, devices } from "@playwright/test"
+
+// TICK-1378 (PLAN-014 P14-06, ADR-013 D7): every journey in Chromium, Firefox and WebKit.
+//   stub-*   the built console against a stub provider (e2e/stub-server.ts): needs only `npm run build`.
+//            The guard suite (guards.spec.ts) and the P14-05 journeys (stub.spec.ts). The console job.
+//   negative each guard turning red (guards-negative.spec.ts); one engine is enough to prove a checker.
+//   canary   CI-C5, the field-mask canary on the canary build (TICK-1379, e2e/canary/README.md).
+//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case).
+//   s46-kit  the S46 acceptance kit's browser part (scripts/acceptance/s46.sh).
+const ENGINES = [
+  ["chromium", devices["Desktop Chrome"]],
+  ["firefox", devices["Desktop Firefox"]],
+  ["webkit", devices["Desktop Safari"]],
+] as const
+
+export default defineConfig({
+  testDir: "e2e",
+  forbidOnly: !!process.env.CI,
+  reporter: [["list"], ["html", { open: "never" }]],
+  use: { baseURL: process.env.CONSOLE_URL ?? "http://localhost:18080", trace: "retain-on-failure" },
+  projects: [
+    // 60 s: a journey signs in twice and runs axe at several states; WebKit under a full worker pool
+    // needed up to ~35 s on a laptop (TICK-1378).
+    ...ENGINES.map(([name, device]) => ({ name: `stub-${name}`, testMatch: /(guards|stub)\.spec\.ts/, timeout: 60_000, use: { ...device } })),
+    { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    // CI-C5 (ADR-013 D5): the canary build (dist-canary) against the stub stack; e2e/canary/README.md.
+    { name: "canary", testMatch: "canary/*.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: "session.spec.ts", timeout: 60_000, use: { ...device } })),
+    // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
+    { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+  ],
+})

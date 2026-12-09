@@ -125,3 +125,13 @@ func TestInvalidSpecsAreErrors(t *testing.T) {
 		t.Fatal("an invalid document must be an error")
 	}
 }
+
+// ADR-013-E2: a new required response property is additive (zero reports).
+func TestNewRequiredResponsePropertyIsAdditive(t *testing.T) {
+	t.Parallel()
+	oldD := doc(getWith("", jsonResp("{type: object, required: [a], properties: {a: {type: string}}}")))
+	newD := doc(getWith("", jsonResp("{type: object, required: [a, b], properties: {a: {type: string}, b: {type: string}}}")))
+	if out := check(t, oldD, newD); len(out) != 0 {
+		t.Fatalf("a new required response property is additive, got %v", out)
+	}
+}

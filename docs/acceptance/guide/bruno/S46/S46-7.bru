@@ -1,0 +1,16 @@
+meta {
+  name: S46.7 Names with no token: 401
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{core_url}}/api/v1/principals
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

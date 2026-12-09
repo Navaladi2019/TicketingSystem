@@ -1,0 +1,23 @@
+meta {
+  name: S46.4 Alice's /me has display_name and no email
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.me('00000000-0000-4000-8000-0000000000a1');
+  test('display_name is present', () => expect(N.json()).to.have.property('display_name'));
+  test('no email', () => expect(N.text()).to.not.include('@'));
+  bru.setVar('s46_alice', N.json().user_id);
+}

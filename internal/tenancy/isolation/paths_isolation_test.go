@@ -15,6 +15,9 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
+// browserTarget runs the Browser paths: the console steps of the CI widget job.
+const browserTarget = "make console-test (Playwright project canary, console/e2e/canary)"
+
 // pathResult is one registered path in the report.
 type pathResult struct {
 	Path   Path
@@ -25,8 +28,9 @@ type pathResult struct {
 // TestRegisteredPaths runs every registered path: SQL as its role inside
 // tenancy.InTenantTx(tenant A), aimed at tenant B; HTTP through the real API
 // handler with a token for tenant A; checks in process; DB paths against the
-// suite's database; API paths against both; pending paths and Stack paths
-// (proved on the real Keycloak) are listed, not run.
+// suite's database; API paths against both; pending paths, Stack paths
+// (proved on the real Keycloak) and Browser paths (proved by Playwright in
+// the console steps) are listed, not run.
 func TestRegisteredPaths(t *testing.T) {
 	pools := map[string]*pgxpool.Pool{}
 	for _, p := range Paths() {
@@ -66,6 +70,9 @@ func TestRegisteredPaths(t *testing.T) {
 					target = DefaultStackTarget
 				}
 				res.Status, res.Detail = statusStack, "run by "+target+": "+p.Stack
+				t.Log(res.Detail)
+			case p.Browser != "":
+				res.Status, res.Detail = statusBrowser, "run by "+browserTarget+": "+p.Browser
 				t.Log(res.Detail)
 			case p.SQL != nil:
 				res.Status, res.Detail = runSQLPath(t, pools[p.Role], p.SQL)

@@ -39,6 +39,9 @@ const (
 	// statusStack is a path proved by an internal/identitystack test on the
 	// real Keycloak; TestStackPathsExist checks the test is there.
 	statusStack = "STACK"
+	// statusBrowser is a path proved by a Playwright test of console/e2e/canary
+	// (CI-C5); TestBrowserPathsExist checks the test is there.
+	statusBrowser = "BROWSER"
 )
 
 // TestCI2EveryRoleEveryTenantTable is ADR-001 CI-2 over every tenant table

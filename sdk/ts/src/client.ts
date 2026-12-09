@@ -1,5 +1,5 @@
 import createOpenApiClient from "openapi-fetch";
-import type { components, paths } from "./generated/schema.js";
+import type { components, operations, paths } from "./generated/schema.js";
 import { NavaProblem, problemFromResponse } from "./errors.ts";
 import { SDK_VERSION } from "./version.ts";
 
@@ -7,8 +7,12 @@ export type NavaRecord = components["schemas"]["Record"];
 
 export interface ClientOptions {
   baseUrl: string;
-  /** Called before each request, and once more after a 401. The token is never kept beyond the call. */
-  getToken: () => Promise<string>;
+  /**
+   * Called before each request, and once more after a 401, then with `{ rejected }`: the token the
+   * server refused, so a provider can refresh instead of returning it again. The token is never kept
+   * beyond the call.
+   */
+  getToken: (ctx?: { rejected: string }) => Promise<string>;
   fetch?: typeof globalThis.fetch;
 }
 
@@ -27,7 +31,28 @@ export interface ListOptions {
 export type RecordPage = components["schemas"]["RecordList"];
 export type EntityTypeVersion = components["schemas"]["EntityTypeVersion"];
 
+export type RecordHistory = components["schemas"]["RecordHistory"];
+export type AuditEntryList = components["schemas"]["AuditEntryList"];
+export type AuditListOptions = NonNullable<operations["listAuditEntries"]["parameters"]["query"]>;
+
+export type Me = components["schemas"]["Me"];
+export type PrincipalName = components["schemas"]["PrincipalName"];
+export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
+
+/** The most ids `GET /principals` takes in one call. */
+export const PRINCIPALS_MAX_IDS = 100;
+
 export interface NavaClient {
+  /** The caller as the access token resolved it (`GET /me`). */
+  me: { get(): Promise<Me> };
+  principals: {
+    /** Display names for up to 100 ids; ids that do not resolve in the caller's tenant are absent. */
+    list(ids: readonly string[]): Promise<PrincipalName[]>;
+  };
+  tenantSettings: {
+    /** The tenant's time zone (tenant admins only: others get a 403 NavaProblem). */
+    getTimeZone(): Promise<TenantTimeZone>;
+  };
   records: {
     list(type: string, opts?: ListOptions): AsyncIterable<NavaRecord>;
     /** One page, with `next_cursor` and the total: for a UI that pages on demand. */
@@ -35,6 +60,12 @@ export interface NavaClient {
     get(type: string, id: string): Promise<{ record: NavaRecord; version: number }>;
     create(type: string, data: Record<string, unknown>, opts?: { idempotencyKey?: string }): Promise<NavaRecord>;
     update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
+    /** One page of a record's change history, newest first, shaped by the caller's field masks. */
+    history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
+  };
+  audit: {
+    /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
+    listPage(opts?: AuditListOptions): Promise<AuditEntryList>;
   };
   entityTypes: {
     /** The current published version, including its JSON Schema. */
@@ -63,13 +94,15 @@ export function createClient(opts: ClientOptions): NavaClient {
   // The retry is a clone of the original, so it carries the same Idempotency-Key.
   const authedFetch = async (input: Request): Promise<Response> => {
     const retry = input.clone();
-    const send = async (req: Request) => {
-      req.headers.set("Authorization", `Bearer ${await opts.getToken()}`);
+    let used = "";
+    const send = async (req: Request, rejected?: string) => {
+      used = await (rejected === undefined ? opts.getToken() : opts.getToken({ rejected }));
+      req.headers.set("Authorization", `Bearer ${used}`);
       req.headers.set("Nava-SDK", `ts/${SDK_VERSION}`);
       return baseFetch(req);
     };
     let res = await send(input);
-    if (res.status === 401) res = await send(retry);
+    if (res.status === 401) res = await send(retry, used);
     // Throwing here, before openapi-fetch reads the body, keeps the problem body readable.
     if (!res.ok) throw await problemFromResponse(res);
     return res;
@@ -92,6 +125,27 @@ export function createClient(opts: ClientOptions): NavaClient {
   }
 
   return {
+    me: {
+      async get() {
+        return check(await api.GET("/api/v1/me")).data;
+      },
+    },
+    principals: {
+      async list(ids) {
+        if (ids.length === 0) return [];
+        if (ids.length > PRINCIPALS_MAX_IDS) throw new RangeError(`principals.list takes at most ${PRINCIPALS_MAX_IDS} ids`);
+        const r = await api.GET("/api/v1/principals", {
+          // The contract is `style: form, explode: false`: one comma-separated id parameter.
+          querySerializer: () => new URLSearchParams({ id: ids.join(",") }).toString(),
+        });
+        return check(r).data.items;
+      },
+    },
+    tenantSettings: {
+      async getTimeZone() {
+        return check(await api.GET("/api/v1/tenant/settings/time-zone")).data;
+      },
+    },
     records: {
       listPage,
 
@@ -128,6 +182,18 @@ export function createClient(opts: ClientOptions): NavaClient {
           headers: { "Content-Type": "application/merge-patch+json" },
         });
         return check(r).data;
+      },
+
+      async history(type, id, o = {}) {
+        const r = await api.GET("/api/v1/records/{entity}/{id}/history", {
+          params: { path: { entity: type, id }, query: { cursor: o.cursor, limit: o.limit } },
+        });
+        return check(r).data;
+      },
+    },
+    audit: {
+      async listPage(o = {}) {
+        return check(await api.GET("/api/v1/audit/entries", { params: { query: o } })).data;
       },
     },
     entityTypes: {

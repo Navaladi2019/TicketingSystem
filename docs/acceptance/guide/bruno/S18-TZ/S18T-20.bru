@@ -1,0 +1,16 @@
+meta {
+  name: S18T.20 Read the display name without a token: 401
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

@@ -12,7 +12,7 @@ post {
 
 body:form-urlencoded {
   grant_type: password
-  client_id: nava-web
+  client_id: nava-test
   scope: openid
   username: {{alice_username}}
   password: {{alice_password}}
@@ -33,5 +33,5 @@ tests {
 }
 
 docs {
-  Signs in as `{{alice_username}}` through Keycloak (client `nava-web`, password grant) and keeps the access token in the runtime variable `alice_token`.
+  Signs in as `{{alice_username}}` through Keycloak (client `nava-test`, password grant) and keeps the access token in the runtime variable `alice_token`.
 }

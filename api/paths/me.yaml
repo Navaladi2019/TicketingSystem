@@ -27,7 +27,7 @@ components:
   schemas:
     Me:
       type: object
-      required: [user_id, tenant_id, groups, idp_alias, group_paths]
+      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name, tenant_time_zone]
       properties:
         user_id:
           type: string
@@ -42,6 +42,20 @@ components:
           items:
             type: string
             format: uuid
+        display_name:
+          type: [string, "null"]
+          description: The caller's name from the identity provider, or null; never an email.
+        tenant_display_name:
+          type: [string, "null"]
+          description: >
+            The tenant's display name (ADR-013-E1), or null when none is set.
+            Every member of the tenant sees it. Never an email.
+        tenant_time_zone:
+          type: string
+          description: >
+            The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin.
+            Every member of the tenant sees it; never null. The settings route
+            stays tenant-admin only and `Me` carries no ETag.
         idp_alias:
           type: string
           description: Alias of the brokering IdP bound to the tenant; empty for a local login.

@@ -52,6 +52,10 @@ type Onboard struct {
 	RuntimeClientSecret string
 	OnboardClientID     string
 	OnboardClientSecret string
+	// FirstPartyClients is NAVA_FIRST_PARTY_CLIENTS, the value nava-core
+	// reads: host-app registration refuses these client ids. Required, so the
+	// refusal is never silently off.
+	FirstPartyClients []string
 	// InviteTTL is how long a pending admin invite stays valid
 	// (NAVA_INVITE_TTL, default 168h). An invitee who has not signed in by
 	// then needs a new onboarding call.
@@ -102,6 +106,7 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 		OnboardClientID:     r.str("NAVA_ONBOARD_CLIENT_ID"),
 		OnboardClientSecret: r.str("NAVA_ONBOARD_CLIENT_SECRET"),
 		InviteTTL:           r.duration("NAVA_INVITE_TTL", DefaultInviteTTL),
+		FirstPartyClients:   r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
 	if v, ok := r.lookup("NAVA_ONBOARD_DEV_IDP_HOSTS"); ok {
 		hosts, err := parseDevIdPHosts(v)
@@ -124,6 +129,7 @@ func LoadOnboard(lookup LookupFunc) (Onboard, error) {
 		"NAVA_DIRECTORY_CLIENT_SECRET": cfg.RuntimeClientSecret == "",
 		"NAVA_ONBOARD_CLIENT_ID":       cfg.OnboardClientID == "",
 		"NAVA_ONBOARD_CLIENT_SECRET":   cfg.OnboardClientSecret == "",
+		"NAVA_FIRST_PARTY_CLIENTS":     len(cfg.FirstPartyClients) == 0,
 	} {
 		if empty {
 			r.errs = append(r.errs, fmt.Errorf("%s: required", key))

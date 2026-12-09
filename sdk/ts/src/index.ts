@@ -9,7 +9,8 @@ export function createRawClient(baseUrl: string, fetch?: typeof globalThis.fetch
 }
 
 export { createClient } from "./client.ts";
-export type { ClientOptions, ListOptions, NavaClient, NavaRecord, RangeFilter, RecordPage, EntityTypeVersion } from "./client.ts";
+export type { ClientOptions, ListOptions, NavaClient, NavaRecord, RangeFilter, RecordPage, EntityTypeVersion, Me, PrincipalName, TenantTimeZone, RecordHistory, AuditEntryList, AuditListOptions } from "./client.ts";
+export { PRINCIPALS_MAX_IDS } from "./client.ts";
 export { NavaProblem, VersionConflict, RateLimited } from "./errors.ts";
 export type { FieldError } from "./errors.ts";
 export { SDK_VERSION } from "./version.ts";

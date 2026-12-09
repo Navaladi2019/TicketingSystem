@@ -30,7 +30,7 @@ func TestP306SeedIntoAnotherTenantIsRefusedEvenOnConflict(t *testing.T) {
 	pool := rolePool(t, "nava_onboard", 2)
 	x, y := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{x, y} {
-		if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+		if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

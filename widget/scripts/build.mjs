@@ -1,5 +1,6 @@
 // Two builds (ADR-007 D7): the npm package (ESM, deps external) and one CDN file with everything inlined.
 import { build } from "esbuild";
+import { createRequire } from "node:module";
 import { readFileSync, rmSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
@@ -8,7 +9,7 @@ rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist/cdn", { recursive: true });
 
 // npm package: types from tsc, JS from esbuild with the SDK left external.
-execFileSync(process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json", "--emitDeclarationOnly"], { stdio: "inherit" });
+execFileSync(process.execPath, [createRequire(import.meta.url).resolve("typescript/bin/tsc"), "-p", "tsconfig.build.json", "--emitDeclarationOnly"], { stdio: "inherit" });
 await build({ entryPoints: ["src/index.ts"], outfile: "dist/index.js", bundle: true, format: "esm", target: "es2022", packages: "external", sourcemap: true });
 
 // CDN: one file, no splitting, no dynamic import() (CI-E13: SRI covers only the top-level script).

@@ -57,6 +57,10 @@
 #                    Firefox and WebKit under a strict host CSP (TICK-836,
 #                    CI-E9); only when widget/, sdk/ts/ or
 #                    how the job runs changed (make ci-widget-changed)
+#   console          the console app (TICK-1378, PLAN-014 P14-06): unit and
+#                    component tests, the guard suite (CI-C1, C3, C4, C7) in
+#                    Chromium, Firefox and WebKit, the air-gap guard (CI-C10),
+#                    the hashed-asset and embed checks; runs when widget does
 # Triggers (TICK-563, for Actions cost; TICK-652, for pull request speed):
 #   event                          jobs                          suites
 #   pull request, no label         changes, lint, story-branches -
@@ -400,6 +404,22 @@ jobs:
           restore-keys: |
             go-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ github.job }}-
+      # TICK-1378: a pull request into a story branch lints code whose shared
+      # packages (api, internal/server, internal/platform/...) differ from main,
+      # so main's golangci-lint cache misses for most of the module and
+      # golangci-lint took 4 to 6 minutes there against ~36 s on main. Its own
+      # results are kept per pull request (only ~/.cache/golangci-lint, saved
+      # even when lint is red), and every later push to the same pull request
+      # starts warm. Layered over main's entry above; the files are
+      # content-addressed, so the two merge.
+      - name: Restore this pull request's golangci-lint cache
+        if: needs.runner.outputs.self_hosted != 'true' && github.event_name == 'pull_request' && startsWith(github.base_ref, 'TICK-')
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-pr${{ github.event.pull_request.number }}-${{ github.sha }}
+          restore-keys: |
+            golangci-pr${{ github.event.pull_request.number }}-
       # Self-hosted (TICK-641): ~/go/bin persists, so no Actions cache, and
       # make tools reinstalls the pins from the warm Go cache.
       - name: Cache pinned tools
@@ -426,8 +446,21 @@ jobs:
       # Every //go:build tag set, discovered by tools/ci/buildtags (TICK-320).
       - name: go vet per build-tag set
         run: make vet-tags
+      # TICK-1373: make lint also runs the frontend gates (scripts/ci/ui-lint.sh).
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: widget/.nvmrc
       - name: golangci-lint
+        id: golangci
         run: make lint
+      # TICK-1378: see the restore step above. After golangci-lint, red or green,
+      # so a failing first push still warms the fix-up push.
+      - name: Save this pull request's golangci-lint cache
+        if: ${{ !cancelled() && (steps.golangci.outcome == 'success' || steps.golangci.outcome == 'failure') && needs.runner.outputs.self_hosted != 'true' && github.event_name == 'pull_request' && startsWith(github.base_ref, 'TICK-') }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-pr${{ github.event.pull_request.number }}-${{ github.sha }}
       - name: Lint fixture (exact forbidigo finding count)
         run: make lint-fixture
       - name: Taskfile matches Makefile
@@ -960,7 +993,7 @@ jobs:
           node-version-file: sdk/ts/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
           cache-dependency-path: |
-            sdk/ts/package-lock.json
+            package-lock.json
             tools/bruno/package-lock.json
       # TICK-1003: the Bruno CLI from tools/bruno/package-lock.json (npm ci),
       # once, before any case: the cases' api-test.sh then finds it installed.
@@ -1207,7 +1240,7 @@ jobs:
         with:
           node-version-file: sdk/ts/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
-          cache-dependency-path: sdk/ts/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Generated client matches the bundle (CI-E10)
         run: make check-sdk-generated
       - name: SDK lint
@@ -1249,9 +1282,7 @@ jobs:
         with:
           node-version-file: widget/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
-          cache-dependency-path: |
-            widget/package-lock.json
-            sdk/ts/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Widget lint
         run: make widget-lint
       - name: Widget tests
@@ -1260,6 +1291,11 @@ jobs:
         run: make widget-build
       - name: Widget in three browsers under strict CSP (CI-E9)
         run: make widget-e2e
+      # TICK-1378 (CI-C10): the built widget loads nothing from another host, no eval.
+      - name: Widget air-gap guard (CI-C10)
+        run: make widget-airgap
+      - name: "@nava/ui under the console CSP in three browsers (ADR-013 S2)"
+        run: make ui-e2e
       - name: Widget Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -1268,6 +1304,56 @@ jobs:
           path: |
             widget/playwright-report
             widget/test-results
+          if-no-files-found: warn
+          retention-days: 14
+
+  console:
+    # TICK-1378 (PLAN-014 P14-06; ADR-013 D2, D3, D4, D6, D7): the console app, split out of the
+    # widget job where P14-05 (TICK-1377) left it. Runs when the widget job does (the changes job's
+    # widget output: ci-widget-changed covers console/, ui/, sdk/ts, the npm manifests and the
+    # bundled OpenAPI spec the HAR contract reads), and full-suite accepts its skip on the same rule.
+    # Typecheck, unit and component tests; then the guard suite on the built console against a stub
+    # provider in Chromium, Firefox and WebKit (CI-C1 HAR contract, CI-C3 storage, CI-C4 logout and
+    # tenant switch, CI-C7 axe and keyboard) with each guard's negative test; the air-gap guard
+    # (CI-C10); the hashed-asset check; the embed check. Lint is in the lint job (make lint ->
+    # ui-lint.sh). The journeys against the real stack are the console_e2e stack case.
+    needs: [runner, changes]
+    if: needs.changes.outputs.widget == 'true'
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: widget/.nvmrc
+          cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
+          cache-dependency-path: package-lock.json
+      # go run ./tools/ci/consoleembed (the hashed-asset and embed checks).
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Console typecheck, unit and component tests
+        run: make console-test
+      - name: Console guard suite in Chromium, Firefox and WebKit (CI-C1, CI-C3, CI-C4, CI-C7)
+        run: make console-e2e
+      - name: Console air-gap guard (CI-C10)
+        run: make console-airgap
+      # TICK-1377 PR #1180 review: a Vite upgrade that changes the hash shape turns red here
+      # instead of quietly serving every asset no-cache.
+      - name: Console assets carry a content hash
+        run: make console-hashed
+      - name: Console embed check
+        run: make console-embed
+      # Every guarded run's HAR (CI-C1) and, on failure, the traces.
+      - name: Console Playwright report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: console-playwright-report
+          path: |
+            console/playwright-report
+            console/test-results
           if-no-files-found: warn
           retention-days: 14
 
@@ -1282,7 +1368,7 @@ jobs:
     # and the SDK did not change (SDK=false), and a skipped widget when widget/ and sdk/ts/ did not (WIDGET=false). TICK-1003: likewise a skipped
     # isolation when the changes job's full output is false; on a story-branch
     # pull request it is always true (TICK-1031), so isolation must succeed.
-    needs: [changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, coverage, sdk, widget]
+    needs: [changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, coverage, sdk, widget, console]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(github.base_ref, 'TICK-') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1294,7 +1380,7 @@ jobs:
           SDK: ${{ needs.changes.outputs.sdk }}
           WIDGET: ${{ needs.changes.outputs.widget }}
           FULL: ${{ needs.changes.outputs.full }}
-          RESULTS: changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} unit=${{ needs.unit.result }} temporal-server=${{ needs.temporal-server.result }} integration=${{ needs.integration.result }} integration-solo=${{ needs.integration-solo.result }} isolation=${{ needs.isolation.result }} commit-check-budget=${{ needs.commit-check-budget.result }} stack=${{ needs.stack.result }} coverage=${{ needs.coverage.result }} sdk=${{ needs.sdk.result }} widget=${{ needs.widget.result }}
+          RESULTS: changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} unit=${{ needs.unit.result }} temporal-server=${{ needs.temporal-server.result }} integration=${{ needs.integration.result }} integration-solo=${{ needs.integration-solo.result }} isolation=${{ needs.isolation.result }} commit-check-budget=${{ needs.commit-check-budget.result }} stack=${{ needs.stack.result }} coverage=${{ needs.coverage.result }} sdk=${{ needs.sdk.result }} widget=${{ needs.widget.result }} console=${{ needs.console.result }}
         run: make check-full-suite
 
   story-branches:
@@ -1366,7 +1452,7 @@ jobs:
     # names the event (EVENT). A skipped job is not a failure; a cancelled run
     # does not fire this. The govulncheck workflow has its own, named
     # vulncheck-main-red (TICK-641, TICK-1145).
-    needs: [runner, changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, coverage, sdk, widget]
+    needs: [runner, changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, coverage, sdk, widget, console]
     if: failure() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.schedule == '41 2 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 5

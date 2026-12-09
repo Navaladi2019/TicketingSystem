@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-09: S46, `EnsureHostClient` refuses a host client without PKCE S256 instead of setting it; `tools/realm-upgrade` reconciles it (ADR-013 D3 drift, owner Solution Architect)](decisions/2026-12-09-s46-ensurehostclient-drift.md)
 - [2026-12-09: PLAN-014-E1 drafted: ADR-013-E1 lands as one backend task (TICK-1393) inside S46, after PR #1175](decisions/2026-12-09-plan-014-e1-adr-013-e1.md)
 - [2026-12-09: PLAN-013-A1 drafted: ADR-012-A1 and ADR-014 land as SP-T2 now, then S53 (two-person approval and dry run, after S50), S54 (layout API), S55 (console), S56 (AI drafters, after S37 and S40)](decisions/2026-12-09-plan-013-a1-adr-012-a1-adr-014.md)
 - [2026-12-09: PLAN-008-A2 drafted: ADR-007-A2 and ADR-010-A6 land as tokens inside S47, then S50 (API), then S51 (widget v2) beside S52 (branded portal)](decisions/2026-12-09-plan-008-a2-adr-007-a2.md)

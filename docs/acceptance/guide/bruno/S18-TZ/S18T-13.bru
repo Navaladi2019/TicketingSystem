@@ -1,0 +1,32 @@
+meta {
+  name: S18T.13 Set the name without If-Match: 428
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick672-tz-{{s18tz_run}}-dn-428
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": "Acme Corp"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}
+
+docs {
+  Missing, or `*`, is 428. Nothing is written.
+}

@@ -279,7 +279,7 @@ platform:
         update_of: [state]
         when: "(old.state IS DISTINCT FROM new.state)"
     mirror_exempt:
-      - { role: nava_app, privilege: UPDATE, columns: [time_zone], reason: "time_zone is not a lifecycle column; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795)" }
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone, display_name], reason: "time_zone and display_name are not lifecycle columns; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795, TICK-1393)" }
   tenant_identity_binding:
     subject_type: tenant
     key_column: tenant_id

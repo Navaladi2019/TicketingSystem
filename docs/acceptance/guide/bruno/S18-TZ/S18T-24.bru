@@ -1,0 +1,33 @@
+meta {
+  name: S18T.24 Set the zone with a stale ETag: 412
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/time-zone
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick672-tz-{{s18tz_run}}-tz-412
+  If-Match: "stale"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "time_zone": "UTC"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}
+
+docs {
+  The answer carries the current `ETag`; nothing is written.
+}

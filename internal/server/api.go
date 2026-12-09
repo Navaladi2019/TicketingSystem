@@ -94,6 +94,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"PUT " + baseURL + "/api/v1/tenant/settings/time-zone": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTimeZone, fe)
 		},
+		"PUT " + baseURL + "/api/v1/tenant/settings/display-name": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidDisplayName, fe)
+		},
 		createRecordPattern: recordInvalid,
 		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}":         recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments": recordInvalid,
@@ -151,7 +154,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, devOrigins: opts.devOrigins, typePublishCheck: opts.typePublishCheck}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, nfGate: opts.nfGate, devOrigins: opts.devOrigins, typePublishCheck: opts.typePublishCheck}
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
 	}
@@ -320,6 +323,8 @@ type handlers struct {
 	// host-app registration (WithOperatorEmbeddingClients); nil answers 501.
 	embeddingPool *pgxpool.Pool
 	hostClients   identity.HostClientAdmin
+	// firstParty (WithFirstPartyClients) are client ids that route refuses.
+	firstParty []string
 	// fieldIndexPool (nava_app) serves the operator's promote and demote
 	// routes (WithOperatorFieldIndex); nil answers 501.
 	fieldIndexPool *pgxpool.Pool
@@ -438,7 +443,14 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		}
 		paths = append(paths, api.GroupPath{Id: gp.ID, Path: "/" + rest})
 	}
-	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths}, nil
+	name, tenantName, timeZone, err := h.callerNames(ctx, p)
+	if err != nil {
+		if errors.Is(err, errTenantTimeZoneMissing) {
+			h.log.ErrorContext(ctx, "tenant time zone not visible", slog.String("tenant_id", p.TenantID.String()))
+		}
+		return nil, err
+	}
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and
@@ -502,6 +514,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidTimeZone:
 					h.reg.Write(w, r, problem.InvalidTimeZone, pe.fields...)
+					return
+				case problem.InvalidDisplayName:
+					h.reg.Write(w, r, problem.InvalidDisplayName, pe.fields...)
 					return
 				case problem.InvalidEmbeddingClient:
 					h.reg.Write(w, r, problem.InvalidEmbeddingClient, pe.fields...)

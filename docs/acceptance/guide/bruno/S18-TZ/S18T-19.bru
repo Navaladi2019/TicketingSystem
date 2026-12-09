@@ -1,0 +1,41 @@
+meta {
+  name: S18T.19 Clear the display name: 200
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick672-tz-{{s18tz_run}}-dn-clear
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": null
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/display-name', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 200, no name', () => {
+    expect(res.getStatus()).to.eql(200);
+    expect(N.json().display_name).to.eql(null);
+  });
+  N.status(200);
+}
+
+docs {
+  `null` clears the name, so the folder can run again.
+}
