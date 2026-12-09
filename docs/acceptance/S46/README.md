@@ -2,7 +2,7 @@
 
 Story TICK-1369 · kit task TICK-1378 (PLAN-014 P14-06) · ADR-013 D2, D3, D4, D6, D7 · ADR-013-E1 (tenant display name).
 
-**Result: PASS** on a fresh stack: images on tag `d984fe2dabd1` (branch `TICK-1378/console-guard-suite` at `d984fe2da`), project `nava-t1378`, 13 `nava/*` containers, 2026-12-09. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Screenshots: [`evidence/`](evidence/). The reviewer re-runs it for the story's acceptance.
+**Result: PASS** on a fresh stack at the story PR head (#1198): images on tag `97b5d7f25aaf` (branch `TICK-1369/s46-console-foundation` at `97b5d7f25`, after #1182, #1194 and #1195), project `nava-t1369`, 13 `nava/*` containers, 2026-12-09. The first PASS was at `d984fe2` (TICK-1378). Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Screenshots: [`evidence/`](evidence/). The reviewer re-runs it for the story's acceptance.
 
 ## What you can now do
 
