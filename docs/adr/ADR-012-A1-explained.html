@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012 amendment A1 explained: AI-drafted access and two-person approval</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+
+<span class="pill" id="status">PROPOSED · 2026-12-09</span> <span class="src">ADR-012-A1 · issue TICK-1395 · RFC-034 rev 1 · companion: ADR-014 (layout)</span>
+
+<h1>AI may propose access rules. Two people must agree before anyone gains access.</h1>
+
+<blockquote><strong>In three sentences.</strong>
+(1) A tenant admin can now describe access in a sentence ("Only HR sees Salary"), and the AI proposes the rule, but it can never publish it.
+(2) Before publishing, the server shows who gains or loses access, with counts, and it never reads a ticket to do so.
+(3) Any change that gives someone more access needs a second admin's approval, whether the AI or a person wrote it, while removing access still takes effect at once.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let admins change who can see and do what by describing it in plain language, without making it easier to give out access by mistake or on purpose.</td></tr>
+<tr><td><strong>Today</strong></td><td>Admins edit access rules as structured JSON. The only way to see a rule's effect is to publish it first. Our AI policy (ADR-012) forbade AI from touching access at all.</td></tr>
+<tr><td><strong>What's new</strong></td><td>(a) An AI <em>drafter</em>: it reads the field list, the group names and the current rules, never ticket data, and returns a proposal. It cannot call anything or write anything. (b) A <em>dry run</em> that computes the effect of a proposal without publishing it. (c) A <em>two-person rule</em>: a change that <em>widens</em> access (lets anyone see or do more) waits for a second admin. We expect it to work because the server, not the browser or the AI, decides what counts as widening, and it treats anything it cannot prove harmless as widening.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Tenant admins: they get a faster way to write rules, and sometimes a wait for a colleague's approval. Tenants with a single admin: they need a second admin, or an audited operator switch-off, to widen access. Requesters and agents: nothing changes for them except that access mistakes become rarer.</td></tr>
+<tr><td><strong>Risks</strong></td><td>One person with two admin accounts could approve their own change. Access can still widen by other routes (adding someone to a group in the company directory, editing a ticket field a rule tests). Some harmless edits will need a second approval because the check is conservative.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: the classifier's property test proves that whenever it says "narrowing", nobody gains access, on thousands of random rules and tickets. At the end: the injection tests show that an AI told to "give everyone access to Salary" produces a draft that cannot be published without a second admin, and the dry run is shown to read no ticket table.</td></tr>
+</table>
+
+<h2>2. Words used here</h2>
+<ul>
+<li><strong>Access document</strong>: one ticket type's rules (who may read, write, see work notes, change status) plus its <em>masks</em>, which hide single fields such as Salary from everyone not named.</li>
+<li><strong>Widening / narrowing</strong>: a change that gives access to someone who lacked it, or one that only removes access.</li>
+<li><strong>R-ADMIN</strong>: being in the tenant's admin group, the right that already governs publishing access rules.</li>
+</ul>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td>Keep AI away from access entirely</td><td class="bad">Rejected</td><td>The owner asked for it, and a proposal is harmless data until a person publishes it.</td></tr>
+<tr><td>Let the AI apply changes that only remove access</td><td class="bad">Rejected</td><td>It is still AI changing access, and a manipulated "removal" could lock people out.</td></tr>
+<tr><td>Second approval only for AI proposals</td><td class="bad">Rejected</td><td>An admin could copy the proposal into the manual editor and skip it.</td></tr>
+<tr><td>Second approval for every change</td><td class="bad">Rejected</td><td>Removing access (a leaver, an incident) must never wait.</td></tr>
+<tr><td>Let the dry run "explain" a proposal against a real ticket</td><td class="bad">Rejected in review</td><td>Security showed that an admin could guess a hidden Salary value one yes/no answer at a time, with no audit trail.</td></tr>
+<tr><td><strong>AI drafts, server classifies, widening needs two admins, dry run reads no tickets</strong></td><td class="good">Chosen</td><td>Every control sits on the server, and each one fails closed.</td></tr>
+</table>
+
+<h2>4. The decision</h2>
+<figure>
+<svg viewBox="0 0 760 250" role="img" aria-label="How an access change is published">
+<rect x="10" y="95" width="130" height="56" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="75" y="118" font-size="12" text-anchor="middle" fill="#1f2328">Admin A publishes</text>
+<text x="75" y="135" font-size="11" text-anchor="middle" fill="#59636e">(AI draft or manual)</text>
+<rect x="180" y="95" width="150" height="56" rx="8" fill="#fff" stroke="#0969da"/>
+<text x="255" y="118" font-size="12" text-anchor="middle" fill="#1f2328">Server classifies</text>
+<text x="255" y="135" font-size="11" text-anchor="middle" fill="#59636e">under the lock</text>
+<rect x="390" y="20" width="170" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="475" y="42" font-size="12" text-anchor="middle" fill="#1f2328">Narrowing:</text>
+<text x="475" y="58" font-size="12" text-anchor="middle" fill="#1f2328">published at once</text>
+<rect x="390" y="150" width="170" height="70" rx="8" fill="#fff8c5" stroke="#9a6700"/>
+<text x="475" y="172" font-size="12" text-anchor="middle" fill="#1f2328">Widening: request</text>
+<text x="475" y="188" font-size="12" text-anchor="middle" fill="#1f2328">waits up to 7 days</text>
+<text x="475" y="204" font-size="11" text-anchor="middle" fill="#59636e">(409 to admin A)</text>
+<rect x="600" y="150" width="150" height="70" rx="8" fill="#fff" stroke="#0969da"/>
+<text x="675" y="172" font-size="12" text-anchor="middle" fill="#1f2328">Admin B approves</text>
+<text x="675" y="188" font-size="11" text-anchor="middle" fill="#59636e">different person,</text>
+<text x="675" y="203" font-size="11" text-anchor="middle" fill="#59636e">re-checked, audited</text>
+<line x1="140" y1="123" x2="180" y2="123" stroke="#59636e" stroke-width="1.5"/>
+<line x1="330" y1="115" x2="390" y2="50" stroke="#1a7f37" stroke-width="1.5"/>
+<line x1="330" y1="135" x2="390" y2="180" stroke="#9a6700" stroke-width="1.5"/>
+<line x1="560" y1="185" x2="600" y2="185" stroke="#59636e" stroke-width="1.5"/>
+<line x1="675" y1="150" x2="560" y2="55" stroke="#1a7f37" stroke-width="1.5" stroke-dasharray="4 3"/>
+</svg>
+<figcaption>Every route that publishes access goes through one server function, <code>publishRaw</code>. The browser and the AI cannot skip it.</figcaption>
+</figure>
+<table>
+<tr><th>Part</th><th>What it does</th></tr>
+<tr><td>AI drafter</td><td>Gets field definitions, group names and the current rules, with every person's id replaced by a placeholder. Never gets ticket data. No tools, no token, at most 2 model calls. Its output is checked in Go before the admin sees it. An unclear name ("HR" when there are "HR London" and "HR Paris") becomes a question to the admin, never a guess.</td></tr>
+<tr><td>Classifier</td><td>Compares old and new rules by structure. "Narrowing" only when provable: a rule gained an extra condition, lost operations or target states, or a mask lost readers. Everything else is "widening".</td></tr>
+<tr><td>Two-person rule</td><td>On by default for every tenant. The approver must be a different human admin, with no shared email or linked login, who was already an admin when the request was made. The approval publishes exactly the stored bytes, after re-checking them. Approver and requester are both audited.</td></tr>
+<tr><td>Dry run</td><td>Shows, per group of people with the same memberships, who gains or loses each right, and how many people can read each hidden field. It reads only the membership table, never tickets or values.</td></tr>
+<tr><td>Explainer fix</td><td>The existing "why can this user see this ticket" screen now refuses when the rule tests a field hidden from the admin asking, which closes a value-guessing trick.</td></tr>
+</table>
+
+<h2>5. What it costs to build</h2>
+<p>One new table for approval requests, three new nullable columns, four new endpoints plus a group list, and one change to an existing endpoint. No new database role. Built in three steps: the classifier, the approvals and the dry run first (no AI needed), then the group list, then the AI drafter once the AI foundation from ADR-012 exists.</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>One person controlling two admin accounts</td><td>Checks on email, linked logins and admin seniority narrow it, but no software check can prove two accounts are two people.</td><td>Any incident</td></tr>
+<tr><td>Access widened in the company directory or by editing ticket fields</td><td>These are outside the access document. Directory changes go through the customer's own identity provider.</td><td>A tenant asks for approval of these</td></tr>
+<tr><td>Extra approvals for harmless rewrites</td><td>Calling a widening change "harmless" would be far worse.</td><td>More than 20 % of requests turn out to be equivalent</td></tr>
+<tr><td>Single-admin tenants cannot widen access alone</td><td>The safe default. An operator can switch it off for such a tenant, with an audit entry. The owner may change the default.</td><td>The owner's answer on TICK-1395</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<ul>
+<li>Code read on <code>main</code>: <code>internal/authz/publish.go</code> has a single insert path, and <code>internal/identity/pgstore/pgstore.go:43</code> shows that access checks and counts read the same membership rows.</li>
+<li>Reviews (archived under <code>docs/adr/ADR-012/A1/critique/</code>): round 1, Security CHANGES (the value-guessing trick) and Technical Architect CHANGES (gate location, the guessing trick, undercounted impact). Round 2: both APPROVE.</li>
+<li>Tests to come (red, then green): the classifier property test, the gate on every publish route, the approval scenarios, the dry-run statement capture, and AI injection tests with a fake model that obeys the attack.</li>
+</ul>
+
+</main></body></html>

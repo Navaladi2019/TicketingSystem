@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-014 explained: form layout in the entity definition</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+
+<span class="pill" id="status">PROPOSED · 2026-12-09</span> <span class="src">ADR-014 · issue TICK-1395 · RFC-034 rev 1 §2.4 · companion: ADR-012-A1</span>
+
+<h1>A ticket type can say how its form is laid out</h1>
+
+<blockquote><strong>In three sentences.</strong>
+(1) A ticket type's definition gains an optional layout: up to 6 pinned fields, named sections, and the short list of fields the requester fills in on the portal, optionally in steps.
+(2) Publishing a layout never touches existing tickets, and a layout can always be published without a data migration.
+(3) Admins arrange it by hand, or ask the AI for a proposal that they review and publish themselves.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Make ticket types with about 100 fields usable: the important fields on top, the rest grouped, and a short form for the person raising a request.</td></tr>
+<tr><td><strong>Today</strong></td><td>A type's definition is a JSON Schema (a machine-readable list of fields and their rules). It keeps the order of fields and nothing more, so the screens show one long list, and the portal shows only the required fields.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A <code>layout</code> stored next to the schema in each version of the type. The server checks it when it is published: every field it names exists, no field is placed twice, and every field the requester must fill in is on the portal form.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Admins get a Layout tab. Agents see a pinned header and collapsible sections. Requesters get a shorter, stepped form. Existing tickets are unaffected.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Field names and descriptions are sent to the tenant's own AI provider when the AI is used. A grouped field such as an address cannot be split across sections. Many layout edits create many versions.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Tests show that a layout-only publish is classed "compatible", creates no migration and changes no ticket, that each bad layout is refused with a pointer to the problem, and that the AI's proposal is refused if it leaves out a field or tries to change anything but the layout.</td></tr>
+</table>
+
+<h2>2. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td>Put the layout inside the JSON Schema</td><td class="bad">Rejected</td><td>The schema's exact bytes are fingerprinted, and our change checker treats unknown keywords as breaking. It also mixes how the form looks into the rules that validate data.</td></tr>
+<tr><td>A separate layout document with its own versions</td><td class="bad">Rejected</td><td>Two version histories that can disagree about which fields exist.</td></tr>
+<tr><td>Keep the layout in the browser</td><td class="bad">Rejected</td><td>Nobody else would see it.</td></tr>
+<tr><td><strong>A <code>layout</code> member of the definition, versioned with it</strong></td><td class="good">Chosen</td><td>One version history, the existing publish button, and no data migration.</td></tr>
+</table>
+
+<h2>3. The decision</h2>
+<figure>
+<svg viewBox="0 0 720 200" role="img" aria-label="Where the layout lives">
+<rect x="10" y="20" width="300" height="160" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="160" y="42" font-size="13" text-anchor="middle" fill="#1f2328">Ticket type, version 8</text>
+<rect x="30" y="58" width="120" height="100" rx="6" fill="#fff" stroke="#0969da"/>
+<text x="90" y="100" font-size="12" text-anchor="middle" fill="#1f2328">schema</text>
+<text x="90" y="118" font-size="11" text-anchor="middle" fill="#59636e">(fields, rules)</text>
+<rect x="170" y="58" width="120" height="100" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="230" y="92" font-size="12" text-anchor="middle" fill="#1f2328">layout (new)</text>
+<text x="230" y="110" font-size="11" text-anchor="middle" fill="#59636e">pinned, sections,</text>
+<text x="230" y="126" font-size="11" text-anchor="middle" fill="#59636e">portal fields, steps</text>
+<rect x="400" y="30" width="300" height="50" rx="8" fill="#fff" stroke="#0969da"/>
+<text x="550" y="60" font-size="12" text-anchor="middle" fill="#1f2328">Workspace: pinned header plus sections</text>
+<rect x="400" y="120" width="300" height="50" rx="8" fill="#fff" stroke="#0969da"/>
+<text x="550" y="150" font-size="12" text-anchor="middle" fill="#1f2328">Portal: short form, one step per section</text>
+<line x1="290" y1="95" x2="400" y2="55" stroke="#59636e" stroke-width="1.5"/>
+<line x1="290" y1="120" x2="400" y2="145" stroke="#59636e" stroke-width="1.5"/>
+</svg>
+<figcaption>The layout names fields, never values. Fields hidden from a user by a mask are simply left out of what they see.</figcaption>
+</figure>
+<ul>
+<li><strong>Checks at publish:</strong> at most 6 pinned fields and 50 sections, no field placed twice, every required field without a default on the portal form, and steps that name real sections. A field that no section places shows up in an "Other" section, so adding a field later never breaks a layout.</li>
+<li><strong>Always compatible:</strong> a layout change creates a new version of the type with no migration and no change to any ticket.</li>
+<li><strong>AI proposal:</strong> the AI sees only the field list (names, types, descriptions). It has no tools and cannot publish. Its proposal must place every field exactly once and change nothing but the layout, or it is refused. An admin publishes it with the normal publish button.</li>
+<li><strong>Without AI:</strong> every field has Move to section, Move up and Move down, so the tab works by keyboard and screen reader. Drag and drop is optional.</li>
+</ul>
+
+<h2>4. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>Field labels go to the tenant's AI provider</td><td>Only when the tenant has opted in to AI, under its residency settings.</td><td>A tenant treats field labels as confidential</td></tr>
+<tr><td>A grouped field stays together</td><td>Keeps the layout simple and the checks exact.</td><td>A tenant needs to split one</td></tr>
+<tr><td>Many versions from layout edits</td><td>Versions are small, and the history is useful.</td><td>More than 100 versions per type</td></tr>
+</table>
+
+<h2>5. Evidence</h2>
+<ul>
+<li>Code read on <code>main</code>: the definition versions table stores the schema as exact bytes with a fingerprint, and the change checker already treats form hints as compatible.</li>
+<li>Reviews: neither the Technical Architect nor Security raised an item on the layout part in round 1, and both approved the RFC in round 2 (archived under <code>docs/adr/ADR-012/A1/critique/</code>).</li>
+<li>Tests to come: the layout rejection table, the "compatible, no migration" check, and the AI refusal cases.</li>
+</ul>
+
+</main></body></html>
