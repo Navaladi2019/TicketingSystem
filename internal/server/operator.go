@@ -46,8 +46,10 @@ type Option func(*options)
 type options struct {
 	// embedBundle serves /embed/v1/ (WithEmbedBundle, TICK-837).
 	embedBundle http.Handler
-	operators   identity.OperatorResolver
-	onboarder   Onboarder
+	// console serves the browser console at "/" (WithConsole, TICK-1376).
+	console   http.Handler
+	operators identity.OperatorResolver
+	onboarder Onboarder
 	// limitsPool is the nava_onboard pool of the operator's tenant limits route
 	// (WithOperatorLimits).
 	limitsPool *pgxpool.Pool

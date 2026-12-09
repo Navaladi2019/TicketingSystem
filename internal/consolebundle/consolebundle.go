@@ -1,0 +1,197 @@
+// Package consolebundle serves the browser console from nava-core (ADR-013 D4,
+// TICK-1376): the vite build embedded at build time, served at "/" with the
+// console's Content-Security-Policy, with index.html as the fallback for every
+// path outside the API, and /console/config.json as the runtime configuration.
+package consolebundle
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+)
+
+// ConfigPath is where the runtime configuration is served.
+const ConfigPath = "/console/config.json"
+
+// ClientID is the console's Keycloak client (ADR-013 D3).
+const ClientID = "nava-web"
+
+//go:embed all:assets
+var assets embed.FS
+
+// Embedded is the console build copied into assets/ by task console:embed.
+func Embedded() fs.FS {
+	sub, _ := fs.Sub(assets, "assets") // only fails on an invalid name; this one is a constant
+	return sub
+}
+
+// metaNonce is the <meta property="csp-nonce"> tag with no value (T3): it makes
+// UI SDK adopt constructed style sheets instead of writing <style> elements.
+var metaNonce = regexp.MustCompile(`<meta\s+property="csp-nonce"\s*/?>`)
+
+// hashed matches a build output file name that carries a content hash, such
+// as assets/index-4f3a9c1b.js. Only these may be cached for a year.
+var hashed = regexp.MustCompile(`^assets/.+[-.][0-9A-Za-z_]{8,}\.[0-9A-Za-z]+$`)
+
+// Config is the runtime configuration for the console.
+type Config struct {
+	// Issuer is the Keycloak realm URL the console signs in against.
+	Issuer string
+	// BuildID identifies the build, for the chunk-reload guard (T10).
+	BuildID string
+}
+
+// CSP returns the exact Content-Security-Policy for issuer, a realm URL; only
+// its origin enters the policy.
+func CSP(issuer string) (string, error) {
+	u, err := url.Parse(issuer)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return "", errors.New("consolebundle: issuer must be an http or https URL")
+	}
+	origin := u.Scheme + "://" + u.Host
+	return "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+		"connect-src 'self' " + origin + "; form-action 'self' " + origin + "; " +
+		"frame-ancestors 'none'; base-uri 'none'; object-src 'none'", nil
+}
+
+// Check fails unless fsys holds an index.html that carries the csp-nonce meta
+// tag: a missing bundle is an error, never an empty site.
+func Check(fsys fs.FS) error {
+	index, err := fs.ReadFile(fsys, "index.html")
+	if err != nil {
+		return fmt.Errorf("consolebundle: no index.html in the bundle: run task console:embed: %w", err)
+	}
+	if !metaNonce.Match(index) {
+		return errors.New(`consolebundle: index.html has no <meta property="csp-nonce"> tag`)
+	}
+	return nil
+}
+
+// Handler serves fsys. Every response carries the CSP and the other D4
+// headers. Reserved prefixes answer 404 here, so the mount can never stand in
+// for an API route.
+func Handler(fsys fs.FS, cfg Config) (http.Handler, error) {
+	if err := Check(fsys); err != nil {
+		return nil, err
+	}
+	csp, err := CSP(cfg.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	index, err := fs.ReadFile(fsys, "index.html")
+	if err != nil {
+		return nil, fmt.Errorf("consolebundle: read index.html: %w", err)
+	}
+	// Marshalling a struct of plain strings cannot fail.
+	conf, _ := json.Marshal(struct {
+		Issuer   string `json:"issuer"`
+		ClientID string `json:"client_id"`
+		BuildID  string `json:"build_id"`
+	}{cfg.Issuer, ClientID, cfg.BuildID})
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+		default:
+			h.Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		p := r.URL.Path
+		if IsReserved(p) {
+			http.NotFound(w, r)
+			return
+		}
+		if p == ConfigPath {
+			h.Set("Content-Type", "application/json")
+			h.Set("Cache-Control", "no-cache")
+			serve(w, r, conf)
+			return
+		}
+		name := strings.TrimPrefix(path.Clean("/"+p), "/")
+		if name != "" && name != "index.html" && fs.ValidPath(name) {
+			if info, err := fs.Stat(fsys, name); err == nil && !info.IsDir() {
+				if body, err := fs.ReadFile(fsys, name); err == nil {
+					h.Set("Cache-Control", assetCache(name))
+					serve(w, r, body, name)
+					return
+				}
+			}
+		}
+		// Anything else is a client-side route: the shell. A missing file with an
+		// extension (a gone chunk) is a 404, so the router can reload once (T10).
+		if path.Ext(p) != "" && name != "index.html" {
+			http.NotFound(w, r)
+			return
+		}
+		h.Set("Cache-Control", "no-cache")
+		serve(w, r, index, "index.html")
+	}), nil
+}
+
+// IsReserved reports whether p belongs to the API, the widget bundle, or the
+// health and metrics endpoints.
+func IsReserved(p string) bool {
+	// The API, the widget bundle, and the health and metrics endpoints.
+	for _, r := range []string{"/api/", "/embed/", "/healthz", "/readyz", "/metrics"} {
+		if strings.HasPrefix(p, r) || p == strings.TrimSuffix(r, "/") {
+			return true
+		}
+	}
+	return false
+}
+
+func assetCache(name string) string {
+	if hashed.MatchString(name) {
+		return "public, max-age=31536000, immutable"
+	}
+	return "no-cache"
+}
+
+func serve(w http.ResponseWriter, r *http.Request, body []byte, name ...string) {
+	if len(name) > 0 && w.Header().Get("Content-Type") == "" {
+		w.Header().Set("Content-Type", contentType(name[0]))
+	}
+	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodGet {
+		_, _ = bytes.NewReader(body).WriteTo(w)
+	}
+}
+
+func contentType(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".html":
+		return "text/html; charset=utf-8"
+	case ".js", ".mjs":
+		return "text/javascript"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".json", ".map":
+		return "application/json"
+	case ".svg":
+		return "image/svg+xml"
+	case ".png":
+		return "image/png"
+	case ".woff2":
+		return "font/woff2"
+	case ".woff":
+		return "font/woff"
+	case ".ico":
+		return "image/x-icon"
+	}
+	return "application/octet-stream"
+}

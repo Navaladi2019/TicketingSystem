@@ -362,3 +362,21 @@ func TestAllocatorDatabaseURL(t *testing.T) {
 		t.Fatalf("set: %q, %v; want %q", cfg.Deps.AllocatorDatabaseURL, err, dsn)
 	}
 }
+
+func TestLoadConsole(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Load(env(nil))
+	if err != nil || cfg.ConsoleIssuer != "" || cfg.BuildID != "" {
+		t.Fatalf("default: %q %q, %v", cfg.ConsoleIssuer, cfg.BuildID, err)
+	}
+	cfg, err = config.Load(env(map[string]string{"NAVA_CONSOLE_ISSUER": "https://id.example.test/realms/nava/", "NAVA_BUILD_ID": "abc123"}))
+	if err != nil || cfg.ConsoleIssuer != "https://id.example.test/realms/nava" || cfg.BuildID != "abc123" {
+		t.Errorf("set: %q %q, %v", cfg.ConsoleIssuer, cfg.BuildID, err)
+	}
+	for _, bad := range []string{"id.example.test", "ftp://id.test/x", "https://u:p@id.test/x", "https://id.test/x?a=b"} {
+		_, err := config.Load(env(map[string]string{"NAVA_CONSOLE_ISSUER": bad}))
+		if err == nil || !strings.Contains(err.Error(), "NAVA_CONSOLE_ISSUER") || strings.Contains(err.Error(), bad) {
+			t.Errorf("%q: err = %v, want one naming the key, not the value", bad, err)
+		}
+	}
+}

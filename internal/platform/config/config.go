@@ -34,6 +34,13 @@ type Config struct {
 	// pass with no embedding_client lookup (ADR-007 D2). nava-core refuses to
 	// start with none: an empty list would refuse every request.
 	FirstPartyClients []string
+	// ConsoleIssuer is NAVA_CONSOLE_ISSUER: the Keycloak realm URL the browser
+	// console signs in against (ADR-013 D4). It is served as /console/config.json
+	// and its origin enters the console's CSP. Empty: the console is not served.
+	ConsoleIssuer string
+	// BuildID is NAVA_BUILD_ID, served in /console/config.json (T10). It is
+	// not a secret.
+	BuildID string
 }
 
 // HTTP configures the two listeners. Both use the same timeouts.
@@ -186,6 +193,8 @@ func Load(lookup LookupFunc) (Config, error) {
 		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
 	cfg.Dev = r.str("NAVA_ENV") == "dev"
+	cfg.ConsoleIssuer = strings.TrimRight(r.httpURL("NAVA_CONSOLE_ISSUER"), "/")
+	cfg.BuildID = r.str("NAVA_BUILD_ID")
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),
