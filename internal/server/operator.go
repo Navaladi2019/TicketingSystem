@@ -294,6 +294,7 @@ func (h *handlers) OnboardTenant(ctx context.Context, req api.OnboardTenantReque
 			Config:     req.Body.IdentityProvider.Config,
 		},
 	}
+	in.DisplayName = req.Body.DisplayName
 	if req.Body.IdentityProvider.DisplayName != nil {
 		in.IdP.DisplayName = *req.Body.IdentityProvider.DisplayName
 	}
@@ -322,6 +323,8 @@ func (e *problemError) Unwrap() error { return e.err }
 func onboardError(err error) error {
 	var fe *onboard.FieldError
 	switch {
+	case errors.As(err, &fe) && fe.Pointer == "/display_name":
+		return &problemError{problem.InvalidDisplayName, []problem.FieldError{{Pointer: fe.Pointer, Rule: "invalid"}}, err}
 	case errors.As(err, &fe) && strings.HasPrefix(fe.Pointer, "/identity_provider/"):
 		return &problemError{problem.InvalidIdPConfig, []problem.FieldError{{Pointer: fe.Pointer, Rule: "invalid"}}, err}
 	case errors.As(err, &fe):

@@ -13,6 +13,7 @@ put {
 headers {
   Authorization: Bearer {{alice_token}}
   Idempotency-Key: tick672-tz-{{s18tz_run}}-alice
+  If-Match: "any"
   Content-Type: application/json
 }
 
@@ -28,5 +29,5 @@ tests {
 }
 
 docs {
-  The admin check runs first.
+  The admin check runs first, before If-Match.
 }

@@ -1114,13 +1114,21 @@ paths:
   /api/v1/tenant/settings/time-zone:
     get:
       operationId: getTenantTimeZone
-      summary: Read the tenant's numbering time zone (tenant admin)
+      summary: Read the tenant's numbering time zone (any member)
       description: >
-        Tenant admins only. The tenant is the token's; nothing in the request names another one. The default is `UTC`.
+        Any authenticated member of the tenant (ADR-013 D6: the console shows dates in this zone to every user); setting it stays tenant admin only. The tenant is the token's; nothing in the request names another one. The default is `UTC`.
 
       responses:
         "200":
           description: The tenant's time zone.
+          headers:
+            ETag:
+              required: true
+              description: >
+                Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`.
+
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1139,7 +1147,7 @@ paths:
       operationId: putTenantTimeZone
       summary: Set the tenant's numbering time zone (tenant admin)
       description: >
-        Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{time_zone}`, an IANA name that the server knows; anything else (empty, `Local`, an unknown or malformed name, a value that is not a string) answers 422 `invalid_time_zone` with `errors[].pointer` `/time_zone`, and writes nothing. Other fields of the body, a `tenant_id` among them, are ignored: the tenant is always the token's. A change affects the scope keys of future allocations only. A change writes one audit entry (`subject_type` `tenant_setting`, domain `config`, `subject_id` the tenant id) in the same transaction; actor and source come from the token. Setting the value the tenant already has writes nothing and answers 200. `Idempotency-Key` is required.
+        Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{time_zone}`, an IANA name that the server knows; anything else (empty, `Local`, an unknown or malformed name, a value that is not a string) answers 422 `invalid_time_zone` with `errors[].pointer` `/time_zone`, and writes nothing. Other fields of the body, a `tenant_id` among them, are ignored: the tenant is always the token's. A change affects the scope keys of future allocations only. A change writes one audit entry (`subject_type` `tenant_setting`, domain `config`, `subject_id` the tenant id) in the same transaction; actor and source come from the token. Setting the value the tenant already has writes nothing and answers 200. `Idempotency-Key` is required. `If-Match` is required (ADR-013-E1, ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag` and writes nothing. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412).
 
       parameters:
         - name: Idempotency-Key
@@ -1149,6 +1157,14 @@ paths:
             type: string
             minLength: 1
             maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing.
+
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -1158,6 +1174,14 @@ paths:
       responses:
         "200":
           description: The time zone now in force.
+          headers:
+            ETag:
+              required: true
+              description: >
+                Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`.
+
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1168,7 +1192,124 @@ paths:
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
+        "412":
+          description: The setting is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current value.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "422":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/tenant/settings/display-name:
+    get:
+      operationId: getTenantDisplayName
+      summary: Read the tenant's display name (tenant admin)
+      description: >
+        Tenant admins only. The tenant is the token's; nothing in the request names another one. `display_name` is `null` when no name is set. The `ETag` is the one `PUT` takes in `If-Match`.
+
+      responses:
+        "200":
+          description: The tenant's display name.
+          headers:
+            ETag:
+              required: true
+              description: >
+                Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`.
+
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDisplayName"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: putTenantDisplayName
+      summary: Set, change or clear the tenant's display name (tenant admin)
+      description: >
+        Tenant admins only. The body is `{display_name}`: a string sets or changes the name, `null` clears it. A missing key, `{}`, an empty string or any other type is 422 on `/display_name`, never a clear. A value is NFC-normalised and trimmed; it must be 1 to 128 code points, hold no control, format, private-use or line-separator character and no `@` (also in its NFKC form). A refusal never echoes the value. Other fields are ignored. `If-Match` is required (ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag`; nothing is written or audited. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412). Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction and no outbox row. `Idempotency-Key` is required.
+
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing.
+
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTenantDisplayNameRequest"
+      responses:
+        "200":
+          description: The display name now in force.
+          headers:
+            ETag:
+              required: true
+              description: >
+                Strong ETag of the setting: the quoted hex SHA-256 of its canonical JSON document `{"<setting>": value}`.
+
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDisplayName"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "412":
+          description: The setting is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current value.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "428":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
@@ -2579,7 +2720,7 @@ components:
           description: Present when more entity types follow; pass it as `cursor`.
     Me:
       type: object
-      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name]
+      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name]
       properties:
         user_id:
           type: string
@@ -2597,6 +2738,11 @@ components:
         display_name:
           type: [string, "null"]
           description: The caller's name from the identity provider, or null; never an email.
+        tenant_display_name:
+          type: [string, "null"]
+          description: >
+            The tenant's display name (ADR-013-E1), or null when none is set. Every member of the tenant sees it. Never an email.
+
         idp_alias:
           type: string
           description: Alias of the brokering IdP bound to the tenant; empty for a local login.
@@ -2796,7 +2942,6 @@ components:
           maxItems: 20
           items:
             type: string
-            maxLength: 512
             pattern: "^/t/[0-9a-fA-F-]{36}(/[A-Za-z0-9._-]+)+$"
           description: "`integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400."
         redirect_uris:
@@ -2880,6 +3025,11 @@ components:
             maxLength: 253
         identity_provider:
           $ref: "#/components/schemas/OnboardIdP"
+        display_name:
+          type: string
+          description: >
+            Optional display name for the tenant (ADR-013-E1), shown by the console. NFC-normalised and trimmed; 1 to 128 code points; no control, format, private-use or line-separator characters; no "@" (also in its NFKC form). A refused value is 422 on /display_name and is never echoed. Absent means no name.
+
     OnboardIdP:
       type: object
       required: [provider_id, config]
@@ -3181,6 +3331,22 @@ components:
         time_zone:
           type: string
           description: An IANA time zone name.
+    PutTenantDisplayNameRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
+
+      x-go-type: json.RawMessage
+      properties:
+        display_name:
+          description: The name, or `null` to clear it.
+    TenantDisplayName:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: [string, "null"]
+          description: The tenant's display name; `null` when none is set.
     PublishWorkflowDefinitionRequest:
       type: object
       description: >

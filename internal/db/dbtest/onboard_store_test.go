@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -68,13 +69,13 @@ func TestT21BeginInsertsReplaysAndDetectsKeyReuse(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if st, err := s.Begin(t.Context(), id, []byte("h1"), nil); err != nil || st.Active {
+	if st, err := s.Begin(t.Context(), id, []byte("h1"), nil, ""); err != nil || st.Active {
 		t.Fatalf("first Begin: %+v, %v", st, err)
 	}
-	if st, err := s.Begin(t.Context(), id, []byte("h1"), nil); err != nil || st.Active {
+	if st, err := s.Begin(t.Context(), id, []byte("h1"), nil, ""); err != nil || st.Active {
 		t.Fatalf("replay Begin: %+v, %v", st, err)
 	}
-	if _, err := s.Begin(t.Context(), id, []byte("h2"), nil); !errors.Is(err, onboard.ErrKeyReuse) {
+	if _, err := s.Begin(t.Context(), id, []byte("h2"), nil, ""); !errors.Is(err, onboard.ErrKeyReuse) {
 		t.Fatalf("different hash: %v, want ErrKeyReuse", err)
 	}
 	if n := countRows(t, "SELECT count(*) FROM tenants WHERE id = $1", id); n != 1 {
@@ -92,7 +93,7 @@ func TestT21BindIsIdempotentAndActivationIsLast(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"acme.test", "acme.example"}); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"acme.test", "acme.example"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 2 {
@@ -116,7 +117,7 @@ func TestT21BindIsIdempotentAndActivationIsLast(t *testing.T) {
 	if st := queryString(t, superNava(t), "SELECT state FROM tenants WHERE id = $1", id); st != "active" {
 		t.Fatalf("state after Activate = %s", st)
 	}
-	if st, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil || !st.Active {
+	if st, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil || !st.Active {
 		t.Errorf("Begin after Activate: %+v, %v", st, err)
 	}
 	// An active tenant is never bound or activated again.
@@ -146,7 +147,7 @@ func TestT21BeginRefusesADomainAnotherTenantOwns(t *testing.T) {
 	execTenant(t, super, platformtest.Update, tenantA, insertDomain, tenantA, "taken.test")
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	_, err := s.Begin(t.Context(), id, []byte("h"), []string{"mine.test", "taken.test"})
+	_, err := s.Begin(t.Context(), id, []byte("h"), []string{"mine.test", "taken.test"}, "")
 	if !errors.Is(err, onboard.ErrDomainClaimed) {
 		t.Fatalf("Begin = %v, want ErrDomainClaimed", err)
 	}
@@ -172,7 +173,7 @@ func TestT21BeginRetryKeepsItsDomains(t *testing.T) {
 	s := onboardStore(t, 4)
 	id := uuid.New()
 	for i := range 2 {
-		if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"k1.test", "k2.test"}); err != nil {
+		if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"k1.test", "k2.test"}, ""); err != nil {
 			t.Fatalf("Begin #%d: %v", i+1, err)
 		}
 	}
@@ -191,7 +192,7 @@ func TestT21BeginConcurrentClaimsOneWinner(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, id := range ids {
 		wg.Go(func() {
-			_, errs[i] = s.Begin(t.Context(), id, []byte("h"), []string{"race.test"})
+			_, errs[i] = s.Begin(t.Context(), id, []byte("h"), []string{"race.test"}, "")
 		})
 	}
 	wg.Wait()
@@ -219,7 +220,7 @@ func TestT21BindRetryChangesNothing(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"r1.test", "r2.test"}); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"r1.test", "r2.test"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 3 {
@@ -240,7 +241,7 @@ func TestT21BindRefusesARetryWithADifferentOrg(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"a.test"}); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), []string{"a.test"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	const issuer = "https://kc/realms/nava"
@@ -270,7 +271,7 @@ func TestT21BindIgnoresAnotherTenantsBinding(t *testing.T) {
 	s := onboardStore(t, 4)
 	a, b := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{a, b} {
-		if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+		if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -296,7 +297,7 @@ func TestT21BindRefusesAnOrgBoundToAnotherTenant(t *testing.T) {
 	s := onboardStore(t, 4)
 	a, b := uuid.New(), uuid.New()
 	for id, domains := range map[uuid.UUID][]string{a: nil, b: {"b-keeps.test"}} {
-		if _, err := s.Begin(t.Context(), id, []byte("h"), domains); err != nil {
+		if _, err := s.Begin(t.Context(), id, []byte("h"), domains, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -322,7 +323,7 @@ func TestT21OperatorTwoSeesNothingOfOperatorOnesTenant(t *testing.T) {
 	if t1 == t2 {
 		t.Fatal("tenant ids collide")
 	}
-	if _, err := s.Begin(t.Context(), t1, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(t.Context(), t1, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Bind(t.Context(), t1, "https://kc/realms/nava", "org-1", "idp-1"); err != nil {
@@ -332,7 +333,7 @@ func TestT21OperatorTwoSeesNothingOfOperatorOnesTenant(t *testing.T) {
 	if err := s.Activate(t.Context(), t1); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := s.Begin(t.Context(), t2, []byte("h"), nil); err != nil || st.Active {
+	if st, err := s.Begin(t.Context(), t2, []byte("h"), nil, ""); err != nil || st.Active {
 		t.Fatalf("operator 2 Begin: %+v, %v", st, err)
 	}
 	onb := asRole(t, "nava_onboard")
@@ -374,7 +375,7 @@ func TestT21LockPoolDoesNotSelfDeadlock(t *testing.T) {
 				return
 			}
 			defer release()
-			if _, err := s.Begin(ctx, id, []byte("h"), nil); err != nil {
+			if _, err := s.Begin(ctx, id, []byte("h"), nil, ""); err != nil {
 				t.Errorf("Begin under the lock: %v", err)
 			}
 		})
@@ -422,7 +423,7 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 		active: {"active.test"},
 		other:  {"other.test"},
 	} {
-		if _, err := s.Begin(t.Context(), id, []byte("h"), d); err != nil {
+		if _, err := s.Begin(t.Context(), id, []byte("h"), d, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -445,7 +446,7 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 		t.Errorf("another provisioning tenant holds %d domains, want 1", c)
 	}
 	// The freed domain can be claimed by someone else.
-	if _, err := s.Begin(t.Context(), uuid.New(), []byte("h"), []string{"stuck1.test"}); err != nil {
+	if _, err := s.Begin(t.Context(), uuid.New(), []byte("h"), []string{"stuck1.test"}, ""); err != nil {
 		t.Errorf("claim of a released domain: %v", err)
 	}
 
@@ -458,5 +459,48 @@ func TestT21ReleaseDomainsFreesOnlyTheStuckTenantsRows(t *testing.T) {
 	}
 	if n, err := s.ReleaseDomains(t.Context(), stuck); err != nil || n != 0 {
 		t.Errorf("second ReleaseDomains(stuck) = %d, %v, want 0, nil", n, err)
+	}
+}
+
+// TICK-1393 (ADR-013-E1 E1-6): Begin writes the display name in its INSERT as
+// nava_onboard: an absent name is NULL, a present one is stored, and it is in
+// the platform audit entry's detail. A replay of the same key never touches
+// the stored name, so a later admin edit survives.
+func TestTick1393BeginDisplayName(t *testing.T) {
+	migratedPlatform(t)
+	s := onboardStore(t, 4)
+	super := superNava(t)
+	none, named := uuid.New(), uuid.New()
+	if _, err := s.Begin(t.Context(), none, []byte("h"), nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Begin(t.Context(), named, []byte("h"), nil, "Acme Corp"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryString(t, super, "SELECT coalesce(display_name, '<null>') FROM tenants WHERE id = $1", none); got != "<null>" {
+		t.Errorf("absent name stored %q, want NULL", got)
+	}
+	if got := queryString(t, super, "SELECT display_name FROM tenants WHERE id = $1", named); got != "Acme Corp" {
+		t.Errorf("name = %q", got)
+	}
+	detail := func(id uuid.UUID) string {
+		return queryString(t, super, `SELECT coalesce(detail::text, '') FROM platform_audit_log WHERE subject_type = 'tenant' AND subject_key = $1::text`, id)
+	}
+	// The detail is the patch from the absent subject: an add of /display_name.
+	if d := detail(named); !strings.Contains(d, `"path":"/display_name","value":"Acme Corp"`) {
+		t.Errorf("platform audit detail lacks the name: %s", d)
+	}
+	if d := detail(none); strings.Contains(d, "display_name") {
+		t.Errorf("platform audit detail names a name that was not set: %s", d)
+	}
+	// A later admin edit, then a replay of the same key and hash.
+	if _, err := super.Exec(t.Context(), "UPDATE tenants SET display_name = 'Edited' WHERE id = $1", named); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Begin(t.Context(), named, []byte("h"), nil, "Acme Corp"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryString(t, super, "SELECT display_name FROM tenants WHERE id = $1", named); got != "Edited" {
+		t.Errorf("a replay overwrote the admin's edit: %q", got)
 	}
 }

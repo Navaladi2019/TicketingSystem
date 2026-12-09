@@ -576,7 +576,7 @@ func TestNumberFormatAttackNoTwoEpochsRenderOneString(t *testing.T) {
 
 	// The tenant moves its time zone, then links the same template under
 	// another format id and with a zone of its own: the same epoch, no new row.
-	if rec := e.do(t, http.MethodPut, tzPath, "admin-a", linkKey("tz"), `{"time_zone":"Pacific/Kiritimati"}`); rec.Code != http.StatusOK {
+	if rec := e.putTZ(t, "admin-a", linkKey("tz"), `{"time_zone":"Pacific/Kiritimati"}`); rec.Code != http.StatusOK {
 		t.Fatalf("time zone = %d %s", rec.Code, rec.Body)
 	}
 	twin := e.createFormat(t, "admin-a", "twin", `{"template":"{prefix}-{yyyy}{MM}-{seq:4}","overflow":"grow","time_zone":"America/Adak"}`)

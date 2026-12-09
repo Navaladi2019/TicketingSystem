@@ -215,7 +215,7 @@ const OPS = [
     `{"key":"t961_strict_${RUN}","document":{"template":"{prefix}{seq:5}",@@}}`, 'overflow', 'refuse'],
   ['putNumberFormat', 'PUT', `/api/v1/number-formats/${rowsA.nf.id}`, { 'If-Match': `W/"${rowsA.nf.version}"` }, 'number_format_invalid',
     '{"document":{"template":"{prefix}{seq:7}",@@}}', 'overflow', 'refuse'],
-  ['putTenantTimeZone', 'PUT', '/api/v1/tenant/settings/time-zone', {}, 'invalid_time_zone',
+  ['putTenantTimeZone', 'PUT', '/api/v1/tenant/settings/time-zone', { 'If-Match': '"any"' }, 'invalid_time_zone', // 428 needs If-Match; the body is read before the ETag is compared (ADR-013-E1)
     '{@@}', 'time_zone', 'Europe/Berlin'],
   ['createRecord', 'POST', `/api/v1/records/${k}`, {}, 'record_invalid',
     '{"data":{@@}}', 'short_description', 'strict'],

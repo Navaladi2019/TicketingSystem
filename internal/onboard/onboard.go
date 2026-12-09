@@ -27,6 +27,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenantsettings"
 )
 
 // Namespace is the UUIDv5 namespace of onboarding tenant ids (D-P11).
@@ -60,6 +61,9 @@ type Request struct {
 	AdminEmail   string
 	EmailDomains []string
 	IdP          IdPRequest
+	// DisplayName is the tenant's optional display name (ADR-013-E1); nil is
+	// absent. A present value is validated by tenantsettings, and "" is refused.
+	DisplayName *string
 }
 
 // Result is what a successful call returns.
@@ -80,8 +84,11 @@ type Store interface {
 	// email domains, in one transaction, or reports the existing row. A
 	// different stored hash is ErrKeyReuse. A domain owned by another tenant is
 	// ErrDomainClaimed and rolls the row back too, so nothing is left behind.
-	// An existing row already owns its domains: nothing is inserted.
-	Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, domains []string) (State, error)
+	// An existing row already owns its domains: nothing is inserted. A
+	// displayName ("" for none, already validated and NFC) is written in the
+	// same INSERT; an existing row keeps what it has, so a replay never
+	// overwrites a later admin edit (ADR-013-E1 E1-6).
+	Begin(ctx context.Context, tenantID uuid.UUID, hash []byte, domains []string, displayName string) (State, error)
 	// Bind writes the binding while the tenant is provisioning. It is
 	// idempotent: if the tenant's binding row already exists (read as nava_app)
 	// it inserts nothing. An organization bound to another tenant is
@@ -200,6 +207,14 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	if err != nil {
 		return Result{}, err
 	}
+	// Validated before any write, so a bad name leaves no row and no Keycloak
+	// call. The name is optional: "" is none.
+	var displayName string
+	if req.DisplayName != nil {
+		if displayName, err = tenantsettings.NormalizeDisplayName(*req.DisplayName); err != nil {
+			return Result{}, &FieldError{Pointer: "/display_name"}
+		}
+	}
 
 	release, err := s.o.Store.Lock(ctx, tenantID)
 	if err != nil {
@@ -207,7 +222,7 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	}
 	defer release()
 
-	st, err := s.o.Store.Begin(ctx, tenantID, hash, domains)
+	st, err := s.o.Store.Begin(ctx, tenantID, hash, domains, displayName)
 	if err != nil {
 		return Result{}, err
 	}

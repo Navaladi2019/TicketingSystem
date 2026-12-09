@@ -438,7 +438,6 @@ components:
           maxItems: 20
           items:
             type: string
-            maxLength: 512
             pattern: "^/t/[0-9a-fA-F-]{36}(/[A-Za-z0-9._-]+)+$"
           description: "`integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400."
         redirect_uris:
@@ -522,6 +521,14 @@ components:
             maxLength: 253
         identity_provider:
           $ref: "#/components/schemas/OnboardIdP"
+        display_name:
+          type: string
+          description: >
+            Optional display name for the tenant (ADR-013-E1), shown by the
+            console. NFC-normalised and trimmed; 1 to 128 code points; no
+            control, format, private-use or line-separator characters; no "@"
+            (also in its NFKC form). A refused value is 422 on /display_name
+            and is never echoed. Absent means no name.
     OnboardIdP:
       type: object
       required: [provider_id, config]

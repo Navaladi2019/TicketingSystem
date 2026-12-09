@@ -1,5 +1,5 @@
 meta {
-  name: S18T.10 Alice reads the zone: 403
+  name: S18T.10 Alice reads the zone: 200
   type: http
   seq: 10
 }
@@ -16,5 +16,10 @@ headers {
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('forbidden', 403);
+  test('HTTP 200, a non-admin reads the zone', () => expect(res.getStatus()).to.eql(200));
+  N.status(200);
+}
+
+docs {
+  Every member of the tenant reads the zone (ADR-013 D6); only setting it is admin-only.
 }

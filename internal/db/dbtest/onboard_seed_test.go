@@ -27,7 +27,7 @@ func TestP306OnboardSeedsThreeTypesAtVersionOne(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := onboard.SeedEntityTypes(t.Context(), s, id); err != nil {
@@ -58,7 +58,7 @@ func TestP306SeedRetryInsertsNothingAndFinishesWhatIsMissing(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := onboard.SeedEntityTypes(t.Context(), s, id); err != nil {
@@ -107,7 +107,7 @@ func TestOnboardCannotSeedActiveTenant(t *testing.T) {
 	migratedPlatform(t)
 	s := onboardStore(t, 4)
 	id := uuid.New()
-	if _, err := s.Begin(t.Context(), id, []byte("h"), nil); err != nil {
+	if _, err := s.Begin(t.Context(), id, []byte("h"), nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := onboard.SeedEntityTypes(t.Context(), s, id); err != nil {

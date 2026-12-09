@@ -44,6 +44,9 @@ type TenantDetail struct {
 	EmailDomains   []string   `json:"email_domains,omitempty"`
 	AdminGroupID   *uuid.UUID `json:"admin_group_id,omitempty"`
 	AuditorGroupID *uuid.UUID `json:"auditor_group_id,omitempty"`
+	// DisplayName is the tenant's optional display name (ADR-013-E1 E1-6),
+	// set at onboarding. A label an operator typed, never an address or secret.
+	DisplayName string `json:"display_name,omitempty"`
 }
 
 func (TenantDetail) subjectType() subjects.PlatformType { return subjects.PlatformTenant }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
 
@@ -28,6 +29,8 @@ type fakeStore struct {
 	domains   map[string]uuid.UUID
 	failOnce  error
 	lockHeld  map[uuid.UUID]*sync.Mutex
+
+	names []string // display name of each created row, in order
 
 	adminGroups map[uuid.UUID]string
 	adminWrites int
@@ -63,9 +66,12 @@ func (s *fakeStore) Lock(_ context.Context, id uuid.UUID) (func(), error) {
 	return m.Unlock, nil
 }
 
-func (s *fakeStore) Begin(_ context.Context, id uuid.UUID, hash []byte, domains []string) (State, error) {
+func (s *fakeStore) Begin(_ context.Context, id uuid.UUID, hash []byte, domains []string, displayName string) (State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.rows[id]; !ok {
+		s.names = append(s.names, displayName)
+	}
 	if h, ok := s.rows[id]; ok {
 		if string(h) != string(hash) {
 			return State{}, ErrKeyReuse
@@ -795,5 +801,44 @@ func TestBuildSpecDevHostsPathPrefix(t *testing.T) {
 				t.Errorf("%s path %q accepted", key, path)
 			}
 		}
+	}
+}
+
+func TestOnboardDisplayName(t *testing.T) {
+	name := func(v string) *string { return &v }
+	t.Run("absent writes no name", func(t *testing.T) {
+		svc, st, _ := newSvc(t)
+		if _, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), validReq()); err != nil {
+			t.Fatal(err)
+		}
+		if len(st.names) != 1 || st.names[0] != "" {
+			t.Errorf("names = %q, want one empty", st.names)
+		}
+	})
+	t.Run("present is stored NFC and trimmed", func(t *testing.T) {
+		svc, st, _ := newSvc(t)
+		req := validReq()
+		req.DisplayName = name("  Cafe" + string(rune(0x301)) + " ")
+		if _, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), req); err != nil {
+			t.Fatal(err)
+		}
+		if want := "Caf" + string(rune(0xE9)); len(st.names) != 1 || st.names[0] != want {
+			t.Errorf("names = %q, want %q", st.names, want)
+		}
+	})
+	for _, bad := range []string{"", "   ", "a@b", "a\x00b", strings.Repeat("x", 129)} {
+		t.Run("refused "+bad, func(t *testing.T) {
+			svc, st, dir := newSvc(t)
+			req := validReq()
+			req.DisplayName = name(bad)
+			_, err := svc.Onboard(t.Context(), op1, "k", []byte("h"), req)
+			var fe *FieldError
+			if !errors.As(err, &fe) || fe.Pointer != "/display_name" || !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err = %v, want field /display_name", err)
+			}
+			if len(st.rows) != 0 || len(st.names) != 0 || dir.creates != 0 {
+				t.Error("something was written or created for a refused name: no row, no Keycloak call")
+			}
+		})
 	}
 }

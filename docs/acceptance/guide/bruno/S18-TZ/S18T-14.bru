@@ -1,0 +1,42 @@
+meta {
+  name: S18T.14 Set the display name: 200
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/display-name
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick672-tz-{{s18tz_run}}-dn-set
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "display_name": "Acme Corp"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/display-name', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 200, the name is in force', () => {
+    expect(res.getStatus()).to.eql(200);
+    expect(N.json().display_name).to.eql('Acme Corp');
+    expect(N.header('ETag')).to.match(/^"[0-9a-f]{64}"$/);
+  });
+  N.status(200);
+}
+
+docs {
+  The value is stored NFC and trimmed. The answer carries the new `ETag`.
+}

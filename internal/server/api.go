@@ -94,6 +94,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"PUT " + baseURL + "/api/v1/tenant/settings/time-zone": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidTimeZone, fe)
 		},
+		"PUT " + baseURL + "/api/v1/tenant/settings/display-name": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.InvalidDisplayName, fe)
+		},
 		createRecordPattern: recordInvalid,
 		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}":         recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments": recordInvalid,
@@ -440,11 +443,11 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		}
 		paths = append(paths, api.GroupPath{Id: gp.ID, Path: "/" + rest})
 	}
-	name, err := h.callerDisplayName(ctx, p)
+	name, tenantName, err := h.callerNames(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name}, nil
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and
@@ -508,6 +511,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidTimeZone:
 					h.reg.Write(w, r, problem.InvalidTimeZone, pe.fields...)
+					return
+				case problem.InvalidDisplayName:
+					h.reg.Write(w, r, problem.InvalidDisplayName, pe.fields...)
 					return
 				case problem.InvalidEmbeddingClient:
 					h.reg.Write(w, r, problem.InvalidEmbeddingClient, pe.fields...)
