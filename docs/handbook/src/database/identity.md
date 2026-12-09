@@ -37,10 +37,11 @@ only from these rows.
   boundary: [integration principals](../security/12-integration-principals.md).
 - **Display names (S46).** `principals.display_name` (`text`, nullable,
   migration `20261208210000`, TICK-1375) is the name the console shows for a
-  person. Group sync writes it on every sync from Keycloak: the first and
-  last name, else the `displayName` attribute, with control characters
-  dropped and spaces collapsed, at most the code-point limit in
-  `internal/identity/keycloak`. A candidate that holds `@` or equals the
+  person. Group sync updates it when it changes in Keycloak (an unchanged
+  row is not rewritten): the first and last name, else the `displayName`
+  attribute, with control characters dropped and spaces collapsed, cut to
+  200 code points. Unlike `tenants.display_name` there is no database CHECK:
+  the Go code in `internal/identity/keycloak` enforces these rules. A candidate that holds `@` or equals the
   username is skipped, so an email or a login name never reaches a screen;
   with none left the column is `NULL`, and readers send `null` with no
   fallback. `nava_groupsync` gets the column in its column-level UPDATE
