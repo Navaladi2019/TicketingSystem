@@ -215,6 +215,14 @@ Spike T1–T3 showed three facts:
 | S2: one token JSON → Tailwind v4 theme, CSS properties and widget fallbacks | One source, three outputs | Generate them separately from the JSON |
 | S3: the grammar against a fixed injection corpus (incl. Security N3, TA-4 and label markup) | 0 accepted | Narrow the grammar |
 
+## Competitive Gate (ADR-008)
+
+**Result:** PASS
+1. **Axis moved:** X2 (change cost). A tenant brands the hosted portal with a validated setting, which is configuration and needs no code or redeploy, and embeds the requester flow in its own portal in any framework without writing it. No number is claimed: no M-X2 run covers embedding yet.
+2. **Pain points:** avoids CP-FW-02 (limited portal customisation), because there is a theme setting, published `--nava-*` tokens and `::part()` names, and the SDK tier for full control. No new tier limit: the theme allow-list and the contrast check are the same for every tenant and return a typed 422 before any write (D11 limit test).
+3. **Measured by:** spikes S1–S3 and the tests listed above (planned). M-X2 can add an embed step once the plan ships.
+4. **Parity:** I1, I2 (the tenant comes only from the token, and another tenant's id returns 404), I5 (the `transition` op goes through the one `plan`/`policycheck`, ADR-010-A6), I6/I9 (transitions use the same pipeline), I7, I8. All are unchanged or strengthened.
+
 ## Options rejected
 
 | Option | Why not |

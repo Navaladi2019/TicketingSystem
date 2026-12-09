@@ -55,6 +55,10 @@ A requester may reopen their own resolved ticket. They may not resolve it, cance
 4. `CompileRead` output is byte-identical with or without `transition` rules. The P3-32 fuzz passes with `OpTransition` excluded.
 5. Allow-only: adding a `transition` rule never turns an allowed `write` decision into a denial.
 
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. An access-rule kind that lets ADR-007-A2 express "the requester may reopen" without granting `write`. It moves no product axis by itself: ADR-007-A2 carries the gate for the feature. Parity: I1 and I5 are strengthened, because there is one checker and one evaluator and malformed rules fail closed.
+
 ## Options rejected
 
 | Option | Why not |
