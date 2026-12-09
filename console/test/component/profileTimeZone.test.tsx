@@ -70,6 +70,20 @@ describe("the time-zone profile control (ADR-013-A1)", () => {
     expect(calls.put[1]!.key).toBe(calls.put[0]!.key)
   })
 
+  it("picking another zone after a failure sends a new Idempotency-Key", async () => {
+    const { api, calls } = fakeApi({ setError: problem(503, "unavailable") })
+    await renderApp(api)
+    await openDialog()
+    await page.getByLabelText("Time zone").selectOptions("Asia/Tokyo")
+    await page.getByRole("button", { name: "Save" }).click()
+    await vi.waitFor(() => expect(calls.put).toHaveLength(1))
+    await page.getByLabelText("Time zone").selectOptions("Europe/Paris")
+    await page.getByRole("button", { name: "Save" }).click()
+    await vi.waitFor(() => expect(calls.put).toHaveLength(2))
+    expect(calls.put[1]!.zone).toBe("Europe/Paris")
+    expect(calls.put[1]!.key).not.toBe(calls.put[0]!.key)
+  })
+
   it("names a saved zone the browser rejects and shows the tenant default", async () => {
     const { api } = fakeApi({ me: { time_zone: "Mars/Olympus", tenant_time_zone: "Europe/Berlin" } })
     await renderState(api, <><TenantDateTime value="2026-12-09T09:30:00Z" /><TimeZoneDialog open onOpenChange={() => {}} /></>)

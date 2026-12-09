@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -52,7 +53,7 @@ func mtzStored(t *testing.T, e *etEnv, tenant, principal uuid.UUID) (zone *strin
 	t.Helper()
 	err := e.super.QueryRow(t.Context(),
 		"SELECT time_zone FROM principal_preferences WHERE tenant_id = $1 AND principal_id = $2", tenant, principal).Scan(&zone)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false
 	}
 	if err != nil {
@@ -233,7 +234,7 @@ func TestMyTimeZoneCompareAndSetRace(t *testing.T) {
 	}
 	check := func(t *testing.T, codes []int) {
 		t.Helper()
-		if !(codes[0] == 200 && codes[1] == 412) && !(codes[0] == 412 && codes[1] == 200) {
+		if (codes[0] != 200 || codes[1] != 412) && (codes[0] != 412 || codes[1] != 200) {
 			t.Fatalf("codes = %v, want one 200 and one 412", codes)
 		}
 	}

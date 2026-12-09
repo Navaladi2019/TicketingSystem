@@ -3,10 +3,37 @@
 package dbtest
 
 import (
+	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
+	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 )
+
+const principalPreferencesMigration = "20261210100100_principal_preferences.sql"
+
+// beforePrincipalPreferences leaves principal_preferences out of both
+// manifests when fsys lacks its migration, so a run that stops at an earlier
+// version applies only grants on tables it has created.
+func beforePrincipalPreferences(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
+	if _, err := fs.Stat(fsys, principalPreferencesMigration); err == nil {
+		return m, a
+	}
+	gm := *m
+	gm.Roles = make(map[string]grants.Role, len(m.Roles))
+	for name, r := range m.Roles {
+		r.Tables = maps.Clone(r.Tables)
+		delete(r.Tables, "principal_preferences")
+		gm.Roles[name] = r
+	}
+	am := *a
+	am.Exempt = maps.Clone(a.Exempt)
+	delete(am.Exempt, "principal_preferences")
+	return &gm, &am
+}
 
 // TICK-1451 (ADR-013-A1 A1-2a, A1-2d): principal_preferences. nava_app reads,
 // inserts and updates only time_zone and updated_at; no other role has any
@@ -25,7 +52,8 @@ func TestPrincipalPreferencesGrants(t *testing.T) {
 	const table = "public.principal_preferences"
 	for _, role := range roles {
 		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"} {
-			want := role == "nava_app" && (priv == "SELECT" || priv == "INSERT" || priv == "UPDATE")
+			// UPDATE is a column-level grant, so the table-level privilege is false.
+			want := role == "nava_app" && (priv == "SELECT" || priv == "INSERT")
 			if got := queryBool(t, super, "SELECT has_table_privilege($1, $2, $3)", role, table, priv); got != want {
 				t.Errorf("%s %s on %s = %v, want %v", role, priv, table, got, want)
 			}

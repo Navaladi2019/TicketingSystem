@@ -94,6 +94,7 @@ export function TimeZoneDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               value={choice}
               onChange={(e) => {
                 setChoice(e.target.value)
+                key.current = null // another body is another request: it gets its own Idempotency-Key
                 setFieldError(null)
               }}
               disabled={mine.isPending}
