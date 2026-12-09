@@ -93,6 +93,10 @@ sequenceDiagram
   Note over Adm,API: stale If-Match → 412 version_conflict; none → 428
 ```
 
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. The erratum corrects a field the accepted ADR-013 already promised. It moves no product axis and adds no competitive capability; I4 on the settings routes is an invariant fix.
+
 ## Delivery
 
 Delivery creates one task under S46: **"P14-04b: tenant display name + settings If-Match"**, owned by `backend-dev`, one PR, TDD. Its description carries:
