@@ -21,28 +21,45 @@ export interface StubOptions {
 export interface Stub {
   url: string
   server: Server
-  stats: { authorizes: number; refreshes: number; reusedRefreshTokens: number; badVerifiers: number; apiCalls: string[]; scopes: string[] }
+  stats: {
+    authorizes: number
+    refreshes: number
+    reusedRefreshTokens: number
+    badVerifiers: number
+    apiCalls: string[]
+    scopes: string[]
+    /** Every /api/v1 call with the bearer it carried and the tenant that token belongs to (CI-C4). */
+    calls: Array<{ path: string; token: string; tenant: string | undefined; at: number }>
+  }
 }
+
+/** Two tenants (CI-C4): a sign-in with `prompt=login` and no alias switches to the other one. */
+export const TENANTS = {
+  acme: { tenant_id: "7d1e8c40-1111-2222-3333-444455556666", tenant_display_name: "Acme Corp" },
+  globex: { tenant_id: "9a2f0d11-7777-8888-9999-aaaabbbbcccc", tenant_display_name: "Globex Ltd" },
+} as const
+export type TenantAlias = keyof typeof TENANTS
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url")
 
 export async function startStub(opts: StubOptions): Promise<Stub> {
-  const stats: Stub["stats"] = { authorizes: 0, refreshes: 0, reusedRefreshTokens: 0, badVerifiers: 0, apiCalls: [], scopes: [] }
-  const codes = new Map<string, { challenge: string; nonce: string }>()
-  const liveRefresh = new Set<string>()
+  const stats: Stub["stats"] = { authorizes: 0, refreshes: 0, reusedRefreshTokens: 0, badVerifiers: 0, apiCalls: [], scopes: [], calls: [] }
+  const codes = new Map<string, { challenge: string; nonce: string; tenant: TenantAlias }>()
+  const liveRefresh = new Map<string, TenantAlias>()
   const spentRefresh = new Set<string>()
-  const liveAccess = new Set<string>()
+  const liveAccess = new Map<string, TenantAlias>()
+  let ssoTenant: TenantAlias = "acme" // the provider's SSO session
   let origin = ""
 
   const csp = () =>
     `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${origin}; form-action 'self' ${origin}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
 
-  const mint = (nonce?: string) => {
+  const mint = (tenant: TenantAlias, nonce?: string) => {
     const access = `acc-${randomUUID()}`
     const refresh = `ref-${randomUUID()}`
-    liveAccess.add(access)
-    liveRefresh.add(refresh)
-    const id = `h.${b64({ nonce, locale: "en", name: "Stub", organization: { acme: { id: "o1" } } })}.s`
+    liveAccess.set(access, tenant)
+    liveRefresh.set(refresh, tenant)
+    const id = `h.${b64({ nonce, locale: "en", name: "Stub", organization: { [tenant]: { id: TENANTS[tenant].tenant_id } } })}.s`
     return { access_token: access, refresh_token: refresh, id_token: id, expires_in: opts.expiresIn ?? 300 }
   }
 
@@ -68,8 +85,11 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
       stats.authorizes++
       stats.scopes.push(u.searchParams.get("scope") ?? "")
       if (u.searchParams.get("code_challenge_method") !== "S256") return void json(res, 400, { error: "pkce_required" })
+      const named = /organization:(\S+)/.exec(u.searchParams.get("scope") ?? "")?.[1]
+      if (named && named in TENANTS) ssoTenant = named as TenantAlias
+      else if (u.searchParams.get("prompt") === "login") ssoTenant = ssoTenant === "acme" ? "globex" : "acme"
       const code = randomUUID()
-      codes.set(code, { challenge: u.searchParams.get("code_challenge") ?? "", nonce: u.searchParams.get("nonce") ?? "" })
+      codes.set(code, { challenge: u.searchParams.get("code_challenge") ?? "", nonce: u.searchParams.get("nonce") ?? "", tenant: ssoTenant })
       const back = new URL(u.searchParams.get("redirect_uri") ?? "/")
       back.searchParams.set("code", code)
       back.searchParams.set("state", u.searchParams.get("state") ?? "")
@@ -88,7 +108,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
           stats.badVerifiers++
           return void json(res, 400, { error: "invalid_grant" })
         }
-        return void json(res, 200, mint(rec.nonce))
+        return void json(res, 200, mint(rec.tenant, rec.nonce))
       }
       if (f.get("grant_type") === "refresh_token") {
         stats.refreshes++
@@ -98,9 +118,10 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
           liveRefresh.clear() // reuse ends the whole client session, the newest token included (S1)
           return void json(res, 400, { error: "invalid_grant" })
         }
-        if (!liveRefresh.delete(token)) return void json(res, 400, { error: "invalid_grant" })
+        const tenant = liveRefresh.get(token)
+        if (!tenant || !liveRefresh.delete(token)) return void json(res, 400, { error: "invalid_grant" })
         spentRefresh.add(token)
-        return void json(res, 200, mint())
+        return void json(res, 200, mint(tenant))
       }
       return void json(res, 400, { error: "unsupported_grant_type" })
     }
@@ -115,16 +136,18 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
     if (u.pathname.startsWith("/api/v1/")) {
       stats.apiCalls.push(u.pathname)
       const token = (req.headers.authorization ?? "").replace(/^Bearer /, "")
-      if (!liveAccess.has(token)) return void json(res, 401, { type: "urn:nava:problem:unauthorized", title: "unauthorized", status: 401, code: "unauthorized", detail: "", instance: "urn:x" })
+      const tenant = liveAccess.get(token)
+      stats.calls.push({ path: u.pathname, token, tenant, at: Date.now() })
+      if (!tenant) return void json(res, 401, { type: "urn:nava:problem:unauthorized", title: "unauthorized", status: 401, code: "unauthorized", detail: "", instance: "urn:x" })
       if (u.pathname === "/api/v1/me") {
         return void json(res, 200, {
           user_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff",
-          tenant_id: "7d1e8c40-1111-2222-3333-444455556666",
+          tenant_id: TENANTS[tenant].tenant_id,
           groups: [],
           display_name: "Ada Lovelace",
-          idp_alias: "acme",
+          idp_alias: tenant,
           group_paths: [{ id: "g1", path: "service-desk" }],
-          tenant_display_name: "Acme Corp",
+          tenant_display_name: TENANTS[tenant].tenant_display_name,
           ...opts.me,
         })
       }

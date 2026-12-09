@@ -5,6 +5,13 @@
 // builds a console there is no dist, and the committed placeholder is kept.
 //
 // Usage: consoleembed [-dist console/dist] [-out internal/consolebundle/assets]
+//
+//	consoleembed -check-hashed [-dist console/dist]
+//
+// -check-hashed copies nothing: it fails when any file under <dist>/assets/
+// does not match consolebundle's hashed pattern (TICK-1378), the names nava-core
+// serves as immutable. A Vite upgrade that changes the hash shape turns red
+// here instead of quietly serving every asset no-cache.
 package main
 
 import (
@@ -14,6 +21,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
 )
@@ -28,8 +36,16 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	dist := fs.String("dist", "console/dist", "the console build output")
 	out := fs.String("out", "internal/consolebundle/assets", "the embed directory")
+	checkHashed := fs.Bool("check-hashed", false, "only check that every file under <dist>/assets/ carries a content hash")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *checkHashed {
+		if err := hashedOnly(*dist, stdout); err != nil {
+			fmt.Fprintln(stderr, "console:hashed:", err)
+			return 1
+		}
+		return 0
 	}
 	if err := run(*dist, *out, stdout); err != nil {
 		fmt.Fprintln(stderr, "console:embed:", err)
@@ -50,6 +66,20 @@ func run(dist, out string, stdout io.Writer) error {
 		return err
 	}
 	return consolebundle.Check(os.DirFS(out))
+}
+
+// hashedOnly fails unless dist has an assets/ directory whose every file name
+// carries a content hash.
+func hashedOnly(dist string, stdout io.Writer) error {
+	bad, err := consolebundle.Unhashed(os.DirFS(dist))
+	if err != nil {
+		return fmt.Errorf("%s: %w (build the console first)", dist, err)
+	}
+	if len(bad) > 0 {
+		return fmt.Errorf("%s: %d asset(s) without a content hash, which nava-core would serve no-cache: %s", dist, len(bad), strings.Join(bad, ", "))
+	}
+	fmt.Fprintln(stdout, "console:hashed: every file under", dist+"/assets carries a content hash")
+	return nil
 }
 
 // replace empties out, then copies dist into it. An invalid dist is refused

@@ -97,8 +97,8 @@ function Header({ me, areas }: { me: ConsoleMe; areas: Area[] }) {
               ))}
             </DropdownMenuGroup>
           ) : null}
-          <DropdownMenuItem onClick={() => void switchTenant()}>{t("header.switchTenant")}</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => signOut()}>{t("header.signOut")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void switchTenant()}>{t("header.switchTenant")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => signOut()}>{t("header.signOut")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>

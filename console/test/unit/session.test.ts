@@ -354,3 +354,49 @@ describe("adversarial: a late refresh never revives a cleared session", () => {
     await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
   })
 })
+
+// TICK-1378 (TICK-1377 security re-review, Low): the code exchange gets the same generation guard as
+// doRefresh(). Another tab signs out while this tab's callback is exchanging its code: the late token
+// set must be dropped, never adopted, so this tab stays signed out with nothing to hand out.
+describe("adversarial: a late code exchange never revives a cleared session", () => {
+  async function exchangeInFlight() {
+    const first = harness({ path: "/workspace", search: "" })
+    await first.session.start()
+    const url = new URL(first.redirects[0]!)
+    const state = url.searchParams.get("state")!
+    const nonce = url.searchParams.get("nonce")!
+    const h = harness({ search: `?code=c1&state=${state}` })
+    h.stored.value = first.stored.value
+    let release!: (t: TokenSet) => void
+    h.exchangeCode.mockReturnValue(new Promise<TokenSet>((r) => (release = r)))
+    const done = h.session.start()
+    await vi.waitFor(() => expect(h.exchangeCode).toHaveBeenCalledTimes(1))
+    return { h, done, release, nonce }
+  }
+
+  it("after another tab signs out during the exchange", async () => {
+    const { h, done, release, nonce } = await exchangeInFlight()
+    h.fromOtherTab({ type: "logout" })
+    release(tokenSet({ nonce }))
+    await done
+    expect(h.session.getSnapshot().phase).toBe("signed-out")
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+  })
+
+  it("after a tenant switch during the exchange", async () => {
+    const { h, done, release, nonce } = await exchangeInFlight()
+    const switching = h.session.switchTenant("globex")
+    release(tokenSet({ nonce }))
+    await Promise.all([done, switching])
+    expect(h.session.getSnapshot().phase).toBe("redirecting")
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+  })
+
+  it("still signs in when nothing cleared the session meanwhile", async () => {
+    const { h, done, release, nonce } = await exchangeInFlight()
+    release(tokenSet({ nonce }))
+    await done
+    expect(h.session.getSnapshot().phase).toBe("authenticated")
+    expect(await h.session.getToken()).toMatch(/^access-/)
+  })
+})
