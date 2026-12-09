@@ -82,7 +82,7 @@ func Origin(issuer string) (string, error) {
 	switch {
 	case strings.HasPrefix(u.Host, "["):
 		ip, perr := netip.ParseAddr(host)
-		if perr != nil || !ip.Is6() {
+		if perr != nil || !ip.Is6() || ip.Zone() != "" {
 			return "", bad
 		}
 		host = "[" + host + "]"

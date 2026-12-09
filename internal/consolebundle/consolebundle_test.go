@@ -272,3 +272,39 @@ func TestOriginLowercasesAndAcceptsLiterals(t *testing.T) {
 		}
 	}
 }
+
+func TestOriginRejectsMoreBadHosts(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 64)
+	for _, in := range []string{
+		"https://[1.2.3.4]/r", "https://[fe80::1%25eth0]/r", "https://" + long + ".test/r",
+		"https://" + strings.Repeat("a.", 130) + "test/r",
+		"https://x.test:/r", "https://x.test:99999x/r",
+	} {
+		if got, err := consolebundle.Origin(in); err == nil {
+			t.Errorf("Origin(%q) = %q, want an error", in, got)
+		}
+	}
+}
+
+func TestContentTypes(t *testing.T) {
+	t.Parallel()
+	b := fstest.MapFS{"index.html": {Data: []byte(indexHTML)}}
+	for name, want := range map[string]string{
+		"a.mjs": "text/javascript", "a.json": "application/json", "a.map": "application/json", "a.svg": "image/svg+xml",
+		"a.png": "image/png", "a.woff2": "font/woff2", "a.woff": "font/woff", "favicon.ico": "image/x-icon", "a.bin": "application/octet-stream",
+	} {
+		b[name] = &fstest.MapFile{Data: []byte("x")}
+		if got := do(handler(t, b), http.MethodGet, "/"+name).Header().Get("Content-Type"); got != want {
+			t.Errorf("%s Content-Type = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// An index.html that is a directory has no bytes to serve: Check refuses it.
+func TestHandlerRefusesUnreadableIndex(t *testing.T) {
+	t.Parallel()
+	if _, err := consolebundle.Handler(fstest.MapFS{"index.html/x": {Data: []byte("x")}}, consolebundle.Config{Issuer: issuer}); err == nil {
+		t.Error("index.html as a directory: err = nil")
+	}
+}

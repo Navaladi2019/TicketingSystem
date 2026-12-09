@@ -86,3 +86,50 @@ func TestInvalidDistIsRefusedBeforeAnythingIsRemoved(t *testing.T) {
 		}
 	}
 }
+
+func TestRealMain(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	out := filepath.Join(root, "out")
+	write(t, out, "index.html", good)
+	var so, se bytes.Buffer
+	if c := realMain([]string{"-dist", filepath.Join(root, "none"), "-out", out}, &so, &se); c != 0 {
+		t.Errorf("placeholder only: exit %d, %s", c, se.String())
+	}
+	se.Reset()
+	if c := realMain([]string{"-out", filepath.Join(root, "empty-out")}, &so, &se); c != 1 || !strings.Contains(se.String(), "console:embed:") {
+		t.Errorf("missing bundle: exit %d, %q", c, se.String())
+	}
+	if c := realMain([]string{"-nope"}, &so, &se); c != 2 {
+		t.Errorf("bad flag: exit %d", c)
+	}
+}
+
+func TestUnreadableOutAndDistFail(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	dist := filepath.Join(root, "dist")
+	write(t, dist, "index.html", good)
+	// out does not exist: nothing to empty, a clear error.
+	if err := run(dist, filepath.Join(root, "missing-out"), &bytes.Buffer{}); err == nil {
+		t.Error("missing out dir: err = nil")
+	}
+	// out is a file: it cannot be listed.
+	f := filepath.Join(root, "file")
+	write(t, root, "file", "x")
+	if err := run(dist, f, &bytes.Buffer{}); err == nil {
+		t.Error("out is a file: err = nil")
+	}
+	// dist is a file, not a directory: Stat succeeds, the check refuses it.
+	if err := run(f, filepath.Join(root, "o"), &bytes.Buffer{}); err == nil {
+		t.Error("dist is a file: err = nil")
+	}
+	// A name inside dist the OS refuses to create under out.
+	out := filepath.Join(root, "out2")
+	write(t, out, "index.html", good)
+	write(t, dist, "sub/a.js", "x")
+	write(t, out, "sub", "a file where a directory must go") // removed first, so this is fine
+	if err := run(dist, out, &bytes.Buffer{}); err != nil {
+		t.Errorf("a stale file in the way is replaced: %v", err)
+	}
+}

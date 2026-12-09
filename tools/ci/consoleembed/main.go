@@ -19,13 +19,23 @@ import (
 )
 
 func main() {
-	dist := flag.String("dist", "console/dist", "the console build output")
-	out := flag.String("out", "internal/consolebundle/assets", "the embed directory")
-	flag.Parse()
-	if err := run(*dist, *out, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "console:embed:", err)
-		os.Exit(1)
+	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// realMain is the command: 0 on success, 1 on a build error, 2 on bad flags.
+func realMain(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("consoleembed", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dist := fs.String("dist", "console/dist", "the console build output")
+	out := fs.String("out", "internal/consolebundle/assets", "the embed directory")
+	if err := fs.Parse(args); err != nil {
+		return 2
 	}
+	if err := run(*dist, *out, stdout); err != nil {
+		fmt.Fprintln(stderr, "console:embed:", err)
+		return 1
+	}
+	return 0
 }
 
 func run(dist, out string, stdout io.Writer) error {
