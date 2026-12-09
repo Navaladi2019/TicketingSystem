@@ -57,6 +57,14 @@ export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Er
       update: async () => {
         throw new Error("not used")
       },
+      history: async () => {
+        throw new Error("not used")
+      },
+    },
+    audit: {
+      listPage: async () => {
+        throw new Error("not used")
+      },
     },
     entityTypes: {
       get: async () => {

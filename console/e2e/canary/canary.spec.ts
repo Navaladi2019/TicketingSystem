@@ -1,0 +1,63 @@
+// CI-C5, the browser canary check for field masks (ADR-013 D5, TICK-1379), on the canary build
+// (dist-canary, `vite build --mode canary`) against the stub stack. The two negative fixtures and the
+// production-bundle check are permanent red-path tests: each must keep turning the check red.
+// internal/tenancy/isolation registers these titles as Browser paths; renaming one fails
+// TestBrowserPathsExist.
+import { fileURLToPath } from "node:url"
+import { expect, test } from "@playwright/test"
+
+import { startStub, type Stub } from "../stub-server.ts"
+import { canaryRouteHits } from "./bundle.ts"
+import { encodings, registeredScreens, seedCanary, walk } from "./harness.ts"
+import "./screens.ts"
+import { stubCanaryStack, type Fixture } from "./stub-stack.ts"
+
+const dist = fileURLToPath(new URL("../../dist", import.meta.url))
+const distCanary = fileURLToPath(new URL("../../dist-canary", import.meta.url))
+
+let stub: Stub | undefined
+test.afterEach(() => void stub?.server.close())
+
+async function run(page: import("@playwright/test").Page, fixture: Fixture) {
+  const stack = stubCanaryStack(fixture)
+  const c = await seedCanary(stack)
+  stub = await startStub({ dist: distCanary, api: stack.api })
+  await page.goto(stub.url + "/")
+  await expect(page.getByTestId("account-menu")).toBeVisible() // signed in, so the walk opens screens directly
+  // Playwright resolves screen paths against baseURL; the stub picks its port at start.
+  const screens = registeredScreens().map((s) => ({ ...s, path: (x: typeof c) => stub!.url + (typeof s.path === "function" ? s.path(x) : s.path) }))
+  return { c, violations: await walk(page, c, screens) }
+}
+
+test("CI-C5 canary: the masked role's walk is green", async ({ page }) => {
+  const { violations } = await run(page, "masked")
+  expect(violations).toEqual([])
+})
+
+test("CI-C5 canary red path: mask removed turns the walk red", async ({ page }) => {
+  const { violations } = await run(page, "mask removed")
+  expect(violations.some((v) => v.includes("CANARY-M") && v.includes("in the DOM"))).toBe(true)
+  expect(violations.some((v) => v.includes("CANARY-M") && v.includes("response body"))).toBe(true)
+  expect(violations.some((v) => v.includes("key secret") && v.includes("record response"))).toBe(true)
+  expect(violations.some((v) => v.includes("audit entry"))).toBe(true)
+})
+
+test("CI-C5 canary red path: record not loaded turns the walk red", async ({ page }) => {
+  const { violations } = await run(page, "record not loaded")
+  expect(violations.some((v) => v.includes("CANARY-V is not on the screen"))).toBe(true)
+  expect(violations.some((v) => v.includes("CANARY-M"))).toBe(false) // red for the positive control alone
+})
+
+test("CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build", () => {
+  expect(canaryRouteHits(dist)).toEqual([])
+  expect(canaryRouteHits(distCanary).length).toBeGreaterThan(0)
+})
+
+test("CI-C5 canary: the walk catches every encoding of CANARY-M", () => {
+  const m = "CANARY-M-00000000-0000-4000-8000-000000000001"
+  const e = encodings(m)
+  expect(e).toContain(m)
+  expect(e).toContain("%43%41%4E%41%52%59" + [...m.slice(6)].map((ch) => "%" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")).join(""))
+  expect(e.some((x) => x.startsWith("\u0043\u0041"))).toBe(true)
+  expect(e).toContain(Buffer.from(m).toString("base64").replace(/=+$/, ""))
+})

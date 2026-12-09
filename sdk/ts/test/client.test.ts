@@ -225,3 +225,22 @@ test("the retry after a 401 tells getToken which token was refused", async () =>
   await client.records.get("incident", "a");
   assert.deepEqual(seen, [undefined, { rejected: "stale" }]);
 });
+
+test("records.history and audit.listPage read one page each, with cursor and filters", async () => {
+  const h = harness([
+    () => json(200, { items: [{ at: "2026-01-01T00:00:00Z", source: "api", action: "create", changed: [], after: { a: 1 } }], next_cursor: "n1" }),
+    () => json(200, { items: [], next_page_token: "p2" }),
+  ]);
+  const hist = await h.client.records.history("incident", "r1", { cursor: "c0", limit: 5 });
+  assert.equal(hist.next_cursor, "n1");
+  assert.equal(hist.items[0]!.after["a"], 1);
+  const u1 = new URL(h.calls[0]!.url);
+  assert.equal(u1.pathname, "/api/v1/records/incident/r1/history");
+  assert.equal(u1.searchParams.get("cursor"), "c0");
+  assert.equal(u1.searchParams.get("limit"), "5");
+  const page = await h.client.audit.listPage({ subject_type: "record", subject_id: "r1" });
+  assert.equal(page.next_page_token, "p2");
+  const u2 = new URL(h.calls[1]!.url);
+  assert.equal(u2.pathname, "/api/v1/audit/entries");
+  assert.equal(u2.searchParams.get("subject_id"), "r1");
+});

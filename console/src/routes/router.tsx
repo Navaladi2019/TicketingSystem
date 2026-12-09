@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, redirect, type RouterHistor
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
+import { canaryRoute } from "~/canary/route"
 import { areasFor, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
@@ -32,7 +33,10 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   const portal = createRoute({ getParentRoute: () => root, path: "/portal", component: () => <AreaPage area="portal" /> })
   const workspace = createRoute({ getParentRoute: () => root, path: "/workspace", component: () => <AreaPage area="workspace" /> })
   const admin = createRoute({ getParentRoute: () => root, path: "/admin", component: () => <AreaPage area="admin" /> })
-  return createRouter({ routeTree: root.addChildren([index, portal, workspace, admin]), ...(history ? { history } : {}) })
+  const children = [index, portal, workspace, admin]
+  // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
+  if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
+  return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }
 
 declare module "@tanstack/react-router" {

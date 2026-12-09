@@ -8,6 +8,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
 // Projects extend this file, so plugins and aliases are declared once.
 export default defineConfig({
+  define: { __NAVA_CANARY__: "false" },
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "~": here("./src"), "@": here("../ui/src"), "@nava/sdk": here("../sdk/ts/src/index.ts") } },
   test: {

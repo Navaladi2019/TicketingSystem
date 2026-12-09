@@ -244,6 +244,11 @@ func TestHandlerFailsWithoutAValidBundle(t *testing.T) {
 		"no index":      {"assets/a-12345678.js": {Data: []byte("x")}},
 		"no meta":       {"index.html": {Data: []byte("<html></html>")}},
 		"meta w/ value": {"index.html": {Data: []byte(`<meta property="csp-nonce" content="x">`)}},
+		// TICK-1379 (ADR-013 D5): the e2e canary build is never served.
+		"canary route": {
+			"index.html":               {Data: []byte(`<meta property="csp-nonce">`)},
+			"assets/index-1234abcd.js": {Data: []byte(`const r="` + consolebundle.CanaryRouteMarker + `"`)},
+		},
 	}
 	for name, fsys := range cases {
 		if _, err := consolebundle.Handler(fsys, cfg); err == nil {

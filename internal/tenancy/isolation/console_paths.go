@@ -30,13 +30,30 @@ func consolePaths() []Path {
 	return []Path{
 		db(PathPrincipals, principalsOtherTenant),
 		db(PathCapabilities, capabilitiesOtherTenant),
+		browser(PathCanaryWalk, "CI-C5 canary: the masked role's walk is green"),
+		browser(PathCanaryMaskRemoved, "CI-C5 canary red path: mask removed turns the walk red"),
+		browser(PathCanaryNotLoaded, "CI-C5 canary red path: record not loaded turns the walk red"),
+		browser(PathCanaryBundle, "CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build"),
 	}
+}
+
+// browser is a Browser path (ADR-013 D5, CI-C5): a Playwright test of
+// console/e2e/canary, titled title.
+func browser(name, title string) Path {
+	return Path{Name: name, Case: "CI-C5", Browser: title}
 }
 
 // The names of the console paths; TestConsolePathsRegistered pins them.
 const (
 	PathPrincipals   = "console: GET /principals resolves no tenant B user or group, as for an unknown id"
 	PathCapabilities = "console: tenant B's key on /capabilities gets the unknown key's 404, byte for byte"
+
+	// The browser canary for field masks (TICK-1379). The two red paths and
+	// the bundle check are permanent: each must keep turning the check red.
+	PathCanaryWalk        = "console canary: as the masked role, no screen's responses, downloads, DOM or storage hold the masked value, and every screen shows the readable sibling"
+	PathCanaryMaskRemoved = "console canary red path: a server that forgets the mask turns the walk red"
+	PathCanaryNotLoaded   = "console canary red path: a screen that never loaded the record turns the walk red"
+	PathCanaryBundle      = "console canary: the production bundle holds no test-only canary route"
 )
 
 func principalsOtherTenant(ctx context.Context, e *etIso) error {

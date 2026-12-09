@@ -36,13 +36,13 @@ func TestRegistryIsWellFormed(t *testing.T) {
 			t.Errorf("path %q: case %q is not in Coverage", p.Name, p.Case)
 		}
 		calls := 0
-		for _, set := range []bool{p.SQL != nil, p.HTTP != nil, p.Check != nil, p.DB != nil, p.API != nil, p.Stack != ""} {
+		for _, set := range []bool{p.SQL != nil, p.HTTP != nil, p.Check != nil, p.DB != nil, p.API != nil, p.Stack != "", p.Browser != ""} {
 			if set {
 				calls++
 			}
 		}
 		if calls != 1 {
-			t.Errorf("path %q: %d calls, want exactly one of SQL, HTTP, Check, DB, API, Stack", p.Name, calls)
+			t.Errorf("path %q: %d calls, want exactly one of SQL, HTTP, Check, DB, API, Stack, Browser", p.Name, calls)
 		}
 		if p.SQL != nil {
 			r, ok := m.Roles[p.Role]
