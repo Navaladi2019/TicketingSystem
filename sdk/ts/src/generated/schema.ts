@@ -1002,6 +1002,8 @@ export interface components {
             display_name: string | null;
             /** @description The tenant's display name (ADR-013-E1), or null when none is set. Every member of the tenant sees it. Never an email. */
             tenant_display_name: string | null;
+            /** @description The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag. */
+            tenant_time_zone: string;
             /** @description Alias of the brokering IdP bound to the tenant; empty for a local login. */
             idp_alias: string;
             /** @description The caller's groups in this tenant, with each path relative to the tenant root. For display only: authorization keys on `groups` ids, never on a path. Paths are not unique across tenants and change when a group is renamed. Sorted by id; match entries by `id`, never by position. */

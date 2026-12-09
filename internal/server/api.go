@@ -443,11 +443,14 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		}
 		paths = append(paths, api.GroupPath{Id: gp.ID, Path: "/" + rest})
 	}
-	name, tenantName, err := h.callerNames(ctx, p)
+	name, tenantName, timeZone, err := h.callerNames(ctx, p)
 	if err != nil {
+		if errors.Is(err, errTenantTimeZoneMissing) {
+			h.log.ErrorContext(ctx, "tenant time zone not visible", slog.String("tenant_id", p.TenantID.String()))
+		}
 		return nil, err
 	}
-	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName}, nil
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and

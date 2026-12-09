@@ -20,9 +20,9 @@ import { BriefcaseIcon, InboxIcon, SettingsIcon } from "lucide-react"
 import { signOut, switchTenant } from "~/auth/session"
 import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
-import { areasFor, useMe, type Area, type ConsoleMe } from "~/hooks/useMe"
+import { areasFor, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
-import { NavaProblem } from "@nava/sdk"
+import { NavaProblem, type Me } from "@nava/sdk"
 import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
 
 const AREAS: Record<Area, { to: "/portal" | "/workspace" | "/admin"; label: MessageId; icon: React.ReactNode }> = {
@@ -32,12 +32,12 @@ const AREAS: Record<Area, { to: "/portal" | "/workspace" | "/admin"; label: Mess
 }
 
 /** The signed-in user's name as a label: the IdP name, or "User" + short id. Never an email. */
-export function userLabel(t: ReturnType<typeof useT>, me: Pick<ConsoleMe, "display_name" | "user_id">): string {
+export function userLabel(t: ReturnType<typeof useT>, me: Pick<Me, "display_name" | "user_id">): string {
   return nameOrFallback(t, me.user_id, me.display_name)
 }
 
 /** The tenant's display name as text, or nothing when it is null/absent: never the id, alias or an email. */
-export function tenantLabel(me: Pick<ConsoleMe, "tenant_display_name">): string {
+export function tenantLabel(me: Pick<Me, "tenant_display_name">): string {
   return safeLabel(me.tenant_display_name)
 }
 
@@ -62,7 +62,7 @@ export function exitFrom(areas: Area[], current: Area): { to: (typeof AREAS)[Are
   return target ? { to: AREAS[target].to, label: AREAS[target].label } : undefined
 }
 
-function Header({ me, areas }: { me: ConsoleMe; areas: Area[] }) {
+function Header({ me, areas }: { me: Me; areas: Area[] }) {
   const t = useT()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const current = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
@@ -108,7 +108,7 @@ function Header({ me, areas }: { me: ConsoleMe; areas: Area[] }) {
 /** Area-specific sidebar content (Queues, Entity types...). Each later area supplies its own sections. */
 export type NavSections = Partial<Record<Area, React.ReactNode>>
 
-function Nav({ areas, me, sections }: { areas: Area[]; me: ConsoleMe; sections: React.ReactNode }) {
+function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.ReactNode }) {
   const t = useT()
   const tenant = tenantLabel(me)
   return (

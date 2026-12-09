@@ -3,6 +3,7 @@
 // rotation (a reused refresh token is refused and counted), and /api/v1/me. The real thing is
 // session.spec.ts against the compose stack.
 import { createHash, randomUUID } from "node:crypto"
+import type { Me } from "@nava/sdk"
 import { readFile } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import { extname, join, normalize } from "node:path"
@@ -35,8 +36,8 @@ export interface Stub {
 
 /** Two tenants (CI-C4): a sign-in with `prompt=login` and no alias switches to the other one. */
 export const TENANTS = {
-  acme: { tenant_id: "7d1e8c40-1111-2222-3333-444455556666", tenant_display_name: "Acme Corp" },
-  globex: { tenant_id: "9a2f0d11-7777-8888-9999-aaaabbbbcccc", tenant_display_name: "Globex Ltd" },
+  acme: { tenant_id: "7d1e8c40-1111-2222-3333-444455556666", tenant_display_name: "Acme Corp", tenant_time_zone: "Europe/Berlin" },
+  globex: { tenant_id: "9a2f0d11-7777-8888-9999-aaaabbbbcccc", tenant_display_name: "Globex Ltd", tenant_time_zone: "America/New_York" },
 } as const
 export type TenantAlias = keyof typeof TENANTS
 
@@ -140,7 +141,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
       stats.calls.push({ path: u.pathname, token, tenant, at: Date.now() })
       if (!tenant) return void json(res, 401, { type: "urn:nava:problem:unauthorized", title: "unauthorized", status: 401, code: "unauthorized", detail: "", instance: "urn:x" })
       if (u.pathname === "/api/v1/me") {
-        return void json(res, 200, {
+        const meBody: Me = {
           user_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff",
           tenant_id: TENANTS[tenant].tenant_id,
           groups: [],
@@ -148,8 +149,10 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
           idp_alias: tenant,
           group_paths: [{ id: "g1", path: "service-desk" }],
           tenant_display_name: TENANTS[tenant].tenant_display_name,
-          ...opts.me,
-        })
+          tenant_time_zone: TENANTS[tenant].tenant_time_zone,
+          ...(opts.me as Partial<Me>),
+        }
+        return void json(res, 200, meBody)
       }
       const extra = opts.api?.(u.pathname, u.searchParams)
       if (extra) return void json(res, extra.status, extra.body)

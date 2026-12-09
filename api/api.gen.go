@@ -966,6 +966,9 @@ type Me struct {
 	TenantDisplayName *string            `json:"tenant_display_name"`
 	TenantId          openapi_types.UUID `json:"tenant_id"`
 
+	// TenantTimeZone The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag.
+	TenantTimeZone string `json:"tenant_time_zone"`
+
 	// UserId The platform principal id, not the IdP user id.
 	UserId openapi_types.UUID `json:"user_id"`
 }
