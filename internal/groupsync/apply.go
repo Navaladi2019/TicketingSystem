@@ -391,6 +391,8 @@ type principalRow struct {
 	links   []byte
 	deleted bool // tombstoned: deleted_at is set
 	kind    string
+	// displayName is nil when the IdP gives no name.
+	displayName *string
 }
 
 // applyPrincipals returns the Keycloak user id -> principal id map.
@@ -401,7 +403,7 @@ type principalRow struct {
 // tombstoned), and it is reported in st.IntegrationsRefused. Sync never
 // turns a person into an integration principal or back.
 func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identity.DirectoryUser, kinds map[string]string, bound map[string]bool, now time.Time, st *stats) (map[string]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT id, keycloak_user_id, email, enabled, federated_links, deleted_at IS NOT NULL, kind FROM principals WHERE tenant_id = $1::uuid`, tid)
+	rows, err := tx.Query(ctx, `SELECT id, keycloak_user_id, email, enabled, federated_links, deleted_at IS NOT NULL, kind, display_name FROM principals WHERE tenant_id = $1::uuid`, tid)
 	if err != nil {
 		return nil, fmt.Errorf("read principals: %w", err)
 	}
@@ -409,7 +411,7 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 	for rows.Next() {
 		var kc string
 		var r principalRow
-		if err := rows.Scan(&r.id, &kc, &r.email, &r.enabled, &r.links, &r.deleted, &r.kind); err != nil {
+		if err := rows.Scan(&r.id, &kc, &r.email, &r.enabled, &r.links, &r.deleted, &r.kind, &r.displayName); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("read principals: %w", err)
 		}
@@ -440,6 +442,10 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 		if u.Email != "" {
 			email = &u.Email
 		}
+		var name *string
+		if u.DisplayName != "" {
+			name = &u.DisplayName
+		}
 		cur, ok := have[u.KeycloakUserID]
 		kind := kinds[u.KeycloakUserID]
 		if kind == "" {
@@ -460,24 +466,24 @@ func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identit
 			}
 			ids[u.KeycloakUserID] = id
 			// kind is written here only: nava_groupsync has no UPDATE on it.
-			b.Queue(`INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at, kind)
-				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7, $8)`, tid, id.String(), u.KeycloakUserID, email, u.Enabled, string(links), now, kind)
+			b.Queue(`INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at, kind, display_name)
+				VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7, $8, $9)`, tid, id.String(), u.KeycloakUserID, email, u.Enabled, string(links), now, kind, name)
 			st.PrincipalsWritten++
 		default:
 			ids[u.KeycloakUserID] = cur.id
 			if cur.deleted {
 				// A user who came back keeps the row and id; their
 				// memberships are re-created by applyGroups.
-				b.Queue(`UPDATE principals SET email = $3, enabled = $4, federated_links = $5::jsonb, deleted_at = NULL, synced_at = $6
-					WHERE tenant_id = $1::uuid AND id = $2::uuid`, tid, cur.id.String(), email, u.Enabled, string(links), now)
+				b.Queue(`UPDATE principals SET email = $3, enabled = $4, federated_links = $5::jsonb, deleted_at = NULL, synced_at = $6, display_name = $7
+					WHERE tenant_id = $1::uuid AND id = $2::uuid`, tid, cur.id.String(), email, u.Enabled, string(links), now, name)
 				st.PrincipalsWritten++
 				continue
 			}
-			if ptrEq(cur.email, email) && cur.enabled == u.Enabled && sameJSON(cur.links, links) {
+			if ptrEq(cur.email, email) && ptrEq(cur.displayName, name) && cur.enabled == u.Enabled && sameJSON(cur.links, links) {
 				continue
 			}
-			b.Queue(`UPDATE principals SET email = $3, enabled = $4, federated_links = $5::jsonb, synced_at = $6
-				WHERE tenant_id = $1::uuid AND id = $2::uuid`, tid, cur.id.String(), email, u.Enabled, string(links), now)
+			b.Queue(`UPDATE principals SET email = $3, enabled = $4, federated_links = $5::jsonb, synced_at = $6, display_name = $7
+				WHERE tenant_id = $1::uuid AND id = $2::uuid`, tid, cur.id.String(), email, u.Enabled, string(links), now, name)
 			st.PrincipalsWritten++
 		}
 	}

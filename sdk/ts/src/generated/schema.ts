@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/principals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Display names of users and groups by id
+         * @description Returns only the ids that resolve in the caller's tenant. Another tenant's id, an unknown id, a malformed id and a disabled principal are all absent, in the same way. A removed principal or group still resolves. There is no search: a `q`, `name`, `email`, `user` or `group` parameter is 400. Read-only.
+         */
+        get: operations["listPrincipals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants": {
         parameters: {
             query?: never;
@@ -273,6 +293,26 @@ export interface paths {
          *     A reused key is 409: `idempotency_key_reuse` (same key, different body) or `idempotency_in_flight` (same key while the first request is still running; `Retry-After: 60`).
          */
         put: operations["putEntityTypeAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{key}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller can do with records of this type
+         * @description Answers for the caller only: a `user` or `group` parameter is 400. `ops` holds each of `read`, `create`, `write` and `internal` (work notes) the caller has on at least one record; `readable` and `writable` are the schema properties the field masks leave open to the caller. A hint for a screen: every record request is still authorized on its own. An unknown key and another tenant's key give the same 404.
+         */
+        get: operations["getEntityTypeCapabilities"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -781,6 +821,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Capabilities: {
+            ops: string[];
+            readable: string[];
+            writable: string[];
+        };
         /** @description Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`). */
         PutAccessPolicyRequest: {
             /** @description Either a format-1 array of `{id, ops, who, where?}` (may be empty: nobody is allowed) or a format-2 object `AccessDocument`. */
@@ -929,6 +974,8 @@ export interface components {
             tenant_id: string;
             /** @description Platform group ids of the tenant, never IdP group names. */
             groups: string[];
+            /** @description The caller's name from the identity provider, or null; never an email. */
+            display_name: string | null;
             /** @description Alias of the brokering IdP bound to the tenant; empty for a local login. */
             idp_alias: string;
             /** @description The caller's groups in this tenant, with each path relative to the tenant root. For display only: authorization keys on `groups` ids, never on a path. Paths are not unique across tenants and change when a group is renamed. Sorted by id; match entries by `id`, never by position. */
@@ -1093,6 +1140,17 @@ export interface components {
             tenant_id: string;
             /** @enum {string} */
             state: "active";
+        };
+        PrincipalNames: {
+            items: components["schemas"]["PrincipalName"][];
+        };
+        PrincipalName: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "user" | "group";
+            /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
+            display_name: string | null;
         };
         /** @description Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`. */
         CreateRecordRequest: {
@@ -1328,6 +1386,35 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listPrincipals: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated principal or group ids, at most 100. */
+                id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ids that resolved, sorted by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrincipalNames"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
@@ -1849,6 +1936,36 @@ export interface operations {
             };
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getEntityTypeCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's capabilities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

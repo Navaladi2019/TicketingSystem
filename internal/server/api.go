@@ -438,7 +438,11 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 		}
 		paths = append(paths, api.GroupPath{Id: gp.ID, Path: "/" + rest})
 	}
-	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths}, nil
+	name, err := h.callerDisplayName(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: groups, IdpAlias: p.IdPAlias, GroupPaths: paths, DisplayName: name}, nil
 }
 
 // responseError answers a handler's problemError with its registered code and

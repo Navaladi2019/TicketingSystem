@@ -1,0 +1,20 @@
+meta {
+  name: S46.9 Capabilities for another user: 400
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident/capabilities?user={{s46_bob}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

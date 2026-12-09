@@ -1556,6 +1556,40 @@ test('the link shows on the other end', () => expect(N.json().items.some(l => l.
     }
 
 
+# --------------------------------------------------------------------------- S46
+def s46():
+    me = "{{core_url}}/api/v1/me"
+    names = "{{core_url}}/api/v1/principals"
+    caps = "{{core_url}}/api/v1/entity-types/incident/capabilities"
+    return {
+        "dir": "S46", "name": "S46 console reads",
+        "desc": "Story S46, TICK-1375: the names and capabilities the console reads. Needs `tools/seed.sh`. Reads only.",
+        "items": [
+            token("S46.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            token("S46.2 Sign in as agent@tenant-b (Bob)", "bob_username", "bob_password", "bob_token"),
+            req("S46.3 Bob's principal id", "GET", me, auth="bob_token",
+                tests=f"N.me('{B}');\nbru.setVar('s46_bob', N.json().user_id);"),
+            req("S46.4 Alice's /me has display_name and no email", "GET", me, auth="alice_token",
+                tests=f"""N.me('{A}');
+test('display_name is present', () => expect(N.json()).to.have.property('display_name'));
+test('no email', () => expect(N.text()).to.not.include('@'));
+bru.setVar('s46_alice', N.json().user_id);"""),
+            req("S46.5 Names: Alice resolves, Bob is absent", "GET", names + "?id={{s46_alice}},{{s46_bob}}", auth="alice_token",
+                tests="""N.status(200);
+test('only Alice', () => expect(N.json().items.map(i => i.id)).to.eql([bru.getVar('s46_alice')]));"""),
+            problem_req("S46.6 A name search: 400", "GET", names + "?q=a", "validation_failed", 400, auth="alice_token"),
+            problem_req("S46.7 Names with no token: 401", "GET", names, "invalid_token", 401),
+            req("S46.8 Alice's capabilities on incident", "GET", caps, auth="alice_token",
+                tests="""N.status(200);
+test('ops, readable, writable', () => expect(N.json()).to.have.all.keys('ops', 'readable', 'writable'));"""),
+            problem_req("S46.9 Capabilities for another user: 400", "GET", caps + "?user={{s46_bob}}", "validation_failed", 400, auth="alice_token"),
+            problem_req("S46.10 Capabilities of an unknown type: 404", "GET",
+                        "{{core_url}}/api/v1/entity-types/no_such_type/capabilities", "not_found", 404, auth="alice_token"),
+            problem_req("S46.11 Capabilities with no token: 401", "GET", caps, "invalid_token", 401),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S10
 def s10():
     lst = "{{core_url}}/api/v1/records/incident"
@@ -6097,7 +6131,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

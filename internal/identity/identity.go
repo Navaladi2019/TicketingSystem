@@ -154,6 +154,10 @@ type DirectoryUser struct {
 	Email          string
 	Enabled        bool
 	FederatedLinks []FederatedLink
+	// DisplayName is the user's first and last name, or the IdP's display
+	// name; empty when the IdP has neither. It is never the email or the
+	// username (ADR-013 D8).
+	DisplayName string `json:",omitempty"`
 	// PrimaryOrgUnitPath is the user's nava_primary_org_unit attribute: the
 	// group path of the org unit they want as primary (ADR-010 D-11-6). Empty
 	// when the attribute is absent. groupsync honours it only when it names a
