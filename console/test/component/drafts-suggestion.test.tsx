@@ -118,6 +118,8 @@ describe("draft: AI workflow suggestion (pending)", () => {
     expect(await axeViolations()).toEqual([])
     await page.getByRole("button", { name: "Reject with reason" }).click()
     await expect.element(page.getByRole("textbox", { name: "Reason" })).toBeVisible()
+    // The dialog fades in; axe must not read it mid-transition.
+    await new Promise((r) => setTimeout(r, 500))
     expect(await axeViolations()).toEqual([])
   })
 })

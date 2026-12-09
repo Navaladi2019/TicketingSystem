@@ -216,5 +216,10 @@
   "drafts.catalog.meta.key": "key: {value}",
   "drafts.catalog.meta.prefix": "prefix: {value}",
   "drafts.catalog.meta.schema": "Schema v{n}",
-  "drafts.sugg.version": "v{n}"
+  "drafts.sugg.version": "v{n}",
+  "drafts.catalog.breadcrumb": "My requests / Catalog & Forms / Service catalog & new request",
+  "drafts.catalog.templateFailed": "The template could not be imported. Nothing was changed.",
+  "drafts.catalog.requiredLegend": "* Required fields",
+  "drafts.catalog.cue.ready": "✓ Schema valid · Idempotency-Key ready",
+  "drafts.catalog.cue.remaining": "{n, plural, one {# required field left} other {# required fields left}}"
 }

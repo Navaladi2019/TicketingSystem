@@ -188,6 +188,41 @@ describe("draft: service catalog and smart intake", () => {
     expect([localStorage.length, sessionStorage.length]).toEqual(before)
   })
 
+  it("the advisory shows only for the type it is about", async () => {
+    await renderCatalog()
+    await page.getByRole("button", { name: /^Loan application/ }).click()
+    await expect.element(page.getByTestId("advisory")).not.toBeInTheDocument()
+    await pickIncident()
+    await expect.element(page.getByTestId("advisory")).toBeVisible()
+  })
+
+  it("the urgency group moves with the arrow keys", async () => {
+    await renderCatalog()
+    await pickIncident()
+    await page.getByRole("radio", { name: /Low/ }).click()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(page.getByRole("radio", { name: /Medium/ })).toHaveAttribute("aria-checked", "true")
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}")
+    await expect.element(page.getByRole("radio", { name: /Critical/ })).toHaveAttribute("aria-checked", "true")
+  })
+
+  it("a failed template import says so", async () => {
+    const base = createMockCatalogClient()
+    await renderState(fakeApi().api, <CatalogPage client={{ ...base, template: () => Promise.reject(new Error("x")) }} />)
+    await expect.element(page.getByRole("button", { name: /^Incident/ })).toBeVisible()
+    await pickIncident()
+    await page.getByRole("button", { name: "Import template" }).click()
+    await expect.poll(() => page.getByTestId("catalog-status").element().textContent).toContain("could not be imported")
+  })
+
+  it("the footer says how many required fields are left", async () => {
+    await renderCatalog()
+    await pickIncident()
+    await expect.poll(() => page.getByTestId("form-cue").element().textContent).toContain("5 required fields left")
+    await fillIncident()
+    await expect.poll(() => page.getByTestId("form-cue").element().textContent).toContain("Schema valid")
+  })
+
   it("shows the error state with a retry that works", async () => {
     const base = createMockCatalogClient()
     let fail = true

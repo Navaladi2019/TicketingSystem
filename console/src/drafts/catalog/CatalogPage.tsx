@@ -4,7 +4,7 @@
 // disabled until every required field passes; nothing is written to browser storage.
 import * as React from "react"
 import { Button, Input, Textarea } from "@nava/ui"
-import { AlertTriangleIcon, CheckCircle2Icon, FileUpIcon, LockIcon, ShieldIcon, SparklesIcon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, Building2Icon, CheckCircle2Icon, ChevronDownIcon, FileUpIcon, HistoryIcon, IdCardIcon, KeyRoundIcon, LandmarkIcon, LockIcon, ShieldIcon, SparklesIcon, WalletIcon, XIcon } from "lucide-react"
 
 import { StatePanel } from "~/states/states"
 import { DraftTag } from "../DraftTag"
@@ -16,7 +16,17 @@ const GROUPS: Array<CatalogGroup | "all"> = ["all", "IT", "Finance", "Gov"]
 const POPULAR = ["VPN / Wi-Fi", "Access Request", "Home Loan", "PF Medical Advance", "Skilled Worker Visa"]
 const ATTACHMENT_KINDS = ["log", "screenshot", "other"] as const
 const URGENCY_LEVELS = ["low", "medium", "high", "critical"] as const
-const SELECT_CLASS = "h-9 w-full rounded-md border bg-background px-2 text-sm"
+const SELECT_CLASS = "h-9 w-full appearance-none rounded-md border border-input bg-card pl-2 pr-8 text-sm"
+const TYPE_ICON: Record<string, React.ComponentType<{ className?: string; "aria-hidden"?: "true" }>> = {
+  incident: AlertTriangleIcon,
+  access_request: KeyRoundIcon,
+  loan_application: LandmarkIcon,
+  pf_withdrawal: WalletIcon,
+  visa_application: IdCardIcon,
+  government_permit: Building2Icon,
+}
+/** Fields that take the whole row; the others sit two to a row. */
+const FULL_ROW = new Set(["urgency", "textarea", "related", "secret"])
 const SECTION_HEAD = "border-b pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 
 interface Attachment {
@@ -165,6 +175,8 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
       setValues(Object.fromEntries(Object.entries(tpl).filter(([k]) => allowed.has(k))))
       setSuggested(new Set())
       setNote({ text: t("drafts.catalog.templateImported") })
+    } catch {
+      setNote({ text: t("drafts.catalog.templateFailed"), alert: true })
     } finally {
       setBusy(false)
     }
@@ -210,19 +222,22 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
     )
   if (!types)
     return (
-      <p data-testid="drafts-catalog-loading" className="p-6 text-center text-muted-foreground">
+      <p role="status" data-testid="drafts-catalog-loading" className="p-6 text-center text-muted-foreground">
         {t("drafts.catalog.loading")}
       </p>
     )
 
   const header = (
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">{t("drafts.catalog.title")}</h1>
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-muted-foreground">{t("drafts.catalog.breadcrumb")}</p>
+        <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">{t("drafts.catalog.title")}</h1>
         <DraftTag />
         <span data-testid="saved-drafts" className="text-sm text-muted-foreground">
-          {t("drafts.catalog.savedDrafts")} <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">{draftCount}</span>
+          {t("drafts.catalog.savedDrafts")} <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground">{draftCount}</span>
         </span>
+        </div>
       </div>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" disabled={!type || busy} onClick={saveDraft}>
@@ -271,13 +286,28 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
     let control: React.ReactNode
     if (f.kind === "urgency") {
       control = (
-        <div role="radiogroup" aria-labelledby={`${id}-label`} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div
+          role="radiogroup"
+          aria-labelledby={`${id}-label`}
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          onKeyDown={(e) => {
+            const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key]
+            if (!step) return
+            e.preventDefault()
+            const at = Math.max(0, URGENCY_LEVELS.indexOf(v as (typeof URGENCY_LEVELS)[number]))
+            const to = (at + step + URGENCY_LEVELS.length) % URGENCY_LEVELS.length
+            setValue(f.key, URGENCY_LEVELS[to])
+            touch(f.key)
+            e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[to]?.focus()
+          }}
+        >
           {URGENCY_LEVELS.map((u) => (
             <button
               key={u}
               type="button"
               role="radio"
               aria-checked={v === u}
+              tabIndex={v === u || (v === "" && u === URGENCY_LEVELS[0]) ? 0 : -1}
               onClick={() => {
                 setValue(f.key, u)
                 touch(f.key)
@@ -292,24 +322,27 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
       )
     } else if (f.kind === "select") {
       control = (
-        <select {...common} className={SELECT_CLASS} value={v} onChange={(e) => setValue(f.key, e.target.value)}>
-          <option value="">{t("drafts.catalog.choose")}</option>
-          {f.options?.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
+        <div className="relative">
+          <select {...common} className={SELECT_CLASS} value={v} onChange={(e) => setValue(f.key, e.target.value)}>
+            <option value="">{t("drafts.catalog.choose")}</option>
+            {f.options?.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        </div>
       )
     } else if (f.kind === "textarea") {
       control = <Textarea {...common} rows={4} value={v} onChange={(e) => setValue(f.key, e.target.value)} />
     } else if (f.kind === "secret") {
-      control = <Input {...common} type="password" autoComplete="off" value={v} onChange={(e) => setValue(f.key, e.target.value)} />
+      control = <Input {...common} className="font-mono tracking-widest" type="password" autoComplete="off" value={v} onChange={(e) => setValue(f.key, e.target.value)} />
     } else {
       control = <Input {...common} value={v} placeholder={f.kind === "related" ? t("drafts.catalog.relatedPlaceholder") : undefined} onChange={(e) => setValue(f.key, e.target.value)} />
     }
     return (
-      <div key={f.key} className={`flex flex-col gap-1.5 ${f.kind === "secret" ? "rounded-lg border bg-muted/40 p-3" : ""}`}>
+      <div key={f.key} className={`flex flex-col gap-1.5 ${FULL_ROW.has(f.kind) || f.key === "summary" ? "sm:col-span-2" : ""} ${f.kind === "secret" ? "rounded-lg border bg-muted/40 p-3" : ""}`}>
         <span id={`${id}-label`} className="flex flex-wrap items-center gap-2 text-sm font-medium">
           {f.kind === "secret" ? <LockIcon aria-hidden="true" className="size-4 text-muted-foreground" /> : null}
           {f.kind === "urgency" ? label(f.key) : <label htmlFor={id}>{label(f.key)}</label>}
@@ -318,7 +351,7 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
               *
             </span>
           ) : null}
-          {f.write_only ? <span className="rounded-full border px-2 py-0.5 text-xs font-normal">{t("drafts.catalog.writeOnly")}</span> : null}
+          {f.write_only ? <span className="ml-auto rounded-full border px-2 py-0.5 text-xs font-normal">{t("drafts.catalog.writeOnly")}</span> : null}
           {suggested.has(f.key) ? (
             <span data-testid={`suggested-${f.key}`} className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-normal text-accent-foreground">
               <SparklesIcon aria-hidden="true" className="size-3" />
@@ -350,8 +383,10 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
           void runSuggest(describe)
         }}
       >
-        <SparklesIcon aria-hidden="true" className="size-4 text-[var(--nava-color-accent)]" />
-        <Input aria-label={t("drafts.catalog.describeLabel")} className="min-w-64 flex-1" placeholder={t("drafts.catalog.describePlaceholder")} value={describe} onChange={(e) => setDescribe(e.target.value)} />
+        <div className="relative min-w-64 flex-1">
+          <SparklesIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--nava-color-accent)]" />
+          <Input aria-label={t("drafts.catalog.describeLabel")} className="w-full pl-9" placeholder={t("drafts.catalog.describePlaceholder")} value={describe} onChange={(e) => setDescribe(e.target.value)} />
+        </div>
         <Button type="submit" variant="outline" size="sm" disabled={busy || describe.trim() === ""}>
           {t("drafts.catalog.suggest")}
         </Button>
@@ -376,12 +411,12 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
         {note?.text}
       </div>
 
-      {advisory ? (
-        <section data-testid="advisory" aria-label={t("drafts.catalog.advisory.label")} className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--nava-color-warning)] bg-[var(--nava-color-warning)]/10 px-4 py-2 text-sm">
+      {advisory && (!type || type.key === advisory.type_key) ? (
+        <section data-testid="advisory" aria-label={t("drafts.catalog.advisory.label")} className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)] px-4 py-2 text-sm">
           <AlertTriangleIcon aria-hidden="true" className="size-4" />
           <p>
             <strong>{t("drafts.catalog.advisory.active")}</strong> {advisory.text} (<code className="font-mono">{advisory.number}</code>) —{" "}
-            <button type="button" disabled={busy} onClick={link} className="font-semibold text-[var(--nava-color-accent)] underline underline-offset-2">
+            <button type="button" disabled={busy} onClick={link} className="font-semibold text-[var(--nava-color-accent-text)] underline underline-offset-2">
               {t("drafts.catalog.advisory.link", { number: advisory.number })}
             </button>
           </p>
@@ -389,15 +424,15 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
         </section>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)_18rem]">
+      <div className="grid gap-4 items-start lg:grid-cols-[17.5rem_minmax(0,1fr)_18.75rem]">
         <section aria-labelledby="cat-types" className="rounded-xl border bg-card p-4">
-          <h2 id="cat-types" className="mb-3 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <h2 id="cat-types" className="-mx-4 -mt-4 mb-3 flex items-center justify-between border-b px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {t("drafts.catalog.types")}
             <span className="font-normal normal-case tracking-normal">{t("drafts.catalog.schemas", { n: types.length })}</span>
           </h2>
           <div role="group" aria-label={t("drafts.catalog.filters")} className="mb-3 flex flex-wrap gap-2">
             {GROUPS.map((g) => (
-              <Button key={g} variant={group === g ? "default" : "outline"} size="sm" className="rounded-full" aria-pressed={group === g} onClick={() => setGroup(g)}>
+              <Button key={g} variant={group === g ? "secondary" : "outline"} size="sm" className={`rounded-full tabular-nums ${group === g ? "bg-foreground text-background hover:bg-foreground/90" : ""}`} aria-pressed={group === g} onClick={() => setGroup(g)}>
                 {g === "all" ? t("drafts.catalog.all", { n: types.length }) : g}
               </Button>
             ))}
@@ -409,13 +444,19 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
                   type="button"
                   aria-pressed={x.key === typeKey}
                   onClick={() => choose(x.key)}
-                  className={`flex w-full flex-col gap-0.5 rounded-lg border p-3 text-left text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 ${x.key === typeKey ? "border-[var(--nava-color-accent)] bg-accent/40" : ""}`}
+                  className={`flex w-full flex-col gap-0.5 rounded-lg border p-3 text-left text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 ${x.key === typeKey ? "border-[var(--nava-color-accent)] bg-accent/40" : "border-transparent"}`}
                 >
                   <span className="flex items-center justify-between font-semibold">
-                    {x.name}
+                    <span className="flex items-center gap-2">
+                      {(() => {
+                        const Icon = TYPE_ICON[x.key] ?? ShieldIcon
+                        return <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+                      })()}
+                      {x.name}
+                    </span>
                     <span className="rounded border px-1.5 text-xs font-normal text-muted-foreground">{x.prefix}</span>
                   </span>
-                  <span className="text-muted-foreground">
+                  <span className="pl-6 tabular-nums text-muted-foreground">
                     {x.description} · {x.sla}
                   </span>
                 </button>
@@ -436,14 +477,14 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
               void submit()
             }}
           >
-            <div className="flex flex-wrap items-center gap-2 border-b p-4">
+            <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 p-4">
               <h2 id="cat-form-title" className="text-lg font-semibold">
                 {t("drafts.catalog.form.title", { name: type.name })}
               </h2>
               <code className="rounded border bg-muted px-1.5 py-0.5 text-xs">{t("drafts.catalog.meta.key", { value: type.key })}</code>
               <code className="rounded border bg-muted px-1.5 py-0.5 text-xs">{t("drafts.catalog.meta.prefix", { value: type.prefix })}</code>
               <code className="rounded border bg-muted px-1.5 py-0.5 text-xs">{t("drafts.catalog.meta.schema", { n: type.schema_version })}</code>
-              <span data-testid="required-counter" className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${valid ? "bg-[var(--nava-color-success)]/15" : "bg-muted"}`}>
+              <span data-testid="required-counter" className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${valid ? "bg-[var(--nava-color-success-subtle)] text-[var(--nava-color-success)]" : "bg-muted"} tabular-nums`}>
                 {t("drafts.catalog.requiredCounter", { valid: required.length - missing.length, total: required.length })}
               </span>
             </div>
@@ -455,8 +496,11 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
             ) : null}
             <div className="flex flex-col gap-4 p-4">
               {type.sections.map((sec, i) => (
-                <fieldset key={sec.id} className="flex flex-col gap-4">
-                  <legend className={`${SECTION_HEAD} w-full`}>{t("drafts.catalog.section", { n: i + 1, name: t(`drafts.catalog.section.${sec.id}` as DraftMessageId) })}</legend>
+                <fieldset key={sec.id} className="grid gap-4 sm:grid-cols-2">
+                  <legend className={`${SECTION_HEAD} mb-4 flex w-full items-center justify-between`}>
+                    <span>{t("drafts.catalog.section", { n: i + 1, name: t(`drafts.catalog.section.${sec.id}` as DraftMessageId) })}</span>
+                    {i === 0 ? <span className="font-normal normal-case tracking-normal">{t("drafts.catalog.requiredLegend")}</span> : null}
+                  </legend>
                   {sec.fields.map(fieldControl)}
                 </fieldset>
               ))}
@@ -500,6 +544,9 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
               ) : null}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-3 border-t bg-muted/40 p-4">
+              <p data-testid="form-cue" className={`mr-auto text-sm tabular-nums ${valid ? "text-[var(--nava-color-success)]" : "text-muted-foreground"}`}>
+                {valid ? t("drafts.catalog.cue.ready") : t("drafts.catalog.cue.remaining", { n: missing.length })}
+              </p>
               <Button type="button" variant="outline" onClick={() => clearForm(false)}>
                 {t("drafts.catalog.cancel")}
               </Button>
@@ -515,7 +562,7 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
 
         <aside className="flex flex-col gap-4">
           <section aria-labelledby="cat-routing" className="rounded-xl border bg-card p-4">
-            <h2 id="cat-routing" className="mb-3 flex items-center justify-between text-sm font-semibold">
+            <h2 id="cat-routing" className="-mx-4 -mt-4 mb-3 flex items-center justify-between border-b px-4 py-3 text-sm font-semibold">
               {t("drafts.catalog.routing")}
               {type ? <code className="rounded border bg-muted px-1.5 py-0.5 text-xs font-normal">{type.routing.policy}</code> : null}
             </h2>
@@ -528,9 +575,11 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
                     {type.routing.first_response} / {type.routing.target}
                   </p>
                 </div>
-                <ol className="mt-3 flex flex-col gap-1 text-sm">
+                <ol className="mt-4 flex flex-col text-sm">
                   {(["new", "assigned", "in_progress", "resolved"] as const).map((s, i) => (
-                    <li key={s} aria-current={i === 0 ? "step" : undefined} className={i === 0 ? "font-medium" : "text-muted-foreground"}>
+                    <li key={s} aria-current={i === 0 ? "step" : undefined} className={`relative flex items-center gap-3 pb-4 pl-6 last:pb-0 ${i === 0 ? "font-medium text-[var(--nava-color-accent-text)]" : "text-muted-foreground"}`}>
+                      {i < 3 ? <span aria-hidden="true" className="absolute left-[7px] top-4 h-full w-px bg-border" /> : null}
+                      <span aria-hidden="true" className={`absolute left-0 top-0.5 size-4 rounded-full border-2 ${i === 0 ? "border-[var(--nava-color-accent)] bg-[var(--nava-color-accent)] ring-4 ring-accent" : "border-border bg-card"}`} />
                       {i + 1}. {t(`drafts.catalog.step.${s}`)}
                     </li>
                   ))}
@@ -541,14 +590,25 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
             )}
           </section>
           <section aria-labelledby="cat-access" className="rounded-xl border bg-card p-4">
-            <h2 id="cat-access" className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <h2 id="cat-access" className="-mx-4 -mt-4 mb-3 flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
               <ShieldIcon aria-hidden="true" className="size-4" />
               {t("drafts.catalog.access")}
             </h2>
             <ul className="flex flex-col gap-2 text-sm">
-              <li>{type ? t("drafts.catalog.access.visible", { team: type.routing.team }) : t("drafts.catalog.routingNone")}</li>
-              {type && fields.some((f) => f.write_only) ? <li>{t("drafts.catalog.access.secret", { n: fields.filter((f) => f.write_only).length })}</li> : null}
-              <li>{t("drafts.catalog.access.audit")}</li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--nava-color-success)]" />
+                {type ? t("drafts.catalog.access.visible", { team: type.routing.team }) : t("drafts.catalog.routingNone")}
+              </li>
+              {type && fields.some((f) => f.write_only) ? (
+                <li className="flex items-start gap-2">
+                  <LockIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  {t("drafts.catalog.access.secret", { n: fields.filter((f) => f.write_only).length })}
+                </li>
+              ) : null}
+              <li className="flex items-start gap-2">
+                <HistoryIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                {t("drafts.catalog.access.audit")}
+              </li>
             </ul>
           </section>
         </aside>

@@ -37,8 +37,8 @@ function clock(iso: string | null) {
 function Card({ s, t, busy, onAccept, onReject, onTimeline }: { s: AiSuggestion; t: DraftTranslate; busy: boolean; onAccept(): void; onReject(): void; onTimeline(): void }) {
   const below = s.confidence < s.threshold
   return (
-    <section aria-labelledby="sugg-title" data-testid="suggestion-card" className="overflow-hidden rounded-xl border-2 border-[var(--nava-color-accent)] bg-card">
-      <header className="flex flex-col gap-2 bg-accent/40 p-4">
+    <section aria-labelledby="sugg-title" data-testid="suggestion-card" className="overflow-hidden rounded-xl border border-[var(--nava-color-accent)] bg-card">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--nava-color-accent)]/20 bg-accent/40 px-5 py-3.5">
         <h2 id="sugg-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
           <SparklesIcon aria-hidden="true" className="size-4 text-[var(--nava-color-accent)]" />
           {t("drafts.sugg.card.title")} · {t("drafts.sugg.card.step")} <code className={CODE}>{s.step}</code>
@@ -47,14 +47,16 @@ function Card({ s, t, busy, onAccept, onReject, onTimeline }: { s: AiSuggestion;
           </span>
         </h2>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span data-testid="confidence" className={`rounded-full px-2.5 py-1 font-semibold ${below ? "bg-[var(--nava-color-warning)]/15 text-foreground" : "bg-[var(--nava-color-accent)]/15 text-[var(--nava-color-accent)]"}`}>
+          <span data-testid="confidence" className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums ${below ? "bg-[var(--nava-color-warning-subtle)] text-[var(--nava-color-warning)]" : "bg-accent text-accent-foreground"}`}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
             {t("drafts.sugg.card.confidence", { value: pct(s.confidence), threshold: pct(s.threshold), below: below ? "yes" : "no" })}
           </span>
           <span className="rounded-md border bg-card px-2 py-1">{t("drafts.sugg.card.model", { model: s.model })}</span>
         </div>
       </header>
-      <div className="p-4">
-        <table className="w-full border text-sm" aria-label={t("drafts.sugg.table")}>
+      <div className="p-5">
+        <div className="overflow-hidden rounded-lg border">
+        <table className="w-full text-sm" aria-label={t("drafts.sugg.table")}>
           <thead className="bg-muted/60 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             <tr>
               <th scope="col" className="p-3">{t("drafts.sugg.col.change")}</th>
@@ -86,14 +88,17 @@ function Card({ s, t, busy, onAccept, onReject, onTimeline }: { s: AiSuggestion;
             ) : null}
           </tbody>
         </table>
-        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-          <ShieldCheckIcon aria-hidden="true" className="size-4" />
-          {s.masks_applied ? t("drafts.sugg.masks") : t("drafts.sugg.masksNone")}
-        </p>
-        <Button variant="link" className="px-0" onClick={onTimeline}>
-          {t("drafts.sugg.timeline", { n: s.turns })}
-          <ExternalLinkIcon aria-hidden="true" />
-        </Button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <ShieldCheckIcon aria-hidden="true" className="size-4 text-primary" />
+            {s.masks_applied ? t("drafts.sugg.masks") : t("drafts.sugg.masksNone")}
+          </p>
+          <Button variant="link" className="px-0" onClick={onTimeline}>
+            {t("drafts.sugg.timeline", { n: s.turns })}
+            <ExternalLinkIcon aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       <footer className="flex flex-wrap items-center justify-end gap-3 border-t bg-muted/40 p-4">
         {below ? (
@@ -142,6 +147,7 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
   const [reason, setReason] = React.useState("")
   const [reasonError, setReasonError] = React.useState(false)
   const [tab, setTab] = React.useState("conversation")
+  const runsTabRef = React.useRef<HTMLButtonElement>(null)
 
   React.useEffect(() => {
     let live = true
@@ -163,7 +169,7 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
     )
   if (!view)
     return (
-      <p data-testid="drafts-sugg-loading" className="p-6 text-center text-muted-foreground">
+      <p role="status" data-testid="drafts-sugg-loading" className="p-6 text-center text-muted-foreground">
         {t("drafts.sugg.loading")}
       </p>
     )
@@ -204,20 +210,27 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
       setBusy(false)
     }
   }
-  const openTimeline = () => setTab("runs")
+  const openTimeline = () => {
+    setTab("runs")
+    // Move focus to the panel so a keyboard user lands on the timeline they asked for.
+    requestAnimationFrame(() => runsTabRef.current?.focus())
+  }
 
   return (
     <div className="flex flex-col gap-4 p-1">
-      <header className="flex flex-col gap-1">
+      <header className="flex flex-col gap-1 border-b pb-4">
         <p className="text-sm text-muted-foreground">
-          {t("drafts.sugg.breadcrumb")} › <span className="font-medium text-foreground">{t("drafts.sugg.record", { number: view.number })}</span> <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{t("drafts.sugg.version", { n: view.version })}</span>
+          {t("drafts.sugg.breadcrumb")} › <span className="font-medium text-foreground">{t("drafts.sugg.record", { number: view.number })}</span> <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{t("drafts.sugg.version", { n: view.version })}</span>
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">{view.title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{view.title}</h1>
           <DraftTag />
         </div>
         <p className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">{view.state}</span>
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span aria-hidden="true" className="size-2 rounded-full bg-[var(--nava-color-warning)]" />
+            {view.state}
+          </span>
           <span aria-hidden="true">·</span>
           <BotIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <span className="text-muted-foreground">{t("drafts.sugg.step")}</span>
@@ -245,23 +258,38 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
           {s && s.status === "pending" ? <Card s={s} t={t} busy={busy} onAccept={accept} onReject={() => { setReasonError(false); setRejecting(true) }} onTimeline={openTimeline} /> : null}
           {s && s.status !== "pending" ? <Outcome s={s} t={t} onTimeline={openTimeline} /> : null}
 
+          <section className="overflow-hidden rounded-xl border bg-card">
           <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-            <TabsList variant="line" aria-label={t("drafts.sugg.tabs")}>
+            <TabsList variant="line" aria-label={t("drafts.sugg.tabs")} className="w-full justify-start border-b px-5">
               <TabsTrigger value="conversation">{t("drafts.sugg.tab.conversation")}</TabsTrigger>
               <TabsTrigger value="history">{t("drafts.sugg.tab.history")}</TabsTrigger>
-              <TabsTrigger value="runs">{t("drafts.sugg.tab.runs", { n: view.runs.length })}</TabsTrigger>
+              <TabsTrigger ref={runsTabRef} value="runs">{t("drafts.sugg.tab.runs", { n: view.runs.length })}</TabsTrigger>
             </TabsList>
-            <TabsContent value="conversation" className="flex flex-col gap-3 pt-3">
+            <TabsContent value="conversation" className="flex flex-col gap-3 p-5">
               {view.conversation.map((m) => (
-                <article key={m.id} className={`rounded-lg border p-3 ${m.internal ? "bg-[var(--nava-color-warning)]/10" : "bg-card"}`}>
-                  <p className="text-sm">
-                    <span className="font-semibold">{m.author}</span> <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{m.role}</span> <span className="text-muted-foreground">{m.at}</span>
-                  </p>
-                  <p className="mt-1 text-sm">{m.text}</p>
+                <article key={m.id} className={`flex gap-3 rounded-lg border p-3 ${m.internal ? "border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)]" : "bg-card"}`}>
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                    {m.author.split(/\s+/).map((w) => Array.from(w)[0] ?? "").join("").slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-semibold">{m.author}</span>
+                      {m.internal ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-[var(--nava-color-warning-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--nava-color-warning)]">
+                          <LockIcon aria-hidden="true" className="size-3" />
+                          {m.role}
+                        </span>
+                      ) : (
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{m.role}</span>
+                      )}
+                      <span className="ml-auto tabular-nums text-muted-foreground">{m.at}</span>
+                    </p>
+                    <p className="mt-1 text-sm">{m.text}</p>
+                  </div>
                 </article>
               ))}
             </TabsContent>
-            <TabsContent value="history" className="pt-3">
+            <TabsContent value="history" className="p-5">
               <ol data-testid="history" className="flex flex-col gap-2">
                 {view.history.map((h) => (
                   <li key={h.id} className="rounded-lg border bg-card p-3 text-sm">
@@ -270,7 +298,7 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
                 ))}
               </ol>
             </TabsContent>
-            <TabsContent value="runs" className="pt-3">
+            <TabsContent value="runs" className="p-5">
               <ul className="flex flex-col gap-2">
                 {view.runs.map((r) => (
                   <li key={r.id} className="rounded-lg border bg-card p-3 text-sm">
@@ -281,6 +309,7 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
               </ul>
             </TabsContent>
           </Tabs>
+          </section>
         </div>
 
         <aside className="flex flex-col gap-4">
@@ -292,7 +321,8 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
               {view.fields.map((f) => (
                 <div key={f.key} className="flex items-baseline justify-between gap-3 border-b pb-2 last:border-0 last:pb-0">
                   <dt className="text-muted-foreground">{f.label}</dt>
-                  <dd className="text-right font-medium">
+                  <dd className="text-right font-medium tabular-nums">
+                    {f.key === "state" && f.value ? <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-[var(--nava-color-warning)]" /> : null}
                     {f.value ?? <span className="text-muted-foreground">—</span>}
                     {f.restricted_to ? (
                       <span className="flex items-center justify-end gap-1 text-xs font-normal text-muted-foreground">
@@ -311,7 +341,7 @@ export function SuggestionPage({ client }: { client: SuggestionClient }) {
               <span className="rounded-full bg-muted px-2 py-0.5 normal-case tracking-normal">{t("drafts.sugg.runsCount", { n: view.runs.length })}</span>
             </h2>
             {view.runs.map((r) => (
-              <div key={r.id} className="rounded-lg border p-3 text-sm">
+              <div key={r.id} className="rounded-lg border bg-muted/40 p-3 text-sm tabular-nums">
                 <p className="flex justify-between font-semibold">
                   {t("drafts.sugg.run", { id: r.id })}
                   <button type="button" className="font-normal text-[var(--nava-color-accent)] underline-offset-2 hover:underline" onClick={openTimeline}>
