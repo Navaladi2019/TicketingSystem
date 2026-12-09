@@ -2,7 +2,8 @@
 type: adr-erratum
 id: ADR-013-E1
 title: "Erratum E1 to ADR-013 D8: Me.tenant_display_name comes from a new nullable tenants.display_name, set optionally at onboarding and edited by the tenant admin through a versioned (If-Match) settings route; time_zone gets the same If-Match"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-09 (Solution Architect verdict, TICK-1391 comment 01a258e9, PR #1176)
 date: 2026-12-09
 issue: TICK-1391
 rfc: docs/adr/ADR-013/E1/rfc/rev-1/RFC-032-adr-013-e1-tenant-display-name.md (rev 1; rev-0/ archived)
@@ -15,7 +16,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES F1 
 
 # ADR-013 erratum E1: where the tenant's display name comes from
 
-> **Status: PROPOSED** on 2026-12-09. Every reviewer has approved. The Solution Architect gives the verdict once this PR is open.
+> **Status: ACCEPTED** on 2026-12-09 by the Solution Architect (TICK-1391, PR #1176), under the merge policy set by vknavaladi. The Technical Architect's round 1 had one blocking item, F1 (I4); the re-check was APPROVE, and its two corrections are E1-8 and E1-9. Security & Multi-Tenancy: APPROVE. Postgres: no blocking items. The CTO's round-1 rulings settled I4, Q1, Q2, Q3 and provenance, and nothing was contested after them. Delivery: P14-04b under S46 (`Plan ADR-013-E1`).
 >
 > **Invariants source.** The project description is empty. This erratum is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1.
 
