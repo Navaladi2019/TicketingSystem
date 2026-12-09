@@ -7,7 +7,7 @@ adrs: [ADR-013, ADR-007-A2]
 stories: [S46]
 ---
 
-Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373) on the story branch. Used by the console now; the requester widget moves onto the same tokens in S47 (ADR-007-A2).
+Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). Used by the console now; the requester widget moves onto the same tokens in S47 (ADR-007-A2).
 
 ## In plain words
 

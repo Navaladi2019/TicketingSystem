@@ -436,7 +436,10 @@ stories:
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-10
+    verdict_comment: "TICK-1369 VERDICT: ACCEPTED; story PR #1198 into main"
     evidence:
       - docs/acceptance/S46/README.md
       - docs/acceptance/S46/fresh-stack-run.txt

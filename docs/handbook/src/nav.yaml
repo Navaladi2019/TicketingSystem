@@ -428,7 +428,7 @@
           - page: stories/s33.md
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s46.md
-            label: "Console foundation: sign in and out (in progress)"
+            label: "Console foundation: sign in and out"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

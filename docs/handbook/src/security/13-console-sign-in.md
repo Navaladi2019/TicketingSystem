@@ -11,7 +11,7 @@ packages: [internal/identity/keycloak, internal/identitystack]
 tests: [TestConsoleRefreshTokenIsSingleUse, TestConsoleSessionLimitsMatchTheTemplate, TestConsoleClientRequiresPKCEAndRefusesThePasswordGrant, TestHostClientsRequirePKCE]
 ---
 
-Delivered by [S46](../stories/s46.md) on the story branch (P14-02 TICK-1374 for the realm, P14-05 TICK-1377 for the session code, P14-06 TICK-1378 for the browser guards).
+Delivered by [S46](../stories/s46.md) (P14-02 TICK-1374 for the realm, P14-05 TICK-1377 for the session code, P14-06 TICK-1378 for the browser guards).
 
 ## Boundary
 
