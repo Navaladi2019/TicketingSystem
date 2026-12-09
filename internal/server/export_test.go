@@ -1,6 +1,11 @@
 package server
 
 import (
+	"context"
+	"errors"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"strconv"
 	"time"
 
@@ -84,3 +89,11 @@ func WithSkipCount() Option { return func(o *options) { o.skipCount = true } }
 
 // AddOrgUnitMasks is addOrgUnitMasks, so a test can call it in a transaction.
 var AddOrgUnitMasks = addOrgUnitMasks //nolint:gochecknoglobals // test-only alias of an unexported function
+
+// CallerTimeZoneErr runs callerNames against pool for p and reports whether
+// it failed with errTenantTimeZoneMissing (ADR-013-E2 E2-3), and any other error.
+func CallerTimeZoneErr(ctx context.Context, pool *pgxpool.Pool, p identity.Principal) (missing bool, err error) {
+	h := &handlers{pool: pool}
+	_, _, _, err = h.callerNames(ctx, p)
+	return errors.Is(err, errTenantTimeZoneMissing), err
+}

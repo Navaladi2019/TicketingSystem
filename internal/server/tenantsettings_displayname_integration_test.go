@@ -552,6 +552,8 @@ func meTZ(t *testing.T, e *etEnv, path, token string, hdr map[string]string) (tz
 }
 
 // ADR-013-E2 E2-1, E2-4: every role reads the zone from /me; a PUT shows up.
+// Tokens by role: user-a is the requester, lookalike-a the fulfiller (a member
+// of a group that only looks like admins), admin-a the tenant admin.
 func TestMeTenantTimeZoneEveryRoleAndAfterPut(t *testing.T) {
 	e := newETEnv(t)
 	for _, tok := range []string{"user-a", "lookalike-a", "admin-a"} {
@@ -612,7 +614,13 @@ func TestMeTenantTimeZoneNullIs500(t *testing.T) {
 		t.Errorf("500 body carries a zone: %s", rec.Body)
 	}
 	logs := e.logs.String()
-	if !strings.Contains(logs, "tenant_id="+ghost.String()) || strings.Contains(logs, "UTC") {
-		t.Errorf("log line = %q, want tenant_id and no row data", logs)
+	// The named-error branch ran: its message is logged with tenant_id only.
+	if !strings.Contains(logs, "tenant time zone not visible") || !strings.Contains(logs, "tenant_id="+ghost.String()) || strings.Contains(logs, "UTC") {
+		t.Errorf("log line = %q, want the named-error message and tenant_id, no row data", logs)
+	}
+	// Handler level against the real pool: the named error itself, not any scan error.
+	missing, err := server.CallerTimeZoneErr(t.Context(), e.pool, identity.Principal{TenantID: ghost, PrincipalID: uuid.New()})
+	if !missing {
+		t.Errorf("callerNames error = %v, want errTenantTimeZoneMissing", err)
 	}
 }

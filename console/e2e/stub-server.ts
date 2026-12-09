@@ -14,7 +14,7 @@ export interface StubOptions {
   dist: string
   /** Seconds the access token lives; under 60 makes every getToken() refresh. */
   expiresIn?: number
-  me?: Record<string, unknown>
+  me?: Partial<Me>
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
   api?: (path: string, query: URLSearchParams) => { status: number; body: unknown } | undefined
 }
@@ -150,7 +150,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
           group_paths: [{ id: "g1", path: "service-desk" }],
           tenant_display_name: TENANTS[tenant].tenant_display_name,
           tenant_time_zone: TENANTS[tenant].tenant_time_zone,
-          ...(opts.me as Partial<Me>),
+          ...opts.me,
         }
         return void json(res, 200, meBody)
       }
