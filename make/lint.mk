@@ -25,6 +25,7 @@ lint:
 	go run ./tools/docindex -check
 	go run ./tools/adrgate
 	go run ./tools/dupids
+	sh scripts/ci/ui-lint.sh
 	go run ./tools/ci/passwordgrant
 	go run ./internal/configsurface/cmd/compat
 

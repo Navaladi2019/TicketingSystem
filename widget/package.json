@@ -16,7 +16,7 @@
     "build": "node scripts/build.mjs",
     "check:chunks": "node scripts/check-chunks.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "pretest": "npm --prefix ../sdk/ts ci --silent && npm --prefix ../sdk/ts run build --silent",
+    "pretest": "npm --prefix ../sdk/ts run build --silent",
     "test": "tsc -p tsconfig.json --noEmit && node --test --experimental-strip-types test/*.test.ts && node --test ../examples/host-app/test/pkce.test.mjs && npm run build --silent && npm run check:chunks --silent",
     "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && node --experimental-strip-types scripts/lint-no-eval.ts src",
     "e2e": "playwright test"

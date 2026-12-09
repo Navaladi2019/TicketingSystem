@@ -101,3 +101,6 @@ require (
 )
 
 tool github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+
+// npm packages can ship Go files (eslint pulls in flatted); they are not part of this module (TICK-1373).
+ignore node_modules
