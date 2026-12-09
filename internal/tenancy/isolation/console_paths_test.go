@@ -3,6 +3,7 @@ package isolation
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,8 @@ func TestConsolePathsRegistered(t *testing.T) {
 // console/e2e/canary/*.spec.ts, the files the Playwright project canary runs.
 // Renaming or deleting the test fails here (ci-unit) instead of leaving a
 // registration that proves nothing.
+var skipOrOnly = regexp.MustCompile(`\.(skip|fixme|only|fail)\s*\(`)
+
 func TestBrowserPathsExist(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", "..", "console", "e2e", "canary", "*.spec.ts"))
 	if err != nil || len(files) == 0 {
@@ -49,9 +52,12 @@ func TestBrowserPathsExist(t *testing.T) {
 		if !strings.Contains(src.String(), "test("+strconv.Quote(p.Browser)+",") {
 			t.Errorf("path %q: no test(%q, ...) in console/e2e/canary/*.spec.ts", p.Name, p.Browser)
 		}
-		if strings.Contains(src.String(), "test.skip("+strconv.Quote(p.Browser)) || strings.Contains(src.String(), "test.fixme("+strconv.Quote(p.Browser)) {
-			t.Errorf("path %q: its Playwright test is skipped", p.Name)
-		}
+	}
+	// No skip or focus anywhere in the canary specs: test.skip / test.fixme
+	// (by title or conditional in a body), test.describe.skip / .fixme, and a
+	// .only that would leave the other tests out of the run (CTO, TICK-1379).
+	if m := skipOrOnly.FindAllString(src.String(), -1); len(m) > 0 {
+		t.Errorf("console/e2e/canary/*.spec.ts skips or focuses tests: %q", m)
 	}
 	if n < 4 {
 		t.Errorf("%d Browser paths, want the walk, both red paths and the bundle check", n)
