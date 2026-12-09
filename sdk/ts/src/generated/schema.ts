@@ -420,8 +420,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the tenant's numbering time zone (any member)
-         * @description Any authenticated member of the tenant (ADR-013 D6: the console shows dates in this zone to every user); setting it stays tenant admin only. The tenant is the token's; nothing in the request names another one. The default is `UTC`.
+         * Read the tenant's numbering time zone (tenant admin)
+         * @description Tenant admins only. The tenant is the token's; nothing in the request names another one. The default is `UTC`.
          */
         get: operations["getTenantTimeZone"];
         /**
