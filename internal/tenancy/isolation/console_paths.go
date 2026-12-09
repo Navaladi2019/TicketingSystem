@@ -66,14 +66,14 @@ func capabilitiesOtherTenant(ctx context.Context, e *etIso) error {
 	forged := http.Header{"X-Tenant-Id": {TenantB}}
 	body := etCreateBody(key, "ISC", "")
 	if code, out := e.do(ctx, http.MethodPost, "/api/v1/entity-types", etCallerBAdmin, body, nil); code != http.StatusCreated {
-		return fmt.Errorf("control: tenant B creating %s = %d %s, want 201", key, code, out)
+		return fmt.Errorf("control: tenant B creating %s = %d %s, want 201; handler log: %s", key, code, out, e.logs)
 	}
 	if err := e.allowTenantCallers(ctx, etCallerB, body); err != nil {
 		return err
 	}
 	path := "/api/v1/entity-types/" + key + "/capabilities"
 	if code, out := e.do(ctx, http.MethodGet, path, etCallerB, "", forged); code != http.StatusOK || !strings.Contains(out, `"read"`) {
-		return fmt.Errorf("control: tenant B on its own key = %d %s, want 200 with read", code, out)
+		return fmt.Errorf("control: tenant B on its own key = %d %s, want 200 with read; handler log: %s", code, out, e.logs)
 	}
 	// Tenant A's token, the forged header and tenant B's key: the unknown key's 404.
 	return e.sameNotFoundWith(ctx, forged, path, "/api/v1/entity-types/iso_et_none/capabilities")

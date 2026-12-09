@@ -38,7 +38,7 @@ func (h *handlers) GetEntityTypeCapabilities(ctx context.Context, req api.GetEnt
 	if impossibleKey(req.Key) {
 		return h.notFound(ctx), nil
 	}
-	resp := api.GetEntityTypeCapabilities200JSONResponse{Readable: []string{}, Writable: []string{}}
+	resp := api.GetEntityTypeCapabilities200JSONResponse{Ops: []string{}, Readable: []string{}, Writable: []string{}}
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		def, _, err := h.store.Current(ctx, tx, req.Key)
 		if err != nil {
@@ -47,6 +47,11 @@ func (h *handlers) GetEntityTypeCapabilities(ctx context.Context, req api.GetEnt
 		pol, err := h.acl.Policy(ctx, tx, p, req.Key)
 		if err != nil {
 			return err
+		}
+		if pol == nil {
+			// No ACL is published: the record routes fail closed (P3-31), so
+			// the caller can do and see nothing, and no field is listed.
+			return nil
 		}
 		resp.Ops, err = authz.Ops(ctx, tx, pol, p, authz.NewRecordShape{InitialState: def.InitialState(), FixedColumns: def.FixedColumns()})
 		if err != nil {

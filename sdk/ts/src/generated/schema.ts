@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Display names of users and groups by id
-         * @description Returns only the ids that resolve in the caller's tenant. Another tenant's id, an unknown id, a malformed id and a disabled principal are all absent, in the same way. A removed principal or group still resolves. There is no search: a `q`, `name`, `email`, `user` or `group` parameter is 400. Read-only.
+         * @description Returns only the ids that resolve in the caller's tenant. Another tenant's id, an unknown id, a malformed id and a disabled principal are all absent, in the same way. A removed principal or group still resolves. A service account (`integration` principal) comes back as `kind: "user"`; the contract has only `user` and `group`. There is no search: a `q`, `name`, `email`, `user` or `group` parameter is 400. Read-only.
          */
         get: operations["listPrincipals"];
         put?: never;

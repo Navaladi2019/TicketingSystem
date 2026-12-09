@@ -270,6 +270,24 @@ func TestCapabilitiesOpsFollowTheRules(t *testing.T) {
 	e.mustCreateRec(t, "lookalike-a", "job", "cap-c2", `{"short_description": "s"}`)
 }
 
+// covers: getEntityTypeCapabilities 200
+func TestCapabilitiesWithNoPublishedACLAreEmpty(t *testing.T) {
+	e := newETEnv(t)
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "cap-bare", recTypeBody("bare", "BAR")); rec.Code != http.StatusCreated {
+		t.Fatalf("seed type = %d: %s", rec.Code, rec.Body)
+	}
+	for _, token := range []string{"user-a", "admin-a"} {
+		got := e.capabilities(t, token, "bare")
+		if len(got.Ops) != 0 || len(got.Readable) != 0 || len(got.Writable) != 0 {
+			t.Errorf("%s: no ACL published, got ops %v readable %v writable %v, want all empty", token, got.Ops, got.Readable, got.Writable)
+		}
+	}
+	rec := e.do(t, http.MethodGet, "/api/v1/entity-types/bare/capabilities", "user-a", "", "")
+	if !strings.Contains(rec.Body.String(), `"ops":[]`) || !strings.Contains(rec.Body.String(), `"readable":[]`) || !strings.Contains(rec.Body.String(), `"writable":[]`) {
+		t.Errorf("body = %s, want three empty arrays, not null", rec.Body)
+	}
+}
+
 // covers: getEntityTypeCapabilities 404
 func TestCapabilitiesForeignKeyIsTheUnknownKey404(t *testing.T) {
 	e := newETEnv(t)
