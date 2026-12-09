@@ -24,16 +24,16 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill">PROPOSED · 2026-12-09</span> <span class="src">ADR-013-E3 · issue TICK-1442 · corrects ADR-013 D3 (host clients), Consequences ("Realm change") and the CI-C3 storage list · no RFC round · source: TICK-1380 handbook review</span>
+<span class="pill">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-E3 · issue TICK-1442 · corrects ADR-013 D3 (host clients), Consequences ("Realm change") and the CI-C3 storage list · no RFC round · PR #1193 · source: TICK-1380 handbook review</span>
 
 <h1>The design said the platform would switch on a sign-in safety check for older partner apps. The safer build leaves that to the operator's upgrade tool. We fix the text, not the code</h1>
 
-<blockquote><b>Status: proposed.</b> Docs only: no code changes and nothing in the console story (S46) is rebuilt. It goes to the technical architect for critique and to the security reviewer for a check, then to the Solution Architect's verdict.</blockquote>
+<blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The security reviewer and the technical architect both approved. Security corrected which sign-in client is exposed until the upgrade tool runs (the console's own, not partner apps'); the technical architect tightened how the registration account's rights are described. Both fixes are in this text. Nobody disagreed, so no tie-break was needed. Docs only: no code changes and nothing in the console story (S46) is rebuilt.</blockquote>
 
 <h2>The problem, in plain words</h2>
 <p>A <b>host app</b> is a customer's own website that embeds our ticket widget. Each one has its own <b>sign-in client</b>: an entry in our login server (<b>Keycloak</b>) that says which web addresses may sign users in. <b>PKCE</b> ("pixie") is a check that stops someone who steals a one-time sign-in code from turning it into a login; <b>S256</b> is its secure variant. Our console design (ADR-013, decision <b>D3</b>) requires it on every browser sign-in client.</p>
 <p>D3 says that when the platform registers a host app and finds its sign-in client already there, it <b>switches PKCE on</b>. The built code does not. It <b>refuses</b> to take over a client that lacks PKCE, and a tool the operator runs during an upgrade (<code>tools/realm-upgrade</code>) switches PKCE on for those older clients.</p>
-<p>Why the code is right: switching PKCE on means <i>editing</i> a client. The account the platform uses to register host apps may <i>create</i> clients and look them up, never edit them. That limit was a security decision (story S23, TICK-814): if the platform's credential leaked, an attacker still could not change the sign-in settings that every customer depends on. Giving it edit rights to match the old text would undo that.</p>
+<p>Why the code is right: switching PKCE on means <i>editing</i> a client. The account the platform uses to register host apps may <i>create</i> clients and read them, never edit them. That limit was a security decision (story S23, TICK-814): if the platform's credential leaked, an attacker still could not change the sign-in settings that every customer depends on. Giving it edit rights to match the old text would undo that.</p>
 <p>A second, smaller mismatch: D3's test list says the console stores exactly one thing in the browser (a guard against endless reloads). It stores two: that guard, and a one-time sign-in record that must survive the trip to the login page and back. It is deleted on return and never holds a login token.</p>
 
 <blockquote><b>Decision.</b> ADR-013 now describes what ships: the platform sets PKCE on clients it creates, refuses to take over one without it, and the operator's upgrade tool sets it on older clients. Running that tool is a required step when upgrading to S46. The browser may hold two named, token-free entries.</blockquote>
@@ -82,8 +82,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>What we accept (residual risks)</h2>
 <table>
 <tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
-<tr><td>Between installing S46 and running the upgrade tool, host apps registered earlier can sign in without PKCE.</td><td>Low before M1</td><td>No production install exists before the first milestone release (M1), so no real client is exposed. The upgrade note makes the step required, and the tool is safe to rerun. The security reviewer decides whether it also goes on the accepted-risk register.</td></tr>
-<tr><td>Re-registering an older host app before running the tool gives a conflict.</td><td>Low</td><td>It fails safely with nothing changed. For a client the platform made, run the tool and retry. A client the platform did not make is never taken over; register the app under a new name.</td></tr>
+<tr><td>Between upgrading an older stack to S46 and running the upgrade tool, the console's own sign-in client still accepts a sign-in without PKCE and still lets someone sign in by sending a password straight to the login server. Partner-app clients are not affected: the platform has created them with PKCE since S23. No customer can reach another customer's data through this.</td><td>Low before M1; medium if an upgraded system ran in production without the tool</td><td>No production install exists before the first milestone release (M1). The upgrade note makes the step required, and the tool is safe to rerun. The security reviewer ruled the upgrade note enough. Two follow-ups are recorded: a test of this exact upgrade step, and a start-up check that warns if the step was forgotten.</td></tr>
+<tr><td>Re-registering an older host app before running the tool gives a conflict.</td><td>Low</td><td>It fails safely with nothing changed. For a client the platform made, run the tool and retry; it succeeds if the rest of its settings match the request. A client the platform did not make is never taken over; register the app under a new name.</td></tr>
 </table>
 
 <h2>Evidence</h2>
