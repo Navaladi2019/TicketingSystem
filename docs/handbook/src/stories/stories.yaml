@@ -443,6 +443,10 @@ stories:
     evidence:
       - docs/acceptance/S46/README.md
       - docs/acceptance/S46/fresh-stack-run.txt
+  - id: S57
+    issue: TICK-1443
+    title: "Draft screens: five future console screens to try on mock data"
+    status: in-progress
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story

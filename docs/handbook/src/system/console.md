@@ -2,9 +2,9 @@
 title: "The console: the platform's web app"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, docs/quality/console-guards.md]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
 adrs: [ADR-013, ADR-013-E1, ADR-013-E2, ADR-007]
-stories: [S46]
+stories: [S46, S57]
 operations: [getMe, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
@@ -98,6 +98,44 @@ The Penpot boards are the screen spec. Frames are named `Flow / Screen / State`;
 | The shared states: forbidden (403), the reference not-found (404), update available, offline or server error, `412` conflict, `field_not_ready` | the shared-state frames (UX gap G5) |
 
 The `Requester Portal` file link and the `Design System` library link are still to be added by the UX Design Lead (TICK-1367); S47 needs them, S46 does not.
+
+## The drafts build (S57, story branch)
+
+A **drafts build** is the console plus five screens the platform does not have yet. They run on mock data held in memory, so people can try them before the API behind them exists. Each one carries a visible `Draft` tag, and none of them calls the platform. A release build contains none of it: no screen, no mock data, no menu entry. A runtime switch was rejected because it would ship mock data and fake AI output to every tenant.
+
+### Run it
+
+| Command (in `console/`) | What you get |
+|---|---|
+| `npm run dev:drafts` | The dev server on `http://localhost:5173` with a **Drafts** section in the side menu of every area. `/api` and `/console/config.json` go to `nava-core` on port 18080, so a stack must be running: you still sign in. |
+| `npm run build:drafts` | The same as files, in `console/dist-drafts/`. Never in `console/dist/`, the folder `nava-core` embeds. |
+
+Both use Vite's `drafts` mode, which reads `VITE_NAVA_DRAFTS=1` from `console/.env.drafts`. Do not set that variable in an environment that makes a release build.
+
+**Known problem:** sign-in from the dev server does not work on the compose stack yet; see [S57](../stories/s57.md#known-problem-sign-in-on-port-5173).
+
+### Why a release build has none of it
+
+`console/src/main.tsx` imports `./drafts` only inside a test of `import.meta.env.VITE_NAVA_DRAFTS`. Without the flag the bundler removes that branch, and everything behind it. CI proves it on each run of the `console` job (`make console-drafts-check`):
+
+1. The release build must have no `drafts/` chunk and no `data-nava-draft` marker.
+2. The drafts build must have **both**, so the check cannot pass by looking for the wrong thing.
+
+`console/test/drafts-check.test.mjs` is the negative test: an app that imports drafts without the flag must fail the check.
+
+### The five drafts
+
+| Draft | Route | Contract the mock follows | Becomes real in |
+|---|---|---|---|
+| Queue: search, counts, bulk select | `/drafts/queue` | Provisional, no ADR | No story yet: search is Epic 24 (G5), and there is no bulk API |
+| AI workflow suggestion | `/drafts/suggestion` | [ADR-012](../adr/adr-012.md): `suggest` autonomy, accept or reject | No story yet: ADR-012 |
+| Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
+| AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md) | TICK-1429 (change requests, `:evaluate`, groups) and TICK-1434 (the AI drafter) |
+| Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout` | TICK-1428 |
+
+### Making a draft real
+
+A screen depends only on the interface in `console/src/drafts/<name>/client.ts`. The mock implements it in `mock.ts`, and `route.tsx` is the one place that names the mock. To connect a draft, write the real client and delete the mock; the screen stays as it is. Provisional types are in `console/src/drafts/provisional.ts` and will change.
 
 ## Proving tests
 
