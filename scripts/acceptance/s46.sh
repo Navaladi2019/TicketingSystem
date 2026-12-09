@@ -48,7 +48,8 @@ call() {
 }
 
 echo "== setup"
-curl -fsS -o /dev/null "$CORE/readyz" || die "nava-core is not ready at $CORE: start a fresh stack first"
+# The public listener's readiness probe (internal/platform/health); /readyz is on the unpublished admin port.
+curl -fsS -o /dev/null "$CORE/health/ready" || die "nava-core is not ready at $CORE: start a fresh stack first"
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 ADMIN_A=$(token admin@tenant-a.test dev-only-admin-a)
 ALICE=$(token alice@tenant-a.test dev-only-alice)
@@ -94,11 +95,25 @@ for who in ALICE ADMIN_A; do
 	can_create=$(json "$tmp/body" 'String((j.ops ?? []).includes("create"))')
 	can_read=$(json "$tmp/body" 'String((j.ops ?? []).includes("read"))')
 	cc=$(call "$tok" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"S46 capability probe $RUN\",\"state\":\"new\"}}")
-	cr=$(call "$tok" GET "/api/v1/records/incident/$RECORD")
+	probe=""
+	[ "$cc" = 201 ] && probe=$(json "$tmp/body" j.id)
+	# ops lists what the caller has on at least one record (api/openapi.bundled.yaml, capabilities): a
+	# type-level hint, every record request is still authorized on its own. So `read` is checked on a
+	# record the caller can see (the probe it just created), and only its absence on admin-a's record.
+	if [ "$can_read" = true ] && [ -n "$probe" ]; then
+		what="read its own probe"
+		cr=$(call "$tok" GET "/api/v1/records/incident/$probe")
+	elif [ "$can_read" = true ]; then
+		what="list incidents (no probe to read)"
+		cr=$(call "$tok" GET /api/v1/records/incident)
+	else
+		what="read admin-a's incident"
+		cr=$(call "$tok" GET "/api/v1/records/incident/$RECORD")
+	fi
 	ok=1
 	{ [ "$can_create" = true ] && [ "$cc" = 201 ]; } || { [ "$can_create" = false ] && [ "$cc" = 403 ]; } || ok=0
 	{ [ "$can_read" = true ] && [ "$cr" = 200 ]; } || { [ "$can_read" = false ] && { [ "$cr" = 403 ] || [ "$cr" = 404 ]; }; } || ok=0
-	if [ "$ok" = 1 ]; then pass "AC4 capabilities $who: ops=$ops; create -> $cc, read A's incident -> $cr"; else fail "AC4 capabilities $who: ops=$ops but create -> $cc, read -> $cr"; fi
+	if [ "$ok" = 1 ]; then pass "AC4 capabilities $who: ops=$ops; create -> $cc, $what -> $cr"; else fail "AC4 capabilities $who: ops=$ops but create -> $cc, $what -> $cr"; fi
 done
 
 echo "== AC1-AC3 (browser): console/e2e/s46-kit.spec.ts"
