@@ -56,6 +56,7 @@ func brokerAttempt(t *testing.T, idp, user, pass string) (token string, page []b
 		"client_id": {"nava-web"}, "response_type": {"code"}, "scope": {"openid"},
 		"redirect_uri": {redirect}, "kc_idp_hint": {idp},
 	}
+	verifier := addPKCE(q)
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet,
 		baseURL()+"/realms/nava/protocol/openid-connect/auth?"+q.Encode(), nil)
 	_, login := do(t, c, req)
@@ -74,7 +75,7 @@ func brokerAttempt(t *testing.T, idp, user, pass string) (token string, page []b
 		return "", page
 	}
 	status, out := tokenForm(t, "nava", url.Values{
-		"grant_type": {"authorization_code"}, "client_id": {"nava-web"}, "code": {final.Query().Get("code")}, "redirect_uri": {redirect},
+		"grant_type": {"authorization_code"}, "client_id": {"nava-web"}, "code": {final.Query().Get("code")}, "redirect_uri": {redirect}, "code_verifier": {verifier},
 	})
 	if status != http.StatusOK {
 		return "", page
@@ -177,7 +178,7 @@ func TestOperatorAudienceOnlyForOperators(t *testing.T) {
 	}
 	// A tenant client cannot ask for the operator audience scope either.
 	code, _ := tokenForm(t, "nava", url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"}, "username": {"alice@tenant-a.test"},
+		"grant_type": {"password"}, "client_id": {"nava-test"}, "username": {"alice@tenant-a.test"},
 		"password": {"dev-only-alice"}, "scope": {"openid nava-operator-audience"},
 	})
 	if code == http.StatusOK {
@@ -189,7 +190,7 @@ func TestOperatorAudienceOnlyForOperators(t *testing.T) {
 // organization:<alias> scope parameter.
 func TestOrganizationScopeCannotNameAnotherTenant(t *testing.T) {
 	code, out := tokenForm(t, "nava", url.Values{
-		"grant_type": {"password"}, "client_id": {"nava-web"}, "username": {"alice@tenant-a.test"},
+		"grant_type": {"password"}, "client_id": {"nava-test"}, "username": {"alice@tenant-a.test"},
 		"password": {"dev-only-alice"}, "scope": {"openid organization:tenant-b"},
 	})
 	if code != http.StatusOK {

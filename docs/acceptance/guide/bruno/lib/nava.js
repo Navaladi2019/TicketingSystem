@@ -106,7 +106,7 @@ module.exports = ({ test, expect, res, bru } = {}) => {
     },
     // A password-grant token from the nava realm (or another realm).
     // timeout (ms), when given, bounds the call (a poll loop must never hang).
-    async token(user, password, { client = 'nava-web', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
+    async token(user, password, { client = 'nava-test', scope = 'openid', realm = N.v('realm'), timeout } = {}) {
       return N.send({
         url: N.url(`{{keycloak_url}}/realms/${realm}/protocol/openid-connect/token`),
         method: 'POST',

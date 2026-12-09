@@ -75,7 +75,7 @@ def http(method, url, headers=None, body=None, form=None):
         return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read().decode()
 
 
-def token(user, password, client="nava-web"):
+def token(user, password, client="nava-test"):
     st, _, b = http("POST", "%s/realms/nava/protocol/openid-connect/token" % KC,
                     form={"grant_type": "password", "client_id": client, "username": user,
                           "password": password, "scope": "openid"})

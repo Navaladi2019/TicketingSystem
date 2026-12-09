@@ -33,7 +33,7 @@ curl -i $CORE/api/v1/me -H "Authorization: Bearer $ADMIN" \
 The token's content (trimmed; `organization` is how Keycloak names the customer):
 
 ```json
-{"iss":"http://localhost:18081/realms/nava","aud":"nava-api","azp":"nava-web",
+{"iss":"http://localhost:18081/realms/nava","aud":"nava-api","azp":"nava-test",
  "realm_access":{"roles":["tenant-admin"]},
  "organization":{"tenant-a":{"id":"00000000-0000-4000-8000-0000000000a1"}},
  "email":"admin@tenant-a.test"}

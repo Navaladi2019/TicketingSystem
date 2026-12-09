@@ -12,6 +12,10 @@
     "email"
   ],
   "sslRequired": "external",
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
   "roles": {
     "realm": [
       {
@@ -322,16 +326,41 @@
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": true,
+      "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
       "redirectUris": [
         "http://localhost:*",
-        "http://127.0.0.1:*"
+        "http://127.0.0.1:*",
+        "http://localhost:18080/*"
       ],
       "webOrigins": [
-        "+"
+        "+",
+        "http://localhost:18080"
       ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles",
+        "organization",
+        "nava-idp",
+        "nava-api-audience"
+      ],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "nava-test",
+      "name": "Password grant for tests and acceptance kits (dev and CI realm only)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
       "defaultClientScopes": [
         "basic",
         "profile",
@@ -436,6 +465,12 @@
   "scopeMappings": [
     {
       "client": "nava-web",
+      "roles": [
+        "tenant-admin"
+      ]
+    },
+    {
+      "client": "nava-test",
       "roles": [
         "tenant-admin"
       ]

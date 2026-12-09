@@ -32,7 +32,7 @@ audit_code() { # <access token>
 }
 auditor_token() {
   curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" \
-    -d grant_type=password -d client_id=nava-web -d scope=openid \
+    -d grant_type=password -d client_id=nava-test -d scope=openid \
     -d username=auditor@tenant-a.test -d password=dev-only-auditor-a |
     sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
 }

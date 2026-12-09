@@ -205,13 +205,13 @@ func selfServiceUser(t *testing.T) (id, user, pass string) {
 func TestSelfServiceCannotChangeTenantRoleOrGroupAttributes(t *testing.T) {
 	id, user, pass := selfServiceUser(t)
 	before := stateOf(t, id)
-	tokBefore := claimView(t, passwordToken(t, "nava-web", user, pass))
+	tokBefore := claimView(t, passwordToken(t, "nava-test", user, pass))
 	if !strings.Contains(tokBefore, "tenant-a") {
 		t.Fatalf("the new member's token is not tenant A's: %s", tokBefore)
 	}
 
 	tokens := map[string]string{
-		"nava-web":        passwordToken(t, "nava-web", user, pass),
+		"nava-web":        passwordToken(t, "nava-test", user, pass),
 		"account-console": accountConsoleToken(t, user, pass),
 	}
 	// The profile the probes edit: the member's own, as the admin reads it.
@@ -286,7 +286,7 @@ func TestSelfServiceCannotChangeTenantRoleOrGroupAttributes(t *testing.T) {
 	}
 	// The email probe may succeed: email is a profile field, and nothing
 	// maps it to a tenant. The claims must not move.
-	if got := claimView(t, passwordToken(t, "nava-web", user, pass)); got != tokBefore {
+	if got := claimView(t, passwordToken(t, "nava-test", user, pass)); got != tokBefore {
 		t.Errorf("tenant, role or group claims changed after self-service:\nbefore %s\nafter  %s", tokBefore, got)
 	}
 
@@ -491,7 +491,7 @@ func TestTokenExchangeStaysDisabled(t *testing.T) {
 		}
 	}
 
-	subject := passwordToken(t, "nava-web", "alice@tenant-a.test", "dev-only-alice")
+	subject := passwordToken(t, "nava-test", "alice@tenant-a.test", "dev-only-alice")
 	bob := userID(t, serviceToken(t), "bob@tenant-b.test")
 	secrets := map[string]string{
 		"nava-platform":   "dev-only-platform-secret",
@@ -562,7 +562,7 @@ func TestUserCannotSelfAssignOperatorRole(t *testing.T) {
 			id := userID(t, serviceToken(t), u.user)
 			before := stateOf(t, id)
 			for client, tok := range map[string]string{
-				"nava-web":        passwordToken(t, "nava-web", u.user, u.pass),
+				"nava-web":        passwordToken(t, "nava-test", u.user, u.pass),
 				"account-console": accountConsoleToken(t, u.user, u.pass),
 			} {
 				for _, call := range []struct {
