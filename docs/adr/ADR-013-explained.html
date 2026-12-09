@@ -110,7 +110,7 @@
 <h2>What gets built (the fix)</h2>
 <ul>
 <li>New code areas: <code>ui/</code> (design system), <code>forms-core/</code>, <code>console/</code>, and the server package that serves the app.</li>
-<li>Login server settings: one-time renewal keys, session limits, enforced PKCE, password shortcut off. Tests that used the shortcut move to a test-only client, and older partner-app clients get PKCE too.</li>
+<li>Login server settings: one-time renewal keys, session limits, enforced PKCE, password shortcut off. Tests that used the shortcut move to a test-only client, and older partner-app clients get PKCE too. <i>(Erratum E3: the operator's upgrade tool, <code>tools/realm-upgrade</code>, switches PKCE on for those older clients; the platform refuses to take one over without it. See <a href="ADR-013-E3-explained.html">E3 explained</a>.)</i></li>
 <li>Three small API additions: look up names by id, "what can I do on this type", and the user's and company's display names.</li>
 </ul>
 

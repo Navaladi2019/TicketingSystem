@@ -1,0 +1,10 @@
+light border surface #e1e4e8 #ffffff 1.28
+light border bg #e1e4e8 #f6f7f9 1.19
+light border-strong surface #858c97 #ffffff 3.39
+light border-strong bg #858c97 #f6f7f9 3.16
+light border-strong surface-sunken #858c97 #f0f2f5 3.02
+dark border surface #2a2f37 #171a1f 1.3
+dark border bg #2a2f37 #0f1114 1.4
+dark border-strong surface #6b7380 #171a1f 3.65
+dark border-strong bg #6b7380 #0f1114 3.95
+dark border-strong surface-sunken #6b7380 #1f232a 3.29

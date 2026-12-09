@@ -77,6 +77,10 @@
             label: "Record numbering"
           - page: system/core-tenancy.md
             label: "Tenant transactions"
+          - page: system/console.md
+            label: "The console (web app)"
+          - page: system/design-system.md
+            label: "Design system: tokens and @nava/ui"
           - page: system/keycloak.md
           - page: system/nava-core.md
           - page: system/nava-db.md
@@ -136,6 +140,8 @@
             label: "Host apps: client gate and origins"
           - page: security/12-integration-principals.md
             label: "Integration principals"
+          - page: security/13-console-sign-in.md
+            label: "Console sign-in"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -285,6 +291,10 @@
         children:
           - page: adr/adr-007-a1.md
             label: "A1: embedding clients always name the organization"
+          - page: adr/adr-007-a2.md
+            label: "A2: requester widget v2, design tokens, tenant theme"
+          - page: adr/adr-007-e1.md
+            label: "E1: the 3:1 check guards control outlines; border is decorative"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -305,6 +315,8 @@
             label: "A4: R's count reads a covering records_list_updated"
           - page: adr/adr-010-a5.md
             label: "A5: a selective text filter drives the region count (driver F)"
+          - page: adr/adr-010-a6.md
+            label: "A6: the transition rule op (allow-only, Go-only)"
           - page: adr/adr-010-e1.md
             label: "E1: CI-6 SQL text equal up to two named rewrites"
           - page: adr/adr-010-e2.md
@@ -320,8 +332,20 @@
             label: "E1: mtls-pinned uses tls.RequestClientCert, pin checked per request"
       - page: adr/adr-012.md
         label: "ADR-012 AI in durable workflows (agents, A2A, own models, evals)"
+        children:
+          - page: adr/adr-012-a1.md
+            label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
+        children:
+          - page: adr/adr-013-e1.md
+            label: "E1: tenant display name, versioned tenant settings (If-Match)"
+          - page: adr/adr-013-e2.md
+            label: "E2: every role sees the tenant time zone (Me.tenant_time_zone)"
+          - page: adr/adr-013-e3.md
+            label: "E3: host-client PKCE refused on adopt, reconciled by realm-upgrade"
+      - page: adr/adr-014.md
+        label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -401,6 +425,8 @@
             label: "Time to the first workflow-routed record (X1a)"
           - page: stories/s33.md
             label: "Onboarding leaves a platform-only audit record"
+          - page: stories/s46.md
+            label: "Console foundation: sign in and out (in progress)"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

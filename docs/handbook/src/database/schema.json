@@ -3883,6 +3883,18 @@
           "type": "timestamp with time zone",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false,
+          "default": "'user'::text"
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -7078,6 +7090,12 @@
           "type": "text",
           "nullable": false,
           "default": "'UTC'::text"
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -7128,6 +7146,16 @@
           "check": ""
         },
         {
+          "name": "tenants_own_row_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
           "name": "tenants_tenant",
           "command": "SELECT",
           "roles": [
@@ -7137,16 +7165,6 @@
           "permissive": true,
           "using": "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
           "check": ""
-        },
-        {
-          "name": "tenants_time_zone_update",
-          "command": "UPDATE",
-          "roles": [
-            "nava_app"
-          ],
-          "permissive": true,
-          "using": "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
-          "check": "(id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
         }
       ]
     },
