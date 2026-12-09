@@ -73,6 +73,10 @@ flowchart LR
   C -.never.-> U
 ```
 
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. This is table-stakes parity with the incumbents checked above (per-person display zone, business time owned by a calendar). It moves no ADR-008 axis and repeats no catalogued pain point. A1-5 guards against a known incumbent failure (deadlines that shift with whoever is looking) as a rule for the future SLA ADR; that ADR carries its own gate.
+
 ## Invariant check (ADR-001 §1)
 
 | Inv. | Result |
