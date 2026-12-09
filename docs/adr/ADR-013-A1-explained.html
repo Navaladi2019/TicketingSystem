@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 amendment A1 explained: your own time zone on screen, a calendar zone for business time</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-09</span> <span class="src">ADR-013-E2 · issue TICK-1438 · corrects ADR-013 D6 (time zone), RFC-031 §5 and PLAN-014 C3 · RFC-035 rev 0 · PR #1191 · source: Solution Architect review on TICK-1367</span>
+
+<h1>The design promised everyone would see ticket times in their company's time zone. Only admins do. We fix that by adding one field to an answer every user already loads</h1>
+
+<blockquote><b>Status: accepted</b> on 2026-12-09 by the Solution Architect. The security reviewer approved it. The technical architect found nothing blocking, and a run of our API contract checker confirmed the new field breaks no client. Nobody disagreed, so no tie-break was needed. The reviewers' small notes (mainly how to write two of the tests) went into the delivery task, TICK-1440.</blockquote>
+<span class="pill">PROPOSED · 2026-12-09</span> <span class="src">ADR-013-A1 · issue TICK-1448 · amends ADR-013 D6 and ADR-013-E2 E2-5 · RFC-036 rev 0 · source: owner question on TICK-1440</span>
+
+<h1>A company that works in several countries should not force one clock on everyone. Each person can now choose their own time zone; business deadlines keep following the calendar</h1>
+
+<blockquote><b>Status: proposed.</b> Waiting for the technical architect's critique, the database specialist's review of the new table, and the security reviewer's review of the new "set my own zone" action.</blockquote>
+
+<h2>The problem, in plain words</h2>
+<p>Each customer of the platform (a <b>tenant</b>) has one time zone, for example <code>Asia/Kolkata</code>. Today every person in that tenant sees every time in that zone, with the zone named next to it (ADR-013, decision <b>D6</b>). That is fine for a company in one country. For a company with offices in India and Germany, the Berlin team reads every ticket time four and a half hours off their own day.</p>
+<p>A <b>time zone name</b> (an "IANA zone") is a standard label such as <code>Europe/Berlin</code>; it knows about daylight-saving changes.</p>
+
+<blockquote><b>Decision.</b> Three layers, the same ones ServiceNow, Freshdesk and SAP use:
+<ol>
+<li><b>What you see:</b> your own zone if you set one, otherwise the tenant's zone. The zone is always named.</li>
+<li><b>Business time</b> (business hours, SLA deadlines, the date inside a ticket number): the zone stored on the calendar, the numbering format or the ticket. Never the zone of whoever is looking.</li>
+<li><b>Storage:</b> always UTC. A zone only changes how a time is shown.</li>
+</ol></blockquote>
+
+<figure>
+<svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13">
+<rect x="280" y="10" width="200" height="44" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="380" y="30" text-anchor="middle" font-weight="700">Stored once, in UTC</text><text x="380" y="46" text-anchor="middle">09:30 UTC</text>
+<rect x="20" y="120" width="220" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="130" y="140" text-anchor="middle">Berlin fulfiller (set own zone)</text><text x="130" y="160" text-anchor="middle" font-weight="700">10:30 Europe/Berlin</text>
+<rect x="270" y="120" width="220" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="380" y="140" text-anchor="middle">Kolkata colleague (not set)</text><text x="380" y="160" text-anchor="middle" font-weight="700">15:00 Asia/Kolkata</text>
+<rect x="520" y="120" width="220" height="50" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="630" y="140" text-anchor="middle">SLA deadline (future)</text><text x="630" y="160" text-anchor="middle">uses the queue calendar's zone</text>
+<line x1="330" y1="54" x2="140" y2="118" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="380" y1="54" x2="380" y2="118" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="430" y1="54" x2="620" y2="118" stroke="#59636e" marker-end="url(#a)"/>
+<text x="380" y="205" text-anchor="middle" fill="#59636e">Same moment. Each screen names its zone. The deadline never moves with the viewer.</text>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>One stored time, three readings.</figcaption>
+</figure>
+
+<h2>What other products do (checked against their documentation on 2026-12-09)</h2>
+<table>
+<tr><th>Product</th><th>What a person sees</th><th>Business time</th></tr>
+<tr><td>ServiceNow</td><td>Own profile zone, else the system default</td><td>Each SLA picks a zone source: its own zone, or one stored on the ticket (e.g. the caller's)</td></tr>
+<tr><td>Freshdesk</td><td>Agent sets own zone in profile</td><td>Each business-hours calendar has a zone and is tied to a group</td></tr>
+<tr><td>Zoho Desk</td><td>Not confirmed in the docs we found</td><td>Each business-hours entry has a zone</td></tr>
+<tr><td>SAP Service Cloud</td><td>Older product: user setting. Newer V2: the browser's zone</td><td>Each SLA has one zone</td></tr>
+</table>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td>A. A small new table of personal settings, one row per person per tenant</td><td class="good">Chosen</td><td>Kept inside the tenant like all other data. The identity table, which only the sync job may write, stays untouched.</td></tr>
+<tr><td>B. A new column on the identity table</td><td class="bad">Rejected</td><td>The web API would get its first right to change identity rows; a bug there could change more than a zone.</td></tr>
+<tr><td>C. Keep the zone in the login system (Keycloak), shared across tenants</td><td class="bad">Rejected for now</td><td>Needs admin write rights to the login system, the change shows only after the next login refresh, and the value crosses tenants. Cost of A instead: a person in two tenants sets the zone twice.</td></tr>
+<tr><td>D. Keep one zone per tenant</td><td class="bad">Rejected</td><td>This is the problem we are solving.</td></tr>
+<tr><td>E. Use the browser's zone</td><td class="bad">Rejected</td><td>Travel, VPNs and shared screens show a zone nobody chose.</td></tr>
+</table>
+
+<h2>The rules</h2>
+<dl>
+<dt>A1-1 Display</dt><dd>Your zone if set and valid, else the tenant's, else UTC. Always named.</dd>
+<dt>A1-2 Storage</dt><dd>Table <code>principal_preferences</code>: tenant, person, optional zone. Protected by row-level security (<b>RLS</b>: the database itself hides other tenants' rows).</dd>
+<dt>A1-3 API</dt><dd>The "who am I" answer (<code>/me</code>) gains <code>time_zone</code> (may be empty). New <code>GET</code>/<code>PUT /api/v1/me/time-zone</code> to read and set your own zone. The <code>PUT</code> needs <b>If-Match</b>: a version tag from the last read, so two browser tabs cannot overwrite each other silently. Unknown zones are refused.</dd>
+<dt>A1-4 Console</dt><dd>A profile control to pick a zone or "use tenant default"; every time uses the chosen zone and names it.</dd>
+<dt>A1-5 Business time (binding rule for the future SLA design)</dt><dd>Business hours, SLA deadlines and ticket-number dates use a zone stored on the calendar, format or ticket, never the viewer's. Workflows receive that zone fixed at start so re-running history gives the same answer. Nothing is built now; the first SLA design must follow it.</dd>
+<dt>A1-6 Edge cases</dt><dd>A saved zone that later disappears from the zone database: show the tenant zone and tell the person. A person in two tenants: separate settings. Emails and exports (none yet): text for a person uses the recipient's zone and names it; machine files stay UTC.</dd>
+</dl>
+
+<h2>The fix</h2>
+<p>One delivery task: the table, the API, and the console control, with tests that prove one tenant's setting is invisible to another, that a forged tenant header is ignored, and that every time on screen names its zone.</p>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
+<tr><td>Two people read the same moment as different clock times</td><td>Low</td><td>Each time names its zone; that is the purpose of the change.</td></tr>
+<tr><td>A person in two tenants sets the zone twice</td><td>Low</td><td>Cheaper and safer than sharing it through the login system. Revisit if a tenant wants zones from its own directory.</td></tr>
+<tr><td>Changing your own display zone is not written to the audit log</td><td>Low</td><td>It changes no tenant data and no access. Open question for the security reviewer.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>Code read on <code>main</code> ae9f429c9 and the S46 story branch: identity table and its policies, database grants, audit table list, <code>/me</code> query, tenant-zone ETag, console hook.</li>
+<li>Vendor documentation searched on 2026-12-09 (ServiceNow, Freshdesk, Zoho Desk, SAP); Zoho's per-agent zone was not confirmed and is not used as evidence.</li>
+<li>No spike: nothing here depends on unverified runtime behaviour except the database policy shape for an upsert, which the delivery task proves with a test.</li>
+</ul>
+
+<h2>Invariants</h2>
+<p>Tenant isolation (I1) and tenant-from-token (I2) hold: the new row carries the tenant, the database filters by it, and the route takes no tenant or person id from the client. Grants stay in the manifest (I3). Writes are version-checked (I4). Nobody can read another person's zone (I5).</p>
+
+</main></body></html>
