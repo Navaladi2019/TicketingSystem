@@ -384,13 +384,12 @@ export function Ticket({ type, id }: { type: string; id: string }) {
         </p>
       ) : null}
       {toast ? (
-        <div role="status" data-testid="ticket-toast" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-nava-scrim px-4 py-2 text-sm text-nava-text-inv shadow-lg">
+        <div role="status" data-testid="ticket-toast" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-lg">
           <span>{toast.text}</span>
           {toast.undo ? (
             <Button
               size="sm"
               variant="outline"
-              className="border-white/40 bg-transparent text-nava-text-inv hover:bg-white/10 hover:text-nava-text-inv dark:bg-transparent"
               disabled={saving}
               onClick={() => {
                 const u = toast.undo!
