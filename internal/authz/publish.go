@@ -150,6 +150,13 @@ func (PolicyStore) PublishIfNone(ctx context.Context, tx pgx.Tx, entityKey strin
 		return false, fmt.Errorf("authz: lock entity type: %w", err)
 	}
 	tenancy.Forget(tx, policyKey{entityKey})
+	// A type that has a version is never touched, and never checked: the
+	// default may name states an older state model lacks.
+	if cur, err := newest(ctx, tx, tenant, def); err != nil {
+		return false, err
+	} else if cur != nil {
+		return false, nil
+	}
 	// The route's own check, so nothing is stored that the route would
 	// refuse; the policy is stored as format 2.
 	body, err := json.Marshal(struct {
@@ -211,6 +218,22 @@ func currentStates(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID) ([]str
 		return nil, fmt.Errorf("authz: read state model: %w", err)
 	}
 	return states, nil
+}
+
+// CurrentStates is the states of the entity type's published state model, in
+// tx under the transaction's tenant; none when it has no published version.
+func (PolicyStore) CurrentStates(ctx context.Context, tx pgx.Tx, entityKey string) ([]string, error) {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if err != nil {
+		return nil, fmt.Errorf("authz: %w", err)
+	}
+	var def uuid.UUID
+	if err := tx.QueryRow(ctx, definitionSQL, tenant, entityKey).Scan(&def); errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNoEntityType
+	} else if err != nil {
+		return nil, fmt.Errorf("authz: read entity type: %w", err)
+	}
+	return currentStates(ctx, tx, tenant, def)
 }
 
 // publishLocked encodes format-1 rules and masks without checking them: the

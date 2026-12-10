@@ -98,9 +98,10 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 			reg.Write(w, r, problem.InvalidDisplayName, fe)
 		},
 		createRecordPattern: recordInvalid,
-		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}":         recordInvalid,
-		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments": recordInvalid,
-		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":    recordInvalid,
+		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}":            recordInvalid,
+		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments":    recordInvalid,
+		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":       recordInvalid,
+		"POST " + baseURL + "/api/v1/records/{entity}/{id}/transitions": recordInvalid,
 	}
 }
 

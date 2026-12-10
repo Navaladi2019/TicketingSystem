@@ -674,6 +674,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{entity}/{id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The state changes the caller may make on a record
+         * @description The target states the caller may move the record to now, each with a label, in the order of the entity type's state model. Check order: authentication, entity type, record, read authorization (an unknown entity type, a missing record, another tenant's record and a record the caller cannot read are the one 404 of getRecord, byte for byte, with no `instance`). A target is listed when `POST` would take it: the same function decides both (ADR-007-A2), so the list never offers a move that answers 403. The answer holds target states and labels only: no rule id, group id or `who`. `label` is the transition's label in the locale of `Accept-Language`: the exact locale, then its language only (`fr-CA` gives `fr`), then `en`, then the target state's name. It is returned as JSON text and never as markup; a client renders it as text.
+         */
+        get: operations["listRecordTransitions"];
+        put?: never;
+        /**
+         * Move a record to another state
+         * @description Body `{to, comment?}` and nothing else: any other member is 400 `unknown_field` and nothing is written. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404 of getRecord), `If-Match` missing (428), stale (412), the body (400 `unknown_field`, 422 `record_invalid`), then the decision (403 `forbidden`): the edge from the record's state to `to` must be published in the state model, and the caller must hold `write` on the record before and after, or a `transition` rule that lets them move it to `to` (ADR-010-A6). `requester` in a rule is the record's stored requester. `patchRecord` is unchanged: changing `state` there still needs `write`. The write is the record write pipeline's update with the patch `{state}`: version bump, audit entry, `on_updated` through the outbox and cycle suppression are those of a `PATCH`. The optional `comment` is added as a public comment in the same transaction; it is never a work note, and a failure of either leaves neither. The 200 body is `{record_id, state, version}` and never the record: the caller may no longer read the record in its new state. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included.
+         */
+        post: operations["transitionRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/{entity}/{id}/links": {
         parameters: {
             query?: never;
@@ -1244,6 +1268,26 @@ export interface components {
             data?: unknown;
             /** @description The new value of the state property, a string. */
             state?: unknown;
+        };
+        /** @description Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers 400 `unknown_field` for any other member and 422 `record_invalid` for a bad `to` or `comment`. */
+        TransitionRecordRequest: {
+            /** @description The target state, a string. */
+            to?: unknown;
+            /** @description An optional public comment, 1 to 65,536 characters. */
+            comment?: unknown;
+        };
+        RecordTransition: {
+            /** @description The target state. */
+            to: string;
+            /** @description The verb phrase for the move in the caller's locale. Text, never markup. */
+            label: string;
+        };
+        RecordTransitioned: {
+            /** Format: uuid */
+            record_id: string;
+            state: string;
+            /** Format: int64 */
+            version: number;
         };
         RecordHistory: {
             items: components["schemas"]["RecordChange"][];
@@ -2964,6 +3008,107 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             /** @description retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRecordTransitions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The locale of the labels, a BCP-47 tag or a list of them; the first listed locale that has a label wins. */
+                "Accept-Language"?: string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The moves the caller may make, possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordTransition"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    transitionRecord: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428 and not a generic 400. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description The record is in the new state. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordTransitioned"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The record is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description Weak ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The write changed nothing; retry after the Retry-After interval. */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying. */

@@ -1560,7 +1560,23 @@ test('relates_to, other is B', () => { expect(b.link_type).to.eql('relates_to');
 test('the link shows on the other end', () => expect(N.json().items.some(l => l.other.id === bru.getVar('s12_a'))).to.eql(true));"""),
             req("S12.32 Bob lists A's links: 404", "GET", one + "/links", auth="bob_token", tests=no404),
             req("S12.33 No token: 401", "GET", one + "/links", tests="N.problem('invalid_token', 401);"),
-        ] + kits_s12.criteria(req, token, problem_req),
+        ] + kits_s12.criteria(req, token, problem_req) + [
+            # TICK-1405 (ADR-007-A2): the transitions routes. Reads and refusals
+            # only, so the state the criteria above leave is untouched.
+            req("S12.53 Alice lists the moves she may make on A: 200, to and label only", "GET", one + "/transitions", auth="alice_token",
+                tests="""N.status(200);
+test('target states and labels only', () => {
+  const b = N.json();
+  expect(b).to.be.an('array');
+  b.forEach((t) => expect(Object.keys(t).sort()).to.eql(['label', 'to']));
+});"""),
+            req("S12.54 Bob lists the moves on tenant A's incident: 404", "GET", one + "/transitions", auth="bob_token", tests=no404),
+            req("S12.55 Bob moves tenant A's incident: 404", "POST", one + "/transitions", auth="bob_token", headers={**key("t1"), "If-Match": 'W/"1"'},
+                body={"to": "in_progress"}, tests=no404),
+            req("S12.56 No token: 401", "GET", one + "/transitions", tests="N.problem('invalid_token', 401);"),
+            req("S12.57 No token: 401", "POST", one + "/transitions", headers=key("t2"), body={"to": "in_progress"},
+                tests="N.problem('invalid_token', 401);"),
+        ],
     }
 
 

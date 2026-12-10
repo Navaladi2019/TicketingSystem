@@ -108,7 +108,8 @@ func classifyStates(prev, next StateModel, c *classifier) {
 		}
 	}
 	for i, t := range prev.Transitions {
-		if !slices.Contains(next.Transitions, t) {
+		// A label is presentation: only the edge counts.
+		if !slices.ContainsFunc(next.Transitions, func(n Transition) bool { return n.edge() == t.edge() }) {
 			c.breaks("states", "transitions", strconv.Itoa(i))
 		}
 	}
