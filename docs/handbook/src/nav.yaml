@@ -450,6 +450,8 @@
             label: "Draft screens on mock data"
           - page: stories/s58.md
             label: "Your own time zone"
+          - page: stories/s62.md
+            label: "Onboard a tenant with one command"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

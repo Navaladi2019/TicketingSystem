@@ -2,24 +2,43 @@
 title: "1. Onboard a tenant"
 section: tour
 status: delivered
-sources: [docs/operator/onboarding.md, docs/acceptance/operator-onboards-tenant.md, docs/acceptance/guide/bruno/S4/S4-8.bru, internal/onboard/store.go]
+sources: [docs/operator/onboarding.md, docs/acceptance/operator-onboards-tenant.md, docs/acceptance/guide/bruno/S4/S4-8.bru, internal/onboard/store.go, internal/operatorcli/run.go]
 adrs: [ADR-001]
 operations: [onboardTenant]
 tables: [tenants, tenant_email_domain, tenant_identity_binding, pending_invite, tenant_admin_group, audit_chain_head]
-packages: [internal/onboard]
+stories: [S62]
+packages: [internal/onboard, internal/operatorcli]
 ---
 
 ## In plain words
 
-A new customer organisation is called a **tenant**. A platform operator (someone who runs the product, not the customer) creates it with one call, giving the customer's email domain, the customer's own company login system and the address of its first administrator. The customer gets a private space that no other customer can see, starter record types, and an invitation waiting for its administrator, who signs in with the company login. Sending the same call twice is safe: nothing is created twice. Each step that created or changed something also leaves a permanent record in a platform audit log that only the operator can read, never the customer ([S33](../stories/s33.md), story branch).
+A new customer organisation is called a **tenant**. A platform operator (someone who runs the product, not the customer) creates it with one command, giving the customer's email domain, the customer's own company login system and the address of its first administrator. The customer gets a private space that no other customer can see, starter record types, and an invitation waiting for its administrator, who signs in with the company login. Repeating the request with the same key is safe: nothing is created twice. Each step that created or changed something also leaves a permanent record in a platform audit log that only the operator can read, never the customer ([S33](../stories/s33.md), story branch).
 
 ## What you do
 
-Call the operator API once per customer. It is a separate service from the tenant API, and only a token issued to a platform operator is accepted.
+Run `nava-operator tenant create` once per customer and answer its questions ([S62](../stories/s62.md), story branch). It signs you in and calls the operator API, a separate service from the tenant API that accepts only a platform operator's token. You can also call that API yourself.
 
 ## Try it
 
-Bruno: `S4.8 Onboard a new tenant`. With the setup from [the tour overview](index.md#before-you-start):
+Do one of these, not both: each claims the domain `acme-tour.test`. Both use the setup from [the tour overview](index.md#before-you-start).
+
+**With the command.** It asks for the customer's sign-in secret (any text will do here) and your password (`dev-only-operator`); neither is shown as you type:
+
+```sh
+go build -o bin/nava-operator ./cmd/nava-operator
+bin/nava-operator tenant create --idempotency-key tour-acme-1 \
+  --api-url $ONBOARD --issuer-url $KC/realms/nava --username operator@nava.test \
+  --admin-email admin@acme-tour.test --domain acme-tour.test \
+  --provider oidc --idp-name "Acme SSO" --setting clientId=acme-client \
+  --setting authorizationUrl=https://93.184.216.34/auth \
+  --setting tokenUrl=https://93.184.216.34/token \
+  --setting jwksUrl=https://93.184.216.34/jwks \
+  --setting defaultScope="openid email profile"
+```
+
+Leave out any of the customer's details and it asks for them.
+
+**With the API.** Bruno: `S4.8 Onboard a new tenant`, or:
 
 ```sh
 curl -i -X POST $ONBOARD/api/v1/operator/tenants \
@@ -38,6 +57,8 @@ curl -i -X POST $ONBOARD/api/v1/operator/tenants \
 The address `93.184.216.34` stands for the customer's login system. The platform refuses private and local addresses, so a public one is needed even on a laptop.
 
 ## What you see
+
+The command prints `Tenant created`, the tenant id and `state: active`; run again with the same key and details, it prints `already done, nothing new created` and the same id. The API answers:
 
 ```
 HTTP/1.1 201 Created
@@ -89,4 +110,4 @@ The tenant stays `provisioning` until the last step, so a failure halfway is fin
 
 - No operation abandons a half-onboarded tenant (AR-036).
 - A refused invite is answered like a sent one, so an operator is not told when the admin cannot sign in.
-- Onboarding is API only: no operator screen.
+- There is no operator screen: onboarding is the command or the API.

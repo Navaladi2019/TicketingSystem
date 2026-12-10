@@ -484,6 +484,13 @@ stories:
     evidence:
       - docs/acceptance/S58/README.md
     bruno: [S58]
+  - id: S62
+    issue: TICK-1476
+    title: "Onboard a tenant with one command"
+    status: in-progress
+    evidence:
+      - docs/acceptance/S62/README.md
+      - docs/acceptance/S62/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story
