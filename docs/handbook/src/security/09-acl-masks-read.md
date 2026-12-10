@@ -265,7 +265,7 @@ use; `TestCapabilitiesEqualAuthzForEveryMaskFixtureField` checks them
 field by field against `authz` for every mask fixture.
 
 **Red paths (permanent).** The walk runs in `console/e2e/canary/canary.spec.ts`
-against a stub that answers as `nava-core` does, and in `real-stack.spec.ts` against the real stack for the three portal screens (TICK-1470: a canary type seeded through the API; the red path removes the mask through `PUT .../access`). It must be green for the
+against a stub that answers as `nava-core` does. It must be green for the
 masked role, and red for each mutation: the mask removed (`secret` returned),
 the record not loaded (`CANARY-V` missing), only the record `GET` failing
 while history and audit load, and the canary route present in `dist/`. A response the browser cannot

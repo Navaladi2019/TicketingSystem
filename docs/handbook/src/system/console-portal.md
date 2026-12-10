@@ -92,7 +92,7 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 - **Masked fields.** The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See [ACL and masks on reads](../security/09-acl-masks-read.md).
 - **Another tenant's request, or one they may not read.** Both give the same "not found" screen.
 
-The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).
+The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API only. The run on the real stack is TICK-1389 (S49).
 
 ## Who gets which area
 
