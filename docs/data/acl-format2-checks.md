@@ -247,6 +247,13 @@ both `bytes_` constraints validate.
 - The trigger function needs no EXECUTE grant. It is `SECURITY INVOKER`, like
   every function here (I3).
 
+**Op `transition`** (TICK-1404, ADR-010-A6): `20261209224041` widens
+`acl_rules_valid` and `acl2_problem` to accept `transition` with a `to` list,
+refuses the malformed pairs at authz's pointer and code, and counts `to`
+entries as leaves. Function bodies only; the CHECK stays validated. Whether a
+`to` state exists is the publish route's check, as a CHECK cannot read
+`entity_definition_versions`.
+
 ## Residuals
 
 - **One problem per refusal:** the database DETAIL names one problem, the

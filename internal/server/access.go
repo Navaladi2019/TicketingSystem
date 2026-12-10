@@ -280,11 +280,16 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if prep, problems = authz.Prepare(raw, h.aclLimit()); len(problems) > 0 {
 			return &accessPolicyError{problems}
 		}
-		props, err := h.schemaProperties(ctx, tx, req.Key)
+		props, states, err := h.definitionNames(ctx, tx, req.Key)
 		if err != nil {
 			return err
 		}
+		if coupled != nil {
+			// The state model this publish leaves current (ADR-010-A6 A6-3).
+			states = coupled.def.States.States
+		}
 		fieldProblems := authz.CheckMaskFields(prep.MaskList, props)
+		fieldProblems = append(fieldProblems, prep.CheckTargets(states)...)
 		scope, err := authz.NotInTenant(ctx, tx, prep.Refs)
 		if err != nil {
 			return err
@@ -375,24 +380,25 @@ func contains(vs []int, v int) bool {
 	return slices.Contains(vs, v)
 }
 
-// schemaProperties lists the top-level properties of the entity type's
-// current schema, for the mask field check.
-func (h *handlers) schemaProperties(ctx context.Context, tx pgx.Tx, key string) ([]string, error) {
+// definitionNames lists what a publish body may name of the entity type's
+// current definition: the top-level properties of its schema (the mask field
+// check) and its states (the transition target check).
+func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (properties, states []string, err error) {
 	v, err := h.store.GetCurrent(ctx, tx, key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var doc struct {
 		Properties map[string]json.RawMessage `json:"properties"`
 	}
 	if err := json.Unmarshal(v.Schema, &doc); err != nil {
-		return nil, fmt.Errorf("server: read schema properties: %w", err)
+		return nil, nil, fmt.Errorf("server: read schema properties: %w", err)
 	}
 	out := make([]string, 0, len(doc.Properties))
 	for k := range doc.Properties {
 		out = append(out, k)
 	}
-	return out, nil
+	return out, v.States.States, nil
 }
 
 // ExplainAccess serves GET /api/v1/access/explain.
