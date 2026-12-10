@@ -249,6 +249,11 @@ func TestHandlerFailsWithoutAValidBundle(t *testing.T) {
 			"index.html":               {Data: []byte(`<meta property="csp-nonce">`)},
 			"assets/index-1234abcd.js": {Data: []byte(`const r="` + consolebundle.CanaryRouteMarker + `"`)},
 		},
+		// TICK-1453 (S57 review item 1): the drafts build is never served.
+		"draft screens": {
+			"index.html":                  {Data: []byte(`<meta property="csp-nonce">`)},
+			"assets/drafts/a-1234abcd.js": {Data: []byte(`createElement("span",{"data-nava-draft":"x"})`)},
+		},
 	}
 	for name, fsys := range cases {
 		if _, err := consolebundle.Handler(fsys, cfg); err == nil {
