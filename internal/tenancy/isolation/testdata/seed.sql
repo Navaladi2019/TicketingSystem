@@ -505,3 +505,9 @@ INSERT INTO embedding_client (tenant_id, client_id, id, allowed_origins, state, 
         'disabled', 0.25, '0b000000-0000-4000-8000-0000000003b1');
 ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check;
 COMMIT;
+
+-- TICK-1451 (ADR-013-A1): each tenant's first user has a time zone, so a probe
+-- that reads or writes tenant B's preference has a row to find.
+INSERT INTO principal_preferences (tenant_id, principal_id, time_zone) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000003a1', 'Europe/Berlin'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000003b1', 'Asia/Tokyo');
