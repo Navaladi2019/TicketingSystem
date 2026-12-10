@@ -44,6 +44,13 @@ test("CI-C5 canary red path: mask removed turns the walk red", async ({ page }) 
   expect(violations.some((v) => v.includes("audit entry"))).toBe(true)
 })
 
+test("CI-C5 canary red path: mask removed turns each workspace screen red (S48)", async ({ page }) => {
+  const { violations } = await run(page, "mask removed")
+  for (const screen of ["workspace: queue (S48)", "workspace: new ticket (S48)"]) {
+    expect(violations.some((v) => v.includes(screen) && v.includes("CANARY-M")), screen).toBe(true)
+  }
+})
+
 test("CI-C5 canary red path: record not loaded turns the walk red", async ({ page }) => {
   const { violations } = await run(page, "record not loaded")
   expect(violations.some((v) => v.includes("CANARY-V is not on the screen"))).toBe(true)

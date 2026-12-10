@@ -35,6 +35,8 @@ export interface FakeType {
   name: string
   ops: string[]
   writable?: string[]
+  /** Properties the caller may read; default all of the schema's. */
+  readable?: string[]
   schema?: Record<string, unknown>
 }
 
@@ -197,7 +199,7 @@ export function fakeApi(over: FakeOver = {}) {
         calls.capabilities++
         const t = types.find((x) => x.key === key)
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
-        return { ops: t.ops, readable: Object.keys((t.schema ?? INCIDENT_SCHEMA).properties as object), writable: t.writable ?? [] }
+        return { ops: t.ops, readable: t.readable ?? Object.keys((t.schema ?? INCIDENT_SCHEMA).properties as object), writable: t.writable ?? [] }
       },
     },
   }

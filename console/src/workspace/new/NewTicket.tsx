@@ -29,6 +29,9 @@ export function NewTicket({ search }: { search: NewSearch }) {
   if (!type) {
     return (
       <section className="flex max-w-xl flex-col gap-4" data-testid="new-picker">
+        <Link to="/workspace" search={queue} className="text-sm underline">
+          {t("workspace.new.back")}
+        </Link>
         <h1 className="text-xl font-semibold">{t("workspace.new.pick")}</h1>
         <ul className="flex flex-col gap-2">
           {types.map((x) => (
@@ -39,9 +42,6 @@ export function NewTicket({ search }: { search: NewSearch }) {
             </li>
           ))}
         </ul>
-        <Link to="/workspace" search={queue} className="text-sm underline">
-          {t("workspace.new.back")}
-        </Link>
       </section>
     )
   }

@@ -92,7 +92,7 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
       if (path === "/api/v1/entity-types") {
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
-      if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write", "internal"], readable: [c.visibleKey, "title"], writable: [c.visibleKey, "title"] } }
+      if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write", "internal"], readable: [c.visibleKey, "title", "state", "assignment_group", "assignee", "requester"], writable: [c.visibleKey, "title"] } }
       if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, schema: typeSchema() } }
       // A submitted request: the answer carries the masked field only when the mask is gone.
       if (path === `/api/v1/records/${c.type}` && req.method === "POST") return { status: 201, body: record() }

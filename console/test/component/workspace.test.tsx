@@ -17,6 +17,7 @@ describe("workspace queue", () => {
     await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
     expect(calls.list[0]).toMatchObject({ type: "incident", sort: "-updated_at", filter: { assignment_group: [GROUP], state: ["new", "in_progress"] } })
     await expect.element(page.getByText("3 tickets")).toBeVisible()
+    await expect.element(page.getByText("Times are shown in Europe/Berlin")).toBeVisible()
     await expect.element(page.getByRole("cell", { name: "Ada Lovelace" }).first()).toBeVisible()
     expect(await axeViolations()).toEqual([])
   })
@@ -120,12 +121,53 @@ describe("workspace queue", () => {
     await expect.element(page.getByTestId("ticket-stub")).toBeVisible()
   })
 
-  it("draws no masked state or person: a masked state reads Hidden and an absent assignee Unassigned", async () => {
-    const masked = { ...rec(1, { short_description: "Secret thing" }), state: "" }
-    const { api } = fakeApi({ ...fulfiller, records: [masked] })
-    await renderApp(api, "/workspace")
-    await expect.element(page.getByRole("cell", { name: "Hidden" })).toBeVisible()
-    await expect.element(page.getByRole("cell", { name: "Unassigned" })).toBeVisible()
+  describe("masked fields are absent, not shown as empty", () => {
+    const all = ["short_description", "state", "priority", "requester", "assignee", "assignment_group"]
+    const refuse = (field: string) => (_type: string, o: { filter?: unknown; sort?: string } | undefined) => {
+      const f = (o?.filter ?? {}) as Record<string, unknown>
+      if (field in f || o?.sort?.replace(/^-/, "") === field) throw new NavaProblem({ status: 400, code: "masked_field", title: "x", detail: "" })
+      return { items: rows(2), total: 2, total_state: "exact" }
+    }
+    const typeWithout = (field: string): FakeType => ({ ...FULFILLER_TYPE, readable: all.filter((x) => x !== field) })
+
+    it("state: no column, no filter, no sort on it, and the list loads", async () => {
+      const { api, calls } = fakeApi({ ...fulfiller, types: [typeWithout("state")], list: refuse("state") })
+      await renderApp(api, "/workspace")
+      await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
+      expect(page.getByRole("columnheader", { name: "State" }).elements()).toHaveLength(0)
+      expect(page.getByLabelText("new", { exact: true }).elements()).toHaveLength(0)
+      expect(calls.list[0]!.filter).toEqual({ assignment_group: [GROUP] })
+    })
+
+    it("state: a sort on it in the URL is dropped", async () => {
+      const { api, calls } = fakeApi({ ...fulfiller, types: [typeWithout("state")], list: refuse("state") })
+      await renderApp(api, "/workspace?sort=-state")
+      await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
+      expect(calls.list[0]!.sort).toBe("-updated_at")
+    })
+
+    it("assignee: no column, so no Unassigned", async () => {
+      const { api } = fakeApi({ ...fulfiller, types: [typeWithout("assignee")], list: refuse("assignee") })
+      await renderApp(api, "/workspace")
+      await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
+      expect(page.getByRole("columnheader", { name: "Assignee" }).elements()).toHaveLength(0)
+      expect(document.body.textContent).not.toContain("Unassigned")
+    })
+
+    it("requester: no column", async () => {
+      const { api } = fakeApi({ ...fulfiller, types: [typeWithout("requester")], list: refuse("requester") })
+      await renderApp(api, "/workspace")
+      await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
+      expect(page.getByRole("columnheader", { name: "Requester" }).elements()).toHaveLength(0)
+    })
+
+    it("assignment group: says the queue is not available and asks nothing", async () => {
+      const { api, calls } = fakeApi({ ...fulfiller, types: [typeWithout("assignment_group")], list: refuse("assignment_group") })
+      await renderApp(api, "/workspace")
+      await expect.element(page.getByTestId("queue-unavailable")).toBeVisible()
+      expect(calls.list).toHaveLength(0)
+      expect(await axeViolations()).toEqual([])
+    })
   })
 
   it("is a 403 for someone who cannot fulfil", async () => {

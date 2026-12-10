@@ -6,10 +6,11 @@ import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { Button, DataTable, type ColumnDef, type SortingState } from "@nava/ui"
 import { describeTotal, NavaProblem, type TotalView, type components } from "@nava/sdk"
-import { HourglassIcon, InboxIcon, UsersIcon } from "lucide-react"
+import { HourglassIcon, InboxIcon, PlusIcon, UsersIcon } from "lucide-react"
 
 import { signIn } from "~/auth/session"
 import { useMe } from "~/hooks/useMe"
+import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT, type Translate } from "~/i18n/i18n"
@@ -54,6 +55,8 @@ interface TableProps {
   states: readonly string[]
   sort: string
   tenantId: string
+  /** Top-level properties the caller may read (capabilities.readable): a column of any other is not drawn. */
+  readable: ReadonlySet<string>
   /** The type has states and none is ticked: nothing can match, so nothing is asked. */
   noStates: boolean
   onSort: (sort: string) => void
@@ -72,7 +75,7 @@ function EmptyFilter({ onClear }: { onClear: () => void }) {
 }
 
 /** One result set. The parent keys it by type, states and sort, so paging state starts fresh with each. */
-function QueueTable({ type, groupIds, states, sort, tenantId, noStates, onSort, onClearFilters }: TableProps) {
+function QueueTable({ type, groupIds, states, sort, tenantId, readable, noStates, onSort, onClearFilters }: TableProps) {
   const t = useT()
   const schema = useTypeSchema(type)
   // The cursors of the pages shown so far: `before` is how many tickets came earlier, for the count.
@@ -87,30 +90,31 @@ function QueueTable({ type, groupIds, states, sort, tenantId, noStates, onSort, 
   )
 
   const columns = React.useMemo<ColumnDef<NavaRecord, unknown>[]>(
-    () => [
+    () => {
+      const all: (ColumnDef<NavaRecord, unknown> | false)[] = [
       {
         id: "number",
         header: t("workspace.queue.col.number"),
         enableSorting: false,
         cell: ({ row }) => (
-          <Link to="/workspace/tickets/$type/$id" params={{ type, id: row.original.id }} className="font-medium underline" aria-label={t("workspace.queue.open", { number: row.original.number })}>
+          <Link to="/workspace/tickets/$type/$id" params={{ type, id: row.original.id }} className="font-medium tabular-nums text-primary hover:underline" aria-label={t("workspace.queue.open", { number: row.original.number })}>
             {row.original.number}
           </Link>
         ),
       },
-      { id: "summary", header: t("workspace.queue.col.summary"), enableSorting: false, cell: ({ row }) => summaryOf(schema.data, row.original.data) },
+      { id: "summary", header: t("workspace.queue.col.summary"), enableSorting: false, cell: ({ row }) => <span className="block max-w-prose whitespace-normal">{summaryOf(schema.data, row.original.data)}</span> },
       // A masked state is "" and no state of the model: it is never drawn as one.
-      { id: "state", accessorFn: (r) => r.state, header: t("workspace.queue.col.state"), cell: ({ row }) => (row.original.state === "" ? t("workspace.queue.hidden") : row.original.state) },
-      {
+      readable.has("state") && { id: "state", accessorFn: (r) => r.state, header: t("workspace.queue.col.state"), cell: ({ row }) => row.original.state },
+      readable.has("assignee") && {
         id: "assignee",
         header: t("workspace.queue.col.assignee"),
         enableSorting: false,
         cell: ({ row }) => {
           const id = personId(row.original, "assignee")
-          return id ? names.nameOf(id) : t("workspace.queue.unassigned")
+          return id ? names.nameOf(id) : <span className="italic text-muted-foreground">{t("workspace.queue.unassigned")}</span>
         },
       },
-      {
+      readable.has("requester") && {
         id: "requester",
         header: t("workspace.queue.col.requester"),
         enableSorting: false,
@@ -120,8 +124,10 @@ function QueueTable({ type, groupIds, states, sort, tenantId, noStates, onSort, 
         },
       },
       { id: "updated_at", accessorFn: (r) => r.updated_at, header: t("workspace.queue.col.updated"), cell: ({ row }) => <TenantDateTime value={row.original.updated_at} /> },
-    ],
-    [t, type, schema.data, names],
+      ]
+      return all.filter((c): c is ColumnDef<NavaRecord, unknown> => c !== false)
+    },
+    [t, type, schema.data, names, readable],
   )
 
   if (groupIds.length === 0) {
@@ -182,14 +188,21 @@ export function Queue({ search, onSearch }: QueueProps) {
   const fulfil = useFulfilTypes()
   const raisable = useRaisableTypes()
   const type = search.type && fulfil.types.some((x) => x.key === search.type) ? search.type : fulfil.types[0]?.key
+  const { zone } = useDisplayTimeZone()
   const schema = useTypeSchema(type ?? "", type !== undefined)
   if (!me.data || fulfil.isPending || raisable.isPending) return <Spinner />
   if (fulfil.error) return <ApiErrorState error={fulfil.error} onRetry={fulfil.refetch} onSignIn={() => void signIn("/workspace")} />
   if (type && schema.isPending && !schema.isError) return <Spinner />
   if (!type) return <StatePanel testId="queue-no-types" icon={<InboxIcon className="size-10" />} title={t("workspace.queue.noTypes.title")} body={t("workspace.queue.noTypes.body")} />
-  const choices = stateChoices(schema.data)
+  const readable = new Set(fulfil.types.find((x) => x.key === type)?.caps?.readable ?? [])
+  // A property the caller cannot read is not a column, a filter or a sort (the API answers 400 masked_field to them).
+  // Without the assignment group there is no queue to show.
+  if (!readable.has("assignment_group")) {
+    return <StatePanel testId="queue-unavailable" icon={<UsersIcon className="size-10" />} title={t("workspace.queue.unavailable.title")} body={t("workspace.queue.unavailable.body")} />
+  }
+  const choices = readable.has("state") ? stateChoices(schema.data) : []
   const states = search.states !== undefined ? search.states.split(",").filter((s) => s !== "") : openStates(choices)
-  const sort = search.sort ?? DEFAULT_SORT
+  const sort = search.sort === undefined || (search.sort.replace(/^-/, "") === "state" && !readable.has("state")) ? DEFAULT_SORT : search.sort
   const groupIds = me.data.groups
   // New ticket is offered only when some type's capabilities carry `create` (the server still decides).
   const canCreate = raisable.types.length > 0
@@ -211,8 +224,14 @@ export function Queue({ search, onSearch }: QueueProps) {
             </select>
           </label>
         ) : null}
-        {canCreate ? <Button render={<Link to="/workspace/new" search={search} />}>{t("workspace.new.button")}</Button> : null}
+        {canCreate ? (
+          <Button render={<Link to="/workspace/new" search={search} />}>
+            <PlusIcon aria-hidden="true" />
+            {t("workspace.new.button")}
+          </Button>
+        ) : null}
       </div>
+      <p className="-mt-2 text-sm text-muted-foreground">{t("time.zoneCaption", { zone })}</p>
       {choices.length > 0 ? (
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <legend className="sr-only">{t("workspace.queue.states")}</legend>
@@ -239,6 +258,7 @@ export function Queue({ search, onSearch }: QueueProps) {
         states={states}
         sort={sort}
         tenantId={me.data.tenant_id}
+        readable={readable}
         noStates={choices.length > 0 && states.length === 0}
         onSort={(next) => set({ sort: next })}
         onClearFilters={() => onSearch({ type, states: choices.join(",") })}

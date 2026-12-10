@@ -64,7 +64,9 @@ These tests are registered as `Browser` paths in `internal/tenancy/isolation`
 
 The portal screens (S47) are registered in `screens.ts`: My requests, the raise form (it is submitted, so
 the `POST /records` response is read), and the request view (CANARY-V in the record, the history and the
-comments, each on its own). The type picker (`/portal/raise`) is left out on purpose: it lists type names
+comments, each on its own). The workspace screens (S48) are the queue (CANARY-V in the listed ticket's
+summary) and New ticket (the form is submitted, so the `POST /records` response is read, then the queue
+lists CANARY-V again). The type picker (`/portal/raise`) is left out on purpose: it lists type names
 and carries no record data, so it cannot show CANARY-V, and the walk's positive control would fail it.
 
 ## The test-only route
