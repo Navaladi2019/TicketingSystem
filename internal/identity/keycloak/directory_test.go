@@ -515,6 +515,9 @@ func TestCreateTenantOrgRollsBackIdP(t *testing.T) {
 			if c.wantErr != nil && !errors.Is(err, c.wantErr) {
 				t.Errorf("err = %v, want %v", err, c.wantErr)
 			}
+			if c.status != http.StatusBadRequest && errors.Is(err, identity.ErrInvalidInput) {
+				t.Errorf("status %d became ErrInvalidInput: %v", c.status, err)
+			}
 			if strings.Contains(err.Error(), "hunter2-secret") {
 				t.Errorf("Keycloak's message leaked: %v", err)
 			}
@@ -523,6 +526,44 @@ func TestCreateTenantOrgRollsBackIdP(t *testing.T) {
 					delIdP.Load(), c.wantIdPDel, madeOrg.Load(), c.wantOrgMade, delOrg.Load(), c.wantOrgGone)
 			}
 		})
+	}
+}
+
+// A 400 from the token endpoint during the provider create is our own service
+// account failing, not the customer's settings: it is not ErrInvalidInput.
+func TestCreateTenantOrgTokenRefusalIsNotInvalidInput(t *testing.T) {
+	t.Parallel()
+	var tokens atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /realms/nava/protocol/openid-connect/token", func(w http.ResponseWriter, _ *http.Request) {
+		if tokens.Add(1) == 1 {
+			fmt.Fprint(w, `{"access_token":"tok","expires_in":300}`)
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	idpPath := "/admin/realms/nava/identity-provider/instances/" + TenantIdPAlias(dirTenantA)
+	mux.HandleFunc("GET "+idpPath, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, kcIdPNotFound)
+	})
+	mux.HandleFunc("POST /admin/realms/nava/organizations", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "http://x/admin/realms/nava/organizations/org-1")
+		w.WriteHeader(http.StatusCreated)
+	})
+	// The cached token is refused, so do() fetches a new one: that fetch is a 400.
+	mux.HandleFunc("POST /admin/realms/nava/identity-provider/instances", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	mux.HandleFunc("DELETE /admin/realms/nava/organizations/org-1", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	d, _ := directoryFor(t, srv.URL, withOnboarding)
+	_, err := d.CreateTenantOrg(t.Context(), dirTenantA, "tenant-a", nil)
+	if err == nil || errors.Is(err, identity.ErrInvalidInput) {
+		t.Fatalf("err = %v, want a non-ErrInvalidInput failure", err)
 	}
 }
 

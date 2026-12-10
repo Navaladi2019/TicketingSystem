@@ -64,7 +64,10 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
   accepted residual (AR-035).
 - Required settings (missing or blank is `422 invalid_idp_config`, nothing saved): OIDC `clientId`,
   `authorizationUrl`, `tokenUrl`, `jwksUrl`; SAML `entityId`, `singleSignOnServiceUrl`,
-  `signingCertificate`. Keycloak itself refusing the settings is also `422`.
+  `signingCertificate`. Keycloak itself refusing
+  the settings is also `422`, but then the tenant row and the email domains are already saved: a
+  corrected retry gets `409 idempotency_key_reuse` (same key) or `domain_claimed` (new key) until
+  the domain is released by hand (AR-036).
 - `validateSignature=true`, `syncMode=IMPORT` and, for OIDC, `useJwksUrl=true` are set by the platform whatever
   the request says. The IdP alias is derived from the tenant id.
 
