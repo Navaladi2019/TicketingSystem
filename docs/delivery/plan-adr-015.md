@@ -4,7 +4,7 @@ id: PLAN-015
 title: Implementing ADR-015 (category fields)
 adr: "[[ADR-015-category-fields]] (ACCEPTED 2026-12-10, TICK-1457; PR #1229, `main` at `0d04b48f6`)"
 issue: TICK-1459
-status: DRAFT (awaiting the Solution Architect's PLAN VERDICT on TICK-1459)
+status: APPROVED (2026-12-10, PLAN VERDICT by the Solution Architect on TICK-1459)
 date: 2026-12-10
 owner: Technical Lead
 ---
@@ -67,15 +67,16 @@ gantt
 | **D-15-8** | **No grooming meeting** (precedent D-14A1-7): the ADR had a critique round and a re-check by three reviewers, and fixes the tests. The comprehension Goldfish ran on both stories and the readiness Goldfish on the five S59 code tasks and P15-07; blockers are answered in the bodies. |
 | **D-15-9** | **The ADR-015 migration has a third column,** `categories_sha256`. D1 asks for "a SHA-256 check like `schema`", and `schema` keeps its hash in its own column. `nava_app` also needs `INSERT` on both category columns, because that grant lists columns. |
 
-## Readings of the ADR for the Solution Architect to confirm
+## ADR questions, answered by the Solution Architect (TICK-1459, 2026-12-10)
 
-| # | Question | Plan's reading |
+| # | Question | Answer |
 |---|---|---|
-| 1 | D5: how does the audit entry say the server made the move? No field fits: `source_ref` may already hold a workflow's value, and an extra diff line would replay as a ticket field. | **Open.** Holds P15-04 only. |
+| 1 | D5: how does the audit entry say the server made the move? | No marker. A category change in an update's diff means the server moved fields. `source_ref` and a new action are never redacted, so either would reveal a hidden category change; an extra diff line breaks history. The entry does not say which values the server moved |
 | 2 | D6: what does entering a retired category answer? | 422 at the selector, rule `category_retired` |
 | 3 | D1: may a category's `required` name a shared field? | No: its own fields only |
-| 4 | D5: changing category while sending an old-category field as `null` | Cleared, not set aside; 200. A value there is 422 |
+| 4 | D5: changing category while sending an old-category field as `null` | Cleared, not set aside; 200, subject to the mask check. A value there is 422 |
 | 5 | D7: does `GET /entity-types/{key}` hide `categories` from a user who may not read the selector? | No: it is configuration, as `schema` is today |
+| 6 | D8, added by the Solution Architect: `null` sent for a required category field the caller may write but not read | 422 `required` whether or not it has a value, outside a category change too (P15-04) |
 
 ## Files
 
