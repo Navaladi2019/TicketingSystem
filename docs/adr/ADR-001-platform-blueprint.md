@@ -223,6 +223,8 @@ A denied task retries until someone acts, so **each deny raises an alert** that 
 ### A.3 D28: roles, tables, policies
 
 > **Amended by [[ADR-017-outside-users]].**
+>
+> **Amended by [[ADR-016-operator-tenant-management]] D1:** adds the role `nava_tenant_list` and the allow-listed policies `tenants_list` and `email_domain_list`, both `FOR SELECT`.
 
 **Global settings (first migration):**
 - `REVOKE ALL ON DATABASE nava FROM PUBLIC`
