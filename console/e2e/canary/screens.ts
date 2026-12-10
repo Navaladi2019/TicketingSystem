@@ -26,6 +26,11 @@ registerScreen(
   "portal: my requests (S47)",
   () => "/portal",
   async (page, c) => {
+    // With more than one raisable type the list opens on the first by key: pick the canary type (the stub has one, so no dropdown).
+    await expect(page.getByTestId("area-portal")).toBeVisible({ timeout: 5_000 })
+    await page.waitForLoadState("networkidle") // the type list has loaded, so the dropdown is there if there is one
+    const picker = page.getByTestId("area-portal").locator("select")
+    if (await picker.count()) await picker.selectOption(c.type)
     await expect(page.getByTestId("my-requests")).toContainText(c.visible, { timeout: 5_000 })
   },
 )

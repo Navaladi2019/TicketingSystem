@@ -9,8 +9,8 @@ import { request, type APIRequestContext } from "@playwright/test"
 
 import type { Canary, CanaryStack } from "./harness.ts"
 
-/** The canary type's key: its own, so no other test or kit sees it. */
-export const REAL_TYPE = "canary_portal"
+/** The canary type's key: its own, and sorted after `incident`, so the portal journey's first type in "My requests" stays the incident. */
+export const REAL_TYPE = "portal_canary"
 
 const env = (k: string, d: string) => process.env[k] ?? d
 const ADMIN = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), password: env("NAVA_ADMIN_PASSWORD", "dev-only-admin-a") }
@@ -83,14 +83,15 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
 
   const putAccess = async (masked: boolean) => {
     const c = canary!
-    const cur = must(await call(tokens!.admin, "GET", `/api/v1/entity-types/${c.type}/access`), [200], "GET access")
+    // A type with no published policy reads as 404: the first publish is based on W/"0".
+    const cur = must(await call(tokens!.admin, "GET", `/api/v1/entity-types/${c.type}/access`), [200, 404], "GET access")
     const user = (id: string) => ({ users: [id] })
     const policies = [
       { name: "canary_admin", ops: ["read", "write", "internal"], when: { member_of: { users: [adminId] } } },
       { name: "canary_requester", ops: ["read", "write"], when: { cmp: { column: "requester_id", op: "eq", caller: "self" } } },
     ]
     const body = { rules: { format: 2, conditions: [], policies }, masks: masked ? [{ field: c.maskedKey, read: user(adminId), write: user(adminId) }] : [] }
-    must(await call(tokens!.admin, "PUT", `/api/v1/entity-types/${c.type}/access`, body, { "if-match": cur.etag ?? 'W/"0"' }), [200], "PUT access")
+    must(await call(tokens!.admin, "PUT", `/api/v1/entity-types/${c.type}/access`, body, { "if-match": cur.status === 200 ? (cur.etag ?? 'W/"0"') : 'W/"0"' }), [200], "PUT access")
   }
 
   return {
@@ -110,7 +111,7 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
       }
       await putAccess(true)
 
-      const rec = must(await call(tokens.admin, "POST", `/api/v1/records/${c.type}`, { data: { title: "canary", [c.visibleKey]: "before", [c.maskedKey]: "before", requester: requesterId } }), [201], "create record")
+      const rec = must(await call(tokens.admin, "POST", `/api/v1/records/${c.type}`, { data: { title: c.visible, [c.visibleKey]: "before", [c.maskedKey]: "before", requester: requesterId } }), [201], "create record")
       const made = rec.json() as { id: string }
       // The route's own id is the record's: the walk opens /portal/requests/<type>/<id>.
       c.recordId = made.id
