@@ -193,10 +193,8 @@ func CompileNew(d Definition) (*Compiled, error) {
 	if err := bad.err(); err != nil {
 		return nil, err
 	}
-	if d.Layout != nil {
-		if err := c.checkLayout(d.Layout); err != nil {
-			return nil, err
-		}
+	if err := c.CheckLayout(d.Layout); err != nil {
+		return nil, err
 	}
 	return c, nil
 }

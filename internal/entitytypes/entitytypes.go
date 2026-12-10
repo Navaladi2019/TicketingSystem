@@ -488,7 +488,11 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	if err := metadata.CheckStorable(d.Schema); err != nil {
 		return nil, err
 	}
-	next, err := metadata.CompileNew(d)
+	// The layout is checked after Classify: a kept one can name a property the
+	// new schema removes, and that publish is refused as Breaking.
+	noLayout := d
+	noLayout.Layout = nil
+	next, err := metadata.CompileNew(noLayout)
 	if err != nil {
 		return nil, err
 	}
@@ -498,6 +502,9 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	}
 	if class == metadata.Breaking {
 		return nil, &BreakingError{Paths: paths}
+	}
+	if err := next.CheckLayout(d.Layout); err != nil {
+		return nil, err
 	}
 	fixed, err := encodeFixedColumns(d.FixedColumns)
 	if err != nil {

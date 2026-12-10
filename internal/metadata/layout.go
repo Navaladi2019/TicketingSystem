@@ -189,9 +189,13 @@ func (p *layoutProblems) strings(v any, at ...string) []string {
 	return out
 }
 
-// checkLayout checks l against the compiled schema (ADR-014 L2). It gives
-// *ErrInvalidLayout with a pointer to every offending place.
-func (c *Compiled) checkLayout(l *Layout) error {
+// CheckLayout checks l against the compiled schema (ADR-014 L2). It gives
+// *ErrInvalidLayout with a pointer to every offending place. A nil l, the
+// default rendering, is valid.
+func (c *Compiled) CheckLayout(l *Layout) error {
+	if l == nil {
+		return nil
+	}
 	var bad layoutProblems
 	props, _ := c.doc["properties"].(map[string]any)
 

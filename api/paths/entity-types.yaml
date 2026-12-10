@@ -776,7 +776,7 @@ components:
           description: Present when more failures follow; pass it as `cursor`.
     EntityTypeVersion:
       type: object
-      required: [key, name, number_prefix, numbering_mode, version, current, schema, schema_sha256, fixed_columns, states, compat, published_at]
+      required: [key, name, number_prefix, numbering_mode, version, current, schema, schema_sha256, fixed_columns, states, compat, layout, published_at]
       properties:
         key:
           type: string

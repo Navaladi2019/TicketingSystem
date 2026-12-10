@@ -374,3 +374,32 @@ func TestEncodeFixedColumnsNilIsAnEmptyObject(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
+
+// A kept layout that places a property the new schema removes does not hide
+// the breaking change: the caller sent no layout to correct.
+func TestPublishReportsABreakingChangeBeforeAKeptLayout(t *testing.T) {
+	t.Parallel()
+	d := template(t)
+	stored := d
+	stored.Schema = []byte(strings.Replace(string(d.Schema), `"properties": {`, `"properties": {"gone": {"type": "string"}, `, 1))
+	if string(stored.Schema) == string(d.Schema) {
+		t.Fatal("no properties object in the template schema")
+	}
+	lock := step{scan: func(dest []any) error {
+		*dest[1].(*string) = d.NumberPrefix
+		*dest[2].(*metadata.NumberingMode) = metadata.NumberingGaps
+		*dest[3].(*int) = 1
+		return nil
+	}}
+	cur := step{scan: func(dest []any) error {
+		layout := `{"format":1,"pinned":["gone"],"sections":[]}`
+		*dest[15].(**string) = &layout
+		return versionRow(stored, 1, 1, false).scan(dest)
+	}}
+	_, err := Store{}.Publish(t.Context(), &fakeTx{t: t, steps: []step{lock, cur}}, uuid.New(),
+		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: d})
+	var breaking *BreakingError
+	if !errors.As(err, &breaking) || len(breaking.Paths) != 1 || breaking.Paths[0] != "/schema/properties/gone" {
+		t.Errorf("err = %v, want a breaking change at /schema/properties/gone", err)
+	}
+}

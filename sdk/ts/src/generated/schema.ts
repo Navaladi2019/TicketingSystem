@@ -995,7 +995,7 @@ export interface components {
                 version: number;
             } | null;
             /** @description The version's form layout; `null` is the default rendering. */
-            layout?: components["schemas"]["EntityTypeLayout"] | null;
+            layout: components["schemas"]["EntityTypeLayout"] | null;
             /** Format: date-time */
             published_at: string;
             backfill?: components["schemas"]["BackfillStatus"];

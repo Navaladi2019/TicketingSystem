@@ -896,7 +896,7 @@ type EntityTypeVersion struct {
 	Key          string            `json:"key"`
 
 	// Layout The version's form layout; `null` is the default rendering.
-	Layout *EntityTypeLayout `json:"layout,omitempty"`
+	Layout *EntityTypeLayout `json:"layout"`
 	Name   string            `json:"name"`
 
 	// NumberFormat The number-format version this version pins; `null` is the default numbering.

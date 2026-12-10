@@ -331,3 +331,44 @@ func TestCreateWithALayoutIsRefusedAndWritesNothing(t *testing.T) {
 		t.Errorf("a refused create wrote rows: %v -> %v", before, after)
 	}
 }
+
+// A kept layout does not hide why a publish is refused: removing a property
+// it places answers schema_breaking_change, on both publish routes.
+// covers: publishEntityTypeVersion 422
+// covers: putEntityTypeAccess 422
+func TestKeptLayoutDoesNotHideABreakingChange(t *testing.T) {
+	e := newETEnv(t)
+	etCreateIncident(t, e)
+	if rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-1", layoutBody(etSchema, etLayout)); rec.Code != http.StatusCreated {
+		t.Fatalf("publish = %d: %s", rec.Code, rec.Body)
+	}
+	noNote := strings.Replace(etSchema, `,
+    "note": {"type": "string", "description": "a <b>&amp; tag"}`, "", 1)
+	if noNote == etSchema {
+		t.Fatal("etSchema has no note property to remove")
+	}
+	before := e.etWrites(t)
+	aclBefore, _ := e.aclCounts(t)
+	want := func(route string, p etProblem) {
+		t.Helper()
+		if !slices.Equal(pointers(p), []string{"/definition/schema/properties/note"}) {
+			t.Errorf("%s: errors = %+v, want the removed property", route, p.Errors)
+		}
+	}
+	want("POST versions", wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-2", layoutBody(noNote, "")),
+		http.StatusUnprocessableEntity, problem.SchemaBreakingChange))
+
+	path := "/api/v1/entity-types/incident/access"
+	etag := e.access(t, http.MethodGet, path, "admin-a", "", "", "").Header().Get("ETag")
+	rules := `{"rules":[{"id":"r1","ops":["read"],"who":{"groups":[` + uuidList(e.a.adminGroup) + `]}}],`
+	want("PUT access", wantProblem(t, e.access(t, http.MethodPut, path, "admin-a", "k-3", etag, strings.Replace(layoutBody(noNote, ""), "{", rules, 1)),
+		http.StatusUnprocessableEntity, problem.SchemaBreakingChange))
+
+	if after := e.etWrites(t); after != before {
+		t.Errorf("refused publishes wrote rows: %v -> %v", before, after)
+	}
+	if acl, _ := e.aclCounts(t); acl != aclBefore {
+		t.Errorf("a refused coupled publish wrote an ACL version: %d -> %d", aclBefore, acl)
+	}
+	wantLayout(t, e.getType(t, "/api/v1/entity-types/incident"), etLayout)
+}
