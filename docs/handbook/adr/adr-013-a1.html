@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-013-A1: per-user display time zone; business time uses a calendar zone</h1>
-<p>Status: <strong>ACCEPTED</strong>, 2026-12-09, by the Solution Architect (TICK-1448, PR #1196). Postgres confirmed option A; Security APPROVE with four conditions; the Technical Architect found nothing blocking (compare-and-set spike). It amends <a href="../adr/adr-013.html">ADR-013</a> D6 and <a href="../adr/adr-013-e2.html">ADR-013-E2</a> E2-5. Being built as <a href="../stories/s58.html">S58</a> (TICK-1451, PR #1205, on the story branch). Normative text: <a href="../../../docs/adr/ADR-013-A1-per-user-time-zone.md">the A1 record</a>. Explainer: <a href="../../../docs/adr/ADR-013-A1-explained.html">ADR-013-A1-explained.html</a>. Evidence: <a href="../../../docs/adr/ADR-013/A1/rfc">RFC-036</a> and <a href="../../../docs/adr/ADR-013/A1/critique">the critiques</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-09, by the Solution Architect (TICK-1448, PR #1196). Postgres confirmed option A; Security APPROVE with four conditions; the Technical Architect found nothing blocking (compare-and-set spike). It amends <a href="../adr/adr-013.html">ADR-013</a> D6 and <a href="../adr/adr-013-e2.html">ADR-013-E2</a> E2-5. Delivered by <a href="../stories/s58.html">S58</a> (TICK-1450). Normative text: <a href="../../../docs/adr/ADR-013-A1-per-user-time-zone.md">the A1 record</a>. Explainer: <a href="../../../docs/adr/ADR-013-A1-explained.html">ADR-013-A1-explained.html</a>. Evidence: <a href="../../../docs/adr/ADR-013/A1/rfc">RFC-036</a> and <a href="../../../docs/adr/ADR-013/A1/critique">the critiques</a>.</p>
 <p><em>This page is a summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>D6 shows every time in the one tenant zone. A tenant that serves several countries makes people in every other country read times off their working day.</p>
@@ -61,7 +61,7 @@
 </tbody>
 </table>
 <h2 id="where-it-lives">Where it lives</h2>
-<p><a href="../system/console.html#your-own-time-zone-s58-story-branch">The console</a>, <a href="../database/identity.html">Identity and directory</a>, <a href="../security/07-identity-boundary.html#a-persons-own-preferences-s58-story-branch">Identity boundary</a>.</p>
+<p><a href="../system/console.html#your-own-time-zone-s58">The console</a>, <a href="../database/identity.html">Identity and directory</a>, <a href="../security/07-identity-boundary.html#a-persons-own-preferences-s58">Identity boundary</a>.</p>
 <p><strong>Drift from the text.</strong> A1-3c asks for <code>additionalProperties: false</code> on the <code>PUT</code> body. As built, the handler refuses extra members, because the schema check would answer <code>validation_failed</code> instead of the required <code>unknown_field</code>. Security accepted it (TICK-1451); the Solution Architect corrects the wording at the next amendment.</p>
 <h2 id="residuals">Residuals</h2>
 <p>AR-TICK-1448-01: within a tenant, principal scoping is enforced by the application only. AR-TICK-1448-02: changes to your own display zone are not audited. Both Low. <code>tenants.time_zone</code> is both the numbering zone and the display default (revisit trigger).</p>

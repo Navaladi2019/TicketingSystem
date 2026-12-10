@@ -48,7 +48,7 @@ only from these rows.
   grant; no policy changed and there is no index (read by primary key only).
   It is read by `GET /api/v1/me` and `GET /api/v1/principals` (see
   [the console](../system/console.md#api-the-console-reads)).
-- **Personal preferences (S58, story branch).** `principal_preferences`
+- **Personal preferences (S58).** `principal_preferences`
   holds what a person sets for themselves: today only `time_zone`, the zone
   the console shows them. One row per principal and tenant; no row and a
   `NULL` zone mean the same, "use the tenant's zone". Clearing sets `NULL`.
@@ -62,7 +62,7 @@ only from these rows.
   - **Access.** Forced RLS with the tenant predicate. Only `nava_app` has a
     grant: `SELECT`, `INSERT`, and `UPDATE` of `time_zone` and `updated_at`.
     No role may `DELETE`; a row goes only when its principal's row does. See
-    [identity boundary](../security/07-identity-boundary.md#a-persons-own-preferences-s58-story-branch).
+    [identity boundary](../security/07-identity-boundary.md#a-persons-own-preferences-s58).
   - **Not audited.** Only the person can write it and it is read only for
     display. A route that lets anyone else write it, or any other reader,
     ends that exemption ([ADR-013-A1](../adr/adr-013-a1.md)).

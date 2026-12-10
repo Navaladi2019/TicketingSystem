@@ -1,0 +1,44 @@
+== setup
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-t1450-nava-groupsync-run-4f4d91a932db Creating 
+ Container nava-t1450-nava-groupsync-run-4f4d91a932db Created 
+== AC1 (API): no zone of one's own: the tenant's
+PASS AC1 alice /me own|tenant: null|Asia/Kolkata
+== AC2 (API): set Europe/Berlin
+PASS AC2 PUT: 200
+PASS AC2 the same key again: the stored answer: 200
+PASS AC2 alice /me: Europe/Berlin|Asia/Kolkata
+PASS AC2 the requester's /me: null|Asia/Kolkata
+== AC4 (API): refusals change nothing
+PASS AC4 Mars/Olympus: 422
+PASS AC4 Mars/Olympus names the field: invalid_time_zone /time_zone
+PASS AC4 Local: 422
+PASS AC4 Local names the field: invalid_time_zone /time_zone
+PASS check: no If-Match: 428
+PASS check: stale If-Match: 412
+PASS check: the 412 carries the current ETag: "ce069c1007d6e8cb6f50947413f5b8526ed61b3f7061a6b4a915dcf3cb4d7db2"
+PASS check: no Idempotency-Key: 400
+PASS check: a body naming another person: 400
+PASS check: its code: unknown_field
+PASS AC4 alice still has: Europe/Berlin
+PASS check: the requester still has: null
+== AC5 (API): tenant B is out of reach
+PASS AC5 a body naming tenant B: 400
+PASS AC5 its code: unknown_field
+PASS AC5 header and query naming B: 200, ignored
+PASS AC5 alice's own zone in A: Asia/Tokyo
+PASS AC5 bob (tenant B) zone: null
+PASS AC5 bob's ETag unchanged: "08bb62d5b6e89b9a17e944a1d1cc70f5215a348a9bbe19f4b7a2749c7761da85"
+== AC3 (API): clear it
+PASS AC3 PUT null: 200
+PASS AC3 alice /me: null|Asia/Kolkata
+PASS AC3 the ETag is the one from before any zone: "08bb62d5b6e89b9a17e944a1d1cc70f5215a348a9bbe19f4b7a2749c7761da85"
+== AC1-AC3 (browser): console/e2e/s58-kit.spec.ts
+
+Running 1 test using 1 worker
+
+  ok 1 [s58-kit] › e2e\s58-kit.spec.ts:45:1 › AC1-AC3: the tenant's zone by default, Europe/Berlin for one person only, and back (13.1s)
+
+  1 passed (17.1s)
+PASS AC1-AC3 browser: screenshots in docs/acceptance/S58/evidence
+s58: PASS

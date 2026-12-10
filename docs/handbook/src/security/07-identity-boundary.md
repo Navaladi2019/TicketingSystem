@@ -69,7 +69,7 @@ sequenceDiagram
     API-->>U: 200 without A1, or 401 tenant_unresolved
 ```
 
-## A person's own preferences (S58, story branch)
+## A person's own preferences (S58)
 
 `principal_preferences` holds one person's display time zone in one tenant
 ([ADR-013-A1](../adr/adr-013-a1.md)). Two boundaries apply:
@@ -78,7 +78,7 @@ sequenceDiagram
   a foreign key that includes `tenant_id`. `nava_worker`, `nava_relay` and
   `nava_groupsync` have no privilege on the table, so no workflow can read a
   display preference and use it for business time.
-- **Within a tenant, the application only.** The store uses the tenant and
+- **Within a tenant, the application only.** Every query uses the tenant and
   principal ids of the token's principal, and the body may not name either.
   No database rule stops a handler bug from reaching a colleague's row: this
   is `AR-TICK-1448-01` below.

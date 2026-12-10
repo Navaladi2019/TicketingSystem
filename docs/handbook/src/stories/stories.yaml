@@ -446,7 +446,12 @@ stories:
   - id: S58
     issue: TICK-1450
     title: "Your own time zone in the console"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-10
+    verdict_comment: "TICK-1450 VERDICT: ACCEPTED"
+    evidence:
+      - docs/acceptance/S58/README.md
     bruno: [S58]
 unassigned:
   - path: docs/acceptance/guide/bruno/X1

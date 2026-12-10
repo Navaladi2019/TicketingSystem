@@ -75,7 +75,7 @@ After a deploy, an open tab may ask for a chunk the new build no longer has, and
 
 ## API the console reads
 
-S46 added three reads and three `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
+S46 added three reads and a few `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
 
 <!-- gen:operations ids=getMe,listPrincipals,getEntityTypeCapabilities,getTenantDisplayName,putTenantDisplayName,putTenantTimeZone -->
 
@@ -85,9 +85,9 @@ S46 added three reads and three `Me` fields. All run as `nava_app` in the caller
 - **`GET`/`PUT /api/v1/tenant/settings/display-name`** (tenant admin only) read and set the tenant's display name. `PUT` takes `{display_name}`: a string sets it, `null` clears it. The value is NFC-normalised and trimmed, 1 to 128 code points, with no control, format, private-use or line-separator character and no `@` (also in its NFKC form). `If-Match` is required: missing or `*` is `428 if_match_required`, stale is `412 version_conflict`. `Idempotency-Key` is required too (at most 255 characters). A change writes one `tenant_setting` audit entry. See [Tenancy](../database/tenancy.md#display-name-and-versioned-settings-s46).
 - **`PUT /api/v1/tenant/settings/time-zone`** now requires `If-Match` as well (**breaking** for callers that did not send it), with the `ETag` from `GET`.
 
-- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), delivered in S46 by TICK-1440): the tenant's IANA zone, required and never null, so every role can see times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). [S58](#your-own-time-zone-s58-story-branch) puts the person's own zone before it.
+- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), delivered in S46 by TICK-1440): the tenant's IANA zone, required and never null, so every role can see times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). [S58](#your-own-time-zone-s58) puts the person's own zone before it.
 
-## Your own time zone (S58, story branch)
+## Your own time zone (S58)
 
 Each person may choose the zone the console shows times in ([ADR-013-A1](../adr/adr-013-a1.md), [S58](../stories/s58.md)). The console takes the first of these it can use (`useDisplayTimeZone`), and every time names its zone:
 
