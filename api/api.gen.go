@@ -10830,6 +10830,20 @@ func (response GetTenantTheme401ApplicationProblemPlusJSONResponse) VisitGetTena
 	return err
 }
 
+type GetTenantTheme403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTenantTheme403ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTenantTheme429ApplicationProblemPlusJSONResponse Problem
 
 func (response GetTenantTheme429ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {

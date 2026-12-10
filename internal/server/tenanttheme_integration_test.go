@@ -164,6 +164,21 @@ func TestTenantThemeAuth(t *testing.T) {
 	}
 }
 
+// The embedding client gate fronts the read, as it does every tenant route: a
+// host app that is not enabled for the tenant, or an origin it did not list,
+// never reaches the theme (ADR-007-A2 section Security).
+// covers: getTenantTheme 403
+func TestClientGateFrontsTheThemeRead(t *testing.T) {
+	e := newGateEnv(t)
+	for _, token := range []string{"never-a", "bonly-a", "retired-a", "noclient-a"} {
+		nfProblem(t, e.do(t, http.MethodGet, thPath, token, gateOrigin), 403, "client_not_enabled")
+	}
+	nfProblem(t, e.do(t, http.MethodGet, thPath, "host-a", "https://evil.example"), 403, "origin_not_allowed")
+	if rec := e.do(t, http.MethodGet, thPath, "host-a", gateOrigin); rec.Code != http.StatusOK {
+		t.Errorf("an enabled host app from a listed origin = %d: %s", rec.Code, rec.Body)
+	}
+}
+
 // Scenario 3: every S3 corpus item is 422 theme_invalid and nothing is written.
 // covers: putTenantTheme 422
 func TestTenantThemeCorpusRefused(t *testing.T) {
