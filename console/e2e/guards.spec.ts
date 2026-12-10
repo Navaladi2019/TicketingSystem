@@ -100,6 +100,9 @@ test("a second tab drops its token when the first signs out (BroadcastChannel)",
   await guard.watch(other)
   await other.goto(s.url + "/")
   await expect(other.getByTestId("account-menu")).toBeVisible()
+  // The portal home loads its types and requests after /me: let both tabs finish, or those calls land after the sign-out time.
+  await page.waitForLoadState("networkidle")
+  await other.waitForLoadState("networkidle")
   const held = new Set(s.stats.calls.map((c) => c.token))
 
   const signedOutAt = Date.now()
