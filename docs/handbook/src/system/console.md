@@ -2,13 +2,13 @@
 title: "The console: the platform's web app"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-E1, ADR-013-E2, ADR-007]
-stories: [S46, S57]
-operations: [getMe, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
+adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-007]
+stories: [S46, S57, S58]
+operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
-tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName]
+tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal]
 ---
 
 Delivered by [S46](../stories/s46.md) (story PR #1198). The screens of the three areas follow in S47 (portal), S48 (workspace) and S49 (admin).
@@ -75,7 +75,7 @@ After a deploy, an open tab may ask for a chunk the new build no longer has, and
 
 ## API the console reads
 
-S46 added three reads and three `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
+S46 added three reads and a few `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
 
 <!-- gen:operations ids=getMe,listPrincipals,getEntityTypeCapabilities,getTenantDisplayName,putTenantDisplayName,putTenantTimeZone -->
 
@@ -85,7 +85,34 @@ S46 added three reads and three `Me` fields. All run as `nava_app` in the caller
 - **`GET`/`PUT /api/v1/tenant/settings/display-name`** (tenant admin only) read and set the tenant's display name. `PUT` takes `{display_name}`: a string sets it, `null` clears it. The value is NFC-normalised and trimmed, 1 to 128 code points, with no control, format, private-use or line-separator character and no `@` (also in its NFKC form). `If-Match` is required: missing or `*` is `428 if_match_required`, stale is `412 version_conflict`. `Idempotency-Key` is required too (at most 255 characters). A change writes one `tenant_setting` audit entry. See [Tenancy](../database/tenancy.md#display-name-and-versioned-settings-s46).
 - **`PUT /api/v1/tenant/settings/time-zone`** now requires `If-Match` as well (**breaking** for callers that did not send it), with the `ETag` from `GET`.
 
-- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), P14-04c TICK-1440): the tenant's IANA zone, required and never null, so every role sees times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). UTC is used only when the zone string is not a valid IANA name, and the screen still names the zone. It never falls back to the browser's zone.
+- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), delivered in S46 by TICK-1440): the tenant's IANA zone, required and never null, so every role can see times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). [S58](#your-own-time-zone-s58) puts the person's own zone before it.
+
+## Your own time zone (S58)
+
+Each person may choose the zone the console shows times in ([ADR-013-A1](../adr/adr-013-a1.md), [S58](../stories/s58.md)). The console takes the first of these it can use (`useDisplayTimeZone`), and every time names its zone:
+
+1. `Me.time_zone`: the person's own zone, or `null` when they set none.
+2. `Me.tenant_time_zone`: the tenant's zone.
+3. `UTC`.
+
+It never uses the browser's own zone. A saved zone this browser does not know falls through to the next one, and the dialog says so.
+
+**The control** is **Time zone** in the user menu, next to **Sign out**. It opens a dialog, not a page. The person picks from the zones the browser knows or chooses **Use tenant default**.
+
+<!-- gen:operations ids=getMyTimeZone,putMyTimeZone -->
+
+`GET /api/v1/me/time-zone` returns `{time_zone}` and an `ETag`. `PUT` takes `{time_zone}`: a name sets it, `null` clears it. It needs that `ETag` in `If-Match`, and an `Idempotency-Key`. The tenant and the person come only from the token. The `PUT` refuses, in this order:
+
+| Request | Answer |
+|---|---|
+| No `Idempotency-Key` | `400 validation_failed` |
+| A body member other than `time_zone`, such as `principal_id` | `400 unknown_field` |
+| No `If-Match` | `428 if_match_required` |
+| A zone name the server does not know (also `Local`) | `422 invalid_time_zone` at `/time_zone` |
+| An `If-Match` that is no longer current | `412 version_conflict`, with the current `ETag` |
+| An integration principal | `403` |
+
+The `ETag` is a digest of the value under its own key, `principal_time_zone`, so one from the tenant settings route never matches. The check and the write are one SQL statement (a compare-and-set): of two first writes at once, one gets `200` and the other `412`. A change writes no audit entry and no outbox event.
 
 ## The screens and the UX boards
 
@@ -146,6 +173,6 @@ A screen depends only on the interface in `console/src/drafts/<name>/client.ts`.
 ## Related
 
 - [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
-- [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md)
+- [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md), [ADR-013-A1](../adr/adr-013-a1.md)
 
 [Back to the system map](index.md)

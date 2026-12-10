@@ -486,6 +486,14 @@ func Paths() []Path {
 		// worker's grant stops at tenant_id.
 		sql("tenant_identity_binding: the worker reads tenant B's issuer and org", "nava_worker", Denied,
 			"SELECT issuer, org_id FROM tenant_identity_binding WHERE tenant_id = $1", TenantB),
+		sql("principal_preferences: read tenant B's preference", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM principal_preferences WHERE tenant_id = $1", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("principal_preferences: tenant A changes tenant B's zone", "nava_app", Denied,
+			"UPDATE principal_preferences SET time_zone = 'UTC' WHERE tenant_id = $1", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("principal_preferences: the worker reads tenant B's preference", "nava_worker", Denied,
+			"SELECT time_zone FROM principal_preferences WHERE tenant_id = $1", TenantB),
 		sql("tenants: read tenant B", "nava_app", OwnRowsOnly,
 			"SELECT id FROM tenants WHERE id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)

@@ -75,5 +75,16 @@
   "auth.noAccessHelp": "Ask your IT team to add you, or sign in as someone else.",
   "auth.otherAccount": "Sign in with another account",
   "auth.signIn": "Sign in",
-  "nav.areas": "Areas"
+  "nav.areas": "Areas",
+  "profile.timeZone.menu": "Time zone",
+  "profile.timeZone.title": "Your time zone",
+  "profile.timeZone.description": "Times are shown in {zone}. Choose a zone, or use your organisation's.",
+  "profile.timeZone.label": "Time zone",
+  "profile.timeZone.useTenant": "Use tenant default: {zone}",
+  "profile.timeZone.save": "Save",
+  "profile.timeZone.cancel": "Cancel",
+  "profile.timeZone.invalid": "That time zone is not recognised.",
+  "profile.timeZone.conflict": "Your time zone was changed elsewhere. Check the choice and save again.",
+  "profile.timeZone.failed": "We couldn't save your time zone. Try again.",
+  "profile.timeZone.rejected": "Your saved zone {zone} is not recognised by this browser; showing the tenant default"
 }

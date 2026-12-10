@@ -22,16 +22,29 @@ export const ME: Me = {
   group_paths: [{ id: "g1", path: "service-desk" }],
   tenant_display_name: "Acme Corp",
   tenant_time_zone: "Europe/Berlin",
+  time_zone: null,
 }
 
 /** An SDK stand-in typed from the generated schema: every method exists, calls are recorded. */
-export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Error; principals?: components["schemas"]["PrincipalName"][] } = {}) {
-  const calls = { principals: [] as string[][], timeZone: 0 }
+export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Error; myTimeZone?: string | null | Error; principals?: components["schemas"]["PrincipalName"][]; setError?: Error } = {}) {
+  const calls = { principals: [] as string[][], timeZone: 0, put: [] as Array<{ zone: string | null; etag: string; key?: string }> }
+  let etagN = 0
   const api: NavaClient = {
     me: {
       get: async () => {
         if (over.me instanceof Error) throw over.me
         return { ...ME, ...over.me }
+      },
+      getTimeZone: async () => {
+        if (over.myTimeZone instanceof Error) throw over.myTimeZone
+        const own = over.myTimeZone !== undefined ? over.myTimeZone : over.me instanceof Error ? null : (over.me?.time_zone ?? null)
+        return { time_zone: own, etag: `"e${etagN}"` }
+      },
+      setTimeZone: async (zone, o) => {
+        calls.put.push({ zone, etag: o.etag, key: o.idempotencyKey })
+        if (over.setError) throw over.setError
+        etagN++
+        return { time_zone: zone, etag: `"e${etagN}"` }
       },
     },
     principals: {
