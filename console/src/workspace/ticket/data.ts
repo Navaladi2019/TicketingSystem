@@ -1,11 +1,12 @@
 // The ticket page's data and its pure rules (S48, ADR-013 D8): the published state model, the legal next states,
 // and how an edit that got a 412 is merged with the record as someone else left it.
 import { useQuery } from "@tanstack/react-query"
-import { isRecord, type JsonSchema } from "@nava/forms-core"
+import { isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
 import type { components } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
 import { useMe } from "~/hooks/useMe"
+import type { Translate } from "~/i18n/i18n"
 
 export type NavaRecord = components["schemas"]["Record"]
 
@@ -109,4 +110,29 @@ export function useTypeModel(type: string) {
       return { schema: (isRecord(v.schema) ? v.schema : {}) as JsonSchema, states: parseStates(v.states) }
     },
   })
+}
+
+export const PERSON_KEYS = ["assignee", "requester"]
+
+export interface Formatter {
+  schema: JsonSchema | undefined
+  t: Translate
+  nameOf: (id: string) => string
+  /** The caller's own groups: another group's name is not known to the console (no group directory). */
+  groups: readonly { id: string; path: string }[]
+}
+
+/** A value as people read it: names, group paths, Yes/No and option labels, never a raw id. */
+export function formatValue(f: Formatter, key: string, value: unknown): string {
+  if (value === undefined || value === null || value === "") return "\u2014"
+  if (PERSON_KEYS.includes(key) && typeof value === "string") return f.nameOf(value)
+  if (key === "assignment_group" && typeof value === "string") {
+    const g = f.groups.find((x) => x.id === value)
+    return g ? g.path.replace(/^\/+/, "") : f.t("workspace.ticket.group.other")
+  }
+  if (typeof value === "boolean") return value ? f.t("portal.request.yes") : f.t("portal.request.no")
+  const p = isRecord(f.schema?.properties) ? f.schema.properties[key] : undefined
+  const opt = isRecord(p) ? optionsOf(p)?.find((o) => o.value === value) : undefined
+  if (opt) return opt.label
+  return typeof value === "string" || typeof value === "number" ? String(value) : JSON.stringify(value)
 }

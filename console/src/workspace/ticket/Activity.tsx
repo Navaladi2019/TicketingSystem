@@ -7,6 +7,7 @@ import { isRecord, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem } from "@nava/sdk"
 import { Button, Textarea } from "@nava/ui"
 import { LockIcon } from "lucide-react"
+import { Timeline, TimelineDescription, TimelineItem, TimelineMarker, TimelineTitle } from "@nava/ui"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
@@ -17,6 +18,10 @@ import { labelOfProperty } from "~/portal/SchemaForm"
 import { LIVE } from "~/shared/raise/data"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
+import { formatValue, PERSON_KEYS } from "./data"
+
+// Work notes are tinted with the warning tokens (the Tailwind palette is not emitted: tokens/dist/tailwind.css resets it).
+const NOTE_BOX = "border-[var(--nava-color-warning-border)] bg-[var(--nava-color-warning-subtle)]"
 
 const MAX_BODY = 65536
 export const commentsKey = (tenantId: string, type: string, id: string) => ["ticket-comments", tenantId, type, id] as const
@@ -73,11 +78,13 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
     onError: () => setFailed(true),
   })
   const send = () => {
-    if (inFlight.current || body.trim() === "" || body.length > MAX_BODY) return
+    // A note stays a note: losing `internal` never turns it into a public reply (the draft is kept and Send is off).
+    if (inFlight.current || body.trim() === "" || body.length > MAX_BODY || (kind === "internal" && !canInternal)) return
     inFlight.current = true
-    add.mutate({ text: body, visibility: canInternal ? kind : "public" })
+    add.mutate({ text: body, visibility: kind })
   }
-  const note = canInternal && kind === "internal"
+  const note = kind === "internal"
+  const noteDenied = note && !canInternal
   return (
     <section aria-label={t("workspace.ticket.conversation")} className="flex flex-col gap-4" data-testid="ticket-conversation">
       {q.isPending ? <Spinner /> : null}
@@ -85,11 +92,11 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
       {q.isSuccess && !blocked && items.length === 0 ? <p className="text-muted-foreground">{t("workspace.ticket.conversation.empty")}</p> : null}
       <ol className="flex flex-col gap-3">
         {items.map((c) => (
-          <li key={c.id} data-visibility={c.visibility} className={c.visibility === "internal" ? "rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" : "rounded-lg border p-3"}>
+          <li key={c.id} data-visibility={c.visibility} className={c.visibility === "internal" ? `rounded-lg border p-3 ${NOTE_BOX}` : "rounded-lg border bg-card p-3"}>
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{names.nameOf(c.author_id)}</span>
               {c.visibility === "internal" ? (
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-1 rounded bg-[var(--nava-color-warning-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--nava-color-warning)]">
                   <LockIcon className="size-3.5" aria-hidden="true" />
                   {t("workspace.ticket.workNote.label")}
                 </span>
@@ -103,17 +110,17 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
         ))}
       </ol>
       <form
-        className={`flex flex-col gap-2 rounded-lg border p-3 ${note ? "border-amber-300 bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" : ""}`}
+        className={`flex flex-col gap-2 rounded-lg border p-3 ${note ? NOTE_BOX : "bg-card"}`}
         onSubmit={(e) => {
           e.preventDefault()
           send()
         }}
       >
         {canInternal ? (
-          <fieldset className="flex gap-4">
+          <fieldset className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-0.5">
             <legend className="sr-only">{t("workspace.ticket.composer.kind")}</legend>
             {(["public", "internal"] as const).map((k) => (
-              <label key={k} className="flex items-center gap-1.5 text-sm">
+              <label key={k} className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm has-[:checked]:bg-card has-[:checked]:font-medium has-[:checked]:shadow-sm ${k === "internal" ? "has-[:checked]:text-[var(--nava-color-warning)]" : ""}`}>
                 <input
                   type="radio"
                   name="composer-kind"
@@ -131,6 +138,11 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
         <label htmlFor="ticket-composer" className="text-sm font-medium">
           {note ? t("workspace.ticket.composer.noteLabel") : t("workspace.ticket.composer.publicLabel")}
         </label>
+        {noteDenied ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t("workspace.ticket.composer.noteDenied")}
+          </p>
+        ) : null}
         <Textarea
           id="ticket-composer"
           value={body}
@@ -155,7 +167,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
             {t("portal.request.comments.failed")}
           </p>
         ) : null}
-        <Button type="submit" className="self-end" disabled={add.isPending || body.trim() === "" || body.length > MAX_BODY}>
+        <Button type="submit" className="self-end" disabled={add.isPending || body.trim() === "" || body.length > MAX_BODY || noteDenied}>
           {add.isPending ? t("portal.request.comments.sending") : note ? t("workspace.ticket.composer.sendNote") : t("workspace.ticket.composer.send")}
         </Button>
       </form>
@@ -163,9 +175,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
   )
 }
 
-const show = (v: unknown): string => (v === undefined || v === null || v === "" ? "—" : typeof v === "string" ? v : JSON.stringify(v))
-
-export function History({ type, id, tenantId, schema }: Scope & { schema: JsonSchema | undefined }) {
+export function History({ type, id, tenantId, schema, groups }: Scope & { schema: JsonSchema | undefined; groups: readonly { id: string; path: string }[] }) {
   const t = useT()
   const api = useApi()
   const q = useInfiniteQuery({
@@ -178,52 +188,47 @@ export function History({ type, id, tenantId, schema }: Scope & { schema: JsonSc
   const tooLong = q.error instanceof NavaProblem && q.error.code === "history_too_long"
   const blocked = !tooLong && isBlocking(q.error, q.data !== undefined)
   const items = blocked || tooLong ? [] : (q.data?.pages.flatMap((p) => p.items) ?? [])
-  const names = usePrincipalNames(items.flatMap((c) => (c.actor_id ? [c.actor_id] : [])), tenantId)
-  const props = isRecord(schema?.properties) ? schema.properties : {}
   const keyOf = (pointer: string) => pointer.replace(/^\/data\//, "").replace(/^\//, "").split("/")[0] ?? pointer
+  // People named in a changed value (assignee, requester) are resolved with the actors, so no id is shown.
+  const ids = items.flatMap((c) => [
+    ...(c.actor_id ? [c.actor_id] : []),
+    ...PERSON_KEYS.flatMap((k) => [c.before?.[k], c.after[k]].filter((v): v is string => typeof v === "string" && v !== "")),
+  ])
+  const names = usePrincipalNames(ids, tenantId)
+  const props = isRecord(schema?.properties) ? schema.properties : {}
   const label = (key: string) => (key === "state" ? t("workspace.queue.col.state") : labelOfProperty(key, (props[key] as JsonSchema | undefined) ?? {}))
+  const fmt = { schema, t, nameOf: names.nameOf, groups }
   return (
     <section aria-label={t("workspace.ticket.history")} className="flex flex-col gap-3" data-testid="ticket-history">
       {q.isPending ? <Spinner /> : null}
       {blocked ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/workspace")} /> : null}
       {tooLong ? <p role="status">{t("workspace.ticket.history.tooLong")}</p> : null}
       {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.history.empty")}</p> : null}
-      <ol className="flex flex-col gap-2">
+      <Timeline>
         {items.map((c, i) => {
+          if (c.subject !== undefined && c.subject !== "comment") return null
           const name = c.actor_id ? names.nameOf(c.actor_id) : t("principal.unnamed", { shortId: "system" })
-          const when = <TenantDateTime value={c.at} />
-          if (c.subject === "comment") {
-            const note = c.after.visibility === "internal"
-            return (
-              <li key={`${c.at}-${i}`}>
-                {t(note ? "workspace.ticket.history.note" : "workspace.ticket.history.reply", { name })} · {when}
-              </li>
-            )
+          let title: string
+          if (c.subject === "comment") title = t(c.after.visibility === "internal" ? "workspace.ticket.history.note" : "workspace.ticket.history.reply", { name })
+          else if (c.action === "create") title = t("portal.request.history.created", { name })
+          else {
+            const keys = [...new Set(c.changed.map(keyOf))]
+            title =
+              keys.length === 0
+                ? t("portal.request.history.changedNothing", { name })
+                : keys.map((k) => t("workspace.ticket.history.changed", { name, field: label(k), from: formatValue(fmt, k, c.before?.[k]), to: formatValue(fmt, k, c.after[k]) })).join("; ")
           }
-          if (c.subject !== undefined) return null
-          if (c.action === "create") {
-            return (
-              <li key={`${c.at}-${i}`}>
-                {t("portal.request.history.created", { name })} · {when}
-              </li>
-            )
-          }
-          const keys = [...new Set(c.changed.map(keyOf))]
           return (
-            <li key={`${c.at}-${i}`}>
-              {keys.length === 0 ? t("portal.request.history.changedNothing", { name }) : null}
-              {keys.map((k, n) => (
-                <span key={k}>
-                  {n > 0 ? "; " : ""}
-                  {t("workspace.ticket.history.changed", { name, field: label(k), from: show(c.before?.[k]), to: show(c.after[k]) })}
-                </span>
-              ))}
-              {" · "}
-              {when}
-            </li>
+            <TimelineItem key={`${c.at}-${i}`}>
+              <TimelineMarker />
+              <TimelineTitle>{title}</TimelineTitle>
+              <TimelineDescription>
+                <TenantDateTime value={c.at} />
+              </TimelineDescription>
+            </TimelineItem>
           )
         })}
-      </ol>
+      </Timeline>
       {q.hasNextPage ? (
         <Button variant="outline" className="self-start" onClick={() => void q.fetchNextPage()}>
           {t("portal.request.history.more")}

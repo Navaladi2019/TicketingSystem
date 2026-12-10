@@ -23,6 +23,7 @@ import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
 import { Conversation, commentsKey, historyKey, History } from "./Activity"
+import { formatValue, type Formatter } from "./data"
 import {
   conflictsOf,
   isImmutable,
@@ -37,6 +38,8 @@ import {
 } from "./data"
 
 const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
+const FOCUS = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
+const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 ${FOCUS}`
 const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
 
 const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
@@ -70,11 +73,11 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
   const control = (() => {
     if (!editable || !EDITABLE.includes(kind)) return null
     if (kind === "boolean") {
-      return <input id={id} type="checkbox" className="size-4" checked={value === true} onChange={(e) => onCommit(name, e.target.checked)} />
+      return <input id={id} type="checkbox" className={`size-4 ${FOCUS}`} checked={value === true} onChange={(e) => onCommit(name, e.target.checked)} />
     }
     if (kind === "select" && opts) {
       return (
-        <select id={id} className="h-8 rounded-lg border border-input bg-transparent px-2" value={shown} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
+        <select id={id} className={CONTROL} value={shown} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
           {value === undefined || value === null ? <option value="" /> : null}
           {opts.map((o) => (
             <option key={String(o.value)} value={String(o.value)}>
@@ -110,7 +113,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
       },
       onBlur: commit,
     }
-    return kind === "textarea" ? <Textarea {...common} /> : <input {...common} type={kind === "date" ? "date" : kind === "email" ? "email" : "text"} inputMode={kind === "integer" ? "numeric" : undefined} className="h-8 rounded-lg border border-input bg-transparent px-2" />
+    return kind === "textarea" ? <Textarea {...common} /> : <input {...common} type={kind === "date" ? "date" : kind === "email" ? "email" : "text"} inputMode={kind === "integer" ? "numeric" : undefined} className={CONTROL} />
   })()
   return (
     <div className="flex flex-col gap-1 py-2" data-testid={`field-${name}`}>
@@ -131,29 +134,32 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
   )
 }
 
-function ConflictDialog({ change, current, schema, onDone, onCancel }: { change: Change; current: NavaRecord; schema: JsonSchema | undefined; onDone: (c: Change | undefined) => void; onCancel: () => void }) {
+function ConflictDialog({ change, current, schema, fmt, onDone, onCancel }: { change: Change; current: NavaRecord; schema: JsonSchema | undefined; fmt: Formatter; onDone: (c: Change | undefined) => void; onCancel: () => void }) {
   const t = useT()
   const conflicts = conflictsOf(change, current)
   const [choices, setChoices] = React.useState<Record<string, "mine" | "theirs">>({})
   const props = isRecord(schema?.properties) ? schema.properties : {}
   const label = (k: string) => (k === "state" ? t("workspace.queue.col.state") : labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {}))
-  const text = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : typeof v === "string" ? v : JSON.stringify(v))
+  const text = (k: string, v: unknown) => formatValue(fmt, k, v)
   const ready = conflicts.every((k) => choices[k] !== undefined)
   return (
     <Dialog open onOpenChange={(o) => (o ? undefined : onCancel())}>
       <DialogContent data-testid="conflict-dialog" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("workspace.ticket.conflict.title")}</DialogTitle>
-          <DialogDescription>{conflicts.length > 0 ? t("workspace.ticket.conflict.body") : t("workspace.ticket.conflict.noOverlap")}</DialogDescription>
+          <DialogDescription>
+            <span className="mb-1 block font-medium tabular-nums">{t("workspace.ticket.conflict.version", { version: current.version })}</span>
+            {conflicts.length > 0 ? t("workspace.ticket.conflict.body") : t("workspace.ticket.conflict.noOverlap")}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {conflicts.map((k) => (
-            <fieldset key={k} className="flex flex-col gap-1 rounded-lg border p-2">
+            <fieldset key={k} className="flex flex-col gap-1 rounded-lg border bg-card p-2">
               <legend className="px-1 text-sm font-medium">{label(k)}</legend>
               {(["theirs", "mine"] as const).map((c) => (
                 <label key={c} className="flex items-center gap-2 text-sm">
                   <input type="radio" name={`conflict-${k}`} checked={choices[k] === c} onChange={() => setChoices((p) => ({ ...p, [k]: c }))} />
-                  {c === "theirs" ? t("workspace.ticket.conflict.theirs", { value: text(valueOf(current, k)) }) : t("workspace.ticket.conflict.mine", { value: text(k === "state" ? change.state : change.patch[k]) })}
+                  {c === "theirs" ? t("workspace.ticket.conflict.theirs", { value: text(k, valueOf(current, k)) }) : t("workspace.ticket.conflict.mine", { value: text(k, k === "state" ? change.state : change.patch[k]) })}
                 </label>
               ))}
             </fieldset>
@@ -234,7 +240,12 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const r = record.data?.record
   const schema = model.data?.schema
   const states = model.data?.states
-  const names = usePrincipalNames([idOf(r?.data.requester), idOf(r?.data.assignee)].filter((x): x is string => x !== undefined), tenantId ?? "")
+  const conflictIds = conflict ? [...Object.values(conflict.change.patch), ...Object.values(conflict.change.base), ...["assignee", "requester"].map((k) => conflict.current.data[k])] : []
+  const names = usePrincipalNames(
+    [idOf(r?.data.requester), idOf(r?.data.assignee), ...conflictIds.map(idOf)].filter((x): x is string => x !== undefined),
+    tenantId ?? "",
+  )
+  const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
 
   /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
   async function submit(change: Change, o: { toast?: (saved: NavaRecord) => ToastState; report?: boolean } = {}): Promise<Saved> {
@@ -373,12 +384,13 @@ export function Ticket({ type, id }: { type: string; id: string }) {
         </p>
       ) : null}
       {toast ? (
-        <div role="status" data-testid="ticket-toast" className="flex items-center gap-3 rounded-md border bg-card p-2 text-sm">
+        <div role="status" data-testid="ticket-toast" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-nava-scrim px-4 py-2 text-sm text-nava-text-inv shadow-lg">
           <span>{toast.text}</span>
           {toast.undo ? (
             <Button
               size="sm"
               variant="outline"
+              className="border-white/40 bg-transparent text-nava-text-inv hover:bg-white/10 hover:text-nava-text-inv dark:bg-transparent"
               disabled={saving}
               onClick={() => {
                 const u = toast.undo!
@@ -392,27 +404,27 @@ export function Ticket({ type, id }: { type: string; id: string }) {
         </div>
       ) : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Tabs defaultValue="conversation">
-          <TabsList>
+        <Tabs defaultValue="conversation" className="self-start rounded-xl border bg-card">
+          <TabsList variant="line" className="w-full justify-start border-b px-3">
             <TabsTrigger value="conversation">{t("workspace.ticket.conversation")}</TabsTrigger>
             <TabsTrigger value="history">{t("workspace.ticket.history")}</TabsTrigger>
           </TabsList>
-          <TabsContent value="conversation" className="pt-3">
+          <TabsContent value="conversation" className="p-4">
             <Conversation type={type} id={id} tenantId={tenantId} canInternal={canInternal} onDirty={composerDirty} />
           </TabsContent>
-          <TabsContent value="history" className="pt-3">
-            <History type={type} id={id} tenantId={tenantId} schema={schema} />
+          <TabsContent value="history" className="p-4">
+            <History type={type} id={id} tenantId={tenantId} schema={schema} groups={groups} />
           </TabsContent>
         </Tabs>
-        <aside aria-label={t("workspace.ticket.details")} className="flex flex-col divide-y rounded-lg border p-3" data-testid="ticket-details">
-          <h2 className="pb-2 text-sm font-semibold uppercase text-muted-foreground">{t("workspace.ticket.details")}</h2>
+        <aside aria-label={t("workspace.ticket.details")} className="flex flex-col divide-y self-start rounded-xl border bg-card p-4" data-testid="ticket-details">
+          <h2 className="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.details")}</h2>
           {stateKnown ? (
             <div className="flex flex-col gap-1 py-2" data-testid="field-state">
               <label htmlFor="ticket-state" className="text-sm text-muted-foreground">
                 {t("workspace.queue.col.state")}
               </label>
               {canWrite && writable.has("state") && next.length > 0 ? (
-                <select id="ticket-state" className="h-8 rounded-lg border border-input bg-transparent px-2" value={r.state} disabled={saving} onChange={(e) => changeState(e.target.value)}>
+                <select id="ticket-state" className={CONTROL} value={r.state} disabled={saving} onChange={(e) => changeState(e.target.value)}>
                   <option value={r.state}>{r.state}</option>
                   {next.map((s) => (
                     <option key={s} value={s}>
@@ -433,6 +445,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           ))}
           {requester || readable.has("assignee") || readable.has("assignment_group") ? (
             <div className="flex flex-col py-2" data-testid="ticket-people">
+              <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.people")}</h2>
               {requester ? (
                 <p className="py-1">
                   <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.requester")}</span>
@@ -447,7 +460,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
                   {canWrite && writable.has("assignment_group") && groups.length > 0 ? (
                     <select
                       id="ticket-group"
-                      className="h-8 rounded-lg border border-input bg-transparent px-2"
+                      className={CONTROL}
                       value={currentGroup ?? ""}
                       disabled={saving}
                       onChange={(e) => {
@@ -478,11 +491,23 @@ export function Ticket({ type, id }: { type: string; id: string }) {
               ) : null}
             </div>
           ) : null}
+          <div className="flex flex-col py-2 tabular-nums" data-testid="ticket-dates">
+            <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.dates")}</h2>
+            <p className="py-1">
+              <span className="block text-sm text-muted-foreground">{t("portal.request.raised")}</span>
+              <TenantDateTime value={r.created_at} />
+            </p>
+            <p className="py-1">
+              <span className="block text-sm text-muted-foreground">{t("portal.request.updated")}</span>
+              <TenantDateTime value={r.updated_at} />
+            </p>
+          </div>
         </aside>
       </div>
       {conflict ? (
         <ConflictDialog
           key={conflict.current.version}
+          fmt={fmt}
           change={conflict.change}
           current={conflict.current}
           schema={schema}
@@ -502,7 +527,12 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           <label htmlFor="resolve-message" className="text-sm font-medium">
             {t("workspace.ticket.resolve.message")}
           </label>
-          <Textarea id="resolve-message" value={resolveText} readOnly={replySent || saving} onChange={(e) => setResolveText(e.target.value)} />
+          <Textarea id="resolve-message" value={resolveText} readOnly={replySent || saving} aria-invalid={resolveText.length > 65536 || undefined} aria-describedby={resolveText.length > 65536 ? "resolve-too-long" : undefined} onChange={(e) => setResolveText(e.target.value)} />
+          {resolveText.length > 65536 ? (
+            <p id="resolve-too-long" className="text-sm text-destructive">
+              {t("portal.request.comments.tooLong")}
+            </p>
+          ) : null}
           {resolveError ? (
             <p role="alert" className="text-sm text-destructive">
               {resolveError}

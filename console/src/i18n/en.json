@@ -221,5 +221,9 @@
   "workspace.ticket.resolve.retry": "Retry",
   "workspace.ticket.resolve.cancel": "Cancel",
   "workspace.ticket.resolve.replyFailed": "The reply was not sent, so the ticket is not resolved. Try again.",
-  "workspace.ticket.resolve.notResolved": "Reply sent; ticket not resolved. Retry."
+  "workspace.ticket.resolve.notResolved": "Reply sent; ticket not resolved. Retry.",
+  "workspace.ticket.composer.noteDenied": "You can no longer add work notes on this ticket type. Your note is kept here and was not sent; copy it before you clear it.",
+  "workspace.ticket.conflict.version": "Current version: {version}",
+  "workspace.ticket.people": "People",
+  "workspace.ticket.dates": "Dates"
 }
