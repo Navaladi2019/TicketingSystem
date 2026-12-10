@@ -7,10 +7,11 @@
 package server_test
 
 import (
-	"fmt"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -315,6 +317,23 @@ func TestTenantThemeIsolation(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Tenant B's role cannot insert a row that carries tenant A's id: RLS refuses the statement itself.
+func TestTenantThemeIsolationInsertForAnotherTenant(t *testing.T) {
+	e := newETEnv(t)
+	var insErr error
+	_ = tenancy.InTenantTx(t.Context(), e.pool, e.b.id, func(tx pgx.Tx) error {
+		_, insErr = tx.Exec(t.Context(), `INSERT INTO tenant_theme (tenant_id, body) VALUES ($1, '{"light":{}}')`, e.a.id)
+		return errors.New("roll back")
+	})
+	var pg *pgconn.PgError
+	if !errors.As(insErr, &pg) || pg.Code != "42501" || !strings.Contains(pg.Message, "row-level security") {
+		t.Errorf("insert as tenant B for tenant A: %v, want 42501 from row-level security", insErr)
+	}
+	if n := thRows(t, e, e.a.id); n != 0 {
+		t.Errorf("%d rows of tenant A after a refused insert", n)
 	}
 }
 
