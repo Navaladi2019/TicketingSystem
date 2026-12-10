@@ -5,7 +5,7 @@ import { UiLabelsProvider } from "@nava/ui"
 import type { NavaClient } from "@nava/sdk"
 
 import { ApiProvider } from "~/api/context"
-import { signIn, switchTenant, useSession, type Session } from "~/auth/session"
+import { signIn, signOut, useSession, type Session } from "~/auth/session"
 import { ME_KEY } from "~/hooks/useMe"
 import { I18nProvider, resolveLocale, uiLabels, useI18n } from "~/i18n/i18n"
 import { createAppRouter, type RouterExtras } from "~/routes/router"
@@ -25,7 +25,7 @@ function Gate({ queryClient, updateAvailable, extras }: { queryClient: QueryClie
     case "signed-out":
       return <SignedOutState tenant={lastTenant.current} onSignIn={() => void signIn("/")} />
     case "error":
-      return <SignInErrorState error={session.error ?? "callback"} tenant={lastTenant.current} onSignIn={() => void (session.error === "refused" ? switchTenant() : signIn("/"))} />
+      return <SignInErrorState error={session.error ?? "callback"} tenant={lastTenant.current} onSignIn={() => (session.error === "refused" ? signOut() : void signIn("/"))} />
     default:
       return (
         <div className="grid min-h-svh place-items-center">

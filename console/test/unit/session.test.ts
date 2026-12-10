@@ -200,6 +200,7 @@ describe("getToken: lazy single-flight refresh", () => {
 
   it("goes straight to the sign-in redirect when the refresh is refused, and never retries with the old token", async () => {
     const { h } = await signedIn({ expires_in: 300 })
+    h.session.markApiAccepted()
     h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
     h.clock.t += 280 * 1000
     h.redirects.length = 0
@@ -214,6 +215,7 @@ describe("getToken: lazy single-flight refresh", () => {
 
   it("a refused refresh starts exactly one sign-in redirect, however many callers wait", async () => {
     const { h } = await signedIn({ expires_in: 300 })
+    h.session.markApiAccepted()
     h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
     h.clock.t += 280 * 1000
     h.redirects.length = 0
@@ -253,12 +255,24 @@ describe("getToken: lazy single-flight refresh", () => {
     expect(h.clearCache).toHaveBeenCalled()
   })
 
-  it("a fresh sign-in after a refusal asks Keycloak for a login prompt", async () => {
+  it("signing out from the refused screen posts Keycloak's logout with the ID token", async () => {
     const { h } = await signedIn()
     h.session.expire()
+    h.session.signOut()
+    expect(h.posts).toHaveLength(1)
+    expect(h.posts[0]!.fields.id_token_hint).toBeTruthy()
+    expect(h.session.getSnapshot().phase).toBe("signed-out")
+  })
+
+  it("a refused token refresh before any API call succeeded shows the error, no redirect", async () => {
+    const { h } = await signedIn({ expires_in: 30 }) // under the refresh window: getToken() refreshes
     h.redirects.length = 0
-    await h.session.switchTenant()
-    expect(new URL(h.redirects[0]!).searchParams.get("prompt")).toBe("login")
+    h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+    expect(h.redirects).toEqual([])
+    expect(h.session.getSnapshot()).toMatchObject({ phase: "error", error: "refused" })
+    h.session.signOut()
+    expect(h.posts[0]!.fields.id_token_hint).toBeTruthy()
   })
 
   it("a 401 that survived the retry ends the session with a sign-in redirect", async () => {

@@ -112,6 +112,8 @@ export function createSession(deps: SessionDeps) {
   // True once any API call has succeeded since this sign-in. In memory only (ADR-013 D3). A 401 before that
   // means the platform never accepted this user, so redirecting would loop through Keycloak forever.
   let apiAccepted = false
+  // The ID token kept (memory only) on the "refused" screen, so its button can sign out at Keycloak (ADR-013-E4).
+  let refusedIdToken: string | null = null
   let state: SessionState = { phase: "starting", claims: {} }
   const listeners = new Set<() => void>()
 
@@ -204,9 +206,17 @@ export function createSession(deps: SessionDeps) {
     return started
   }
 
-  function endedBy(redirectBack: boolean): SessionEndedError {
+  /** The platform never accepted this user: an error screen, not a redirect that Keycloak answers at once. */
+  function refuse(idToken: string | undefined): void {
+    refusedIdToken = idToken ?? null
+    set({ phase: "error", error: "refused", claims: {} })
+  }
+
+  function endedBy(redirectBack: boolean, idToken?: string): SessionEndedError {
     dropTokens()
-    if (redirectBack && state.phase !== "redirecting") {
+    if (redirectBack && !apiAccepted && state.phase === "authenticated") {
+      refuse(idToken)
+    } else if (redirectBack && state.phase !== "redirecting") {
       // Mark it now, not after signIn's first await, so a second caller sees one redirect under way.
       set({ phase: "redirecting", claims: {} })
       void signIn(here())
@@ -217,6 +227,7 @@ export function createSession(deps: SessionDeps) {
   async function doRefresh(): Promise<void> {
     const current = tokens
     if (!current) throw endedBy(true)
+    const idToken = current.id
     // The refresh token is consumed by this one request. Whatever happens, it is never used again.
     tokens = null
     const mine = generation
@@ -225,14 +236,14 @@ export function createSession(deps: SessionDeps) {
       fresh = await deps.refreshTokens(deps.config, current.refresh)
     } catch {
       // Cleared meanwhile (sign-out, tenant switch...): that path already owns the next step.
-      throw mine === generation ? endedBy(true) : new SessionEndedError()
+      throw mine === generation ? endedBy(true, idToken) : new SessionEndedError()
     }
     // A refresh that lands after the session was cleared must not bring it back.
     if (mine !== generation) throw new SessionEndedError()
     try {
       adopt(fresh)
     } catch {
-      throw endedBy(true)
+      throw endedBy(true, idToken)
     }
   }
 
@@ -260,7 +271,8 @@ export function createSession(deps: SessionDeps) {
   }
 
   function signOut(): void {
-    const idToken = tokens?.id
+    const idToken = tokens?.id ?? refusedIdToken ?? undefined
+    refusedIdToken = null
     clearEverything("signed-out")
     deps.channel?.post({ type: "logout" })
     // A form POST, so the ID token never appears in a URL, history entry or log.
@@ -276,11 +288,12 @@ export function createSession(deps: SessionDeps) {
   /** A 401 that survived the one retry: the session is not good any more. */
   function expire(): void {
     if (state.phase !== "authenticated") return
+    const idToken = tokens?.id
     dropTokens()
     deps.clearCache()
     if (!apiAccepted) {
-      // Refused before any call worked: show an error; the user's button asks Keycloak for a fresh login.
-      set({ phase: "error", error: "refused", claims: {} })
+      // Refused before any call worked: show an error; its button signs out at Keycloak (needs the ID token).
+      refuse(idToken)
       return
     }
     void signIn(here())
