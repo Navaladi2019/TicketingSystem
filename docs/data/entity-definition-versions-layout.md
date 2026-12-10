@@ -13,11 +13,13 @@ flowchart LR
   S -- absent --> K["keep the current version's"]
   S -- null --> N["no layout (NULL)"]
   S -- object --> C["ParseLayout: shape"]
-  C --> V["CompileNew: ADR-014 L2<br/>against this version's schema"]
-  K --> V
+  C --> B{"schema change<br/>Breaking?"}
+  K --> B
+  N --> B
+  B -- yes --> X["422 schema_breaking_change<br/>nothing written"]
+  B -- no --> V["CheckLayout: ADR-014 L2<br/>against this version's schema"]
   V -- refused --> E["422 invalid_layout<br/>nothing written"]
   V --> W["version N+1"]
-  N --> W
 ```
 
 | Point | How |

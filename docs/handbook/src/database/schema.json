@@ -1660,6 +1660,12 @@
           "type": "text",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "layout",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [

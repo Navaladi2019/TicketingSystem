@@ -443,6 +443,13 @@ stories:
     evidence:
       - docs/acceptance/S46/README.md
       - docs/acceptance/S46/fresh-stack-run.txt
+  - id: S54
+    issue: TICK-1424
+    title: "Form layout in the ticket type definition"
+    status: in-progress
+    bruno: [S54]
+    evidence:
+      - docs/acceptance/S54/README.md
   - id: S57
     issue: TICK-1443
     title: "Draft screens: five future console screens to try on mock data"

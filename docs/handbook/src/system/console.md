@@ -158,7 +158,7 @@ The development realm allows `http://localhost:5173` as a web origin of `nava-we
 | AI workflow suggestion | `/drafts/suggestion` | [ADR-012](../adr/adr-012.md): `suggest` autonomy, accept or reject | No story yet: ADR-012 |
 | Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
 | AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md) | TICK-1429 (change requests, `:evaluate`, groups) and TICK-1434 (the AI drafter) |
-| Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout` | TICK-1428 |
+| Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | TICK-1428 |
 
 ### Making a draft real
 
