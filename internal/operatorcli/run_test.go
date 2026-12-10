@@ -741,3 +741,58 @@ func TestSAMLNeedsItsSettings(t *testing.T) {
 		t.Errorf("exit %d: %s", r.code, r.stderr)
 	}
 }
+
+func TestMistypedCommandNeverEchoesArguments(t *testing.T) {
+	r := run(t, baseEnv(), nil, "", "create", "--setting", "clientSecret="+testIdPSec)
+	if r.code != ExitUsage {
+		t.Errorf("exit %d", r.code)
+	}
+	noSecrets(t, r)
+	f := newFake(t)
+	r = run(t, baseEnv(), nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", testIdPSec)
+	if r.code != ExitUsage {
+		t.Errorf("exit %d", r.code)
+	}
+	noSecrets(t, r)
+}
+
+func TestRedactionHappensBeforeTheCut(t *testing.T) {
+	f := newFake(t)
+	// The secret starts before byte 200 and ends after it.
+	title := strings.Repeat("x", 190) + testIdPSec + " tail"
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		problemJSON(w, 422, "invalid_idp_config", title)
+	}
+	for _, out := range []string{"text", "json"} {
+		r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k", "--output", out)...)
+		noSecrets(t, r)
+		if strings.Contains(r.stderr+r.stdout, testIdPSec[:8]) {
+			t.Errorf("%s: part of the secret shown: %s %s", out, r.stdout, r.stderr)
+		}
+	}
+}
+
+func TestSAMLIgnoresIdPSecretEnv(t *testing.T) {
+	f := newFake(t)
+	var got map[string]any
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
+		got = body
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"tenant_id":"t","state":"active"}`)
+	}
+	r := run(t, baseEnv(), nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
+		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e",
+		"--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
+	cfg := got["identity_provider"].(map[string]any)["config"].(map[string]any)
+	if _, ok := cfg["clientSecret"]; r.code != ExitOK || ok {
+		t.Errorf("exit %d cfg %v", r.code, cfg)
+	}
+	// With a provider chosen at a prompt, OIDC still gets the secret.
+	term := &fakeTerm{interactive: true}
+	stdin := "a@acme.example\nacme.example\noidc\ncid\nhttps://a/auth\nhttps://a/token\nhttps://a/jwks\n"
+	r = run(t, baseEnv(), term, stdin, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o")
+	cfg = got["identity_provider"].(map[string]any)["config"].(map[string]any)
+	if r.code != ExitOK || cfg["clientSecret"] != testIdPSec {
+		t.Errorf("oidc via prompt: exit %d cfg %v: %s", r.code, cfg, r.stderr)
+	}
+}

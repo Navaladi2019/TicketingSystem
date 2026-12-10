@@ -137,7 +137,7 @@ func Run(ctx context.Context, args []string, env Env) int {
 		return ExitOK
 	}
 	if len(args) < 2 || args[0] != "tenant" || args[1] != "create" {
-		fmt.Fprintf(env.Stderr, "nava-operator: unknown command %q\n\n%s", strings.Join(args, " "), usageText)
+		fmt.Fprintf(env.Stderr, "nava-operator: unknown command (run it as: nava-operator tenant create)\n\n%s", usageText)
 		return ExitUsage
 	}
 	c := &cmd{env: env}
@@ -206,7 +206,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 		return c.fail(usagef("%v", err))
 	}
 	if fs.NArg() > 0 {
-		return c.fail(usagef("unexpected argument %q", fs.Arg(0)))
+		return c.fail(usagef("unexpected argument (flags look like --name value)"))
 	}
 	switch *output {
 	case "text":
@@ -363,9 +363,6 @@ func (c *cmd) buildRequest(file, adminMail, display, provider, idpName string, d
 		}
 		req.IdentityProvider.Config[k] = v
 	}
-	if v := c.env.Getenv(idpSecretEnv); v != "" && req.IdentityProvider.Config["clientSecret"] == "" {
-		req.IdentityProvider.Config["clientSecret"] = v
-	}
 	return req, nil
 }
 
@@ -445,6 +442,11 @@ func (c *cmd) complete(ctx context.Context, r *onboardRequest) error {
 	}
 	if p := r.IdentityProvider.ProviderID; p != "" && p != "oidc" && p != "saml" {
 		return usagef("--provider must be oidc or saml")
+	}
+	// The client secret from the environment is for OIDC only: the SAML
+	// allow-list has no clientSecret. The provider may have come from a prompt.
+	if v := c.env.Getenv(idpSecretEnv); v != "" && r.IdentityProvider.ProviderID == "oidc" && r.IdentityProvider.Config["clientSecret"] == "" {
+		r.IdentityProvider.Config["clientSecret"] = v
 	}
 	{
 		for _, k := range requiredSettings(r.IdentityProvider.ProviderID) {
@@ -678,21 +680,21 @@ func (c *cmd) onboard(ctx context.Context, apiBase, token, idemKey string, r *on
 	}
 	msg := c.explain(status, &p, jsonBody)
 	if status == http.StatusTooManyRequests {
-		if ra := clean(hdr.Get("Retry-After")); ra != "" {
-			msg += "\n  Retry-After: " + c.redact(ra)
+		if ra := c.clean(hdr.Get("Retry-After")); ra != "" {
+			msg += "\n  Retry-After: " + ra
 		}
 	}
 	fmt.Fprintf(c.env.Stderr, "nava-operator: %s\n", msg)
 	if exit == ExitRetry {
 		fmt.Fprintf(c.env.Stderr, "Safe to retry: run it again with --idempotency-key %s and the same input.\n", idemKey)
 	}
-	out := map[string]any{"result": "refused", "http_status": status, "code": c.redact(clean(p.Code)), "title": c.redact(clean(p.Title)), "idempotency_key": idemKey}
+	out := map[string]any{"result": "refused", "http_status": status, "code": c.clean(p.Code), "title": c.clean(p.Title), "idempotency_key": idemKey}
 	if exit == ExitRetry {
 		out["result"] = "retry"
 	}
 	var ptrs []string
 	for _, e := range p.Errors {
-		ptrs = append(ptrs, c.redact(clean(e.Pointer)))
+		ptrs = append(ptrs, c.clean(e.Pointer))
 	}
 	if len(ptrs) > 0 {
 		out["pointers"] = ptrs
@@ -728,19 +730,19 @@ func (c *cmd) explain(status int, p *problem, jsonBody bool) string {
 		}
 	}
 	parts := []string{fmt.Sprintf("HTTP %d", status)}
-	if t := c.redact(clean(p.Title)); t != "" {
+	if t := c.clean(p.Title); t != "" {
 		parts = append(parts, t)
 	}
 	if p.Code != "" {
-		parts = append(parts, "code "+c.redact(clean(p.Code)))
+		parts = append(parts, "code "+c.clean(p.Code))
 	}
 	s := strings.Join(parts, ": ")
 	if len(p.Errors) > 0 {
 		var fields []string
 		for _, e := range p.Errors {
-			f := c.redact(clean(e.Pointer))
+			f := c.clean(e.Pointer)
 			if e.Rule != "" {
-				f += " (" + c.redact(clean(e.Rule)) + ")"
+				f += " (" + c.clean(e.Rule) + ")"
 			}
 			fields = append(fields, f)
 		}
@@ -763,17 +765,21 @@ func (c *cmd) redact(s string) string {
 	return s
 }
 
-// clean drops control characters from text a server sent.
-func clean(s string) string {
-	if len(s) > 200 {
-		s = s[:200]
-	}
-	return strings.Map(func(r rune) rune {
+// clean hides every known secret in text a server sent, then drops control
+// characters and cuts it to 200 bytes. Hiding comes first, so a secret that
+// crosses the cut is not shown in part.
+func (c *cmd) clean(s string) string {
+	s = c.redact(s)
+	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return -1
 		}
 		return r
 	}, s)
+	if len(s) > 200 {
+		s = strings.ToValidUTF8(s[:200], "")
+	}
+	return s
 }
 
 // result prints the JSON object when --output json, and returns the code.
