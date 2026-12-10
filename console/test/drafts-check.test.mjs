@@ -72,7 +72,7 @@ async function consoleBuild(mode) {
   const was = process.env.VITE_NAVA_DRAFTS
   process.env.VITE_NAVA_DRAFTS = "1"
   try {
-    await build({ configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)), mode, logLevel: "silent", build: { outDir: out, emptyOutDir: true } })
+    await build({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)), mode, logLevel: "silent", build: { outDir: out, emptyOutDir: true } })
   } finally {
     if (was === undefined) delete process.env.VITE_NAVA_DRAFTS
     else process.env.VITE_NAVA_DRAFTS = was
