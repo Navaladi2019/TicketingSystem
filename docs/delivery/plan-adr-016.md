@@ -4,7 +4,7 @@ id: PLAN-016
 title: Implementing ADR-016 (operator lists, suspends and sees tenants)
 adr: "[[ADR-016-operator-tenant-management]] (ACCEPTED 2026-12-10, TICK-1479; PR #1239)"
 issue: TICK-1487
-status: DRAFT, awaiting the Solution Architect's plan verdict
+status: APPROVED (2026-12-11, PLAN VERDICT by the Solution Architect on TICK-1487)
 date: 2026-12-11
 owner: Technical Lead
 ---
@@ -99,18 +99,18 @@ gantt
 | **D-16-6** | **The console notice is in S67**, where it can first be seen. It touches files every console story touches, so it starts when none is open. S67 is not accepted without it. |
 | **D-16-7** | **No grooming meeting** (precedent D-15-8): the ADR had a critique round and a re-check, and fixes the tests. The comprehension Goldfish ran on the three stories, the readiness Goldfish on the nine code tasks. |
 
-## Question for the Solution Architect
+## Question, answered by the Solution Architect (TICK-1487, 2026-12-11)
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
-| Q1 | The ADR gives onboarding replayed on a suspended tenant "409 `tenant_suspended`". `api/errors.yaml` allows one status per code, and D5 makes that code a 403. | A second code, `onboarding_tenant_suspended` (409) |
+| Q1 | The ADR gave onboarding replayed on a suspended tenant "409 `tenant_suspended`". `api/errors.yaml` allows one status per code, and D5 makes that code a 403. | A second code, `onboarding_tenant_suspended` (409); ADR-016 now says so |
 
 ## Upgrade, for an installation that already has tenants
 
 1. Deploy S63 everywhere, every worker included.
-2. `nava-operator tenant list --state provisioning`. Finish each by repeating its original request with its original key. The rest stay stuck.
+2. `nava-operator tenant list --state provisioning`. Finish each by repeating its original request with its original key. The rest stay stuck. **Start no new onboarding from here until step 4 is done.**
 3. Import the realm `nava-operators`, create each operator, have them set up their code.
-4. Deploy S67 with the new `NAVA_OPERATORS` and issuers.
+4. List `provisioning` tenants again and finish any new one. Then deploy S67 with the new `NAVA_OPERATORS` and issuers.
 5. `tools/realm-upgrade --remove-operators`.
 
 There is no going back past step 4 once a tenant is suspended: an older `nava-onboard` can't reactivate it.
