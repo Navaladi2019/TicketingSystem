@@ -245,8 +245,8 @@ because any schema change that could break it is already Breaking.
 
 **Versions.** Each layout publish is a full version of the type, so the type's
 versions include its layout edits (ADR-014 L-R3: revisit above 100 on one
-type). Each also writes its `publish` audit entry. The entry's diff covers the
-schema, so for a layout-only publish it is empty.
+type). Each also writes its `publish` audit entry, whose diff shows the layout
+before and after ([what the entry covers](../database/audit.md#what-an-entity-type-versions-entry-covers)).
 
 ## Notes
 
