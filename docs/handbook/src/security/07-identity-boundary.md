@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/deprovisioning-identity-boundary.md, docs/security/identity-ci5.md, internal/groupsync, internal/identity/keycloak/directory.go, internal/identity/keycloak/admin.go, internal/identity/pgstore, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/security/deprovisioning-identity-boundary.md]
-adrs: [ADR-001]
+adrs: [ADR-001, ADR-013-A1]
 invariants: [I2]
-stories: [S3, S4, S5]
-tables: [principals, groups]
+stories: [S3, S4, S5, S58]
+tables: [principals, principal_preferences, groups]
 packages: [internal/groupsync, internal/identitystack, internal/tenancy/isolation]
-tests: [TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404]
+tests: [TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal]
 ---
 
 ## Boundary
@@ -69,6 +69,20 @@ sequenceDiagram
     API-->>U: 200 without A1, or 401 tenant_unresolved
 ```
 
+## A person's own preferences (S58, story branch)
+
+`principal_preferences` holds one person's display time zone in one tenant
+([ADR-013-A1](../adr/adr-013-a1.md)). Two boundaries apply:
+
+- **Between tenants, the database.** Forced RLS with the tenant predicate, and
+  a foreign key that includes `tenant_id`. `nava_worker`, `nava_relay` and
+  `nava_groupsync` have no privilege on the table, so no workflow can read a
+  display preference and use it for business time.
+- **Within a tenant, the application only.** The store uses the tenant and
+  principal ids of the token's principal, and the body may not name either.
+  No database rule stops a handler bug from reaching a colleague's row: this
+  is `AR-TICK-1448-01` below.
+
 ## Proving tests
 
 The eight T26 cases (TICK-82), one named test or registered path each:
@@ -93,6 +107,15 @@ Group sync and invitations across tenants: `TestHostileSnapshotNeverTouchesAnoth
 `TestInviteCannotEnrolAnotherTenantsUser`, `TestInviteCannotSquatAnotherTenantsEmail`,
 `TestGetMeTombstonedAndDisabledPrincipals`.
 
+A person's own preferences:
+
+| Case | Test |
+|---|---|
+| A token aimed at another tenant changes only its own row | `TestMyTimeZoneCrossTenant` |
+| A body naming a colleague is refused and changes nothing | `TestMyTimeZoneSameTenantProbe` |
+| An integration principal gets `403`, and a raw insert fails | `TestMyTimeZoneIntegrationPrincipal` |
+| No role but `nava_app` has a privilege; `nava_app` has no `DELETE` | `TestPrincipalPreferencesGrants` |
+
 A user deleted while a tenant is read:
 
 | Case | Test | Runs on |
@@ -112,7 +135,7 @@ succeed), so a case that never had the access cannot pass.
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-022,AR-030,AR-036,AR-038,AR-045,AR-S8-01,AR-TICK-529-04,AR-TICK-1113-01 -->
+<!-- gen:accepted-risks ids=AR-022,AR-030,AR-036,AR-038,AR-045,AR-S8-01,AR-TICK-529-04,AR-TICK-1113-01,AR-TICK-1448-01,AR-TICK-1448-02 -->
 
 ## Related
 

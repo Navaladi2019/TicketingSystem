@@ -443,6 +443,11 @@ stories:
     evidence:
       - docs/acceptance/S46/README.md
       - docs/acceptance/S46/fresh-stack-run.txt
+  - id: S58
+    issue: TICK-1450
+    title: "Your own time zone in the console"
+    status: in-progress
+    bruno: [S58]
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story
