@@ -101,6 +101,42 @@ func TestClassifyImages(t *testing.T) {
 	}
 }
 
+const rootPackageJSON = `{"workspaces": ["sdk/ts", "widget", "forms-core"]}`
+
+// The nava-core Dockerfile copies each npm workspace by hand, and the thin
+// images build the widget and console on the runner, where every workspace is
+// present: a change to the workspaces or their dependencies needs the real
+// images.
+func TestClassifyImagesWorkspaces(t *testing.T) {
+	root := map[string]string{"package.json": rootPackageJSON}
+	for _, tc := range []struct {
+		name       string
+		file       string
+		base, head map[string]string
+		want       string
+	}{
+		{name: "root package.json", file: "package.json", base: root, head: root, want: imagesReal},
+		{name: "lockfile", file: "package-lock.json", base: root, head: root, want: imagesReal},
+		{name: "a workspace's package.json", file: "forms-core/package.json", base: root, head: root, want: imagesReal},
+		{name: "a nested workspace's package.json", file: "sdk/ts/package.json", base: root, head: root, want: imagesReal},
+		{name: "a workspace the change removes", file: "forms-core/package.json", base: root, head: map[string]string{"package.json": `{"workspaces": ["widget"]}`}, want: imagesReal},
+		{name: "a workspace the change adds", file: "tokens/package.json", base: root, head: map[string]string{"package.json": `{"workspaces": ["widget", "tokens"]}`}, want: imagesReal},
+		{name: "a workspace glob", file: "packages/a/package.json", base: root, head: map[string]string{"package.json": `{"workspaces": ["packages/*"]}`}, want: imagesReal},
+		{name: "the root package.json is not JSON", file: "examples/host-app/package.json", base: root, head: map[string]string{"package.json": "{"}, want: imagesReal},
+		{name: "a package.json outside the workspaces", file: "examples/host-app/package.json", base: root, head: root, want: imagesThin},
+		{name: "another package's lockfile", file: "tools/bruno/package-lock.json", base: root, head: root, want: imagesThin},
+		{name: "a workspace's source", file: "forms-core/src/index.ts", base: root, head: root, want: imagesThin},
+		{name: "no root package.json", file: "tools/bruno/package.json", want: imagesThin},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, reasons := classifyImages([]string{tc.file}, mapReader(tc.base), mapReader(tc.head))
+			if got != tc.want {
+				t.Errorf("classifyImages(%q) = %s, want %s; reasons %q", tc.file, got, tc.want, reasons)
+			}
+		})
+	}
+}
+
 // A compose file that cannot be read on one side is treated as changed.
 func TestClassifyImagesReadError(t *testing.T) {
 	fail := func(string) ([]byte, error) { return nil, errors.New("boom") }

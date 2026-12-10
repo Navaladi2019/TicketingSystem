@@ -22,8 +22,8 @@
 //
 // With -images it prints instead how the stack job builds its images
 // (TICK-628): real (the deploy/compose Dockerfiles, as main always does) when
-// the change touches a Dockerfile, .dockerignore, go.mod, go.sum or a compose
-// build: block, else thin (deploy/compose/Dockerfile.ci over binaries built
+// the change touches a Dockerfile, .dockerignore, go.mod, go.sum, an npm
+// workspace package file or a compose build: block, else thin (deploy/compose/Dockerfile.ci over binaries built
 // on the runner, make image-ci IMAGE_THIN=1).
 //
 // Usage: cichanged [-base origin/main] [-v] [-areas | -images]. -v prints why
