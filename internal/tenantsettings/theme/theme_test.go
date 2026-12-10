@@ -200,3 +200,16 @@ func TestAllowListAndFonts(t *testing.T) {
 		t.Fatalf("allow-list has %d tokens, want 14", got)
 	}
 }
+
+func TestFailureStringAndParseStored(t *testing.T) {
+	if got := (Failure{ModeDark, "text/bg", 1.5, 4.5}).String(); got != "dark text/bg 1.50 (needs 4.5)" {
+		t.Errorf("String = %q", got)
+	}
+	th, err := ParseStored([]byte(`{"dark":{"color-accent":"#fff"}}`))
+	if err != nil || th.Light == nil || th.Dark["color-accent"] != "#fff" {
+		t.Errorf("ParseStored = %+v, %v", th, err)
+	}
+	if _, err := ParseStored([]byte(`[`)); err == nil {
+		t.Error("a bad body parsed")
+	}
+}
