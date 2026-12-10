@@ -172,6 +172,18 @@
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
     "403": "Unreachable since TICK-1393: every authenticated member reads the zone (ADR-013 D6). The response stays documented, because removing one breaks the additive-only rule."
   },
+  "getMyTimeZone": {
+    "403": "The route has no role check: any signed-in user reads their own zone, so no request can cause a 403.",
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "putMyTimeZone": {
+    "403": "Needs an integration (service-account) token, which the seed does not provision; internal/server TestMyTimeZoneIntegrationPrincipal asserts it.",
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
   "putTenantTimeZone": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",

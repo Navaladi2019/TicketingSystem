@@ -336,6 +336,8 @@ func tenantSettingsError(err error) error {
 		// The CHECK backstop: the Go policy let a value through that the
 		// database refused. The same 422; the value is never echoed or logged.
 		return &problemError{problem.InvalidDisplayName, []problem.FieldError{invalid("/display_name", "invalid")}, err}
+	case errors.Is(err, tenantsettings.ErrNotUserPrincipal):
+		return &problemError{problem.Forbidden, nil, err} // an integration principal has no preferences (ADR-013-A1 A1-2d)
 	case errors.Is(err, tenantsettings.ErrNotFound):
 		return &problemError{problem.InternalError, nil, err} // the caller's own tenant row is missing
 	}

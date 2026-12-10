@@ -1,0 +1,26 @@
+meta {
+  name: S58.6 Bob's /me does not return Alice's zone
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('not the zone Alice set', () => expect(N.json().time_zone).to.not.eql('Europe/Berlin'));
+  bru.setVar('s58_bob', N.json().user_id);
+}
+
+docs {
+  Another person in another tenant has their own setting.
+}
