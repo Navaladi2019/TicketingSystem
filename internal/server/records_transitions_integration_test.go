@@ -10,8 +10,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -537,5 +539,55 @@ func TestTransitionsNeedAToken(t *testing.T) {
 	nfProblem(t, e.transition(t, "", id, etag1(v), `{"to": "in_progress"}`), http.StatusUnauthorized, "invalid_token")
 	if ver, _ := e.recordVersionAndAudit(t, id); ver != v {
 		t.Errorf("version %d, want %d", ver, v)
+	}
+}
+
+// Scenario 12: a tenant whose incident model predates "cancelled" keeps what
+// it has. (a) With an ACL, the reconcile counts it Unchanged and stores
+// nothing. (b) Without one, it publishes the default without the Cancel rule,
+// whose target the model lacks, instead of failing and leaving the tenant with
+// no ACL.
+func TestReconcileDefaultACLOnATenantWithTheOldIncidentModel(t *testing.T) {
+	e := newETEnv(t)
+	e.noTestACL = true
+	oldModel := func(d *metadata.Definition) {
+		d.Schema = bytes.ReplaceAll(d.Schema, []byte(`, "cancelled"]`), []byte(`]`))
+		d.States.States = slices.DeleteFunc(slices.Clone(d.States.States), func(s string) bool { return s == "cancelled" })
+		d.States.Transitions = slices.DeleteFunc(slices.Clone(d.States.Transitions), func(tr metadata.Transition) bool { return tr.To == "cancelled" })
+	}
+	for i, tok := range []string{"admin-a", "admin-b"} {
+		if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", tok, fmt.Sprintf("old-model-%d", i), trIncidentBody(t, oldModel)); rec.Code != http.StatusCreated {
+			t.Fatalf("seed the four-state incident type = %d: %s", rec.Code, rec.Body)
+		}
+	}
+	rules := func(tenant uuid.UUID) (n int, text string) {
+		if err := e.super.QueryRow(t.Context(), "SELECT count(*), coalesce(max(rules::text), '') FROM acl_versions WHERE tenant_id = $1", tenant).Scan(&n, &text); err != nil {
+			t.Fatal(err)
+		}
+		return n, text
+	}
+	pub := onboard.ACLStore{Pool: e.pool}
+	log := slog.New(slog.DiscardHandler)
+
+	// (a) A tenant with an ACL, including a rule naming a state the model lacks.
+	e.publishACL(t, e.a.id, "incident",
+		authz.Rule{ID: "own", Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true}})
+	_, before := rules(e.a.id)
+	sum, err := onboard.ReconcileDefaultACLs(t.Context(), pub, log, []uuid.UUID{e.a.id})
+	if err != nil || sum != (onboard.ACLReconcileSummary{Unchanged: 1}) {
+		t.Fatalf("with an ACL: %+v, %v; want one Unchanged", sum, err)
+	}
+	if n, after := rules(e.a.id); n != 1 || after != before {
+		t.Errorf("with an ACL: %d versions, rules changed: %s -> %s", n, before, after)
+	}
+
+	// (b) A tenant with none.
+	sum, err = onboard.ReconcileDefaultACLs(t.Context(), pub, log, []uuid.UUID{e.b.id})
+	if err != nil || sum != (onboard.ACLReconcileSummary{Published: 1}) {
+		t.Fatalf("without an ACL: %+v, %v; want one Published", sum, err)
+	}
+	n, text := rules(e.b.id)
+	if n != 1 || !strings.Contains(text, "default_requester_reopen") || strings.Contains(text, "cancel") {
+		t.Errorf("without an ACL: %d versions, rules %s; want the default with Reopen and no Cancel rule", n, text)
 	}
 }

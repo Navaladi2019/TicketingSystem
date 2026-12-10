@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -81,6 +82,21 @@ func DefaultIncidentRules(admins uuid.UUID, serviceDesk []uuid.UUID) []authz.Rul
 			Where: []authz.Cond{{Column: metadata.ColumnState, Op: authz.CondIn, Values: []string{"new", "in_progress"}}}})
 }
 
+// WithoutUnreachableTransitions drops the transition rules with a target that
+// is not one of states, the tenant's current state model. A rule whose target
+// is missing would be refused by the publish check and take the whole default
+// with it, leaving the tenant with no ACL.
+func WithoutUnreachableTransitions(rules []authz.Rule, states []string) []authz.Rule {
+	out := make([]authz.Rule, 0, len(rules))
+	for _, r := range rules {
+		if slices.Contains(r.Ops, authz.OpTransition) && slices.ContainsFunc(r.To, func(to string) bool { return !slices.Contains(states, to) }) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // ACLPublisher publishes the default incident ACL of one tenant.
 type ACLPublisher interface {
 	// PublishDefaultIncident publishes version 1 when the tenant's incident
@@ -125,10 +141,17 @@ func (s ACLStore) PublishDefaultIncident(ctx context.Context, tenantID uuid.UUID
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
+		// A tenant on an older incident model has no "cancelled": a rule
+		// whose target the model lacks would fail the whole publish, so it
+		// is left out (the tenant's admin adds it, I8).
+		states, err := authz.PolicyStore{}.CurrentStates(ctx, tx, IncidentKey)
+		if err != nil {
+			return err
+		}
 		var err2 error
 		published, err2 = authz.PolicyStore{}.PublishIfNone(ctx, tx, IncidentKey,
 			authz.Publisher{System: "onboarding", Source: audit.SourceOnboarding},
-			DefaultIncidentRules(admins, serviceDesk), nil)
+			WithoutUnreachableTransitions(DefaultIncidentRules(admins, serviceDesk), states), nil)
 		return err2
 	})
 	if err != nil {

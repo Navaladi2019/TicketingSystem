@@ -318,3 +318,32 @@ func TestOnboardStopsBeforeActivationWhenTheDefaultACLFails(t *testing.T) {
 		t.Fatalf("after the retry: active = %v, publish calls = %d, want active and 2", st.active[tenant], len(acl.calls))
 	}
 }
+
+// A tenant on the four-state incident model gets the default without the
+// Cancel rule, whose target "cancelled" the model lacks (scenario 12b); a
+// tenant on the current model gets every rule.
+func TestWithoutUnreachableTransitions(t *testing.T) {
+	t.Parallel()
+	rules := DefaultIncidentRules(uuid.New(), nil)
+	ids := func(rs []authz.Rule) []string {
+		out := make([]string, len(rs))
+		for i, r := range rs {
+			out[i] = r.ID
+		}
+		return out
+	}
+	old := WithoutUnreachableTransitions(rules, []string{"new", "in_progress", "resolved", "closed"})
+	if want := []string{"default-admins", "default-requester", "default-requester-new", "default-requester-reopen"}; !slices.Equal(ids(old), want) {
+		t.Errorf("old model: %v, want %v", ids(old), want)
+	}
+	if got := WithoutUnreachableTransitions(rules, []string{"new", "in_progress", "resolved", "closed", "cancelled"}); !slices.Equal(ids(got), ids(rules)) {
+		t.Errorf("current model: %v", ids(got))
+	}
+	if got := WithoutUnreachableTransitions(rules, nil); slices.Contains(ids(got), "default-requester-reopen") || !slices.Contains(ids(got), "default-requester") {
+		t.Errorf("no model: %v", ids(got))
+	}
+	// The input is not changed.
+	if len(rules) != 5 {
+		t.Errorf("rules changed: %d", len(rules))
+	}
+}
