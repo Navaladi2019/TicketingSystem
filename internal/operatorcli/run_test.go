@@ -558,6 +558,98 @@ func TestNoSecretInOutputOnAnyPath(t *testing.T) {
 	noSecrets(t, run(t, baseEnv(), nil, "", baseArgs(f4)...))
 }
 
+func TestFileCannotCombineWithDetailFlags(t *testing.T) {
+	f := newFake(t)
+	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"oidc","config":{}}}`
+	r := run(t, baseEnv(), nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--file", "-", "--admin-email", "x@acme.example")
+	if r.code != ExitUsage || !strings.Contains(r.stderr, "cannot be combined") || f.tokenCalls.Load() != 0 {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestFileStdinNeverPrompts(t *testing.T) {
+	f := newFake(t)
+	// An incomplete body on a terminal: nothing is asked, it is a usage error.
+	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"oidc","config":{}}}`
+	term := &fakeTerm{interactive: true, secrets: []string{testIdPSec}}
+	r := run(t, baseEnv(), term, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
+	if r.code != ExitUsage || strings.Contains(r.stderr, "(hidden)") {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestRetryAfterShownOn429(t *testing.T) {
+	f := newFake(t)
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		w.Header().Set("Retry-After", "17")
+		problemJSON(w, 429, "rate_limited", "Too many requests")
+	}
+	r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k")...)
+	if r.code != ExitRetry || !strings.Contains(r.stderr, "Retry-After: 17") {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestNonJSONErrorBodyShowsStatusOnly(t *testing.T) {
+	f := newFake(t)
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, "<html>upstream said "+testToken+"</html>")
+	}
+	r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k")...)
+	if r.code != ExitRetry || !strings.Contains(r.stderr, "HTTP 502") || strings.Contains(r.stderr, "upstream") {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+	noSecrets(t, r)
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, "nope")
+	}
+	r = run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k")...)
+	if r.code != ExitRefused || !strings.Contains(r.stderr, "HTTP 403") || strings.Contains(r.stderr, "nope") {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestServerEchoedSecretsAreRedacted(t *testing.T) {
+	f := newFake(t)
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		problemJSON(w, 422, "invalid_idp_config", "bad "+testIdPSec+" "+testToken+" "+testPassword, "/identity_provider/config/"+testIdPSec)
+	}
+	for _, out := range []string{"text", "json"} {
+		r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k", "--output", out, "--verbose")...)
+		noSecrets(t, r)
+		if r.code != ExitRefused || !strings.Contains(r.stderr+r.stdout, "[redacted]") {
+			t.Errorf("%s: exit %d: %s %s", out, r.code, r.stdout, r.stderr)
+		}
+	}
+}
+
+func TestKeycloakServerErrorIsRetryable(t *testing.T) {
+	f := newFake(t)
+	f.token = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }
+	r := run(t, baseEnv(), nil, "", baseArgs(f)...)
+	if r.code != ExitRetry || f.onboardCalls.Load() != 0 {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestSAMLFromFlags(t *testing.T) {
+	f := newFake(t)
+	var got map[string]any
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
+		got = body
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"tenant_id":"t-s","state":"active"}`)
+	}
+	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
+		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e")
+	idp, _ := got["identity_provider"].(map[string]any)
+	if r.code != ExitOK || idp["provider_id"] != "saml" {
+		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
+	}
+}
+
 func TestHelpAndUnknown(t *testing.T) {
 	if r := run(t, nil, nil, "", "--help"); r.code != 0 || !strings.Contains(r.stderr, "Exit codes:") {
 		t.Errorf("help: %d %s", r.code, r.stderr)

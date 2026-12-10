@@ -146,6 +146,7 @@ type cmd struct {
 	env     Env
 	verbose bool
 	json    bool
+	secrets []string // known secrets, hidden from anything a server echoes
 }
 
 type usageError struct{ msg string }
@@ -217,6 +218,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 		return c.fail(err)
 	}
 	token := c.env.Getenv(tokenEnv)
+	c.secrets = append(c.secrets, token, c.env.Getenv(passwordEnv), c.env.Getenv(idpSecretEnv))
 	var issuer string
 	if token == "" {
 		if issuer, err = c.baseURL("--issuer-url", *issuerURL, issuerURLEnv); err != nil {
@@ -231,6 +233,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 	if err := c.complete(req); err != nil {
 		return c.fail(err)
 	}
+	c.secrets = append(c.secrets, req.IdentityProvider.Config["clientSecret"])
 
 	if token == "" {
 		code, tok, err := c.signIn(ctx, issuer, *username)
@@ -241,6 +244,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 			return code
 		}
 		token = tok
+		c.secrets = append(c.secrets, tok)
 	}
 
 	idemKey := *key
@@ -292,6 +296,9 @@ func isLoopback(host string) bool {
 func (c *cmd) buildRequest(file, adminMail, display, provider, idpName string, domains, settings multi) (*onboardRequest, error) {
 	req := &onboardRequest{IdentityProvider: idpRequest{Config: map[string]string{}}}
 	if file != "" {
+		if adminMail != "" || display != "" || provider != "" || idpName != "" || len(domains) > 0 || len(settings) > 0 {
+			return nil, usagef("--file holds the whole request and cannot be combined with --admin-email, --domain, --display-name, --provider, --idp-name or --setting")
+		}
 		var r io.Reader
 		if file == "-" {
 			r = c.env.Stdin
@@ -489,6 +496,7 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 			return 0, "", usagef("no operator password")
 		}
 		password = p
+		c.secrets = append(c.secrets, p)
 	}
 	form := url.Values{
 		"grant_type": {"password"},
@@ -606,7 +614,7 @@ func (c *cmd) onboard(ctx context.Context, apiBase, token, idemKey string, r *on
 	hr.Header.Set("Idempotency-Key", idemKey)
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("Accept", "application/json, application/problem+json")
-	status, _, rb, err := c.do(hr)
+	status, hdr, rb, err := c.do(hr)
 	if errors.Is(err, errRedirect) {
 		fmt.Fprintf(c.env.Stderr, "nava-operator: %s\n", err)
 		return c.result(ExitRefused, map[string]any{"result": "redirect_refused", "idempotency_key": idemKey})
@@ -636,23 +644,31 @@ func (c *cmd) onboard(ctx context.Context, apiBase, token, idemKey string, r *on
 		return ExitOK
 	}
 	var p problem
-	_ = json.Unmarshal(rb, &p)
+	jsonBody := json.Unmarshal(rb, &p) == nil
+	if !jsonBody {
+		p = problem{}
+	}
 	exit := ExitRefused
 	if status >= 500 || status == http.StatusTooManyRequests {
 		exit = ExitRetry
 	}
-	msg := explain(status, &p)
+	msg := c.explain(status, &p, jsonBody)
+	if status == http.StatusTooManyRequests {
+		if ra := clean(hdr.Get("Retry-After")); ra != "" {
+			msg += "\n  Retry-After: " + c.redact(ra)
+		}
+	}
 	fmt.Fprintf(c.env.Stderr, "nava-operator: %s\n", msg)
 	if exit == ExitRetry {
 		fmt.Fprintf(c.env.Stderr, "Safe to retry: run it again with --idempotency-key %s and the same input.\n", idemKey)
 	}
-	out := map[string]any{"result": "refused", "http_status": status, "code": p.Code, "title": clean(p.Title), "idempotency_key": idemKey}
+	out := map[string]any{"result": "refused", "http_status": status, "code": c.redact(clean(p.Code)), "title": c.redact(clean(p.Title)), "idempotency_key": idemKey}
 	if exit == ExitRetry {
 		out["result"] = "retry"
 	}
 	var ptrs []string
 	for _, e := range p.Errors {
-		ptrs = append(ptrs, e.Pointer)
+		ptrs = append(ptrs, c.redact(clean(e.Pointer)))
 	}
 	if len(ptrs) > 0 {
 		out["pointers"] = ptrs
@@ -661,7 +677,7 @@ func (c *cmd) onboard(ctx context.Context, apiBase, token, idemKey string, r *on
 }
 
 // explain turns a problem into words: the title, the code and the field pointer.
-func explain(status int, p *problem) string {
+func (c *cmd) explain(status int, p *problem, jsonBody bool) string {
 	var hint string
 	switch p.Code {
 	case "domain_claimed":
@@ -673,6 +689,9 @@ func explain(status int, p *problem) string {
 	case "invalid_idp_config":
 		hint = "The identity provider settings were not accepted."
 	default:
+		if !jsonBody {
+			break
+		}
 		switch status {
 		case http.StatusUnauthorized:
 			hint = "The token was not accepted. Sign in again."
@@ -685,19 +704,19 @@ func explain(status int, p *problem) string {
 		}
 	}
 	parts := []string{fmt.Sprintf("HTTP %d", status)}
-	if t := clean(p.Title); t != "" {
+	if t := c.redact(clean(p.Title)); t != "" {
 		parts = append(parts, t)
 	}
 	if p.Code != "" {
-		parts = append(parts, "code "+clean(p.Code))
+		parts = append(parts, "code "+c.redact(clean(p.Code)))
 	}
 	s := strings.Join(parts, ": ")
 	if len(p.Errors) > 0 {
 		var fields []string
 		for _, e := range p.Errors {
-			f := clean(e.Pointer)
+			f := c.redact(clean(e.Pointer))
 			if e.Rule != "" {
-				f += " (" + clean(e.Rule) + ")"
+				f += " (" + c.redact(clean(e.Rule)) + ")"
 			}
 			fields = append(fields, f)
 		}
@@ -706,6 +725,16 @@ func explain(status int, p *problem) string {
 	}
 	if hint != "" {
 		s += "\n  " + hint
+	}
+	return s
+}
+
+// redact hides every secret this run knows from text a server sent.
+func (c *cmd) redact(s string) string {
+	for _, sec := range c.secrets {
+		if len(sec) >= 4 {
+			s = strings.ReplaceAll(s, sec, "[redacted]")
+		}
 	}
 	return s
 }
