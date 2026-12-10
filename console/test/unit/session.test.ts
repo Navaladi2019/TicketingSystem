@@ -288,6 +288,17 @@ describe("getToken: lazy single-flight refresh", () => {
     expect(h.clearCache).toHaveBeenCalled()
   })
 
+  it("a successful token refresh does not reset the accepted flag: a later 401 redirects once", async () => {
+    const { h } = await signedIn({ expires_in: 30 })
+    h.session.markApiAccepted()
+    h.refreshTokens.mockResolvedValue(tokenSet({ expires_in: 300 }))
+    await h.session.getToken() // refreshes
+    h.redirects.length = 0
+    h.session.expire()
+    await vi.waitFor(() => expect(h.redirects).toHaveLength(1))
+    expect(h.session.getSnapshot().error).toBeUndefined()
+  })
+
   it("a refused token refresh before any API call succeeded shows the error, no redirect", async () => {
     const { h } = await signedIn({ expires_in: 30 }) // under the refresh window: getToken() refreshes
     h.redirects.length = 0
