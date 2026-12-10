@@ -1,3 +1,6 @@
+Archived verbatim: `rls-and-transitions.txt`
+
+~~~~txt
 == T1 baseline: onb bound to tenant 1 inserts a binding for tenant 2 (want refused)
 BEGIN
 SET
@@ -91,3 +94,5 @@ SET
 SET
 UPDATE 0
 ROLLBACK
+
+~~~~

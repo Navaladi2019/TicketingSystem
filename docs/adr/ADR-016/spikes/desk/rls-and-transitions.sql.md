@@ -1,3 +1,6 @@
+Archived verbatim: `rls-and-transitions.sql`
+
+~~~~sql
 \set QUIET 1
 CREATE ROLE onb; CREATE ROLE opread; CREATE ROLE app;
 CREATE TABLE tenants(id int primary key, state text, display_name text, hash bytea);
@@ -39,3 +42,5 @@ CREATE TRIGGER t BEFORE UPDATE OF state ON tenants FOR EACH ROW EXECUTE FUNCTION
 BEGIN; SET ROLE onb; SET LOCAL app.tenant_id='1'; UPDATE tenants SET state='suspended' WHERE id=1; ROLLBACK;
 BEGIN; SET ROLE onb; SET LOCAL app.tenant_id='3'; UPDATE tenants SET state='suspended' WHERE id=3; UPDATE tenants SET state='active' WHERE id=3; UPDATE tenants SET state='provisioning' WHERE id=3; ROLLBACK;
 BEGIN; SET ROLE onb; SET LOCAL app.tenant_id='1'; UPDATE tenants SET state='suspended' WHERE id=3; ROLLBACK;
+
+~~~~

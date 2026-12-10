@@ -1,3 +1,6 @@
+Archived verbatim: `rfc-038-data-spike.sql`
+
+~~~~sql
 \set ON_ERROR_STOP 0
 \set VERBOSITY verbose
 CREATE ROLE nava_onboard NOLOGIN; CREATE ROLE nava_app NOLOGIN; CREATE ROLE nava_worker NOLOGIN; CREATE ROLE nava_tenant_list NOLOGIN; CREATE ROLE own NOLOGIN;
@@ -105,3 +108,5 @@ RESET ROLE;
 CREATE TABLE pal(id uuid primary key, occurred_at timestamptz, txid xid8, action text, subject_type text, subject_key text, actor_system text, source text, request_id text, detail json, unique(txid,subject_type,subject_key,action));
 INSERT INTO pal SELECT gen_random_uuid(), now()-g*interval '50 min', g::text::xid8,'update','tenant',('00000000-0000-4000-8000-'||lpad((g%10000)::text,12,'0')),'operator:00000000-0000-4000-8000-000000000000','system','req', '{"before":{"state":"active"},"after":{"state":"suspended","reason_code":"nonpayment"}}' FROM generate_series(1,100000) g; ANALYZE pal;
 EXPLAIN (ANALYZE,BUFFERS) SELECT * FROM pal WHERE subject_type='tenant' AND subject_key=:'a' ORDER BY occurred_at DESC,id DESC LIMIT 50;
+
+~~~~

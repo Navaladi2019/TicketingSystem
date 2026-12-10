@@ -1,3 +1,6 @@
+Archived verbatim: `rfc-038-spike-code.txt`
+
+~~~~txt
 ##### kc/prep.py
 import json
 src=json.load(open('../src/deploy/compose/keycloak/import/realm-nava.json',encoding='utf8'))
@@ -404,3 +407,5 @@ func TestSpikeSuspendError(t *testing.T) {
 	}
 }
 
+
+~~~~
