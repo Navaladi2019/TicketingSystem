@@ -110,8 +110,8 @@ after S12 get the grant from the default ACL.</p>
 <p>On the story branch of <a href="../stories/s50.html">S50</a>, not yet on <code>main</code>. Migration
 <code>20261210130200</code> changes the same two check functions to accept the op
 <a href="../system/core-acl.html#the-op-transition-s50"><code>transition</code></a> with its <code>to</code> list
-of target states. They refuse a malformed pair with the code and pointer the
-route uses, and count <code>to</code> entries as leaves. Only the function bodies change,
+of target states. For a format-2 document they refuse a malformed pair with the
+code and pointer the route uses, and count <code>to</code> entries as leaves. Only the function bodies change,
 so the <code>CHECK</code> stays validated.</p>
 <p>Whether a <code>to</code> state exists is checked by the route and by onboarding, not here:
 a <code>CHECK</code> cannot read the type's definition.</p>

@@ -420,7 +420,9 @@ reopens or cancels their own request.</p>
 </tbody>
 </table>
 <p><strong>One decision for both.</strong> <code>pipeline.DecideTransition</code> (<code>transition.go</code>) answers
-<code>GET</code> and <code>POST</code>, so the list never offers a move that the write refuses. A
+<code>GET</code> and <code>POST</code>, so the list and the write never disagree **about
+permission**. The write can still refuse an offered move, because it checks the
+whole record against the current schema (last row of the answers below). A
 caller who can read the record may move it to <code>to</code> when all three hold:</p>
 <ol>
 <li>the type's state model has that edge;</li>
@@ -474,6 +476,10 @@ afterwards the caller may no longer be able to read the record.</p>
 <tr>
 <td>the comment is empty or too long</td>
 <td><code>422 record_invalid</code> at <code>/comment</code></td>
+</tr>
+<tr>
+<td>the stored record does not meet the current schema, e.g. it was saved before a field became required</td>
+<td><code>422 record_invalid</code> at <code>/data/...</code></td>
 </tr>
 </tbody>
 </table>

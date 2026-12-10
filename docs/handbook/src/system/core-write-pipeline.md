@@ -196,7 +196,9 @@ reopens or cancels their own request.
 | `transitionRecord` | `POST` on the same path, `{to, comment?}` | `200 {record_id, state, version}` with an `ETag`, **never the record**: the caller may not be able to read it in its new state |
 
 **One decision for both.** `pipeline.DecideTransition` (`transition.go`) answers
-`GET` and `POST`, so the list never offers a move that the write refuses. A
+`GET` and `POST`, so the list and the write never disagree **about
+permission**. The write can still refuse an offered move, because it checks the
+whole record against the current schema (last row of the answers below). A
 caller who can read the record may move it to `to` when all three hold:
 
 1. the type's state model has that edge;
@@ -228,6 +230,7 @@ afterwards the caller may no longer be able to read the record.
 | `to` missing, or `to` or `comment` of the wrong type | `422 record_invalid` |
 | the decision above | `403 forbidden` |
 | the comment is empty or too long | `422 record_invalid` at `/comment` |
+| the stored record does not meet the current schema, e.g. it was saved before a field became required | `422 record_invalid` at `/data/...` |
 
 Every refusal writes nothing. `Idempotency-Key` is required, and a retry gets
 the first answer again (I7).

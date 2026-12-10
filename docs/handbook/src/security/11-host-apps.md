@@ -75,6 +75,7 @@ On the story branch of [S50](../stories/s50.md), not yet on `main`. The new rout
 | Attack | Test |
 |---|---|
 | Tenant A lists or makes moves on tenant B's record | the missing-record 404: `TestTransitionsOfAnotherTenantsRecordAreNotFound` |
+| List or make moves on another requester's record in the same tenant | the missing-record 404: `TestTransitionsOfAnotherRequestersRecordAreNotFound` |
 | Use a transition to get around a field mask on `state` | `TestTransitionsHonourAMaskOnState` |
 | Read or write another tenant's theme | `TestTenantThemeIsolation` |
 | Save CSS as a theme value | `TestTenantThemeCorpusRefused`, over the S3 corpus |

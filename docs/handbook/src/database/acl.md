@@ -89,8 +89,8 @@ after S12 get the grant from the default ACL.
 On the story branch of [S50](../stories/s50.md), not yet on `main`. Migration
 `20261210130200` changes the same two check functions to accept the op
 [`transition`](../system/core-acl.md#the-op-transition-s50) with its `to` list
-of target states. They refuse a malformed pair with the code and pointer the
-route uses, and count `to` entries as leaves. Only the function bodies change,
+of target states. For a format-2 document they refuse a malformed pair with the
+code and pointer the route uses, and count `to` entries as leaves. Only the function bodies change,
 so the `CHECK` stays validated.
 
 Whether a `to` state exists is checked by the route and by onboarding, not here:
