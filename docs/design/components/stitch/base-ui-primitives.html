@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Design System / Base UI Primitives &amp; Components</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-fixed": "#051a3d",
+            "primary": "#00479c",
+            "inverse-on-surface": "#f0f1f3",
+            "on-tertiary": "#ffffff",
+            "error": "#ba1a1a",
+            "outline-variant": "#c2c6d4",
+            "surface-bright": "#f8f9fb",
+            "secondary": "#4c5e84",
+            "surface-container-low": "#f2f4f6",
+            "tertiary-container": "#a14800",
+            "outline": "#737784",
+            "secondary-fixed-dim": "#b4c6f2",
+            "surface-variant": "#e1e2e4",
+            "on-background": "#191c1e",
+            "on-surface": "#191c1e",
+            "tertiary-fixed": "#ffdbc9",
+            "on-primary-fixed-variant": "#004395",
+            "surface-container-high": "#e7e8ea",
+            "surface-container-lowest": "#ffffff",
+            "surface-tint": "#185bbb",
+            "on-secondary-container": "#48597f",
+            "primary-fixed-dim": "#aec6ff",
+            "on-tertiary-fixed-variant": "#763300",
+            "on-secondary": "#ffffff",
+            "on-primary-container": "#d2deff",
+            "on-secondary-fixed-variant": "#35466b",
+            "tertiary-fixed-dim": "#ffb68e",
+            "on-primary-fixed": "#001a42",
+            "error-container": "#ffdad6",
+            "on-tertiary-container": "#ffd6c1",
+            "surface-container-highest": "#e1e2e4",
+            "secondary-container": "#bfd1fe",
+            "on-surface-variant": "#424752",
+            "primary-container": "#1f5fbf",
+            "surface": "#f8f9fb",
+            "inverse-primary": "#aec6ff",
+            "inverse-surface": "#2e3132",
+            "on-primary": "#ffffff",
+            "secondary-fixed": "#d8e2ff",
+            "on-error": "#ffffff",
+            "surface-dim": "#d9dadc",
+            "primary-fixed": "#d8e2ff",
+            "background": "#f8f9fb",
+            "tertiary": "#7c3600",
+            "on-tertiary-fixed": "#331200",
+            "surface-container": "#edeef0",
+            "on-error-container": "#93000a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": ["Inter"],
+            "display": ["Inter"],
+            "body": ["Inter"],
+            "label": ["Inter"]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="bg-on-surface text-inverse-on-surface sticky top-0 z-50 w-full h-12">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-4 md:px-6 h-12">
+<div class="flex items-center gap-3">
+<div class="w-6 h-6 rounded bg-primary-container flex items-center justify-center text-on-primary font-bold text-xs tracking-tight">
+          N
+        </div>
+<span class="text-sm font-semibold text-inverse-on-surface tracking-tight">
+          Nava | Design System — Base UI Primitives &amp; Components
+        </span>
+</div>
+<div class="flex items-center">
+<span class="font-headline text-xs font-medium tabular-nums text-inverse-on-surface/90 bg-inverse-surface px-2.5 py-1 rounded-full">
+          Tokens v2 · WCAG AA
+        </span>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-4 md:px-6 py-8">
+<!-- Page Heading -->
+<div class="mb-8">
+<h1 class="text-2xl font-bold text-on-surface tracking-tight">Base UI Primitives &amp; Components</h1>
+<p class="text-sm text-on-surface-variant mt-1.5 max-w-3xl">
+        Core interactive controls, navigation patterns, status indicators, and feedback surfaces across Workspace, Portal, and Admin Console.
+      </p>
+</div>
+<!-- 2-Column Bento Grid of 6 Specification Cards -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<!-- Card 1: Buttons & Action Triggers -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div>
+<h2 class="text-sm font-semibold text-on-surface mb-5">1. Buttons &amp; Action Triggers</h2>
+<div class="flex flex-wrap items-start gap-x-5 gap-y-6">
+<!-- Primary -->
+<div class="flex flex-col items-start gap-2">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-xs font-medium transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="add">add</span>
+                New record
+              </button>
+<span class="text-[11px] text-outline font-medium">Primary</span>
+</div>
+<!-- Secondary Outlined -->
+<div class="flex flex-col items-start gap-2">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface text-xs font-medium transition-colors" type="button">
+                Assign to me
+              </button>
+<span class="text-[11px] text-outline font-medium">Secondary Outlined</span>
+</div>
+<!-- Split Button -->
+<div class="flex flex-col items-start gap-2">
+<div class="inline-flex rounded-lg overflow-hidden">
+<button class="px-3 py-1.5 bg-primary-container hover:bg-primary text-on-primary text-xs font-medium transition-colors" type="button">
+                  Move to Resolved
+                </button>
+<button class="px-2 py-1.5 bg-primary-container hover:bg-primary text-on-primary border-l border-on-primary/20 text-xs font-medium transition-colors flex items-center" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="arrow_drop_down">arrow_drop_down</span>
+</button>
+</div>
+<span class="text-[11px] text-outline font-medium">Split Button</span>
+</div>
+<!-- Destructive -->
+<div class="flex flex-col items-start gap-2">
+<button class="inline-flex items-center px-3 py-1.5 rounded-lg bg-error hover:bg-on-error-container text-on-error text-xs font-medium transition-colors" type="button">
+                Use Critical
+              </button>
+<span class="text-[11px] text-outline font-medium">Destructive</span>
+</div>
+<!-- Ghost / Subtle -->
+<div class="flex flex-col items-start gap-2">
+<button class="inline-flex items-center px-3 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container text-xs font-medium transition-colors" type="button">
+                Discard my edits
+              </button>
+<span class="text-[11px] text-outline font-medium">Ghost / Subtle</span>
+</div>
+<!-- Disabled -->
+<div class="flex flex-col items-start gap-2">
+<button class="inline-flex items-center px-3 py-1.5 rounded-lg bg-surface-container text-outline text-xs font-medium cursor-not-allowed" disabled="" type="button">
+                Publish v8
+              </button>
+<span class="text-[11px] text-outline font-medium">Disabled</span>
+</div>
+<!-- Icon Button -->
+<div class="flex flex-col items-start gap-2">
+<button aria-label="More actions" class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-on-surface-variant transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_horiz">more_horiz</span>
+</button>
+<span class="text-[11px] text-outline font-medium">Icon Button</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 2: Inputs, Selects, Toggles & Filter Chips -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<h2 class="text-sm font-semibold text-on-surface mb-5">2. Inputs, Selects, Toggles &amp; Filter Chips</h2>
+<div class="space-y-4">
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+<!-- Default Text Input -->
+<div>
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1">Text Input</label>
+<input class="w-full px-2.5 py-1.5 text-xs bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface focus:outline-none" readonly="" type="text" value="London, floor 3"/>
+</div>
+<!-- Focused Input -->
+<div>
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1">Focused Input</label>
+<input class="w-full px-2.5 py-1.5 text-xs bg-surface-container-lowest border border-primary-container ring-2 ring-primary-container/20 rounded-lg text-on-surface focus:outline-none" readonly="" type="text" value="VPN gateway"/>
+</div>
+<!-- Error Input -->
+<div>
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1">Error Input</label>
+<input class="w-full px-2.5 py-1.5 text-xs bg-surface-container-lowest border border-error rounded-lg text-on-surface focus:outline-none" placeholder="Short summary" readonly="" type="text" value=""/>
+<p class="text-[11px] text-error mt-1">Add a short summary.</p>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center pt-1">
+<!-- Dark Header Search -->
+<div class="sm:col-span-1">
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1">Dark Header Search</label>
+<div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-on-surface text-inverse-on-surface/80 text-xs">
+<div class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[15px] text-outline-variant" data-icon="search">search</span>
+<span class="truncate text-[11px]">Jump to record #</span>
+</div>
+<kbd class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-inverse-surface text-outline-variant tabular-nums">Ctrl K</kbd>
+</div>
+</div>
+<!-- Select Dropdown -->
+<div>
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1">Select Dropdown</label>
+<div class="flex items-center justify-between px-2.5 py-1.5 text-xs bg-surface-container-lowest border border-outline-variant rounded-lg text-on-surface">
+<span>Network</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant" data-icon="expand_more">expand_more</span>
+</div>
+</div>
+<!-- Toggle Switches -->
+<div>
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1">Toggle Switch</label>
+<div class="flex items-center gap-4 py-1">
+<div class="flex items-center gap-1.5">
+<button aria-label="Toggle On" class="w-8 h-4.5 rounded-full bg-primary-container p-0.5 flex justify-end transition-colors" type="button">
+<span class="w-3.5 h-3.5 rounded-full bg-on-primary block"></span>
+</button>
+<span class="text-[11px] text-on-surface-variant">On</span>
+</div>
+<div class="flex items-center gap-1.5">
+<button aria-label="Toggle Off" class="w-8 h-4.5 rounded-full bg-outline-variant p-0.5 flex justify-start transition-colors" type="button">
+<span class="w-3.5 h-3.5 rounded-full bg-surface-container-lowest block"></span>
+</button>
+<span class="text-[11px] text-on-surface-variant">Off</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Filter Chips -->
+<div class="pt-1">
+<label class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Filter Chips</label>
+<div class="flex flex-wrap items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container text-on-surface text-xs font-medium border border-outline-variant">
+                State: New, In progress, On hold
+                <button aria-label="Remove filter" class="text-on-surface-variant hover:text-on-surface flex items-center" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="close">close</span>
+</button>
+</span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary-fixed/60 text-on-tertiary-fixed-variant text-xs font-medium border border-tertiary-fixed-dim tabular-nums">
+                Location · Indexing 64%
+                <span class="material-symbols-outlined text-[14px]" data-icon="info">info</span>
+</span>
+<button class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-dashed border-outline text-on-surface-variant hover:bg-surface-container-low text-xs font-medium transition-colors" type="button">
+                + Filter
+              </button>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 3: Navigation, Tabs & Segmented Controls -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<h2 class="text-sm font-semibold text-on-surface mb-5">3. Navigation, Tabs &amp; Segmented Controls</h2>
+<div class="space-y-4">
+<!-- Mini Workspace Top Bar -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1">Mini Workspace Top Bar</span>
+<div class="h-10 px-3 rounded-lg bg-on-surface text-inverse-on-surface flex items-center justify-between text-xs">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded bg-primary-container text-on-primary font-bold text-[10px] flex items-center justify-center">N</span>
+<span class="font-semibold">Nava | Workspace</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="text-outline-variant text-[11px]">Acme Corp</span>
+<span class="w-5 h-5 rounded-full bg-inverse-surface text-inverse-on-surface flex items-center justify-center text-[11px]">?</span>
+<span class="w-6 h-6 rounded-full bg-primary-container text-on-primary text-[10px] font-semibold flex items-center justify-center">PN</span>
+</div>
+</div>
+</div>
+<!-- Mini Portal Header -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1">Mini Portal Header</span>
+<div class="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-between text-xs">
+<div class="flex items-center gap-4 h-full">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded bg-primary-container text-on-primary font-bold text-[10px] flex items-center justify-center">N</span>
+<span class="font-semibold text-on-surface">Acme Portal</span>
+</div>
+<span class="h-full flex items-center border-b-2 border-on-surface font-medium text-on-surface">My requests</span>
+</div>
+</div>
+</div>
+<!-- Underline Tabs & Segmented Controls -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Underline Tabs</span>
+<div class="flex items-center gap-5 border-b border-outline-variant text-xs">
+<button class="pb-2 border-b-2 border-primary-container text-primary-container font-semibold" type="button">Conversation</button>
+<button class="pb-2 text-on-surface-variant hover:text-on-surface font-medium" type="button">History</button>
+<button class="pb-2 text-on-surface-variant hover:text-on-surface font-medium inline-flex items-center gap-1 tabular-nums" type="button">
+                  Links <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-surface-container text-on-surface-variant">2</span>
+</button>
+</div>
+</div>
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Segmented Controls</span>
+<div class="flex flex-col gap-2">
+<div class="inline-flex p-0.5 rounded-lg bg-surface-container w-fit text-xs">
+<button class="px-2.5 py-1 rounded bg-surface-container-lowest text-on-surface font-medium shadow-sm" type="button">Public reply</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant font-medium" type="button">Work note</button>
+</div>
+<div class="inline-flex p-0.5 rounded-lg bg-surface-container w-fit text-xs tabular-nums">
+<button class="px-2.5 py-1 rounded bg-surface-container-lowest text-on-surface font-medium shadow-sm" type="button">Open 3</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant font-medium" type="button">Resolved</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant font-medium" type="button">All</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Sidebar Nav Items -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Sidebar Nav Items</span>
+<div class="flex flex-wrap gap-2">
+<div class="flex items-center justify-between w-48 px-3 py-1.5 rounded-lg bg-primary-fixed/50 text-primary-container text-xs font-semibold tabular-nums">
+<span>Team queue</span>
+<span>12</span>
+</div>
+<div class="flex items-center justify-between w-48 px-3 py-1.5 rounded-lg hover:bg-surface-container-low text-on-surface-variant text-xs font-medium tabular-nums">
+<span>Assigned to me</span>
+<span>7</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 4: Status Dots, Urgency Meters, Badges & Avatars -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<h2 class="text-sm font-semibold text-on-surface mb-5">4. Status Dots, Urgency Meters, Badges &amp; Avatars</h2>
+<div class="space-y-4">
+<!-- Workspace Dot + Label States -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Workspace Dot + Label States</span>
+<div class="flex flex-wrap items-center gap-4 text-xs font-medium">
+<span class="inline-flex items-center gap-1.5 text-on-surface">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> New
+              </span>
+<span class="inline-flex items-center gap-1.5 text-on-surface">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> In progress
+              </span>
+<span class="inline-flex items-center gap-1.5 text-tertiary">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> On hold
+              </span>
+<span class="inline-flex items-center gap-1.5 text-on-secondary-fixed">
+<span class="w-2 h-2 rounded-full bg-primary"></span> Resolved
+              </span>
+</div>
+</div>
+<!-- 3-Bar Urgency Meters -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">3-Bar Urgency Meters</span>
+<div class="flex flex-wrap items-center gap-5 text-xs font-medium">
+<span class="inline-flex items-center gap-1.5 text-error">
+<span class="inline-flex items-end gap-0.5 h-3">
+<span class="w-1 h-1.5 bg-error rounded-sm"></span>
+<span class="w-1 h-2 bg-error rounded-sm"></span>
+<span class="w-1 h-3 bg-error rounded-sm"></span>
+</span>
+                High
+              </span>
+<span class="inline-flex items-center gap-1.5 text-tertiary">
+<span class="inline-flex items-end gap-0.5 h-3">
+<span class="w-1 h-1.5 bg-tertiary rounded-sm"></span>
+<span class="w-1 h-2 bg-tertiary rounded-sm"></span>
+<span class="w-1 h-3 bg-outline-variant rounded-sm"></span>
+</span>
+                Medium
+              </span>
+<span class="inline-flex items-center gap-1.5 text-on-surface-variant">
+<span class="inline-flex items-end gap-0.5 h-3">
+<span class="w-1 h-1.5 bg-outline rounded-sm"></span>
+<span class="w-1 h-2 bg-outline-variant rounded-sm"></span>
+<span class="w-1 h-3 bg-outline-variant rounded-sm"></span>
+</span>
+                Low
+              </span>
+</div>
+</div>
+<!-- Portal / Admin Pills -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Portal / Admin Pills</span>
+<div class="flex flex-wrap items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-fixed/50 text-primary-container text-[11px] font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span> In progress
+              </span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant text-[11px] font-medium">Required</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant text-[11px] font-medium">Filterable</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant text-[11px] font-medium">
+<span class="material-symbols-outlined text-[12px]" data-icon="lock">lock</span> Immutable
+              </span>
+<span class="px-2 py-0.5 rounded-full bg-error-container/60 text-on-error-container text-[11px] font-medium">Secret / Write-only</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface text-[11px] font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-on-surface"></span> Sealed
+              </span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container/60 text-on-error-container text-[11px] font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span> Redacted
+              </span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface text-[11px] font-semibold tabular-nums">v4</span>
+</div>
+</div>
+<!-- Circular Initials Avatars -->
+<div>
+<span class="block text-[11px] font-medium text-on-surface-variant mb-1.5">Circular Initials Avatars</span>
+<div class="flex items-center gap-3">
+<span class="w-7 h-7 rounded-full bg-primary-container text-on-primary text-[11px] font-semibold flex items-center justify-center">PN</span>
+<span class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface-variant text-[11px] font-semibold flex items-center justify-center">SK</span>
+<span class="w-7 h-7 rounded-full bg-secondary text-on-secondary text-[11px] font-semibold flex items-center justify-center">OF</span>
+<span class="text-xs italic text-outline ml-1">Unassigned</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 5: Banners, Work Notes, Modals & Toasts -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<h2 class="text-sm font-semibold text-on-surface mb-5">5. Banners, Work Notes, Modals &amp; Toasts</h2>
+<div class="space-y-3">
+<!-- Info Banner -->
+<div class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary-fixed/40 border border-primary-container/20 text-on-primary-fixed text-xs">
+<span class="material-symbols-outlined text-[16px] text-primary-container" data-icon="info">info</span>
+<span>You can read this ticket and reply to the requester.</span>
+</div>
+<!-- Warning / Backfill Banner -->
+<div class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-tertiary-fixed/50 border border-tertiary-fixed-dim text-on-tertiary-fixed text-xs tabular-nums">
+<span class="material-symbols-outlined text-[16px] text-tertiary" data-icon="warning">warning</span>
+<span>Schema backfill running — 64% complete.</span>
+</div>
+<!-- Work Note Card -->
+<div class="flex items-center justify-between px-3 py-2.5 rounded-lg bg-tertiary-fixed/30 border border-tertiary-fixed-dim text-xs">
+<div class="flex items-center gap-2">
+<span class="w-6 h-6 rounded-full bg-primary-container text-on-primary text-[10px] font-semibold flex items-center justify-center">PN</span>
+<span class="font-semibold text-on-surface">Priya Nair</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-tertiary-fixed/70 text-on-tertiary-fixed-variant text-[11px] font-medium">
+<span class="material-symbols-outlined text-[12px]" data-icon="lock">lock</span> Work note · team only
+            </span>
+</div>
+<!-- Error Banner -->
+<div class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-error-container/50 border border-error/30 text-on-error-container text-xs tabular-nums">
+<span class="material-symbols-outlined text-[16px] text-error" data-icon="info">info</span>
+<span>v8 can't be published until required schema fields are resolved.</span>
+</div>
+<!-- Mini Modal Header & Dark Bottom Toast -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+<div class="flex items-center justify-between px-3 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-semibold text-on-surface tabular-nums">
+<span>Resolve INC-0412</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant" data-icon="close">close</span>
+</div>
+<div class="flex items-center justify-between px-3 py-2 rounded-lg bg-on-surface text-inverse-on-surface text-xs tabular-nums">
+<div class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[15px] text-inverse-primary" data-icon="check">check</span>
+<span class="truncate">INC-0412 resolved. Sam Kerr was told.</span>
+</div>
+<button class="text-inverse-primary font-semibold ml-2 hover:underline" type="button">Undo</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 6: Queue Table Row & Record Property List -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+<h2 class="text-sm font-semibold text-on-surface mb-5">6. Queue Table Row &amp; Record Property List</h2>
+<div class="flex flex-col xl:flex-row gap-5">
+<!-- Table -->
+<div class="flex-1 overflow-x-auto border border-outline-variant rounded-lg">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant text-[10px] font-semibold uppercase tracking-wider text-outline">
+<th class="py-2 px-3">NUMBER</th>
+<th class="py-2 px-3">SUMMARY</th>
+<th class="py-2 px-3">STATE</th>
+<th class="py-2 px-3">URGENCY</th>
+<th class="py-2 px-3">ASSIGNEE</th>
+<th class="py-2 px-3 text-right">UPDATED</th>
+</tr>
+</thead>
+<tbody>
+<tr class="h-12 text-xs text-on-surface hover:bg-surface-container-low/50 transition-colors">
+<td class="px-3 font-medium tabular-nums whitespace-nowrap">INC-0412</td>
+<td class="px-3">
+<div class="font-medium text-on-surface">VPN gateway packet loss</div>
+<div class="text-[11px] text-outline">Network</div>
+</td>
+<td class="px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 font-medium">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> In progress
+                    </span>
+</td>
+<td class="px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 text-error font-medium">
+<span class="inline-flex items-end gap-0.5 h-3">
+<span class="w-1 h-1.5 bg-error rounded-sm"></span>
+<span class="w-1 h-2 bg-error rounded-sm"></span>
+<span class="w-1 h-3 bg-error rounded-sm"></span>
+</span>
+                      High
+                    </span>
+</td>
+<td class="px-3 whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<span class="w-5 h-5 rounded-full bg-primary-container text-on-primary text-[9px] font-semibold flex items-center justify-center">PN</span>
+<span>Priya Nair</span>
+</div>
+</td>
+<td class="px-3 text-right text-outline tabular-nums whitespace-nowrap">4m ago</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Compact Right-Side DETAILS Property List -->
+<div class="w-full xl:w-56 shrink-0 border border-outline-variant rounded-lg p-3 bg-surface-container-low/40">
+<div class="text-[10px] font-semibold uppercase tracking-wider text-outline mb-2.5">DETAILS</div>
+<div class="space-y-2.5 text-xs">
+<div class="flex items-center justify-between">
+<span class="text-on-surface-variant">State</span>
+<span class="inline-flex items-center gap-1 font-medium text-on-surface">
+                  In progress
+                  <span class="material-symbols-outlined text-[14px] text-on-surface-variant" data-icon="expand_more">expand_more</span>
+</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-on-surface-variant">Channel</span>
+<span class="inline-flex items-center gap-1 font-medium text-on-surface">
+<span class="material-symbols-outlined text-[12px] text-outline" data-icon="lock">lock</span>
+                  Portal · Immutable
+                </span>
+</div>
+<div class="pt-1 border-t border-outline-variant/60 text-[11px] text-outline italic">
+                1 field hidden by access policy
+              </div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</body></html>
