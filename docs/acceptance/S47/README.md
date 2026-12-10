@@ -2,7 +2,7 @@
 
 Story TICK-1370 · task TICK-1382 (PLAN-014 P14-10) · ADR-013 D1, D5, D8 (portal), I7 (`Idempotency-Key`), CI-C5, CI-C7, CI-C8.
 
-**Result: not run yet.** The kit is written. It needs a fresh stack, and agents never run `make stack-*`. The reviewer runs it for the story's acceptance and the transcript goes in `fresh-stack-run.txt`.
+**Result: NOT PASSED** at `daf5b3a9f`, 2026-12-10. The fresh stack does not build: `deploy/compose/nava-core/Dockerfile` does not copy the workspaces `forms-core` and `tokens`, so the widget build (`Cannot find module '@nava/forms-core'`) and then the console build (`Can't resolve '@nava/tokens/tokens.css'`) fail. With those copied in an uncommitted local patch, every check below passed, but that is not an acceptance run: the transcript and screenshots are added by the run on the fixed branch.
 
 ## What you can now do
 
@@ -31,6 +31,7 @@ You should see `PASS` on every line and a closing `s47: PASS`.
 | AC4 | A masked field is on no portal screen; the canary walk includes every portal screen | The `canary` project (CI-C5): my requests, raise, request view are registered in `console/e2e/canary/screens.ts`. | the `canary` output. The walk runs against the stub stack only; the real-stack run is TICK-1389 |
 | AC5 | The widget builds as one chunk and its tests pass with `forms-core` | `npm test -w widget` (typecheck, tests, build, `check:chunks`). | the script line |
 | AC6 | After the requester picks `Europe/Berlin`, portal times read in it and name it | The browser saves the zone in the account menu, opens My requests and checks the time ends with `Europe/Berlin`; then restores the tenant default. | `evidence/ac6-my-requests-berlin.png` |
+| Isolation | Tenant B cannot open, comment on, read the history of or list tenant A's incident | `bob@tenant-b.test` holds read, create, write and internal on tenant B's incidents, and the script first checks that these work on an incident of bob's own. On tenant A's incident, opening it, its comments, its history, a public comment and a work note each answer the 404 of an unknown id, byte for byte; the incident's version, comment count and history count do not change; bob's list, and that list filtered by A's requester, hold nothing of A's. In the browser: the not-found page, no reply box, and only bob's own incident in My requests. | `evidence/iso-b-not-found.png`, `iso-b-my-requests.png` |
 
 ## Also in this task
 

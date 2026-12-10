@@ -7,6 +7,7 @@
 #   AC1    (API) the types the requester holds `create` on (entity-types + capabilities): the list the browser
 #          must offer, nothing more
 #   AC3    (API) the requester's comment list holds the public comment and no work note
+#   iso    (API, browser) tenant B's bob cannot open, comment on, read the history of or list the incident
 #   AC1-3  (browser) console/e2e/s47-kit.spec.ts in Chromium with the HAR, storage and axe guards;
 #          screenshots into docs/acceptance/S47/evidence
 #   AC4    the canary walk with every portal screen (console `canary` project; stub stack, no cost to the stack)
@@ -71,12 +72,49 @@ echo "== AC3 (API): the requester's comments hold the public reply and no work n
 [ "$(call "$REQ" GET "/api/v1/records/incident/$RECORD/comments")" = 200 ] || die "requester comments: $(cat "$tmp/body")"
 if grep -q "$PUBLIC" "$tmp/body" && ! grep -q "$NOTE" "$tmp/body"; then pass "AC3 api: public reply listed, no work note"; else fail "AC3 api: $(cat "$tmp/body")"; fi
 
-echo "== AC1-AC3 (browser): console/e2e/s47-kit.spec.ts"
+echo "== isolation (API): tenant B's bob and the requester's incident"
+# bob holds read, create, write and internal on tenant B's incidents, so a refusal is the tenant boundary and not a
+# missing right. Each refusal must be the 404 of an id that does not exist, byte for byte.
+BOB=$(token bob@tenant-b.test dev-only-bob)
+BTITLE="S47 tenant B $RUN"
+[ "$(call "$BOB" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"$BTITLE\",\"state\":\"new\"}}")" = 201 ] || die "bob could not create an incident in tenant B: $(cat "$tmp/body")"
+OWN=$(json "$tmp/body" j.id)
+for p in "" /comments /history; do
+	[ "$(call "$BOB" GET "/api/v1/records/incident/$OWN$p")" = 200 ] && pass "control: bob reads bob's own incident$p" || fail "control: bob's own incident$p: $(cat "$tmp/body")"
+done
+[ "$(call "$BOB" POST "/api/v1/records/incident/$OWN/comments" '{"visibility":"public","body":"own"}')" = 201 ] && pass "control: bob comments on bob's own incident" || fail "control: bob's own comment: $(cat "$tmp/body")"
+counts() { # the requester's incident as tenant A's admin sees it: version, comments, history entries
+	call "$ADMIN" GET "/api/v1/records/incident/$RECORD" >/dev/null; c1=$(json "$tmp/body" j.version)
+	call "$ADMIN" GET "/api/v1/records/incident/$RECORD/comments" >/dev/null; c2=$(json "$tmp/body" j.items.length)
+	call "$ADMIN" GET "/api/v1/records/incident/$RECORD/history" >/dev/null; echo "$c1/$c2/$(json "$tmp/body" j.items.length)"
+}
+BEFORE=$(counts)
+NONE=00000000-0000-7000-8000-000000000000
+refused() { # <label> <method> <path suffix> [json]
+	a=$(call "$BOB" "$2" "/api/v1/records/incident/$RECORD$3" ${4:+"$4"}); cp "$tmp/body" "$tmp/a"
+	b=$(call "$BOB" "$2" "/api/v1/records/incident/$NONE$3" ${4:+"$4"})
+	if [ "$a" = 404 ] && [ "$b" = 404 ] && cmp -s "$tmp/a" "$tmp/body"; then pass "isolation: bob $1: 404, same as an unknown id"; else fail "isolation: bob $1: $a / $b $(cat "$tmp/a")"; fi
+}
+refused "opens it" GET ""
+refused "reads its comments" GET /comments
+refused "reads its history" GET /history
+refused "adds a public comment" POST /comments '{"visibility":"public","body":"S47 from tenant B"}'
+refused "adds a work note" POST /comments '{"visibility":"internal","body":"S47 from tenant B"}'
+AFTER=$(counts)
+[ "$BEFORE" = "$AFTER" ] && pass "isolation: the incident is unchanged (version/comments/history $AFTER)" || fail "isolation: the incident changed: $BEFORE -> $AFTER"
+call "$REQ" GET /api/v1/me >/dev/null
+REQ_ID=$(json "$tmp/body" j.user_id)
+[ "$(call "$BOB" GET "/api/v1/records/incident?limit=200")" = 200 ] || die "bob's list: $(cat "$tmp/body")"
+[ "$(json "$tmp/body" j.next_cursor)" = null ] || die "bob has over 200 incidents: use a fresh stack"
+if grep -q "$OWN" "$tmp/body" && ! grep -q "$RECORD\|S47 kit" "$tmp/body"; then pass "isolation: bob's list has bob's incident and none of tenant A's"; else fail "isolation: bob's list: $(cat "$tmp/body")"; fi
+[ "$(call "$BOB" GET "/api/v1/records/incident?filter%5Brequester%5D=$REQ_ID")" = 200 ] && [ "$(json "$tmp/body" 'j.items.length + "/" + j.total')" = 0/0 ] && pass "isolation: bob's list by tenant A's requester is empty" || fail "isolation: bob's list by requester: $(cat "$tmp/body")"
+
+echo "== AC1-AC3, AC6 and isolation (browser): console/e2e/s47-kit.spec.ts"
 make --no-print-directory console-browsers CONSOLE_BROWSERS=chromium >/dev/null
-if (cd console && CONSOLE_URL="$CORE" S47_RECORD_ID="$RECORD" S47_PUBLIC_COMMENT="$PUBLIC" S47_WORKNOTE="$NOTE" S47_RAISABLE="$RAISABLE" npx playwright test --project s47-kit --reporter=list); then
-	pass "AC1-AC3 browser: screenshots in docs/acceptance/S47/evidence"
+if (cd console && CONSOLE_URL="$CORE" S47_RECORD_ID="$RECORD" S47_RECORD_TITLE="S47 kit $RUN" S47_B_RECORD_ID="$OWN" S47_B_TITLE="$BTITLE" S47_PUBLIC_COMMENT="$PUBLIC" S47_WORKNOTE="$NOTE" S47_RAISABLE="$RAISABLE" npx playwright test --project s47-kit --reporter=list); then
+	pass "AC1-AC3, AC6 and isolation browser: screenshots in docs/acceptance/S47/evidence"
 else
-	fail "AC1-AC3 browser: see the Playwright output above"
+	fail "AC1-AC3, AC6 and isolation browser: see the Playwright output above"
 fi
 
 echo "== AC4: the canary walk with every portal screen"

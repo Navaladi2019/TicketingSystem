@@ -24,6 +24,8 @@ test("AC1-AC3: the requester raises an incident, sees it listed, and reads publi
 
   // AC1: the picker offers what the requester may create, and the form is the published schema.
   await page.goto("/portal/raise")
+  // A full page load signs in again (the session is in memory): allInnerTexts() does not wait, so wait for the picker.
+  await expect(page.getByTestId("raise-picker").getByRole("link").first()).toBeVisible()
   const offered = await page.getByTestId("raise-picker").getByRole("link").allInnerTexts()
   expect(offered.length, "at least one type").toBeGreaterThan(0)
   // S47_RAISABLE: the names of the entity types the API says the requester holds `create` on (s47.sh).
@@ -73,7 +75,7 @@ test("AC6: after the requester picks Europe/Berlin, portal times read in it and 
   await signInRequester(page)
   await page.getByTestId("account-menu").click()
   await page.getByRole("menuitem", { name: "Time zone" }).click()
-  await page.getByLabel("Time zone").selectOption("Europe/Berlin")
+  await page.getByLabel("Time zone", { exact: true }).selectOption("Europe/Berlin")
   await page.getByRole("button", { name: "Save" }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.goto("/portal")
@@ -83,7 +85,35 @@ test("AC6: after the requester picks Europe/Berlin, portal times read in it and 
   // leave the requester as found
   await page.getByTestId("account-menu").click()
   await page.getByRole("menuitem", { name: "Time zone" }).click()
-  await page.getByLabel("Time zone").selectOption({ index: 0 })
+  await page.getByLabel("Time zone", { exact: true }).selectOption({ index: 0 })
   await page.getByRole("button", { name: "Save" }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("isolation: tenant B's bob sees the not-found page at the requester's incident, and only their own in My requests", async ({ guard }) => {
+  const { page } = guard
+  const res = await page.request.get("/console/config.json")
+  const { issuer } = (await res.json()) as { issuer: string }
+  guard.setOrigins(new URL(res.url()).origin, issuer)
+  const id = process.env.S47_RECORD_ID ?? ""
+  const own = process.env.S47_B_RECORD_ID ?? ""
+  expect(id && own, "S47_RECORD_ID and S47_B_RECORD_ID are set").toBeTruthy()
+  await signInRequester(page, { username: "bob@tenant-b.test", password: "dev-only-bob" })
+
+  await page.goto("/portal")
+  await expect(page.getByTestId("my-requests")).toContainText(process.env.S47_B_TITLE ?? "")
+  await expect(page.getByTestId("my-requests")).not.toContainText(process.env.S47_RECORD_TITLE ?? "S47 kit")
+  await shot(page, "iso-b-my-requests")
+  // Control: the same URL shape opens bob's own incident.
+  await page.goto(`/portal/requests/incident/${own}`)
+  await expect(page.getByTestId("request-view")).toBeVisible()
+
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/records/incident/${id}`)
+  await page.goto(`/portal/requests/incident/${id}`)
+  expect((await answered).status()).toBe(404)
+  await expect(page.getByTestId("state-not-found")).toBeVisible()
+  await expect(page.getByTestId("request-view")).toHaveCount(0)
+  await expect(page.getByLabel("Add a comment")).toHaveCount(0)
+  expect(await page.locator("body").innerText()).not.toContain(process.env.S47_RECORD_TITLE ?? "S47 kit")
+  await shot(page, "iso-b-not-found")
 })
