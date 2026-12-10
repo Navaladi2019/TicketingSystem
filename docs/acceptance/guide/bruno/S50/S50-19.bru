@@ -1,0 +1,40 @@
+meta {
+  name: S50.19 AC4: unreadable button text on the accent: 422 theme_contrast
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-low
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "light": {
+      "color-accent": "#f0f0f0"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/theme', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('theme_contrast', 422);
+  test('names mode, pair, ratio and required', () => { const e = N.json().errors[0]; expect(e.mode).to.eql('light'); expect(e.pair).to.eql('on-accent/accent'); expect(e.ratio).to.be.a('number'); expect(e.required).to.eql(4.5); });
+}
+
+docs {
+  `errors[]` names the `mode`, the `pair` (`on-accent/accent`), the `ratio` and the `required` ratio. Nothing is written.
+}

@@ -1,0 +1,21 @@
+meta {
+  name: S50.12 AC3: Cancel request is offered on an open incident
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_open}}/transitions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('Cancel request to cancelled', () => expect(N.json().some((t) => t.to === 'cancelled' && /cancel/i.test(t.label))).to.eql(true));
+}

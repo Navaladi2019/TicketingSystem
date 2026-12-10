@@ -1,0 +1,40 @@
+meta {
+  name: S50.20 AC4: a value outside the grammar: 422 theme_invalid
+  type: http
+  seq: 20
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-inj
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "light": {
+      "color-accent": "red;}"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/theme', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('theme_invalid', 422);
+  test('token and reason, no value', () => { const e = N.json().errors[0]; expect(e.token).to.eql('color-accent'); expect(e.reason).to.be.a('string'); expect(N.text()).to.not.include('red;}'); });
+}
+
+docs {
+  `errors[]` names the token and the reason, never the value.
+}

@@ -100,6 +100,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"PUT " + baseURL + "/api/v1/tenant/settings/display-name": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidDisplayName, fe)
 		},
+		"PUT " + baseURL + "/api/v1/tenant/settings/theme": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.ThemeInvalid, fe)
+		},
 		createRecordPattern: recordInvalid,
 		"PATCH " + baseURL + "/api/v1/records/{entity}/{id}":            recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments":    recordInvalid,
@@ -524,6 +527,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidDisplayName:
 					h.reg.Write(w, r, problem.InvalidDisplayName, pe.fields...)
+					return
+				case problem.ThemeInvalid:
+					h.reg.Write(w, r, problem.ThemeInvalid, pe.fields...)
+					return
+				case problem.ThemeContrast:
+					h.reg.Write(w, r, problem.ThemeContrast, pe.fields...)
 					return
 				case problem.InvalidEmbeddingClient:
 					h.reg.Write(w, r, problem.InvalidEmbeddingClient, pe.fields...)

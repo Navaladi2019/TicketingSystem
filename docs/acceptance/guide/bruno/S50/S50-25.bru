@@ -1,0 +1,38 @@
+meta {
+  name: S50.25 The admin clears the theme
+  type: http
+  seq: 29
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-clear
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "light": {}
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/theme', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('empty', () => expect(N.json()).to.eql({ light: {} }));
+}
+
+docs {
+  So the folder runs again.
+}

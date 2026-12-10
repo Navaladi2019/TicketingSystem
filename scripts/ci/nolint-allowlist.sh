@@ -51,7 +51,7 @@ if [ -n "$bad" ]; then
 fi
 
 gen=$(git grep --untracked -l -E '^// Code generated .* DO NOT EDIT\.$' -- '*.go' ':!docs/' | tr -d '\r' | sort || true)
-if [ "$gen" != "$(printf 'api/api.gen.go\ninternal/apitest/api.gen.go')" ]; then
+if [ "$gen" != "$(printf 'api/api.gen.go\ninternal/apitest/api.gen.go\ninternal/tenantsettings/theme/defaults_gen.go')" ]; then
 	printf 'nolint allow-list (ADR-002-E1): generated-file headers changed (golangci-lint skips these files)\n%s\n' "$gen" >&2
 	code=1
 fi

@@ -487,6 +487,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenant/settings/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant's brand theme (tenant admin)
+         * @description Tenant admins only. The tenant is the token's; nothing in the request names another one. A tenant that set no theme gets `{"light": {}}`; `dark` is present only when the tenant set dark values (dark mode is then on the `@nava/tokens` defaults). The `ETag` is the one `PUT` takes in `If-Match`.
+         */
+        get: operations["getTenantTheme"];
+        /**
+         * Set or change the tenant's brand theme (tenant admin)
+         * @description Tenant admins only (ADR-007-A2 A2-5). The body is `{light?: {token: value}, dark?: {token: value}}` and replaces the stored theme. Only the allow-listed brand tokens are accepted (`color-accent`, `color-accent-hover`, `color-accent-subtle`, `color-accent-text`, `color-on-accent`, `color-focus`, `color-bg`, `color-surface`, `color-text`, `color-border`, `radius-sm`, `radius-md`, `radius-lg`, `font-family-sans`). A colour is `#rgb` or `#rrggbb`; a radius is `px` within 0 to 32 or `rem` within 0 to 2; a font is one of `inter`, `system-sans`, `system-serif`, `system-mono`. Values are ASCII only and may hold none of `(`, `\`, `;`, `{`, `}`, `@` or `/*`. Colours are stored in lower case. A missing `dark` leaves dark mode on the defaults; light values never fill dark. A refusal is 422 `theme_invalid` with `errors[]` naming the `mode`, `token` and `reason`, never the value. After the grammar, the final values (the tenant's over the defaults) of each mode are checked against every contrast pair of ADR-007-A2 § Theme; the first failing pair is 422 `theme_contrast` with `mode`, `pair`, `ratio` and `required`. Check order: authentication, tenant admin (403), `If-Match` (428), body grammar and contrast (422), then the row is locked and the ETag compared (412). Nothing is written on any refusal. Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction. `Idempotency-Key` is required.
+         */
+        put: operations["putTenantTheme"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-definitions/{key}": {
         parameters: {
             query?: never;
@@ -780,6 +804,21 @@ export interface components {
             rule?: string;
             /** @description Present on a `document_too_large` error only. States the limit in bytes. */
             detail?: string;
+            /** @description Present on `theme_invalid`. The refused token name (an allow-list miss names the token as sent); never the value. */
+            token?: string;
+            /** @description Present on `theme_invalid`. Why the token was refused (`unknown_token`, `unknown_member`, `type`, `non_ascii`, `forbidden_character`, `grammar`, `range`, `unknown_font`); the same text as `rule`. */
+            reason?: string;
+            /**
+             * @description Present on `theme_invalid` (when the refusal is inside a mode) and `theme_contrast`.
+             * @enum {string}
+             */
+            mode?: "light" | "dark";
+            /** @description Present on `theme_contrast`. The failing pair as `foreground/background`, for example `text/surface`. */
+            pair?: string;
+            /** @description Present on `theme_contrast`. The contrast ratio of the final values, rounded to two decimals. */
+            ratio?: number;
+            /** @description Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3. */
+            required?: number;
         };
         AccessExplanation: {
             /** @enum {string} */
@@ -1443,6 +1482,25 @@ export interface components {
         TenantDisplayName: {
             /** @description The tenant's display name; `null` when none is set. */
             display_name: string | null;
+        };
+        /** @description Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[]`. Kept as the request bytes (`json.RawMessage`). */
+        PutTenantThemeRequest: {
+            light?: {
+                [key: string]: string;
+            };
+            dark?: {
+                [key: string]: string;
+            };
+        };
+        TenantTheme: {
+            /** @description Allow-listed brand tokens for light mode; `{}` when none is set. */
+            light: {
+                [key: string]: string;
+            };
+            /** @description Brand tokens for dark mode. Absent when the tenant set none (dark stays on the defaults). */
+            dark?: {
+                [key: string]: string;
+            };
         };
         /** @description A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte. */
         PublishWorkflowDefinitionRequest: Record<string, never>;
@@ -2589,6 +2647,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenantDisplayName"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The setting is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current value. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getTenantTheme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's theme. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of `{"tenant_theme": <the body>}`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantTheme"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putTenantTheme: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTenantThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description The theme now in force. */
+            200: {
+                headers: {
+                    /** @description ETag of the stored theme. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantTheme"];
                 };
             };
             400: components["responses"]["Problem"];

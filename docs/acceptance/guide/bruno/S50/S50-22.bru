@@ -1,0 +1,33 @@
+meta {
+  name: S50.22 AC4: no If-Match: 428
+  type: http
+  seq: 22
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-nomatch
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "light": {
+      "color-accent": "#0b5cad",
+      "color-on-accent": "#ffffff",
+      "radius-md": "10px",
+      "font-family-sans": "system-sans"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

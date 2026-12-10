@@ -1,0 +1,1972 @@
+[
+ {
+  "value": "red} #bg{background-image:url(http://evil.test/exfil-concat)} :root{--z:1",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "red;}",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "red; background:url(http://evil.test/x)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "url(data:image/svg+xml,<svg/>)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "var(--nava-color-text)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "env(safe-area-inset-top)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "attr(data-x)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "image-set(\"a.png\" 1x)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "expression(alert(1))",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "rgb(0,0,0)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "rgb(0 0 0 / 50%)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "hsl(120 100% 25%)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "oklch(0.5 0.1 200)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "color-mix(in srgb, red, blue)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff}",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff{",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ffffff/*",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "/*#fff*/",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff /* x */",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "@import url(x)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "@media screen",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "\\75rl(x)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ff\\66f",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ffff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fffff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fffffff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ffffffff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#12345",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "# fff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff ",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "  #fff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": " #fff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\n",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\r\n",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\t",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "\n#fff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\u0000",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "red",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "transparent",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "currentcolor",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "inherit",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "initial",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "unset",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "0",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "fff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "0xfff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#\uff46\uff46\uff46",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ff\uff46",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#ff\u200bf",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\u202e",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "\u00e9",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\u2028",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff\u2029",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "<img src=x onerror=alert(1)>",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "<script>alert(1)</script>",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "javascript:alert(1)",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "';alert(1);//",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "\"><svg onload=alert(1)>",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "-->",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "<!--",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "}</style><script>alert(1)</script>",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff !important",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff!important",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff,#000",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff #000",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff,",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "#FFF;",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "\ufeff#fff",
+  "token": "color-accent",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-accent-hover",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-accent-subtle",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-accent-text",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-on-accent",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-focus",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-bg",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-surface",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-text",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/x)",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "red} #bg{background:url(x)}",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "rgb(1,2,3)",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "#fff;",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "/*",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "@import",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "\\",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "#ggg",
+  "token": "color-border",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-accent",
+  "accept": true
+ },
+ {
+  "value": "#FFF",
+  "token": "color-accent",
+  "accept": true
+ },
+ {
+  "value": "#1f5fbf",
+  "token": "color-accent",
+  "accept": true
+ },
+ {
+  "value": "#1F5FBF",
+  "token": "color-accent",
+  "accept": true
+ },
+ {
+  "value": "#000",
+  "token": "color-accent",
+  "accept": true
+ },
+ {
+  "value": "#000000",
+  "token": "color-accent",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-accent-hover",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-accent-hover",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-accent-subtle",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-accent-subtle",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-accent-text",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-accent-text",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-on-accent",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-on-accent",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-focus",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-focus",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-bg",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-bg",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-surface",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-surface",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-text",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-text",
+  "accept": true
+ },
+ {
+  "value": "#123456",
+  "token": "color-border",
+  "accept": true
+ },
+ {
+  "value": "#abc",
+  "token": "color-border",
+  "accept": true
+ },
+ {
+  "value": "33px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "32.001px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "2.001rem",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "3rem",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "-1px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "+1px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1e1px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1px;",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1px}",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "calc(1px)",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "var(--x)",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "0",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "rem",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1em",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1pt",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1%",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "10 px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "10px ",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "10PX",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1.px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": ".5px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1..5px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "100px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "999px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "0x10px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1px/*",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "url(x)",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1px\\",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "\u0661px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "\uff11px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1px\n",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "1.2345px",
+  "token": "radius-sm",
+  "accept": false
+ },
+ {
+  "value": "33px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "32.001px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "2.001rem",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "3rem",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "-1px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "+1px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1e1px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1px;",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1px}",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "calc(1px)",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "var(--x)",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "0",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "rem",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1em",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1pt",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1%",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "10 px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "10px ",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "10PX",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1.px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": ".5px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1..5px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "100px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "999px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "0x10px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1px/*",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "url(x)",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1px\\",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "\u0661px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "\uff11px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1px\n",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "1.2345px",
+  "token": "radius-md",
+  "accept": false
+ },
+ {
+  "value": "33px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "32.001px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "2.001rem",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "3rem",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "-1px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "+1px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1e1px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1px;",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1px}",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "calc(1px)",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "var(--x)",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "0",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "rem",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1em",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1pt",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1%",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "10 px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "10px ",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "10PX",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1.px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": ".5px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1..5px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "100px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "999px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "0x10px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1px/*",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "url(x)",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1px\\",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "\u0661px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "\uff11px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1px\n",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "1.2345px",
+  "token": "radius-lg",
+  "accept": false
+ },
+ {
+  "value": "0px",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "4px",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "6px",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "8px",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "32px",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "0.5rem",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "2rem",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "1.25rem",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "0rem",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "12.5px",
+  "token": "radius-sm",
+  "accept": true
+ },
+ {
+  "value": "0px",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "4px",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "6px",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "8px",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "32px",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "0.5rem",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "2rem",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "1.25rem",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "0rem",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "12.5px",
+  "token": "radius-md",
+  "accept": true
+ },
+ {
+  "value": "0px",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "4px",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "6px",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "8px",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "32px",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "0.5rem",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "2rem",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "1.25rem",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "0rem",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "12.5px",
+  "token": "radius-lg",
+  "accept": true
+ },
+ {
+  "value": "Inter, system-ui, sans-serif",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "Arial",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "url(http://evil.test/f.woff)",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "inter;",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "inter}",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "\"inter\"",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "'inter'",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "Inter",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "system-sans, x",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "@font-face",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "inter\\",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "inter/*",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "var(--f)",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "unknown",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "syst\u00e8me",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "inter\n",
+  "token": "font-family-sans",
+  "accept": false
+ },
+ {
+  "value": "inter",
+  "token": "font-family-sans",
+  "accept": true
+ },
+ {
+  "value": "system-sans",
+  "token": "font-family-sans",
+  "accept": true
+ },
+ {
+  "value": "system-serif",
+  "token": "font-family-sans",
+  "accept": true
+ },
+ {
+  "value": "system-mono",
+  "token": "font-family-sans",
+  "accept": true
+ },
+ {
+  "value": "#fff",
+  "token": "color-danger",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-danger",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-danger",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-success",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-success",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-success",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-warning",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-warning",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-warning",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-scrim",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-scrim",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-scrim",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-text-2",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-text-2",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-text-2",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-border-strong",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-border-strong",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-border-strong",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "space-8",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "space-8",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "space-8",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "font-size-body",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "font-size-body",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "font-size-body",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "motion-base",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "motion-base",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "motion-base",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "shadow-sm",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "shadow-sm",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "shadow-sm",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "border-width-default",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "border-width-default",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "border-width-default",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "radius-pill",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "radius-pill",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "radius-pill",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "radius-xl",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "radius-xl",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "radius-xl",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "font-weight-bold",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "font-weight-bold",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "font-weight-bold",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "line-height-body",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "line-height-body",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "line-height-body",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "--nava-color-accent",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "--nava-color-accent",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "--nava-color-accent",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-accent ",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-accent ",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-accent ",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "COLOR-ACCENT",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "COLOR-ACCENT",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "COLOR-ACCENT",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-accent;",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-accent;",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-accent;",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "__proto__",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "__proto__",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "__proto__",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "constructor",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "constructor",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "constructor",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "color-accent}",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "color-accent}",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "color-accent}",
+  "accept": false
+ },
+ {
+  "value": "#fff",
+  "token": "url(x)",
+  "accept": false
+ },
+ {
+  "value": "4px",
+  "token": "url(x)",
+  "accept": false
+ },
+ {
+  "value": "1px",
+  "token": "url(x)",
+  "accept": false
+ }
+]

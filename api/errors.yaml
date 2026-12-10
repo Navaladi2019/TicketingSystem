@@ -216,6 +216,14 @@ codes:
     status: 422
     title: Invalid display name
     detail: The display name is not accepted. Nothing was changed. See errors for the field.
+  - code: theme_invalid
+    status: 422
+    title: Invalid theme
+    detail: The theme is not accepted. Nothing was changed. See errors for the token and the reason.
+  - code: theme_contrast
+    status: 422
+    title: Theme contrast too low
+    detail: A colour pair of the theme is below its required contrast ratio. Nothing was changed. See errors for the mode, the pair, its ratio and the required ratio.
   - code: invalid_tenant_limits
     status: 422
     title: Invalid tenant limits

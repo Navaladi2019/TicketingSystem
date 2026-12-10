@@ -1,0 +1,53 @@
+meta {
+  name: S50.4 The admin raises four incidents for the run
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  // Kit TICK-1406: the admin raises the incidents the steps act on, for the requester (auditor@tenant-a).
+  const H = { Authorization: 'Bearer ' + bru.getVar('admin_a_token'), 'Content-Type': 'application/json' };
+  const run = bru.getVar('s50_run');
+  const me = await N.send({ url: N.url('{{core_url}}/api/v1/me'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('auditor_token') } });
+  if (me.status !== 200) throw new Error('requester /me: HTTP ' + me.status);
+  const rq = me.data.user_id;
+  const make = async (tag, requester, states) => {
+    const c = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident'), method: 'POST',
+      headers: { ...H, 'Idempotency-Key': 'tick1406-s50-' + run + '-' + tag },
+      data: { data: requester ? { short_description: 'S50 ' + run + ' ' + tag, requester } : { short_description: 'S50 ' + run + ' ' + tag } } });
+    if (c.status !== 201) throw new Error(tag + ': HTTP ' + c.status);
+    let v = 1;
+    for (const st of states) {
+      const m = await N.send({ url: N.url('{{core_url}}/api/v1/records/incident/' + c.data.id), method: 'PATCH',
+        headers: { ...H, 'Content-Type': 'application/merge-patch+json', 'If-Match': 'W/"' + v + '"', 'Idempotency-Key': 'tick1406-s50-' + run + '-' + tag + '-' + st },
+        data: { data: { state: st } } });
+      if (m.status !== 200) throw new Error(tag + ' to ' + st + ': HTTP ' + m.status);
+      v += 1;
+    }
+    return c.data.id;
+  };
+  bru.setVar('s50_resolved', await make('resolved', rq, ['in_progress', 'resolved']));
+  bru.setVar('s50_resolved2', await make('resolved2', rq, ['in_progress', 'resolved']));
+  bru.setVar('s50_open', await make('open', rq, ['in_progress']));
+  bru.setVar('s50_other', await make('other', null, []));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}
+
+docs {
+  Two resolved incidents and one `in_progress` one, all the requester's, and one with no requester. The pre-request script creates them as tenant A's admin.
+}

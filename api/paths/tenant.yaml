@@ -236,6 +236,132 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/tenant/settings/theme:
+    get:
+      operationId: getTenantTheme
+      summary: Read the tenant's brand theme (tenant admin)
+      description: >
+        Tenant admins only. The tenant is the token's; nothing in the request
+        names another one. A tenant that set no theme gets `{"light": {}}`;
+        `dark` is present only when the tenant set dark values (dark mode is
+        then on the `@nava/tokens` defaults). The `ETag` is the one `PUT`
+        takes in `If-Match`.
+      responses:
+        "200":
+          description: The tenant's theme.
+          headers:
+            ETag:
+              required: true
+              description: >
+                Strong ETag of the setting: the quoted hex SHA-256 of
+                `{"tenant_theme": <the body>}`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantTheme"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putTenantTheme
+      summary: Set or change the tenant's brand theme (tenant admin)
+      description: >
+        Tenant admins only (ADR-007-A2 A2-5). The body is
+        `{light?: {token: value}, dark?: {token: value}}` and replaces the
+        stored theme. Only the allow-listed brand tokens are accepted
+        (`color-accent`, `color-accent-hover`, `color-accent-subtle`,
+        `color-accent-text`, `color-on-accent`, `color-focus`, `color-bg`,
+        `color-surface`, `color-text`, `color-border`, `radius-sm`,
+        `radius-md`, `radius-lg`, `font-family-sans`). A colour is `#rgb` or
+        `#rrggbb`; a radius is `px` within 0 to 32 or `rem` within 0 to 2; a
+        font is one of `inter`, `system-sans`, `system-serif`, `system-mono`.
+        Values are ASCII only and may hold none of `(`, `\`, `;`, `{`, `}`,
+        `@` or `/*`. Colours are stored in lower case. A missing `dark` leaves
+        dark mode on the defaults; light values never fill dark. A refusal is
+        422 `theme_invalid` with `errors[]` naming the `mode`, `token` and
+        `reason`, never the value. After the grammar, the final values (the
+        tenant's over the defaults) of each mode are checked against every
+        contrast pair of ADR-007-A2 § Theme; the first failing pair is 422
+        `theme_contrast` with `mode`, `pair`, `ratio` and `required`. Check
+        order: authentication, tenant admin (403), `If-Match` (428), body
+        grammar and contrast (422), then the row is locked and the ETag
+        compared (412). Nothing is written on any refusal. Setting the value
+        the tenant already has writes nothing and answers 200. A change writes
+        one `tenant_setting` audit entry in the same transaction.
+        `Idempotency-Key` is required.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on, from a prior GET or PUT. Optional
+            in the contract only so that its absence is the registered 428 and
+            not a generic 400. `*` counts as missing.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTenantThemeRequest"
+      responses:
+        "200":
+          description: The theme now in force.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the stored theme.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantTheme"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The setting is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current value.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   schemas:
     PutTenantTimeZoneRequest:
@@ -272,3 +398,33 @@ components:
         display_name:
           type: [string, "null"]
           description: The tenant's display name; `null` when none is set.
+    PutTenantThemeRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server checks the body after the
+        admin check and `If-Match` and answers 422 with `errors[]`. Kept as the
+        request bytes (`json.RawMessage`).
+      x-go-type: json.RawMessage
+      properties:
+        light:
+          type: object
+          additionalProperties:
+            type: string
+        dark:
+          type: object
+          additionalProperties:
+            type: string
+    TenantTheme:
+      type: object
+      required: [light]
+      properties:
+        light:
+          type: object
+          description: Allow-listed brand tokens for light mode; `{}` when none is set.
+          additionalProperties:
+            type: string
+        dark:
+          type: object
+          description: Brand tokens for dark mode. Absent when the tenant set none (dark stays on the defaults).
+          additionalProperties:
+            type: string

@@ -1,0 +1,20 @@
+meta {
+  name: S50.21a A non-admin reads the theme: 403
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

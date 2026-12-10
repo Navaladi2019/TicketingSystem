@@ -182,6 +182,15 @@ audited:
     subject_type: embedding_client
     subject_id_column: id
     attached: true
+  # TICK-1406 (20261210140000, ADR-007-A2 A2-5): a tenant admin's brand theme,
+  # one config entry per change under tenant_setting (subject_id the tenant
+  # id), written by the theme PUT in the write transaction.
+  tenant_theme:
+    writer_roles: [nava_app]
+    audited_columns: [body, version, updated_at]
+    subject_type: tenant_setting
+    subject_id_column: tenant_id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and

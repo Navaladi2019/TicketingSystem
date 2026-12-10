@@ -1,0 +1,33 @@
+meta {
+  name: S50.15 AC3: and it is refused: 403
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved2}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-cancel2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "cancelled"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('s50_resolved2'), 'auditor_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

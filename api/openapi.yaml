@@ -56,6 +56,8 @@ paths:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1time-zone"
   /api/v1/tenant/settings/display-name:
     $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1display-name"
+  /api/v1/tenant/settings/theme:
+    $ref: "paths/tenant.yaml#/paths/~1api~1v1~1tenant~1settings~1theme"
   /api/v1/workflow-definitions/{key}:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}"
   /api/v1/workflow-definitions/{key}/versions:
@@ -138,6 +140,25 @@ components:
         detail:
           type: string
           description: Present on a `document_too_large` error only. States the limit in bytes.
+        token:
+          type: string
+          description: Present on `theme_invalid`. The refused token name (an allow-list miss names the token as sent); never the value.
+        reason:
+          type: string
+          description: Present on `theme_invalid`. Why the token was refused (`unknown_token`, `unknown_member`, `type`, `non_ascii`, `forbidden_character`, `grammar`, `range`, `unknown_font`); the same text as `rule`.
+        mode:
+          type: string
+          enum: [light, dark]
+          description: Present on `theme_invalid` (when the refusal is inside a mode) and `theme_contrast`.
+        pair:
+          type: string
+          description: Present on `theme_contrast`. The failing pair as `foreground/background`, for example `text/surface`.
+        ratio:
+          type: number
+          description: Present on `theme_contrast`. The contrast ratio of the final values, rounded to two decimals.
+        required:
+          type: number
+          description: Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3.
   responses:
     Problem:
       description: An RFC 9457 problem.

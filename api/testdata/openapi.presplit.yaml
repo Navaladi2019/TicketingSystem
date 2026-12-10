@@ -244,6 +244,25 @@ components:
         detail:
           type: string
           description: Present on a `document_too_large` error only. States the limit in bytes.
+        token:
+          type: string
+          description: Present on `theme_invalid`. The refused token name (an allow-list miss names the token as sent); never the value.
+        reason:
+          type: string
+          description: Present on `theme_invalid`. Why the token was refused (`unknown_token`, `unknown_member`, `type`, `non_ascii`, `forbidden_character`, `grammar`, `range`, `unknown_font`); the same text as `rule`.
+        mode:
+          type: string
+          enum: [light, dark]
+          description: Present on `theme_invalid` (when the refusal is inside a mode) and `theme_contrast`.
+        pair:
+          type: string
+          description: Present on `theme_contrast`. The failing pair as `foreground/background`, for example `text/surface`.
+        ratio:
+          type: number
+          description: Present on `theme_contrast`. The contrast ratio of the final values, rounded to two decimals.
+        required:
+          type: number
+          description: Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3.
   responses:
     Problem:
       description: An RFC 9457 problem.

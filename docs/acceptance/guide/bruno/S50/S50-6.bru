@@ -1,0 +1,38 @@
+meta {
+  name: S50.6 AC1: the requester reopens it
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-reopen
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "in_progress"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('s50_resolved'), 'auditor_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('state and version only', () => { const b = N.json(); expect(b.state).to.eql('in_progress'); expect(b.version).to.be.a('number'); bru.setVar('s50_v', b.version); });
+}
+
+docs {
+  `If-Match` is the record's `ETag`, fetched by the pre-request script. The answer is the new state and version, never the record.
+}
