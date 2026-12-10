@@ -257,7 +257,8 @@ func TestMyTimeZoneCrossTenant(t *testing.T) {
 		t.Fatal(r.Body)
 	}
 	bBefore := e.mtzGet(t, "user-b")
-	// The same person's settings in two tenants are independent: A has none.
+	// user-a and user-b are different people; one id in both tenants is
+	// TestMyTimeZoneSamePrincipalTwoTenants.
 	if mtzMe(t, e, "user-a") != nil {
 		t.Fatal("A sees a zone set in B")
 	}
@@ -286,6 +287,61 @@ func TestMyTimeZoneCrossTenant(t *testing.T) {
 	if after := e.mtzGet(t, "user-b"); after.Body.String() != bBefore.Body.String() || after.Header().Get("ETag") != bBefore.Header().Get("ETag") {
 		t.Errorf("B's answer changed: %s %s -> %s %s", bBefore.Body, bBefore.Header().Get("ETag"), after.Body, after.Header().Get("ETag"))
 	}
+}
+
+// Acceptance 3 (ADR-013-A1, test 3): the same principal id in tenants A and B
+// keeps a separate zone in each. The id is the only thing the rows share, so a
+// read, write, compare-and-set or stored replay that forgets tenant_id fails.
+func TestMyTimeZoneSamePrincipalTwoTenants(t *testing.T) {
+	e := newETEnv(t)
+	p := uuid.New()
+	for tok, tn := range map[string]uuid.UUID{"both-a": e.a.id, "both-b": e.b.id} {
+		if _, err := e.super.Exec(t.Context(), `INSERT INTO principals (tenant_id, id, keycloak_user_id, email, enabled, federated_links, synced_at)
+			VALUES ($1, $2, 'both', 'both@example.test', true, '[]', now())`, tn, p); err != nil {
+			t.Fatal(err)
+		}
+		e.tokens[tok] = identity.Principal{TenantID: tn, PrincipalID: p}
+	}
+	// want checks both answers of both tenants and both stored rows.
+	want := func(step string, a, b *string) {
+		t.Helper()
+		for _, c := range []struct {
+			tok    string
+			tenant uuid.UUID
+			zone   *string
+		}{{"both-a", e.a.id, a}, {"both-b", e.b.id, b}} {
+			etag := mtzETag("null")
+			if c.zone != nil {
+				etag = mtzETag(`"` + *c.zone + `"`)
+			}
+			g := e.mtzGet(t, c.tok)
+			if g.Code != 200 || deref(mtzBody(t, g)) != deref(c.zone) || g.Header().Get("ETag") != etag {
+				t.Errorf("%s: %s GET = %d %s etag %s, want %s", step, c.tok, g.Code, g.Body, g.Header().Get("ETag"), deref(c.zone))
+			}
+			if got := mtzMe(t, e, c.tok); deref(got) != deref(c.zone) {
+				t.Errorf("%s: %s Me.time_zone = %s, want %s", step, c.tok, deref(got), deref(c.zone))
+			}
+			mtzWant(t, e, c.tenant, p, c.zone)
+		}
+	}
+	put := func(step, tok, key, ifMatch, body string) {
+		t.Helper()
+		if r := e.doIfMatch(t, http.MethodPut, mtzPath, tok, key, ifMatch, body); r.Code != 200 {
+			t.Fatalf("%s: %s PUT = %d %s", step, tok, r.Code, r.Body)
+		}
+	}
+	berlin, tokyo := ptr("Europe/Berlin"), ptr("Asia/Tokyo")
+
+	put("set in A", "both-a", "same-key", mtzETag("null"), `{"time_zone":"Europe/Berlin"}`)
+	want("set in A", berlin, nil)
+	// B's first write still starts from the no-row ETag, and A's
+	// Idempotency-Key is not B's: neither a 409 nor A's stored answer.
+	put("set in B", "both-b", "same-key", mtzETag("null"), `{"time_zone":"Asia/Tokyo"}`)
+	want("set in B", berlin, tokyo)
+	// A's current ETag is stale in B.
+	nfProblem(t, e.doIfMatch(t, http.MethodPut, mtzPath, "both-b", "k2", mtzETag(`"Europe/Berlin"`), `{"time_zone":"UTC"}`), 412, "version_conflict")
+	put("clear in A", "both-a", "k3", mtzETag(`"Europe/Berlin"`), `{"time_zone":null}`)
+	want("clear in A", nil, tokyo)
 }
 
 // Acceptance 4: P1's body naming P2 is a 400 and P2's row is unchanged.

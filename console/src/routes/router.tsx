@@ -1,13 +1,16 @@
-import { createRootRoute, createRoute, createRouter, redirect, type RouterHistory } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, redirect, useParams, type RouterHistory } from "@tanstack/react-router"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
 import { canaryRoute } from "~/canary/route"
-import { areasFor, useMe, type Area } from "~/hooks/useMe"
+import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
 import { ApiErrorState, ForbiddenState, NotFoundState, StatePanel } from "~/states/states"
 import { InboxIcon } from "lucide-react"
+import { MyRequests } from "~/portal/MyRequests"
+import { RaiseForm, RaisePicker } from "~/portal/Raise"
+import { RequestView } from "~/portal/RequestView"
 
 const TITLES: Record<Area, MessageId> = { portal: "area.portal.title", workspace: "area.workspace.title", admin: "area.admin.title" }
 
@@ -15,8 +18,10 @@ const TITLES: Record<Area, MessageId> = { portal: "area.portal.title", workspace
 function AreaPage({ area }: { area: Area }) {
   const t = useT()
   const me = useMe()
-  if (!me.data) return null
-  const areas = areasFor(me.data)
+  const { areas, isPending, error } = useAreas(me.data)
+  if (!me.data || isPending) return null
+  // Not knowing the role is not a 403.
+  if (error) return <ApiErrorState error={error} onRetry={() => window.location.reload()} onSignIn={() => void signIn("/")} />
   if (!areas.includes(area)) return <ForbiddenState admin={area === "admin"} tenant={tenantLabel(me.data)} {...(exitFrom(areas, area) ? { exit: exitFrom(areas, area)! } : {})} />
   return (
     <StatePanel testId={`area-${area}`} icon={<InboxIcon className="size-10" />} title={t(TITLES[area])} body={t("area.empty")} />
@@ -30,10 +35,27 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
     errorComponent: ({ error, reset }) => <ApiErrorState error={error} onRetry={reset} onSignIn={() => void signIn("/")} />,
   })
   const index = createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => redirect({ to: "/portal" }) })
-  const portal = createRoute({ getParentRoute: () => root, path: "/portal", component: () => <AreaPage area="portal" /> })
+  const portal = createRoute({ getParentRoute: () => root, path: "/portal", component: MyRequests })
+  const raise = createRoute({ getParentRoute: () => root, path: "/portal/raise", component: RaisePicker })
+  const raiseType = createRoute({
+    getParentRoute: () => root,
+    path: "/portal/raise/$type",
+    component: function RaiseType() {
+      const { type } = useParams({ strict: false }) as { type: string }
+      return <RaiseForm type={type} />
+    },
+  })
+  const requestView = createRoute({
+    getParentRoute: () => root,
+    path: "/portal/requests/$type/$id",
+    component: function Request() {
+      const { type, id } = useParams({ strict: false }) as { type: string; id: string }
+      return <RequestView key={id} type={type} id={id} />
+    },
+  })
   const workspace = createRoute({ getParentRoute: () => root, path: "/workspace", component: () => <AreaPage area="workspace" /> })
   const admin = createRoute({ getParentRoute: () => root, path: "/admin", component: () => <AreaPage area="admin" /> })
-  const children = [index, portal, workspace, admin]
+  const children = [index, portal, raise, raiseType, requestView, workspace, admin]
   // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
   if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })

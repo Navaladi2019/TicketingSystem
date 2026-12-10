@@ -1,0 +1,38 @@
+# S47 acceptance kit: the requester portal
+
+Story TICK-1370 · task TICK-1382 (PLAN-014 P14-10) · ADR-013 D1, D5, D8 (portal), I7 (`Idempotency-Key`), CI-C5, CI-C7, CI-C8.
+
+**Result: not run yet.** The kit is written. It needs a fresh stack, and agents never run `make stack-*`. The reviewer runs it for the story's acceptance and the transcript goes in `fresh-stack-run.txt`.
+
+## What you can now do
+
+Sign in as the seeded requester (`requester-emea@tenant-a.test`). The portal lists your requests. "Raise a request" offers only the types you may create, and draws the tenant's published form. Required fields show their error. Submitting twice quickly creates one record. The request page shows its fields, the public comments (never work notes), a box to add a comment, and the history with people's names. A field the API masked for you is never on any portal screen.
+
+## Try it
+
+From the repository root, on the story branch:
+
+```sh
+make dev-ca
+export NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)
+sh scripts/acceptance/fresh-stack.sh
+sh scripts/acceptance/s47.sh | tee docs/acceptance/S47/fresh-stack-run.txt
+```
+
+You should see `PASS` on every line and a closing `s47: PASS`.
+
+## The checks
+
+| # | Check | How the kit tests it | Evidence |
+| --- | --- | --- | --- |
+| AC1 | The portal offers only the types the requester may create, and the form is the published Incident schema and rules | The script reads `GET /entity-types` and each `capabilities`; the browser's picker must list exactly the types with `create`. | `evidence/ac1-picker.png`, `ac1-form.png` |
+| AC2 | A missing required field shows its error; a correct submit creates one record, even on a double click | The browser submits empty, then double-clicks Submit once, and counts the `POST /records/incident` requests: one. | `evidence/ac2-validation.png`, `ac2-created.png` |
+| AC3 | My requests lists the new incident; the page shows public comments only and the history with names | The script adds a public comment and a work note as `admin@tenant-a.test` (alice reads only incidents assigned to her groups, and this one is unassigned). The requester's API list has the public one only; the page shows it and the work note text is nowhere in the page. | `evidence/ac3-my-requests.png`, `ac3-request-public-only.png` |
+| AC4 | A masked field is on no portal screen; the canary walk includes every portal screen | The `canary` project (CI-C5): my requests, raise, request view are registered in `console/e2e/canary/screens.ts`. | the `canary` output. The walk runs against the stub stack only; the real-stack run is TICK-1389 |
+| AC5 | The widget builds as one chunk and its tests pass with `forms-core` | `npm test -w widget` (typecheck, tests, build, `check:chunks`). | the script line |
+| AC6 | After the requester picks `Europe/Berlin`, portal times read in it and name it | The browser saves the zone in the account menu, opens My requests and checks the time ends with `Europe/Berlin`; then restores the tenant default. | `evidence/ac6-my-requests-berlin.png` |
+
+## Also in this task
+
+- The CI-C8 journey runs on three engines on the stub (`console/e2e/portal-stub.spec.ts`, the console job) and on the real stack (`console/e2e/portal-stack.spec.ts`, the `stack-*` projects).
+- The nav role label (S46 carry-over) now comes from the capabilities read: a caller who holds `write` on some type is a Fulfiller and gets the Workspace; anyone else is a Requester.

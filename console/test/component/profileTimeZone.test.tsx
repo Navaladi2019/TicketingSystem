@@ -91,4 +91,35 @@ describe("the time-zone profile control (ADR-013-A1)", () => {
       "Your saved zone Mars/Olympus is not recognised by this browser; showing the tenant default",
     )
   })
+
+  it("names the zone in full after the time, not CET or GMT+x", async () => {
+    const { api } = fakeApi({ me: { time_zone: "Asia/Kolkata" } })
+    await renderState(api, <TenantDateTime value="2026-12-09T09:30:00Z" />)
+    await expect.element(page.getByText("3:00 PM Asia/Kolkata", { exact: false })).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/GMT\+5:30/)
+  })
+
+  it("shows an error when the saved zone cannot be loaded, and Save stays off", async () => {
+    const { api } = fakeApi({ myTimeZone: problem(500, "internal") })
+    await renderApp(api)
+    await openDialog()
+    await expect.element(page.getByTestId("time-zone-load-failed")).toBeVisible()
+    await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled()
+  })
+
+  it("clears the old error and the old Idempotency-Key when the dialog is opened again", async () => {
+    const { api, calls } = fakeApi({ setError: problem(503, "unavailable") })
+    await renderApp(api)
+    await openDialog()
+    await page.getByLabelText("Time zone").selectOptions("Asia/Tokyo")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect.element(page.getByText("We couldn't save your time zone. Try again.")).toBeVisible()
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await openDialog()
+    expect(document.body.textContent).not.toContain("We couldn't save your time zone")
+    await page.getByLabelText("Time zone").selectOptions("Asia/Tokyo")
+    await page.getByRole("button", { name: "Save" }).click()
+    await vi.waitFor(() => expect(calls.put).toHaveLength(2))
+    expect(calls.put[1]!.key).not.toBe(calls.put[0]!.key)
+  })
 })

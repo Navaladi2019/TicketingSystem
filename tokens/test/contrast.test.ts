@@ -25,7 +25,7 @@ test("a known failing pair is returned with its ratio", () => {
   assert.equal(hit.ratio, 1.61)
 })
 
-test("the WCAG ratio of black on white is 21", () => {
+test("the WCAG ratio of white on white is 1", () => {
   const failing = checkContrast({ ...defaults.light, "on-accent": "#ffffff", accent: "#ffffff" })
   assert.equal(failing.find((f) => f.pair === "on-accent/accent")?.ratio, 1)
 })
