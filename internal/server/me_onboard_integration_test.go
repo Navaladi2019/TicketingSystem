@@ -785,3 +785,45 @@ func TestOnboardNotConfiguredIs501(t *testing.T) {
 	wantStatus(t, rec, http.StatusNotImplemented, problem.NotImplemented)
 	sameFootprint(t, before, v.footprint(t))
 }
+
+// TICK-1485: a missing required IdP setting is a 422 before anything is
+// saved; the corrected request with the same key then completes, and a
+// resend answers 200 and creates nothing more.
+func TestOnboardMissingIdPSettingIs422ThenCorrectedSameKeyWorks(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	good := onboardJSON("acme-tick1485.test")
+	before := v.footprint(t)
+	for _, k := range []string{"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"} {
+		bad := strings.Replace(good, fmt.Sprintf(`"%s":`, k), `"ignored":`, 1)
+		if bad == good {
+			t.Fatalf("setting %s not found in the fixture", k)
+		}
+		rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, "tick1485", bad)
+		wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidIdPConfig)
+		if v.dir.createCount() != 0 {
+			t.Fatalf("%s: directory was called", k)
+		}
+		sameFootprint(t, before, v.footprint(t))
+	}
+	if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, "tick1485", good); rec.Code != http.StatusCreated {
+		t.Fatalf("corrected = %d: %s", rec.Code, rec.Body)
+	}
+	creates := v.dir.createCount()
+	if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, "tick1485", good); rec.Code != http.StatusOK {
+		t.Fatalf("resend = %d: %s", rec.Code, rec.Body)
+	}
+	if v.dir.createCount() != creates {
+		t.Errorf("resend created again: %d -> %d", creates, v.dir.createCount())
+	}
+}
+
+// Keycloak refusing the settings (ErrInvalidInput from the directory) is a
+// 422 invalid_idp_config, not a 500.
+func TestOnboardKeycloakRefusalIs422(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	v.dir.createErr = identity.ErrInvalidInput
+	rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, "kc-refuse", onboardJSON("acme-refused.test"))
+	wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidIdPConfig)
+}

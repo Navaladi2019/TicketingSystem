@@ -463,6 +463,8 @@ func TestCreateTenantOrgRollsBackIdP(t *testing.T) {
 	}{
 		{name: "server error on a fresh alias", status: http.StatusInternalServerError, wantIdPDel: true, wantOrgMade: true, wantOrgGone: true},
 		{name: "conflict on a fresh alias", status: http.StatusConflict, wantOrgMade: true, wantOrgGone: true},
+		// TICK-1485: a 400 on a fresh alias is a refusal of the settings.
+		{name: "settings refused on a fresh alias", status: http.StatusBadRequest, wantErr: identity.ErrInvalidInput, wantOrgMade: true, wantOrgGone: true},
 		// Keycloak answers 400, not 409, for a bad config on an existing
 		// alias: the live IdP must survive, and nothing is written.
 		{name: "existing idp, create returns 400", idpExists: true, status: http.StatusBadRequest, wantErr: identity.ErrAlreadyExists},
@@ -491,6 +493,9 @@ func TestCreateTenantOrgRollsBackIdP(t *testing.T) {
 			mux.HandleFunc("POST /admin/realms/nava/identity-provider/instances", func(w http.ResponseWriter, _ *http.Request) {
 				idpMade.Store(c.status == http.StatusInternalServerError) // the create landed, the reply failed
 				w.WriteHeader(c.status)
+				if c.status == http.StatusBadRequest {
+					fmt.Fprint(w, `{"errorMessage":"bad clientSecret hunter2-secret"}`)
+				}
 			})
 			mux.HandleFunc("DELETE "+idpPath, func(w http.ResponseWriter, _ *http.Request) {
 				delIdP.Store(true)
@@ -509,6 +514,9 @@ func TestCreateTenantOrgRollsBackIdP(t *testing.T) {
 			}
 			if c.wantErr != nil && !errors.Is(err, c.wantErr) {
 				t.Errorf("err = %v, want %v", err, c.wantErr)
+			}
+			if strings.Contains(err.Error(), "hunter2-secret") {
+				t.Errorf("Keycloak's message leaked: %v", err)
 			}
 			if delIdP.Load() != c.wantIdPDel || madeOrg.Load() != c.wantOrgMade || delOrg.Load() != c.wantOrgGone {
 				t.Errorf("idp deleted %v (want %v), org created %v (want %v), org deleted %v (want %v)",
