@@ -57,7 +57,7 @@ amends: "ADR-001 A.3 (D1); ADR-004-A3 A3-12 detail fields and Task C (D10), and 
 | Outside users (ADR-017, not built) | When built | Refused by that session check, with a neutral page. |
 | Group sync, audit sealing, purge | Never | People removed while suspended are still removed. |
 
-- Replaying onboarding on a suspended tenant: 409 `tenant_suspended`, nothing changes.
+- Replaying onboarding on a suspended tenant: 409 `onboarding_tenant_suspended`, nothing changes. (Corrected 2026-12-11, TICK-1487: this said `tenant_suspended`, but D5 makes that code a 403 and `api/errors.yaml` allows one status per code.)
 - **D23 can rely on** nothing new starting. It **cannot** rely on running work having ended, so it must block late writes in the database before deleting. It must also require two operators, end held workflows, and clean up Keycloak.
 
 ## Consequences
