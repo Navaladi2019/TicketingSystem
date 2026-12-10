@@ -37,6 +37,22 @@ describe("the shell", () => {
     expect(document.body.textContent).not.toContain(ME.idp_alias)
   })
 
+  it("with no tenant display name the requester's sidebar still shows the role and a My requests link (TICK-1469)", async () => {
+    const { api } = fakeApi({ me: { tenant_display_name: null, group_paths: [{ id: "g2", path: "/requesters" }] }, types: [REQUESTER_TYPE] })
+    await renderApp(api)
+    await expect.element(page.getByTestId("role-name")).toHaveTextContent("Requester")
+    await expect.element(page.getByRole("link", { name: "My requests" })).toBeVisible()
+    expect(document.body.textContent).not.toContain(ME.tenant_id)
+    expect(document.body.textContent).not.toContain(ME.idp_alias)
+  })
+
+  it("with a tenant display name the sidebar shows tenant and role, and the My requests link", async () => {
+    const { api } = fakeApi({ me: { group_paths: [{ id: "g2", path: "/requesters" }] }, types: [REQUESTER_TYPE] })
+    await renderApp(api)
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Requester")
+    await expect.element(page.getByRole("link", { name: "My requests" })).toBeVisible()
+  })
+
   it("shows no tenant label before TICK-1393: the field is absent", async () => {
     const { api } = fakeApi({ me: { tenant_display_name: undefined } })
     await renderApp(api)
