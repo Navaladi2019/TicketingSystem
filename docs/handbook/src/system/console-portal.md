@@ -10,7 +10,7 @@ packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
 ---
 
-Delivered by [S47](../stories/s47.md) (TICK-1370) on its story branch. This page covers the portal's screens; [The console](console.md) covers the app they run in.
+Delivered by [S47](../stories/s47.md) (TICK-1370, story PR #1226). This page covers the portal's screens; [The console](console.md) covers the app they run in.
 
 ## In plain words
 

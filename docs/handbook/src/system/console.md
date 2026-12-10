@@ -11,7 +11,7 @@ invariants: [I1, I2, I5]
 tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)), on its story branch. S48 (workspace) and S49 (admin) follow.
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). S48 (workspace) and S49 (admin) follow.
 
 ## In plain words
 

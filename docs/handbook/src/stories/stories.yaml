@@ -446,9 +446,13 @@ stories:
   - id: S47
     issue: TICK-1370
     title: "Requester portal: raise and follow a request"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-10
+    verdict_comment: "TICK-1370 VERDICT: ACCEPTED; story PR #1226 into main"
     evidence:
       - docs/acceptance/S47/README.md
+      - docs/acceptance/S47/fresh-stack-run.txt
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"

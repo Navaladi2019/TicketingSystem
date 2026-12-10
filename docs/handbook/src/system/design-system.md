@@ -7,7 +7,7 @@ adrs: [ADR-013, ADR-007-A2, ADR-007-E1]
 stories: [S46, S47]
 ---
 
-Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381), on its story branch.
+Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381).
 
 ## In plain words
 

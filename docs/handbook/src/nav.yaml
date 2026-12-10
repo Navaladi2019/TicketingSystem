@@ -352,6 +352,8 @@
             label: "E4: a refused sign-in stops on an error screen"
       - page: adr/adr-014.md
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
+      - page: adr/adr-015.md
+        label: "ADR-015 Category fields (extra fields per category in one type)"
     - page: stories/index.md
       label: "Stories"
       children:
