@@ -66,6 +66,8 @@ paths:
         A definition that flags more than 5 fields on the type, or would pass
         50 in the tenant, answers 422 `index_quota_exceeded`, with
         `errors[].pointer` naming the properties, and writes nothing.
+        A `definition.layout` answers 422 `invalid_layout` and writes nothing:
+        a new type has no layout, and the next publish sets one.
       parameters:
         - name: Idempotency-Key
           in: header

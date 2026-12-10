@@ -603,6 +603,8 @@ func invalid(pointer, rule string) problem.FieldError {
 	return problem.FieldError{Pointer: pointer, Rule: rule}
 }
 
+var errLayoutOnCreate = errors.New("server: a new entity type takes no layout")
+
 // parseCreate validates the body and compiles the definition. Every failure
 // is a 422 invalid_definition naming JSON pointers into the request.
 func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
@@ -651,6 +653,7 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 		Schema       json.RawMessage     `json:"schema"`
 		FixedColumns map[string]string   `json:"fixed_columns"`
 		States       metadata.StateModel `json:"states"`
+		Layout       json.RawMessage     `json:"layout"`
 	}
 	defRaw, present := fields["definition"]
 	defOK := false
@@ -700,6 +703,9 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 	}
 	if len(bad) > 0 {
 		return cr, unprocessable(bad...)
+	}
+	if def.Layout != nil && string(def.Layout) != "null" { // only a publish takes a layout
+		return cr, &problemError{problem.InvalidLayout, []problem.FieldError{invalid("/definition/layout", "not_on_create")}, errLayoutOnCreate}
 	}
 	return cr, nil
 }

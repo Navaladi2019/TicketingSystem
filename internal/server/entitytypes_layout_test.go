@@ -35,3 +35,28 @@ func TestParsePublishLayout(t *testing.T) {
 		t.Errorf("two faults: %+v", perr)
 	}
 }
+
+// Creating a type takes no layout: one is refused, not dropped, after the
+// body's other faults. null names none, so it is no fault.
+func TestParseCreateRefusesALayout(t *testing.T) {
+	t.Parallel()
+	body := func(layout string) json.RawMessage {
+		return json.RawMessage(`{"key":"incident","name":"Incident","number_prefix":"INC","definition":{` +
+			`"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"required":["title","state"],"properties":{"title":{"type":"string"},"state":{"type":"string","enum":["open","closed"],"default":"open"}}},` +
+			`"fixed_columns":{"state":"state"},"states":{"initial":"open","states":["open","closed"],"transitions":[{"from":"open","to":"closed"}]}` + layout + `}}`)
+	}
+	for _, ok := range []string{``, `,"layout":null`} {
+		if _, perr := parseCreate(body(ok)); perr != nil {
+			t.Errorf("layout %q: %+v", ok, perr)
+		}
+	}
+	for _, refused := range []string{`,"layout":{"format":1}`, `,"layout":7`} {
+		_, perr := parseCreate(body(refused))
+		if perr == nil || perr.code != problem.InvalidLayout || len(perr.fields) != 1 || perr.fields[0] != invalid("/definition/layout", "not_on_create") || perr.Error() == "" {
+			t.Errorf("layout %q: %+v", refused, perr)
+		}
+	}
+	if _, perr := parseCreate(json.RawMessage(`{"definition":{"layout":{"format":1}}}`)); perr == nil || perr.code != problem.InvalidDefinition {
+		t.Errorf("two faults: %+v", perr)
+	}
+}

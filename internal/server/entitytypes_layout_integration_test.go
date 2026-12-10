@@ -100,6 +100,13 @@ func TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord(t *testing.T) {
 	if got := etBackfills(t, e, e.a.id); got != backfills {
 		t.Errorf("backfills = %+v, want %+v", got, backfills)
 	}
+	// The publish is audited, though its diff, which covers the schema, has nothing to show.
+	var publishes int
+	if err := e.super.QueryRow(t.Context(), `
+SELECT count(*) FROM audit_log a JOIN entity_definitions d ON d.tenant_id = a.tenant_id AND d.id = a.subject_id
+WHERE a.tenant_id = $1 AND d.key = 'incident' AND a.domain = 'config' AND a.subject_type = 'entity_definition' AND a.action = 'publish'`, e.a.id).Scan(&publishes); err != nil || publishes != 1 {
+		t.Errorf("%d publish audit entries (err %v), want 1", publishes, err)
+	}
 	// The layout is outside the hashed schema bytes (L1).
 	var same bool
 	if err := e.super.QueryRow(t.Context(), `
@@ -241,8 +248,10 @@ func TestPublishWithoutALayoutKeepsItAndNullRemovesIt(t *testing.T) {
 	e := newETEnv(t)
 	etCreateIncident(t, e)
 	wider := strings.Replace(etSchema, `"note": {`, `"extra": {"type": "string"}, "note": {`, 1)
+	const other = `{"format":1,"pinned":["state"],"sections":[]}`
 	for i, c := range []struct{ body, want string }{
 		{layoutBody(etSchema, ""), "null"},
+		{layoutBody(etSchema, other), other}, // one schema, two layouts: no cached layout
 		{layoutBody(etSchema, etLayout), etLayout},
 		{layoutBody(wider, ""), etLayout},
 		{layoutBody(wider, "null"), "null"},
@@ -305,5 +314,20 @@ func TestCoupledPublishTakesALayout(t *testing.T) {
 			t.Fatalf("coupled publish %d = %d: %s", i, code, body)
 		}
 		wantLayout(t, e.getType(t, "/api/v1/entity-types/incident"), c.want)
+	}
+}
+
+// A type is created with no layout; one in the body is refused, not dropped.
+// covers: createEntityType 422
+func TestCreateWithALayoutIsRefusedAndWritesNothing(t *testing.T) {
+	e := newETEnv(t)
+	before := e.etWrites(t)
+	body := strings.TrimSuffix(etBody("incident", "INC"), "}}") + `, "layout": ` + etLayout + `}}`
+	p := wantProblem(t, e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-1", body), http.StatusUnprocessableEntity, problem.InvalidLayout)
+	if !slices.Equal(pointers(p), []string{"/definition/layout"}) {
+		t.Errorf("errors = %+v, want /definition/layout", p.Errors)
+	}
+	if after := e.etWrites(t); after != before {
+		t.Errorf("a refused create wrote rows: %v -> %v", before, after)
 	}
 }
