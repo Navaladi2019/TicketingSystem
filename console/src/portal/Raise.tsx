@@ -6,6 +6,7 @@ import { NavaProblem } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
+import { isBlocking } from "~/states/blocking"
 import { useT } from "~/i18n/i18n"
 import { ApiErrorState, Spinner, StatePanel } from "~/states/states"
 import { FileQuestionIcon } from "lucide-react"
@@ -71,7 +72,8 @@ export function RaiseForm({ type }: { type: string }) {
   })
   if (raisable.isPending || (schema.isPending && !schema.isError)) return <Spinner />
   if (raisable.error) return <ApiErrorState error={raisable.error} onRetry={raisable.refetch} onSignIn={() => void signIn("/portal")} />
-  if (schema.isError) return <ApiErrorState error={schema.error} onRetry={() => void schema.refetch()} onSignIn={() => void signIn("/portal")} />
+  if (isBlocking(schema.error, schema.data !== undefined)) return <ApiErrorState error={schema.error} onRetry={() => void schema.refetch()} onSignIn={() => void signIn("/portal")} />
+  if (!schema.data) return <Spinner />
   const me = raisable.types.find((x) => x.key === type)
   if (!me) return <StatePanel testId="raise-no-type" icon={<FileQuestionIcon className="size-10" />} title={t("portal.raise.noSuchType")} body={t("state.notFound.body")} />
   const writable = me.caps?.writable

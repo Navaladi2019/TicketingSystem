@@ -6,6 +6,7 @@ import { Button, Textarea } from "@nava/ui"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
+import { isBlocking } from "~/states/blocking"
 import { useMe } from "~/hooks/useMe"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
@@ -106,7 +107,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
         {t("portal.request.comments")}
       </h2>
       {q.isPending ? <Spinner /> : null}
-      {q.isError ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
+      {isBlocking(q.error, q.data !== undefined) ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
       {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.comments.empty")}</p> : null}
       <ol className="flex flex-col gap-3">
         {items.map((c) => (
@@ -179,7 +180,7 @@ function History({ type, id, tenantId, schema }: { type: string; id: string; ten
         {t("portal.request.history")}
       </h2>
       {q.isPending ? <Spinner /> : null}
-      {q.isError ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
+      {isBlocking(q.error, q.data !== undefined) ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
       {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.history.empty")}</p> : null}
       <ol className="flex flex-col gap-2">
         {items.map((c, i) => {
@@ -217,7 +218,8 @@ export function RequestView({ type, id }: { type: string; id: string }) {
     ...LIVE,
   })
   if (record.isPending || !tenantId) return <Spinner />
-  if (record.isError) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/portal")} />
+  if (isBlocking(record.error, record.data !== undefined)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/portal")} />
+  if (!record.data) return <Spinner />
   const r = record.data.record
   return (
     <article className="flex flex-col gap-6" data-testid="request-view">

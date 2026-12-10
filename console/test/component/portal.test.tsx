@@ -145,6 +145,35 @@ describe("raise a request", () => {
   })
 })
 
+describe("a failed refresh on the raise form", () => {
+  it("keeps a half-filled form when the capabilities refresh fails", async () => {
+    const { api } = fakeApi({ ...requester })
+    const caps = api.entityTypes.capabilities.bind(api.entityTypes)
+    let fail = false
+    let failed = 0
+    api.entityTypes.capabilities = async (key) => {
+      if (fail) failed++
+      if (fail) throw new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" })
+      return caps(key)
+    }
+    await renderApp(api, "/portal/raise/incident")
+    await page.getByLabelText(/Short description/).fill("half filled")
+    // A minute later, back on the tab: the types are stale and refetch, and that fails.
+    fail = true
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 })
+    try {
+      window.dispatchEvent(new Event("visibilitychange"))
+      await expect.poll(() => failed).toBeGreaterThan(0)
+    } finally {
+      vi.useRealTimers()
+    }
+    await new Promise((r) => setTimeout(r, 400)) // let the failed refresh reach the screen
+    await expect.element(page.getByTestId("raise-form")).toBeVisible()
+    await expect.element(page.getByLabelText(/Short description/)).toHaveValue("half filled")
+    expect(document.querySelector('[data-testid="state-server-error"]')).toBeNull()
+  })
+})
+
 describe("a failed capabilities call", () => {
   const failing = () => {
     const { api } = fakeApi({ ...requester })
@@ -269,6 +298,50 @@ describe("request view", () => {
     const { api } = fakeApi({ ...requester, records: [] })
     await renderApp(api, path)
     await expect.element(page.getByTestId("state-not-found")).toBeVisible()
+  })
+
+  /** The record loads once, then every refresh fails with `status`; returns the number of record calls. */
+  function failRefreshes(api: ReturnType<typeof fakeApi>["api"], status: number) {
+    const get = api.records.get.bind(api.records)
+    let n = 0
+    api.records.get = async (...args) => {
+      if (++n > 1) throw new NavaProblem({ status, code: status === 429 ? "rate_limited" : "forbidden", title: "x", detail: "" })
+      return get(...args)
+    }
+    return () => n
+  }
+
+  it("keeps a comment draft when the 30 s refresh fails with a 429", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    try {
+      const { api } = fakeApi({ ...requester, records: [record] })
+      const calls = failRefreshes(api, 429)
+      await renderApp(api, path)
+      await expect.element(page.getByTestId("request-view")).toBeVisible()
+      await page.getByLabelText("Add a comment").fill("half a thought")
+      await vi.advanceTimersByTimeAsync(30_500)
+      await expect.poll(calls).toBeGreaterThan(1)
+      await expect.element(page.getByTestId("request-view")).toBeVisible()
+      expect((document.getElementById("comment-body") as HTMLTextAreaElement).value).toBe("half a thought")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("hides the record when the refresh fails with a 403: someone who lost access stops seeing it", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+    try {
+      const { api } = fakeApi({ ...requester, records: [record] })
+      const calls = failRefreshes(api, 403)
+      await renderApp(api, path)
+      await expect.element(page.getByTestId("request-view")).toBeVisible()
+      await vi.advanceTimersByTimeAsync(30_500)
+      await expect.poll(calls).toBeGreaterThan(1)
+      await expect.poll(() => document.querySelector('[data-testid="request-view"]')).toBeNull()
+      expect(document.body.textContent).not.toContain("Printer on fire")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("refetches the record every 30 seconds and on focus", async () => {

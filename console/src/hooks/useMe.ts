@@ -2,6 +2,7 @@ import { useQuery, useQueries } from "@tanstack/react-query"
 import type { Me } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
+import { isBlocking } from "~/states/blocking"
 
 
 export const ME_KEY = ["me"] as const
@@ -60,7 +61,8 @@ export function useCapabilities(tenantId: string | undefined) {
       queryFn: () => api.entityTypes.capabilities(t.key),
     })),
   })
-  const failed = types.isError ? types : caps.find((c) => c.isError)
+  // A failed background refresh keeps the data on screen (see isBlocking); only a first failure, or a lost access, is an error.
+  const failed = isBlocking(types.error, types.data !== undefined) ? types : caps.find((c) => isBlocking(c.error, c.data !== undefined))
   return {
     isPending: types.isPending || caps.some((c) => c.isPending),
     /** The first failed call (the type list or one type's capabilities): a failed load is not an empty one. */

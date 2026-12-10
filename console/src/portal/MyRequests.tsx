@@ -10,6 +10,7 @@ import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
 import { ApiErrorState, Spinner, StatePanel } from "~/states/states"
 import { signIn } from "~/auth/session"
+import { isBlocking } from "~/states/blocking"
 import { LIVE, summaryOf, useRaisableTypes, useTypeSchema } from "./data"
 
 function RequestsOfType({ type, userId, tenantId }: { type: string; userId: string; tenantId: string }) {
@@ -25,7 +26,8 @@ function RequestsOfType({ type, userId, tenantId }: { type: string; userId: stri
     ...LIVE,
   })
   if (q.isPending) return <Spinner />
-  if (q.isError) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} />
+  if (isBlocking(q.error, q.data !== undefined)) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} />
+  if (!q.data) return <Spinner />
   const items = q.data.pages.flatMap((p) => p.items)
   if (items.length === 0) {
     return (
