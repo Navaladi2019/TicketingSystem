@@ -35,6 +35,7 @@
   "state.fieldNotReady.body": "The platform is still indexing this field. It will be available soon.",
   "state.error.callback": "Sign-in could not be completed.",
   "state.error.organization": "Your sign-in is bound to more than one tenant. Switch to a single tenant and sign in again.",
+  "state.error.refused": "Your sign-in worked, but the platform did not accept it. Your customer may not be set up yet, or your access was removed. Sign in with another account, or ask your administrator.",
   "state.error.config": "The console could not load its configuration.",
   "ui.close": "Close",
   "ui.closeToast": "Close notification",
