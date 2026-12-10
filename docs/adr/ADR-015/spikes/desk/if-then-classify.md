@@ -1,3 +1,8 @@
+# Desk spike: `if/then` on a published type (option A)
+
+Run in package `internal/metadata` on 2026-12-10. The output is in RFC-037, section 3.
+
+```go
 package metadata
 import ("testing";"encoding/json")
 func sd(schema string) Definition { return Definition{Key:"incident",NumberPrefix:"INC",FixedColumns:map[string]string{"state":"state"},States:StateModel{Initial:"new",States:[]string{"new"}},Schema:json.RawMessage(schema)} }
@@ -17,3 +22,4 @@ func TestSpike(t *testing.T){
  three:=two[:len(two)-1]+`,{"if":{"properties":{"category":{"const":"software"}},"required":["category"]},"then":{"required":["app_name"]}}]`
  y,err:=Compile(sd(base(three))); c,ps,e:=Classify(x,y); t.Log("add 2nd category rule:",err,c,ps,e)
 }
+```
