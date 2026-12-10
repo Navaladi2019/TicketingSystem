@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { AccessDraftPage } from "~/drafts/access/AccessDraftPage"
-import { AccessApiError } from "~/drafts/access/client"
+import { AccessApiError, type AccessClient } from "~/drafts/access/client"
 import { createMockAccessClient, type MockAccessOptions } from "~/drafts/access/mock"
 import { SAM } from "~/drafts/access/fixtures"
 import { axeViolations, fakeApi, renderState } from "./harness"
@@ -41,9 +41,16 @@ describe("draft: access policy AI draft and dry run", () => {
   })
 
   it("shows generating, then the proposed rules, the draft id, the change count and the impact", async () => {
-    await renderAccess({ delayMs: 40 })
+    // The draft answers only when the test lets it, so "generating" cannot be missed under load (a timer window flaked).
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const base = createMockAccessClient()
+    const client: AccessClient = { ...base, draft: async (req) => (await gate, base.draft(req)) }
+    await renderState(fakeApi().api, <AccessDraftPage client={client} />)
+    await expect.element(page.getByRole("heading", { name: "Loan application" })).toBeVisible()
     await generate(WIDEN)
     await expect.element(page.getByTestId("access-generating")).toBeVisible()
+    release()
     await expect.element(page.getByText("underwriter_read")).toBeVisible()
     await expect.element(page.getByText("Draft da:0001")).toBeVisible()
     await expect.element(page.getByText("3 changes")).toBeVisible()
