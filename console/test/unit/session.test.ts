@@ -243,8 +243,27 @@ describe("getToken: lazy single-flight refresh", () => {
     expect(h.refreshTokens).toHaveBeenCalledTimes(1)
   })
 
+  it("a 401 before any API call succeeded shows an error and does not redirect (TICK-1453)", async () => {
+    const { h } = await signedIn()
+    h.redirects.length = 0
+    h.session.expire()
+    await Promise.resolve()
+    expect(h.redirects).toEqual([])
+    expect(h.session.getSnapshot()).toMatchObject({ phase: "error", error: "refused" })
+    expect(h.clearCache).toHaveBeenCalled()
+  })
+
+  it("a fresh sign-in after a refusal asks Keycloak for a login prompt", async () => {
+    const { h } = await signedIn()
+    h.session.expire()
+    h.redirects.length = 0
+    await h.session.switchTenant()
+    expect(new URL(h.redirects[0]!).searchParams.get("prompt")).toBe("login")
+  })
+
   it("a 401 that survived the retry ends the session with a sign-in redirect", async () => {
     const { h } = await signedIn()
+    h.session.markApiAccepted()
     h.redirects.length = 0
     h.session.expire()
     await vi.waitFor(() => expect(h.redirects).toHaveLength(1))

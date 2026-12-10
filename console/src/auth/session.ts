@@ -29,7 +29,7 @@ const PENDING_TTL_MS = 10 * 60_000
 export const CHANNEL_NAME = "nava-session"
 
 export type SessionPhase = "starting" | "authenticated" | "redirecting" | "signed-out" | "error"
-export type SessionError = "callback" | "organization" | "config"
+export type SessionError = "callback" | "organization" | "config" | "refused"
 
 export interface Claims {
   locale?: string
@@ -109,6 +109,9 @@ export function createSession(deps: SessionDeps) {
   // a refused refresh). A refresh that finishes under an older generation is discarded.
   let generation = 0
   let started: Promise<void> | null = null
+  // True once any API call has succeeded since this sign-in. In memory only (ADR-013 D3). A 401 before that
+  // means the platform never accepted this user, so redirecting would loop through Keycloak forever.
+  let apiAccepted = false
   let state: SessionState = { phase: "starting", claims: {} }
   const listeners = new Set<() => void>()
 
@@ -170,6 +173,7 @@ export function createSession(deps: SessionDeps) {
     // Same guard as doRefresh(): a sign-out (here or in another tab) or a tenant switch while the
     // code is being exchanged owns the next step, and the late token set must not revive the session.
     const mine = generation
+    apiAccepted = false
     try {
       const fresh = await deps.exchangeCode(deps.config, { code, verifier: pending.verifier, redirectUri: `${deps.origin}/` })
       if (mine !== generation) return
@@ -274,6 +278,11 @@ export function createSession(deps: SessionDeps) {
     if (state.phase !== "authenticated") return
     dropTokens()
     deps.clearCache()
+    if (!apiAccepted) {
+      // Refused before any call worked: show an error; the user's button asks Keycloak for a fresh login.
+      set({ phase: "error", error: "refused", claims: {} })
+      return
+    }
     void signIn(here())
   }
 
@@ -288,6 +297,9 @@ export function createSession(deps: SessionDeps) {
     switchTenant,
     getToken,
     expire,
+    markApiAccepted: () => {
+      apiAccepted = true
+    },
     getSnapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -367,6 +379,7 @@ export const signIn = (returnPath: string) => need().signIn(returnPath)
 export const signOut = () => need().signOut()
 export const switchTenant = (alias?: string) => need().switchTenant(alias)
 export const expireSession = () => need().expire()
+export const markApiAccepted = () => need().markApiAccepted()
 
 export function useSession(): SessionState {
   const s = need()

@@ -97,3 +97,16 @@ test("no tenant label when tenant_display_name is null", async ({ page }) => {
   await expect(page.getByTestId("tenant-name")).toHaveCount(0)
   expect(await page.locator("body").innerText()).not.toContain("acme")
 })
+
+test("the API refuses a fresh sign-in with 401: an error screen, no redirect loop (TICK-1453)", async ({ page }) => {
+  stub = await startStub({ dist, refuseApi: true })
+  await page.goto(stub.url + "/")
+  await expect(page.getByTestId("state-sign-in-error")).toBeVisible()
+  const seen = stub.stats.authorizes
+  await page.waitForTimeout(1500)
+  expect(stub.stats.authorizes).toBe(seen) // nothing redirects on its own
+  expect(seen).toBe(1)
+  await page.getByRole("button", { name: "Sign in again" }).click()
+  await expect(page.getByTestId("state-sign-in-error")).toBeVisible()
+  expect(stub.stats.authorizes).toBe(2) // only the user's click went back to Keycloak
+})
