@@ -91,6 +91,60 @@ describe("raise a request", () => {
     expect(instantToZonedText("2026-12-01T13:00:00.000Z", "Europe/Berlin")).toBe("2026-12-01T14:00")
   })
 
+  const showWhen = (field: string, c: unknown) => ({ "x-nava-rule": { effect: "SHOW", when: { field, const: c } } })
+  const formSchema = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", required, properties })
+  const raiseWith = async (properties: Record<string, unknown>, required: string[] = []) => {
+    const schema = formSchema(properties, required)
+    const r = fakeApi({ ...requester, types: [{ ...REQUESTER_TYPE, schema, writable: Object.keys(properties) }] })
+    await renderApp(r.api, "/portal/raise/incident")
+    await expect.element(page.getByRole("heading", { name: "Raise a request: Incident" })).toBeVisible()
+    return r
+  }
+
+  it("shows a field ruled on an integer when the number typed equals it, as the widget does", async () => {
+    await raiseWith({ n: { type: "integer", title: "Count" }, extra: { type: "string", title: "Extra", ...showWhen("n", 3) } })
+    expect(document.body.textContent).not.toContain("Extra")
+    await page.getByLabelText("Count").fill("3")
+    await expect.element(page.getByLabelText("Extra")).toBeVisible()
+  })
+
+  it("shows a field ruled on a checkbox being false while it is untouched, and sends false", async () => {
+    const { calls } = await raiseWith({ flag: { type: "boolean", title: "Flag" }, extra: { type: "string", title: "Extra", ...showWhen("flag", false) } })
+    await expect.element(page.getByLabelText("Extra")).toBeVisible()
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(1)
+    expect(calls.create[0]!.data).toEqual({ flag: false })
+  })
+
+  it("does not ask a required checkbox to be ticked and unticked, and sends false", async () => {
+    const { calls } = await raiseWith({ ack: { type: "boolean", title: "Ack" } }, ["ack"])
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(1)
+    expect(document.body.textContent).not.toContain("This field is required")
+    expect(calls.create[0]!.data).toEqual({ ack: false })
+  })
+
+  it("applies the same rules inside a nested object", async () => {
+    const { calls } = await raiseWith({
+      box: { type: "object", title: "Box", required: ["ok"], properties: { n: { type: "integer", title: "Inner count" }, ok: { type: "boolean", title: "Inner ok" }, extra: { type: "string", title: "Inner extra", ...showWhen("n", 3) }, off: { type: "string", title: "Inner off", ...showWhen("ok", false) } } },
+    })
+    await expect.element(page.getByLabelText("Inner off")).toBeVisible()
+    expect(document.body.textContent).not.toContain("Inner extra")
+    await page.getByLabelText("Inner count").fill("3")
+    await expect.element(page.getByLabelText("Inner extra")).toBeVisible()
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(1)
+    expect(calls.create[0]!.data).toEqual({ box: { n: 3, ok: false } })
+  })
+
+  it("shows a field error for a year before 1000 instead of failing", async () => {
+    const { calls } = await raiseWith({ due: { type: "string", format: "date-time", title: "Due" } }, ["due"])
+    await page.getByLabelText(/Due/).fill("0999-01-01T10:00")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.element(page.getByText("This value is not valid.")).toBeVisible()
+    expect(calls.create).toHaveLength(0)
+  })
+
   it("shows a failed load as an error with a retry, not as nothing to raise", async () => {
     let failing = true
     const { api } = fakeApi({ ...requester })
@@ -342,6 +396,38 @@ describe("request view", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it.each([401, 403, 404])("hides the old comments when only the comments call fails with %i", async (status) => {
+    const { api } = fakeApi({ ...requester, records: [record], comments: [comment("c1", "We are on it")] })
+    const list = api.records.comments.list.bind(api.records.comments)
+    let n = 0
+    api.records.comments.list = async (...args) => {
+      if (++n > 1) throw new NavaProblem({ status, code: "forbidden", title: "x", detail: "" })
+      return list(...args)
+    }
+    await renderApp(api, path)
+    await expect.element(page.getByText("We are on it")).toBeVisible()
+    await page.getByLabelText("Add a comment").fill("x")
+    await page.getByRole("button", { name: "Send comment" }).click()
+    await expect.poll(() => n).toBeGreaterThan(1)
+    await expect.poll(() => document.querySelector('[data-testid="request-comments"]')?.textContent).not.toContain("We are on it")
+  })
+
+  it.each([401, 403, 404])("hides the old history when only the history call fails with %i", async (status) => {
+    const { api } = fakeApi({ ...requester, records: [record], history: [{ at: "2026-12-01T10:00:00Z", actor_id: ME.user_id, source: "api", action: "create", changed: [], after: {} }], principals: [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }] })
+    const hist = api.records.history.bind(api.records)
+    let n = 0
+    api.records.history = async (...args) => {
+      if (++n > 1) throw new NavaProblem({ status, code: "forbidden", title: "x", detail: "" })
+      return hist(...args)
+    }
+    await renderApp(api, path)
+    await expect.element(page.getByText("Ada Lovelace raised this request", { exact: false })).toBeVisible()
+    await page.getByLabelText("Add a comment").fill("x")
+    await page.getByRole("button", { name: "Send comment" }).click() // invalidates history, which refetches and fails
+    await expect.poll(() => n).toBeGreaterThan(1)
+    await expect.poll(() => document.querySelector('[data-testid="request-history"]')?.textContent).not.toContain("Ada Lovelace")
   })
 
   it("refetches the record every 30 seconds and on focus", async () => {

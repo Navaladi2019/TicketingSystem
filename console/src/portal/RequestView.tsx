@@ -80,7 +80,9 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
     if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage()
   }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage])
   // The portal shows public comments only, whatever the response carries.
-  const items = (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public")
+  const blocked = isBlocking(q.error, q.data !== undefined)
+  // A 401, 403 or 404 on this call alone: the old entries go, as the record's do.
+  const items = blocked ? [] : (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public")
   const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
   const add = useMutation({
     mutationFn: async (text: string) => {
@@ -107,8 +109,8 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
         {t("portal.request.comments")}
       </h2>
       {q.isPending ? <Spinner /> : null}
-      {isBlocking(q.error, q.data !== undefined) ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
-      {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.comments.empty")}</p> : null}
+      {blocked ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
+      {q.isSuccess && !blocked && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.comments.empty")}</p> : null}
       <ol className="flex flex-col gap-3">
         {items.map((c) => (
           <li key={c.id} className="rounded-lg border p-3">
@@ -167,7 +169,8 @@ function History({ type, id, tenantId, schema }: { type: string; id: string; ten
     ...LIVE,
   })
   // Entries of the record itself; comments have their own list.
-  const items = (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.subject === undefined)
+  const blocked = isBlocking(q.error, q.data !== undefined)
+  const items = blocked ? [] : (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.subject === undefined)
   const names = usePrincipalNames(items.flatMap((c) => (c.actor_id ? [c.actor_id] : [])), tenantId)
   const props = isRecord(schema?.properties) ? schema.properties : {}
   const fieldLabel = (pointer: string) => {
@@ -180,8 +183,8 @@ function History({ type, id, tenantId, schema }: { type: string; id: string; ten
         {t("portal.request.history")}
       </h2>
       {q.isPending ? <Spinner /> : null}
-      {isBlocking(q.error, q.data !== undefined) ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
-      {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.history.empty")}</p> : null}
+      {blocked ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
+      {q.isSuccess && !blocked && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.history.empty")}</p> : null}
       <ol className="flex flex-col gap-2">
         {items.map((c, i) => {
           const name = c.actor_id ? names.nameOf(c.actor_id) : t("principal.unnamed", { shortId: "system" })

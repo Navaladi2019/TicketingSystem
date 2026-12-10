@@ -47,9 +47,26 @@ export function hasUnsupportedRequired(schema: JsonSchema, writable?: readonly s
 
 const isEmpty = (v: unknown) => v === undefined || v === null || v === ""
 
-function visible(field: Field, values: Values): boolean {
+/**
+ * A value as the widget reads it: a number is a number (text that is not one stays text), an untouched checkbox is
+ * false. Rules, required checks and the request body all use this, so the portal and the widget agree.
+ */
+function normalized(f: Field, v: unknown): unknown {
+  if (f.kind === "boolean") return v === true
+  if ((f.kind === "number" || f.kind === "integer") && typeof v === "string" && v !== "") {
+    const n = Number(v)
+    return Number.isNaN(n) ? v : n
+  }
+  return v
+}
+
+/** Whether `field` shows: its rule is read against the sibling's normalized value (same object level). */
+function visible(field: Field, siblings: Field[], values: Values): boolean {
   const rule = parseRule(field.schema)
-  return rule ? ruleVisible(rule, values[rule.when.field]) : true
+  if (!rule) return true
+  const src = siblings.find((f) => f.key === rule.when.field)
+  const v = values[rule.when.field]
+  return ruleVisible(rule, src ? normalized(src, v) : v)
 }
 
 /**
@@ -76,12 +93,15 @@ export function defaultsOf(fields: Field[], zone: string): Values {
 export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
   const out: Values = {}
   for (const f of fields) {
-    const v = values[f.key]
-    if (!visible(f, values) || isEmpty(v)) continue
+    const v = normalized(f, values[f.key])
+    if (!visible(f, fields, values)) continue
     if (f.kind === "object") {
-      const inner = toData(fieldsOf(f.schema, 1), (v as Values) ?? {}, zone)
+      const inner = toData(fieldsOf(f.schema, 1), (values[f.key] as Values) ?? {}, zone)
       if (Object.keys(inner).length > 0) out[f.key] = inner
-    } else if (f.kind === "number" || f.kind === "integer") out[f.key] = Number(v)
+      continue
+    }
+    if (isEmpty(v)) continue
+    if (f.kind === "number" || f.kind === "integer") out[f.key] = v
     else if (f.kind === "date-time") {
       const instant = zonedTextToInstant(String(v), zone)
       if (instant !== "") out[f.key] = instant
@@ -94,10 +114,23 @@ export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
 export function missingRequired(fields: Field[], values: Values, base = ""): string[] {
   const out: string[] = []
   for (const f of fields) {
-    if (!visible(f, values)) continue
+    if (!visible(f, fields, values)) continue
     const v = values[f.key]
     if (f.kind === "object") out.push(...missingRequired(fieldsOf(f.schema, 1), (v as Values) ?? {}, `${base}/${f.key}`))
-    else if (f.required && (isEmpty(v) || (f.kind === "boolean" && v !== true && v !== false))) out.push(`${base}/${f.key}`)
+    // A required checkbox only means "present": false is a value, so it never blocks.
+    else if (f.required && f.kind !== "boolean" && isEmpty(v)) out.push(`${base}/${f.key}`)
+  }
+  return out
+}
+
+/** Pointers of the visible date-times whose text is not a date the portal can turn into an instant. */
+export function invalidDates(fields: Field[], values: Values, zone: string, base = ""): string[] {
+  const out: string[] = []
+  for (const f of fields) {
+    if (!visible(f, fields, values)) continue
+    const v = values[f.key]
+    if (f.kind === "object") out.push(...invalidDates(fieldsOf(f.schema, 1), (v as Values) ?? {}, zone, `${base}/${f.key}`))
+    else if (f.kind === "date-time" && !isEmpty(v) && zonedTextToInstant(String(v), zone) === "") out.push(`${base}/${f.key}`)
   }
   return out
 }
@@ -154,7 +187,7 @@ function Fields({ fields, values, errors, base, onChange }: { fields: Field[]; v
   return (
     <>
       {fields
-        .filter((f) => visible(f, values))
+        .filter((f) => visible(f, fields, values))
         .map((f) => {
           const pointer = `${base}/${f.key}`
           const id = `${uid}-${pointer.replace(/\//g, "-")}`
@@ -217,8 +250,9 @@ export function SchemaForm({ schema, writable, submitting, serverErrors = {}, on
     e.preventDefault()
     if (submitting) return
     const missing = missingRequired(fields, values)
-    setClientErrors(Object.fromEntries(missing.map((p) => [p, t("form.required")])))
-    if (missing.length === 0) onSubmit(toData(fields, values, zone))
+    const invalid = invalidDates(fields, values, zone).filter((p) => !missing.includes(p))
+    setClientErrors({ ...Object.fromEntries(invalid.map((p) => [p, t("form.invalid")])), ...Object.fromEntries(missing.map((p) => [p, t("form.required")])) })
+    if (missing.length === 0 && invalid.length === 0) onSubmit(toData(fields, values, zone))
   }
 
   return (

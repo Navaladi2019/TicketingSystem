@@ -32,18 +32,25 @@ export function instantToZonedText(value: string | number | Date, zone: string):
  */
 export function zonedTextToInstant(text: string, zone: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(text)
-  if (!m) return ""
+  // Years below 1000 are not drawn by the formatter with four digits: not a date here.
+  if (!m || +m[1]! < 1000) return ""
   const wall = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!)
-  let guess = wall
-  for (let i = 0; i < 3; i++) {
-    const shown = zonedWall(guess, zone)
-    guess += wall - shown
-  }
-  return new Date(guess).toISOString()
+  if (Number.isNaN(wall)) return ""
+  const DAY = 86_400_000
+  const offsetAt = (instant: number) => zonedWall(instant, zone) - instant
+  const before = offsetAt(wall - DAY)
+  const after = offsetAt(wall + DAY)
+  // Every offset the zone uses around that day that makes the clock show `wall`; the earliest instant is the first occurrence.
+  // An offset is NaN when the neighbouring day falls outside the years the formatter draws (before 1000, after 9999).
+  const hits = [...new Set([before, after].filter(Number.isFinite))].map((o) => wall - o).filter((i) => zonedWall(i, zone) === wall)
+  const instant = hits.length > 0 ? Math.min(...hits) : wall - (Number.isFinite(before) ? before : after)
+  if (!Number.isFinite(instant)) return ""
+  return new Date(instant).toISOString()
 }
 
 function zonedWall(instant: number, zone: string): number {
   const t = instantToZonedText(instant, zone)
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t)!
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t)
+  if (!m) return NaN
   return Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!)
 }
