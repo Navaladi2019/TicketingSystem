@@ -108,6 +108,13 @@ describe("zonedTextToInstant at clock changes", () => {
   it("takes the offset before a skipped time (Berlin, 29 Mar 2026, 02:30 does not exist)", () => {
     expect(zonedTextToInstant("2026-03-29T02:30", "Europe/Berlin")).toBe("2026-03-29T01:30:00.000Z")
   })
+  it("handles 31 December 9999 (no end date) without throwing", () => {
+    expect(zonedTextToInstant("9999-12-31T10:00", "Europe/Berlin")).toBe("9999-12-31T09:00:00.000Z")
+  })
+  it("handles 1 January 1000 without throwing", () => {
+    expect(() => zonedTextToInstant("1000-01-01T10:00", "Europe/Berlin")).not.toThrow()
+    expect(zonedTextToInstant("1000-01-01T10:00", "UTC")).toBe("1000-01-01T10:00:00.000Z")
+  })
   it("treats a year before 1000 as not a date", () => {
     expect(zonedTextToInstant("0999-01-01T10:00", "Europe/Berlin")).toBe("")
   })
