@@ -85,3 +85,11 @@ source: "The Product Manager's critique on TICK-176, 2026-12-10 16:53 UTC"
 | A banner at 2,000 requests, however counted | Leaving out customers reveals them; counting everyone shows it every busy day at a large tenant. |
 | Create the ticket inside `nava-portal` | It would need ticket access, which D4 forbids. |
 | Mail a guest who has not registered | It needs a second proof step and stores an address that is not an account. |
+
+## Competitive Gate (ADR-008)
+
+**Result:** PASS with accepted risk CP-SF-02
+1. **Axis moved:** X2 (change cost), as in ADR-017: letting outside users in is settings only, except that the operator adds each company's sign-in in R1.
+2. **Pain points:** avoids CP-SF-06, because E1-6 and E1-7 list exactly what outside users may reach. CP-SF-02 stays an accepted risk as in ADR-017: the 2,000 a day is not yet sized from a measurement, but refused requests no longer use it up. Owner: Technical Lead. Revisit at the first pilot.
+3. **Measured by:** M-X2 (planned).
+4. **Parity:** I1 to I9 unchanged.
