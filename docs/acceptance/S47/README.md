@@ -2,7 +2,7 @@
 
 Story TICK-1370 · task TICK-1382 (PLAN-014 P14-10) · ADR-013 D1, D5, D8 (portal), I7 (`Idempotency-Key`), CI-C5, CI-C7, CI-C8.
 
-**Result: NOT PASSED** at `daf5b3a9f`, 2026-12-10. The fresh stack does not build: `deploy/compose/nava-core/Dockerfile` does not copy the workspaces `forms-core` and `tokens`, so the widget build (`Cannot find module '@nava/forms-core'`) and then the console build (`Can't resolve '@nava/tokens/tokens.css'`) fail. With those copied in an uncommitted local patch, every check below passed, but that is not an acceptance run: the transcript and screenshots are added by the run on the fixed branch.
+**Result: PASS** on a fresh stack at `a9ceb8e23` (images on tag `a9ceb8e238fb`, 13 `nava/*` containers), 2026-12-10, by the Quality, Testing & CI Advisor. Every check below passed in one run. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt) (color codes and npm warnings removed). Screenshots: [`evidence/`](evidence/). AC4 runs against the stub API; its real-stack run is TICK-1389.
 
 ## What you can now do
 
@@ -37,3 +37,8 @@ You should see `PASS` on every line and a closing `s47: PASS`.
 
 - The CI-C8 journey runs on three engines on the stub (`console/e2e/portal-stub.spec.ts`, the console job) and on the real stack (`console/e2e/portal-stack.spec.ts`, the `stack-*` projects).
 - The nav role label (S46 carry-over) now comes from the capabilities read: a caller who holds `internal` on some type is a Fulfiller and gets the Workspace; anyone else is a Requester.
+
+## Known limits
+
+- The request page shows the requester as an id, not a name (the history shows names).
+- The requester's side menu is empty when the tenant has no display name, as in this kit.
