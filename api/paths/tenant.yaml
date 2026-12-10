@@ -239,10 +239,12 @@ paths:
   /api/v1/tenant/settings/theme:
     get:
       operationId: getTenantTheme
-      summary: Read the tenant's brand theme (tenant admin)
+      summary: Read the tenant's brand theme (any signed-in user)
       description: >
-        Tenant admins only. The tenant is the token's; nothing in the request
-        names another one. A tenant that set no theme gets `{"light": {}}`;
+        Any signed-in user of the tenant may read it (the hosted portal applies
+        it for a requester); only `PUT` is for tenant admins. The tenant is the
+        token's; nothing in the request names another one. A tenant that set no
+        theme gets `{"light": {}}`;
         `dark` is present only when the tenant set dark values (dark mode is
         then on the `@nava/tokens` defaults). The `ETag` is the one `PUT`
         takes in `If-Match`.
@@ -262,8 +264,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/TenantTheme"
         "401":
-          $ref: "../openapi.yaml#/components/responses/Problem"
-        "403":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "429":
           $ref: "../openapi.yaml#/components/responses/Problem"

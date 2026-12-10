@@ -7,6 +7,7 @@
 package server_test
 
 import (
+	"fmt"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -129,9 +130,8 @@ func TestTenantThemeSetAndRead(t *testing.T) {
 	}
 }
 
-// Scenario 2: a non-admin is refused and nothing is written.
+// Scenario 2: a non-admin may read the theme but not write it, and nothing is written.
 // covers: getTenantTheme 401
-// covers: getTenantTheme 403
 // covers: putTenantTheme 401
 // covers: putTenantTheme 403
 func TestTenantThemeAuth(t *testing.T) {
@@ -139,15 +139,26 @@ func TestTenantThemeAuth(t *testing.T) {
 	cur := thETagOf(t, e, "admin-a")
 	nfProblem(t, e.do(t, http.MethodGet, thPath, "", "", ""), 401, "invalid_token")
 	nfProblem(t, e.doIfMatch(t, http.MethodPut, thPath, "", "n1", cur, `{"light":{}}`), 401, "invalid_token")
-	nfProblem(t, e.do(t, http.MethodGet, thPath, "user-a", "", ""), 403, "forbidden")
+	// GET is open to every signed-in user of the tenant (ADR-007-A2: the portal applies it for a requester).
+	if r := e.putTheme(t, "admin-a", "n0", `{"light":{"color-accent":"#0b5cad"}}`); r.Code != 200 {
+		t.Fatalf("set = %d %s", r.Code, r.Body)
+	}
+	cur = thETagOf(t, e, "admin-a")
+	if g := e.do(t, http.MethodGet, thPath, "user-a", "", ""); g.Code != 200 || !strings.Contains(g.Body.String(), "#0b5cad") || g.Header().Get("ETag") != cur {
+		t.Errorf("a tenant A non-admin reads %d %s", g.Code, g.Body)
+	}
+	// A tenant B non-admin never sees tenant A's theme.
+	if g := e.do(t, http.MethodGet, thPath, "user-b", "", ""); g.Code != 200 || strings.TrimSpace(g.Body.String()) != `{"light":{}}` {
+		t.Errorf("a tenant B non-admin reads %d %s", g.Code, g.Body)
+	}
 	nfProblem(t, e.doIfMatch(t, http.MethodPut, thPath, "user-a", "n2", cur, `{"light":{"color-accent":"#0b5cad"}}`), 403, "forbidden")
 	// 403 outranks 428 and 422.
 	nfProblem(t, e.doIfMatch(t, http.MethodPut, thPath, "user-a", "n3", "", `{"light":{"color-accent":"red;}"}}`), 403, "forbidden")
-	if n := thRows(t, e, e.a.id); n != 0 {
-		t.Errorf("%d rows written by refused requests", n)
+	if n := tzAudit(t, e, e.a.id); n != 1 {
+		t.Errorf("%d audit entries, want only the admin's one", n)
 	}
-	if n := tzAudit(t, e, e.a.id); n != 0 {
-		t.Errorf("%d audit entries after refusals", n)
+	if g := e.do(t, http.MethodGet, thPath, "admin-a", "", ""); g.Header().Get("ETag") != cur {
+		t.Errorf("a refused write changed the theme: %s", g.Body)
 	}
 }
 
@@ -316,5 +327,35 @@ func TestTenantThemeWriteNeedsAuditEntry(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "audit") {
 		t.Fatalf("an unaudited theme write committed: %v", err)
+	}
+}
+
+// Two PUTs from one ETag: one wins, the rest are 412, and one audit entry is written.
+func TestTenantThemeConcurrentChangesFromOneETag(t *testing.T) {
+	e := newETEnv(t)
+	etag := thETagOf(t, e, "admin-a")
+	accents := []string{"#0b5cad", "#1f5fbf", "#00479c", "#2a6fd0"}
+	codes := make(chan int, len(accents))
+	for i, a := range accents {
+		go func() {
+			codes <- e.doIfMatch(t, http.MethodPut, thPath, "admin-a", fmt.Sprintf("race%d", i), etag, `{"light":{"color-accent":"`+a+`"}}`).Code
+		}()
+	}
+	var ok, stale int
+	for range accents {
+		switch c := <-codes; c {
+		case http.StatusOK:
+			ok++
+		case http.StatusPreconditionFailed:
+			stale++
+		default:
+			t.Errorf("put = %d", c)
+		}
+	}
+	if ok != 1 || stale != len(accents)-1 {
+		t.Errorf("%d x 200, %d x 412; want 1 and %d", ok, stale, len(accents)-1)
+	}
+	if n := tzAudit(t, e, e.a.id); n != 1 {
+		t.Errorf("%d audit entries for one change, want 1", n)
 	}
 }

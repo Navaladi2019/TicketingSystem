@@ -495,8 +495,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the tenant's brand theme (tenant admin)
-         * @description Tenant admins only. The tenant is the token's; nothing in the request names another one. A tenant that set no theme gets `{"light": {}}`; `dark` is present only when the tenant set dark values (dark mode is then on the `@nava/tokens` defaults). The `ETag` is the one `PUT` takes in `If-Match`.
+         * Read the tenant's brand theme (any signed-in user)
+         * @description Any signed-in user of the tenant may read it (the hosted portal applies it for a requester); only `PUT` is for tenant admins. The tenant is the token's; nothing in the request names another one. A tenant that set no theme gets `{"light": {}}`; `dark` is present only when the tenant set dark values (dark mode is then on the `@nava/tokens` defaults). The `ETag` is the one `PUT` takes in `If-Match`.
          */
         get: operations["getTenantTheme"];
         /**
@@ -2691,7 +2691,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

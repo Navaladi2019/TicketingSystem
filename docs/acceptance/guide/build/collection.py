@@ -1783,7 +1783,10 @@ test('the same theme', () => expect(N.json().light['color-accent']).to.eql('#0b5
                         headers=key("nomatch"), body=good),
             problem_req("S50.23 AC4: a stale If-Match: 412", "PUT", theme, "version_conflict", 412, auth="admin_a_token",
                         headers={**key("stale"), "If-Match": '"stale"'}, body=good),
-            problem_req("S50.21a A non-admin reads the theme: 403", "GET", theme, "forbidden", 403, auth="auditor_token"),
+            req("S50.21a A non-admin reads the theme: 200", "GET", theme, auth="auditor_token",
+                desc="Any signed-in user of the tenant may read the theme (the portal applies it for a requester); only `PUT` is for admins.",
+                tests="""N.status(200);
+test('the saved theme is served', () => expect(N.json().light['color-accent']).to.eql('#0b5cad'));"""),
             problem_req("S50.21b Read with no token: 401", "GET", theme, "invalid_token", 401),
             problem_req("S50.21c Set with no token: 401", "PUT", theme, "invalid_token", 401, headers=key("anon"), body=good),
             problem_req("S50.21d Set without an Idempotency-Key: 400", "PUT", theme, "validation_failed", 400, auth="admin_a_token", body=good, pre=ifm_admin),

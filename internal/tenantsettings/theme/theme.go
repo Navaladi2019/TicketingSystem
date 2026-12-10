@@ -231,8 +231,9 @@ func (t Theme) Canonical() ([]byte, error) {
 	return json.Marshal(t)
 }
 
-// ParseStored reads a stored body back. The stored body passed Parse once, but
-// the defaults it is judged against move, so the check is the grammar only.
+// ParseStored decodes a stored body back. It only decodes the JSON: the body
+// passed Parse when it was saved, and re-checking it against the moving
+// defaults is Contrast's job (cmd/nava-themecheck).
 func ParseStored(raw []byte) (Theme, error) {
 	var t Theme
 	if err := json.Unmarshal(raw, &t); err != nil {

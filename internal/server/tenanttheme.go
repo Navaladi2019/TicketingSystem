@@ -21,7 +21,9 @@ import (
 )
 
 // The tenant brand theme (ADR-007-A2 A2-5, § Theme; TICK-1406): GET and PUT
-// /api/v1/tenant/settings/theme, tenant admin only. The tenant is the token's.
+// /api/v1/tenant/settings/theme. GET is open to every signed-in user of the
+// tenant (the hosted portal applies the theme for a requester); PUT is tenant
+// admin only. The tenant is the token's.
 // The grammar and the contrast check run before the row is locked, so a refusal
 // never reaches the database.
 
@@ -50,7 +52,8 @@ func themeResponse(t theme.Theme) (settingResponse, error) {
 	return settingResponse{b, e}, err
 }
 
-// GetTenantTheme serves GET /api/v1/tenant/settings/theme.
+// GetTenantTheme serves GET /api/v1/tenant/settings/theme: any signed-in user of
+// the tenant, no role check. The tenant is the token's.
 func (h *handlers) GetTenantTheme(ctx context.Context, _ api.GetTenantThemeRequestObject) (api.GetTenantThemeResponseObject, error) {
 	p, ok := identity.FromContext(ctx)
 	if !ok {
@@ -61,9 +64,6 @@ func (h *handlers) GetTenantTheme(ctx context.Context, _ api.GetTenantThemeReque
 	}
 	var t theme.Theme
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
-		if err = authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
-			return err
-		}
 		t, err = h.tsStore.Theme(ctx, tx, p.TenantID)
 		return err
 	})

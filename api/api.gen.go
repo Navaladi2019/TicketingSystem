@@ -1895,7 +1895,7 @@ type ServerInterface interface {
 	// PutTenantDisplayName Set, change or clear the tenant's display name (tenant admin)
 	// (PUT /api/v1/tenant/settings/display-name)
 	PutTenantDisplayName(w http.ResponseWriter, r *http.Request, params PutTenantDisplayNameParams)
-	// GetTenantTheme Read the tenant's brand theme (tenant admin)
+	// GetTenantTheme Read the tenant's brand theme (any signed-in user)
 	// (GET /api/v1/tenant/settings/theme)
 	GetTenantTheme(w http.ResponseWriter, r *http.Request)
 	// PutTenantTheme Set or change the tenant's brand theme (tenant admin)
@@ -10830,20 +10830,6 @@ func (response GetTenantTheme401ApplicationProblemPlusJSONResponse) VisitGetTena
 	return err
 }
 
-type GetTenantTheme403ApplicationProblemPlusJSONResponse Problem
-
-func (response GetTenantTheme403ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetTenantTheme429ApplicationProblemPlusJSONResponse Problem
 
 func (response GetTenantTheme429ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
@@ -11700,7 +11686,7 @@ type StrictServerInterface interface {
 	// PutTenantDisplayName Set, change or clear the tenant's display name (tenant admin)
 	// (PUT /api/v1/tenant/settings/display-name)
 	PutTenantDisplayName(ctx context.Context, request PutTenantDisplayNameRequestObject) (PutTenantDisplayNameResponseObject, error)
-	// GetTenantTheme Read the tenant's brand theme (tenant admin)
+	// GetTenantTheme Read the tenant's brand theme (any signed-in user)
 	// (GET /api/v1/tenant/settings/theme)
 	GetTenantTheme(ctx context.Context, request GetTenantThemeRequestObject) (GetTenantThemeResponseObject, error)
 	// PutTenantTheme Set or change the tenant's brand theme (tenant admin)

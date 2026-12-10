@@ -213,3 +213,31 @@ func TestFailureStringAndParseStored(t *testing.T) {
 		t.Error("a bad body parsed")
 	}
 }
+
+// Scenario 4: every pair fails, in both modes, when its two colours are equal.
+func TestEveryPairFailsInBothModes(t *testing.T) {
+	for _, p := range Pairs() {
+		for _, mode := range []string{ModeLight, ModeDark} {
+			vals := map[string]string{"color-" + p.FG: "#808080", "color-" + p.BG: "#808080"}
+			th := Theme{Light: map[string]string{}}
+			if mode == ModeLight {
+				th.Light = vals
+			} else {
+				th.Dark = vals
+			}
+			var hit *Failure
+			fs := Contrast(th)
+			for i := range fs {
+				if fs[i].Mode == mode && fs[i].Pair == p.Name() {
+					hit = &fs[i]
+				}
+			}
+			if hit == nil || hit.Ratio != 1 || hit.Required != p.Required {
+				t.Errorf("%s %s: failure %+v in %v", mode, p.Name(), hit, fs)
+			}
+		}
+	}
+	if len(Pairs()) != 14 {
+		t.Errorf("%d pairs, want 14", len(Pairs()))
+	}
+}
