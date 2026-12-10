@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-017-E1: fixes from the product review</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-11 (TICK-176). It corrects <a href="../adr/adr-017.html">ADR-017</a>. Normative text: <a href="../../../docs/adr/ADR-017-E1-product-review-fixes.md">the E1 record</a>; explainer: <a href="../../../docs/adr/ADR-017-E1-explained.html">ADR-017-E1-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-11, by the Solution Architect (TICK-176, PR #1244). Technical Architect and Security &amp; Multi-Tenancy approve with their fixes in. It corrects <a href="../adr/adr-017.html">ADR-017</a>. Normative text: <a href="../../../docs/adr/ADR-017-E1-product-review-fixes.md">the E1 record</a>; explainer: <a href="../../../docs/adr/ADR-017-E1-explained.html">ADR-017-E1-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>The product review found that junk requests could use up a tenant's daily sign-in codes, that a guest could hold a code with no ticket, and six gaps in the screens and API.</p>
@@ -36,11 +36,11 @@
 <tbody>
 <tr>
 <td>E1-1, E1-2</td>
-<td>Refused requests count toward the banner, never toward the mail cap; per-address limits are silent.</td>
+<td>Refused requests do not count toward the mail cap; the page looks the same to everyone; per-address limits are silent.</td>
 </tr>
 <tr>
 <td>E1-3 to E1-5</td>
-<td>A guest code becomes live with its ticket; guests get no mail in R1; reissue and claim routes.</td>
+<td>A guest code becomes live with its ticket; guests get no mail in R1; reissuing a code ends the old one's sessions; claim needs only the code.</td>
 </tr>
 <tr>
 <td>E1-6, E1-7</td>

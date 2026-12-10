@@ -1702,11 +1702,20 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-176-10 (invented addresses can use up a tenant's daily codes for new people)</td>
 <td>🟡 Low†</td>
-<td>ADR-017-E1 RR9. Only where registration is open to anyone, or to any address at an accepted domain. Active and invited people still get codes.</td>
+<td>ADR-017-E1 RR9. Only where registration is open to anyone, or to any address at an accepted domain. Active and invited people still get codes. The same attacker can learn about one address a day.</td>
 <td>Accepted (ADR-017-E1, 2026-12-11)</td>
 <td>Technical Lead</td>
 <td>First report</td>
-<td><a href="../../../docs/adr/ADR-017-E1-product-review-fixes.md#risk-accepted">ADR-017-E1 Risk accepted</a></td>
+<td><a href="../../../docs/adr/ADR-017-E1-product-review-fixes.md#risks-accepted">ADR-017-E1 Risks accepted</a></td>
+</tr>
+<tr>
+<td>AR-TICK-176-11 (outside users can tell that staff changed something hidden on their ticket)</td>
+<td>🟡 Low†</td>
+<td>ADR-017-E1 RR10. The ticket's <code>version</code> and <code>updated_at</code> move; what changed and who did it stay hidden.</td>
+<td>Accepted (ADR-017-E1, 2026-12-11)</td>
+<td>Technical Lead</td>
+<td>A tenant objects</td>
+<td><a href="../../../docs/adr/ADR-017-E1-product-review-fixes.md#risks-accepted">ADR-017-E1 Risks accepted</a></td>
 </tr>
 <tr>
 <td>AR-TICK-1479-01 (a compromised <code>nava-onboard</code> reads every customer's name, domains and state)</td>
