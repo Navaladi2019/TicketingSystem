@@ -2,11 +2,11 @@
 title: "13. Console sign-in: PKCE, memory-only tokens, logout"
 section: security
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, console/src/auth/session.ts, console/src/auth/oidc.ts, console/src/auth/pkce.ts, console/src/reload-guard.ts, deploy/compose/keycloak/import/realm-nava.json, deploy/keycloak/realm-nava.production.json, internal/identity/contracttest/signin.go, internal/identity/keycloak/realm_template_test.go, internal/identity/keycloak/hostclient.go, internal/identitystack/console_signin_test.go, tools/realm-upgrade/realm-upgrade.mjs, tools/ci/passwordgrant/main.go, docs/quality/console-guards.md, docs/security/accepted-risks.md]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, console/src/auth/session.ts, console/src/auth/oidc.ts, console/src/auth/pkce.ts, console/src/api/query.ts, docs/adr/ADR-013-E4-refused-sign-in-stops.md, console/src/reload-guard.ts, deploy/compose/keycloak/import/realm-nava.json, deploy/keycloak/realm-nava.production.json, internal/identity/contracttest/signin.go, internal/identity/keycloak/realm_template_test.go, internal/identity/keycloak/hostclient.go, internal/identitystack/console_signin_test.go, tools/realm-upgrade/realm-upgrade.mjs, tools/ci/passwordgrant/main.go, docs/quality/console-guards.md, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/S46/README.md, docs/acceptance/S46/fresh-stack-run.txt]
-adrs: [ADR-013, ADR-007, ADR-001]
+adrs: [ADR-013, ADR-013-E4, ADR-007, ADR-001]
 invariants: [I1, I2]
-stories: [S46]
+stories: [S46, S57]
 packages: [internal/identity/keycloak, internal/identitystack]
 tests: [TestConsoleRefreshTokenIsSingleUse, TestConsoleSessionLimitsMatchTheTemplate, TestConsoleClientRequiresPKCEAndRefusesThePasswordGrant, TestHostClientsRequirePKCE]
 ---
@@ -36,7 +36,8 @@ The production template is `deploy/keycloak/realm-nava.production.json`; the ins
 **The session code** (`console/src/auth/session.ts`, PLAN-014 contract C2):
 
 - **Memory only.** Access, refresh and ID tokens live in a closure. Nothing writes one to `localStorage`, `sessionStorage`, IndexedDB, a cookie or a URL. The one storage write is the single-use PKCE record `nava.oidc.pending` in `sessionStorage`: exactly `{state, verifier, nonce, expires}` (10 minutes), deleted the moment the redirect returns, whatever happens next. The only other key is the build id of the [reload guard](../system/console.md#the-build-id-reload). The code and `state` are stripped from the address bar before anything can fail.
-- **Refresh.** `getToken()` refreshes lazily, once at a time, when less than 60 s remain. Because a reused refresh token kills the session, a refresh is never retried with an old token; a refused refresh goes straight to a sign-in redirect. After a `401` the API call (never the refresh) is retried once after a fresh refresh.
+- **Refresh.** `getToken()` refreshes lazily, once at a time, when less than 60 s remain. Because a reused refresh token kills the session, a refresh is never retried with an old token; a refused refresh ends the session (next point). After a `401` the API call (never the refresh) is retried once after a fresh refresh.
+- **When the session ends** ([ADR-013-E4](../adr/adr-013-e4.md), S57). On a refused refresh, or a `401` after that one retry, the console asks one question: has the API accepted this user since they signed in? **Yes:** the session expired, so it redirects to sign-in. **No:** the API does not accept this user at all, for example because their tenant is not set up or their access was removed. Redirecting would loop forever, because Keycloak signs them straight back in. So the console clears its tokens and the query cache and shows "We couldn't sign you in", which says that sign-in worked but the platform did not accept it. It does not show the API's own error. The screen's button signs out of Keycloak in every tab first, so another account can sign in. "Accepted" is a flag in memory, set by the first successful API call; a token refresh does not reset it. It grants nothing: the server still decides every request. For the sign-out the console keeps the ID token, in memory only, until that click, another tab's sign-out, a new sign-in or the page closing.
 - **Generation guard.** Every clear (sign-out, another tab's logout, expiry, tenant switch, refused refresh) bumps a counter. A code exchange or refresh that finishes under an older generation is thrown away, so a late answer cannot revive a cleared session.
 - **One tenant.** A token with more than one organization is refused with the "several tenants" state; the console never guesses. **Switch tenant** clears everything and signs in again with `prompt=login`.
 - **Reload and new tab.** Each tab has its own session. A reload or a new tab does one top-level redirect to Keycloak and comes back with no prompt while the Keycloak session lives (AR-TICK-1366-03). The return path travels in the OIDC `state` and is checked to be a same-origin path.
@@ -56,6 +57,7 @@ The production template is `deploy/keycloak/realm-nava.production.json`; the ins
 | CI-C14 | The shipped realm files hold what they may: the production template has no `nava-test`, no user with credentials, no client secret, no wildcard or `http://` URI; it has `sslRequired: all` and the session policy. The dev realm is the control: the same check must find each of those in it. | `internal/identity/keycloak/realm_template_test.go` (no Keycloak needed) |
 | CI-C3 | No JWT-shaped value and no key outside the two-key allowlist in any storage, at every state: redirecting, signed in, after a refresh, after a switch, after sign-out, in the signed-out second tab, after each failed callback. | `console/e2e/guards.spec.ts`, `guards/storage.ts`, three engines |
 | CI-C4 | The second tab drops its session on the logout broadcast and never calls with its old token; after a switch every call carries only the new tenant's token; the old tenant's record URL is the reference 404. | `guards.spec.ts`, `guards/session.ts`; unit tests "a late code exchange never revives a cleared session", "a late refresh never revives…" in `console/test/unit/session.test.ts` |
+| E4 | A `401` or a refused refresh before any successful call shows the error screen with no redirect; after one, it redirects once. The button posts Keycloak's logout with the ID token, and another tab's logout drops that token. | `console/test/unit/session.test.ts`, `query-client.test.ts`; in the browser, "the API refuses a fresh sign-in with 401" in `console/e2e/stub.spec.ts` |
 | CI-C1 | Every request in a HAR of each run is an operation of `api/openapi.bundled.yaml` or an OIDC call to the issuer; no `/api/v1/operator/*`, no other origin; the tenant display name never in a URL or a log line. | `guards/har.ts`, `guards/fixture.ts` |
 
 The S46 kit re-checks sign-in, reload, second tab and sign-out on a fresh stack in Chromium (AC1 to AC3, [`docs/acceptance/S46/`](../../../acceptance/S46/README.md)).
@@ -71,4 +73,4 @@ Each guard has a negative test that stays in the suite (`console/e2e/guards-nega
 ## Related
 
 - [The console](../system/console.md), [Keycloak](../system/keycloak.md), [Token validation](01-token.md), [Tenant resolution](02-tenant-resolution.md), [Host apps](11-host-apps.md)
-- [ADR-013](../adr/adr-013.md) D3
+- [ADR-013](../adr/adr-013.md) D3, [ADR-013-E4](../adr/adr-013-e4.md)
