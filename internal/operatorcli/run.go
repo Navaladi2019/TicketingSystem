@@ -36,7 +36,7 @@ const (
 	ExitRefused     = 1 // the server or the identity provider refused the request
 	ExitUsage       = 2
 	ExitRetry       = 3   // network, 5xx or 429: safe to retry with the same key and body
-	ExitInterrupted = 130 // Ctrl-C at a prompt or during a call
+	ExitInterrupted = 130 // Ctrl-C at a prompt (during a call it is 3: a retry is safe)
 )
 
 const (
@@ -124,7 +124,7 @@ Exit codes:
   1  refused by the server (sign-in, 400, 401, 403, 409, 422, ...)
   2  usage error
   3  network or server error, or 429: safe to retry with the same --idempotency-key
-  130  interrupted (Ctrl-C), including at a prompt
+  130  interrupted (Ctrl-C) at a prompt; Ctrl-C during the call is 3 (a retry with the same key is safe)
 `
 
 // Run executes the command and returns the process exit code.
@@ -148,6 +148,7 @@ type cmd struct {
 	env      Env
 	verbose  bool
 	json     bool
+	fromFile bool     // the request is a --file body: sent as written
 	noPrompt bool     // --file -: standard input is the request, nothing is asked
 	secrets  []string // known secrets, hidden from anything a server echoes
 }
@@ -216,6 +217,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 	}
 	c.verbose = *verbose
 	c.noPrompt = *file == "-"
+	c.fromFile = *file != ""
 
 	apiBase, err := c.baseURL("--api-url", *apiURL, apiURLEnv)
 	if err != nil {
@@ -391,8 +393,16 @@ func sanitizeJSONErr(err error) string {
 }
 
 // oidcRequired are the provider settings the form asks for with provider oidc.
-func oidcRequired() []string {
-	return []string{"clientId", "clientSecret", "authorizationUrl", "tokenUrl", "jwksUrl"}
+// requiredSettings are the provider settings the command insists on: without
+// them Keycloak may accept the provider and nobody can sign in.
+func requiredSettings(provider string) []string {
+	switch provider {
+	case "oidc":
+		return []string{"clientId", "clientSecret", "authorizationUrl", "tokenUrl", "jwksUrl"}
+	case "saml":
+		return []string{"entityId", "singleSignOnServiceUrl", "signingCertificate"}
+	}
+	return nil
 }
 
 // complete asks for what is missing on a terminal, and refuses without one.
@@ -436,8 +446,8 @@ func (c *cmd) complete(ctx context.Context, r *onboardRequest) error {
 	if p := r.IdentityProvider.ProviderID; p != "" && p != "oidc" && p != "saml" {
 		return usagef("--provider must be oidc or saml")
 	}
-	if r.IdentityProvider.ProviderID == "oidc" {
-		for _, k := range oidcRequired() {
+	{
+		for _, k := range requiredSettings(r.IdentityProvider.ProviderID) {
 			if r.IdentityProvider.Config[k] != "" {
 				continue
 			}
@@ -456,6 +466,11 @@ func (c *cmd) complete(ctx context.Context, r *onboardRequest) error {
 				r.IdentityProvider.Config[k] = v
 			}
 		}
+	}
+	// The platform always turns signature checking on, and Keycloak then
+	// requires useJwksUrl=true for OIDC. A --file body is sent as written.
+	if !c.fromFile && r.IdentityProvider.ProviderID == "oidc" && r.IdentityProvider.Config["useJwksUrl"] == "" {
+		r.IdentityProvider.Config["useJwksUrl"] = "true"
 	}
 	if len(missing) > 0 {
 		return usagef("missing input and nothing to ask on (no terminal, or --file -): %s", strings.Join(missing, ", "))

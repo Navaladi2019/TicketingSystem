@@ -32,12 +32,12 @@ bin/nava-operator tenant create          # asks for the user name (operator@nava
 | # | Step | How the kit checks it |
 |---|---|---|
 | 1 | Create a tenant: tenant id and state `active`; the password and secrets are not shown | `s62.sh` AC1: exit 0, `created`, `active`, a UUID; no password, token or client secret in stdout or stderr; the key was printed before the call |
-| 2 | The invited admin signs in and sees only the new tenant | `s62.sh` AC2 runs `TestS4Acceptance` on the same stack and route (see the limit below) |
+| 2 | The invited admin signs in and sees only the new tenant | `s62.sh` AC2 runs `TestS62Acceptance`: it creates a tenant with the command, repoints its IdP at a test realm, signs the admin in and reads `/me` |
 | 3 | The same key and request again: nothing new, same tenant id | AC3: exit 0, `already done, nothing new created`, same id, in JSON and in text |
 | 4 | An email domain another tenant owns: a clear message, nothing created | AC4: exit 1, `domain_claimed`, still refused on a second try; the same key with another body is `idempotency_key_reuse` |
 | 5 | Someone who is not an operator is refused | AC5: a tenant admin's sign-in is refused by Keycloak (exit 1); a tenant token is refused by the API (401 or 403, exit 1) |
 
 ## Limits
 
-- **Step 2 does not use the tenant the command made.** Its identity provider points at a placeholder public address (`93.184.216.34`, as in the S4 Bruno kit), because the API accepts only public https hosts, so nobody can sign in through it. `TestS4Acceptance` proves the sign-in and the isolation on the same API and route. Set `S62_SKIP_SIGNIN=1` to skip it.
+- **Step 2 repoints the IdP.** The API accepts only public https IdP hosts, so the test moves the command's tenant to a test realm after onboarding, as the S4 harness does (`pointIdPAt`).
 - **The command is checked against the real API only on the stack.** Its unit tests (`internal/operatorcli`) use a fake server.

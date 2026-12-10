@@ -68,6 +68,13 @@ case $TENANT in ????????-????-????-????-????????????) pass "AC1 tenant id $TENAN
 grep -q "Idempotency key: $KEY" "$tmp/err" && pass "AC1 the key was printed before the call" || fail "AC1 key line missing: $(cat "$tmp/err")"
 no_secret AC1
 
+if [ "$bad" != 0 ]; then
+	echo "s62: AC1 failed; stopping, the later steps need the tenant it creates"
+	docker compose logs --no-color --tail 80 nava-onboard 2>&1 || true
+	echo "s62: FAIL"
+	exit 1
+fi
+
 echo "== AC3: the same key and request again"
 rc=0; create "$KEY" "$DOMAIN" "$ADMIN" || rc=$?
 [ "$rc" = 0 ] && pass "AC3 exit 0" || fail "AC3 exit $rc: $(cat "$tmp/err")"
@@ -109,4 +116,4 @@ else
 	tail -n 40 "$tmp/s62.txt"; fail "AC2 TestS62Acceptance did not pass (a skip is not a pass)"
 fi
 
-if [ "$bad" = 0 ]; then echo "s62: PASS"; else echo "s62: FAIL"; exit 1; fi
+if [ "$bad" = 0 ]; then echo "s62: PASS"; else docker compose logs --no-color --tail 60 nava-onboard 2>&1 || true; echo "s62: FAIL"; exit 1; fi

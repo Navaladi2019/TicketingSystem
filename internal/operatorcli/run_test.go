@@ -26,12 +26,14 @@ const (
 type fakeTerm struct {
 	interactive bool
 	secrets     []string
-	block       bool // ReadSecret waits for ctx, like a terminal nobody types on
+	started     chan struct{} // closed when a blocked ReadSecret starts
+	block       bool          // ReadSecret waits for ctx, like a terminal nobody types on
 }
 
 func (f *fakeTerm) Interactive() bool { return f.interactive }
 func (f *fakeTerm) ReadSecret(ctx context.Context) (string, error) {
 	if f.block {
+		close(f.started)
 		<-ctx.Done()
 		return "", ctx.Err()
 	}
@@ -499,7 +501,7 @@ func TestFileInput(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"tenant_id":"t-f","state":"active"}`)
 	}
-	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":{"entityId":"e"}}}`
+	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":{"entityId":"e","singleSignOnServiceUrl":"https://idp.acme.example/sso","signingCertificate":"MIIB"}}}`
 	r := run(t, map[string]string{passwordEnv: testPassword}, nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
 	if r.code != ExitOK || got["admin_email"] != "a@acme.example" {
 		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
@@ -648,7 +650,7 @@ func TestSAMLFromFlags(t *testing.T) {
 		_, _ = io.WriteString(w, `{"tenant_id":"t-s","state":"active"}`)
 	}
 	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
-		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e")
+		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e", "--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
 	idp, _ := got["identity_provider"].(map[string]any)
 	if r.code != ExitOK || idp["provider_id"] != "saml" {
 		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
@@ -678,7 +680,7 @@ func TestIsLoopback(t *testing.T) {
 func TestInterruptAtPromptExitsAtOnce(t *testing.T) {
 	f := newFake(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	term := &fakeTerm{interactive: true, block: true}
+	term := &fakeTerm{interactive: true, block: true, started: make(chan struct{})}
 	var out, errb bytes.Buffer
 	done := make(chan int, 1)
 	go func() {
@@ -686,8 +688,10 @@ func TestInterruptAtPromptExitsAtOnce(t *testing.T) {
 			Getenv: func(k string) string { return map[string]string{idpSecretEnv: testIdPSec}[k] }, Term: term, HTTP: testDoer(t)})
 	}()
 	// The run is waiting for the operator's password: Ctrl-C ends it without Enter.
-	for i := 0; i < 200 && !strings.Contains(errb.String(), "Operator password"); i++ {
-		time.Sleep(10 * time.Millisecond)
+	select {
+	case <-term.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the command never asked for the password")
 	}
 	cancel()
 	select {
@@ -700,5 +704,40 @@ func TestInterruptAtPromptExitsAtOnce(t *testing.T) {
 	}
 	if f.onboardCalls.Load() != 0 {
 		t.Error("onboarding was called")
+	}
+}
+
+func TestOIDCFromFlagsAndPromptsSendsUseJwksUrl(t *testing.T) {
+	f := newFake(t)
+	var got map[string]any
+	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
+		got = body
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"tenant_id":"t","state":"active"}`)
+	}
+	cfg := func() map[string]any { return got["identity_provider"].(map[string]any)["config"].(map[string]any) }
+	if r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k1")...); r.code != ExitOK || cfg()["useJwksUrl"] != "true" {
+		t.Errorf("flags: exit %d cfg %v", r.code, got)
+	}
+	// An operator's own value is kept.
+	if r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k2", "--setting", "useJwksUrl=false")...); r.code != ExitOK || cfg()["useJwksUrl"] != "false" {
+		t.Errorf("explicit: exit %d cfg %v", r.code, got)
+	}
+	// A --file body is sent as written.
+	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"oidc","config":{"clientId":"c","clientSecret":"s3cr3t-x","authorizationUrl":"https://a/auth","tokenUrl":"https://a/t","jwksUrl":"https://a/j"}}}`
+	if r := run(t, baseEnv(), nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-"); r.code != ExitOK {
+		t.Fatalf("file: exit %d: %s", r.code, r.stderr)
+	}
+	if _, ok := cfg()["useJwksUrl"]; ok {
+		t.Errorf("file body was changed: %v", got)
+	}
+}
+
+func TestSAMLNeedsItsSettings(t *testing.T) {
+	f := newFake(t)
+	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
+		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e")
+	if r.code != ExitUsage || !strings.Contains(r.stderr, "singleSignOnServiceUrl") || !strings.Contains(r.stderr, "signingCertificate") || f.onboardCalls.Load() != 0 {
+		t.Errorf("exit %d: %s", r.code, r.stderr)
 	}
 }

@@ -46,7 +46,7 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
     "provider_id": "oidc",
     "display_name": "Acme SSO",
     "config": {
-      "clientId": "...", "clientSecret": "...",
+      "clientId": "...", "clientSecret": "...", "useJwksUrl": "true",
       "authorizationUrl": "https://sso.acme.example/auth",
       "tokenUrl": "https://sso.acme.example/token",
       "jwksUrl": "https://sso.acme.example/jwks"
