@@ -42,7 +42,11 @@ export async function portalJourney({ guard, signIn, base = "", title }: Journey
   const { page } = guard
   await signIn(page)
   await expect(page.getByTestId("tenant-name")).toContainText("Requester")
+  // The menu must be open, or an absent item proves nothing.
+  await page.getByTestId("account-menu").click()
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Workspace" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
   await guard.a11y(page, "portal: my requests")
   const creates = countCreates(page, "incident")
 

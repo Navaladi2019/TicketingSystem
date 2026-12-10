@@ -183,7 +183,7 @@ describe("the shell", () => {
 
 describe("the role label (S46 acceptance carry-over)", () => {
   const requesterGroups = [{ id: "g1", path: "/ou/EMEA" }, { id: "g2", path: "/requesters" }]
-  it("requester-emea, in groups but holding no write, sees Requester and no Workspace", async () => {
+  it("requester-emea, in groups but holding no internal, sees Requester and no Workspace", async () => {
     const { api } = fakeApi({ me: { group_paths: requesterGroups }, types: [REQUESTER_TYPE] })
     await renderApp(api)
     await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Requester")
@@ -191,7 +191,7 @@ describe("the role label (S46 acceptance carry-over)", () => {
     await expect.element(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible()
     expect(document.querySelector('[role="menuitem"][href="/workspace"]')).toBeNull()
   })
-  it("alice, who holds write on a type, sees Fulfiller and the Workspace", async () => {
+  it("alice, who holds internal on a type, sees Fulfiller and the Workspace", async () => {
     const { api } = fakeApi({ me: { group_paths: [{ id: "g3", path: "/t/agents" }] } })
     await renderApp(api)
     await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Fulfiller")

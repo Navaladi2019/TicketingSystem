@@ -15,9 +15,12 @@ export type Area = "portal" | "workspace" | "admin"
 
 /**
  * Which nav areas to show (display only; the server decides). The Portal is for everyone, the Admin area
- * for the `admins` group. The Workspace is for a fulfiller: someone who holds the ACL op `write` on at
- * least one entity type (`GET /entity-types/{key}/capabilities`). A requester holds `read` and `create`
- * only. Group names say nothing about it (TICK-1369 acceptance).
+ * for the `admins` group. The Workspace is for a fulfiller: someone who holds the ACL op `internal` (work-note
+ * access) on at least one entity type (`GET /entity-types/{key}/capabilities`). The server reports `create`
+ * only to someone with a `write` rule, so a requester gets `["read", "create", "write"]` and a fulfiller
+ * `["read", "create", "write", "internal"]`: `write` cannot tell them apart. The default incident policy grants
+ * `internal` to admins and the service desk, never to requesters; a tenant's own policy decides for its types.
+ * Group names say nothing about it (TICK-1369 acceptance). Display only: the server decides access.
  */
 export function areasFor(me: Pick<Me, "group_paths">, isFulfiller: boolean): Area[] {
   const paths = me.group_paths.map((g) => g.path.replace(/^\/+/, ""))
@@ -27,9 +30,9 @@ export function areasFor(me: Pick<Me, "group_paths">, isFulfiller: boolean): Are
   return areas
 }
 
-/** True when any capabilities answer carries `write`. */
+/** True when any capabilities answer carries `internal`. */
 export function canFulfil(caps: ReadonlyArray<{ ops: readonly string[] } | undefined>): boolean {
-  return caps.some((c) => c?.ops.includes("write"))
+  return caps.some((c) => c?.ops.includes("internal"))
 }
 
 /** The entity types' capabilities of the caller, keyed by type. Shared by the role and the portal's type picker. */

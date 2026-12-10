@@ -36,7 +36,7 @@ function portalApi() {
   }
   const api: NonNullable<Parameters<typeof startStub>[0]["api"]> = (path, _q, req) => {
     const key = String(req.headers["idempotency-key"] ?? "")
-    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create"], readable: Object.keys(schema.properties), writable: Object.keys(schema.properties) } }
+    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create", "write"], readable: Object.keys(schema.properties), writable: Object.keys(schema.properties) } }
     if (path === "/api/v1/entity-types/incident") return { status: 200, body: { key: "incident", name: "Incident", version: 1, current: true, schema } }
     if (path === "/api/v1/records/incident" && req.method === "POST") {
       // As the server does: a body without the required `state` is refused, so a form that drops the default fails here too.
@@ -73,7 +73,7 @@ function portalApi() {
 }
 
 async function begin(guard: import("./guards/fixture.ts").Guard) {
-  stub = await startStub({ dist, ops: ["read", "create"], api: portalApi() })
+  stub = await startStub({ dist, ops: ["read", "create", "write"], api: portalApi() })
   guard.setOrigins(stub.url, `${stub.url}/realms/nava`)
   guard.forbid(TENANTS.acme.tenant_display_name)
   return stub

@@ -78,8 +78,9 @@ describe("nav areas", () => {
     expect(areasFor(groups("/admins", "/service-desk"), true)).toEqual(["portal", "workspace", "admin"])
   })
   it("tells a fulfiller from a requester by the ACL op write", () => {
-    expect(canFulfil([{ ops: ["read", "create"] }])).toBe(false)
-    expect(canFulfil([{ ops: ["read", "create"] }, undefined, { ops: ["read", "write"] }])).toBe(true)
+    // What the server returns: write comes with create, so only internal marks a fulfiller.
+    expect(canFulfil([{ ops: ["read", "create", "write"] }])).toBe(false)
+    expect(canFulfil([{ ops: ["read", "create", "write"] }, undefined, { ops: ["read", "create", "write", "internal"] }])).toBe(true)
     expect(canFulfil([])).toBe(false)
   })
 })

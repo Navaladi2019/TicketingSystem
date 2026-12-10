@@ -2,7 +2,7 @@
 # S47 acceptance kit (TICK-1382, PLAN-014 P14-10): the requester portal on a fresh stack, as tenant A's seeded
 # requester. See docs/acceptance/S47/README.md.
 #
-#   setup  seed both tenants; as the requester create an incident; as alice (fulfiller) add a public comment
+#   setup  seed both tenants; as the requester create an incident; as the tenant admin (a fulfiller; alice cannot read an unassigned incident) add a public comment
 #          and a work note to it
 #   AC1    (API) the types the requester holds `create` on (entity-types + capabilities): the list the browser
 #          must offer, nothing more
@@ -44,15 +44,15 @@ echo "== setup"
 curl -fsS -o /dev/null "$CORE/health/ready" || die "nava-core is not ready at $CORE: start a fresh stack first"
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 REQ=$(token requester-emea@tenant-a.test dev-only-requester-emea)
-ALICE=$(token alice@tenant-a.test dev-only-alice)
+ADMIN=$(token admin@tenant-a.test dev-only-admin-a)
 PUBLIC="S47 public reply $RUN"
 NOTE="S47 work note $RUN"
 [ "$(call "$REQ" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"S47 kit $RUN\",\"state\":\"new\"}}")" = 201 ] ||
 	die "the requester could not create an incident: $(cat "$tmp/body")"
 RECORD=$(json "$tmp/body" j.id)
 echo "  requester's incident: $RECORD"
-[ "$(call "$ALICE" POST "/api/v1/records/incident/$RECORD/comments" "{\"visibility\":\"public\",\"body\":\"$PUBLIC\"}")" = 201 ] || die "alice's public comment: $(cat "$tmp/body")"
-[ "$(call "$ALICE" POST "/api/v1/records/incident/$RECORD/comments" "{\"visibility\":\"internal\",\"body\":\"$NOTE\"}")" = 201 ] || die "alice's work note: $(cat "$tmp/body")"
+[ "$(call "$ADMIN" POST "/api/v1/records/incident/$RECORD/comments" "{\"visibility\":\"public\",\"body\":\"$PUBLIC\"}")" = 201 ] || die "the admin's public comment: $(cat "$tmp/body")"
+[ "$(call "$ADMIN" POST "/api/v1/records/incident/$RECORD/comments" "{\"visibility\":\"internal\",\"body\":\"$NOTE\"}")" = 201 ] || die "the admin's work note: $(cat "$tmp/body")"
 
 echo "== AC1 (API): the types the requester may create"
 [ "$(call "$REQ" GET /api/v1/entity-types)" = 200 ] || die "entity-types: $(cat "$tmp/body")"

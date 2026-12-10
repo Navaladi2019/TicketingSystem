@@ -15,7 +15,7 @@ export interface StubOptions {
   /** Seconds the access token lives; under 60 makes every getToken() refresh. */
   expiresIn?: number
   me?: Partial<Me>
-  /** The caller's ACL ops on the stub's one entity type, `incident` (default: a fulfiller, who holds `write`). */
+  /** The caller's ACL ops on the stub's one entity type, `incident` (default: a fulfiller, who holds `internal`). */
   ops?: string[]
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
   api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** Drop the connection without answering. */ destroy?: boolean } | undefined
@@ -176,7 +176,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
       if (u.pathname === "/api/v1/records/incident") return void json(res, 200, { items: [], total: 0, total_state: "exact" })
       if (u.pathname === "/api/v1/entity-types/incident") return void json(res, 200, { key: "incident", name: "Incident", version: 1, current: true, schema: { type: "object", properties: { title: { type: "string", title: "Title" } } } })
       if (u.pathname === "/api/v1/entity-types/incident/capabilities") {
-        return void json(res, 200, { ops: opts.ops ?? ["read", "write", "create"], readable: ["title"], writable: ["title"] })
+        return void json(res, 200, { ops: opts.ops ?? ["read", "create", "write", "internal"], readable: ["title"], writable: ["title"] })
       }
       if (u.pathname === "/api/v1/tenant/settings/time-zone") return void json(res, 200, { time_zone: "Europe/Berlin" })
       return void json(res, 404, { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "", instance: "urn:x" })

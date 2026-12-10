@@ -55,8 +55,8 @@ export const INCIDENT_SCHEMA = {
     assignment_group: { type: "string", format: "uuid", title: "Assignment group" },
   },
 }
-export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops: ["read", "create"], writable: ["short_description", "description", "state", "priority", "requester", "assignee", "assignment_group"], schema: INCIDENT_SCHEMA }
-export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "write", "create", "internal"] }
+export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops: ["read", "create", "write"], writable: ["short_description", "description", "state", "priority", "requester", "assignee", "assignment_group"], schema: INCIDENT_SCHEMA }
+export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "create", "write", "internal"] }
 
 export interface FakeOver {
   me?: Partial<Me> | Error
