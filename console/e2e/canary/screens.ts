@@ -74,8 +74,20 @@ registerScreen(
     await page.getByLabel("Title").fill("canary ticket")
     await page.getByLabel(c.visible).fill(c.visible)
     await page.getByRole("button", { name: "Submit request" }).click()
-    await expect(page.getByTestId("ticket-stub")).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByTestId("ticket-view")).toBeVisible({ timeout: 5_000 })
     await page.getByRole("link", { name: "Back to the queue" }).click()
     await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+// S48 ticket page (TICK-1385). It shows CANARY-V in its details, conversation and history, each on its own, and never CANARY-M or the key.
+registerScreen(
+  "workspace: ticket (S48)",
+  (c) => `/workspace/tickets/${c.type}/${c.recordId}`,
+  async (page, c) => {
+    for (const part of ["ticket-details", "ticket-conversation", "ticket-history"]) {
+      if (part === "ticket-history") await page.getByRole("tab", { name: "History" }).click()
+      await expect(page.getByTestId(part), `${part} shows CANARY-V`).toContainText(c.visible, { timeout: 5_000 })
+    }
   },
 )

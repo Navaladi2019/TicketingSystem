@@ -46,7 +46,7 @@ test("CI-C5 canary red path: mask removed turns the walk red", async ({ page }) 
 
 test("CI-C5 canary red path: mask removed turns each workspace screen red (S48)", async ({ page }) => {
   const { violations } = await run(page, "mask removed")
-  for (const screen of ["workspace: queue (S48)", "workspace: new ticket (S48)"]) {
+  for (const screen of ["workspace: queue (S48)", "workspace: new ticket (S48)", "workspace: ticket (S48)"]) {
     expect(violations.some((v) => v.includes(screen) && v.includes("CANARY-M")), screen).toBe(true)
   }
 })

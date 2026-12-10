@@ -14,7 +14,7 @@ import { RaiseForm, RaisePicker } from "~/portal/Raise"
 import { RequestView } from "~/portal/RequestView"
 import { NewTicket, type NewSearch } from "~/workspace/new/NewTicket"
 import { parseQueueSearch, Queue, type QueueSearch } from "~/workspace/queue/Queue"
-import { TicketStub } from "~/workspace/tickets/TicketStub"
+import { Ticket } from "~/workspace/ticket/Ticket"
 
 const TITLES: Record<Area, MessageId> = { portal: "area.portal.title", workspace: "area.workspace.title", admin: "area.admin.title" }
 
@@ -119,7 +119,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
       const { type, id } = useParams({ strict: false }) as { type: string; id: string }
       return (
         <AreaGate area="workspace">
-          <TicketStub key={id} type={type} id={id} />
+          <Ticket key={id} type={type} id={id} />
         </AreaGate>
       )
     },

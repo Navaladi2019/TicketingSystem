@@ -118,7 +118,7 @@ describe("workspace queue", () => {
     }
     expect(seen.has("Open INC0001")).toBe(true)
     await userEvent.keyboard("{Enter}")
-    await expect.element(page.getByTestId("ticket-stub")).toBeVisible()
+    await expect.element(page.getByTestId("ticket-view")).toBeVisible()
   })
 
   describe("masked fields are absent, not shown as empty", () => {
@@ -226,7 +226,7 @@ describe("workspace new ticket", () => {
     expect(calls.create[0]!.data).toMatchObject({ short_description: "Router down", assignment_group: GROUP })
     expect(calls.create[0]!.data).not.toHaveProperty("requester")
     expect(calls.create[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
-    await expect.element(page.getByTestId("ticket-stub")).toBeVisible()
+    await expect.element(page.getByTestId("ticket-view")).toBeVisible()
   })
 
   it("shows a server error and keeps the form", async () => {

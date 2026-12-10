@@ -79,7 +79,8 @@ export interface NavaClient {
     listPage(type: string, opts?: ListOptions): Promise<RecordPage>;
     get(type: string, id: string): Promise<{ record: NavaRecord; version: number }>;
     create(type: string, data: Record<string, unknown>, opts?: { idempotencyKey?: string }): Promise<NavaRecord>;
-    update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
+    /** A merge patch on `data` and/or the new `state` (a state change alone sends no `data`). `version` goes in `If-Match`. */
+    update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number; state?: string }): Promise<NavaRecord>;
     /** One page of a record's change history, newest first, shaped by the caller's field masks. */
     history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
     /** A record's comments, oldest first. A caller without the ACL op `internal` gets public comments only. */
@@ -220,7 +221,7 @@ export function createClient(opts: ClientOptions): NavaClient {
             path: { entity: type, id },
             header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": globalThis.crypto.randomUUID() },
           },
-          body: { data: patch },
+          body: { ...(o.state !== undefined && Object.keys(patch).length === 0 ? {} : { data: patch }), ...(o.state !== undefined ? { state: o.state } : {}) },
           headers: { "Content-Type": "application/merge-patch+json" },
         });
         return check(r).data;

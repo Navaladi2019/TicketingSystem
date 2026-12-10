@@ -107,6 +107,14 @@ test("update sends If-Match from the version and a merge-patch body", async () =
   assert.deepEqual(await c.json(), { data: { x: null } });
 });
 
+test("update sends a state change on its own, or with a data patch", async () => {
+  const h = harness([() => json(200, rec("a", 6)), () => json(200, rec("a", 7))]);
+  await h.client.records.update("incident", "a", {}, { version: 5, state: "resolved" });
+  await h.client.records.update("incident", "a", { x: 1 }, { version: 6, state: "new" });
+  assert.deepEqual(await h.calls[0]!.json(), { state: "resolved" });
+  assert.deepEqual(await h.calls[1]!.json(), { data: { x: 1 }, state: "new" });
+});
+
 test("412 becomes VersionConflict", async () => {
   const h = harness([() => json(412, problem(412, "version_conflict"), { ETag: 'W/"9"' })]);
   await assert.rejects(h.client.records.update("incident", "a", {}, { version: 1 }), (e: unknown) => {

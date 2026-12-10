@@ -1,0 +1,523 @@
+// The fulfiller's ticket page (S48, ADR-013 D8). Every write is a PATCH with `If-Match`; a 412 reloads the ticket and
+// opens the merge dialog, never a retry. The only assignee changes are "Assign to me" and "Move to one of my groups"
+// (no people picker, D8). A field the API masked is absent from the response and so from the page; nothing here
+// stores a draft (D3: leaving with unsaved text shows the browser's warning).
+import * as React from "react"
+import { Link } from "@tanstack/react-router"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { NavaProblem, VersionConflict } from "@nava/sdk"
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
+import { ChevronRightIcon } from "lucide-react"
+
+import { useApi } from "~/api/context"
+import { signIn } from "~/auth/session"
+import { useCapabilities, useMe } from "~/hooks/useMe"
+import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
+import { usePrincipalNames } from "~/hooks/usePrincipalNames"
+import { TenantDateTime } from "~/i18n/TenantDateTime"
+import { useT } from "~/i18n/i18n"
+import { labelOfProperty } from "~/portal/SchemaForm"
+import { LIVE, summaryOf } from "~/shared/raise/data"
+import { isBlocking } from "~/states/blocking"
+import { ApiErrorState, Spinner } from "~/states/states"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
+import { Conversation, commentsKey, historyKey, History } from "./Activity"
+import {
+  conflictsOf,
+  isImmutable,
+  legalNext,
+  merged,
+  resolveTarget,
+  reverse,
+  useTypeModel,
+  valueOf,
+  type Change,
+  type NavaRecord,
+} from "./data"
+
+const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
+const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
+
+const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
+
+type Saved = { status: "ok"; record: NavaRecord } | { status: "conflict" } | { status: "error"; error: unknown }
+
+interface FieldProps {
+  name: string
+  schema: JsonSchema
+  value: unknown
+  required: boolean
+  editable: boolean
+  onCommit: (key: string, value: unknown) => void
+  onDirty: (key: string, dirty: boolean) => void
+}
+
+/** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
+function Field({ name, schema, value, required, editable, onCommit, onDirty }: FieldProps) {
+  const t = useT()
+  const kind = fieldKind(schema)
+  const label = labelOfProperty(name, schema)
+  const [draft, setDraft] = React.useState<string | undefined>(undefined)
+  const [error, setError] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    onDirty(name, draft !== undefined)
+    return () => onDirty(name, false)
+  }, [draft, name, onDirty])
+  const opts = optionsOf(schema)
+  const shown = typeof value === "string" || typeof value === "number" ? String(value) : value === undefined || value === null ? "" : JSON.stringify(value)
+  const id = `field-${name}`
+  const control = (() => {
+    if (!editable || !EDITABLE.includes(kind)) return null
+    if (kind === "boolean") {
+      return <input id={id} type="checkbox" className="size-4" checked={value === true} onChange={(e) => onCommit(name, e.target.checked)} />
+    }
+    if (kind === "select" && opts) {
+      return (
+        <select id={id} className="h-8 rounded-lg border border-input bg-transparent px-2" value={shown} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
+          {value === undefined || value === null ? <option value="" /> : null}
+          {opts.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    }
+    const commit = () => {
+      if (draft === undefined) return
+      const text = draft
+      if (text === shown) return setDraft(undefined)
+      if (text === "") {
+        if (required) return setError(t("workspace.ticket.field.required"))
+        setDraft(undefined)
+        return onCommit(name, null)
+      }
+      const n = kind === "integer" || kind === "number" ? Number(text) : undefined
+      if (n !== undefined && (!Number.isFinite(n) || (kind === "integer" && !Number.isInteger(n)))) return setError(t("workspace.ticket.field.number"))
+      setError(null)
+      setDraft(undefined)
+      onCommit(name, n ?? text)
+    }
+    const common = {
+      id,
+      value: draft ?? shown,
+      "aria-invalid": error ? true : undefined,
+      "aria-describedby": error ? `${id}-error` : undefined,
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        setDraft(e.target.value)
+        setError(null)
+      },
+      onBlur: commit,
+    }
+    return kind === "textarea" ? <Textarea {...common} /> : <input {...common} type={kind === "date" ? "date" : kind === "email" ? "email" : "text"} inputMode={kind === "integer" ? "numeric" : undefined} className="h-8 rounded-lg border border-input bg-transparent px-2" />
+  })()
+  return (
+    <div className="flex flex-col gap-1 py-2" data-testid={`field-${name}`}>
+      <label htmlFor={control ? id : undefined} className="text-sm text-muted-foreground">
+        {label}
+      </label>
+      {control ?? (
+        <p className="whitespace-pre-wrap break-words">
+          {typeof value === "boolean" ? (value ? t("portal.request.yes") : t("portal.request.no")) : fieldKind(schema) === "date-time" && typeof value === "string" ? <TenantDateTime value={value} /> : (opts?.find((o) => o.value === value)?.label ?? shown)}
+        </p>
+      )}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function ConflictDialog({ change, current, schema, onDone, onCancel }: { change: Change; current: NavaRecord; schema: JsonSchema | undefined; onDone: (c: Change | undefined) => void; onCancel: () => void }) {
+  const t = useT()
+  const conflicts = conflictsOf(change, current)
+  const [choices, setChoices] = React.useState<Record<string, "mine" | "theirs">>({})
+  const props = isRecord(schema?.properties) ? schema.properties : {}
+  const label = (k: string) => (k === "state" ? t("workspace.queue.col.state") : labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {}))
+  const text = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : typeof v === "string" ? v : JSON.stringify(v))
+  const ready = conflicts.every((k) => choices[k] !== undefined)
+  return (
+    <Dialog open onOpenChange={(o) => (o ? undefined : onCancel())}>
+      <DialogContent data-testid="conflict-dialog" className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("workspace.ticket.conflict.title")}</DialogTitle>
+          <DialogDescription>{conflicts.length > 0 ? t("workspace.ticket.conflict.body") : t("workspace.ticket.conflict.noOverlap")}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          {conflicts.map((k) => (
+            <fieldset key={k} className="flex flex-col gap-1 rounded-lg border p-2">
+              <legend className="px-1 text-sm font-medium">{label(k)}</legend>
+              {(["theirs", "mine"] as const).map((c) => (
+                <label key={c} className="flex items-center gap-2 text-sm">
+                  <input type="radio" name={`conflict-${k}`} checked={choices[k] === c} onChange={() => setChoices((p) => ({ ...p, [k]: c }))} />
+                  {c === "theirs" ? t("workspace.ticket.conflict.theirs", { value: text(valueOf(current, k)) }) : t("workspace.ticket.conflict.mine", { value: text(k === "state" ? change.state : change.patch[k]) })}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            {t("workspace.ticket.conflict.discard")}
+          </Button>
+          <Button disabled={!ready} onClick={() => onDone(merged(change, current, choices))}>
+            {t("workspace.ticket.conflict.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface ToastState {
+  text: string
+  undo?: Change
+}
+
+/** One ticket. Refetches on focus and every 30 s; unsaved edits and an unsent reply keep the browser's leave warning. */
+export function Ticket({ type, id }: { type: string; id: string }) {
+  const t = useT()
+  const api = useApi()
+  const qc = useQueryClient()
+  const me = useMe()
+  const tenantId = me.data?.tenant_id
+  const model = useTypeModel(type)
+  const { zone } = useDisplayTimeZone()
+  const caps = useCapabilities(tenantId).types.find((x) => x.key === type)?.caps
+  const recordKey = React.useMemo(() => ["ticket", tenantId, type, id] as const, [tenantId, type, id])
+  const record = useQuery({ queryKey: recordKey, enabled: tenantId !== undefined, queryFn: () => api.records.get(type, id), ...LIVE })
+
+  const [banner, setBanner] = React.useState<string | null>(null)
+  const [toast, setToast] = React.useState<ToastState | null>(null)
+  const [conflict, setConflict] = React.useState<{ change: Change; current: NavaRecord } | null>(null)
+  const [saving, setSaving] = React.useState(false)
+  const busy = React.useRef(false)
+  const latest = React.useRef<NavaRecord | undefined>(undefined)
+  latest.current = record.data?.record
+
+  // Unsaved text anywhere on the page: the browser's own warning on leave or reload.
+  const dirty = React.useRef(new Set<string>())
+  const [dirtyCount, setDirtyCount] = React.useState(0)
+  const setDirty = React.useCallback((key: string, on: boolean) => {
+    if (on === dirty.current.has(key)) return
+    if (on) dirty.current.add(key)
+    else dirty.current.delete(key)
+    setDirtyCount(dirty.current.size)
+  }, [])
+  const composerDirty = React.useCallback((on: boolean) => setDirty("composer", on), [setDirty])
+  React.useEffect(() => {
+    if (dirtyCount === 0) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [dirtyCount])
+
+  React.useEffect(() => {
+    if (!toast) return
+    const h = window.setTimeout(() => setToast(null), 10_000)
+    return () => window.clearTimeout(h)
+  }, [toast])
+
+  const [resolveOpen, setResolveOpen] = React.useState(false)
+  const [resolveText, setResolveText] = React.useState("")
+  const [replySent, setReplySent] = React.useState(false)
+  const [resolveError, setResolveError] = React.useState<string | null>(null)
+  const replyKey = React.useRef<string | null>(null)
+  React.useEffect(() => setDirty("resolve", resolveOpen && resolveText.trim() !== ""), [resolveOpen, resolveText, setDirty])
+
+  const r = record.data?.record
+  const schema = model.data?.schema
+  const states = model.data?.states
+  const names = usePrincipalNames([idOf(r?.data.requester), idOf(r?.data.assignee)].filter((x): x is string => x !== undefined), tenantId ?? "")
+
+  /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
+  async function submit(change: Change, o: { toast?: (saved: NavaRecord) => ToastState; report?: boolean } = {}): Promise<Saved> {
+    if (busy.current || !latest.current) return { status: "error", error: new Error("busy") }
+    busy.current = true
+    setSaving(true)
+    if (o.report !== false) setBanner(null)
+    try {
+      const saved = await api.records.update(type, id, change.patch, { version: latest.current.version, ...(change.state !== undefined ? { state: change.state } : {}) })
+      qc.setQueryData(recordKey, { record: saved, version: saved.version })
+      void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
+      setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
+      return { status: "ok", record: saved }
+    } catch (e) {
+      if (e instanceof VersionConflict) {
+        try {
+          const fresh = await api.records.get(type, id)
+          qc.setQueryData(recordKey, fresh)
+          setConflict({ change, current: fresh.record })
+          return { status: "conflict" }
+        } catch (e2) {
+          if (o.report !== false) setBanner(t("workspace.ticket.saveFailed"))
+          return { status: "error", error: e2 }
+        }
+      }
+      if (o.report !== false) setBanner(e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
+      return { status: "error", error: e }
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
+  }
+
+  if (record.isPending || !tenantId || model.isPending || !r) {
+    if (record.error && isBlocking(record.error, false)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
+    return <Spinner />
+  }
+  if (isBlocking(record.error, true)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
+
+  const canWrite = caps?.ops.includes("write") === true
+  const canInternal = caps?.ops.includes("internal") === true
+  const writable = new Set(canWrite ? (caps?.writable ?? []) : [])
+  const readable = new Set(caps?.readable ?? [])
+  const meId = me.data?.user_id ?? ""
+  const stateModel = states ?? { states: [], transitions: [] }
+  const stateKnown = r.state !== "" // a masked state reads "": no state of the model
+  const next = legalNext(stateModel, r.state)
+  const target = canWrite && writable.has("state") ? resolveTarget(stateModel, r.state) : undefined
+  const props = isRecord(schema?.properties) ? schema.properties : {}
+  const required = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : [])
+  const title = summaryOf(schema, r.data) || r.number
+  const assignee = idOf(r.data.assignee)
+  const requester = idOf(r.data.requester)
+  const groups = me.data?.group_paths ?? []
+  const currentGroup = r.assignment_group?.id ?? idOf(r.data.assignment_group)
+  const fieldKeys = Object.keys(props).filter((k) => k in r.data && !PEOPLE.includes(k))
+  const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
+
+  const edit = (key: string, value: unknown) =>
+    void submit({ patch: { [key]: value }, base: { [key]: valueOf(r, key) }, undoable: !isImmutable(schema, key) })
+  const changeState = (to: string) => void submit({ patch: {}, state: to, base: { state: r.state }, undoable: !isImmutable(schema, "state") })
+  const assignToMe = () => edit("assignee", meId)
+
+  const closeResolve = () => {
+    setResolveOpen(false)
+    setResolveText("")
+    setReplySent(false)
+    setResolveError(null)
+    replyKey.current = null
+  }
+  const confirmResolve = async () => {
+    if (!target || resolveText.trim() === "" || busy.current) return
+    setResolveError(null)
+    if (!replySent) {
+      replyKey.current ??= globalThis.crypto.randomUUID()
+      busy.current = true
+      setSaving(true)
+      try {
+        await api.records.comments.add(type, id, resolveText, { visibility: "public", idempotencyKey: replyKey.current })
+        setReplySent(true)
+        void qc.invalidateQueries({ queryKey: commentsKey(tenantId, type, id) })
+      } catch {
+        setResolveError(t("workspace.ticket.resolve.replyFailed"))
+        return
+      } finally {
+        busy.current = false
+        setSaving(false)
+      }
+    }
+    const prev = r.state
+    const back = stateModel.transitions.some((x) => x.from === target && x.to === prev)
+    const res = await submit(
+      { patch: {}, state: target, base: { state: prev }, undoable: false },
+      { report: false, toast: (saved) => ({ text: t("workspace.ticket.resolved", { number: saved.number }), ...(back ? { undo: { patch: {}, state: prev, base: { state: target }, undoable: false } } : {}) }) },
+    )
+    if (res.status === "error") setResolveError(t("workspace.ticket.resolve.notResolved"))
+    else closeResolve()
+  }
+
+  return (
+    <article className="flex flex-col gap-4" data-testid="ticket-view" data-ticket-type={type} data-ticket-id={id}>
+      <nav aria-label={t("workspace.ticket.breadcrumb")} className="flex items-center gap-1 text-sm text-muted-foreground">
+        <Link to="/workspace" className="underline">
+          {t("workspace.ticket.back")}
+        </Link>
+        <ChevronRightIcon className="size-3.5" aria-hidden="true" />
+        <span className="font-mono">{r.number}</span>
+      </nav>
+      <header className="flex flex-wrap items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {stateKnown ? `${r.state} · ` : ""}
+            {t("portal.request.raised")} <TenantDateTime value={r.created_at} /> · {t("portal.request.updated")} <TenantDateTime value={r.updated_at} /> · {t("time.zoneCaption", { zone })}
+          </p>
+        </div>
+        {canWrite && readable.has("assignee") && writable.has("assignee") && assignee !== meId ? (
+          <Button variant="outline" disabled={saving} onClick={assignToMe}>
+            {t("workspace.ticket.assignToMe")}
+          </Button>
+        ) : null}
+        {target ? (
+          <Button disabled={saving} onClick={() => setResolveOpen(true)}>
+            {t("workspace.ticket.resolve")}
+          </Button>
+        ) : null}
+      </header>
+      {!canWrite ? (
+        <p data-testid="ticket-view-only" className="rounded-md border p-2 text-sm">
+          {t("workspace.ticket.viewOnly")}
+        </p>
+      ) : null}
+      {banner ? (
+        <p role="alert" className="rounded-md border border-destructive p-2 text-sm text-destructive">
+          {banner}
+        </p>
+      ) : null}
+      {toast ? (
+        <div role="status" data-testid="ticket-toast" className="flex items-center gap-3 rounded-md border bg-card p-2 text-sm">
+          <span>{toast.text}</span>
+          {toast.undo ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                const u = toast.undo!
+                setToast(null)
+                void submit(u, { toast: () => ({ text: t("workspace.ticket.undone") }) })
+              }}
+            >
+              {t("workspace.ticket.undo")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <Tabs defaultValue="conversation">
+          <TabsList>
+            <TabsTrigger value="conversation">{t("workspace.ticket.conversation")}</TabsTrigger>
+            <TabsTrigger value="history">{t("workspace.ticket.history")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="conversation" className="pt-3">
+            <Conversation type={type} id={id} tenantId={tenantId} canInternal={canInternal} onDirty={composerDirty} />
+          </TabsContent>
+          <TabsContent value="history" className="pt-3">
+            <History type={type} id={id} tenantId={tenantId} schema={schema} />
+          </TabsContent>
+        </Tabs>
+        <aside aria-label={t("workspace.ticket.details")} className="flex flex-col divide-y rounded-lg border p-3" data-testid="ticket-details">
+          <h2 className="pb-2 text-sm font-semibold uppercase text-muted-foreground">{t("workspace.ticket.details")}</h2>
+          {stateKnown ? (
+            <div className="flex flex-col gap-1 py-2" data-testid="field-state">
+              <label htmlFor="ticket-state" className="text-sm text-muted-foreground">
+                {t("workspace.queue.col.state")}
+              </label>
+              {canWrite && writable.has("state") && next.length > 0 ? (
+                <select id="ticket-state" className="h-8 rounded-lg border border-input bg-transparent px-2" value={r.state} disabled={saving} onChange={(e) => changeState(e.target.value)}>
+                  <option value={r.state}>{r.state}</option>
+                  {next.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p>{r.state}</p>
+              )}
+            </div>
+          ) : null}
+          {fieldKeys.map((k) => (
+            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} />
+          ))}
+          {extraKeys.map((k) => (
+            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} />
+          ))}
+          {requester || readable.has("assignee") || readable.has("assignment_group") ? (
+            <div className="flex flex-col py-2" data-testid="ticket-people">
+              {requester ? (
+                <p className="py-1">
+                  <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.requester")}</span>
+                  <span>{names.nameOf(requester)}</span>
+                </p>
+              ) : null}
+              {readable.has("assignment_group") ? (
+                <div className="flex flex-col gap-1 py-1">
+                  <label htmlFor="ticket-group" className="text-sm text-muted-foreground">
+                    {t("workspace.ticket.group")}
+                  </label>
+                  {canWrite && writable.has("assignment_group") && groups.length > 0 ? (
+                    <select
+                      id="ticket-group"
+                      className="h-8 rounded-lg border border-input bg-transparent px-2"
+                      value={currentGroup ?? ""}
+                      disabled={saving}
+                      onChange={(e) => {
+                        if (e.target.value && e.target.value !== currentGroup) edit("assignment_group", e.target.value)
+                      }}
+                    >
+                      {!currentGroup || !groups.some((g) => g.id === currentGroup) ? (
+                        <option value={currentGroup ?? ""} disabled>
+                          {currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none")}
+                        </option>
+                      ) : null}
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.path.replace(/^\/+/, "")}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p>{groups.find((g) => g.id === currentGroup)?.path.replace(/^\/+/, "") ?? (currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none"))}</p>
+                  )}
+                </div>
+              ) : null}
+              {readable.has("assignee") ? (
+                <p className="py-1">
+                  <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.assignee")}</span>
+                  {assignee ? <span>{names.nameOf(assignee)}</span> : <span className="italic text-muted-foreground">{t("workspace.queue.unassigned")}</span>}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </aside>
+      </div>
+      {conflict ? (
+        <ConflictDialog
+          key={conflict.current.version}
+          change={conflict.change}
+          current={conflict.current}
+          schema={schema}
+          onCancel={() => setConflict(null)}
+          onDone={(c) => {
+            setConflict(null)
+            if (c) void submit(c)
+          }}
+        />
+      ) : null}
+      <Dialog open={resolveOpen} onOpenChange={(o) => (o ? undefined : closeResolve())}>
+        <DialogContent data-testid="resolve-dialog" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("workspace.ticket.resolve.title", { number: r.number })}</DialogTitle>
+            <DialogDescription>{t("workspace.ticket.resolve.body")}</DialogDescription>
+          </DialogHeader>
+          <label htmlFor="resolve-message" className="text-sm font-medium">
+            {t("workspace.ticket.resolve.message")}
+          </label>
+          <Textarea id="resolve-message" value={resolveText} readOnly={replySent || saving} onChange={(e) => setResolveText(e.target.value)} />
+          {resolveError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {resolveError}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={closeResolve}>
+              {t("workspace.ticket.resolve.cancel")}
+            </Button>
+            <Button disabled={saving || resolveText.trim() === "" || resolveText.length > 65536} onClick={() => void confirmResolve()}>
+              {replySent ? t("workspace.ticket.resolve.retry") : t("workspace.ticket.resolve.confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </article>
+  )
+}
