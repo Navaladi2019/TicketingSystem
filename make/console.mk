@@ -2,7 +2,7 @@
 # Mirrors `task console:embed`. It fails when the bundle, or the csp-nonce meta tag
 # in its index.html, is missing, so a binary never ships an empty site. Until the
 # console has a build (P14-05) the committed placeholder index.html is kept.
-.PHONY: console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack
+.PHONY: console-drafts-check console-embed console-deps console-test console-browsers console-build console-e2e console-airgap console-hashed console-e2e-stack
 console-embed:
 	npm run build --if-present -w @nava/console
 	go run ./tools/ci/consoleembed
@@ -52,3 +52,11 @@ console-hashed: console-build
 console-e2e-stack: console-browsers
 	@test -n "$(CONSOLE_URL)" || { echo "console-e2e-stack: set CONSOLE_URL (a running stack)" >&2; exit 2; }
 	cd console && CONSOLE_URL="$(CONSOLE_URL)" npx playwright test --project stack-chromium --project stack-firefox --project stack-webkit
+
+## S57 (TICK-1443, TICK-1444): the drafts live only in the drafts build. The release build (console/dist, the
+## bundle nava-core serves) must have no drafts/ chunk and no data-nava-draft marker; the drafts build
+## (dist-drafts, built with --mode drafts) must have both, so the check cannot pass by seeing nothing.
+console-drafts-check: console-build
+	node console/scripts/check-no-drafts.mjs console/dist
+	cd console && npx vite build --mode drafts
+	node console/scripts/check-no-drafts.mjs --expect console/dist-drafts

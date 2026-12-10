@@ -843,6 +843,26 @@ type EmbeddingClientRegistrationKind string
 // EmbeddingClientRegistrationState defines model for EmbeddingClientRegistration.State.
 type EmbeddingClientRegistrationState string
 
+// EntityTypeLayout How the type's form is arranged (ADR-014). A field is a top-level property name of the version's schema. Pinned and section fields are disjoint, each named at most once; a property named by neither renders in a trailing "Other" section. `portal.fields` holds every required property that has no default and is not the state or requester column. With `portal.steps`, every portal field is in a listed section or pinned. A layout names fields, never values.
+type EntityTypeLayout struct {
+	// Format The shape's version, always 1.
+	Format int      `json:"format"`
+	Pinned []string `json:"pinned"`
+
+	// Portal The form a requester fills in; absent when the layout does not set one.
+	Portal *struct {
+		Fields []string `json:"fields"`
+
+		// Steps Section keys, in order; absent for a one-page form.
+		Steps *[]string `json:"steps,omitempty"`
+	} `json:"portal,omitempty"`
+	Sections []struct {
+		Fields []string `json:"fields"`
+		Key    string   `json:"key"`
+		Title  string   `json:"title"`
+	} `json:"sections"`
+}
+
 // EntityTypeList defines model for EntityTypeList.
 type EntityTypeList struct {
 	Items []EntityTypeSummary `json:"items"`
@@ -874,7 +894,10 @@ type EntityTypeVersion struct {
 	Current      bool              `json:"current"`
 	FixedColumns map[string]string `json:"fixed_columns"`
 	Key          string            `json:"key"`
-	Name         string            `json:"name"`
+
+	// Layout The version's form layout; `null` is the default rendering.
+	Layout *EntityTypeLayout `json:"layout"`
+	Name   string            `json:"name"`
 
 	// NumberFormat The number-format version this version pins; `null` is the default numbering.
 	NumberFormat *struct {

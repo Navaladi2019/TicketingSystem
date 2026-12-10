@@ -4,8 +4,8 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21]
-operations: [listRecords, getRecord, createRecord, patchRecord]
+stories: [S25, S21, S47]
+operations: [listRecords, getRecord, createRecord, patchRecord, listRecordComments, addRecordComment, listEntityTypes, getEntityTypeCapabilities]
 packages: [sdk/ts]
 ---
 
@@ -40,8 +40,12 @@ const client = createClient({ baseUrl: "http://127.0.0.1:18080", getToken: async
 | `records.get(type, id)` | `GET /api/v1/records/{entity}/{id}` | returns `{ record, version }` |
 | `records.create(type, data, { idempotencyKey })` | `POST /api/v1/records/{entity}` | sends `Idempotency-Key`; a random UUID when you give none. The same key in the same tenant answers the same record |
 | `records.update(type, id, patch, { version })` | `PATCH /api/v1/records/{entity}/{id}` | merge patch with `If-Match: W/"<version>"` and a fresh `Idempotency-Key` |
+| `records.comments.list(type, id, { cursor, limit })` | `GET /api/v1/records/{entity}/{id}/comments` | one page, oldest first; a caller without the `internal` right gets public comments only (S47) |
+| `records.comments.add(type, id, body, { visibility, idempotencyKey })` | `POST /api/v1/records/{entity}/{id}/comments` | `public` unless you say `internal` (S47) |
+| `entityTypes.list({ cursor, limit })` | `GET /api/v1/entity-types` | one page, ordered by key (S47) |
+| `entityTypes.capabilities(key)` | `GET /api/v1/entity-types/{key}/capabilities` | what the caller may do with the type; a hint for a screen (S47) |
 
-<!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord -->
+<!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord,listRecordComments,addRecordComment,listEntityTypes,getEntityTypeCapabilities -->
 
 History, attachments, entity types and admin calls are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
 

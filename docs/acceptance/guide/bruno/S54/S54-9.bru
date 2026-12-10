@@ -1,0 +1,21 @@
+meta {
+  name: S54.9 Step 2: version 1 has no layout
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident/versions/1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('layout is null', () => expect(N.json().layout).to.eql(null));
+}

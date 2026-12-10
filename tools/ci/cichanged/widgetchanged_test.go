@@ -81,6 +81,8 @@ func TestWidgetChanged(t *testing.T) {
 		{"the sample host app", appendTo("examples/host-app/host.js"), pr(yes)},
 		{"another example", appendTo("examples/sdk-node/README.md"), pr(no)},
 		{"a change under sdk/ts/", appendTo("sdk/ts/src/client.ts"), []check{{nil, yes}, {push, yes}, {lintOnly, no}}},
+		// TICK-1383: the console job must run on a token change: token colours decide its contrast checks.
+		{"the design tokens", appendTo("tokens/src/nava.tokens.json"), pr(yes)},
 		{"make/widget.mk", appendTo("make/widget.mk"), pr(yes)},
 		{"the script", appendTo("scripts/ci/widget-changed.sh"), pr(yes)},
 		{"ci.yml", appendTo(".github/workflows/ci.yml"), pr(yes)},

@@ -203,7 +203,7 @@ export interface paths {
         put?: never;
         /**
          * Create an entity type (tenant admin)
-         * @description Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing.
+         * @description Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing. A `definition.layout` answers 422 `invalid_layout` and writes nothing: a new type has no layout, and the next publish sets one.
          */
         post: operations["createEntityType"];
         delete?: never;
@@ -263,8 +263,9 @@ export interface paths {
         put?: never;
         /**
          * Publish the next version of an entity type (tenant admin)
-         * @description Publishes immutable version N+1 and makes it the current version. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{definition: {schema, fixed_columns, states}}`; a `number_prefix` field answers 422 `invalid_definition`, because the prefix never changes after create. The new definition is classified against the current version (D-3-5): a breaking change answers 422 `schema_breaking_change` with `errors[].pointer` naming each offending path, and adds nothing. A definition that requires a marked (`x-nava-secret` or `writeOnly`) property answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending `required` entry, and adds nothing. A definition that adds `x-nava-filterable` writes, in the same transaction, one field-index registry row (`backfilling`) and one `field_index.backfill` outbox row per new field. A definition that drops the flag from a property sets that field's registry row to `removing` and writes one `field_index.remove` outbox row per field, in the same transaction; from then on a filter on the field answers 400 `field_not_filterable`, and the index is deleted in the background. It answers 422 `index_quota_exceeded` above 5 flagged fields on the type or 50 in the tenant, 422 `filterable_field_not_top_level`, `filterable_field_type_change` or `searchable_not_available` for the ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag has an index still being removed. Each adds nothing; `errors[].pointer` names the properties. Compatible and needs-backfill changes publish. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent with or instead of `definition`; alone it changes the mode, publishes no version and answers the current version. Any other value answers 422 `invalid_definition` at `/numbering_mode`. Numbering carries on from the type's counter. `Idempotency-Key` is required.
+         * @description Publishes immutable version N+1 and makes it the current version. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{definition: {schema, fixed_columns, states, layout}}`; a `number_prefix` field answers 422 `invalid_definition`, because the prefix never changes after create. The new definition is classified against the current version (D-3-5): a breaking change answers 422 `schema_breaking_change` with `errors[].pointer` naming each offending path, and adds nothing. A definition that requires a marked (`x-nava-secret` or `writeOnly`) property answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending `required` entry, and adds nothing. A definition that adds `x-nava-filterable` writes, in the same transaction, one field-index registry row (`backfilling`) and one `field_index.backfill` outbox row per new field. A definition that drops the flag from a property sets that field's registry row to `removing` and writes one `field_index.remove` outbox row per field, in the same transaction; from then on a filter on the field answers 400 `field_not_filterable`, and the index is deleted in the background. It answers 422 `index_quota_exceeded` above 5 flagged fields on the type or 50 in the tenant, 422 `filterable_field_not_top_level`, `filterable_field_type_change` or `searchable_not_available` for the ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag has an index still being removed. Each adds nothing; `errors[].pointer` names the properties. Compatible and needs-backfill changes publish. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent with or instead of `definition`; alone it changes the mode, publishes no version and answers the current version. Any other value answers 422 `invalid_definition` at `/numbering_mode`. Numbering carries on from the type's counter. `Idempotency-Key` is required.
          *     `number_format` (ADR-005 §3.2, §3.3) pins a number-format version to the new definition version: `{id, version}`, or `null` for the default numbering. It needs `definition`. **A publish without the field keeps the pinned version**; only an explicit value changes it. The publish takes or reuses the type's numbering epoch in its own transaction: a format already used by the type reuses its epoch; a new one is checked against every earlier epoch of the type, epoch 0 included, and answers 422 `number_format_overlap` (`errors[].rule` is `overlap:<the clashing template>`) when it could render a number the type already issued. A format that is not in the tenant, and another tenant's, give the same 422 `number_format_not_found`.
+         *     `definition.layout` (ADR-014) is optional and arranges the type's form, see `EntityTypeLayout`. **A publish without it keeps the current version's layout**; `null` removes it. A change to the layout alone publishes a `compatible` version and changes no record. A layout that breaks a rule answers 422 `invalid_layout` and writes nothing; `errors[].pointer` names each offending place.
          *     `If-Match`, when sent, carries the `ETag` of the type's current version (`W/"<current version>"`); a stale one answers 412 `version_conflict` and writes nothing. It also applies to a mode-only call (`numbering_mode` without `definition`): a stale one answers 412 and leaves the numbering mode unchanged.
          */
         post: operations["publishEntityTypeVersion"];
@@ -931,7 +932,7 @@ export interface components {
         PublishEntityTypeVersionRequest: {
             /** @description `gaps` or `gapless`. Alone, it changes the mode and publishes no version. */
             numbering_mode?: unknown;
-            /** @description `{schema, fixed_columns, states}`, see the metadata engine. */
+            /** @description `{schema, fixed_columns, states, layout}`, see the metadata engine and `EntityTypeLayout`. `layout` is optional: absent keeps the current one, `null` removes it. */
             definition?: unknown;
             /** @description `{id, version}` pins a number-format version, `null` returns to the default numbering; absent keeps the pinned version. Needs `definition`. */
             number_format?: unknown;
@@ -993,9 +994,28 @@ export interface components {
                 id: string;
                 version: number;
             } | null;
+            /** @description The version's form layout; `null` is the default rendering. */
+            layout: components["schemas"]["EntityTypeLayout"] | null;
             /** Format: date-time */
             published_at: string;
             backfill?: components["schemas"]["BackfillStatus"];
+        };
+        /** @description How the type's form is arranged (ADR-014). A field is a top-level property name of the version's schema. Pinned and section fields are disjoint, each named at most once; a property named by neither renders in a trailing "Other" section. `portal.fields` holds every required property that has no default and is not the state or requester column. With `portal.steps`, every portal field is in a listed section or pinned. A layout names fields, never values. */
+        EntityTypeLayout: {
+            /** @description The shape's version, always 1. */
+            format: number;
+            pinned: string[];
+            sections: {
+                key: string;
+                title: string;
+                fields: string[];
+            }[];
+            /** @description The form a requester fills in; absent when the layout does not set one. */
+            portal?: {
+                fields: string[];
+                /** @description Section keys, in order; absent for a one-page form. */
+                steps?: string[];
+            };
         };
         EntityTypeSummary: {
             key: string;

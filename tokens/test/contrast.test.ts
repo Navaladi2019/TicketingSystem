@@ -14,7 +14,7 @@ test("contrastPairs holds both groups of ADR-007-A2 § Theme", () => {
   assert.equal(contrastPairs.filter((p) => p.required === 4.5).length, 10)
   assert.deepEqual(
     contrastPairs.filter((p) => p.required === 3).map((p) => `${p.fg}/${p.bg}`),
-    ["focus/surface", "focus/bg", "border-strong/surface"],
+    ["focus/surface", "focus/bg", "border-strong/surface", "border-strong/bg"],
   )
 })
 

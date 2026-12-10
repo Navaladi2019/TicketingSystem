@@ -1,0 +1,254 @@
+S54 fresh-stack run, 2026-12-10, story branch at d15be4530, Compose project nava-s54
+check-images: 13 nava/* container(s) on tag d15be4530bb9
+
+== run 1: sh docs/acceptance/guide/tools/api-test.sh S54 (tenant A's admin)
+S54\S54-1 (200 OK) - 128 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S54\S54-2 (200 OK) - 100 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S54\S54-3 (200 OK) - 70 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S54\S54-4 (200 OK) - 65 ms
+Tests
+   ✓ HTTP 200
+   ✓ the body carries a layout member
+S54\S54-5 (201 Created) - 38 ms
+Tests
+   ✓ HTTP 201
+S54\S54-5a (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ the ticket of S54.5 is there
+S54\S54-6 (201 Created) - 34 ms
+Tests
+   ✓ HTTP 201
+   ✓ the next version, current, compatible
+   ✓ the layout published in S54.6
+S54\S54-7 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+   ✓ the same version
+S54\S54-8 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ still the version S54.6 published
+   ✓ the layout published in S54.6
+   ✓ the newest backfill job is the one from before, or none
+S54\S54-9 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ layout is null
+S54\S54-10 (422 Unprocessable Entity) - 21 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_layout
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the one error is /pinned, rule max_items
+S54\S54-11 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_layout
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the one error is /portal/fields, rule required:short_description
+S54\S54-12 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_layout
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the one error is /pinned/1, rule unknown_property
+S54\S54-13 (403 Forbidden) - 11 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S54\S54-14 (412 Precondition Failed) - 24 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+S54\S54-15 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ still the version S54.6 published
+   ✓ the layout published in S54.6
+S54\S54-16 (200 OK) - 19 ms
+Tests
+   ✓ HTTP 200
+   ✓ not tenant A's layout
+S54\S54-17 (201 Created) - 33 ms
+Tests
+   ✓ HTTP 201
+   ✓ compatible
+   ✓ the layout published in S54.6
+S54\S54-18 (200 OK) - 20 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same tickets, none touched
+S54\S54-19 (201 Created) - 25 ms
+Tests
+   ✓ HTTP 201
+   ✓ compatible, no layout
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 20 (20 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     55/55      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      1241      │
+└───────────────┴────────────────┘
+api-test: PASS
+
+== run 2: the same again: 20 of 20 requests, 55 of 55 tests, PASS
+records rows before -> after (id|version|updated_at): the old row is the same, the new one is S54.5's
+ 01a25e9f-28c2-796d-ac8e-0997332a06c2|1|2026-12-10 06:23:38.691848+00
++01a25e9f-7fdd-7ad4-bf85-b1b8b0d72474|1|2026-12-10 06:24:00.990317+00
+
+== run 3: the same folder with the tenants swapped (tenant B's admin publishes, tenant A's Alice reads)
+S54\S54-1 (200 OK) - 89 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S54\S54-2 (200 OK) - 56 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S54\S54-3 (200 OK) - 47 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S54\S54-4 (200 OK) - 19 ms
+Tests
+   ✓ HTTP 200
+   ✓ the body carries a layout member
+S54\S54-5 (201 Created) - 29 ms
+Tests
+   ✓ HTTP 201
+S54\S54-5a (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ the ticket of S54.5 is there
+S54\S54-6 (201 Created) - 26 ms
+Tests
+   ✓ HTTP 201
+   ✓ the next version, current, compatible
+   ✓ the layout published in S54.6
+S54\S54-7 (201 Created) - 17 ms
+Tests
+   ✓ HTTP 201
+   ✓ the same version
+S54\S54-8 (200 OK) - 24 ms
+Tests
+   ✓ HTTP 200
+   ✓ still the version S54.6 published
+   ✓ the layout published in S54.6
+   ✓ the newest backfill job is the one from before, or none
+S54\S54-9 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ layout is null
+S54\S54-10 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_layout
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the one error is /pinned, rule max_items
+S54\S54-11 (422 Unprocessable Entity) - 13 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_layout
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the one error is /portal/fields, rule required:short_description
+S54\S54-12 (422 Unprocessable Entity) - 15 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_layout
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the one error is /pinned/1, rule unknown_property
+S54\S54-13 (403 Forbidden) - 21 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S54\S54-14 (412 Precondition Failed) - 23 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+S54\S54-15 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ still the version S54.6 published
+   ✓ the layout published in S54.6
+S54\S54-16 (200 OK) - 22 ms
+Tests
+   ✓ HTTP 200
+   ✓ not tenant A's layout
+S54\S54-17 (201 Created) - 20 ms
+Tests
+   ✓ HTTP 201
+   ✓ compatible
+   ✓ the layout published in S54.6
+S54\S54-18 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same tickets, none touched
+S54\S54-19 (201 Created) - 17 ms
+Tests
+   ✓ HTTP 201
+   ✓ compatible, no layout
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 20 (20 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     55/55      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      1082      │
+└───────────────┴────────────────┘
+api-test: PASS
+records rows before -> after (tenant|id|version|schema_version|updated_at): only S54.5's row is new
+ a1|01a25e9f-28c2-796d-ac8e-0997332a06c2|1|1|2026-12-10 06:23:38.691848+00
+ a1|01a25e9f-7fdd-7ad4-bf85-b1b8b0d72474|1|4|2026-12-10 06:24:00.990317+00
+ b1|01a25ea0-6c58-741b-9e80-96d107db4e78|1|1|2026-12-10 06:25:01.529786+00
++b1|01a25ea0-fdf3-7f2f-87f3-adcd20452f05|1|1|2026-12-10 06:25:38.805881+00
+
+== database after the three runs
+incident versions (tenant|type|version|compat|pinned):
+a1|incident|1|initial|no layout
+a1|incident|2|compatible|["priority", "category"]
+a1|incident|3|compatible|["priority", "category"]
+a1|incident|4|compatible|no layout
+a1|incident|5|compatible|["priority", "category"]
+a1|incident|6|compatible|["priority", "category"]
+a1|incident|7|compatible|no layout
+b1|incident|1|initial|no layout
+b1|incident|2|compatible|["priority", "category"]
+b1|incident|3|compatible|["priority", "category"]
+b1|incident|4|compatible|no layout
+schema_backfills rows: 0
+schema_backfill_pending rows: 0

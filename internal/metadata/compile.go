@@ -178,6 +178,7 @@ func Compile(d Definition) (*Compiled, error) {
 // lacks the key, and two records would share a unique value. Compile alone
 // does not refuse it, so a stored version that already has the pair still
 // compiles when it is read (D15 lists such types; the rollout skips them).
+// It also checks d.Layout (ADR-014 L2), refusing it with *ErrInvalidLayout.
 func CompileNew(d Definition) (*Compiled, error) {
 	c, err := Compile(d)
 	if err != nil {
@@ -190,6 +191,9 @@ func CompileNew(d Definition) (*Compiled, error) {
 		}
 	}
 	if err := bad.err(); err != nil {
+		return nil, err
+	}
+	if err := c.CheckLayout(d.Layout); err != nil {
 		return nil, err
 	}
 	return c, nil
