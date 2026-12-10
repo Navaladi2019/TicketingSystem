@@ -24,6 +24,20 @@ export function countCreates(page: Page, type: string): () => number {
   return () => n
 }
 
+/**
+ * Axe on the request view, skipped in Firefox only (TICK-1382). Firefox's software compositor crashes with
+ * "Page crashed" in frame.evaluate when axe runs on that page after its "Add a comment" textarea has had focus
+ * (Playwright 1.65.2, Firefox 159.0 build 1572, on Linux CI and on Windows). To reproduce: raise a request, open
+ * it, focus "Add a comment", run AxeBuilder.analyze() in stub-firefox. A bisect gave rule aria-allowed-attr, but
+ * disabling it did not stop the crash, and one skipped call was not enough (the keyboard raise crashed too), so
+ * every axe call on this page goes through here. Chromium and WebKit run full axe on it (the rules read the
+ * page's markup, which Chromium checks too); every other page is checked in Firefox as well.
+ */
+export async function requestViewA11y(guard: Guard, page: Page, label: string) {
+  if (page.context().browser()?.browserType().name() === "firefox") return
+  await guard.a11y(page, label)
+}
+
 export async function portalJourney({ guard, signIn, base = "", title }: Journey): Promise<{ number: string }> {
   const { page } = guard
   await signIn(page)
@@ -55,13 +69,7 @@ export async function portalJourney({ guard, signIn, base = "", title }: Journey
   await page.getByLabel("Add a comment").fill("Any update?")
   await page.getByRole("button", { name: "Send comment" }).click()
   await expect(page.getByTestId("request-comments")).toContainText("Any update?")
-  // Axe on this state is skipped in Firefox only (TICK-1382). Firefox's software compositor crashes with
-  // "Page crashed" in frame.evaluate every time axe runs here once the comment textarea has had focus (Playwright
-  // 1.65.2, Firefox 159.0 build 1572, on Linux CI and on Windows). To reproduce: raise a request, open it, focus "Add a
-  // comment", run AxeBuilder.analyze() in stub-firefox. A bisect gave rule aria-allowed-attr, but disabling it did
-  // not stop the crash. Chromium and WebKit run full axe on this state (WebKit in stub-webkit, Chromium in
-  // stub-chromium); the rules read the page's markup, which Chromium checks too. Every other Firefox state is checked.
-  if (page.context().browser()?.browserType().name() !== "firefox") await guard.a11y(page, "portal: request view with a comment")
+  await requestViewA11y(guard, page, "portal: request view with a comment")
   await guard.storage(page, "portal journey end")
   return { number }
 }
@@ -92,5 +100,5 @@ export async function keyboardRaise(guard: Guard, base: string, title: string) {
   await tabTo(page, page.getByRole("button", { name: "Submit request" }))
   await page.keyboard.press("Enter")
   await expect(page.getByTestId("request-view")).toBeVisible()
-  await guard.a11y(page, "portal: keyboard-only raise")
+  await requestViewA11y(guard, page, "portal: keyboard-only raise")
 }
