@@ -1,0 +1,56 @@
+meta {
+  name: S54.12 Step 3: a field that does not exist: 422
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1425-s54-{{s54_run}}-unknown
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": "set by the pre-request script (built from the current incident version)"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const good = {
+    format: 1, pinned: ['priority', 'category'],
+    sections: [
+      { key: 'location', title: 'Location', fields: ['short_description', 'site', 'room'] },
+      { key: 'device', title: 'Device', fields: ['device_name', 'description'] },
+    ],
+    portal: { fields: ['short_description', 'category', 'site', 'device_name'], steps: ['location', 'device'] },
+  };
+  const body = (layout) => {
+    const schema = JSON.parse(bru.getVar('s54_schema'));
+    for (const [k, title] of [['category', 'Category'], ['site', 'Site'], ['room', 'Room'], ['device_name', 'Device name']])
+      schema.properties[k] = schema.properties[k] || { type: 'string', title, maxLength: 100 };
+    const def = { schema, fixed_columns: JSON.parse(bru.getVar('s54_fixed')), states: JSON.parse(bru.getVar('s54_states')) };
+    if (layout !== undefined) def.layout = layout;
+    return JSON.stringify({ definition: def });
+  };
+  req.setBody(body({ ...good, pinned: ['priority', 'no_such_field'], portal: undefined }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_layout', 422);
+  test('the one error is /pinned/1, rule unknown_property', () => {
+    expect((N.json().errors || []).map(e => e.pointer + ' ' + e.rule)).to.eql(['/definition/layout/pinned/1 unknown_property']);
+  });
+}
+
+docs {
+  Every field is a property of the version being published.
+}

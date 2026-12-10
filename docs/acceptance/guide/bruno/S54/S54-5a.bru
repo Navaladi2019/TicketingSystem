@@ -1,0 +1,27 @@
+meta {
+  name: S54.5a Step 4, before: the tickets
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident?limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const stamp = N.json().items.map(r => r.id + ' v' + r.version + ' schema ' + r.schema_version + ' ' + r.updated_at).sort().join('\n');
+  test('the ticket of S54.5 is there', () => expect(stamp).to.include(bru.getVar('s54_rec')));
+  bru.setVar('s54_records', stamp);
+}
+
+docs {
+  Id, version, schema version and `updated_at` of each.
+}

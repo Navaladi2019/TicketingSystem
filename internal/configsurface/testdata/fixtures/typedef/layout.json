@@ -1,0 +1,24 @@
+{
+  "key": "fx_layout",
+  "number_prefix": "FX",
+  "fixed_columns": { "state": "state" },
+  "states": {
+    "initial": "open",
+    "states": ["open", "closed"],
+    "transitions": [{ "from": "open", "to": "closed" }]
+  },
+  "layout": {
+    "format": 1,
+    "pinned": ["state"],
+    "sections": [{ "key": "main", "title": "Main", "fields": ["summary"] }],
+    "portal": { "fields": ["summary"], "steps": ["main"] }
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "state": { "type": "string", "enum": ["open", "closed"] },
+      "summary": { "type": "string" }
+    }
+  }
+}

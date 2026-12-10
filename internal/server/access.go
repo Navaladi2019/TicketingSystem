@@ -312,7 +312,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if coupled != nil {
 			var err error
 			if coupledV, err = h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
-				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, NumberFormat: coupled.format,
+				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, ClearLayout: coupled.clearLayout, NumberFormat: coupled.format,
 			}); err != nil {
 				return err
 			}
@@ -483,8 +483,9 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 // coupledPublish is the definition publish a PUT access body may carry:
 // `definition` and `number_format`, shaped as in POST .../versions.
 type coupledPublish struct {
-	def    *metadata.Definition
-	format entitytypes.NumberFormatChange
+	def         *metadata.Definition
+	clearLayout bool
+	format      entitytypes.NumberFormatChange
 }
 
 // splitCoupled takes `definition` and `number_format` out of the body and
@@ -518,7 +519,7 @@ func splitCoupled(raw json.RawMessage) (json.RawMessage, *coupledPublish, error)
 	if perr != nil {
 		return raw, nil, perr
 	}
-	return rest, &coupledPublish{def: pr.def, format: pr.format}, nil
+	return rest, &coupledPublish{def: pr.def, clearLayout: pr.clearLayout, format: pr.format}, nil
 }
 
 // coupledBody is the body of the equivalent POST .../versions.

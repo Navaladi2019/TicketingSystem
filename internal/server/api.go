@@ -476,6 +476,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidDefinition:
 					h.reg.Write(w, r, problem.InvalidDefinition, pe.fields...)
 					return
+				case problem.InvalidLayout:
+					h.reg.Write(w, r, problem.InvalidLayout, pe.fields...)
+					return
 				case problem.SchemaBreakingChange:
 					h.reg.Write(w, r, problem.SchemaBreakingChange, pe.fields...)
 					return
