@@ -283,12 +283,22 @@ func (h *handlers) TransitionRecord(ctx context.Context, req api.TransitionRecor
 // transitionError maps a failed transition: the comment's refusals first, then
 // the update's.
 func (h *handlers) transitionError(ctx context.Context, err error, fixed map[string]string, stateProp string) error {
-	var ve *pipeline.ErrValidation
-	if errors.As(err, &ve) {
-		var pe *pipeline.ErrAtVersion
-		if !errors.As(err, &pe) {
-			return h.commentError(err) // the comment's own: /body
+	var (
+		ve *pipeline.ErrValidation
+		av *pipeline.ErrAtVersion
+	)
+	if errors.As(err, &ve) && !errors.As(err, &av) {
+		// The comment's own refusal: the route's member is "comment", not
+		// the comment endpoint's "body".
+		fields := make([]problem.FieldError, len(ve.Fields))
+		for i, f := range ve.Fields {
+			path := f.Path
+			if path == "/body" {
+				path = "/comment"
+			}
+			fields[i] = invalid(path, f.Code)
 		}
+		return recordInvalid(fields...)
 	}
 	return h.recordError(ctx, err, fixed, stateProp)
 }

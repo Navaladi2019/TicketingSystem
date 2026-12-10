@@ -137,3 +137,50 @@ func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ 
 	}
 	return authz.ErrForbidden
 }
+
+// noReaderAuthz can write but cannot give the policy the mask check needs.
+type noReaderAuthz struct{ authz.Authorizer }
+
+func (noReaderAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+	return nil
+}
+
+// policyErrAuthz can write and fails to read the policy with err.
+type policyErrAuthz struct {
+	authz.Authorizer
+	err error
+}
+
+func (policyErrAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+	return nil
+}
+
+func (a policyErrAuthz) Policy(context.Context, pgx.Tx, identity.Principal, string) (*authz.Policy, error) {
+	return nil, a.err
+}
+
+// The mask check fails closed: no policy reader and a principal who may not
+// see the type refuse; any other failure to read the policy is an error, not a
+// grant (SEC review of PR #1215).
+func TestDecideTransitionMaskCheckFailsClosed(t *testing.T) {
+	d, _ := metadata.Template("incident")
+	def, err := metadata.Compile(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("boom")
+	row := authz.Row{ID: uuid.New(), State: "resolved"}
+	for name, tc := range map[string]struct {
+		a       authz.Authorizer
+		wantErr bool
+	}{
+		"no policy reader":   {noReaderAuthz{}, false},
+		"not visible":        {policyErrAuthz{err: authz.ErrNotVisible}, false},
+		"policy read failed": {policyErrAuthz{err: boom}, true},
+	} {
+		ok, err := pipeline.DecideTransition(context.Background(), nil, tc.a, identity.Principal{}, "incident", def, row, "in_progress")
+		if ok || (err != nil) != tc.wantErr {
+			t.Errorf("%s: got %v, %v; want a refusal, error %v", name, ok, err, tc.wantErr)
+		}
+	}
+}

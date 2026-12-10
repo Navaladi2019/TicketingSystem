@@ -392,8 +392,8 @@ func TestTransitionCommentIsPublicAndAtomic(t *testing.T) {
 		return n
 	}
 	// An invalid comment refuses the whole request.
-	if rec := e.transition(t, "user-a", id, etag1(v), `{"to": "in_progress", "comment": ""}`); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("empty comment = %d: %s", rec.Code, rec.Body)
+	if rec := e.transition(t, "user-a", id, etag1(v), `{"to": "in_progress", "comment": ""}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"/comment"`) {
+		t.Errorf("empty comment = %d: %s (want 422 at /comment)", rec.Code, rec.Body)
 	}
 	// A forbidden move writes no comment.
 	if rec := e.transition(t, "user-a", id, etag1(v), `{"to": "closed", "comment": "x"}`); rec.Code != http.StatusForbidden || comments() != 0 {
