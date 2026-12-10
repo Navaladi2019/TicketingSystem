@@ -26,10 +26,15 @@ const (
 type fakeTerm struct {
 	interactive bool
 	secrets     []string
+	block       bool // ReadSecret waits for ctx, like a terminal nobody types on
 }
 
 func (f *fakeTerm) Interactive() bool { return f.interactive }
-func (f *fakeTerm) ReadSecret() (string, error) {
+func (f *fakeTerm) ReadSecret(ctx context.Context) (string, error) {
+	if f.block {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
 	if len(f.secrets) == 0 {
 		return "", errors.New("no more secrets")
 	}
@@ -573,7 +578,7 @@ func TestFileStdinNeverPrompts(t *testing.T) {
 	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"oidc","config":{}}}`
 	term := &fakeTerm{interactive: true, secrets: []string{testIdPSec}}
 	r := run(t, baseEnv(), term, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
-	if r.code != ExitUsage || strings.Contains(r.stderr, "(hidden)") {
+	if r.code != ExitUsage || strings.Contains(r.stderr, "(hidden)") || strings.Contains(r.stderr, "Provider setting") || strings.Contains(r.stderr, "Operator password") || strings.Contains(r.stderr, "Admin email") {
 		t.Errorf("exit %d: %s", r.code, r.stderr)
 	}
 }
@@ -667,5 +672,33 @@ func TestIsLoopback(t *testing.T) {
 		if isLoopback(h) != want {
 			t.Errorf("isLoopback(%q) != %v", h, want)
 		}
+	}
+}
+
+func TestInterruptAtPromptExitsAtOnce(t *testing.T) {
+	f := newFake(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	term := &fakeTerm{interactive: true, block: true}
+	var out, errb bytes.Buffer
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, baseArgs(f), Env{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errb,
+			Getenv: func(k string) string { return map[string]string{idpSecretEnv: testIdPSec}[k] }, Term: term, HTTP: testDoer(t)})
+	}()
+	// The run is waiting for the operator's password: Ctrl-C ends it without Enter.
+	for i := 0; i < 200 && !strings.Contains(errb.String(), "Operator password"); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case code := <-done:
+		if code != ExitInterrupted {
+			t.Errorf("exit %d: %s", code, errb.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting at the prompt after Ctrl-C")
+	}
+	if f.onboardCalls.Load() != 0 {
+		t.Error("onboarding was called")
 	}
 }

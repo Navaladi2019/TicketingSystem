@@ -32,10 +32,11 @@ import (
 
 // Exit codes, documented in --help.
 const (
-	ExitOK      = 0
-	ExitRefused = 1 // the server or the identity provider refused the request
-	ExitUsage   = 2
-	ExitRetry   = 3 // network, 5xx or 429: safe to retry with the same key and body
+	ExitOK          = 0
+	ExitRefused     = 1 // the server or the identity provider refused the request
+	ExitUsage       = 2
+	ExitRetry       = 3   // network, 5xx or 429: safe to retry with the same key and body
+	ExitInterrupted = 130 // Ctrl-C at a prompt or during a call
 )
 
 const (
@@ -53,7 +54,7 @@ const (
 // Terminal is the interactive side: whether there is one, and hidden input.
 type Terminal interface {
 	Interactive() bool
-	ReadSecret() (string, error)
+	ReadSecret(ctx context.Context) (string, error)
 }
 
 // Env is everything Run needs from the outside, so tests can fake it.
@@ -123,6 +124,7 @@ Exit codes:
   1  refused by the server (sign-in, 400, 401, 403, 409, 422, ...)
   2  usage error
   3  network or server error, or 429: safe to retry with the same --idempotency-key
+  130  interrupted (Ctrl-C), including at a prompt
 `
 
 // Run executes the command and returns the process exit code.
@@ -143,10 +145,11 @@ func Run(ctx context.Context, args []string, env Env) int {
 }
 
 type cmd struct {
-	env     Env
-	verbose bool
-	json    bool
-	secrets []string // known secrets, hidden from anything a server echoes
+	env      Env
+	verbose  bool
+	json     bool
+	noPrompt bool     // --file -: standard input is the request, nothing is asked
+	secrets  []string // known secrets, hidden from anything a server echoes
 }
 
 type usageError struct{ msg string }
@@ -212,6 +215,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 		return c.fail(usagef("--output must be text or json"))
 	}
 	c.verbose = *verbose
+	c.noPrompt = *file == "-"
 
 	apiBase, err := c.baseURL("--api-url", *apiURL, apiURLEnv)
 	if err != nil {
@@ -230,15 +234,15 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	if err := c.complete(req); err != nil {
-		return c.fail(err)
+	if err := c.complete(ctx, req); err != nil {
+		return c.failOrInterrupt(ctx, err)
 	}
 	c.secrets = append(c.secrets, req.IdentityProvider.Config["clientSecret"])
 
 	if token == "" {
 		code, tok, err := c.signIn(ctx, issuer, *username)
 		if err != nil {
-			return c.fail(err)
+			return c.failOrInterrupt(ctx, err)
 		}
 		if code != ExitOK {
 			return code
@@ -259,6 +263,11 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 	// Printed before the call, so a failed run can resume with the same key.
 	fmt.Fprintf(c.env.Stderr, "Idempotency key: %s\n", idemKey)
 	return c.onboard(ctx, apiBase, token, idemKey, req)
+}
+
+// canPrompt: a terminal, and standard input is not the request body.
+func (c *cmd) canPrompt() bool {
+	return !c.noPrompt && c.env.Term != nil && c.env.Term.Interactive()
 }
 
 // baseURL resolves and checks a base URL from a flag or the environment.
@@ -387,8 +396,8 @@ func oidcRequired() []string {
 }
 
 // complete asks for what is missing on a terminal, and refuses without one.
-func (c *cmd) complete(r *onboardRequest) error {
-	interactive := c.env.Term != nil && c.env.Term.Interactive()
+func (c *cmd) complete(ctx context.Context, r *onboardRequest) error {
+	interactive := c.canPrompt()
 	var missing []string
 	ask := func(label, what string) (string, error) {
 		if !interactive {
@@ -396,7 +405,7 @@ func (c *cmd) complete(r *onboardRequest) error {
 			return "", nil
 		}
 		fmt.Fprintf(c.env.Stderr, "%s: ", label)
-		line, err := readLineRaw(c.env.Stdin)
+		line, err := readLineCtx(ctx, c.env.Stdin)
 		if err != nil {
 			return "", usagef("no answer for %s", what)
 		}
@@ -435,7 +444,7 @@ func (c *cmd) complete(r *onboardRequest) error {
 			var v string
 			if k == "clientSecret" && interactive {
 				fmt.Fprint(c.env.Stderr, "Identity provider client secret (hidden): ")
-				v, err = c.env.Term.ReadSecret()
+				v, err = c.env.Term.ReadSecret(ctx)
 				fmt.Fprintln(c.env.Stderr)
 				if err != nil {
 					return usagef("cannot read the client secret")
@@ -449,7 +458,7 @@ func (c *cmd) complete(r *onboardRequest) error {
 		}
 	}
 	if len(missing) > 0 {
-		return usagef("missing input and no terminal to ask on: %s (use flags, --file, or run in a terminal)", strings.Join(missing, ", "))
+		return usagef("missing input and nothing to ask on (no terminal, or --file -): %s", strings.Join(missing, ", "))
 	}
 	return nil
 }
@@ -472,13 +481,13 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 	if username == "" {
 		username = c.env.Getenv(userEnv)
 	}
-	interactive := c.env.Term != nil && c.env.Term.Interactive()
+	interactive := c.canPrompt()
 	if username == "" {
 		if !interactive {
 			return 0, "", usagef("operator user name is required: --username or %s", userEnv)
 		}
 		fmt.Fprint(c.env.Stderr, "Operator user name: ")
-		line, err := readLineRaw(c.env.Stdin)
+		line, err := readLineCtx(ctx, c.env.Stdin)
 		if err != nil || strings.TrimSpace(line) == "" {
 			return 0, "", usagef("no operator user name")
 		}
@@ -490,7 +499,7 @@ func (c *cmd) signIn(ctx context.Context, issuer, username string) (int, string,
 			return 0, "", usagef("operator password is required: set %s, or run in a terminal", passwordEnv)
 		}
 		fmt.Fprint(c.env.Stderr, "Operator password (hidden): ")
-		p, err := c.env.Term.ReadSecret()
+		p, err := c.env.Term.ReadSecret(ctx)
 		fmt.Fprintln(c.env.Stderr)
 		if err != nil || p == "" {
 			return 0, "", usagef("no operator password")
@@ -760,6 +769,14 @@ func (c *cmd) result(code int, v map[string]any) int {
 		fmt.Fprintln(c.env.Stdout, string(b))
 	}
 	return code
+}
+
+func (c *cmd) failOrInterrupt(ctx context.Context, err error) int {
+	if ctx.Err() != nil {
+		fmt.Fprintln(c.env.Stderr, "\nnava-operator: interrupted")
+		return ExitInterrupted
+	}
+	return c.fail(err)
 }
 
 func (c *cmd) fail(err error) int {

@@ -3,7 +3,7 @@
 # See docs/acceptance/S62/README.md.
 #
 #   AC1  create a tenant: "created", the tenant id, state active; no password or secret in the output
-#   AC2  the invited admin signs in and sees only the new tenant (the S4 harness, same stack and route)
+#   AC2  the invited admin of the command's own tenant signs in and sees only that tenant (TestS62Acceptance)
 #   AC3  the same key and request again: "already done, nothing new created", same tenant id
 #   AC4  a domain another tenant owns: domain_claimed, exit 1; a reused key with another body: idempotency_key_reuse
 #   AC5  not an operator: sign-in refused, and a tenant token is refused by the API (exit 1)
@@ -100,13 +100,13 @@ rc=0; (NAVA_OPERATOR_TOKEN=$TENANT_TOKEN; export NAVA_OPERATOR_TOKEN; create "s6
 [ "$rc" = 1 ] && pass "AC5 a tenant token: exit 1" || fail "AC5 token exit $rc: $(cat "$tmp/err")"
 grep -q -e "HTTP 403" -e "HTTP 401" "$tmp/err" && pass "AC5 refused by the API (401 or 403)" || fail "AC5 message: $(cat "$tmp/err")"
 
-echo "== AC2: the invited admin signs in and sees only their tenant (S4 harness)"
-if [ -n "${S62_SKIP_SIGNIN:-}" ]; then
-	echo "SKIP AC2 (S62_SKIP_SIGNIN set)"
-elif go test -tags 'identitystack acceptance' -count=1 -run '^TestS4Acceptance$' ./internal/identitystack >"$tmp/s4.txt" 2>&1; then
-	pass "AC2 TestS4Acceptance: each onboarded admin signs in through their own IdP and /me names only their tenant"
+echo "== AC2: the invited admin of the tenant the command made signs in and sees only their tenant"
+# TestS62Acceptance onboards through the command (NAVA_OPERATOR_API_URL), repoints the IdP at a test realm as the S4 harness does, signs the admin in and reads /me.
+# A skipped test exits 0, so the run counts only when the output says PASS.
+if go test -tags 'identitystack acceptance' -count=1 -v -run '^TestS62Acceptance$' ./internal/identitystack >"$tmp/s62.txt" 2>&1 && grep -q -e '^--- PASS: TestS62Acceptance' "$tmp/s62.txt"; then
+	pass "AC2 TestS62Acceptance: the command's tenant, its admin signs in through the IdP, /me names only that tenant"
 else
-	tail -n 30 "$tmp/s4.txt"; fail "AC2 TestS4Acceptance failed"
+	tail -n 40 "$tmp/s62.txt"; fail "AC2 TestS62Acceptance did not pass (a skip is not a pass)"
 fi
 
 if [ "$bad" = 0 ]; then echo "s62: PASS"; else echo "s62: FAIL"; exit 1; fi
