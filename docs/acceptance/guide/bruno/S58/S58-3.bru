@@ -1,0 +1,26 @@
+meta {
+  name: S58.3 Alice reads her zone
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{core_url}}/api/v1/me/time-zone
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('time_zone is a string or null', () => expect(N.json().time_zone === null || typeof N.json().time_zone === 'string').to.eql(true));
+  test('an ETag is sent', () => expect(N.header('ETag')).to.be.a('string'));
+}
+
+docs {
+  `time_zone` is a string or `null` (null is normal: the tenant's zone then applies). The `ETag` is what `PUT` takes in `If-Match`.
+}

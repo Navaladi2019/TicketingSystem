@@ -336,7 +336,8 @@
       ],
       "webOrigins": [
         "+",
-        "http://localhost:18080"
+        "http://localhost:18080",
+        "http://localhost:5173"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"

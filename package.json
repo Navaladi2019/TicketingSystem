@@ -6,6 +6,7 @@
     "node": ">=22.12"
   },
   "workspaces": [
+    "tokens",
     "sdk/ts",
     "widget",
     "ui",
@@ -13,7 +14,7 @@
     "console"
   ],
   "scripts": {
-    "lint": "npm run typecheck -w @nava/ui && eslint --no-error-on-unmatched-pattern ui console forms-core widget sdk/ts && stylelint \"ui/**/*.css\""
+    "lint": "npm run typecheck -w @nava/ui && eslint --no-error-on-unmatched-pattern tokens ui console forms-core widget sdk/ts && stylelint \"ui/**/*.css\""
   },
   "devDependencies": {
     "eslint": "9.39.5",

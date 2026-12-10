@@ -1,0 +1,38 @@
+meta {
+  name: S58.15 Alice clears her zone
+  type: http
+  seq: 15
+}
+
+put {
+  url: {{core_url}}/api/v1/me/time-zone
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1451-s58-{{s58_run}}-clear
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "time_zone": null
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/me/time-zone', 'alice_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('cleared', () => expect(N.json().time_zone).to.eql(null));
+}
+
+docs {
+  `null` clears it: the row is kept with a null zone, and the tenant's zone applies again.
+}

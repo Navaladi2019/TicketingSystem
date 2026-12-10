@@ -110,12 +110,17 @@ type Version struct {
 	// NumberCompiled is the compiled snapshot of NumberFormat (the JSON of
 	// numbering.Compiled, with the type's epoch), nil for the default.
 	NumberCompiled json.RawMessage
+	// Layout is the version's form layout (ADR-014), nil for the default
+	// rendering. It is kept encoded: every record write reads a Version, and
+	// none needs it decoded.
+	Layout json.RawMessage
 }
 
 const versionSelect = `
 SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text,
        v.schema_sha256, v.fixed_columns, v.states, v.compat, v.published_at,
-       v.number_format_id, v.number_format_version, v.number_compiled::text
+       v.number_format_id, v.number_format_version, v.number_compiled::text,
+       v.layout::text
 FROM entity_definitions d
 JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id`
 
@@ -128,8 +133,9 @@ func scanVersion(row pgx.Row) (*Version, error) {
 		fmtID  *uuid.UUID
 		fmtVer *int
 		fmtC   *string
+		layout *string
 	)
-	err := row.Scan(&v.Key, &v.Name, &v.NumberPrefix, &v.NumberingMode, &cur, &v.Version, &schema, &sum, &v.FixedColumns, &v.States, &v.Compat, &v.PublishedAt, &fmtID, &fmtVer, &fmtC)
+	err := row.Scan(&v.Key, &v.Name, &v.NumberPrefix, &v.NumberingMode, &cur, &v.Version, &schema, &sum, &v.FixedColumns, &v.States, &v.Compat, &v.PublishedAt, &fmtID, &fmtVer, &fmtC, &layout)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -147,6 +153,9 @@ func scanVersion(row pgx.Row) (*Version, error) {
 	}
 	if fmtC != nil {
 		v.NumberCompiled = json.RawMessage(*fmtC)
+	}
+	if layout != nil {
+		v.Layout = json.RawMessage(*layout)
 	}
 	return &v, nil
 }
@@ -192,7 +201,8 @@ type NewInput struct {
 	Name        string
 	PublishedBy uuid.UUID
 	// Definition carries Key, NumberPrefix, NumberingMode (empty is gaps)
-	// and the exact Schema bytes.
+	// and the exact Schema bytes. Its Layout is not stored: a layout is
+	// published (ADR-014 L1).
 	Definition metadata.Definition
 }
 
@@ -273,7 +283,7 @@ VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8)`,
 	if err := registerFilterable(ctx, tx, tenantID, defID, 1, compiled.Filterable()); err != nil {
 		return nil, err
 	}
-	if _, err := auditVersion(ctx, tx, defID, 1, sum, in.PublishedBy); err != nil {
+	if _, err := auditVersion(ctx, tx, defID, 1, in.PublishedBy); err != nil {
 		return nil, err
 	}
 	return s.GetVersion(ctx, tx, d.Key, 1)
@@ -333,7 +343,7 @@ ON CONFLICT DO NOTHING`, tenantID, in.VersionID, in.DefinitionID, string(d.Schem
 	if def.RowsAffected()+ver.RowsAffected() == 0 {
 		return false, nil
 	}
-	if err := auditSeed(ctx, tx, in.DefinitionID, sum); err != nil {
+	if err := auditSeed(ctx, tx, in.DefinitionID, string(d.Schema), string(fixed), string(states)); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -397,12 +407,16 @@ SELECT published_by_system, published_by FROM entity_definition_versions WHERE d
 const OnboardingSystem = "onboarding"
 
 // PublishInput is the next version of an existing entity type. Definition
-// carries Schema, FixedColumns and States; its Key, NumberPrefix and
+// carries Schema, FixedColumns, States and Layout; its Key, NumberPrefix and
 // NumberingMode are ignored, since the stored type owns them.
 type PublishInput struct {
 	Key         string
 	PublishedBy uuid.UUID
 	Definition  metadata.Definition
+	// ClearLayout removes the form layout. A Definition with no Layout keeps
+	// the previous version's otherwise, so a publish that says nothing of the
+	// layout never drops it.
+	ClearLayout bool
 	// NumberFormat changes the pinned number format; its zero value keeps the
 	// previous version's (ADR-005 §3.2).
 	NumberFormat NumberFormatChange
@@ -420,7 +434,8 @@ type PublishInput struct {
 // returns it. It runs in the caller's transaction and locks the definition
 // row, so concurrent publishes queue and number 2..N with no gap or
 // duplicate. It returns ErrNoPublisher, ErrNotFound, *metadata.ErrInvalidDefinition
-// when the definition does not compile or holds a NUL, *BreakingError when the change is
+// when the definition does not compile or holds a NUL, *metadata.ErrInvalidLayout
+// when its layout breaks ADR-014 L2, *BreakingError when the change is
 // Breaking, and *FieldTokenError when a field token of the linked number format names a
 // property that breaks an ADR-005 §3.4 rule; nothing is written then. The caller's transaction is unusable
 // after an error.
@@ -457,6 +472,11 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	}
 	d := in.Definition
 	d.Key, d.NumberPrefix, d.NumberingMode = in.Key, prefix, mode
+	if d.Layout == nil && !in.ClearLayout && prevVersion.Layout != nil {
+		if err := json.Unmarshal(prevVersion.Layout, &d.Layout); err != nil {
+			return nil, fmt.Errorf("entitytypes: decode stored layout: %w", err)
+		}
+	}
 	if err := CheckSchemaSecrets(d.Schema); err != nil {
 		return nil, err
 	}
@@ -468,7 +488,11 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	if err := metadata.CheckStorable(d.Schema); err != nil {
 		return nil, err
 	}
-	next, err := metadata.CompileNew(d)
+	// The layout is checked after Classify: a kept one can name a property the
+	// new schema removes, and that publish is refused as Breaking.
+	noLayout := d
+	noLayout.Layout = nil
+	next, err := metadata.CompileNew(noLayout)
 	if err != nil {
 		return nil, err
 	}
@@ -479,6 +503,9 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	if class == metadata.Breaking {
 		return nil, &BreakingError{Paths: paths}
 	}
+	if err := next.CheckLayout(d.Layout); err != nil {
+		return nil, err
+	}
 	fixed, err := encodeFixedColumns(d.FixedColumns)
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: encode fixed columns: %w", err)
@@ -486,6 +513,10 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 	states, err := marshalJSON(d.States)
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: encode states: %w", err)
+	}
+	layout, err := encodeLayout(d.Layout)
+	if err != nil {
+		return nil, fmt.Errorf("entitytypes: encode layout: %w", err)
 	}
 	// The next number follows the highest version, which the row lock makes
 	// stable until this transaction ends.
@@ -517,17 +548,17 @@ SELECT coalesce(max(version), 0) + 1 FROM entity_definition_versions WHERE defin
 	if _, err := tx.Exec(ctx, `
 INSERT INTO entity_definition_versions
   (tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by,
-   number_format_id, number_format_version, number_compiled)
-VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13::jsonb)`,
+   number_format_id, number_format_version, number_compiled, layout)
+VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13::jsonb, $14::jsonb)`,
 		tenantID, verID, defID, number, string(d.Schema), sum[:], string(fixed), string(states), class.String(), in.PublishedBy,
-		lk.id, lk.version, lk.compiled); err != nil {
+		lk.id, lk.version, lk.compiled, layout); err != nil {
 		return nil, mapFormatFK(fmt.Errorf("entitytypes: insert version: %w", err))
 	}
 	if _, err := tx.Exec(ctx, `
 UPDATE entity_definitions SET current_version = $1, updated_at = now() WHERE id = $2`, number, defID); err != nil {
 		return nil, fmt.Errorf("entitytypes: set current version: %w", err)
 	}
-	auditID, err := auditVersion(ctx, tx, defID, number, sum, in.PublishedBy)
+	auditID, err := auditVersion(ctx, tx, defID, number, in.PublishedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -619,6 +650,20 @@ func encodeFixedColumns(m map[string]string) ([]byte, error) {
 		return []byte("{}"), nil
 	}
 	return marshalJSON(m)
+}
+
+// encodeLayout is the layout column's value: nil (SQL NULL, never a JSON null)
+// for the default rendering.
+func encodeLayout(l *metadata.Layout) (*string, error) {
+	if l == nil {
+		return nil, nil //nolint:nilnil // nil is the column's NULL
+	}
+	b, err := marshalJSON(l)
+	if err != nil {
+		return nil, err
+	}
+	s := string(b)
+	return &s, nil
 }
 
 func mapUnique(err error) error {

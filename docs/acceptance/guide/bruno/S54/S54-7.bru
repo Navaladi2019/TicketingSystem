@@ -1,0 +1,37 @@
+meta {
+  name: S54.7 Step 1: the same request again: the stored answer
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1425-s54-{{s54_run}}-publish
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": "set by the pre-request script (built from the current incident version)"
+  }
+}
+
+script:pre-request {
+  req.setBody(bru.getVar('s54_body'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('the same version', () => expect(N.json().version).to.eql(Number(bru.getVar('s54_new'))));
+}
+
+docs {
+  The same `Idempotency-Key`: no second version.
+}

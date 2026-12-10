@@ -211,6 +211,30 @@ test("me, principals and tenant time zone use the console read endpoints", async
   await assert.rejects(h.client.principals.list(Array.from({ length: 101 }, (_, i) => String(i))), RangeError);
 });
 
+test("me.getTimeZone reads the zone and its ETag; setTimeZone sends If-Match and one Idempotency-Key, null clears", async () => {
+  const h = harness([
+    () => new Response(JSON.stringify({ time_zone: null }), { status: 200, headers: { "Content-Type": "application/json", ETag: '"e0"' } }),
+    () => new Response(JSON.stringify({ time_zone: "Europe/Berlin" }), { status: 200, headers: { "Content-Type": "application/json", ETag: '"e1"' } }),
+    () => new Response(JSON.stringify({ time_zone: null }), { status: 200, headers: { "Content-Type": "application/json", ETag: '"e0"' } }),
+  ]);
+  assert.deepEqual(await h.client.me.getTimeZone(), { time_zone: null, etag: '"e0"' });
+  assert.deepEqual(await h.client.me.setTimeZone("Europe/Berlin", { etag: '"e0"', idempotencyKey: "k1" }), { time_zone: "Europe/Berlin", etag: '"e1"' });
+  await h.client.me.setTimeZone(null, { etag: '"e1"' });
+  assert.equal(h.calls[1]!.method, "PUT");
+  assert.equal(new URL(h.calls[1]!.url).pathname, "/api/v1/me/time-zone");
+  assert.equal(h.calls[1]!.headers.get("If-Match"), '"e0"');
+  assert.equal(h.calls[1]!.headers.get("Idempotency-Key"), "k1");
+  assert.match(h.calls[2]!.headers.get("Idempotency-Key") ?? "", /^[0-9a-f-]{36}$/);
+});
+
+test("setTimeZone turns a 412 and a 422 into a NavaProblem", async () => {
+  const problem = (status: number, code: string) => () =>
+    new Response(JSON.stringify({ type: "urn:nava:problem:" + code, title: "t", status, code, detail: "d", instance: "i" }), { status, headers: { "Content-Type": "application/problem+json" } });
+  const h = harness([problem(412, "version_conflict"), problem(422, "invalid_time_zone")]);
+  await assert.rejects(h.client.me.setTimeZone("UTC", { etag: '"x"' }), (e: { status: number }) => e.status === 412);
+  await assert.rejects(h.client.me.setTimeZone("Mars/Olympus", { etag: '"x"' }), (e: { status: number }) => e.status === 422);
+});
+
 test("the retry after a 401 tells getToken which token was refused", async () => {
   const seen: Array<{ rejected: string } | undefined> = [];
   const responses = [() => json(401, problem(401, "unauthorized")), () => json(200, rec("a"))];
@@ -243,4 +267,24 @@ test("records.history and audit.listPage read one page each, with cursor and fil
   const u2 = new URL(h.calls[1]!.url);
   assert.equal(u2.pathname, "/api/v1/audit/entries");
   assert.equal(u2.searchParams.get("subject_id"), "r1");
+});
+
+test("entityTypes.list and capabilities, comments.list and add (one Idempotency-Key, public by default)", async () => {
+  const comment = { id: "c1", record_id: "r1", visibility: "public", body: "hi", author_id: "u1", created_at: "2026-01-01T00:00:00Z" };
+  const h = harness([
+    () => json(200, { items: [{ key: "incident", name: "Incident", number_prefix: "INC", numbering_mode: "gaps", current_version: 1, updated_at: "2026-01-01T00:00:00Z" }] }),
+    () => json(200, { ops: ["read", "create"], readable: ["title"], writable: ["title"] }),
+    () => json(200, { items: [comment] }),
+    () => json(201, comment),
+  ]);
+  assert.equal((await h.client.entityTypes.list({ limit: 5 })).items[0]?.key, "incident");
+  assert.deepEqual((await h.client.entityTypes.capabilities("incident")).ops, ["read", "create"]);
+  assert.equal((await h.client.records.comments.list("incident", "r1")).items.length, 1);
+  await h.client.records.comments.add("incident", "r1", "hi", { idempotencyKey: "k1" });
+  const [list, caps, comments, add] = h.calls;
+  assert.match(list!.url, /\/api\/v1\/entity-types\?limit=5/);
+  assert.match(caps!.url, /\/entity-types\/incident\/capabilities$/);
+  assert.match(comments!.url, /\/records\/incident\/r1\/comments$/);
+  assert.equal(add!.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await add!.json(), { visibility: "public", body: "hi" });
 });

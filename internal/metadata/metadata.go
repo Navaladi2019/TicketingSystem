@@ -90,6 +90,10 @@ type Definition struct {
 	// It lives on the type, not the version (entity_definitions.numbering_mode),
 	// so changing it is not a schema change and Classify ignores it.
 	NumberingMode NumberingMode `json:"numbering_mode,omitempty"`
+	// Layout arranges the type's form (ADR-014); nil is the default rendering.
+	// It changes nothing a record is validated against: Compile and Classify
+	// ignore it, and CompileNew checks it.
+	Layout *Layout `json:"layout,omitempty"`
 }
 
 // NumberingMode is an entity type's record numbering mode (PLAN-003 D-3-9,

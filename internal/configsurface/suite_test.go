@@ -232,8 +232,8 @@ func typedefSurface(srcDir string) (itemSet, error) {
 	return s, nil
 }
 
-// jsonFields returns the JSON names of t's fields, descending into struct and
-// slice-of-struct fields with a "." prefix. A json.RawMessage is a leaf.
+// jsonFields returns the JSON names of t's fields, descending into struct,
+// pointer-to-struct and slice-of-struct fields with a "." prefix. A json.RawMessage is a leaf.
 func jsonFields(t reflect.Type, prefix string) []string {
 	var out []string
 	for f := range t.Fields() {
@@ -250,7 +250,7 @@ func jsonFields(t reflect.Type, prefix string) []string {
 		if ft == reflect.TypeFor[json.RawMessage]() {
 			continue
 		}
-		if ft.Kind() == reflect.Slice {
+		if ft.Kind() == reflect.Slice || ft.Kind() == reflect.Pointer {
 			ft = ft.Elem()
 		}
 		if ft.Kind() == reflect.Struct {
@@ -364,7 +364,11 @@ func typedefFixture(name string, b []byte) fixtureResult {
 		r.problem = err.Error()
 		return r
 	}
-	if _, err := metadata.Compile(d); err != nil {
+	compile := metadata.Compile
+	if d.Layout != nil {
+		compile = metadata.CompileNew // only a publish checks the layout
+	}
+	if _, err := compile(d); err != nil {
 		r.problem = problemText(err)
 	}
 	var doc map[string]any

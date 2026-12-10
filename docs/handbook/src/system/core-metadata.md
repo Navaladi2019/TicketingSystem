@@ -3,14 +3,14 @@ title: "Core: metadata engine (entity definitions and versions)"
 section: system
 status: delivered
 normative: docs/architecture/metadata-engine.md
-sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go]
+sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go]
 packages: [internal/metadata, internal/entitytypes]
-adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009]
-stories: [S21, S22, S29, S19]
+adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009, ADR-014]
+stories: [S21, S22, S29, S19, S54]
 invariants: [I4, I8]
 operations: [createEntityType, publishEntityTypeVersion, getEntityType, getEntityTypeVersion, listEntityTypes, listEntityTypeBackfillFailures]
 tables: [entity_definitions, entity_definition_versions, schema_backfills, tenant_limits]
-tests: [TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked]
+tests: [TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked, TestLayoutRefused, TestLayoutAccepted, TestLayoutRequiredExemptions, TestLayoutErrorsAreCapped, TestLayoutRoundTrips, TestClassifyIgnoresTheLayout, TestLayoutStaysValidWhenAPropertyIsAdded, TestPublishReportsABreakingChangeBeforeAKeptLayout, TestKeptLayoutDoesNotHideABreakingChange, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestLayoutRefusalsNameThePointerAndWriteNothing, TestPublishWithoutALayoutKeepsItAndNullRemovesIt, TestRepublishLinkedKeepsTheLayout, TestCreateWithALayoutIsRefusedAndWritesNothing]
 ---
 
 ## Purpose
@@ -47,7 +47,9 @@ flowchart TD
   P -- publish --> L["Store.Publish: SELECT ... FOR UPDATE<br/>on entity_definitions"]
   L --> K["metadata.Classify(prev, next)<br/>classify.go"]
   K -- Breaking --> E2[BreakingError paths]
-  K -- Compatible / NeedsBackfill --> I2["INSERT entity_definition_versions N+1,<br/>UPDATE current_version, auditVersion"]
+  K -- Compatible / NeedsBackfill --> Y["Compiled.CheckLayout<br/>layout.go"]
+  Y -- invalid --> E3[ErrInvalidLayout]
+  Y -- valid or no layout --> I2["INSERT entity_definition_versions N+1,<br/>UPDATE current_version, auditVersion"]
   I1 --> D[(entity_definitions,<br/>entity_definition_versions)]
   I2 --> D
   D --> W["record pipeline:<br/>Store.Current -> Compiled.ApplyDefaults,<br/>Compiled.Validate"]
@@ -63,6 +65,7 @@ flowchart TD
 | 3a | Create, publish and seed only: refuse a property with both `default` and `x-nava-unique` (S29, ADR-009 D13). A stored version that already has the pair still compiles on read | `metadata.CompileNew` (`compile.go`) | A backfill never writes one value into a unique field twice | `TestCompileNewRefusesDefaultWithUnique`, `TestPublishDefaultWithUniqueIsRefusedAndWritesNothing`, `TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused` |
 | 4 | Create: key, then prefix uniqueness; insert type and version 1 with `compat = 'initial'`; append the config audit entry | `entitytypes.Store.Create`, `auditVersion` | Every config change is audited in the same transaction | `TestCreateRefusals` |
 | 5 | Publish: lock the type row, compile the next version, classify it against the current one | `entitytypes.Store.Publish`, `metadata.Classify` (`classify.go`) | Fail-closed classification: anything not listed is Breaking | `TestClassify`, `TestClassifyRemoveTransition`, `TestPublishRefusalsAndFailures` |
+| 5a | S54: check the form layout, sent or kept, against the new schema. It runs after step 5, so a removed property is reported as breaking even when a kept layout names it | `metadata.Compiled.CheckLayout` (`layout.go`), called from `Store.Publish` | ADR-014 L2 | `TestLayoutRefused`, `TestKeptLayoutDoesNotHideABreakingChange` |
 | 6 | Insert version N+1 (number from `max(version) + 1` under the row lock), move `current_version`, audit | `entitytypes.Store.Publish` | Concurrent publishes queue and number with no gap or duplicate | `TestPublishRefusalsAndFailures` |
 | 6a | When the new version adds a top-level default, or is NeedsBackfill: insert a `pending` `schema_backfills` job and its `schema.backfill` outbox row in the same transaction (S29, ADR-009 D1). A version that adds no default writes neither | `entitytypes.queueBackfill` (`backfill.go`), `outbox.EnqueueSchemaBackfill` | I6: the job and its start commit with the version or not at all | `TestPublishAddingADefaultWritesOneJobAndOneOutboxRow`, `TestPublishAddingNoDefaultWritesNoJob`, `TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow`, `TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow` |
 | 6b | S19: when the new version links a number format with `{field:<key>}` tokens (a new link or a kept one), check each token's property: `required`, `x-nava-immutable`, an `enum` of strings every value of which the format maps, not masked (the type's current ACL) and not secret | `entitytypes.checkFieldTokens` (`numbering.go`), called from `Store.Publish` | ADR-005 §3.4 rules 1-4; a schema upgrade cannot drop a rule the format relies on | `TestFieldTokenPublishRules`, `TestFieldTokenKeptLinkIsRechecked`, `TestFieldNumberAttackSchemaUpgradeCannotDropAFieldRule` |
@@ -78,6 +81,7 @@ take). See [core-tenancy](core-tenancy.md).
 | Error | Where | HTTP |
 |---|---|---|
 | `*metadata.ErrInvalidDefinition` (sorted JSON pointers) | `metadata.Compile` | `422 invalid_definition` |
+| `*metadata.ErrInvalidLayout` (S54; at most 100 errors, sorted by pointer) | `metadata.ParseLayout`, `Compiled.CheckLayout` | `422 invalid_layout` |
 | `entitytypes.ErrKeyExists` | `Store.Create` | `409 entity_type_exists` |
 | `entitytypes.ErrPrefixTaken` | `Store.Create` | `409 number_prefix_taken` |
 | `*entitytypes.BreakingError{Paths}` | `Store.Publish` | `422 schema_breaking_change` |
@@ -95,7 +99,7 @@ The full lists are in the normative note. In short:
 
 | Class | Publish | Example |
 |---|---|---|
-| Compatible | accepted | add an optional property; widen an enum; add or remove `x-nava-filterable` or `x-nava-immutable` |
+| Compatible | accepted | add an optional property; widen an enum; add or remove `x-nava-filterable` or `x-nava-immutable`; add, change or remove the form layout |
 | NeedsBackfill | accepted, and a schema backfill is queued | add a required property with a default; add a default to an existing property; **make an existing property required when the next version gives it a default** (ADR-009 D14, S29) |
 | Breaking | `422 schema_breaking_change` | change a type; remove a property; change or remove a default; make a property required without a default |
 
@@ -123,11 +127,9 @@ only, in the request's tenant transaction.
   job gets `200` with empty `items`. A bad `limit` or cursor is `400
   validation_failed`, refused before the database is read.
 
-## Filterable fields (S21, S22, story branch)
+## Filterable fields (S21, S22)
 
-On the story branches `TICK-739/filterable-fields` (S21) and
-`TICK-740/search-finish` (S22), not yet on `main` (ADR-006 D8, D11, D12;
-TICK-743, TICK-744, TICK-750, TICK-751):
+ADR-006 D8, D11, D12 (TICK-743, TICK-744, TICK-750, TICK-751):
 
 - `metadata.Compile` accepts `"x-nava-filterable": true` only directly on a
   top-level property, and maps the property's JSON Schema type to a value type
@@ -179,6 +181,72 @@ marked properties, sorted.
   [core-write-pipeline](core-write-pipeline.md#immutable-properties-s19-story-branch).
 - `(*Compiled).RequiredProperties()` and `PropertyEnum` give the field-token
   check its `required` and `enum` answers.
+
+## Form layout (S54)
+
+A definition can carry a `layout`: how the type's form is arranged
+([ADR-014](../adr/adr-014.md)). Nothing renders it yet (S55). It is sent as
+`definition.layout`:
+
+```json
+{"format": 1,
+ "pinned": ["priority", "category"],
+ "sections": [{"key": "location", "title": "Location", "fields": ["short_description", "site"]},
+              {"key": "device", "title": "Device", "fields": ["device_name"]}],
+ "portal": {"fields": ["short_description", "category", "device_name"],
+            "steps": ["location", "device"]}}
+```
+
+A field is a top-level property name; an object property is placed as one
+unit. At the top level only `format` is required. A section needs
+`key`, `title` and `fields`; `portal` needs `fields`.
+
+**What a publish does with it.** The same holds for the coupled publish of
+`PUT …/access`.
+
+| `definition.layout` | Result |
+|---|---|
+| absent | the current version's layout is kept |
+| `null` | the layout is removed |
+| an object | it replaces the layout |
+
+Creating a type with a layout is refused: publish it as the next version.
+`getEntityType` and `getEntityTypeVersion` always send `layout`, the object or
+`null`.
+
+**What is checked.** A refusal is `422 invalid_layout` and writes nothing. It
+lists up to 100 errors, each with a pointer under `/definition/layout`.
+
+| Rule | Limit | `errors[].rule` |
+|---|---|---|
+| Shape | known members only, the right JSON types, `format` 1 | `required`, `unknown_member`, `type`, `unsupported` |
+| Every named field | is a property of this version's schema | `unknown_property` |
+| Pinned and section fields | each field placed at most once | `duplicate` |
+| Pinned | at most 6 | `max_items` |
+| Sections | at most 50 | `max_items` |
+| Section key | `^[a-z][a-z0-9_]{0,40}$`, unique | `pattern`, `duplicate` |
+| Section title | 1 to 80 characters, no NUL | `length`, `invalid_character` |
+| `portal.fields` | each field once | `duplicate` |
+| `portal.fields` | has every required property, except one with a default or mapped to the state or requester column | `required:<property>`, pointing at the list |
+| `portal.steps` | existing section keys, once each | `unknown_section`, `duplicate` |
+| With steps | every portal field is pinned or in a listed step's section | `not_in_step` |
+| On create | no layout | `not_on_create` |
+
+A property that no list names is legal: it goes in a trailing "Other" section.
+
+**Why it is always compatible.** A layout says where fields go, not what a
+record may hold, so it cannot make a stored record invalid. A `Compiled` does
+not hold the layout, so `Classify` never sees it: a layout-only publish is
+Compatible, starts no backfill and rewrites no record. It also cannot hide a
+breaking schema change, which is refused before the layout is checked against
+the schema. Only a layout with the wrong shape is refused sooner, when the
+body is parsed. A kept layout stays valid,
+because any schema change that could break it is already Breaking.
+
+**Versions.** Each layout publish is a full version of the type, so the type's
+versions include its layout edits (ADR-014 L-R3: revisit above 100 on one
+type). Each also writes its `publish` audit entry, whose diff shows the layout
+before and after ([what the entry covers](../database/audit.md#what-an-entity-type-versions-entry-covers)).
 
 ## Notes
 

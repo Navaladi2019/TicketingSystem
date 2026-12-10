@@ -1307,6 +1307,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  tokens:
+    # P8A2-02 (PLAN-008-A2, ADR-007-A2 A2-4): @nava/tokens builds from its one JSON, its tests pass,
+    # the committed dist/ and defaults.json are current, and no token name was removed or renamed
+    # without a major version bump. Cheap (Node only), so it runs on every pull request.
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: widget/.nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Build, test, stale dist and token names
+        run: make tokens-check BASE=origin/${{ github.base_ref }}
+
   console:
     # TICK-1378 (PLAN-014 P14-06; ADR-013 D2, D3, D4, D6, D7): the console app, split out of the
     # widget job where P14-05 (TICK-1377) left it. Runs when the widget job does (the changes job's
@@ -1345,6 +1364,10 @@ jobs:
         run: make console-hashed
       - name: Console embed check
         run: make console-embed
+      # S57 (TICK-1443): the drafts are in the drafts build only. The release build has no drafts/ chunk and no
+      # data-nava-draft marker; the drafts build has both.
+      - name: Console release build has no drafts
+        run: make console-drafts-check
       # Every guarded run's HAR (CI-C1) and, on failure, the traces.
       - name: Console Playwright report
         if: always()

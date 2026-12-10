@@ -195,6 +195,8 @@ derived:
     reason: "Derived from records.data (and updated_at), rebuildable (ADR-006-A3 D1, A3-1)."
 
 exempt:
+  principal_preferences:
+    reason: "Personal display preference. Only the principal can write it, and it is read only for display (ADR-013-A1). A route that lets anyone else write it, or any non-display reader, ends this exemption."
   audit_log:
     reason: "The audit log itself (ADR-004 decision 1); R10 and R11 guard its writes."
   audit_chain_head:

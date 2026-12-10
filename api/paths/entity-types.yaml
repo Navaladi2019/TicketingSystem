@@ -66,6 +66,8 @@ paths:
         A definition that flags more than 5 fields on the type, or would pass
         50 in the tenant, answers 422 `index_quota_exceeded`, with
         `errors[].pointer` naming the properties, and writes nothing.
+        A `definition.layout` answers 422 `invalid_layout` and writes nothing:
+        a new type has no layout, and the next publish sets one.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -192,7 +194,7 @@ paths:
         Publishes immutable version N+1 and makes it the current version.
         Tenant admins only; the check runs before the body is read any
         further than as well-formed JSON. The body is `{definition: {schema,
-        fixed_columns, states}}`; a `number_prefix` field answers 422
+        fixed_columns, states, layout}}`; a `number_prefix` field answers 422
         `invalid_definition`, because the prefix never changes after create.
         The new definition is classified against the current version (D-3-5):
         a breaking change answers 422 `schema_breaking_change` with
@@ -233,6 +235,13 @@ paths:
         `overlap:<the clashing template>`) when it could render a number the
         type already issued. A format that is not in the tenant, and another
         tenant's, give the same 422 `number_format_not_found`.
+
+        `definition.layout` (ADR-014) is optional and arranges the type's form,
+        see `EntityTypeLayout`. **A publish without it keeps the current
+        version's layout**; `null` removes it. A change to the layout alone
+        publishes a `compatible` version and changes no record. A layout that
+        breaks a rule answers 422 `invalid_layout` and writes nothing;
+        `errors[].pointer` names each offending place.
 
         `If-Match`, when sent, carries the `ETag` of the type's current
         version (`W/"<current version>"`); a stale one answers 412
@@ -724,7 +733,7 @@ components:
         numbering_mode:
           description: "`gaps` or `gapless`. Alone, it changes the mode and publishes no version."
         definition:
-          description: "`{schema, fixed_columns, states}`, see the metadata engine."
+          description: "`{schema, fixed_columns, states, layout}`, see the metadata engine and `EntityTypeLayout`. `layout` is optional: absent keeps the current one, `null` removes it."
         number_format:
           description: >
             `{id, version}` pins a number-format version, `null` returns to the
@@ -784,7 +793,7 @@ components:
           description: Present when more failures follow; pass it as `cursor`.
     EntityTypeVersion:
       type: object
-      required: [key, name, number_prefix, numbering_mode, version, current, schema, schema_sha256, fixed_columns, states, compat, published_at]
+      required: [key, name, number_prefix, numbering_mode, version, current, schema, schema_sha256, fixed_columns, states, compat, layout, published_at]
       properties:
         key:
           type: string
@@ -825,11 +834,70 @@ components:
               format: uuid
             version:
               type: integer
+        layout:
+          description: The version's form layout; `null` is the default rendering.
+          oneOf:
+            - $ref: "#/components/schemas/EntityTypeLayout"
+            - type: "null"
         published_at:
           type: string
           format: date-time
         backfill:
           $ref: "#/components/schemas/BackfillStatus"
+    EntityTypeLayout:
+      type: object
+      description: >
+        How the type's form is arranged (ADR-014). A field is a top-level
+        property name of the version's schema. Pinned and section fields are
+        disjoint, each named at most once; a property named by neither renders
+        in a trailing "Other" section. `portal.fields` holds every required
+        property that has no default and is not the state or requester column.
+        With `portal.steps`, every portal field is in a listed section or
+        pinned. A layout names fields, never values.
+      required: [format, pinned, sections]
+      properties:
+        format:
+          type: integer
+          minimum: 1
+          maximum: 1
+          description: The shape's version, always 1.
+        pinned:
+          type: array
+          maxItems: 6
+          items:
+            type: string
+        sections:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [key, title, fields]
+            properties:
+              key:
+                type: string
+                pattern: "^[a-z][a-z0-9_]{0,40}$"
+              title:
+                type: string
+                minLength: 1
+                maxLength: 80
+              fields:
+                type: array
+                items:
+                  type: string
+        portal:
+          type: object
+          description: The form a requester fills in; absent when the layout does not set one.
+          required: [fields]
+          properties:
+            fields:
+              type: array
+              items:
+                type: string
+            steps:
+              type: array
+              description: Section keys, in order; absent for a one-page form.
+              items:
+                type: string
     EntityTypeSummary:
       type: object
       required: [key, name, number_prefix, numbering_mode, current_version, updated_at]

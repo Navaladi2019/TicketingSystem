@@ -93,6 +93,6 @@ var AddOrgUnitMasks = addOrgUnitMasks //nolint:gochecknoglobals // test-only ali
 // it failed with errTenantTimeZoneMissing (ADR-013-E2 E2-3), and any other error.
 func CallerTimeZoneErr(ctx context.Context, pool *pgxpool.Pool, p identity.Principal) (missing bool, err error) {
 	h := &handlers{pool: pool}
-	_, _, _, err = h.callerNames(ctx, p)
+	_, _, _, _, err = h.callerNames(ctx, p)
 	return errors.Is(err, errTenantTimeZoneMissing), err
 }

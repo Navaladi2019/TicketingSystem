@@ -24,6 +24,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/time-zone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the caller's own display time zone
+         * @description The caller's own zone (ADR-013-A1). The tenant and the person are the token's; nothing in the request names another one, and a tenant named in a header or the query is ignored. `time_zone` is `null` when none is set; no row and a null value are one state with one `ETag`. The `ETag` is the one `PUT` takes in `If-Match`.
+         */
+        get: operations["getMyTimeZone"];
+        /**
+         * Set or clear the caller's own display time zone
+         * @description The body is `{time_zone}`: an IANA name the server knows sets it, `null` clears it (the row is kept with a null zone). Any other member of the body (`principal_id`, `tenant_id`) is 400 `unknown_field`, with no member echoed, and nothing is written. `If-Match` is required: missing or `*` is 428 `if_match_required`. An unknown or malformed name (empty, `Local`, `Mars/Olympus`, a value that is not a string or null) is 422 `invalid_time_zone` with `errors[].pointer` `/time_zone`. A stale `If-Match` is 412 `version_conflict` with the current `ETag`. An integration principal has no preferences: 403 `forbidden`, reached only after `If-Match` matched. The write is a compare-and-set against the value read, so of two concurrent writes from the same `ETag` one gets 200 and the other 412. Check order: authentication, `Idempotency-Key` (400), body members (400), `If-Match` (428), zone (422), ETag (412), kind (403). No audit entry and no outbox event are written. `Idempotency-Key` is required; a replay after success returns the stored 200.
+         */
+        put: operations["putMyTimeZone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/principals": {
         parameters: {
             query?: never;
@@ -179,7 +203,7 @@ export interface paths {
         put?: never;
         /**
          * Create an entity type (tenant admin)
-         * @description Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing.
+         * @description Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing. A `definition.layout` answers 422 `invalid_layout` and writes nothing: a new type has no layout, and the next publish sets one.
          */
         post: operations["createEntityType"];
         delete?: never;
@@ -239,8 +263,9 @@ export interface paths {
         put?: never;
         /**
          * Publish the next version of an entity type (tenant admin)
-         * @description Publishes immutable version N+1 and makes it the current version. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{definition: {schema, fixed_columns, states}}`; a `number_prefix` field answers 422 `invalid_definition`, because the prefix never changes after create. The new definition is classified against the current version (D-3-5): a breaking change answers 422 `schema_breaking_change` with `errors[].pointer` naming each offending path, and adds nothing. A definition that requires a marked (`x-nava-secret` or `writeOnly`) property answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending `required` entry, and adds nothing. A definition that adds `x-nava-filterable` writes, in the same transaction, one field-index registry row (`backfilling`) and one `field_index.backfill` outbox row per new field. A definition that drops the flag from a property sets that field's registry row to `removing` and writes one `field_index.remove` outbox row per field, in the same transaction; from then on a filter on the field answers 400 `field_not_filterable`, and the index is deleted in the background. It answers 422 `index_quota_exceeded` above 5 flagged fields on the type or 50 in the tenant, 422 `filterable_field_not_top_level`, `filterable_field_type_change` or `searchable_not_available` for the ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag has an index still being removed. Each adds nothing; `errors[].pointer` names the properties. Compatible and needs-backfill changes publish. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent with or instead of `definition`; alone it changes the mode, publishes no version and answers the current version. Any other value answers 422 `invalid_definition` at `/numbering_mode`. Numbering carries on from the type's counter. `Idempotency-Key` is required.
+         * @description Publishes immutable version N+1 and makes it the current version. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{definition: {schema, fixed_columns, states, layout}}`; a `number_prefix` field answers 422 `invalid_definition`, because the prefix never changes after create. The new definition is classified against the current version (D-3-5): a breaking change answers 422 `schema_breaking_change` with `errors[].pointer` naming each offending path, and adds nothing. A definition that requires a marked (`x-nava-secret` or `writeOnly`) property answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending `required` entry, and adds nothing. A definition that adds `x-nava-filterable` writes, in the same transaction, one field-index registry row (`backfilling`) and one `field_index.backfill` outbox row per new field. A definition that drops the flag from a property sets that field's registry row to `removing` and writes one `field_index.remove` outbox row per field, in the same transaction; from then on a filter on the field answers 400 `field_not_filterable`, and the index is deleted in the background. It answers 422 `index_quota_exceeded` above 5 flagged fields on the type or 50 in the tenant, 422 `filterable_field_not_top_level`, `filterable_field_type_change` or `searchable_not_available` for the ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag has an index still being removed. Each adds nothing; `errors[].pointer` names the properties. Compatible and needs-backfill changes publish. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent with or instead of `definition`; alone it changes the mode, publishes no version and answers the current version. Any other value answers 422 `invalid_definition` at `/numbering_mode`. Numbering carries on from the type's counter. `Idempotency-Key` is required.
          *     `number_format` (ADR-005 §3.2, §3.3) pins a number-format version to the new definition version: `{id, version}`, or `null` for the default numbering. It needs `definition`. **A publish without the field keeps the pinned version**; only an explicit value changes it. The publish takes or reuses the type's numbering epoch in its own transaction: a format already used by the type reuses its epoch; a new one is checked against every earlier epoch of the type, epoch 0 included, and answers 422 `number_format_overlap` (`errors[].rule` is `overlap:<the clashing template>`) when it could render a number the type already issued. A format that is not in the tenant, and another tenant's, give the same 422 `number_format_not_found`.
+         *     `definition.layout` (ADR-014) is optional and arranges the type's form, see `EntityTypeLayout`. **A publish without it keeps the current version's layout**; `null` removes it. A change to the layout alone publishes a `compatible` version and changes no record. A layout that breaks a rule answers 422 `invalid_layout` and writes nothing; `errors[].pointer` names each offending place.
          *     `If-Match`, when sent, carries the `ETag` of the type's current version (`W/"<current version>"`); a stale one answers 412 `version_conflict` and writes nothing. It also applies to a mode-only call (`numbering_mode` without `definition`): a stale one answers 412 and leaves the numbering mode unchanged.
          */
         post: operations["publishEntityTypeVersion"];
@@ -935,7 +960,7 @@ export interface components {
         PublishEntityTypeVersionRequest: {
             /** @description `gaps` or `gapless`. Alone, it changes the mode and publishes no version. */
             numbering_mode?: unknown;
-            /** @description `{schema, fixed_columns, states}`, see the metadata engine. */
+            /** @description `{schema, fixed_columns, states, layout}`, see the metadata engine and `EntityTypeLayout`. `layout` is optional: absent keeps the current one, `null` removes it. */
             definition?: unknown;
             /** @description `{id, version}` pins a number-format version, `null` returns to the default numbering; absent keeps the pinned version. Needs `definition`. */
             number_format?: unknown;
@@ -997,9 +1022,28 @@ export interface components {
                 id: string;
                 version: number;
             } | null;
+            /** @description The version's form layout; `null` is the default rendering. */
+            layout: components["schemas"]["EntityTypeLayout"] | null;
             /** Format: date-time */
             published_at: string;
             backfill?: components["schemas"]["BackfillStatus"];
+        };
+        /** @description How the type's form is arranged (ADR-014). A field is a top-level property name of the version's schema. Pinned and section fields are disjoint, each named at most once; a property named by neither renders in a trailing "Other" section. `portal.fields` holds every required property that has no default and is not the state or requester column. With `portal.steps`, every portal field is in a listed section or pinned. A layout names fields, never values. */
+        EntityTypeLayout: {
+            /** @description The shape's version, always 1. */
+            format: number;
+            pinned: string[];
+            sections: {
+                key: string;
+                title: string;
+                fields: string[];
+            }[];
+            /** @description The form a requester fills in; absent when the layout does not set one. */
+            portal?: {
+                fields: string[];
+                /** @description Section keys, in order; absent for a one-page form. */
+                steps?: string[];
+            };
         };
         EntityTypeSummary: {
             key: string;
@@ -1015,6 +1059,15 @@ export interface components {
             items: components["schemas"]["EntityTypeSummary"][];
             /** @description Present when more entity types follow; pass it as `cursor`. */
             next_cursor?: string;
+        };
+        MyTimeZone: {
+            /** @description The caller's own IANA time zone; `null` when none is set. */
+            time_zone: string | null;
+        };
+        /** @description Deliberately unconstrained here: the server reads the members itself and answers 400 `unknown_field` for any member but `time_zone`, 422 for a bad zone. Kept as the request bytes (`json.RawMessage`). */
+        PutMyTimeZoneRequest: {
+            /** @description An IANA time zone name, or `null` to clear it. */
+            time_zone?: unknown;
         };
         Me: {
             /**
@@ -1032,6 +1085,8 @@ export interface components {
             tenant_display_name: string | null;
             /** @description The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag. */
             tenant_time_zone: string;
+            /** @description The caller's own IANA time zone (ADR-013-A1), or null when none is set, which is the normal case: the console then shows the tenant's zone. Read and set through `/api/v1/me/time-zone`; `Me` carries no ETag. Only the caller's own value is ever returned. */
+            time_zone: string | null;
             /** @description Alias of the brokering IdP bound to the tenant; empty for a local login. */
             idp_alias: string;
             /** @description The caller's groups in this tenant, with each path relative to the tenant root. For display only: authorization keys on `groups` ids, never on a path. Paths are not unique across tenants and change when a group is renamed. Sorted by id; match entries by `id`, never by position. */
@@ -1475,6 +1530,82 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getMyTimeZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's own time zone. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of `{"principal_time_zone": <value or null>}`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTimeZone"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putMyTimeZone: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutMyTimeZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description The time zone now in force. */
+            200: {
+                headers: {
+                    /** @description ETag of the value now stored. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTimeZone"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The setting is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current value. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

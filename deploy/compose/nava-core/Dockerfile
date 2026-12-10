@@ -8,11 +8,14 @@ COPY sdk/ts/package.json ./sdk/ts/
 COPY widget/package.json ./widget/
 COPY ui/package.json ./ui/
 COPY forms-core/package.json ./forms-core/
+COPY tokens/package.json ./tokens/
 COPY console/package.json ./console/
 RUN npm ci --workspace @nava/sdk --workspace @nava/records-widget --workspace @nava/ui --workspace @nava/console
 COPY sdk/ts ./sdk/ts
 COPY widget ./widget
 COPY ui ./ui
+COPY forms-core ./forms-core
+COPY tokens ./tokens
 COPY console ./console
 RUN cd sdk/ts && npm run build && cd /src/widget && npm run build && npm run check:chunks && cd /src/console && npm run build
 FROM golang:1.27.4-alpine AS build

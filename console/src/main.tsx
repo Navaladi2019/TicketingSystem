@@ -7,9 +7,14 @@ import { createApi } from "./api/client"
 import { createQueryClient } from "./api/query"
 import { initSession, setCacheCleaner } from "./auth/session"
 import { I18nProvider, resolveLocale, useT } from "./i18n/i18n"
+import type { RouterExtras } from "./routes/router"
+import { createStarter } from "./start"
 import { onChunkLoadFailure } from "./reload-guard"
+import { followSystemTheme } from "./theme-mode"
 import { StatePanel } from "./states/states"
 import { TriangleAlertIcon } from "lucide-react"
+
+followSystemTheme()
 
 const root = createRoot(document.getElementById("root")!)
 
@@ -18,9 +23,13 @@ function ConfigFailed() {
   return <StatePanel testId="state-config" icon={<TriangleAlertIcon className="size-10" />} title={t("state.server.title")} body={t("state.error.config")} alert />
 }
 
+// S57 (TICK-1443): the drafts exist only in a `--mode drafts` build. VITE_NAVA_DRAFTS is unset in every
+// other build, so this compiles to nothing and the release bundle has no trace of src/drafts/.
+const startOnce = createStarter(initSession, import.meta.env.VITE_NAVA_DRAFTS ? async () => (await import("./drafts")).draftExtras : undefined)
+
 function Boot() {
   const [update, setUpdate] = React.useState(false)
-  const [ready, setReady] = React.useState<null | { api: ReturnType<typeof createApi>; session: Awaited<ReturnType<typeof initSession>>["session"]; queryClient: ReturnType<typeof createQueryClient> }>(null)
+  const [ready, setReady] = React.useState<null | { extras?: RouterExtras; api: ReturnType<typeof createApi>; session: Awaited<ReturnType<typeof initSession>>["session"]; queryClient: ReturnType<typeof createQueryClient> }>(null)
   const [failed, setFailed] = React.useState(false)
 
   React.useEffect(() => {
@@ -32,17 +41,21 @@ function Boot() {
       if (outcome === "update-available") setUpdate(true)
     }
     window.addEventListener("vite:preloadError", onPreloadError)
-    initSession().then(
-      ({ session, config }) => {
+    let live = true
+    startOnce().then(
+      ({ session, config, extras }) => {
+        if (!live) return
         buildId = config.build_id
         const queryClient = createQueryClient()
         setCacheCleaner(() => queryClient.clear())
-        setReady({ api: createApi(), session, queryClient })
-        void session.start()
+        setReady({ api: createApi(), session, queryClient, ...(extras ? { extras } : {}) })
       },
-      () => setFailed(true),
+      () => live && setFailed(true),
     )
-    return () => window.removeEventListener("vite:preloadError", onPreloadError)
+    return () => {
+      live = false
+      window.removeEventListener("vite:preloadError", onPreloadError)
+    }
   }, [])
 
   if (failed) {

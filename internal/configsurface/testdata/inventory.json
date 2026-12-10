@@ -17,7 +17,7 @@
   "type_definition": {
     "keywords": ["$schema", "additionalProperties", "default", "description", "enum", "format", "maxLength", "minLength", "properties", "required", "title", "type", "writeOnly"],
     "extensions": ["x-nava-filterable", "x-nava-immutable", "x-nava-rule", "x-nava-secret", "x-nava-unique", "x-nava-widget"],
-    "fields": ["fixed_columns", "key", "number_prefix", "numbering_mode", "schema", "states", "states.initial", "states.states", "states.transitions", "states.transitions.from", "states.transitions.label", "states.transitions.to"]
+    "fields": ["fixed_columns", "key", "layout", "layout.format", "layout.pinned", "layout.portal", "layout.portal.fields", "layout.portal.steps", "layout.sections", "layout.sections.fields", "layout.sections.key", "layout.sections.title", "number_prefix", "numbering_mode", "schema", "states", "states.initial", "states.states", "states.transitions", "states.transitions.from", "states.transitions.label", "states.transitions.to"]
   },
   "script": [],
   "deprecated": [],

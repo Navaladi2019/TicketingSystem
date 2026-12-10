@@ -54,6 +54,10 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
 - [S33: Tenant onboarding leaves a platform-only audit record](s33.md)
 - [S46: Console foundation: sign in, see who you are, sign out](s46.md)
+- [S47: Requester portal: raise and follow a request](s47.md)
+- [S54: Form layout in the ticket type definition](s54.md)
+- [S57: Draft screens: five future console screens to try on mock data](s57.md)
+- [S58: Your own time zone in the console](s58.md)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)

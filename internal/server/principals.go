@@ -123,28 +123,31 @@ func (h *handlers) ListPrincipals(ctx context.Context, req api.ListPrincipalsReq
 var errTenantTimeZoneMissing = errors.New("server: tenant time zone not visible to the caller")
 
 // callerNames is the caller's own principals.display_name, the tenant's
-// display name (each nil when unset) and the tenant's time zone. With no
-// database the names are nil and the zone is "UTC", the column default. One
-// statement in the one transaction /me already opens: the scalar subqueries
-// always return one row, and a row the caller cannot see is NULL (ADR-013-E1
-// E1-10). A NULL zone is errTenantTimeZoneMissing (ADR-013-E2 E2-2, E2-3).
-func (h *handlers) callerNames(ctx context.Context, p identity.Principal) (name, tenantName *string, timeZone string, err error) {
+// display name (each nil when unset), the tenant's time zone and the caller's
+// own (userZone, nil when none is set). With no database the names and userZone
+// are nil and the zone is "UTC", the column default. One statement in the one
+// transaction /me already opens: the scalar subqueries always return one row,
+// and a row the caller cannot see is NULL (ADR-013-E1 E1-10). A NULL tenant
+// zone is errTenantTimeZoneMissing (ADR-013-E2 E2-2, E2-3); a NULL own zone is
+// normal (ADR-013-A1 A1-3).
+func (h *handlers) callerNames(ctx context.Context, p identity.Principal) (name, tenantName *string, timeZone string, userZone *string, err error) {
 	if h.pool == nil {
-		return nil, nil, "UTC", nil
+		return nil, nil, "UTC", nil, nil
 	}
 	var tz *string
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT
 			(SELECT NULLIF(display_name, '') FROM principals WHERE tenant_id = $1 AND id = $2),
 			(SELECT display_name FROM tenants WHERE id = $1),
-			(SELECT time_zone FROM tenants WHERE id = $1)`,
-			p.TenantID, p.PrincipalID).Scan(&name, &tenantName, &tz)
+			(SELECT time_zone FROM tenants WHERE id = $1),
+			(SELECT time_zone FROM principal_preferences WHERE tenant_id = $1 AND principal_id = $2)`,
+			p.TenantID, p.PrincipalID).Scan(&name, &tenantName, &tz, &userZone)
 	})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("server: caller names: %w", err)
+		return nil, nil, "", nil, fmt.Errorf("server: caller names: %w", err)
 	}
 	if tz == nil {
-		return nil, nil, "", errTenantTimeZoneMissing
+		return nil, nil, "", nil, errTenantTimeZoneMissing
 	}
-	return name, tenantName, *tz, nil
+	return name, tenantName, *tz, userZone, nil
 }

@@ -342,7 +342,26 @@ func TestParseCreateSecretUnwrapsToSecretInContent(t *testing.T) {
 	}
 	var err error = perr
 	var secret *entitytypes.SecretInContentError
-	if !errors.As(err, &secret) || secret.Path != "/properties/pw/default" {
-		t.Fatalf("err = %v, want a SecretInContentError at /properties/pw/default", err)
+	if !errors.As(err, &secret) || secret.Path != "/schema/properties/pw/default" {
+		t.Fatalf("err = %v, want a SecretInContentError at /schema/properties/pw/default", err)
+	}
+}
+
+// TICK-1455: a secret's pointer is in the request's own coordinates. Only
+// number_format sits outside definition.
+func TestSecretPointerIsTheRequestsOwn(t *testing.T) {
+	for doc, want := range map[string]string{
+		"/schema/properties/pw/default": "/definition/schema/properties/pw/default",
+		"/layout/sections/0/title":      "/definition/layout/sections/0/title",
+		"/states/states/0":              "/definition/states/states/0",
+		"/fixed_columns/x":              "/definition/fixed_columns/x",
+		"/number_format/compiled/head":  "/number_format/compiled/head",
+		"/number_format":                "/number_format",
+	} {
+		h := &handlers{log: slog.New(slog.DiscardHandler)}
+		pe := h.secretProblem(t.Context(), &entitytypes.SecretInContentError{Path: doc, Reason: "secret_shape"}, errors.New("x"))
+		if len(pe.fields) != 1 || pe.fields[0].Pointer != want {
+			t.Errorf("%s: fields = %+v, want %s", doc, pe.fields, want)
+		}
 	}
 }

@@ -20,8 +20,9 @@ import { BriefcaseIcon, InboxIcon, SettingsIcon } from "lucide-react"
 import { signOut, switchTenant } from "~/auth/session"
 import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
-import { areasFor, useMe, type Area } from "~/hooks/useMe"
+import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
+import { TimeZoneDialog } from "~/profile/TimeZoneDialog"
 import { NavaProblem, type Me } from "@nava/sdk"
 import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
 
@@ -67,6 +68,7 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const current = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
   const name = userLabel(t, me)
+  const [zoneOpen, setZoneOpen] = React.useState(false)
   return (
     <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
       <SidebarTrigger />
@@ -97,16 +99,18 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
               ))}
             </DropdownMenuGroup>
           ) : null}
+          <DropdownMenuItem onSelect={() => setZoneOpen(true)}>{t("profile.timeZone.menu")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void switchTenant()}>{t("header.switchTenant")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => signOut()}>{t("header.signOut")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <TimeZoneDialog open={zoneOpen} onOpenChange={setZoneOpen} />
     </header>
   )
 }
 
 /** Area-specific sidebar content (Queues, Entity types...). Each later area supplies its own sections. */
-export type NavSections = Partial<Record<Area, React.ReactNode>>
+export type NavSections = Partial<Record<Area | "drafts", React.ReactNode>>
 
 function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.ReactNode }) {
   const t = useT()
@@ -131,7 +135,7 @@ function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.R
 export function Shell({ navSections = {} }: { navSections?: NavSections }) {
   const me = useMe()
   const path = useRouterState({ select: (s) => s.location.pathname })
-  const currentArea = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
+  const currentArea: Area | "drafts" | undefined = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to)) ?? (path.startsWith("/drafts") ? "drafts" : undefined)
   if (me.isPending) {
     return (
       <div className="grid min-h-svh place-items-center">
@@ -148,12 +152,16 @@ export function Shell({ navSections = {} }: { navSections?: NavSections }) {
       </div>
     )
   }
-  const areas = areasFor(me.data)
+  return <ShellBody me={me.data} navSections={navSections} currentArea={currentArea} />
+}
+
+function ShellBody({ me, navSections, currentArea }: { me: Me; navSections: NavSections; currentArea: Area | "drafts" | undefined }) {
+  const { areas } = useAreas(me)
   return (
     <SidebarProvider defaultOpen={typeof window === "undefined" ? true : window.innerWidth >= 1024}>
-      <Nav areas={areas} me={me.data} sections={currentArea ? navSections[currentArea] : null} />
+      <Nav areas={areas} me={me} sections={currentArea ? navSections[currentArea] : null} />
       <SidebarInset>
-        <Header me={me.data} areas={areas} />
+        <Header me={me} areas={areas} />
         <main className="flex-1 p-6">
           <Outlet />
         </main>

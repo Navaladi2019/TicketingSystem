@@ -187,8 +187,8 @@ timeout again unless it has new measurements. The order to try:
 1. Move a shared-group package to `NAVA_IT_SOLO`. One that uses the pooled
    PgBouncer (`records/pipeline`) gets a PgBouncer of its own per cluster
    (TICK-1228); one that uses the noprep PgBouncer (`pooltest`) cannot move.
-2. Split a solo package that is over about 70 % of the per-process Go
-   `-timeout` (11m, so about 460 s) into more processes. This is
+2. Split a solo package that is over about 460 s on a fast runner (55 % of
+   the per-process Go `-timeout`, 14m) into more processes. This is
    the `<package>:<n>` shard count of its `NAVA_IT_SOLO` entry (TICK-1228;
    `NAVA_IT_SOLO_SHARDS` is the count for an entry without one).
 3. Add `DBTEST_SHARDS` when a dbtest shard becomes the longest group.
@@ -405,11 +405,13 @@ exactly once, and logs each shard's package time against the timeout
 (`solo-server-1: package time <seconds>s of 8m`).
 
 **Integration timeout and the log (TICK-225).** Every `go test` in the script
-runs with `-timeout 11m` (6m until TICK-1021: `internal/server` took 348 s on
+runs with `-timeout 14m` (6m until TICK-1021: `internal/server` took 348 s on
 run 44760743332, 12 s from the panic; 8m until TICK-1100: run 45012776252 ran
-1.57x slower on westus2 runners and timed out twice with no test failing),
-against the job's `timeout-minutes: 15`. When green runs of the slowest package
-go over about 70 % of the limit, split the package instead of raising it again;
+1.57x slower on westus2 runners and timed out twice with no test failing; 11m
+until TICK-1451: the same solo groups took 345 to 632 s by runner speed alone,
+and run 48427996186 hit 11m with no test failing), against the job's
+`timeout-minutes: 20`. When green runs of the slowest package on a fast runner
+go over about 460 s, split the package instead of raising it again;
 the numbers below are TICK-225's, when the job had 10. A green run
 starts its tests about 2 minutes into the job (set-up 17 s, clusters and test
 compile 85 to 100 s) and they take under a minute, so 6 minutes is several
@@ -540,7 +542,7 @@ Renovate).**
 | A build-tagged test file stops compiling and CI stays green, because `go vet` and `go test` build untagged files only and the tagged suites run only in the stack jobs (TICK-286 finding 4: a duplicate `onboardPostRaw` behind `identitystack && acceptance` on `main`) | `vet-tags` in the lint job (`tools/ci/buildtags`, TICK-320): finds every module (each `go.mod` outside `testdata`), reads every `//go:build` line, takes for each file every minimal set of custom tags that builds it (one for `a && b`, one per side of `a || b`; GOOS, GOARCH and `go1.N` take their linux/amd64 values), and runs `go vet -tags <set> ./...` in the module once per distinct set, so a new tag or module is covered with no edit. A file with more than 16 custom tags fails the step instead of being skipped. `TestBrokenTaggedFileFails` vets a fixture whose `stacktag && accept` test redeclares a `stacktag` helper and expects exactly that set to fail; `TestRepositoryCoversTheAcceptanceTag` keeps the `acceptance,identitystack` set discovered. Tags are never combined beyond what one file needs, so two tags no file uses together are not built together |
 | A security-path change goes without the D-P10 review | `review-paths` prints the summary lines on every PR (fixture: a PR touching `db/`) |
 | A registered isolation suite runs zero tests and CI stays green (a `TestMain` exiting before `m.Run`, a step dropping `-tags`) | `tools/ci/suiteran` (TICK-230) wraps `go test -json` in `test`, `temporal-server-test`, `test-integration`, `isolation`, `stack-test-identity` and `stack-test-sdk`: every `cto_signoff.isolation_tests` file whose package ran and whose build constraints hold for the step's `-tags` must have at least one of its tests pass or fail. Fixtures in `tools/ci/suiteran/testdata/fixture`; `TestEveryRegisteredSuiteHasACheckedStep` fails when a registered suite has no step whose `-tags` builds it |
-| An integration test hangs and the cancelled job's log is empty, so nobody can tell which test | `go test -timeout 11m` in `test-integration.sh` (below the job's 15 minutes; 8m until TICK-1100, 6m and 10 until TICK-1021) and the groups' output streamed through `tools/ci/testlog` (TICK-225). Unit tests in `tools/ci/testlog`; the hang itself was proven once on a throwaway PR (not merged) |
+| An integration test hangs and the cancelled job's log is empty, so nobody can tell which test | `go test -timeout 14m` in `test-integration.sh` (below the job's 20 minutes; 11m until TICK-1451, 8m until TICK-1100, 6m and 10 until TICK-1021) and the groups' output streamed through `tools/ci/testlog` (TICK-225). Unit tests in `tools/ci/testlog`; the hang itself was proven once on a throwaway PR (not merged) |
 | A shallow clone passes `check-openapi` with nothing to compare against | `check-openapi` fails when `BASE` is missing |
 | A merge to `main` during a PR's run makes `check-openapi` report a removal the PR never made (run 45917518839) | `check-openapi.sh` uses `HEAD^1` on `pull_request`, or the merge-base with `BASE` when HEAD is the PR tip; `test-check-openapi-base` |
 | A change to `nava.interpreter` breaks determinism, so runs already in flight fail on their next workflow task after a deploy (Epic 09 AC2) | The replay gate in the `unit` job (`make test`), below: `TestReplayRecordedHistories` replays every history under `internal/workflow/testdata/histories/`; `TestHistoriesAppendOnly` keeps the ones on `main` unchanged; `TestHistoriesHoldReferencesOnly` keeps them references only (ADR-001 R1) |
@@ -857,12 +859,12 @@ copies the binary onto the real final stage.
 | Run | Images |
 |---|---|
 | Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
 | Any other PR, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
 The `changes` job decides (`cichanged -images`, through `make ci-stages`'s
-`images` output); `TestClassifyImages` and the `TestCIStages` Dockerfile
+`images` output); `TestClassifyImages`, `TestClassifyImagesWorkspaces` and the `TestCIStages` Dockerfile
 scenario test the rule. `TestDockerfileCIMatchesRealFinalStages` fails when a
 `Dockerfile.ci` target and the real final stage differ in base image, UID,
 user, binary path, entrypoint or exposed ports;

@@ -109,6 +109,9 @@ roles:
       idempotency_keys: { SELECT: [], INSERT: [], UPDATE: [state, response_status, response_body, lease_until, response_headers] }
       # Tenant resolution (A.1 step 3, T17) and the principal's groups.
       principals: { SELECT: [] }
+      # TICK-1451 (ADR-013-A1): a person's own time zone. UPDATE leaves out tenant_id,
+      # principal_id and principal_kind, so a row cannot move to another principal. No DELETE.
+      principal_preferences: { SELECT: [], INSERT: [], UPDATE: [time_zone, updated_at] }
       groups: { SELECT: [] }
       group_members: { SELECT: [] }
       org_units: { SELECT: [] }
@@ -135,7 +138,7 @@ roles:
       entity_definition_versions:
         SELECT: []
         INSERT: [tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat,
-                 published_by, published_at, number_format_id, number_format_version, number_compiled]
+                 published_by, published_at, number_format_id, number_format_version, number_compiled, layout]
       # ACLs and shares (P3-30, TICK-615): immutable, insert-only.
       # ADR-010-A1 A1-3 (TICK-940): the one role that publishes an ACL.
       acl_versions: { SELECT: [], INSERT: [] }

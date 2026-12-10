@@ -90,7 +90,7 @@ components:
   schemas:
     Me:
       type: object
-      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name, tenant_time_zone]
+      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name, tenant_time_zone, time_zone]
       properties:
         user_id:
           type: string
@@ -119,6 +119,13 @@ components:
             The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin.
             Every member of the tenant sees it; never null. The settings route
             stays tenant-admin only and `Me` carries no ETag.
+        time_zone:
+          type: [string, "null"]
+          description: >
+            The caller's own IANA time zone (ADR-013-A1), or null when none is
+            set, which is the normal case: the console then shows the tenant's
+            zone. Read and set through `/api/v1/me/time-zone`; `Me` carries no
+            ETag. Only the caller's own value is ever returned.
         idp_alias:
           type: string
           description: Alias of the brokering IdP bound to the tenant; empty for a local login.

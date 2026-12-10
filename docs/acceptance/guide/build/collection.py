@@ -1614,6 +1614,188 @@ test('ops, readable, writable', () => expect(N.json()).to.have.all.keys('ops', '
     }
 
 
+# --------------------------------------------------------------------------- S58
+def s58():
+    me = "{{core_url}}/api/v1/me"
+    tz = "{{core_url}}/api/v1/me/time-zone"
+    ifm = LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/me/time-zone', 'alice_token');"
+    key = lambda k: {"Idempotency-Key": "tick1451-s58-{{s58_run}}-" + k}
+    return {
+        "dir": "S58", "name": "S58 own time zone",
+        "desc": "Story S58, TICK-1450 (ADR-013-A1): a signed-in person reads and sets their own display time zone through `/api/v1/me/time-zone`, and `Me.time_zone` returns it. Needs `tools/seed.sh`. Alice (tenant A) and Bob (tenant B) are ordinary users. The folder ends by clearing Alice's zone, so it can run again.",
+        "items": [
+            token("S58.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token",
+                  extra="bru.setVar('s58_run', Math.random().toString(16).slice(2, 10));"),
+            token("S58.2 Sign in as agent@tenant-b (Bob)", "bob_username", "bob_password", "bob_token"),
+            req("S58.3 Alice reads her zone", "GET", tz, auth="alice_token",
+                desc="`time_zone` is a string or `null` (null is normal: the tenant's zone then applies). The `ETag` is what `PUT` takes in `If-Match`.",
+                tests="""N.status(200);
+test('time_zone is a string or null', () => expect(N.json().time_zone === null || typeof N.json().time_zone === 'string').to.eql(true));
+test('an ETag is sent', () => expect(N.header('ETag')).to.be.a('string'));"""),
+            req("S58.4 Alice sets Europe/Berlin", "PUT", tz, auth="alice_token", headers=key("set"), body={"time_zone": "Europe/Berlin"}, pre=ifm,
+                desc="The `If-Match` is the `ETag` of S58.3's read, fetched again by the pre-request script.",
+                tests="""N.status(200);
+test('the zone is in force', () => expect(N.json().time_zone).to.eql('Europe/Berlin'));"""),
+            req("S58.5 Alice's /me returns it", "GET", me, auth="alice_token",
+                tests="""N.status(200);
+test('Me.time_zone is her own zone', () => expect(N.json().time_zone).to.eql('Europe/Berlin'));
+test('Me.tenant_time_zone is still a string', () => expect(N.json().tenant_time_zone).to.be.a('string'));"""),
+            req("S58.6 Bob's /me does not return Alice's zone", "GET", me, auth="bob_token",
+                desc="Another person in another tenant has their own setting.",
+                tests="""N.status(200);
+test('not the zone Alice set', () => expect(N.json().time_zone).to.not.eql('Europe/Berlin'));
+bru.setVar('s58_bob', N.json().user_id);"""),
+            problem_req("S58.7 A stale If-Match: 412", "PUT", tz, "version_conflict", 412, auth="alice_token",
+                        headers={**key("stale"), "If-Match": '"stale"'}, body={"time_zone": "Asia/Tokyo"},
+                        desc="Nothing is written; the current `ETag` is in the response."),
+            problem_req("S58.8 No If-Match: 428", "PUT", tz, "if_match_required", 428, auth="alice_token",
+                        headers=key("nomatch"), body={"time_zone": "Asia/Tokyo"}),
+            problem_req("S58.9 An unknown zone: 422", "PUT", tz, "invalid_time_zone", 422, auth="alice_token",
+                        headers=key("mars"), body={"time_zone": "Mars/Olympus"}, pre=ifm,
+                        desc="`errors[].pointer` is `/time_zone`; nothing is written."),
+            problem_req("S58.10 `Local`: 422", "PUT", tz, "invalid_time_zone", 422, auth="alice_token",
+                        headers=key("local"), body={"time_zone": "Local"}, pre=ifm,
+                        desc="`Local` is the server's zone, not a zone name."),
+            problem_req("S58.11 A body naming another person: 400", "PUT", tz, "unknown_field", 400, auth="alice_token",
+                        headers=key("pid"), body={"time_zone": "Asia/Tokyo", "principal_id": "{{s58_bob}}"}, pre=ifm,
+                        desc="The person is the token's. A `principal_id` or `tenant_id` in the body is refused before anything else, and echoed nowhere."),
+            problem_req("S58.12 No Idempotency-Key: 400", "PUT", tz, "validation_failed", 400, auth="alice_token",
+                        body={"time_zone": "Asia/Tokyo"}, pre=ifm),
+            problem_req("S58.13 Read with no token: 401", "GET", tz, "invalid_token", 401),
+            problem_req("S58.14 Set with no token: 401", "PUT", tz, "invalid_token", 401, headers=key("anon"), body={"time_zone": "UTC"}),
+            req("S58.15 Alice clears her zone", "PUT", tz, auth="alice_token", headers=key("clear"), body={"time_zone": None}, pre=ifm,
+                desc="`null` clears it: the row is kept with a null zone, and the tenant's zone applies again.",
+                tests="""N.status(200);
+test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
+        ],
+    }
+
+
+# --------------------------------------------------------------------------- S54
+def s54():
+    """Folder S54: the story's four acceptance steps (TICK-1424, kit TICK-1425)."""
+    inc = "{{core_url}}/api/v1/entity-types/incident"
+    recs = "{{core_url}}/api/v1/records/incident"
+    key = lambda k: {"Idempotency-Key": "tick1425-s54-{{s54_run}}-" + k}
+    placeholder = {"definition": "set by the pre-request script (built from the current incident version)"}
+    # The story's layout: pinned Priority and Category, sections Location and
+    # Device, a two-step portal form. body(layout) is a publish body for the
+    # schema S54.4 read, with the four properties the template does not have.
+    build = LOAD_PRE + r"""
+const good = {
+  format: 1, pinned: ['priority', 'category'],
+  sections: [
+    { key: 'location', title: 'Location', fields: ['short_description', 'site', 'room'] },
+    { key: 'device', title: 'Device', fields: ['device_name', 'description'] },
+  ],
+  portal: { fields: ['short_description', 'category', 'site', 'device_name'], steps: ['location', 'device'] },
+};
+const body = (layout) => {
+  const schema = JSON.parse(bru.getVar('s54_schema'));
+  for (const [k, title] of [['category', 'Category'], ['site', 'Site'], ['room', 'Room'], ['device_name', 'Device name']])
+    schema.properties[k] = schema.properties[k] || { type: 'string', title, maxLength: 100 };
+  const def = { schema, fixed_columns: JSON.parse(bru.getVar('s54_fixed')), states: JSON.parse(bru.getVar('s54_states')) };
+  if (layout !== undefined) def.layout = layout;
+  return JSON.stringify({ definition: def });
+};
+"""
+    layout_is = """
+const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+test('the layout published in S54.6', () => expect(JSON.stringify(sorted(N.json().layout))).to.eql(JSON.stringify(sorted(JSON.parse(bru.getVar('s54_layout'))))));"""
+    count = """N.status(200);
+const stamp = N.json().items.map(r => r.id + ' v' + r.version + ' schema ' + r.schema_version + ' ' + r.updated_at).sort().join('\\n');"""
+    refused = lambda n, name, layout, pointer, rule, k, desc: problem_req(
+        f"S54.{n} Step 3: {name}: 422", "POST", inc + "/versions", "invalid_layout", 422, auth="admin_a_token",
+        headers=key(k), body=placeholder, pre=build + f"req.setBody(body({layout}));", desc=desc,
+        extra=f"""test('the one error is {pointer}, rule {rule}', () => {{
+  expect((N.json().errors || []).map(e => e.pointer + ' ' + e.rule)).to.eql(['/definition/layout{pointer} {rule}']);
+}});""")
+    unchanged = """N.status(200);
+test('still the version S54.6 published', () => expect(N.json().version).to.eql(Number(bru.getVar('s54_new'))));""" + layout_is
+    return {
+        "dir": "S54", "name": "S54 form layout",
+        "desc": "Story S54, TICK-1424 (ADR-014 L1-L4): a tenant admin publishes a form layout on the incident type and reads it back; a wrong layout is refused at the bad field; no ticket changes. Needs `tools/seed.sh`. The seeded incident type has no Category, Site, Room or Device name, so S54.6 adds them as optional properties with its first layout. The folder ends by removing the layout, so it can run again. Step 4 compares the newest 100 incidents, so let nothing else write incidents while it runs.",
+        "items": [
+            token("S54.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s54_run', Math.random().toString(16).slice(2, 10));"),
+            token("S54.2 Sign in as agent@tenant-a (Alice, not an admin)", "alice_username", "alice_password", "alice_token"),
+            token("S54.3 Sign in as agent@tenant-b (Bob, tenant B)", "bob_username", "bob_password", "bob_token"),
+            req("S54.4 The current incident version", "GET", inc, auth="admin_a_token",
+                desc="Kept for the publish bodies.",
+                tests="""N.status(200);
+const b = N.json();
+test('the body carries a layout member', () => expect(b).to.have.property('layout'));
+bru.setVar('s54_prev', String(b.version));
+bru.setVar('s54_schema', N.rawMember(N.text(), 'schema'));
+bru.setVar('s54_fixed', JSON.stringify(b.fixed_columns));
+bru.setVar('s54_states', JSON.stringify(b.states));
+bru.setVar('s54_backfill', JSON.stringify(b.backfill || null));"""),
+            req("S54.5 Alice creates an incident", "POST", recs, auth="alice_token",
+                headers=key("ticket"), body={"data": {"short_description": "S54 {{s54_run}} a ticket from before the layout"}},
+                desc="So that step 4 has a ticket to compare.", tests="N.status(201);\nbru.setVar('s54_rec', N.json().id);"),
+            req("S54.5a Step 4, before: the tickets", "GET", recs + "?limit=100", auth="admin_a_token",
+                desc="Id, version, schema version and `updated_at` of each.",
+                tests=count + """
+test('the ticket of S54.5 is there', () => expect(stamp).to.include(bru.getVar('s54_rec')));
+bru.setVar('s54_records', stamp);"""),
+            req("S54.6 Step 1: publish the layout: 201", "POST", inc + "/versions", auth="admin_a_token",
+                headers=key("publish"), body=placeholder,
+                pre=build + "bru.setVar('s54_layout', JSON.stringify(good));\nbru.setVar('s54_body', body(good));\nreq.setBody(body(good));",
+                desc="Pinned Priority and Category, sections Location and Device, a two-step portal form.",
+                tests="""N.status(201);
+const b = N.json();
+test('the next version, current, compatible', () => {
+  expect(b.version).to.eql(Number(bru.getVar('s54_prev')) + 1);
+  expect(b.current).to.eql(true);
+  expect(b.compat).to.eql('compatible');
+});
+bru.setVar('s54_new', String(b.version));""" + layout_is),
+            req("S54.7 Step 1: the same request again: the stored answer", "POST", inc + "/versions", auth="admin_a_token",
+                headers=key("publish"), body=placeholder, pre="req.setBody(bru.getVar('s54_body'));",
+                desc="The same `Idempotency-Key`: no second version.",
+                tests="""N.status(201);
+test('the same version', () => expect(N.json().version).to.eql(Number(bru.getVar('s54_new'))));"""),
+            req("S54.8 Step 2: read the type: the layout comes back; no backfill job started", "GET", inc, auth="alice_token",
+                desc="Any user of the tenant reads it.",
+                tests=unchanged + """
+test('the newest backfill job is the one from before, or none', () => expect(JSON.stringify(N.json().backfill || null)).to.eql(bru.getVar('s54_backfill')));"""),
+            req("S54.9 Step 2: version 1 has no layout", "GET", inc + "/versions/1", auth="alice_token",
+                tests="""N.status(200);
+test('layout is null', () => expect(N.json().layout).to.eql(null));"""),
+            refused(10, "seven pinned fields", "{ ...good, pinned: ['priority', 'category', 'state', 'requester', 'assignee', 'assignment_group', 'room'], sections: [], portal: undefined }",
+                    "/pinned", "max_items", "seven", "At most six fields are pinned."),
+            refused(11, "a required field left out of the portal", "{ ...good, portal: { fields: ['category'] } }",
+                    "/portal/fields", "required:short_description", "portal", "`short_description` is required and has no default, so a requester must be able to fill it in."),
+            refused(12, "a field that does not exist", "{ ...good, pinned: ['priority', 'no_such_field'], portal: undefined }",
+                    "/pinned/1", "unknown_property", "unknown", "Every field is a property of the version being published."),
+            problem_req("S54.13 Alice publishes a layout: 403", "POST", inc + "/versions", "forbidden", 403, auth="alice_token",
+                        headers=key("alice"), body=placeholder, pre=build + "req.setBody(body(good));",
+                        desc="Only a tenant admin publishes."),
+            problem_req("S54.14 A stale If-Match: 412", "POST", inc + "/versions", "version_conflict", 412, auth="admin_a_token",
+                        headers={**key("stale"), "If-Match": 'W/"{{s54_prev}}"'}, body=placeholder, pre=build + "req.setBody(body({ format: 1 }));",
+                        desc="Based on the version before S54.6."),
+            req("S54.15 Step 3: nothing was published", "GET", inc, auth="admin_a_token", tests=unchanged),
+            req("S54.16 Bob (tenant B) does not see the layout", "GET", inc, auth="bob_token",
+                desc="Tenant B has its own incident type.",
+                tests="""N.status(200);
+test("not tenant A's layout", () => expect(N.json().layout).to.eql(null));"""),
+            req("S54.17 A publish without a layout keeps it", "POST", inc + "/versions", auth="admin_a_token",
+                headers=key("keep"), body=placeholder, pre=build + "req.setBody(body(undefined));",
+                tests="""N.status(201);
+test('compatible', () => expect(N.json().compat).to.eql('compatible'));""" + layout_is),
+            req("S54.18 Step 4, after: the tickets are unchanged", "GET", recs + "?limit=100", auth="admin_a_token",
+                desc="After three new versions: the same tickets, each with the same version, schema version and `updated_at` as in S54.5a.",
+                tests=count + """
+test('the same tickets, none touched', () => expect(stamp).to.eql(bru.getVar('s54_records')));"""),
+            req("S54.19 The admin removes the layout", "POST", inc + "/versions", auth="admin_a_token",
+                headers=key("clear"), body=placeholder, pre=build + "req.setBody(body(null));",
+                desc="`layout: null` goes back to the default rendering, so the folder can run again.",
+                tests="""N.status(201);
+test('compatible, no layout', () => { expect(N.json().compat).to.eql('compatible'); expect(N.json().layout).to.eql(null); });"""),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S10
 def s10():
     lst = "{{core_url}}/api/v1/records/incident"
@@ -2720,10 +2902,11 @@ test('the publish: config, by the admin, source user, version n-1 to n, the cont
   expect(pub).to.not.have.property('actor_system');
   expect(pub.source).to.eql('user');
   expect(pub.version_before).to.eql(Number(bru.getVar('s14_prev')));
-  expect(pub.content_sha256).to.eql(bru.getVar('s14_new_sha'));
+  expect(pub.content_sha256).to.match(/^[0-9a-f]{64}$/);
+  expect(pub.content_sha256, 'it covers more than the schema').to.not.eql(bru.getVar('s14_new_sha'));
   expect(pub.backfilled).to.eql(false);
   expect(pub.diff).to.be.an('array');
-  expect(pub.diff.map(o => o.op + ' ' + o.path)).to.include('add /properties/impact_s14_' + bru.getVar('s14_run'));
+  expect(pub.diff.map(o => o.op + ' ' + o.path)).to.include('add /schema/properties/impact_s14_' + bru.getVar('s14_run'));
 });
 test('the record entries: record domain, by Alice, source user, on the published incident type', () => [cr, up].forEach(e => {
   expect(e.domain, e.action).to.eql('record');
@@ -6210,7 +6393,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s54, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

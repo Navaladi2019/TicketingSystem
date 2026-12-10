@@ -35,16 +35,34 @@ export type RecordHistory = components["schemas"]["RecordHistory"];
 export type AuditEntryList = components["schemas"]["AuditEntryList"];
 export type AuditListOptions = NonNullable<operations["listAuditEntries"]["parameters"]["query"]>;
 
+export type EntityTypeSummary = components["schemas"]["EntityTypeSummary"];
+export type EntityTypeList = components["schemas"]["EntityTypeList"];
+export type Capabilities = components["schemas"]["Capabilities"];
+export type Comment = components["schemas"]["Comment"];
+export type CommentList = components["schemas"]["CommentList"];
+
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
+/** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
+export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
 
 /** The most ids `GET /principals` takes in one call. */
 export const PRINCIPALS_MAX_IDS = 100;
 
 export interface NavaClient {
   /** The caller as the access token resolved it (`GET /me`). */
-  me: { get(): Promise<Me> };
+  me: {
+    get(): Promise<Me>;
+    /** The caller's own time zone and its ETag (`GET /me/time-zone`). */
+    getTimeZone(): Promise<MyTimeZone>;
+    /**
+     * Sets (an IANA name) or clears (`null`) the caller's own time zone. `etag` is the one from
+     * `getTimeZone` or the last `setTimeZone`. One `Idempotency-Key` per submit: pass the same one
+     * on a retry. A stale ETag is a 412 NavaProblem, a bad zone a 422.
+     */
+    setTimeZone(zone: string | null, o: { etag: string; idempotencyKey?: string }): Promise<MyTimeZone>;
+  };
   principals: {
     /** Display names for up to 100 ids; ids that do not resolve in the caller's tenant are absent. */
     list(ids: readonly string[]): Promise<PrincipalName[]>;
@@ -62,6 +80,12 @@ export interface NavaClient {
     update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
     /** One page of a record's change history, newest first, shaped by the caller's field masks. */
     history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
+    /** A record's comments, oldest first. A caller without the ACL op `internal` gets public comments only. */
+    comments: {
+      list(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<CommentList>;
+      /** One `Idempotency-Key` per submission: pass the same key when retrying it. */
+      add(type: string, id: string, body: string, opts?: { visibility?: "public" | "internal"; idempotencyKey?: string }): Promise<Comment>;
+    };
   };
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
@@ -70,6 +94,10 @@ export interface NavaClient {
   entityTypes: {
     /** The current published version, including its JSON Schema. */
     get(key: string): Promise<EntityTypeVersion>;
+    /** One page of the tenant's entity types, ordered by key. */
+    list(opts?: { cursor?: string; limit?: number }): Promise<EntityTypeList>;
+    /** What the caller can do with records of the type (a hint for a screen; every request is still authorized). */
+    capabilities(key: string): Promise<Capabilities>;
   };
 }
 
@@ -128,6 +156,17 @@ export function createClient(opts: ClientOptions): NavaClient {
     me: {
       async get() {
         return check(await api.GET("/api/v1/me")).data;
+      },
+      async getTimeZone() {
+        const r = await api.GET("/api/v1/me/time-zone");
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async setTimeZone(zone, o) {
+        const r = await api.PUT("/api/v1/me/time-zone", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: { time_zone: zone },
+        });
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
       },
     },
     principals: {
@@ -190,6 +229,22 @@ export function createClient(opts: ClientOptions): NavaClient {
         });
         return check(r).data;
       },
+
+      comments: {
+        async list(type, id, o = {}) {
+          const r = await api.GET("/api/v1/records/{entity}/{id}/comments", {
+            params: { path: { entity: type, id }, query: { cursor: o.cursor, limit: o.limit } },
+          });
+          return check(r).data;
+        },
+        async add(type, id, body, o = {}) {
+          const r = await api.POST("/api/v1/records/{entity}/{id}/comments", {
+            params: { path: { entity: type, id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+            body: { visibility: o.visibility ?? "public", body },
+          });
+          return check(r).data;
+        },
+      },
     },
     audit: {
       async listPage(o = {}) {
@@ -199,6 +254,12 @@ export function createClient(opts: ClientOptions): NavaClient {
     entityTypes: {
       async get(key) {
         return check(await api.GET("/api/v1/entity-types/{key}", { params: { path: { key } } })).data;
+      },
+      async list(o = {}) {
+        return check(await api.GET("/api/v1/entity-types", { params: { query: { cursor: o.cursor, limit: o.limit } } })).data;
+      },
+      async capabilities(key) {
+        return check(await api.GET("/api/v1/entity-types/{key}/capabilities", { params: { path: { key } } })).data;
       },
     },
   };

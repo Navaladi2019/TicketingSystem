@@ -11,7 +11,7 @@
 //     record cannot pass).
 // See README.md for how a screen task registers its screens.
 import { randomUUID } from "node:crypto"
-import type { Download, Page, Request, Response } from "@playwright/test"
+import type { APIResponse, Download, Page, Request, Response, Route } from "@playwright/test"
 
 /** The seeded canary, as a screen's path and steps see it. */
 export interface Canary {
@@ -74,6 +74,24 @@ export function registeredScreens(): readonly Screen[] {
   return screens
 }
 
+/**
+ * The base64 and base64url characters that v alone decides when it sits at byte offset 1 or 2 of a larger
+ * value (a JWT payload, a cookie): the whole 4-character groups of base64("x"+v) and base64("xx"+v) after
+ * the first group. The first group and the last partial group also hold neighbouring bytes (N3).
+ */
+function innerBase64(v: string): string[] {
+  const out: string[] = []
+  for (const prefix of ["x", "xx"]) {
+    const bytes = Buffer.from(prefix + v)
+    const groups = Math.floor(bytes.length / 3)
+    for (const enc of ["base64", "base64url"] as const) {
+      const inner = bytes.toString(enc).slice(4, groups * 4)
+      if (inner.length > 0) out.push(inner)
+    }
+  }
+  return out
+}
+
 /** The encodings of v the body, URL, DOM and storage checks look for. */
 export function encodings(v: string): string[] {
   const hex = (c: string) => c.charCodeAt(0).toString(16).padStart(2, "0")
@@ -86,6 +104,7 @@ export function encodings(v: string): string[] {
     [...v].map((c) => "%" + hex(c)).join(""),
     Buffer.from(v).toString("base64").replace(/=+$/, ""),
     Buffer.from(v).toString("base64url"),
+    ...innerBase64(v),
   ].filter((e, i, all) => all.indexOf(e) === i)
 }
 
@@ -112,7 +131,8 @@ function auditKeyHits(body: unknown, key: string): string[] {
   const out: string[] = []
   for (const e of items) {
     for (const op of Array.isArray(e.diff) ? (e.diff as { path?: string; value?: unknown }[]) : []) {
-      if (typeof op.path === "string" && op.path.split("/").includes(key) && JSON.stringify(op.value) !== '{"redacted":"mask"}') {
+      // An op with no `value` is allowed: nava-core returns a masked path's `remove` op unchanged (mask.go), and it carries none.
+      if (typeof op.path === "string" && op.path.split("/").includes(key) && "value" in op && JSON.stringify(op.value) !== '{"redacted":"mask"}') {
         out.push(`audit entry ${e.id}: op on ${op.path} carries ${JSON.stringify(op.value)}`)
       }
     }
@@ -121,23 +141,28 @@ function auditKeyHits(body: unknown, key: string): string[] {
 }
 
 interface Seen {
-  responses: { url: string; status: number; body: string }[]
+  /** `body` is null when the browser could not read it. */
+  responses: { url: string; status: number; body: string | null }[]
   requests: string[]
   downloads: { name: string; body: string }[]
 }
 
-function watch(page: Page) {
+/**
+ * Records every request, response body and download of the page. Bodies are read in a route handler, before
+ * the page gets the response: a body read from the `response` event is lost when the page navigates on
+ * (the sign-in redirects), and an unread body must not pass (N4). A 3xx has no body and is passed through.
+ *
+ * Three ways a body could still go unread, each recorded as an unreadable response (a violation, see
+ * `unreadable`): the route's own fetch fails (the request is then continued to the page, and the failure is
+ * recorded); a request Playwright does not route, which is every request reached by a redirect (Playwright
+ * 1.65.2), is read from its `response` event instead and recorded unreadable when that fails; and `stop()`
+ * waits for every handler that is still running.
+ */
+async function watch(page: Page) {
   const seen: Seen = { responses: [], requests: [], downloads: [] }
   const pending: Promise<unknown>[] = []
+  const routed = new Set<Request>()
   const onRequest = (r: Request) => void seen.requests.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ""}`)
-  const onResponse = (r: Response) => {
-    pending.push(
-      r.text().then(
-        (body) => seen.responses.push({ url: r.url(), status: r.status(), body }),
-        () => seen.responses.push({ url: r.url(), status: r.status(), body: "" }), // a redirect has no body
-      ),
-    )
-  }
   const onDownload = (d: Download) => {
     pending.push(
       d.path().then(async (p) => {
@@ -146,18 +171,61 @@ function watch(page: Page) {
       }),
     )
   }
+  const handler = (route: Route): Promise<void> => {
+    const run = (async () => {
+      routed.add(route.request())
+      const url = route.request().url()
+      let response: APIResponse
+      try {
+        response = await route.fetch({ maxRedirects: 0 })
+      } catch {
+        // Nothing was read: record it (fail closed), and let the page have its own answer.
+        seen.responses.push({ url, status: 0, body: null })
+        await route.continue().catch(() => {})
+        return
+      }
+      let body: string | null = null
+      try {
+        body = await response.text()
+      } catch {
+        // stays null: unreadable
+      }
+      seen.responses.push({ url, status: response.status(), body })
+      await route.fulfill({ response }).catch(() => {})
+    })()
+    pending.push(run)
+    return run
+  }
+  // A response to a request the route never saw (a redirect target): read it here, or record that it could not be read.
+  const onResponse = (r: Response) => {
+    if (routed.has(r.request())) return
+    pending.push(
+      r
+        .text()
+        .then((body) => void seen.responses.push({ url: r.url(), status: r.status(), body }))
+        .catch(() => void seen.responses.push({ url: r.url(), status: r.status(), body: null })),
+    )
+  }
   page.on("request", onRequest)
-  page.on("response", onResponse)
   page.on("download", onDownload)
+  page.on("response", onResponse)
+  await page.route("**/*", handler)
   return {
     seen,
     async stop() {
+      await page.unroute("**/*", handler)
       page.off("request", onRequest)
-      page.off("response", onResponse)
       page.off("download", onDownload)
-      await Promise.all(pending)
+      page.off("response", onResponse)
+      // Handlers and reads that started before the unroute may still be running; wait for all of them.
+      await Promise.allSettled(pending)
     },
   }
+}
+
+/** N4, fail closed: a body the check could not read is a body it did not check, unless the response is a 3xx (it has none). */
+export function unreadable(r: { status: number; body: string | null }): boolean {
+  return r.body === null && (r.status < 300 || r.status >= 400)
 }
 
 /** What the browser holds once the screen settled: the DOM with form values, and every storage. */
@@ -176,7 +244,7 @@ async function browserState(page: Page): Promise<{ dom: string; text: string; st
 
 /** The violations on one screen; an empty list is a pass. */
 export async function checkScreen(page: Page, screen: Screen, c: Canary): Promise<string[]> {
-  const w = watch(page)
+  const w = await watch(page)
   const path = typeof screen.path === "function" ? screen.path(c) : screen.path
   await page.goto(path)
   const v: string[] = []
@@ -191,6 +259,10 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
   const state = await browserState(page)
   await w.stop()
   for (const r of w.seen.responses) {
+    if (r.body === null) {
+      if (unreadable(r)) v.push(`${where}: body of ${r.url} unreadable`)
+      continue
+    }
     const enc = found(r.body, c.masked)
     if (enc) v.push(`${where}: CANARY-M (${enc === c.masked ? "plain" : "encoded"}) in the response body of ${r.url}`)
     let json: unknown

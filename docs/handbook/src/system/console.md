@@ -2,20 +2,20 @@
 title: "The console: the platform's web app"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-E1, ADR-013-E2, ADR-007]
-stories: [S46]
-operations: [getMe, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
+adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
+stories: [S46, S47, S57, S58]
+operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
-tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName]
+tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The screens of the three areas follow in S47 (portal), S48 (workspace) and S49 (admin).
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). S48 (workspace) and S49 (admin) follow.
 
 ## In plain words
 
-The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. The areas are empty routes so far; the side menu shows only the areas your role may use.
+The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal; the workspace and admin areas are still empty. The side menu shows only the areas your role may use.
 
 There is no separate web server. `nava-core`, the API service, serves the app from files built into its binary, on the same address as the API. The app talks only to the public API and to Keycloak.
 
@@ -25,14 +25,14 @@ There is no separate web server. `nava-core`, the API service, serves the app fr
 |---|---|---|
 | The app | `console/` (`@nava/console`) | React 19, TypeScript strict, Vite. TanStack Router and Query (in memory only). Every API call goes through the TypeScript SDK (`@nava/sdk`) with the session's `getToken()`. |
 | Sign-in and session | `console/src/auth/` | Keycloak auth code with PKCE S256; tokens in memory only. See [Console sign-in](../security/13-console-sign-in.md). |
-| Design system | `ui/` (`@nava/ui`) | `tokens.css` and the vendored shadcn/ui components. See [Design system](design-system.md). |
+| Design system | `ui/` (`@nava/ui`) | The vendored shadcn/ui components, styled from `tokens/` (`@nava/tokens`). See [Design system](design-system.md). |
 | Form model | `forms-core/` (`@nava/forms-core`) | The schema-to-field model shared with the widget. |
 | Serving | `internal/consolebundle` in `nava-core` | The built app, the CSP and cache headers, `/console/config.json`. |
 | Text | `console/src/i18n/en.json` | One ICU catalogue. English only, ready for more. No literal strings in components (lint). |
 
 ## How `nava-core` serves it
 
-`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build, never a production one). `nava-core` runs the same check at start-up and does not start with a bad bundle.
+`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build) or the draft-screen marker `data-nava-draft` (the [drafts build](#the-drafts-build-s57)); neither is ever a production build. `nava-core` runs the same check at start-up and does not start with a bad bundle.
 
 `nava-core` mounts the console only when `NAVA_CONSOLE_ISSUER` is set:
 
@@ -75,7 +75,7 @@ After a deploy, an open tab may ask for a chunk the new build no longer has, and
 
 ## API the console reads
 
-S46 added three reads and three `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
+S46 added three reads and a few `Me` fields. All run as `nava_app` in the caller's tenant transaction; the tenant is the token's.
 
 <!-- gen:operations ids=getMe,listPrincipals,getEntityTypeCapabilities,getTenantDisplayName,putTenantDisplayName,putTenantTimeZone -->
 
@@ -85,19 +85,83 @@ S46 added three reads and three `Me` fields. All run as `nava_app` in the caller
 - **`GET`/`PUT /api/v1/tenant/settings/display-name`** (tenant admin only) read and set the tenant's display name. `PUT` takes `{display_name}`: a string sets it, `null` clears it. The value is NFC-normalised and trimmed, 1 to 128 code points, with no control, format, private-use or line-separator character and no `@` (also in its NFKC form). `If-Match` is required: missing or `*` is `428 if_match_required`, stale is `412 version_conflict`. `Idempotency-Key` is required too (at most 255 characters). A change writes one `tenant_setting` audit entry. See [Tenancy](../database/tenancy.md#display-name-and-versioned-settings-s46).
 - **`PUT /api/v1/tenant/settings/time-zone`** now requires `If-Match` as well (**breaking** for callers that did not send it), with the `ETag` from `GET`.
 
-- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), P14-04c TICK-1440): the tenant's IANA zone, required and never null, so every role sees times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). UTC is used only when the zone string is not a valid IANA name, and the screen still names the zone. It never falls back to the browser's zone.
+- **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), delivered in S46 by TICK-1440): the tenant's IANA zone, required and never null, so every role can see times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). [S58](#your-own-time-zone-s58) puts the person's own zone before it.
 
-## The screens and the UX boards
+## Your own time zone (S58)
 
-The Penpot boards are the screen spec. Frames are named `Flow / Screen / State`; the per-screen spec is `epic26-ux-spec.md` (Final), attached on TICK-1367.
+Each person may choose the zone the console shows times in ([ADR-013-A1](../adr/adr-013-a1.md), [S58](../stories/s58.md)). The console takes the first of these it can use (`useDisplayTimeZone`), and every time names its zone:
 
-| Built in S46 | Penpot file and frames |
+1. `Me.time_zone`: the person's own zone, or `null` when they set none.
+2. `Me.tenant_time_zone`: the tenant's zone.
+3. `UTC`.
+
+It never uses the browser's own zone. A saved zone this browser does not know falls through to the next one, and the dialog says so.
+
+**The control** is **Time zone** in the user menu, next to **Sign out**. It opens a dialog, not a page. The person picks from the zones the browser knows or chooses **Use tenant default**.
+
+<!-- gen:operations ids=getMyTimeZone,putMyTimeZone -->
+
+`GET /api/v1/me/time-zone` returns `{time_zone}` and an `ETag`. `PUT` takes `{time_zone}`: a name sets it, `null` clears it. It needs that `ETag` in `If-Match`, and an `Idempotency-Key`. The tenant and the person come only from the token. The `PUT` refuses, in this order:
+
+| Request | Answer |
 |---|---|
-| The shell: side menu (areas per role, tenant name and role), header, account menu with sign out and switch tenant | [Fulfiller Workspace](https://design.penpot.app/?screen=workspace&team-id=42288968-6e5e-808d-8008-f7b2dccf0ab7&file-id=eefcddd4-c46e-813b-8009-10ebb6b57b37) and [Admin Console](https://design.penpot.app/?screen=workspace&team-id=42288968-6e5e-808d-8008-f7b2dccf0ab7&file-id=7d5e2cb5-c062-80eb-8009-10ebb70ff300), the shell frames |
-| The door states (signed out, session ended, no access, a failed callback, a token bound to several tenants): one centred 440 px card | the `Sign in` frames |
-| The shared states: forbidden (403), the reference not-found (404), update available, offline or server error, `412` conflict, `field_not_ready` | the shared-state frames (UX gap G5) |
+| No `Idempotency-Key` | `400 validation_failed` |
+| A body member other than `time_zone`, such as `principal_id` | `400 unknown_field` |
+| No `If-Match` | `428 if_match_required` |
+| A zone name the server does not know (also `Local`) | `422 invalid_time_zone` at `/time_zone` |
+| An `If-Match` that is no longer current | `412 version_conflict`, with the current `ETag` |
+| An integration principal | `403` |
 
-The `Requester Portal` file link and the `Design System` library link are still to be added by the UX Design Lead (TICK-1367); S47 needs them, S46 does not.
+The `ETag` is a digest of the value under its own key, `principal_time_zone`, so one from the tenant settings route never matches. The check and the write are one SQL statement (a compare-and-set): of two first writes at once, one gets `200` and the other `412`. A change writes no audit entry and no outbox event.
+
+## The screens and their designs
+
+The design source is the private Stitch project [`Nava Platform — Unified UX`](https://stitch.withgoogle.com/projects/4532982388408271109) (owner's decision, 2026-12-09). It replaced Penpot, which S46 was built from. States a Stitch screen does not draw (loading, empty, error, sign-in, conflict) follow `epic26-ux-spec.md`, attached on TICK-1367.
+
+| Screens | Where described |
+|---|---|
+| The portal (S47), with its Stitch links | [The requester portal](console-portal.md#the-stitch-screens) |
+| The shell (S46): side menu, header, account menu with sign out and switch tenant | this page |
+| The door states (S46): signed out, session ended, no access, a failed callback, a token bound to several tenants. One centred 440 px card. | [Console sign-in](../security/13-console-sign-in.md) |
+| The shared states (S46): forbidden (403), not found (404), update available, offline or server error, `412` conflict, `field_not_ready` | this page |
+
+## The drafts build (S57)
+
+A **drafts build** is the console plus five screens the platform does not have yet. They run on mock data held in memory, so people can try them before the API behind them exists. Each one carries a visible `Draft` tag, and none of them calls the platform. A release build contains none of it: no screen, no mock data, no menu entry. A runtime switch was rejected because it would ship mock data and fake AI output to every tenant.
+
+### Run it
+
+| Command (in `console/`) | What you get |
+|---|---|
+| `npm run dev:drafts` | The dev server on `http://localhost:5173` with a **Drafts** section in the side menu of every area. `/api` and `/console/config.json` go to `nava-core` on `127.0.0.1:18080` (IPv4, where the compose stack listens), so a stack must be running: you still sign in. |
+| `npm run build:drafts` | The same as files, in `console/dist-drafts/`. Never in `console/dist/`, the folder `nava-core` embeds. |
+
+Both use Vite's `drafts` mode, which reads `VITE_NAVA_DRAFTS=1` from `console/.env.drafts`. Every other mode ignores that variable, so setting it in a shell or a `.env` file cannot put drafts in a release build.
+
+The development realm allows `http://localhost:5173` as a web origin of `nava-web`, so sign-in from the dev server works on the compose stack. A stack started before S57 does not get this by restarting, because Keycloak skips the import when the realm already exists. Either recreate the stack's volumes (`docker compose down -v`, which deletes its data, then start it again), or add the origin by hand in the Keycloak admin console: realm `nava`, client `nava-web`, **Web origins**.
+
+### Why a release build has none of it
+
+`console/src/main.tsx` imports `./drafts` only inside a test of `import.meta.env.VITE_NAVA_DRAFTS`. `console/vite.config.ts` fixes that flag to `undefined` in every mode except `drafts`, so the bundler removes the branch and everything behind it. As a second guard, the embed step and `nava-core`'s start-up both refuse a bundle that holds the `data-nava-draft` marker. CI proves it on each run of the `console` job (`make console-drafts-check`):
+
+1. The release build must have no `drafts/` chunk and no `data-nava-draft` marker.
+2. The drafts build must have **both**, so the check cannot pass by looking for the wrong thing.
+
+`console/test/drafts-check.test.mjs` holds the negative tests: an app that imports drafts without the flag must fail the check, and the real console built in production mode with `VITE_NAVA_DRAFTS` set must still have no drafts.
+
+### The five drafts
+
+| Draft | Route | Contract the mock follows | Becomes real in |
+|---|---|---|---|
+| Queue: search, counts, bulk select | `/drafts/queue` | Provisional, no ADR | No story yet: search is Epic 24 (G5), and there is no bulk API |
+| AI workflow suggestion | `/drafts/suggestion` | [ADR-012](../adr/adr-012.md): `suggest` autonomy, accept or reject | No story yet: ADR-012 |
+| Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
+| AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md) | TICK-1429 (change requests, `:evaluate`, groups) and TICK-1434 (the AI drafter) |
+| Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | TICK-1428 |
+
+### Making a draft real
+
+A screen depends only on the interface in `console/src/drafts/<name>/client.ts`. The mock implements it in `mock.ts`, and `route.tsx` is the one place that names the mock. To connect a draft, write the real client and delete the mock; the screen stays as it is. Provisional types are in `console/src/drafts/provisional.ts` and will change.
 
 ## Proving tests
 
@@ -107,7 +171,7 @@ The `Requester Portal` file link and the `Design System` library link are still 
 
 ## Related
 
-- [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
-- [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md)
+- [The requester portal](console-portal.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
+- [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md), [ADR-013-A1](../adr/adr-013-a1.md)
 
 [Back to the system map](index.md)

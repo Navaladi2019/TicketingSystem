@@ -1,0 +1,8 @@
+meta {
+  name: S54 form layout
+  seq: 43
+}
+
+docs {
+  Story S54, TICK-1424 (ADR-014 L1-L4): a tenant admin publishes a form layout on the incident type and reads it back; a wrong layout is refused at the bad field; no ticket changes. Needs `tools/seed.sh`. The seeded incident type has no Category, Site, Room or Device name, so S54.6 adds them as optional properties with its first layout. The folder ends by removing the layout, so it can run again. Step 4 compares the newest 100 incidents, so let nothing else write incidents while it runs.
+}

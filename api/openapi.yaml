@@ -14,6 +14,8 @@ info:
 paths:
   /api/v1/me:
     $ref: "paths/me.yaml#/paths/~1api~1v1~1me"
+  /api/v1/me/time-zone:
+    $ref: "paths/me.yaml#/paths/~1api~1v1~1me~1time-zone"
   /api/v1/principals:
     $ref: "paths/principals.yaml#/paths/~1api~1v1~1principals"
   /api/v1/operator/tenants:

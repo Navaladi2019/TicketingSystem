@@ -126,6 +126,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		"PUT /api/v1/tenant/settings/time-zone": func(key string) *httptest.ResponseRecorder {
 			return e.putTZ(t, "admin-a", key, `{"time_zone":"Asia/Tokyo"}`)
 		},
+		"PUT /api/v1/me/time-zone": func(key string) *httptest.ResponseRecorder {
+			return e.doIfMatch(t, http.MethodPut, mtzPath, "user-a", key, mtzETag("null"), `{"time_zone":"Asia/Tokyo"}`)
+		},
 		"PUT /api/v1/tenant/settings/display-name": func(key string) *httptest.ResponseRecorder {
 			return e.putDN(t, "admin-a", key, `{"display_name":"Acme Corp"}`)
 		},
