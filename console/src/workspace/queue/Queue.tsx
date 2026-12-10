@@ -196,10 +196,8 @@ export function Queue({ search, onSearch }: QueueProps) {
   if (!type) return <StatePanel testId="queue-no-types" icon={<InboxIcon className="size-10" />} title={t("workspace.queue.noTypes.title")} body={t("workspace.queue.noTypes.body")} />
   const readable = new Set(fulfil.types.find((x) => x.key === type)?.caps?.readable ?? [])
   // A property the caller cannot read is not a column, a filter or a sort (the API answers 400 masked_field to them).
-  // Without the assignment group there is no queue to show.
-  if (!readable.has("assignment_group")) {
-    return <StatePanel testId="queue-unavailable" icon={<UsersIcon className="size-10" />} title={t("workspace.queue.unavailable.title")} body={t("workspace.queue.unavailable.body")} />
-  }
+  // Without the assignment group there is no queue to show; the page around it stays, so another type can be chosen.
+  const unavailable = !readable.has("assignment_group")
   const choices = readable.has("state") ? stateChoices(schema.data) : []
   const states = search.states !== undefined ? search.states.split(",").filter((s) => s !== "") : openStates(choices)
   const sort = search.sort === undefined || (search.sort.replace(/^-/, "") === "state" && !readable.has("state")) ? DEFAULT_SORT : search.sort
@@ -232,7 +230,10 @@ export function Queue({ search, onSearch }: QueueProps) {
         ) : null}
       </div>
       <p className="-mt-2 text-sm text-muted-foreground">{t("time.zoneCaption", { zone })}</p>
-      {choices.length > 0 ? (
+      {unavailable ? (
+        <StatePanel testId="queue-unavailable" icon={<UsersIcon className="size-10" />} title={t("workspace.queue.unavailable.title")} body={t("workspace.queue.unavailable.body")} />
+      ) : null}
+      {!unavailable && choices.length > 0 ? (
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <legend className="sr-only">{t("workspace.queue.states")}</legend>
           <span aria-hidden="true" className="text-sm text-muted-foreground">
@@ -251,18 +252,20 @@ export function Queue({ search, onSearch }: QueueProps) {
           ))}
         </fieldset>
       ) : null}
+      {unavailable ? null : (
       <QueueTable
-        key={`${type}|${[...states].sort().join(",")}|${sort}`}
-        type={type}
-        groupIds={groupIds}
-        states={states}
-        sort={sort}
-        tenantId={me.data.tenant_id}
-        readable={readable}
-        noStates={choices.length > 0 && states.length === 0}
-        onSort={(next) => set({ sort: next })}
-        onClearFilters={() => onSearch({ type, states: choices.join(",") })}
-      />
+          key={`${type}|${[...states].sort().join(",")}|${sort}`}
+          type={type}
+          groupIds={groupIds}
+          states={states}
+          sort={sort}
+          tenantId={me.data.tenant_id}
+          readable={readable}
+          noStates={choices.length > 0 && states.length === 0}
+          onSort={(next) => set({ sort: next })}
+          onClearFilters={() => onSearch({ type, states: choices.join(",") })}
+        />
+      )}
     </section>
   )
 }

@@ -165,8 +165,20 @@ describe("workspace queue", () => {
       const { api, calls } = fakeApi({ ...fulfiller, types: [typeWithout("assignment_group")], list: refuse("assignment_group") })
       await renderApp(api, "/workspace")
       await expect.element(page.getByTestId("queue-unavailable")).toBeVisible()
+      await expect.element(page.getByTestId("area-workspace")).toBeVisible()
+      await expect.element(page.getByRole("link", { name: "New" })).toBeVisible()
       expect(calls.list).toHaveLength(0)
       expect(await axeViolations()).toEqual([])
+    })
+
+    it("with the first type masked, the user can switch to the second type's queue", async () => {
+      const second: FakeType = { ...FULFILLER_TYPE, key: "task", name: "Task" }
+      const { api, calls } = fakeApi({ ...fulfiller, types: [typeWithout("assignment_group"), second], list: (type, o) => (type === "incident" ? refuse("assignment_group")(type, o) : { items: rows(2), total: 2, total_state: "exact" }) })
+      await renderApp(api, "/workspace")
+      await expect.element(page.getByTestId("queue-unavailable")).toBeVisible()
+      await page.getByRole("combobox", { name: /Ticket type/ }).selectOptions("task")
+      await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
+      expect(calls.list.at(-1)?.type).toBe("task")
     })
   })
 
