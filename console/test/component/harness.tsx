@@ -22,6 +22,7 @@ export const ME: Me = {
   group_paths: [{ id: "g1", path: "service-desk" }],
   tenant_display_name: "Acme Corp",
   tenant_time_zone: "Europe/Berlin",
+  time_zone: null,
 }
 
 /** An SDK stand-in typed from the generated schema: every method exists, calls are recorded. */
@@ -53,6 +54,8 @@ export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "writ
 export interface FakeOver {
   me?: Partial<Me> | Error
   timeZone?: string | Error
+  myTimeZone?: string | null | Error
+  setError?: Error
   principals?: components["schemas"]["PrincipalName"][]
   types?: FakeType[]
   records?: NavaRecord[]
@@ -80,6 +83,7 @@ export function fakeApi(over: FakeOver = {}) {
   const calls = {
     principals: [] as string[][],
     timeZone: 0,
+    put: [] as Array<{ zone: string | null; etag: string; key?: string }>,
     list: [] as { type: string; filter: unknown; cursor: string | undefined }[],
     create: [] as { type: string; data: Record<string, unknown>; key: string | undefined }[],
     comments: [] as { body: string; key: string | undefined; visibility: string | undefined }[],
@@ -87,11 +91,23 @@ export function fakeApi(over: FakeOver = {}) {
     history: 0,
     capabilities: 0,
   }
+  let etagN = 0
   const api: NavaClient = {
     me: {
       get: async () => {
         if (over.me instanceof Error) throw over.me
         return { ...ME, ...over.me }
+      },
+      getTimeZone: async () => {
+        if (over.myTimeZone instanceof Error) throw over.myTimeZone
+        const own = over.myTimeZone !== undefined ? over.myTimeZone : over.me instanceof Error ? null : (over.me?.time_zone ?? null)
+        return { time_zone: own, etag: `"e${etagN}"` }
+      },
+      setTimeZone: async (zone, o) => {
+        calls.put.push({ zone, etag: o.etag, key: o.idempotencyKey })
+        if (over.setError) throw over.setError
+        etagN++
+        return { time_zone: zone, etag: `"e${etagN}"` }
       },
     },
     principals: {

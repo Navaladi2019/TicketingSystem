@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
 adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S6, GO127, S12, S19, S23]
+stories: [S6, GO127, S12, S19, S23, S58]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
@@ -61,7 +61,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | `putEntityTypeAccess` | `invalid_access_policy` |
 | `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
 | `createNumberFormat`, `publishNumberFormatVersion`, `republishLinkedTypes` | `number_format_invalid` |
-| `putTenantTimeZone` | `invalid_time_zone` |
+| `putTenantTimeZone`, `putMyTimeZone` | `invalid_time_zone` |
 | `createRecord`, `patchRecord` | `record_invalid` |
 
 ```mermaid

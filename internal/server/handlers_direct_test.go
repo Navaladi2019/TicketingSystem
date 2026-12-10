@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -86,6 +87,12 @@ func tenantCalls() []call {
 		}},
 		{"PutTenantTimeZone", func(ctx context.Context, h *handlers) (any, error) {
 			return h.PutTenantTimeZone(ctx, api.PutTenantTimeZoneRequestObject{})
+		}},
+		{"GetMyTimeZone", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetMyTimeZone(ctx, api.GetMyTimeZoneRequestObject{})
+		}},
+		{"PutMyTimeZone", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutMyTimeZone(ctx, api.PutMyTimeZoneRequestObject{})
 		}},
 		{"GetTenantDisplayName", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetTenantDisplayName(ctx, api.GetTenantDisplayNameRequestObject{})
@@ -395,5 +402,27 @@ func TestIsNotFoundCoversTheOneMissingRecord404(t *testing.T) {
 	}
 	if isNotFound(authz.ErrForbidden) || isNotFound(nil) {
 		t.Error("a forbidden or nil error is not a 404")
+	}
+}
+
+// A body that is not a JSON object is a 400 validation_failed, before
+// If-Match and before any query (ADR-013-A1).
+func TestPutMyTimeZoneRefusesABodyThatIsNotAnObject(t *testing.T) {
+	t.Parallel()
+	pool, err := pgxpool.New(t.Context(), "postgres://u:pw@127.0.0.1:1/db?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	h := testHandlers(t)
+	h.pool = pool
+	for _, raw := range []string{"", "[1]", `"UTC"`, "null", "{"} {
+		body := json.RawMessage(raw)
+		req := api.PutMyTimeZoneRequestObject{Body: &body}
+		_, err := h.PutMyTimeZone(principalCtx(t), req)
+		var pe *problemError
+		if !errors.As(err, &pe) || pe.code != problem.ValidationFailed {
+			t.Errorf("body %q: err = %v, want validation_failed", raw, err)
+		}
 	}
 }

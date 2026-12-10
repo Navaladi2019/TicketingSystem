@@ -211,6 +211,30 @@ test("me, principals and tenant time zone use the console read endpoints", async
   await assert.rejects(h.client.principals.list(Array.from({ length: 101 }, (_, i) => String(i))), RangeError);
 });
 
+test("me.getTimeZone reads the zone and its ETag; setTimeZone sends If-Match and one Idempotency-Key, null clears", async () => {
+  const h = harness([
+    () => new Response(JSON.stringify({ time_zone: null }), { status: 200, headers: { "Content-Type": "application/json", ETag: '"e0"' } }),
+    () => new Response(JSON.stringify({ time_zone: "Europe/Berlin" }), { status: 200, headers: { "Content-Type": "application/json", ETag: '"e1"' } }),
+    () => new Response(JSON.stringify({ time_zone: null }), { status: 200, headers: { "Content-Type": "application/json", ETag: '"e0"' } }),
+  ]);
+  assert.deepEqual(await h.client.me.getTimeZone(), { time_zone: null, etag: '"e0"' });
+  assert.deepEqual(await h.client.me.setTimeZone("Europe/Berlin", { etag: '"e0"', idempotencyKey: "k1" }), { time_zone: "Europe/Berlin", etag: '"e1"' });
+  await h.client.me.setTimeZone(null, { etag: '"e1"' });
+  assert.equal(h.calls[1]!.method, "PUT");
+  assert.equal(new URL(h.calls[1]!.url).pathname, "/api/v1/me/time-zone");
+  assert.equal(h.calls[1]!.headers.get("If-Match"), '"e0"');
+  assert.equal(h.calls[1]!.headers.get("Idempotency-Key"), "k1");
+  assert.match(h.calls[2]!.headers.get("Idempotency-Key") ?? "", /^[0-9a-f-]{36}$/);
+});
+
+test("setTimeZone turns a 412 and a 422 into a NavaProblem", async () => {
+  const problem = (status: number, code: string) => () =>
+    new Response(JSON.stringify({ type: "urn:nava:problem:" + code, title: "t", status, code, detail: "d", instance: "i" }), { status, headers: { "Content-Type": "application/problem+json" } });
+  const h = harness([problem(412, "version_conflict"), problem(422, "invalid_time_zone")]);
+  await assert.rejects(h.client.me.setTimeZone("UTC", { etag: '"x"' }), (e: { status: number }) => e.status === 412);
+  await assert.rejects(h.client.me.setTimeZone("Mars/Olympus", { etag: '"x"' }), (e: { status: number }) => e.status === 422);
+});
+
 test("the retry after a 401 tells getToken which token was refused", async () => {
   const seen: Array<{ rejected: string } | undefined> = [];
   const responses = [() => json(401, problem(401, "unauthorized")), () => json(200, rec("a"))];

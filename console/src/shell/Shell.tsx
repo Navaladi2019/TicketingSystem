@@ -22,6 +22,7 @@ import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
 import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
+import { TimeZoneDialog } from "~/profile/TimeZoneDialog"
 import { NavaProblem, type Me } from "@nava/sdk"
 import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
 
@@ -67,6 +68,7 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const current = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
   const name = userLabel(t, me)
+  const [zoneOpen, setZoneOpen] = React.useState(false)
   return (
     <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
       <SidebarTrigger />
@@ -97,10 +99,12 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
               ))}
             </DropdownMenuGroup>
           ) : null}
+          <DropdownMenuItem onSelect={() => setZoneOpen(true)}>{t("profile.timeZone.menu")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void switchTenant()}>{t("header.switchTenant")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => signOut()}>{t("header.signOut")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <TimeZoneDialog open={zoneOpen} onOpenChange={setZoneOpen} />
     </header>
   )
 }

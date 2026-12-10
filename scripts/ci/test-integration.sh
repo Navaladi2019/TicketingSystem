@@ -126,14 +126,18 @@ fi
 # internal/server, took 348 s on run 44760743332, so 6m left it 12 s
 # (TICK-1021). 8m was then raised to 11m (TICK-1100): green hosted runs of
 # internal/server took 241 to 347 s, and run 45012776252 attempts 1 and 2
-# ran 1.57x slower on westus2 runners and hit 8m with no test failing. 11m
-# panics at about 12.5 minutes, leaving about 7.5 for teardown and the dump.
-# Rule: when green runs of the slowest package go over about 70 % of this
-# limit (about 460 s for 11m), split the package (NAVA_IT_SOLO) rather than
+# ran 1.57x slower on westus2 runners and hit 8m with no test failing. 14m
+# since TICK-1451: the same solo groups took 345 s (run 48411690770), 578 s
+# and 632 s (run 48421659650) on green hosted runs, by runner speed alone, and
+# run 48427996186 hit 11m in two of them with no test failing. More shards on
+# that CPU-bound runner would not help (TICK-1228). 14m panics at about 15.5
+# minutes, leaving about 4.5 for teardown and the dump.
+# Rule: when green runs of the slowest package on a fast runner go over about
+# 55 % of this limit (about 460 s), split the package (NAVA_IT_SOLO) rather than
 # raise the limit again. A later -timeout in the script's arguments wins.
 # NAVA_IT_GO_TIMEOUT: a slower host sets more (the self-hosted runner, whose
 # integration job has 30 minutes and shares the host with other jobs, TICK-641).
-timeout=${NAVA_IT_GO_TIMEOUT:-11m}
+timeout=${NAVA_IT_GO_TIMEOUT:-14m}
 # NAVA_IT_COVERAGE (a path, make test-integration sets it): every go test
 # below writes an atomic profile over ./... into $covdir, and the script merges
 # them there at the end, the integration half of make check-coverage

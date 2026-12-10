@@ -1598,6 +1598,63 @@ test('ops, readable, writable', () => expect(N.json()).to.have.all.keys('ops', '
     }
 
 
+# --------------------------------------------------------------------------- S58
+def s58():
+    me = "{{core_url}}/api/v1/me"
+    tz = "{{core_url}}/api/v1/me/time-zone"
+    ifm = LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/me/time-zone', 'alice_token');"
+    key = lambda k: {"Idempotency-Key": "tick1451-s58-{{s58_run}}-" + k}
+    return {
+        "dir": "S58", "name": "S58 own time zone",
+        "desc": "Story S58, TICK-1450 (ADR-013-A1): a signed-in person reads and sets their own display time zone through `/api/v1/me/time-zone`, and `Me.time_zone` returns it. Needs `tools/seed.sh`. Alice (tenant A) and Bob (tenant B) are ordinary users. The folder ends by clearing Alice's zone, so it can run again.",
+        "items": [
+            token("S58.1 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token",
+                  extra="bru.setVar('s58_run', Math.random().toString(16).slice(2, 10));"),
+            token("S58.2 Sign in as agent@tenant-b (Bob)", "bob_username", "bob_password", "bob_token"),
+            req("S58.3 Alice reads her zone", "GET", tz, auth="alice_token",
+                desc="`time_zone` is a string or `null` (null is normal: the tenant's zone then applies). The `ETag` is what `PUT` takes in `If-Match`.",
+                tests="""N.status(200);
+test('time_zone is a string or null', () => expect(N.json().time_zone === null || typeof N.json().time_zone === 'string').to.eql(true));
+test('an ETag is sent', () => expect(N.header('ETag')).to.be.a('string'));"""),
+            req("S58.4 Alice sets Europe/Berlin", "PUT", tz, auth="alice_token", headers=key("set"), body={"time_zone": "Europe/Berlin"}, pre=ifm,
+                desc="The `If-Match` is the `ETag` of S58.3's read, fetched again by the pre-request script.",
+                tests="""N.status(200);
+test('the zone is in force', () => expect(N.json().time_zone).to.eql('Europe/Berlin'));"""),
+            req("S58.5 Alice's /me returns it", "GET", me, auth="alice_token",
+                tests="""N.status(200);
+test('Me.time_zone is her own zone', () => expect(N.json().time_zone).to.eql('Europe/Berlin'));
+test('Me.tenant_time_zone is still a string', () => expect(N.json().tenant_time_zone).to.be.a('string'));"""),
+            req("S58.6 Bob's /me does not return Alice's zone", "GET", me, auth="bob_token",
+                desc="Another person in another tenant has their own setting.",
+                tests="""N.status(200);
+test('not the zone Alice set', () => expect(N.json().time_zone).to.not.eql('Europe/Berlin'));
+bru.setVar('s58_bob', N.json().user_id);"""),
+            problem_req("S58.7 A stale If-Match: 412", "PUT", tz, "version_conflict", 412, auth="alice_token",
+                        headers={**key("stale"), "If-Match": '"stale"'}, body={"time_zone": "Asia/Tokyo"},
+                        desc="Nothing is written; the current `ETag` is in the response."),
+            problem_req("S58.8 No If-Match: 428", "PUT", tz, "if_match_required", 428, auth="alice_token",
+                        headers=key("nomatch"), body={"time_zone": "Asia/Tokyo"}),
+            problem_req("S58.9 An unknown zone: 422", "PUT", tz, "invalid_time_zone", 422, auth="alice_token",
+                        headers=key("mars"), body={"time_zone": "Mars/Olympus"}, pre=ifm,
+                        desc="`errors[].pointer` is `/time_zone`; nothing is written."),
+            problem_req("S58.10 `Local`: 422", "PUT", tz, "invalid_time_zone", 422, auth="alice_token",
+                        headers=key("local"), body={"time_zone": "Local"}, pre=ifm,
+                        desc="`Local` is the server's zone, not a zone name."),
+            problem_req("S58.11 A body naming another person: 400", "PUT", tz, "unknown_field", 400, auth="alice_token",
+                        headers=key("pid"), body={"time_zone": "Asia/Tokyo", "principal_id": "{{s58_bob}}"}, pre=ifm,
+                        desc="The person is the token's. A `principal_id` or `tenant_id` in the body is refused before anything else, and echoed nowhere."),
+            problem_req("S58.12 No Idempotency-Key: 400", "PUT", tz, "validation_failed", 400, auth="alice_token",
+                        body={"time_zone": "Asia/Tokyo"}, pre=ifm),
+            problem_req("S58.13 Read with no token: 401", "GET", tz, "invalid_token", 401),
+            problem_req("S58.14 Set with no token: 401", "PUT", tz, "invalid_token", 401, headers=key("anon"), body={"time_zone": "UTC"}),
+            req("S58.15 Alice clears her zone", "PUT", tz, auth="alice_token", headers=key("clear"), body={"time_zone": None}, pre=ifm,
+                desc="`null` clears it: the row is kept with a null zone, and the tenant's zone applies again.",
+                tests="""N.status(200);
+test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S10
 def s10():
     lst = "{{core_url}}/api/v1/records/incident"
@@ -6194,7 +6251,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

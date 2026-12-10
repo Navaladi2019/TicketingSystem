@@ -2,14 +2,14 @@
 title: "Identity and directory"
 section: database
 status: delivered
-tables: [principals, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group]
-adrs: [ADR-001, ADR-004-E5, ADR-007]
-stories: [S24, S46]
-sources: [db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
+tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group]
+adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1]
+stories: [S24, S46, S58]
+sources: [db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
-bindings that turn a token into a tenant. Keycloak is the source of truth for
+bindings that turn a token into a tenant, plus each person's own preferences. Keycloak is the source of truth for
 users and groups. Group sync (`nava_groupsync`) writes `principals`, `groups`,
 `group_members`, and the org-unit tables (`org_units`, `org_unit_members`,
 `org_unit_closure`, on their own [page](org-units.md) since S31) from the
@@ -48,6 +48,24 @@ only from these rows.
   grant; no policy changed and there is no index (read by primary key only).
   It is read by `GET /api/v1/me` and `GET /api/v1/principals` (see
   [the console](../system/console.md#api-the-console-reads)).
+- **Personal preferences (S58).** `principal_preferences`
+  holds what a person sets for themselves: today only `time_zone`, the zone
+  the console shows them. One row per principal and tenant; no row and a
+  `NULL` zone mean the same, "use the tenant's zone". Clearing sets `NULL`.
+  It is a separate table so that the API still has no write on `principals`.
+  - **People only.** The foreign key `(tenant_id, principal_id,
+    principal_kind)` points at `principals (tenant_id, id, kind)`, and a CHECK
+    pins `principal_kind` to `user`, so the database refuses a row for an
+    integration principal. The key it needs,
+    `principals_tenant_id_kind_key`, was built `CONCURRENTLY`. It also means a
+    principal's `kind` cannot change while it has a preference.
+  - **Access.** Forced RLS with the tenant predicate. Only `nava_app` has a
+    grant: `SELECT`, `INSERT`, and `UPDATE` of `time_zone` and `updated_at`.
+    No role may `DELETE`; a row goes only when its principal's row does. See
+    [identity boundary](../security/07-identity-boundary.md#a-persons-own-preferences-s58).
+  - **Not audited.** Only the person can write it and it is read only for
+    display. A route that lets anyone else write it, or any other reader,
+    ends that exemption ([ADR-013-A1](../adr/adr-013-a1.md)).
 - **Onboarding.** `tenant_email_domain`, `pending_invite`, `tenant_admin_group`
   and `tenant_auditor_group` are written by onboarding, under policies pinned
   to the tenant while it is `provisioning`. The two group tables point at the

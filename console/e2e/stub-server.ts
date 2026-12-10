@@ -152,6 +152,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
           group_paths: [{ id: "g1", path: "service-desk" }],
           tenant_display_name: TENANTS[tenant].tenant_display_name,
           tenant_time_zone: TENANTS[tenant].tenant_time_zone,
+          time_zone: null,
           ...opts.me,
         }
         return void json(res, 200, meBody)

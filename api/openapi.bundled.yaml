@@ -35,6 +35,107 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/me/time-zone:
+    get:
+      operationId: getMyTimeZone
+      summary: Read the caller's own display time zone
+      description: >
+        The caller's own zone (ADR-013-A1). The tenant and the person are the token's; nothing in the request names another one, and a tenant named in a header or the query is ignored. `time_zone` is `null` when none is set; no row and a null value are one state with one `ETag`. The `ETag` is the one `PUT` takes in `If-Match`.
+
+      responses:
+        "200":
+          description: The caller's own time zone.
+          headers:
+            ETag:
+              required: true
+              description: >
+                Strong ETag of the setting: the quoted hex SHA-256 of `{"principal_time_zone": <value or null>}`.
+
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTimeZone"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: putMyTimeZone
+      summary: Set or clear the caller's own display time zone
+      description: >
+        The body is `{time_zone}`: an IANA name the server knows sets it, `null` clears it (the row is kept with a null zone). Any other member of the body (`principal_id`, `tenant_id`) is 400 `unknown_field`, with no member echoed, and nothing is written. `If-Match` is required: missing or `*` is 428 `if_match_required`. An unknown or malformed name (empty, `Local`, `Mars/Olympus`, a value that is not a string or null) is 422 `invalid_time_zone` with `errors[].pointer` `/time_zone`. A stale `If-Match` is 412 `version_conflict` with the current `ETag`. An integration principal has no preferences: 403 `forbidden`, reached only after `If-Match` matched. The write is a compare-and-set against the value read, so of two concurrent writes from the same `ETag` one gets 200 and the other 412. Check order: authentication, `Idempotency-Key` (400), body members (400), `If-Match` (428), zone (422), ETag (412), kind (403). No audit entry and no outbox event are written. `Idempotency-Key` is required; a replay after success returns the stored 200.
+
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing.
+
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutMyTimeZoneRequest"
+      responses:
+        "200":
+          description: The time zone now in force.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the value now stored.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTimeZone"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "412":
+          description: The setting is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current value.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/principals:
     get:
       operationId: listPrincipals
@@ -2718,9 +2819,25 @@ components:
         next_cursor:
           type: string
           description: Present when more entity types follow; pass it as `cursor`.
+    MyTimeZone:
+      type: object
+      required: [time_zone]
+      properties:
+        time_zone:
+          type: [string, "null"]
+          description: The caller's own IANA time zone; `null` when none is set.
+    PutMyTimeZoneRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server reads the members itself and answers 400 `unknown_field` for any member but `time_zone`, 422 for a bad zone. Kept as the request bytes (`json.RawMessage`).
+
+      x-go-type: json.RawMessage
+      properties:
+        time_zone:
+          description: An IANA time zone name, or `null` to clear it.
     Me:
       type: object
-      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name, tenant_time_zone]
+      required: [user_id, tenant_id, groups, idp_alias, group_paths, display_name, tenant_display_name, tenant_time_zone, time_zone]
       properties:
         user_id:
           type: string
@@ -2747,6 +2864,11 @@ components:
           type: string
           description: >
             The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag.
+
+        time_zone:
+          type: [string, "null"]
+          description: >
+            The caller's own IANA time zone (ADR-013-A1), or null when none is set, which is the normal case: the console then shows the tenant's zone. Read and set through `/api/v1/me/time-zone`; `Me` carries no ETag. Only the caller's own value is ever returned.
 
         idp_alias:
           type: string

@@ -109,6 +109,9 @@ roles:
       idempotency_keys: { SELECT: [], INSERT: [], UPDATE: [state, response_status, response_body, lease_until, response_headers] }
       # Tenant resolution (A.1 step 3, T17) and the principal's groups.
       principals: { SELECT: [] }
+      # TICK-1451 (ADR-013-A1): a person's own time zone. UPDATE leaves out tenant_id,
+      # principal_id and principal_kind, so a row cannot move to another principal. No DELETE.
+      principal_preferences: { SELECT: [], INSERT: [], UPDATE: [time_zone, updated_at] }
       groups: { SELECT: [] }
       group_members: { SELECT: [] }
       org_units: { SELECT: [] }

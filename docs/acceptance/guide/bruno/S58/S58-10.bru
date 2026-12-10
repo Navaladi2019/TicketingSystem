@@ -1,0 +1,37 @@
+meta {
+  name: S58.10 `Local`: 422
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{core_url}}/api/v1/me/time-zone
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1451-s58-{{s58_run}}-local
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "time_zone": "Local"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/me/time-zone', 'alice_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_time_zone', 422);
+}
+
+docs {
+  `Local` is the server's zone, not a zone name.
+}

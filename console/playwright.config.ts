@@ -31,5 +31,7 @@ export default defineConfig({
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.
     { name: "s47-kit", testMatch: "s47-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
+    { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
   ],
 })

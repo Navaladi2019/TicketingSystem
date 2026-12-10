@@ -44,13 +44,25 @@ export type CommentList = components["schemas"]["CommentList"];
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
+/** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
+export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
 
 /** The most ids `GET /principals` takes in one call. */
 export const PRINCIPALS_MAX_IDS = 100;
 
 export interface NavaClient {
   /** The caller as the access token resolved it (`GET /me`). */
-  me: { get(): Promise<Me> };
+  me: {
+    get(): Promise<Me>;
+    /** The caller's own time zone and its ETag (`GET /me/time-zone`). */
+    getTimeZone(): Promise<MyTimeZone>;
+    /**
+     * Sets (an IANA name) or clears (`null`) the caller's own time zone. `etag` is the one from
+     * `getTimeZone` or the last `setTimeZone`. One `Idempotency-Key` per submit: pass the same one
+     * on a retry. A stale ETag is a 412 NavaProblem, a bad zone a 422.
+     */
+    setTimeZone(zone: string | null, o: { etag: string; idempotencyKey?: string }): Promise<MyTimeZone>;
+  };
   principals: {
     /** Display names for up to 100 ids; ids that do not resolve in the caller's tenant are absent. */
     list(ids: readonly string[]): Promise<PrincipalName[]>;
@@ -144,6 +156,17 @@ export function createClient(opts: ClientOptions): NavaClient {
     me: {
       async get() {
         return check(await api.GET("/api/v1/me")).data;
+      },
+      async getTimeZone() {
+        const r = await api.GET("/api/v1/me/time-zone");
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async setTimeZone(zone, o) {
+        const r = await api.PUT("/api/v1/me/time-zone", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: { time_zone: zone },
+        });
+        return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
       },
     },
     principals: {

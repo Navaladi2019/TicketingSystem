@@ -60,8 +60,8 @@ describe("i18n", () => {
 describe("tenant time zone", () => {
   const instant = "2026-07-01T12:00:00Z"
   it("shows the tenant's zone and names it, whatever the browser's zone is", () => {
-    expect(formatTenantDateTime(instant, { zone: "Europe/Berlin", locale: "en" })).toMatch(/2:00\s?PM.*(GMT\+2|CEST)/)
-    expect(formatTenantDateTime(instant, { zone: "America/New_York", locale: "en" })).toMatch(/8:00\s?AM.*(EDT|GMT-4)/)
+    expect(formatTenantDateTime(instant, { zone: "Europe/Berlin", locale: "en" })).toMatch(/2:00\s?PM.*Europe\/Berlin/)
+    expect(formatTenantDateTime(instant, { zone: "America/New_York", locale: "en" })).toMatch(/8:00\s?AM.*America\/New_York/)
   })
   it("uses UTC for an unknown zone and says so", () => {
     expect(formatTenantDateTime(instant, { zone: "Mars/Olympus", locale: "en" })).toMatch(/12:00\s?PM.*UTC/)

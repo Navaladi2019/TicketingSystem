@@ -125,5 +125,17 @@
   "portal.request.history.updated": "{name} changed {fields}",
   "portal.request.history.changedNothing": "{name} made a change",
   "portal.request.history.more": "Show more history",
-  "portal.request.refreshed": "Updates every 30 seconds"
+  "portal.request.refreshed": "Updates every 30 seconds",
+  "profile.timeZone.menu": "Time zone",
+  "profile.timeZone.title": "Your time zone",
+  "profile.timeZone.description": "Times are shown in {zone}. Choose a zone, or use your organisation's.",
+  "profile.timeZone.label": "Time zone",
+  "profile.timeZone.useTenant": "Use tenant default: {zone}",
+  "profile.timeZone.save": "Save",
+  "profile.timeZone.cancel": "Cancel",
+  "profile.timeZone.invalid": "That time zone is not recognised.",
+  "profile.timeZone.conflict": "Your time zone was changed elsewhere. Check the choice and save again.",
+  "profile.timeZone.failed": "We couldn't save your time zone. Try again.",
+  "profile.timeZone.rejected": "Your saved zone {zone} is not recognised by this browser; showing the tenant default",
+  "profile.timeZone.loadFailed": "We couldn't load your saved time zone, so it can't be changed right now. Close this and try again."
 }

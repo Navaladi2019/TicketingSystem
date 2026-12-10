@@ -64,3 +64,26 @@ test("AC1-AC3: the requester raises an incident, sees it listed, and reads publi
   }
   await guard.storage(page, "S47 AC1-AC3")
 })
+
+test("AC6: after the requester picks Europe/Berlin, portal times read in it and name it", async ({ guard }) => {
+  const { page } = guard
+  const res = await page.request.get("/console/config.json")
+  const { issuer } = (await res.json()) as { issuer: string }
+  guard.setOrigins(new URL(res.url()).origin, issuer)
+  await signInRequester(page)
+  await page.getByTestId("account-menu").click()
+  await page.getByRole("menuitem", { name: "Time zone" }).click()
+  await page.getByLabel("Time zone").selectOption("Europe/Berlin")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.goto("/portal")
+  await expect(page.getByTestId("my-requests").locator("time").first()).toContainText("Europe/Berlin")
+  await shot(page, "ac6-my-requests-berlin")
+  await guard.a11y(page, "AC6 my requests in Europe/Berlin")
+  // leave the requester as found
+  await page.getByTestId("account-menu").click()
+  await page.getByRole("menuitem", { name: "Time zone" }).click()
+  await page.getByLabel("Time zone").selectOption({ index: 0 })
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})

@@ -21,7 +21,7 @@ sh scripts/acceptance/s47.sh | tee docs/acceptance/S47/fresh-stack-run.txt
 
 You should see `PASS` on every line and a closing `s47: PASS`.
 
-## The five checks
+## The checks
 
 | # | Check | How the kit tests it | Evidence |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ You should see `PASS` on every line and a closing `s47: PASS`.
 | AC3 | My requests lists the new incident; the page shows public comments only and the history with names | The script adds a public comment and a work note as alice. The requester's API list has the public one only; the page shows it and the work note text is nowhere in the page. | `evidence/ac3-my-requests.png`, `ac3-request-public-only.png` |
 | AC4 | A masked field is on no portal screen; the canary walk includes every portal screen | The `canary` project (CI-C5): my requests, raise, request view are registered in `console/e2e/canary/screens.ts`. | the `canary` output |
 | AC5 | The widget builds as one chunk and its tests pass with `forms-core` | `npm test -w widget` (typecheck, tests, build, `check:chunks`). | the script line |
+| AC6 | After the requester picks `Europe/Berlin`, portal times read in it and name it | The browser saves the zone in the account menu, opens My requests and checks the time ends with `Europe/Berlin`; then restores the tenant default. | `evidence/ac6-my-requests-berlin.png` |
 
 ## Also in this task
 
