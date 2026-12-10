@@ -94,6 +94,17 @@ tasks:
       - go run ./tools/ci/coverage check -min {{.COVERAGE_MIN | default "95"}} -exclude tools/ci/coverage-exclude.txt -mains ./cmd/... -o coverage-total.out {{if .COVERAGE_REPORT_ONLY}}-report-only -all{{end}} {{.COVERAGE_PROFILES | default "coverage.out coverage-integration.out"}}
       - go tool cover -html=coverage-total.out -o coverage.html
 
+  tokens:build:
+    desc: Build @nava/tokens (tokens/dist and tokens/defaults.json) from tokens/src/nava.tokens.json, the same as make tokens-build
+    cmds:
+      - npm run build -w @nava/tokens
+
+  tokens:test:
+    desc: Run the @nava/tokens tests (build output, contrast pairs, the names gate), the same as make tokens-test
+    cmds:
+      - npm run build -w @nava/tokens
+      - npm test -w @nava/tokens
+
   console:embed:
     desc: Build console/ (when it has a build script) and copy console/dist into internal/consolebundle/assets, failing when the bundle or its csp-nonce meta tag is missing (ADR-013 D4, TICK-1376)
     cmds:

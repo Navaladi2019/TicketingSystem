@@ -17,3 +17,39 @@ registerScreen(
     }
   },
 )
+
+// S47 portal screens (TICK-1382). Each shows CANARY-V and, as the masked role, never CANARY-M or the key.
+registerScreen(
+  "portal: my requests (S47)",
+  () => "/portal",
+  async (page, c) => {
+    await expect(page.getByTestId("my-requests")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+registerScreen(
+  "portal: raise a request (S47)",
+  (c) => `/portal/raise/${c.type}`,
+  async (page, c) => {
+    await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
+    // The masked field is not in capabilities.writable, so the form must not offer it.
+    await expect(page.getByLabel(c.maskedKey)).toHaveCount(0)
+    // Submit it, so the POST /records response is read too.
+    await page.getByLabel("Title").fill("canary request")
+    await page.getByLabel(c.visible).fill(c.visible)
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect(page.getByTestId("request-view")).toBeVisible({ timeout: 5_000 })
+  },
+)
+
+registerScreen(
+  "portal: request view (S47)",
+  (c) => `/portal/requests/${c.type}/${c.recordId}`,
+  async (page, c) => {
+    await expect(page.getByTestId("request-details")).toContainText(c.visible, { timeout: 5_000 })
+    // CANARY-V in each part on its own: a history or comments call that failed must not pass because the part is visible.
+    // The history names the changed field by its label, which the stub sets to CANARY-V; the stub's comment carries it.
+    await expect(page.getByTestId("request-history")).toContainText(c.visible, { timeout: 5_000 })
+    await expect(page.getByTestId("request-comments")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)

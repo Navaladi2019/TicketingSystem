@@ -31,6 +31,7 @@ export default defineConfig(({ mode }) => ({
       "@": here("../ui/src"),
       // The SDK is consumed from source so the console build does not depend on `npm run build -w @nava/sdk`.
       "@nava/sdk": here("../sdk/ts/src/index.ts"),
+      "@nava/forms-core": here("../forms-core/src/index.ts"),
     },
   },
   build: { outDir: mode === "canary" ? "dist-canary" : mode === "drafts" ? "dist-drafts" : "dist", emptyOutDir: true, sourcemap: false,

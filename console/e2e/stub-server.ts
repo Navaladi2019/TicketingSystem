@@ -15,10 +15,12 @@ export interface StubOptions {
   /** Seconds the access token lives; under 60 makes every getToken() refresh. */
   expiresIn?: number
   me?: Partial<Me>
+  /** The caller's ACL ops on the stub's one entity type, `incident` (default: a fulfiller, who holds `internal`). */
+  ops?: string[]
   /** Every /api/v1 call answers 401, as for a user the platform does not know (TICK-1453). */
   refuseApi?: boolean
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
-  api?: (path: string, query: URLSearchParams) => { status: number; body: unknown } | undefined
+  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** Drop the connection without answering. */ destroy?: boolean } | undefined
 }
 
 export interface Stub {
@@ -72,8 +74,8 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
     return new URLSearchParams(Buffer.concat(chunks).toString())
   }
 
-  const json = (res: ServerResponse, status: number, value: unknown) => {
-    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" })
+  const json = (res: ServerResponse, status: number, value: unknown, extra: Record<string, string> = {}) => {
+    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", ...extra })
     res.end(JSON.stringify(value))
   }
 
@@ -157,8 +159,27 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
         }
         return void json(res, 200, meBody)
       }
-      const extra = opts.api?.(u.pathname, u.searchParams)
-      if (extra) return void json(res, extra.status, extra.body)
+      let parsed: unknown
+      if (req.method === "POST" || req.method === "PATCH") {
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        try {
+          parsed = JSON.parse(Buffer.concat(chunks).toString())
+        } catch {
+          parsed = undefined
+        }
+      }
+      const extra = opts.api?.(u.pathname, u.searchParams, { method: req.method ?? "GET", body: parsed, headers: req.headers })
+      if (extra?.destroy) return void req.socket.destroy()
+      if (extra) return void json(res, extra.status, extra.body, extra.headers)
+      if (u.pathname === "/api/v1/entity-types") {
+        return void json(res, 200, { items: [{ key: "incident", name: "Incident", number_prefix: "INC", numbering_mode: "gaps", current_version: 1, updated_at: "2026-12-01T10:00:00Z" }] })
+      }
+      if (u.pathname === "/api/v1/records/incident") return void json(res, 200, { items: [], total: 0, total_state: "exact" })
+      if (u.pathname === "/api/v1/entity-types/incident") return void json(res, 200, { key: "incident", name: "Incident", version: 1, current: true, schema: { type: "object", properties: { title: { type: "string", title: "Title" } } } })
+      if (u.pathname === "/api/v1/entity-types/incident/capabilities") {
+        return void json(res, 200, { ops: opts.ops ?? ["read", "create", "write", "internal"], readable: ["title"], writable: ["title"] })
+      }
       if (u.pathname === "/api/v1/tenant/settings/time-zone") return void json(res, 200, { time_zone: "Europe/Berlin" })
       return void json(res, 404, { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "", instance: "urn:x" })
     }

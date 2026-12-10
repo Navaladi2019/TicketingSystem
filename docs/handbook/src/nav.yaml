@@ -79,8 +79,10 @@
             label: "Tenant transactions"
           - page: system/console.md
             label: "The console (web app)"
+          - page: system/console-portal.md
+            label: "The requester portal"
           - page: system/design-system.md
-            label: "Design system: tokens and @nava/ui"
+            label: "Design system"
           - page: system/keycloak.md
           - page: system/nava-core.md
           - page: system/nava-db.md
@@ -433,6 +435,8 @@
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
+          - page: stories/s47.md
+            label: "Requester portal"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md

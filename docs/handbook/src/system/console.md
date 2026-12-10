@@ -4,18 +4,18 @@ section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
 adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
-stories: [S46, S57, S58]
+stories: [S46, S47, S57, S58]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
 tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The screens of the three areas follow in S47 (portal), S48 (workspace) and S49 (admin).
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). S48 (workspace) and S49 (admin) follow.
 
 ## In plain words
 
-The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. The areas are empty routes so far; the side menu shows only the areas your role may use.
+The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal; the workspace and admin areas are still empty. The side menu shows only the areas your role may use.
 
 There is no separate web server. `nava-core`, the API service, serves the app from files built into its binary, on the same address as the API. The app talks only to the public API and to Keycloak.
 
@@ -25,7 +25,7 @@ There is no separate web server. `nava-core`, the API service, serves the app fr
 |---|---|---|
 | The app | `console/` (`@nava/console`) | React 19, TypeScript strict, Vite. TanStack Router and Query (in memory only). Every API call goes through the TypeScript SDK (`@nava/sdk`) with the session's `getToken()`. |
 | Sign-in and session | `console/src/auth/` | Keycloak auth code with PKCE S256; tokens in memory only. See [Console sign-in](../security/13-console-sign-in.md). |
-| Design system | `ui/` (`@nava/ui`) | `tokens.css` and the vendored shadcn/ui components. See [Design system](design-system.md). |
+| Design system | `ui/` (`@nava/ui`) | The vendored shadcn/ui components, styled from `tokens/` (`@nava/tokens`). See [Design system](design-system.md). |
 | Form model | `forms-core/` (`@nava/forms-core`) | The schema-to-field model shared with the widget. |
 | Serving | `internal/consolebundle` in `nava-core` | The built app, the CSP and cache headers, `/console/config.json`. |
 | Text | `console/src/i18n/en.json` | One ICU catalogue. English only, ready for more. No literal strings in components (lint). |
@@ -114,17 +114,16 @@ It never uses the browser's own zone. A saved zone this browser does not know fa
 
 The `ETag` is a digest of the value under its own key, `principal_time_zone`, so one from the tenant settings route never matches. The check and the write are one SQL statement (a compare-and-set): of two first writes at once, one gets `200` and the other `412`. A change writes no audit entry and no outbox event.
 
-## The screens and the UX boards
+## The screens and their designs
 
-The Penpot boards are the screen spec. Frames are named `Flow / Screen / State`; the per-screen spec is `epic26-ux-spec.md` (Final), attached on TICK-1367.
+The design source is the private Stitch project [`Nava Platform — Unified UX`](https://stitch.withgoogle.com/projects/4532982388408271109) (owner's decision, 2026-12-09). It replaced Penpot, which S46 was built from. States a Stitch screen does not draw (loading, empty, error, sign-in, conflict) follow `epic26-ux-spec.md`, attached on TICK-1367.
 
-| Built in S46 | Penpot file and frames |
+| Screens | Where described |
 |---|---|
-| The shell: side menu (areas per role, tenant name and role), header, account menu with sign out and switch tenant | [Fulfiller Workspace](https://design.penpot.app/?screen=workspace&team-id=42288968-6e5e-808d-8008-f7b2dccf0ab7&file-id=eefcddd4-c46e-813b-8009-10ebb6b57b37) and [Admin Console](https://design.penpot.app/?screen=workspace&team-id=42288968-6e5e-808d-8008-f7b2dccf0ab7&file-id=7d5e2cb5-c062-80eb-8009-10ebb70ff300), the shell frames |
-| The door states (signed out, session ended, no access, a failed callback, a token bound to several tenants): one centred 440 px card | the `Sign in` frames |
-| The shared states: forbidden (403), the reference not-found (404), update available, offline or server error, `412` conflict, `field_not_ready` | the shared-state frames (UX gap G5) |
-
-The `Requester Portal` file link and the `Design System` library link are still to be added by the UX Design Lead (TICK-1367); S47 needs them, S46 does not.
+| The portal (S47), with its Stitch links | [The requester portal](console-portal.md#the-stitch-screens) |
+| The shell (S46): side menu, header, account menu with sign out and switch tenant | this page |
+| The door states (S46): signed out, session ended, no access, a failed callback, a token bound to several tenants. One centred 440 px card. | [Console sign-in](../security/13-console-sign-in.md) |
+| The shared states (S46): forbidden (403), not found (404), update available, offline or server error, `412` conflict, `field_not_ready` | this page |
 
 ## The drafts build (S57)
 
@@ -172,7 +171,7 @@ A screen depends only on the interface in `console/src/drafts/<name>/client.ts`.
 
 ## Related
 
-- [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
+- [The requester portal](console-portal.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
 - [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md), [ADR-013-A1](../adr/adr-013-a1.md)
 
 [Back to the system map](index.md)

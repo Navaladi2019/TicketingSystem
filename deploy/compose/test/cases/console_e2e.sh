@@ -14,6 +14,23 @@ command -v npm >/dev/null 2>&1 || fail "npm not found: install Node.js $(cat wid
 sh docs/acceptance/guide/tools/seed.sh || fail "tools/seed.sh failed"
 pass "seeded"
 
+# The portal journey (TICK-1382) reads the role label next to the tenant name, and the console shows that label
+# only for a tenant with a display name; the seed sets none. Set tenant A's, as scripts/acceptance/s46.sh does.
+CORE_URL="http://localhost:${NAVA_CORE_PORT:-18080}"
+KC_URL="${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}"
+ADMIN_TOKEN=$(curl -fsS -X POST "$KC_URL/realms/nava/protocol/openid-connect/token" \
+    -d grant_type=password -d client_id=nava-test -d scope=openid \
+    -d username=admin@tenant-a.test -d password=dev-only-admin-a |
+    sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+[ -n "$ADMIN_TOKEN" ] || fail "no token for admin@tenant-a.test"
+ETAG=$(curl -fsS -D - -o /dev/null -H "Authorization: Bearer $ADMIN_TOKEN" "$CORE_URL/api/v1/tenant/settings/display-name" |
+    sed -n 's/^[Ee][Tt][Aa][Gg]: *\(.*\)\r*$/\1/p' | tr -d '\r')
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+    -H "If-Match: $ETAG" -H "Idempotency-Key: console-e2e-display-name-$(date +%s)" \
+    --data '{"display_name":"Acme Corp"}' "$CORE_URL/api/v1/tenant/settings/display-name")
+[ "$code" = 200 ] || fail "setting tenant A's display name answered HTTP $code"
+pass "tenant A's display name is set"
+
 CONSOLE_URL="http://localhost:${NAVA_CORE_PORT:-18080}" \
     make --no-print-directory console-e2e-stack || fail "console Playwright tests against the stack failed; see the output above"
 pass "console sign-in, reload, sign-out and the guards against the real stack in three engines"

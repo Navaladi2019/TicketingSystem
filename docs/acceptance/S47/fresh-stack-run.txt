@@ -1,0 +1,70 @@
+== setup
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-nava-groupsync-run-f0f5126b49a8 Creating
+ Container nava-nava-groupsync-run-f0f5126b49a8 Created
+  requester's incident: 01a25f8b-d94a-71d0-990f-e807b6f6e62d
+== AC1 (API): the types the requester may create
+  the requester may create: ["Incident"]
+PASS AC1 api: ["Incident"]
+== AC3 (API): the requester's comments hold the public reply and no work note
+PASS AC3 api: public reply listed, no work note
+== isolation (API): tenant B's bob and the requester's incident
+PASS control: bob reads bob's own incident
+PASS control: bob reads bob's own incident/comments
+PASS control: bob reads bob's own incident/history
+PASS control: bob comments on bob's own incident
+PASS isolation: bob opens it: 404, same as an unknown id
+PASS isolation: bob reads its comments: 404, same as an unknown id
+PASS isolation: bob reads its history: 404, same as an unknown id
+PASS isolation: bob adds a public comment: 404, same as an unknown id
+PASS isolation: bob adds a work note: 404, same as an unknown id
+PASS isolation: the incident is unchanged (version/comments/history 1/2/3)
+PASS isolation: bob's list has bob's incident and none of tenant A's
+PASS isolation: bob's list by tenant A's requester is empty
+== AC1-AC3, AC6 and isolation (browser): console/e2e/s47-kit.spec.ts
+
+Running 3 tests using 1 worker
+
+  ok 1 [s47-kit] › e2e\s47-kit.spec.ts:18:1 › AC1-AC3: the requester raises an incident, sees it listed, and reads public comments and named history only (8.9s)
+  ok 2 [s47-kit] › e2e\s47-kit.spec.ts:70:1 › AC6: after the requester picks Europe/Berlin, portal times read in it and name it (4.5s)
+  ok 3 [s47-kit] › e2e\s47-kit.spec.ts:93:1 › isolation: tenant B's bob sees the not-found page at the requester's incident, and only their own in My requests (2.8s)
+
+  3 passed (18.6s)
+PASS AC1-AC3, AC6 and isolation browser: screenshots in docs/acceptance/S47/evidence
+== AC4: the canary walk with every portal screen
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+Running 17 tests using 2 workers
+
+  ok  1 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: direct (1.0s)
+  ok  3 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: redirect (849ms)
+  ok  4 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: reset (759ms)
+  ok  2 [canary] › e2e\canary\canary.spec.ts:34:1 › CI-C5 canary: the masked role's walk is green (6.4s)
+  ok  5 [canary] › e2e\canary\gaps.spec.ts:38:3 › failed /history on portal: request view (S47) (6.8s)
+  ok  6 [canary] › e2e\canary\canary.spec.ts:39:1 › CI-C5 canary red path: mask removed turns the walk red (5.8s)
+  ok  7 [canary] › e2e\canary\gaps.spec.ts:38:3 › failed /comments on portal: request view (S47) (6.5s)
+  ok  8 [canary] › e2e\canary\canary.spec.ts:47:1 › CI-C5 canary red path: record not loaded turns the walk red (22.4s)
+  ok  9 [canary] › e2e\canary\canary.spec.ts:53:1 › CI-C5 canary red path: a failed record call alone turns the walk red (17.6s)
+  ok 10 [canary] › e2e\canary\canary.spec.ts:60:1 › CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build (24ms)
+  ok 11 [canary] › e2e\canary\canary.spec.ts:65:1 › CI-C5 canary: the walk catches every encoding of CANARY-M (3ms)
+  ok 12 [canary] › e2e\canary\canary.spec.ts:74:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green (4.8s)
+  ok 13 [canary] › e2e\canary\canary.spec.ts:79:1 › CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset (3ms)
+  ok 14 [canary] › e2e\canary\canary.spec.ts:91:1 › CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx (2ms)
+  ok 15 [canary] › e2e\canary\canary.spec.ts:98:1 › CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen (13.8s)
+  ok 16 [canary] › e2e\canary\canary.spec.ts:103:1 › CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught (9.5s)
+  ok 17 [canary] › e2e\canary\canary.spec.ts:108:1 › CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read) (4.3s)
+
+  17 passed (1.5m)
+PASS AC4 canary walk green
+== AC5: the widget builds as one chunk and its tests pass with forms-core
+PASS AC5 widget tests and chunk check
+s47: PASS

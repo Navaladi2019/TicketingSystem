@@ -52,6 +52,6 @@ else
 fi
 
 files=$(git diff --name-only --no-renames "$from" HEAD -- \
-    widget sdk/ts ui console package.json package-lock.json examples/host-app make/widget.mk make/console.mk api/openapi.bundled.yaml internal/consolebundle tools/ci/consoleembed scripts/ci/widget-changed.sh .github/workflows/ci.yml)
+    widget sdk/ts tokens ui forms-core console package.json package-lock.json examples/host-app make/widget.mk make/console.mk api/openapi.bundled.yaml internal/consolebundle tools/ci/consoleembed scripts/ci/widget-changed.sh .github/workflows/ci.yml)
 [ -z "$files" ] || say true "changed: $(echo "$files" | paste -s -d ' ' -)"
 say false "no widget or SDK input changed since $from"

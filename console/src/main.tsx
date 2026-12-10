@@ -10,8 +10,11 @@ import { I18nProvider, resolveLocale, useT } from "./i18n/i18n"
 import type { RouterExtras } from "./routes/router"
 import { createStarter } from "./start"
 import { onChunkLoadFailure } from "./reload-guard"
+import { followSystemTheme } from "./theme-mode"
 import { StatePanel } from "./states/states"
 import { TriangleAlertIcon } from "lucide-react"
+
+followSystemTheme()
 
 const root = createRoot(document.getElementById("root")!)
 

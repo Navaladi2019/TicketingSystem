@@ -1,0 +1,27 @@
+{
+  "name": "@nava/tokens",
+  "version": "1.0.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "files": [
+    "dist",
+    "defaults.json",
+    "src/contrast.ts"
+  ],
+  "exports": {
+    "./tokens.css": "./dist/tokens.css",
+    "./tailwind.css": "./dist/tailwind.css",
+    "./fallbacks": "./dist/fallbacks.ts",
+    "./names.json": "./dist/names.json",
+    "./defaults.json": "./defaults.json",
+    "./contrast": "./src/contrast.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test --experimental-strip-types test/*.test.mjs test/*.test.ts",
+    "check:names": "node scripts/check-names.mjs"
+  }
+}

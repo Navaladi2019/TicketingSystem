@@ -54,9 +54,9 @@ test("lint still bans fetch in the session module next to the OIDC module", asyn
   assert.ok((await rules("console/src/auth/session.ts", 'fetch("/x")')).includes("no-restricted-globals"))
 })
 
-// P14-01 carry-over: the console uses the Design System names from ui/tokens.css only.
-test("console CSS and code use only --nava-* names that ui/tokens.css defines", () => {
-  const defined = new Set([...readFileSync(join(root, "ui/tokens.css"), "utf8").matchAll(/(--nava-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+// P14-01 carry-over: the console uses the Design System names from tokens/dist/tokens.css only.
+test("console CSS and code use only --nava-* names that tokens/dist/tokens.css defines", () => {
+  const defined = new Set([...readFileSync(join(root, "tokens/dist/tokens.css"), "utf8").matchAll(/(--nava-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
   const walk = (dir) =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))
   const unknown = []
