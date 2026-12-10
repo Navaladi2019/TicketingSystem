@@ -82,8 +82,7 @@ the limit answers `422 index_quota_exceeded`. Dropping the flag in a later
 version is accepted: filters on the field answer `400 field_not_filterable` at
 once and its index is removed in the background; flagging it again while that
 runs answers `409 field_index_busy`. The seed types flag `incident.priority`,
-`request.priority` and `change.risk`. Unflag, the raised limit and the flagged
-seeds are S22, on the story branch `TICK-740/search-finish`, not yet on `main`.
+`request.priority` and `change.risk`.
 Details: [S22](../stories/s22.md), [field index](../database/field-index.md).
 
 ## Arranging the form

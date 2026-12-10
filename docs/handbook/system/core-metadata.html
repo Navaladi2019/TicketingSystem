@@ -266,10 +266,8 @@ admin permission that publish needs. Anyone else, an unknown key and another
 tenant's key all get the same <code>404 not_found</code>. An admin's own type with no
 job gets <code>200</code> with empty <code>items</code>. A bad <code>limit</code> or cursor is <code>400 validation_failed</code>, refused before the database is read.</li>
 </ul>
-<h2 id="filterable-fields-s21-s22-story-branch">Filterable fields (S21, S22, story branch)</h2>
-<p>On the story branches <code>TICK-739/filterable-fields</code> (S21) and
-<code>TICK-740/search-finish</code> (S22), not yet on <code>main</code> (ADR-006 D8, D11, D12;
-TICK-743, TICK-744, TICK-750, TICK-751):</p>
+<h2 id="filterable-fields-s21-s22">Filterable fields (S21, S22)</h2>
+<p>ADR-006 D8, D11, D12 (TICK-743, TICK-744, TICK-750, TICK-751):</p>
 <ul>
 <li><code>metadata.Compile</code> accepts <code>&quot;x-nava-filterable&quot;: true</code> only directly on a
 top-level property, and maps the property's JSON Schema type to a value type
@@ -365,7 +363,8 @@ check its <code>required</code> and <code>enum</code> answers.</li>
             &quot;steps&quot;: [&quot;location&quot;, &quot;device&quot;]}}
 </code></pre>
 <p>A field is a top-level property name; an object property is placed as one
-unit. Only <code>format</code> is required.</p>
+unit. At the top level only <code>format</code> is required. A section needs
+<code>key</code>, <code>title</code> and <code>fields</code>; <code>portal</code> needs <code>fields</code>.</p>
 <p><strong>What a publish does with it.</strong> The same holds for the coupled publish of
 <code>PUT …/access</code>.</p>
 <table>
@@ -471,7 +470,9 @@ lists up to 100 errors, each with a pointer under <code>/definition/layout</code
 record may hold, so it cannot make a stored record invalid. A <code>Compiled</code> does
 not hold the layout, so <code>Classify</code> never sees it: a layout-only publish is
 Compatible, starts no backfill and rewrites no record. It also cannot hide a
-breaking schema change, which is refused first. A kept layout stays valid,
+breaking schema change, which is refused before the layout is checked against
+the schema. Only a layout with the wrong shape is refused sooner, when the
+body is parsed. A kept layout stays valid,
 because any schema change that could break it is already Breaking.</p>
 <p><strong>Versions.</strong> Each layout publish is a full version of the type, so the type's
 versions include its layout edits (ADR-014 L-R3: revisit above 100 on one

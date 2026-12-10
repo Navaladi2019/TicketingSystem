@@ -127,11 +127,9 @@ only, in the request's tenant transaction.
   job gets `200` with empty `items`. A bad `limit` or cursor is `400
   validation_failed`, refused before the database is read.
 
-## Filterable fields (S21, S22, story branch)
+## Filterable fields (S21, S22)
 
-On the story branches `TICK-739/filterable-fields` (S21) and
-`TICK-740/search-finish` (S22), not yet on `main` (ADR-006 D8, D11, D12;
-TICK-743, TICK-744, TICK-750, TICK-751):
+ADR-006 D8, D11, D12 (TICK-743, TICK-744, TICK-750, TICK-751):
 
 - `metadata.Compile` accepts `"x-nava-filterable": true` only directly on a
   top-level property, and maps the property's JSON Schema type to a value type
@@ -200,7 +198,8 @@ A definition can carry a `layout`: how the type's form is arranged
 ```
 
 A field is a top-level property name; an object property is placed as one
-unit. Only `format` is required.
+unit. At the top level only `format` is required. A section needs
+`key`, `title` and `fields`; `portal` needs `fields`.
 
 **What a publish does with it.** The same holds for the coupled publish of
 `PUT …/access`.
@@ -239,7 +238,9 @@ A property that no list names is legal: it goes in a trailing "Other" section.
 record may hold, so it cannot make a stored record invalid. A `Compiled` does
 not hold the layout, so `Classify` never sees it: a layout-only publish is
 Compatible, starts no backfill and rewrites no record. It also cannot hide a
-breaking schema change, which is refused first. A kept layout stays valid,
+breaking schema change, which is refused before the layout is checked against
+the schema. Only a layout with the wrong shape is refused sooner, when the
+body is parsed. A kept layout stays valid,
 because any schema change that could break it is already Breaking.
 
 **Versions.** Each layout publish is a full version of the type, so the type's
