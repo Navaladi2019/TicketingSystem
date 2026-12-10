@@ -1,0 +1,16 @@
+meta {
+  name: S58.13 Read with no token: 401
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/me/time-zone
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

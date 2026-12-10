@@ -969,8 +969,17 @@ type Me struct {
 	// TenantTimeZone The tenant's IANA time zone (ADR-013-E2), for example Europe/Berlin. Every member of the tenant sees it; never null. The settings route stays tenant-admin only and `Me` carries no ETag.
 	TenantTimeZone string `json:"tenant_time_zone"`
 
+	// TimeZone The caller's own IANA time zone (ADR-013-A1), or null when none is set, which is the normal case: the console then shows the tenant's zone. Read and set through `/api/v1/me/time-zone`; `Me` carries no ETag. Only the caller's own value is ever returned.
+	TimeZone *string `json:"time_zone"`
+
 	// UserId The platform principal id, not the IdP user id.
 	UserId openapi_types.UUID `json:"user_id"`
+}
+
+// MyTimeZone defines model for MyTimeZone.
+type MyTimeZone struct {
+	// TimeZone The caller's own IANA time zone; `null` when none is set.
+	TimeZone *string `json:"time_zone"`
 }
 
 // NumberFormatList defines model for NumberFormatList.
@@ -1106,6 +1115,9 @@ type PutAccessPolicyRequest = json.RawMessage
 
 // PutEmbeddingClientRequest `{state, allowed_origins, rate_limit_share?}`. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
 type PutEmbeddingClientRequest = json.RawMessage
+
+// PutMyTimeZoneRequest Deliberately unconstrained here: the server reads the members itself and answers 400 `unknown_field` for any member but `time_zone`, 422 for a bad zone. Kept as the request bytes (`json.RawMessage`).
+type PutMyTimeZoneRequest = json.RawMessage
 
 // PutTenantDisplayNameRequest Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutTenantDisplayNameRequest = json.RawMessage
@@ -1437,6 +1449,14 @@ type PublishEntityTypeVersionParams struct {
 	IfMatch *string `json:"If-Match,omitempty"`
 }
 
+// PutMyTimeZoneParams defines parameters for PutMyTimeZone.
+type PutMyTimeZoneParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+
+	// IfMatch The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // ListNumberFormatsParams defines parameters for ListNumberFormats.
 type ListNumberFormatsParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1570,6 +1590,9 @@ type PutEntityTypeAccessJSONRequestBody = PutAccessPolicyRequest
 // PublishEntityTypeVersionJSONRequestBody defines body for PublishEntityTypeVersion for application/json ContentType.
 type PublishEntityTypeVersionJSONRequestBody = PublishEntityTypeVersionRequest
 
+// PutMyTimeZoneJSONRequestBody defines body for PutMyTimeZone for application/json ContentType.
+type PutMyTimeZoneJSONRequestBody = PutMyTimeZoneRequest
+
 // CreateNumberFormatJSONRequestBody defines body for CreateNumberFormat for application/json ContentType.
 type CreateNumberFormatJSONRequestBody = CreateNumberFormatRequest
 
@@ -1665,6 +1688,12 @@ type ServerInterface interface {
 	// GetMe The calling user and tenant
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetMyTimeZone Read the caller's own display time zone
+	// (GET /api/v1/me/time-zone)
+	GetMyTimeZone(w http.ResponseWriter, r *http.Request)
+	// PutMyTimeZone Set or clear the caller's own display time zone
+	// (PUT /api/v1/me/time-zone)
+	PutMyTimeZone(w http.ResponseWriter, r *http.Request, params PutMyTimeZoneParams)
 	// ListNumberFormats List the tenant's number formats
 	// (GET /api/v1/number-formats)
 	ListNumberFormats(w http.ResponseWriter, r *http.Request, params ListNumberFormatsParams)
@@ -2631,6 +2660,84 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyTimeZone operation middleware
+func (siw *ServerInterfaceWrapper) GetMyTimeZone(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyTimeZone(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyTimeZone operation middleware
+func (siw *ServerInterfaceWrapper) PutMyTimeZone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutMyTimeZoneParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyTimeZone(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4150,6 +4257,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/time-zone", wrapper.GetMyTimeZone)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/me/time-zone", wrapper.PutMyTimeZone)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/principals", wrapper.ListPrincipals)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/tenants", wrapper.OnboardTenant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operator/embedding-clients", wrapper.RegisterEmbeddingClient)
@@ -6350,6 +6459,274 @@ func (response GetMe500ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 type GetMe501ApplicationProblemPlusJSONResponse Problem
 
 func (response GetMe501ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTimeZoneRequestObject struct {
+}
+
+type GetMyTimeZoneResponseObject interface {
+	VisitGetMyTimeZoneResponse(w http.ResponseWriter) error
+}
+
+type GetMyTimeZone200ResponseHeaders struct {
+	ETag string
+}
+
+type GetMyTimeZone200JSONResponse struct {
+	Body    MyTimeZone
+	Headers GetMyTimeZone200ResponseHeaders
+}
+
+func (response GetMyTimeZone200JSONResponse) VisitGetMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTimeZone401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyTimeZone401ApplicationProblemPlusJSONResponse) VisitGetMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTimeZone403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyTimeZone403ApplicationProblemPlusJSONResponse) VisitGetMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTimeZone429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyTimeZone429ApplicationProblemPlusJSONResponse) VisitGetMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTimeZone500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyTimeZone500ApplicationProblemPlusJSONResponse) VisitGetMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTimeZone501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyTimeZone501ApplicationProblemPlusJSONResponse) VisitGetMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZoneRequestObject struct {
+	Params PutMyTimeZoneParams
+	Body   *PutMyTimeZoneJSONRequestBody
+}
+
+type PutMyTimeZoneResponseObject interface {
+	VisitPutMyTimeZoneResponse(w http.ResponseWriter) error
+}
+
+type PutMyTimeZone200ResponseHeaders struct {
+	ETag string
+}
+
+type PutMyTimeZone200JSONResponse struct {
+	Body    MyTimeZone
+	Headers PutMyTimeZone200ResponseHeaders
+}
+
+func (response PutMyTimeZone200JSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutMyTimeZone400ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone401ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone403ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone412ResponseHeaders struct {
+	ETag string
+}
+
+type PutMyTimeZone412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutMyTimeZone412ResponseHeaders
+}
+
+func (response PutMyTimeZone412ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone422ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone428ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone429ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone500ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyTimeZone501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutMyTimeZone501ApplicationProblemPlusJSONResponse) VisitPutMyTimeZoneResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -10278,6 +10655,12 @@ type StrictServerInterface interface {
 	// GetMe The calling user and tenant
 	// (GET /api/v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetMyTimeZone Read the caller's own display time zone
+	// (GET /api/v1/me/time-zone)
+	GetMyTimeZone(ctx context.Context, request GetMyTimeZoneRequestObject) (GetMyTimeZoneResponseObject, error)
+	// PutMyTimeZone Set or clear the caller's own display time zone
+	// (PUT /api/v1/me/time-zone)
+	PutMyTimeZone(ctx context.Context, request PutMyTimeZoneRequestObject) (PutMyTimeZoneResponseObject, error)
 	// ListNumberFormats List the tenant's number formats
 	// (GET /api/v1/number-formats)
 	ListNumberFormats(ctx context.Context, request ListNumberFormatsRequestObject) (ListNumberFormatsResponseObject, error)
@@ -10840,6 +11223,63 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyTimeZone operation middleware
+func (sh *strictHandler) GetMyTimeZone(w http.ResponseWriter, r *http.Request) {
+	var request GetMyTimeZoneRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyTimeZone(ctx, request.(GetMyTimeZoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyTimeZone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyTimeZoneResponseObject); ok {
+		if err := validResponse.VisitGetMyTimeZoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyTimeZone operation middleware
+func (sh *strictHandler) PutMyTimeZone(w http.ResponseWriter, r *http.Request, params PutMyTimeZoneParams) {
+	var request PutMyTimeZoneRequestObject
+
+	request.Params = params
+
+	var body PutMyTimeZoneJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyTimeZone(ctx, request.(PutMyTimeZoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyTimeZone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyTimeZoneResponseObject); ok {
+		if err := validResponse.VisitPutMyTimeZoneResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

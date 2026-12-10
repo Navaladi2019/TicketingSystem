@@ -1722,14 +1722,46 @@
     },
     {
       "file": "20261208210000_principal_display_name.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c8a36803a",
+      "date": "2026-12-10",
+      "pr": "1198",
+      "story": "",
+      "tickets": [
+        "TICK-1369",
+        "TICK-1375"
+      ]
     },
     {
       "file": "20261209120000_tenants_display_name.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c8a36803a",
+      "date": "2026-12-10",
+      "pr": "1198",
+      "story": "",
+      "tickets": [
+        "TICK-1369",
+        "TICK-1393"
+      ]
     },
     {
       "file": "20261209120100_tenants_display_name_validate.sql",
+      "on_main": true,
+      "commit": "c8a36803a",
+      "date": "2026-12-10",
+      "pr": "1198",
+      "story": "",
+      "tickets": [
+        "TICK-1369",
+        "TICK-1393"
+      ]
+    },
+    {
+      "file": "20261210100000_principals_tenant_id_kind_key.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261210100100_principal_preferences.sql",
       "on_main": false
     }
   ]

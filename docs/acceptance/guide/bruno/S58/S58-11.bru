@@ -1,0 +1,38 @@
+meta {
+  name: S58.11 A body naming another person: 400
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{core_url}}/api/v1/me/time-zone
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1451-s58-{{s58_run}}-pid
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "time_zone": "Asia/Tokyo",
+    "principal_id": "{{s58_bob}}"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/me/time-zone', 'alice_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_field', 400);
+}
+
+docs {
+  The person is the token's. A `principal_id` or `tenant_id` in the body is refused before anything else, and echoed nowhere.
+}
