@@ -12,6 +12,11 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
+// policyReader is the part of authz.MaskSource the mask check needs.
+type policyReader interface {
+	Policy(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string) (*authz.Policy, error)
+}
+
 // DecideTransition is the one decision behind both halves of the transitions
 // routes (ADR-007-A2), so the list and the write cannot disagree: it reports
 // whether actor may move a record, whose stored row is before, into the state
@@ -19,7 +24,8 @@ import (
 // rest of the formula:
 //
 //	the edge before.State -> to is published in def  AND
-//	( write(before) AND write(after)  OR  a transition rule holds for (before, to) )
+//	( write(before) AND write(after)  OR  a transition rule holds for (before, to) )  AND
+//	the caller may read and write the state property under the field masks
 //
 // after is before with its state set to to: the state is the only column a
 // transition changes. The edge is always checked against def, so a stored
@@ -31,9 +37,26 @@ func DecideTransition(ctx context.Context, tx pgx.Tx, a authz.Authorizer, actor 
 	if to == "" || to == before.State || !def.AllowsTransition(before.State, to) {
 		return false, nil
 	}
+	// Masks still apply (ADR-007-A2): a caller who may not read and write the
+	// state property gets no move, and the list shows none. An authorizer that
+	// cannot give the policy grants nothing (fail closed).
+	ms, ok := a.(policyReader)
+	if !ok {
+		return false, nil
+	}
+	pol, err := ms.Policy(ctx, tx, actor, entity)
+	switch {
+	case errors.Is(err, authz.ErrNotVisible):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("pipeline: %w", err)
+	}
+	if prop := def.StateProperty(); !authz.Readable(pol, actor, prop) || !authz.Writable(pol, actor, prop) {
+		return false, nil
+	}
 	after := before
 	after.State = to
-	err := a.CanWrite(ctx, tx, actor, entity, &before, &after)
+	err = a.CanWrite(ctx, tx, actor, entity, &before, &after)
 	switch {
 	case err == nil:
 		return true, nil

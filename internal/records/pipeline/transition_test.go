@@ -32,6 +32,18 @@ func (a transitionAuthz) CanTransition(context.Context, pgx.Tx, identity.Princip
 	return a.transitionErr
 }
 
+func (transitionAuthz) Policy(context.Context, pgx.Tx, identity.Principal, string) (*authz.Policy, error) {
+	return nil, nil //nolint:nilnil // no policy: no masks
+}
+
+func (plainAuthz) Policy(context.Context, pgx.Tx, identity.Principal, string) (*authz.Policy, error) {
+	return nil, nil //nolint:nilnil // no policy: no masks
+}
+
+func (writeSpy) Policy(context.Context, pgx.Tx, identity.Principal, string) (*authz.Policy, error) {
+	return nil, nil //nolint:nilnil // no policy: no masks
+}
+
 // plainAuthz has no CanTransition: only write can grant (fail closed).
 type plainAuthz struct {
 	authz.Authorizer
