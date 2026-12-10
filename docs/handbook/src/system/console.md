@@ -32,7 +32,7 @@ There is no separate web server. `nava-core`, the API service, serves the app fr
 
 ## How `nava-core` serves it
 
-`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build) or the draft-screen marker `data-nava-draft` (the [drafts build](#the-drafts-build-s57-story-branch)); neither is ever a production build. `nava-core` runs the same check at start-up and does not start with a bad bundle.
+`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build) or the draft-screen marker `data-nava-draft` (the [drafts build](#the-drafts-build-s57)); neither is ever a production build. `nava-core` runs the same check at start-up and does not start with a bad bundle.
 
 `nava-core` mounts the console only when `NAVA_CONSOLE_ISSUER` is set:
 
@@ -126,7 +126,7 @@ The Penpot boards are the screen spec. Frames are named `Flow / Screen / State`;
 
 The `Requester Portal` file link and the `Design System` library link are still to be added by the UX Design Lead (TICK-1367); S47 needs them, S46 does not.
 
-## The drafts build (S57, story branch)
+## The drafts build (S57)
 
 A **drafts build** is the console plus five screens the platform does not have yet. They run on mock data held in memory, so people can try them before the API behind them exists. Each one carries a visible `Draft` tag, and none of them calls the platform. A release build contains none of it: no screen, no mock data, no menu entry. A runtime switch was rejected because it would ship mock data and fake AI output to every tenant.
 

@@ -67,7 +67,7 @@
 </tbody>
 </table>
 <h2 id="how-nava-core-serves-it">How <code>nava-core</code> serves it</h2>
-<p><code>task console:embed</code> (<code>make console-embed</code> in CI) builds the app and copies <code>console/dist</code> into <code>internal/consolebundle/assets/</code>, so <code>go build</code> embeds it. The step refuses a bundle with no <code>index.html</code>, an <code>index.html</code> without the <code>&lt;meta property=&quot;csp-nonce&quot;&gt;</code> tag, or any file holding the canary-test route marker (the e2e canary build) or the draft-screen marker <code>data-nava-draft</code> (the <a href="#the-drafts-build-s57-story-branch">drafts build</a>); neither is ever a production build. <code>nava-core</code> runs the same check at start-up and does not start with a bad bundle.</p>
+<p><code>task console:embed</code> (<code>make console-embed</code> in CI) builds the app and copies <code>console/dist</code> into <code>internal/consolebundle/assets/</code>, so <code>go build</code> embeds it. The step refuses a bundle with no <code>index.html</code>, an <code>index.html</code> without the <code>&lt;meta property=&quot;csp-nonce&quot;&gt;</code> tag, or any file holding the canary-test route marker (the e2e canary build) or the draft-screen marker <code>data-nava-draft</code> (the <a href="#the-drafts-build-s57">drafts build</a>); neither is ever a production build. <code>nava-core</code> runs the same check at start-up and does not start with a bad bundle.</p>
 <p><code>nava-core</code> mounts the console only when <code>NAVA_CONSOLE_ISSUER</code> is set:</p>
 <table>
 <thead>
@@ -294,7 +294,7 @@ Cross-Origin-Opener-Policy: same-origin
 </tbody>
 </table>
 <p>The <code>Requester Portal</code> file link and the <code>Design System</code> library link are still to be added by the UX Design Lead (TICK-1367); S47 needs them, S46 does not.</p>
-<h2 id="the-drafts-build-s57-story-branch">The drafts build (S57, story branch)</h2>
+<h2 id="the-drafts-build-s57">The drafts build (S57)</h2>
 <p>A <strong>drafts build</strong> is the console plus five screens the platform does not have yet. They run on mock data held in memory, so people can try them before the API behind them exists. Each one carries a visible <code>Draft</code> tag, and none of them calls the platform. A release build contains none of it: no screen, no mock data, no menu entry. A runtime switch was rejected because it would ship mock data and fake AI output to every tenant.</p>
 <h3 id="run-it">Run it</h3>
 <table>

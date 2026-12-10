@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S57: Draft screens: five future console screens to try on mock data</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S57: Draft screens: five future console screens to try on mock data</h1>
-<p>Story TICK-1443 (tasks TICK-1444 T1, TICK-1445 T2, TICK-1446 T3, TICK-1453 for the sign-in fix and the review fixes, and this handbook task TICK-1447 T4). Status: <strong>in progress</strong> on the story branch <code>TICK-1443/s57-drafts</code>. The build tasks are merged into the branch; story acceptance on a fresh stack and the merge to <code>main</code> are still to come.</p>
+<p>Story TICK-1443 (tasks TICK-1444 T1, TICK-1445 T2, TICK-1446 T3, TICK-1453 for the sign-in fix and the review fixes, and this handbook task TICK-1447 T4). Status: <strong>delivered</strong>, accepted by the Technical Lead on 2026-12-10 (story PR #1209).</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>Run the console as a <strong>drafts build</strong> and click through five screens that the platform does not have yet. Each shows a <code>Draft</code> tag and runs on mock data. Nothing you do there reaches the platform, and a reload resets it. Customers never see them: a release build contains no draft code.</p>
 <table>
@@ -83,7 +82,7 @@
 <tbody>
 <tr>
 <td>What a drafts build is, the CI check, the five drafts and the story that makes each one real</td>
-<td><a href="../system/console.html#the-drafts-build-s57-story-branch">The console: the drafts build</a></td>
+<td><a href="../system/console.html#the-drafts-build-s57">The console: the drafts build</a></td>
 </tr>
 <tr>
 <td>The decisions the mocks follow</td>
@@ -110,8 +109,8 @@ npm run dev:drafts
 <p>The development realm's <code>nava-web</code> client lists <code>http://localhost:5173</code> among its web origins (<code>deploy/compose/keycloak/import/realm-nava.json</code>), so Keycloak accepts the dev server's token request. The production template does not list it. <code>console/test/dev-realm.test.mjs</code> fails if either half changes.</p>
 <h2 id="verdict-and-evidence">Verdict and evidence</h2>
 <ul>
-<li>Not yet accepted. The Technical Lead's verdict will be posted on TICK-1443 after fresh-stack verification; this page moves to <code>delivered</code> with the merge to <code>main</code>.</li>
-<li>Task evidence: PRs #1197 (TICK-1444), #1201 (TICK-1445) and #1202 (TICK-1446), each approved by code review and by the UX Design Lead; #1213 (the sign-in fix) and #1216 (fixes from the whole-story review), both TICK-1453, approved by code review. All are merged into the story branch.</li>
+<li><strong>Verdict:</strong> ACCEPTED, on TICK-1443. The kit passed on a fresh, seeded stack on 2026-12-10, 30 of 30 browser checks: <code>docs/acceptance/S57/README.md</code>. It also lists the states that show only in tests.</li>
+<li>Task evidence: PRs #1197 (TICK-1444), #1201 (TICK-1445) and #1202 (TICK-1446), each approved by code review and by the UX Design Lead; #1213 (the sign-in fix) and #1216 (fixes from the whole-story review), both TICK-1453, approved by code review.</li>
 <li>Tests: <code>console/test/component/drafts-*.test.tsx</code> cover the states, axe and keyboard paths of each screen; <code>console/test/drafts-check.test.mjs</code> covers the bundle check; <code>console/e2e/dev-server.spec.ts</code> signs in on the dev server; <code>console/test/unit/session.test.ts</code> covers the refused sign-in.</li>
 </ul>
 </article>
