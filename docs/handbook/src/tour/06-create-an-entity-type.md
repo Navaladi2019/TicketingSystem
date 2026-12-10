@@ -4,7 +4,7 @@ section: tour
 status: delivered
 sources: [docs/handbook/examples/README.md, docs/handbook/examples/loan_application.json, docs/handbook/examples/incident.json, docs/quality/x1a-first-routed-record.md, docs/acceptance/s8-entity-types.md, docs/acceptance/guide/bruno/S8/S8-11.bru, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go]
 adrs: [ADR-001, ADR-005, ADR-008]
-stories: [S27, S28]
+stories: [S27, S28, S54]
 operations: [createEntityType, listEntityTypes, getEntityType, publishEntityTypeVersion]
 tables: [entity_definitions, entity_definition_versions]
 ---
@@ -82,9 +82,16 @@ the limit answers `422 index_quota_exceeded`. Dropping the flag in a later
 version is accepted: filters on the field answer `400 field_not_filterable` at
 once and its index is removed in the background; flagging it again while that
 runs answers `409 field_index_busy`. The seed types flag `incident.priority`,
-`request.priority` and `change.risk`. Unflag, the raised limit and the flagged
-seeds are S22, on the story branch `TICK-740/search-finish`, not yet on `main`.
+`request.priority` and `change.risk`.
 Details: [S22](../stories/s22.md), [field index](../database/field-index.md).
+
+## Arranging the form
+
+Add `layout` to the `definition` you publish to pin fields at the top, group
+fields into sections and choose what the portal asks for. It makes a new
+version and changes no record. A later publish that leaves `layout` out keeps
+it. No screen uses it yet. Details: [S54](../stories/s54.md),
+[the rules](../system/core-metadata.md#form-layout-s54).
 
 ## Adding or removing a type-definition keyword
 
@@ -98,7 +105,7 @@ What each failure line means: [Troubleshooting](../operations/troubleshooting.md
 
 ## Not built yet
 
-- No form designer or screen: types are defined by API.
+- No form designer or screen: types and their [form layout](#arranging-the-form) are defined by API.
 - No custom number formats such as `LOAN-2027-00042`. The format compiler exists, but types are not linked to a format yet.
 - No file attachments, and no conditions or approvals on a state change.
 - A type cannot be deleted.

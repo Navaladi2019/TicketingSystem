@@ -1,0 +1,23 @@
+meta {
+  name: S54.15 Step 3: nothing was published
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('still the version S54.6 published', () => expect(N.json().version).to.eql(Number(bru.getVar('s54_new'))));
+  const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+  test('the layout published in S54.6', () => expect(JSON.stringify(sorted(N.json().layout))).to.eql(JSON.stringify(sorted(JSON.parse(bru.getVar('s54_layout'))))));
+}

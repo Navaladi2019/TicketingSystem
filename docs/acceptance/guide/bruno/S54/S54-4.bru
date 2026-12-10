@@ -1,0 +1,31 @@
+meta {
+  name: S54.4 The current incident version
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the body carries a layout member', () => expect(b).to.have.property('layout'));
+  bru.setVar('s54_prev', String(b.version));
+  bru.setVar('s54_schema', N.rawMember(N.text(), 'schema'));
+  bru.setVar('s54_fixed', JSON.stringify(b.fixed_columns));
+  bru.setVar('s54_states', JSON.stringify(b.states));
+  bru.setVar('s54_backfill', JSON.stringify(b.backfill || null));
+}
+
+docs {
+  Kept for the publish bodies.
+}

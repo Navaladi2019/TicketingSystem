@@ -138,7 +138,7 @@ roles:
       entity_definition_versions:
         SELECT: []
         INSERT: [tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat,
-                 published_by, published_at, number_format_id, number_format_version, number_compiled]
+                 published_by, published_at, number_format_id, number_format_version, number_compiled, layout]
       # ACLs and shares (P3-30, TICK-615): immutable, insert-only.
       # ADR-010-A1 A1-3 (TICK-940): the one role that publishes an ACL.
       acl_versions: { SELECT: [], INSERT: [] }

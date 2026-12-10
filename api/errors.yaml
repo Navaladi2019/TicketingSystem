@@ -92,6 +92,10 @@ codes:
     status: 422
     title: Schema breaking change
     detail: The new version cannot be applied to existing records. See errors for the offending paths.
+  - code: invalid_layout
+    status: 422
+    title: Invalid layout
+    detail: The form layout is not accepted. See errors for the failing positions.
   - code: workflow_definition_invalid
     status: 422
     title: Workflow definition invalid
