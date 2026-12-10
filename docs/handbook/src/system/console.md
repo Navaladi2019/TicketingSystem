@@ -112,7 +112,7 @@ A **drafts build** is the console plus five screens the platform does not have y
 
 Both use Vite's `drafts` mode, which reads `VITE_NAVA_DRAFTS=1` from `console/.env.drafts`. Do not set that variable in an environment that makes a release build.
 
-The development realm allows `http://localhost:5173` as a web origin of `nava-web`, so sign-in from the dev server works on the compose stack. Re-import the realm (or recreate the stack) if you started it before S57.
+The development realm allows `http://localhost:5173` as a web origin of `nava-web`, so sign-in from the dev server works on the compose stack. A stack started before S57 does not get this by restarting, because Keycloak skips the import when the realm already exists. Either recreate the stack's volumes (`docker compose down -v`, which deletes its data, then start it again), or add the origin by hand in the Keycloak admin console: realm `nava`, client `nava-web`, **Web origins**.
 
 ### Why a release build has none of it
 
