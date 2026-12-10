@@ -1,10 +1,10 @@
 # Review: TICK-1454, Firefox reloads the used sign-in callback (PR #1222)
 
-Reviewed at `484a4c353`. Verdict: **changes requested** (one Bug).
+Verdict: **approved** at `4c50e18fe`. The first review, at `484a4c353`, requested changes for one Bug (item 1), now fixed.
 
 ## Findings
 
-1. **Bug: the new navigation is an open redirect.** `examples/host-app/pkce.js:141` and `:145` call
+1. **Bug (fixed in `4c50e18fe`): the new navigation is an open redirect.** At `484a4c353`, `examples/host-app/pkce.js:141` and `:145` call
    `location.replace(location.pathname + location.hash)`. When the path starts with `//`, the browser reads it as
    another host. `http://localhost:5174//other-host/?code=x` serves the sample page, which then sends the user to
    `http://other-host/`. `?error=x` does the same. Integrators copy this file.
@@ -29,3 +29,6 @@ Run 48493660331 (GitHub-hosted, `cross-origin-firefox`, `host-app.spec.ts:80`):
 
 Run 48493198251 (`ci` on the PR): `widget` passed. `lint` failed in the config-surface `compat` check on
 `type_definition` `layout` fields, which this PR does not touch.
+
+Retest at `4c50e18fe`, run 48495912879: the Firefox test passed 50 of 50, and the `//` path stayed on the host in
+6 of 6. Run 48495852421 (`ci` on the PR): every job that ran passed, `lint` and `widget` included, after `main` was merged in.
