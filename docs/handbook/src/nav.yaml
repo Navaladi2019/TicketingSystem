@@ -346,6 +346,8 @@
             label: "E2: every role sees the tenant time zone (Me.tenant_time_zone)"
           - page: adr/adr-013-e3.md
             label: "E3: host-client PKCE refused on adopt, reconciled by realm-upgrade"
+          - page: adr/adr-013-e4.md
+            label: "E4: a refused sign-in stops on an error screen"
       - page: adr/adr-014.md
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
     - page: stories/index.md

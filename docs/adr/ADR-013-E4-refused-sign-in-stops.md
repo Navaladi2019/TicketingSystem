@@ -2,20 +2,21 @@
 type: adr-erratum
 id: ADR-013-E4
 title: "Erratum E4 to ADR-013 D3: a session the API has never accepted ends on an error screen, not in another sign-in redirect"
-status: PROPOSED
+status: ACCEPTED
+accepted: 2026-12-10 (Solution Architect verdict, TICK-1453, PR #1214)
 date: 2026-12-10
 issue: TICK-1453
 rfc: none (corrects one sentence; see docs/adr/ADR-013/E4/README.md)
 supersedes: none
 amends: "[[ADR-013-console-frontend-stack]] D3 ('A refresh failure, or a 401 after one retry, triggers a top-level sign-in redirect')"
 source: "TICK-1453: on a stack with no seeded tenants, QA saw the console and Keycloak redirect to each other without end."
-evidence: "Code read at `TICK-1443/s57-drafts`: `console/src/api/query.ts` onError, `console/src/auth/session.ts` expire, endedBy and signOut, `sdk/ts/src/client.ts` authedFetch, `internal/platform/auth/auth.go` Middleware. Keycloak 26.8.1 source: `AuthenticationProcessor` DIFFERENT_USER_AUTHENTICATED."
-deciders: "Solution Architect (author); Technical Architect and Security & Multi-Tenancy Reviewer (review pending)"
+evidence: "docs/adr/ADR-013/E4/critique/ (both round 1 APPROVE). Code read at `TICK-1443/s57-drafts`: `console/src/api/query.ts` onError, `console/src/auth/session.ts` expire, endedBy and signOut, `sdk/ts/src/client.ts` authedFetch, `internal/platform/auth/auth.go` Middleware. Keycloak 26.8.1 source: `AuthenticationProcessor` DIFFERENT_USER_AUTHENTICATED."
+deciders: "Solution Architect (author, verdict); Technical Architect (round 1 APPROVE); Security & Multi-Tenancy Reviewer (round 1 APPROVE); CTO (no tie-break needed)"
 ---
 
 # ADR-013 erratum E4: a refused sign-in stops on an error screen
 
-> **Status: PROPOSED.** The code is part of TICK-1453 (PR #1213). This record is PR #1214.
+> **Status: ACCEPTED** on 2026-12-10 by the Solution Architect (TICK-1453, PR #1214). The Technical Architect and the Security & Multi-Tenancy Reviewer approved in round 1, and their wording notes are applied. Nothing was contested. The code is PR #1213.
 >
 > **Invariants source.** The project description lists no invariants, so this is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1, as ADR-013-E1 to E3 were.
 
@@ -46,7 +47,7 @@ D3's sentence "A refresh failure, or a 401 after one retry, triggers a top-level
 | **E4-1** | **Accepted session: redirect, as before.** A refresh failure, or a `401` after one retry, triggers a top-level sign-in redirect. |
 | **E4-2** | **Never-accepted session: stop.** In either of those cases, if the session was never accepted, the console drops the access and refresh tokens, clears the query cache and shows the sign-in error screen. It does not redirect by itself. |
 | **E4-3** | **"Accepted" means** the API has returned a `2xx` since this page's sign-in. The flag lives in memory only. A token refresh does not reset it. |
-| **E4-4** | **The button signs out first.** It runs D3's logout (all tabs, then Keycloak), which leads to a fresh sign-in page. The ID token stays in memory for that call only. |
+| **E4-4** | **The button signs out first.** It runs D3's logout (all tabs, then Keycloak), which leads to a fresh sign-in page. The ID token stays in memory only for that call. It is also dropped when another tab signs out, a new sign-in starts or the page closes. |
 | **E4-5** | **Fixed text.** The screen does not show the API's error code or detail. |
 
 ```mermaid
@@ -64,7 +65,7 @@ A user removed in mid-session gets one redirect (E4-1), then the error screen (E
 1. Sign-in succeeds and `/api/v1/me` always answers `401`: the error screen appears, with no further redirect.
 2. The same, with the token refresh after the `401` also refused: the same result.
 3. A `401` after a successful call, before or after a token refresh: one redirect.
-4. The button sends Keycloak's logout request with the ID token, and the next page is a sign-in page.
+4. The button sends Keycloak's logout request with the ID token, and the next page is a sign-in page. The unit test covers the request. The real-Keycloak suite (`console/e2e/session.spec.ts`) already proves that signing out leads to a sign-in page; the stub provider cannot.
 
 ## Competitive Gate (ADR-008)
 
@@ -83,4 +84,5 @@ A user removed in mid-session gets one redirect (E4-1), then the error screen (E
 | Risk | Rating | Owner | Why accepted |
 |---|---|---|---|
 | If some API routes accept a token and others always answer `401`, the loop returns. | Low | Solution Architect | Every tenant route uses one authentication middleware, so this would be a server bug. |
-| A brief refusal right after sign-in shows the error screen where a retry might have worked. | Low | Frontend Engineer | One click recovers. |
+| A brief refusal right after sign-in shows the error screen where a retry might have worked. | Low | Frontend Engineer | A reload retries without signing anyone out. |
+| The error screen's button signs out every tab, so unsaved work in another tab can be lost. | Low | Frontend Engineer | The user chose to sign out, and it is the same as signing out normally. |

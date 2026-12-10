@@ -23,11 +23,11 @@ figure svg{width:100%;min-width:640px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
-<span class="pill">PROPOSED · 2026-12-10</span> <span class="src">ADR-013-E4 · issue TICK-1453 · corrects ADR-013 D3 (sign-in and session)</span>
+<span class="pill">ACCEPTED · 2026-12-10</span> <span class="src">ADR-013-E4 · issue TICK-1453 · corrects ADR-013 D3 (sign-in and session) · PR #1214</span>
 
 <h1>When our app refuses someone who just signed in, show an error instead of sending them round in circles</h1>
 
-<blockquote><b>Status: proposed.</b> Waiting for the technical architect and security reviews. The code is part of TICK-1453.</blockquote>
+<blockquote><b>Status: accepted</b> on 2026-12-10 by the Solution Architect. The technical architect and the security reviewer both approved, and nothing was contested. The code is part of TICK-1453.</blockquote>
 
 <h2>The problem, in plain words</h2>
 <p>Signing in has two steps. <b>Keycloak</b>, our login server, checks the password. Then our <b>API</b>, the server behind the app, decides whether it accepts that person. When it doesn't, it answers <code>401</code> ("not accepted").</p>
@@ -53,7 +53,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <table>
 <tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
 <tr><td><b>A. Stop if the API never accepted this sign-in</b></td><td class="good">Chosen</td><td>Small change. People whose session expired notice no difference.</td></tr>
-<tr><td>B. Leave it</td><td class="bad">Rejected</td><td>It loops forever, for real users too.</td></tr>
+<tr><td>B. Leave it</td><td class="bad">Rejected</td><td>It loops forever, and not only on developers' machines.</td></tr>
 <tr><td>C. Stop after a number of tries</td><td class="bad">Rejected</td><td>The app would have to store a counter in the browser, and our rules allow only two stored entries there.</td></tr>
 <tr><td>D. Never go back to sign-in automatically</td><td class="bad">Rejected</td><td>Everyone whose session expires would need an extra click.</td></tr>
 </table>
@@ -69,14 +69,15 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <table>
 <tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
 <tr><td>The loop would return if one part of the API accepted a person and another refused them.</td><td>Low</td><td>The whole API uses a single check, so this would be a bug in it.</td></tr>
-<tr><td>A brief refusal right after sign-in shows the error screen.</td><td>Low</td><td>One click recovers.</td></tr>
+<tr><td>A brief refusal right after sign-in shows the error screen.</td><td>Low</td><td>Reloading the page tries again.</td></tr>
+<tr><td>The error screen's button signs the person out in every tab, so unsaved work in another tab can be lost.</td><td>Low</td><td>Signing out normally does the same.</td></tr>
 </table>
 
 <h2>Evidence</h2>
 <ul>
 <li>QA saw the loop on a system with no customers loaded, and the code confirms the path.</li>
 <li>Keycloak's own source (version 26.8.1, the one we run) shows the "different person" error.</li>
-<li>TICK-1453 adds the tests: one that fails today because of the loop, and one that an expired session still goes back to sign-in. No test has run yet.</li>
+<li>TICK-1453 adds the tests: a refused person sees the error screen, and an expired session still goes back to sign-in. They pass on the developer's machine; the reviewers asked for a few more.</li>
 </ul>
 
 <h2>Invariants</h2>
