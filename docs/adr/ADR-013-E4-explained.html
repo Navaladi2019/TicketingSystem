@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 erratum E4 explained: a refused sign-in stops</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+<span class="pill">PROPOSED · 2026-12-10</span> <span class="src">ADR-013-E4 · issue TICK-1453 · corrects ADR-013 D3 (sign-in and session)</span>
+
+<h1>When our app refuses someone who just signed in, show an error instead of sending them round in circles</h1>
+
+<blockquote><b>Status: proposed.</b> Waiting for the technical architect and security reviews. The code is part of TICK-1453.</blockquote>
+
+<h2>The problem, in plain words</h2>
+<p>Signing in has two steps. <b>Keycloak</b>, our login server, checks the password. Then our <b>API</b>, the server behind the app, decides whether it accepts that person. When it doesn't, it answers <code>401</code> ("not accepted").</p>
+<p>Our design (ADR-013, decision <b>D3</b>) says a <code>401</code> always sends the person back to sign in. That is right when a session has expired. It is wrong when the API refuses the person altogether, for example because their company isn't set up yet. Keycloak still remembers them, so it signs them back in without asking. The API refuses again, and the browser loops until they close it.</p>
+
+<blockquote><b>Decision.</b> If the API has not accepted the person since they signed in, the app shows an error screen and stops. If it has, an expired session still goes back to sign-in as it does today.</blockquote>
+
+<figure>
+<svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="10" y="65" width="150" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="85" y="95" text-anchor="middle">API refuses the user</text>
+<rect x="220" y="65" width="190" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="315" y="86" text-anchor="middle">Has it accepted them</text><text x="315" y="103" text-anchor="middle">since this sign-in?</text>
+<rect x="500" y="15" width="250" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="625" y="36" text-anchor="middle">Session expired:</text><text x="625" y="53" text-anchor="middle">go back to sign-in</text>
+<rect x="500" y="115" width="250" height="60" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="625" y="140" text-anchor="middle">Error screen, and stop.</text><text x="625" y="158" text-anchor="middle">Button: sign out, sign in again</text>
+<line x1="160" y1="90" x2="218" y2="90" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="410" y1="85" x2="498" y2="42" stroke="#59636e" marker-end="url(#a)"/><text x="440" y="52">Yes</text>
+<line x1="410" y1="95" x2="498" y2="142" stroke="#59636e" marker-end="url(#a)"/><text x="440" y="138">No</text>
+</svg>
+<figcaption>The app now tells an expired session apart from a person it never accepted.</figcaption>
+</figure>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><b>A. Stop if the API never accepted this sign-in</b></td><td class="good">Chosen</td><td>Small change. People whose session expired notice no difference.</td></tr>
+<tr><td>B. Leave it</td><td class="bad">Rejected</td><td>It loops forever, for real users too.</td></tr>
+<tr><td>C. Stop after a number of tries</td><td class="bad">Rejected</td><td>The app would have to store a counter in the browser, and our rules allow only two stored entries there.</td></tr>
+<tr><td>D. Never go back to sign-in automatically</td><td class="bad">Rejected</td><td>Everyone whose session expires would need an extra click.</td></tr>
+</table>
+
+<h2>The fix</h2>
+<ul>
+<li>The app remembers, only while the page is open, whether the API has accepted the person.</li>
+<li>The error screen's button signs out of Keycloak first. Just asking for the password again would not do: Keycloak shows an error if a different person then signs in.</li>
+<li>The screen uses fixed text and doesn't reveal why the account was refused.</li>
+</ul>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
+<tr><td>The loop would return if one part of the API accepted a person and another refused them.</td><td>Low</td><td>The whole API uses a single check, so this would be a bug in it.</td></tr>
+<tr><td>A brief refusal right after sign-in shows the error screen.</td><td>Low</td><td>One click recovers.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>QA saw the loop on a system with no customers loaded, and the code confirms the path.</li>
+<li>Keycloak's own source (version 26.8.1, the one we run) shows the "different person" error.</li>
+<li>TICK-1453 adds the tests: one that fails today because of the loop, and one that an expired session still goes back to sign-in. No test has run yet.</li>
+</ul>
+
+<h2>Invariants</h2>
+<p>Checked against the platform's nine fixed rules (ADR-001 §1). Customer separation and least exposure hold: the server still makes every access decision, and login tokens stay in memory.</p>
+</main></body></html>
