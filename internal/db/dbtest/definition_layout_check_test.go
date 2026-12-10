@@ -29,7 +29,7 @@ func TestTICK1455LayoutMustBeAnObject(t *testing.T) {
 	// Tenant $1 (also the version and type id), version $2, layout $3.
 	const insert = `WITH v AS (INSERT INTO entity_definition_versions
 		(tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by, layout)
-		VALUES ($1, gen_random_uuid(), $1, $2, '{"type": "object"}', sha256('{"type": "object"}'), '{}', '{}', 'initial', $1, $3::jsonb)) ` +
+		VALUES ($1, gen_random_uuid(), $1, $2, '{"type": "object"}', sha256('{"type": "object"}'), '{}', '{}', CASE WHEN $2 = 1 THEN 'initial' ELSE 'compatible' END, $1, $3::jsonb)) ` +
 		configEntry + ` VALUES ($1, gen_random_uuid(), 'config', 'publish', 'entity_definition', $1, $2, 'system', 'system', sha256(''::bytea))`
 	for _, bad := range []string{`[]`, `null`, `"x"`, `1`, `true`} {
 		_, err := execIn(app, tenantA, insert, tenantA, 1, bad)
