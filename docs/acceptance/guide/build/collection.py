@@ -2886,10 +2886,11 @@ test('the publish: config, by the admin, source user, version n-1 to n, the cont
   expect(pub).to.not.have.property('actor_system');
   expect(pub.source).to.eql('user');
   expect(pub.version_before).to.eql(Number(bru.getVar('s14_prev')));
-  expect(pub.content_sha256).to.eql(bru.getVar('s14_new_sha'));
+  expect(pub.content_sha256).to.match(/^[0-9a-f]{64}$/);
+  expect(pub.content_sha256, 'it covers more than the schema').to.not.eql(bru.getVar('s14_new_sha'));
   expect(pub.backfilled).to.eql(false);
   expect(pub.diff).to.be.an('array');
-  expect(pub.diff.map(o => o.op + ' ' + o.path)).to.include('add /properties/impact_s14_' + bru.getVar('s14_run'));
+  expect(pub.diff.map(o => o.op + ' ' + o.path)).to.include('add /schema/properties/impact_s14_' + bru.getVar('s14_run'));
 });
 test('the record entries: record domain, by Alice, source user, on the published incident type', () => [cr, up].forEach(e => {
   expect(e.domain, e.action).to.eql('record');

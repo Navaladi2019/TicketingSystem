@@ -5,8 +5,8 @@ status: delivered
 tables: [entity_definitions, entity_definition_versions]
 adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010, ADR-014]
 stories: [S22, S31, S54]
-sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql]
-tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs, TestTICK1425GrantsApplyBeforeAndAfterLayout, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord]
+sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, db/migrations/20261210130000_entity_definition_versions_layout_check.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql]
+tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs, TestTICK1425GrantsApplyBeforeAndAfterLayout, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestTICK1455LayoutMustBeAnObject]
 ---
 
 An entity type (`entity_definitions`) is a per-tenant row, not a table, so
@@ -74,9 +74,12 @@ every version stored before the column has.
 | Who writes it | `nava_app`, on INSERT only. No role can update it, so changing a layout means a new version. |
 | Tenant isolation | The table's row-level security covers it. It names fields, never values. |
 | Record writes | Each reads the column with the version row and does not decode it. |
+| Audit | The version's [audit entry](audit.md#what-an-entity-type-versions-entry-covers) hashes and diffs the layout with the schema, `fixed_columns`, `states` and the number format. |
 | Growth | Every layout publish is a version row and takes a version number, so a type's versions include its layout edits. Revisit above 100 versions on one type (ADR-014 L-R3). |
 
-The database does not check the layout's content; the publish does. See
+The database checks only that a layout is a JSON object or NULL
+(`entity_definition_versions_layout_check`, TICK-1455), as `fixed_columns` and
+`states` must be objects; the publish checks the content. See
 [the metadata engine](../system/core-metadata.md#form-layout-s54) for the shape
 and the rules. Decision:
 [entity-definition-versions-layout.md](../../../data/entity-definition-versions-layout.md).

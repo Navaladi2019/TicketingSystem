@@ -139,6 +139,70 @@ column that is in <code>audited_columns</code> (so in the audit diff) or in
 <code>data</code>, and the promote and demote sweeps that rewrite only these columns are
 bookkeeping. See <a href="../database/records.html#promoted-filter-slots-s21d-story-branch">Records</a>
 and the <a href="../database/roles-and-grants.html#audited-and-exempt-tables">generated list</a>.</p>
+<h2 id="what-an-entity-type-versions-entry-covers">What an entity type version's entry covers</h2>
+<p>Creating a type and publishing a version each write one <code>config</code> entry for the
+whole version, not only its schema (ADR-004 R3, TICK-1455). The document is
+read from the stored row:</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code></td>
+<td>The JSON Schema</td>
+</tr>
+<tr>
+<td><code>fixed_columns</code></td>
+<td>Which properties live in record columns</td>
+</tr>
+<tr>
+<td><code>states</code></td>
+<td>The states and the moves allowed between them</td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td>The form layout, <code>null</code> when unset</td>
+</tr>
+<tr>
+<td><code>number_format</code></td>
+<td>The pinned number format, <code>{id, version, compiled}</code>, <code>null</code> when unset</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The diff</strong> goes from the previous version's document to this one, so its
+paths start with the member: <code>/schema/properties/note</code>, <code>/layout/pinned</code>.</li>
+<li><strong><code>content_sha256</code></strong> is the SHA-256 of that document's <code>jsonb::text</code>, with
+<code>schema</code> replaced by <code>schema_sha256</code> (hex), so it covers the schema's exact
+bytes. Altering any of these columns in a stored version makes the hash
+differ. This query recomputes it, and shows the entry's beside it:</li>
+</ul>
+<pre><code class="language-sql">SELECT v.version, encode(a.content_sha256, &#x27;hex&#x27;) AS logged,
+       encode(sha256(convert_to(jsonb_build_object(
+         &#x27;schema_sha256&#x27;, encode(sha256(convert_to(v.schema::text, &#x27;UTF8&#x27;)), &#x27;hex&#x27;),
+         &#x27;fixed_columns&#x27;, v.fixed_columns, &#x27;states&#x27;, v.states, &#x27;layout&#x27;, v.layout,
+         &#x27;number_format&#x27;, CASE WHEN v.number_format_id IS NOT NULL THEN jsonb_build_object(
+           &#x27;id&#x27;, v.number_format_id, &#x27;version&#x27;, v.number_format_version, &#x27;compiled&#x27;, v.number_compiled) END
+       )::text, &#x27;UTF8&#x27;)), &#x27;hex&#x27;) AS recomputed
+FROM entity_definition_versions v
+JOIN audit_log a ON a.tenant_id = v.tenant_id AND a.subject_id = v.definition_id
+ AND a.subject_type = &#x27;entity_definition&#x27; AND a.version_after = v.version
+WHERE v.tenant_id = :&#x27;tenant&#x27; ORDER BY v.definition_id, v.version;
+</code></pre>
+<ul>
+<li><strong>Secrets.</strong> The scan of R6 covers every member, so a secret-shaped section
+title is refused with <code>422 config_secret_in_content</code> at
+<code>/definition/layout/sections/0/title</code>, and nothing is written.</li>
+<li><strong>Onboarding's entry</strong> has the same hash and no diff: <code>nava_onboard</code> cannot
+read the stored version, so it hashes what it inserts.</li>
+<li><strong>Older entries stay as they are</strong>, because the log is sealed. One whose
+<code>content_sha256</code> equals the version's <code>schema_sha256</code> proves the schema only,
+and its diff paths start at the schema (<code>/properties/note</code>).</li>
+</ul>
 <h2 id="platform-audit-log">Platform audit log</h2>
 <p>**S23; ADR-004-A3 (accepted on <code>main</code>, TICK-1260), TICK-1266,
 TICK-1267.** A write that belongs to no tenant, such as the operator
@@ -1314,7 +1378,7 @@ hand writes the entry in the same transaction
 <h3>ADR ADR-004-E9</h3><ul><li><a href="../adr/adr-004-e9.html">ADR-004-E9: the audit row for a create refused with number_space_exhausted</a></li><li><a href="../adr/adr-004.html">ADR-004: one audit log, sealed by a per-tenant hash chain</a></li></ul>
 <h3>ADR ADR-006-A3</h3><ul><li><a href="../adr/adr-006-a3.html">ADR-006-A3: a heavy filterable field may be promoted to a fixed typed slot column on records</a></li><li><a href="../adr/adr-006-e3.html">ADR-006-E3: SP-4&#x27;s delete cost is a residual (not option D), the slot order key and plain index are adopted, and the compiler never emits the per-group merge</a></li><li><a href="../adr/adr-006-e4.html">ADR-006-E4: A3&#x27;s spike results in one place, T9&#x27;s band and U1/U2/U5 verdicts, and R-e&#x27;s final scope</a></li><li><a href="../adr/adr-006-e6.html">ADR-006-E6: the hidden-value page on side tables is an accepted residual; promotion is its remedy; the narrower D7 candidate is not built</a></li><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 1a6ce3989eeb (2026-12-10)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ adbf3d2ad849 (2026-12-10)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>
