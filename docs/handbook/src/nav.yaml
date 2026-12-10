@@ -429,6 +429,8 @@
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
+          - page: stories/s58.md
+            label: "Your own time zone"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md
