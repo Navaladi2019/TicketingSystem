@@ -12,6 +12,28 @@ The route takes an operator token only (realm role `nava-operator`, audience
 `nava-operator-api`, and the `(iss, sub)` on `NAVA_OPERATORS`). A tenant token gets
 403, a missing or invalid token 401.
 
+## Onboard with `nava-operator` (the main way)
+
+`nava-operator tenant create` signs you in, asks for the tenant's details and calls the route below. Build it with `go build -o bin/nava-operator ./cmd/nava-operator` (it is not part of `cmd/nava`, which is offline, and it is not published). It calls only `POST /api/v1/operator/tenants`: it never opens the database or the Keycloak admin API.
+
+```sh
+export NAVA_OPERATOR_API_URL=https://onboard.example.internal     # the nava-onboard address
+export NAVA_OPERATOR_ISSUER_URL=https://keycloak.example/realms/nava
+nava-operator tenant create
+```
+
+- **Sign-in.** Keycloak client `nava-operator-cli` (password grant; it refuses anyone without the `nava-operator` role). It asks for the user name and the password (typed with no echo), or reads `NAVA_OPERATOR_USERNAME` and `NAVA_OPERATOR_PASSWORD`. `NAVA_OPERATOR_TOKEN` skips sign-in. Tokens are never written to disk.
+- **Input.** Flags `--admin-email`, `--domain` (repeatable), `--display-name`, `--provider oidc|saml`, `--setting KEY=VALUE` (provider settings such as `clientId`, `tokenUrl`), or `--file request.json` (`-` is standard input): the file is exactly the request body below, never a password or token, and cannot be combined with the detail flags (usage error). Anything required and missing is asked for on a terminal; with no terminal it is a usage error (exit 2).
+- **Secrets are never flags.** The identity provider's `clientSecret` is typed with no echo, or read from `NAVA_IDP_CLIENT_SECRET` or the `--file` body. A secret passed as `--setting` is refused. Nothing secret is printed or logged, not even with `--verbose`.
+- **Idempotency.** `--idempotency-key`; without one the command generates a key and prints it **before** the call. If the run fails, run it again with the same key and the same input to resume. `201` prints `created`; `200` prints `already done, nothing new created`.
+- **URLs.** `--api-url`, `--issuer-url` (or the variables above). Plain `http` is refused unless the host is loopback. Redirects are not followed, so the token never goes to another address.
+- **Errors.** The title, the code and the field pointer, in words, for `domain_claimed`, `onboarding_conflict`, `idempotency_key_reuse`, `invalid_idp_config`, 401, 403 and 429. `--output json` prints one JSON object on standard output for scripts.
+- **Exit codes.** `0` success; `1` refused by the server or the sign-in, any other 4xx, or any redirect (never followed); `2` usage; `3` network error, 5xx or 429 (shows `Retry-After`), safe to retry with the same key; the command never retries by itself. `nava-operator --help` lists them.
+
+`nava-onboard` publishes no port. On the compose stack, forward it with `sh docs/acceptance/guide/tools/tunnels.sh up` and use `--api-url http://127.0.0.1:18082`; the tunnel binds `127.0.0.1` only, so `http` is allowed. Stop it with `tunnels.sh down`. Elsewhere, reach `nava-onboard` through your own tunnel or private network; do not publish it.
+
+Acceptance kit: [`docs/acceptance/S62/`](../acceptance/S62/README.md).
+
 ## Request
 
 Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 chars>`.
@@ -24,7 +46,7 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
     "provider_id": "oidc",
     "display_name": "Acme SSO",
     "config": {
-      "clientId": "...", "clientSecret": "...",
+      "clientId": "...", "clientSecret": "...", "useJwksUrl": "true",
       "authorizationUrl": "https://sso.acme.example/auth",
       "tokenUrl": "https://sso.acme.example/token",
       "jwksUrl": "https://sso.acme.example/jwks"
@@ -154,7 +176,7 @@ password. The accepted squatting risk is AR-037.
 
 ## Configuration (nava-onboard)
 
-On the compose stack `nava-onboard` is its own service on the `internal` network,
+The service's own settings follow. To call the route without `nava-operator` (for example from a script of your own), on the compose stack `nava-onboard` is its own service on the `internal` network,
 with no published port: the tenant ingress (nava-core's port) answers the operator
 route 501. From the host, call it inside its container, as `make stack-test-onboard`
 does, with the operator token in the environment, not on the command line:

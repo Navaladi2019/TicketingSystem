@@ -106,6 +106,7 @@ Exact versions, locked in the root `package-lock.json`. `scripts/ci/check-ui-pin
 | `github.com/oapi-codegen/runtime` | v1.7.0 | Runtime helpers the generated `api/api.gen.go` imports. Comes with oapi-codegen v2.8.0. | T20 |
 | `github.com/oapi-codegen/nethttp-middleware` | v1.2.0 | Request validation. The default error handler echoes values: always set our own. | TICK-94 item 13, T20 |
 | `golang.org/x/sync` | v0.24.0 | Transitive. Raised from v0.23.0 by goose in T03. | T03 (Security Reviewer, TICK-54) |
+| `golang.org/x/sys` | v0.49.0 | Direct since S62: `nava-operator` turns terminal echo off for hidden input (`unix` termios, `windows` console mode). It was already in the graph (raised by goose, row above); no new module, no version change. | TICK-1477 |
 | `golang.org/x/text` | v0.43.0 | Transitive. Raised from v0.42.0 by goose in T03. | T03 (Security Reviewer, TICK-54) |
 | `github.com/jackc/puddle/v2` | v2.2.3 | Transitive (pgxpool). Raised from v2.2.2 by goose in T03. | T03 (Security Reviewer, TICK-54) |
 | `google.golang.org/genproto/googleapis/api`, `google.golang.org/genproto/googleapis/rpc` | v0.0.0-20261005182115-fad411399dd8 | Transitive (gRPC). Raised by goose in T03. | T03 (Security Reviewer, TICK-54) |
