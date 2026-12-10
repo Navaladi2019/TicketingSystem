@@ -39,12 +39,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: sdk/ts/.nvmrc
+      - name: Image tag
+        run: echo "NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)" >> "$GITHUB_ENV"
       - name: Fresh stack
-        run: |
-          NAVA_IMAGE_TAG=$(sh scripts/acceptance/image-tag.sh)
-          export NAVA_IMAGE_TAG
-          sh scripts/acceptance/fresh-stack.sh
+        run: sh scripts/acceptance/fresh-stack.sh
       - name: S62 kit
+        shell: bash
         run: sh scripts/acceptance/s62.sh | tee docs/acceptance/S62/fresh-stack-run.txt
       - name: Stack state on failure
         if: failure()
