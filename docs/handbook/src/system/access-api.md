@@ -88,7 +88,9 @@ refused with `422 mask_conflicts_number_format` (pointer `/masks`, rule
 anyway, send in the same body:
 
 - `definition`: the next definition version, shaped as in
-  `POST /entity-types/{key}/versions`;
+  `POST /entity-types/{key}/versions`, with the same `layout` rules (S54: absent
+  keeps the current [form layout](core-metadata.md#form-layout-s54), `null`
+  removes it, a bad one is `422 invalid_layout` and the ACL is not written);
 - `number_format`: `{id, version}` of a format without the field (a new
   epoch), or `null` for the default numbering.
 

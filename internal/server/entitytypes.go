@@ -359,7 +359,7 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 		}
 		if pr.def != nil {
 			v, err = h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
-				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *pr.def,
+				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *pr.def, ClearLayout: pr.clearLayout,
 				NumberFormat: pr.format, ExpectedVersion: expected,
 			})
 		} else { // a mode-only change publishes no version: the reply is the current one
@@ -408,6 +408,7 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 		overlap  *entitytypes.OverlapError
 		token    *entitytypes.FieldTokenError
 		invalidD *metadata.ErrInvalidDefinition
+		layout   *metadata.ErrInvalidLayout
 		refused  *metadata.RefusalError
 		secret   *entitytypes.SecretInContentError
 		required *entitytypes.SecretRequiredError
@@ -435,6 +436,8 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 			fields[i] = invalid("/definition"+path, "breaking")
 		}
 		return &problemError{problem.SchemaBreakingChange, fields, err}
+	case errors.As(err, &layout):
+		return layoutProblem(layout, err)
 	case errors.As(err, &invalidD):
 		fields := make([]problem.FieldError, len(invalidD.Paths))
 		for i, path := range invalidD.Paths {
@@ -473,6 +476,7 @@ func parsePublish(raw json.RawMessage) (publishRequest, *problemError) {
 		Schema       json.RawMessage     `json:"schema"`
 		FixedColumns map[string]string   `json:"fixed_columns"`
 		States       metadata.StateModel `json:"states"`
+		Layout       json.RawMessage     `json:"layout"`
 	}
 	defRaw, present := fields["definition"]
 	switch {
@@ -490,6 +494,19 @@ func parsePublish(raw json.RawMessage) (publishRequest, *problemError) {
 	if len(bad) > 0 {
 		return publishRequest{}, unprocessable(bad...)
 	}
+	switch {
+	case def.Layout == nil: // absent: the publish keeps the stored layout
+	case string(def.Layout) == "null":
+		out.clearLayout = true
+	default:
+		var err error
+		if out.def.Layout, err = metadata.ParseLayout(def.Layout); err != nil {
+			if inv, ok := errors.AsType[*metadata.ErrInvalidLayout](err); ok {
+				return publishRequest{}, layoutProblem(inv, err)
+			}
+			return publishRequest{}, &problemError{problem.InternalError, nil, err}
+		}
+	}
 	return out, nil
 }
 
@@ -501,6 +518,19 @@ type publishRequest struct {
 	hasMode bool
 	// format is the number-format change; its zero value keeps the pinned one.
 	format entitytypes.NumberFormatChange
+	// clearLayout: the definition's layout is null. An absent one keeps the
+	// stored layout.
+	clearLayout bool
+}
+
+// layoutProblem is the 422 invalid_layout of a definition's layout (ADR-014
+// L2), one error per offending place.
+func layoutProblem(e *metadata.ErrInvalidLayout, err error) *problemError {
+	fields := make([]problem.FieldError, len(e.Errors))
+	for i, fe := range e.Errors {
+		fields[i] = invalid("/definition"+fe.Path, fe.Code)
+	}
+	return &problemError{problem.InvalidLayout, fields, err}
 }
 
 // parseFormatLink reads the number_format field: null unpins, {id, version}
@@ -573,6 +603,8 @@ func invalid(pointer, rule string) problem.FieldError {
 	return problem.FieldError{Pointer: pointer, Rule: rule}
 }
 
+var errLayoutOnCreate = errors.New("server: a new entity type takes no layout")
+
 // parseCreate validates the body and compiles the definition. Every failure
 // is a 422 invalid_definition naming JSON pointers into the request.
 func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
@@ -621,6 +653,7 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 		Schema       json.RawMessage     `json:"schema"`
 		FixedColumns map[string]string   `json:"fixed_columns"`
 		States       metadata.StateModel `json:"states"`
+		Layout       json.RawMessage     `json:"layout"`
 	}
 	defRaw, present := fields["definition"]
 	defOK := false
@@ -670,6 +703,9 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 	}
 	if len(bad) > 0 {
 		return cr, unprocessable(bad...)
+	}
+	if def.Layout != nil && string(def.Layout) != "null" { // only a publish takes a layout
+		return cr, &problemError{problem.InvalidLayout, []problem.FieldError{invalid("/definition/layout", "not_on_create")}, errLayoutOnCreate}
 	}
 	return cr, nil
 }
@@ -753,7 +789,7 @@ func (r *entityTypeResponse) write(w http.ResponseWriter) error {
 	}{
 		{"key", v.Key}, {"name", v.Name}, {"number_prefix", v.NumberPrefix}, {"numbering_mode", v.NumberingMode}, {"version", v.Version}, {"current", v.Current},
 		{"schema", v.Schema}, {"schema_sha256", sum}, {"fixed_columns", fixed}, {"states", v.States},
-		{"compat", v.Compat}, {"number_format", numberFormatJSON(v.NumberFormat)}, {"published_at", v.PublishedAt.UTC()},
+		{"compat", v.Compat}, {"number_format", numberFormatJSON(v.NumberFormat)}, {"layout", layoutJSON(v)}, {"published_at", v.PublishedAt.UTC()},
 	} {
 		if f.name == "schema" {
 			// Verbatim: json.Marshal would compact it.
@@ -781,6 +817,14 @@ func (r *entityTypeResponse) write(w http.ResponseWriter) error {
 	w.WriteHeader(r.status)
 	_, err := b.WriteTo(w)
 	return err
+}
+
+// layoutJSON is the layout member of a version: null for none (ADR-014 L1).
+func layoutJSON(v *entitytypes.Version) any {
+	if v.Layout == nil {
+		return nil
+	}
+	return v.Layout
 }
 
 // backfillJSON is the backfill member of a version (ADR-009 D10).
