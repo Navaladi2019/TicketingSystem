@@ -89,5 +89,7 @@ registerScreen(
       if (part === "ticket-history") await page.getByRole("tab", { name: "History" }).click()
       await expect(page.getByTestId(part), `${part} shows CANARY-V`).toContainText(c.visible, { timeout: 5_000 })
     }
+    // The schema still names the masked field: the details and the edit form must not (it would show an empty, misleading field).
+    await expect(page.getByTestId("ticket-details")).not.toContainText(c.maskedKey, { timeout: 5_000 })
   },
 )
