@@ -79,8 +79,40 @@ func TestAllowsToUnder(t *testing.T) {
 	t.Parallel()
 	pol := &Policy{Document: Document{Format: 2, Policies: []NamedPolicy{
 		{Name: "region", Ops: []string{OpTransition}, To: []string{"open"}, When: Node{Under: &Under{Caller: true}}}}}}
-	if !UnderNeeded(pol, identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}) {
+	p := identity.Principal{TenantID: uuid.New(), PrincipalID: uuid.New()}
+	if !UnderNeeded(pol, p) {
 		t.Error("UnderNeeded does not see the transition rule's under leaf")
+	}
+	mine, below, outside, unread := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	bound := BindUnder(pol, p, []uuid.UUID{mine}, map[uuid.UUID][]uuid.UUID{below: {below, mine}, outside: {outside}})
+	for _, c := range []struct {
+		name       string
+		pol        *Policy
+		unit       uuid.UUID
+		ok, voided bool
+	}{
+		{"inside the region", bound, below, true, false},
+		{"outside the region", bound, outside, false, false},
+		{"a unit the binding did not read", bound, unread, false, true},
+		{"not bound", pol, below, false, true},
+	} {
+		row := Row{ID: uuid.New(), State: "new", OrgUnitID: &c.unit}
+		if _, _, ok := AllowsTo(c.pol, p, row, "open"); ok != c.ok {
+			t.Errorf("%s: AllowsTo = %v, want %v", c.name, ok, c.ok)
+		}
+		if planned := planRow(c.pol, p, OpTransition, row); len(planned) != 1 || (planned[0].err != nil) != c.voided {
+			t.Errorf("%s: planned %+v, want voided %v", c.name, planned, c.voided)
+		}
+	}
+	// A not over the leaf would turn an unread unit into a grant if the rule
+	// were not voided.
+	not := &Policy{Document: Document{Format: 2, Policies: []NamedPolicy{
+		{Name: "elsewhere", Ops: []string{OpTransition}, To: []string{"open"}, When: Node{Not: &Node{Under: &Under{Caller: true}}}}}}}
+	not = BindUnder(not, p, []uuid.UUID{mine}, map[uuid.UUID][]uuid.UUID{outside: {outside}})
+	for unit, want := range map[uuid.UUID]bool{outside: true, unread: false} {
+		if _, _, ok := AllowsTo(not, p, Row{ID: uuid.New(), State: "new", OrgUnitID: &unit}, "open"); ok != want {
+			t.Errorf("not under, unit read %v: AllowsTo = %v", want, ok)
+		}
 	}
 }
 
