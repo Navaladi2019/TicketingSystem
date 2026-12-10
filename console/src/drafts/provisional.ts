@@ -107,6 +107,14 @@ export interface IntakeSuggestion {
 
 export type CatalogValues = Record<string, string>
 
+/** A file the requester attached, as the screen submits it. */
+export interface CatalogAttachment {
+  name: string
+  size: number
+  kind: string
+  file: File
+}
+
 export interface CatalogSubmitResult {
   number: string
 }

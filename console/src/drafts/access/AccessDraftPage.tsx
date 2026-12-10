@@ -149,11 +149,15 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
     }
   }, [])
 
+  // The ACL version moves when a request is approved or the policy is published: read it again, or the next
+  // request is sent against the old version and the server answers 412 (TICK-1453).
+  const loadEntity = React.useCallback(() => void client.entity().then((e) => alive.current && setEntity(e), () => {}), [client])
+
   React.useEffect(() => {
-    void client.entity().then((e) => alive.current && setEntity(e), () => {})
+    loadEntity()
     void client.whoami().then((a) => alive.current && setMe(a), () => {})
     void client.groups().then((g) => alive.current && setGroups(g.items), () => {})
-  }, [client])
+  }, [client, loadEntity])
 
   const name = (id: string) => groups.find((g) => g.id === id)?.name ?? id
   const admins = client.admins?.() ?? []
@@ -185,6 +189,7 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
   }
 
   function reset() {
+    loadEntity()
     setDraft(null)
     setRequest(null)
     setPhase("empty")
@@ -210,7 +215,10 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
       setNotice({ text: t(`drafts.access.error.${key}`), alert: true })
       if (request) void client.getRequest(request.id).then((r) => alive.current && setRequest(r), () => {})
     } finally {
-      if (alive.current) setBusy(false)
+      if (alive.current) {
+        setBusy(false)
+        loadEntity() // an approval, a publish or a stale/412 answer all mean the ACL version may have moved
+      }
     }
   }
 
@@ -430,6 +438,7 @@ export function AccessDraftPage({ client }: { client: AccessClient }) {
                     request={request}
                     status={status ?? "pending"}
                     isRequester={isRequester}
+                    userKnown={me !== null}
                     busy={busy}
                     onRefresh={() => void act(async () => refresh(await client.getRequest(request.id)))}
                     onApprove={() => void act(async () => refresh(await client.approve(request.id)))}
@@ -494,6 +503,8 @@ function RequestPanel(props: {
   request: ChangeRequest
   status: "pending" | "approved" | "rejected" | "withdrawn" | "expired" | "stale"
   isRequester: boolean
+  /** False until whoami() answered: nobody may decide a request before the page knows who they are (story rule 4). */
+  userKnown: boolean
   busy: boolean
   onRefresh(): void
   onApprove(): void
@@ -535,7 +546,7 @@ function RequestPanel(props: {
             <Button variant="ghost" size="sm" disabled={props.busy} onClick={props.onRefresh}>
               {t("drafts.access.request.refresh")}
             </Button>
-            {props.isRequester ? (
+            {!props.userKnown ? null : props.isRequester ? (
               <Button variant="outline" disabled={props.busy} onClick={props.onWithdraw}>
                 {t("drafts.access.request.withdraw")}
               </Button>

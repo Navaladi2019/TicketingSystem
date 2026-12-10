@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import { build } from "vite"
 
 import { check, MARKER } from "../scripts/check-no-drafts.mjs"
@@ -61,5 +62,38 @@ test("the same app built with the flag has a drafts/ chunk: the check fails it a
     assert.deepEqual(check(out, true), [])
   } finally {
     rmSync(root, { recursive: true })
+  }
+})
+
+// TICK-1453: the real console config, not a fixture. A VITE_NAVA_DRAFTS in the environment must not turn drafts on
+// in a release build, and the drafts mode must still carry them.
+async function consoleBuild(mode) {
+  const out = mkdtempSync(join(tmpdir(), "console-build-"))
+  const was = process.env.VITE_NAVA_DRAFTS
+  process.env.VITE_NAVA_DRAFTS = "1"
+  try {
+    await build({ configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)), mode, logLevel: "silent", build: { outDir: out, emptyOutDir: true } })
+  } finally {
+    if (was === undefined) delete process.env.VITE_NAVA_DRAFTS
+    else process.env.VITE_NAVA_DRAFTS = was
+  }
+  return out
+}
+
+test("a release build of the console has no drafts even with VITE_NAVA_DRAFTS set", async () => {
+  const out = await consoleBuild("production")
+  try {
+    assert.deepEqual(check(out), [])
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
+test("the drafts mode of the console still carries them", async () => {
+  const out = await consoleBuild("drafts")
+  try {
+    assert.deepEqual(check(out, true), [])
+  } finally {
+    rmSync(out, { recursive: true, force: true })
   }
 })

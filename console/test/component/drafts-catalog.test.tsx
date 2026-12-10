@@ -119,6 +119,32 @@ describe("draft: service catalog and smart intake", () => {
     await expect.element(page.getByLabelText(/^Device recovery key/)).toHaveValue("")
   })
 
+  it("dropping a file attaches it, the browser's default is cancelled, and submit sends it (TICK-1453)", async () => {
+    const client = await renderCatalog()
+    await pickIncident()
+    await fillIncident()
+    const zone = page.getByTestId("attachment-drop").element()
+    const data = new DataTransfer()
+    data.items.add(new File(["log line"], "vpn.log", { type: "text/plain" }))
+    const drop = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })
+    zone.dispatchEvent(drop)
+    expect(drop.defaultPrevented).toBe(true)
+    await expect.element(page.getByText("vpn.log")).toBeVisible()
+    await submitBtn().click()
+    await expect.poll(() => client.calls.submitted.length).toBe(1)
+    expect(client.calls.submitted[0]!.attachments).toEqual([{ name: "vpn.log", kind: "log" }])
+  })
+
+  it("a late suggestion does not replace a type the requester picked meanwhile (TICK-1453)", async () => {
+    await renderCatalog({ delayMs: 250 })
+    await page.getByRole("textbox", { name: "Describe your need" }).fill("I need a home loan")
+    await userEvent.keyboard("{Enter}")
+    await page.getByRole("button", { name: /^Access request/ }).click()
+    await expect.element(page.getByRole("heading", { name: "New Access request" })).toBeVisible()
+    await new Promise((r) => setTimeout(r, 700)) // the suggestion has arrived by now
+    await expect.element(page.getByRole("heading", { name: "New Access request" })).toBeVisible()
+  })
+
   it("a failed submit keeps the entries and says so", async () => {
     await renderCatalog({ fail: { submit: true } })
     await pickIncident()

@@ -34,6 +34,7 @@ interface Attachment {
   name: string
   size: number
   kind: (typeof ATTACHMENT_KINDS)[number]
+  file: File
 }
 
 type Phase = { kind: "form" } | { kind: "submitted"; number: string; typeName: string; hadSecret: boolean } | { kind: "linked"; number: string }
@@ -56,6 +57,8 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
   const [busy, setBusy] = React.useState(false)
   const [phase, setPhase] = React.useState<Phase>({ kind: "form" })
   const attachmentId = React.useRef(0)
+  // Bumped when the requester picks a type, so a suggestion that was asked for earlier cannot replace that choice.
+  const picks = React.useRef(0)
 
   React.useEffect(() => {
     let live = true
@@ -92,6 +95,7 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
   const choose = (key: string) => {
     if (key === typeKey) return
     // Picking a type yourself overrides any suggestion.
+    picks.current++
     clearForm(true)
     setTypeKey(key)
   }
@@ -105,6 +109,7 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
       return next
     })
   }
+  const addFiles = (files: File[]) => setAttachments((cur) => [...cur, ...files.map((file) => ({ id: ++attachmentId.current, name: file.name, size: file.size, kind: "log" as const, file }))])
   const touch = (key: string) => setTouched((cur) => new Set(cur).add(key))
 
   const applySuggestion = (s: IntakeSuggestion) => {
@@ -130,8 +135,10 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
     const q = text.trim()
     if (!q || busy) return
     setBusy(true)
+    const asked = picks.current
     try {
       const s = await client.suggest(q)
+      if (picks.current !== asked) return // the requester chose a type meanwhile: their choice stands
       if (!s) {
         setNote({ text: t("drafts.catalog.intake.none") })
         return
@@ -188,7 +195,7 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
     setNote(null)
     try {
       const hadSecret = fields.some((f) => f.write_only && (values[f.key] ?? "") !== "")
-      const res = await client.submit(type.key, { ...values })
+      const res = await client.submit(type.key, { ...values }, attachments.map(({ name, size, kind, file }) => ({ name, size, kind, file })))
       // Write-only values are dropped here and never rendered again.
       clearForm(false)
       setDescribe("")
@@ -507,7 +514,16 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
               {fields.some((f) => f.kind === "related") ? (
                 <fieldset className="flex flex-col gap-2">
                   <legend className={`${SECTION_HEAD} w-full`}>{t("drafts.catalog.attachments")}</legend>
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50">
+                  <label
+                    data-testid="attachment-drop"
+                    className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground focus-within:ring-[3px] focus-within:ring-ring/50"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      // Without this the browser opens the dropped file and the form is lost.
+                      e.preventDefault()
+                      addFiles(Array.from(e.dataTransfer.files))
+                    }}
+                  >
                     <FileUpIcon aria-hidden="true" className="size-4" />
                     {t("drafts.catalog.drop")}
                     <input
@@ -516,8 +532,7 @@ export function CatalogPage({ client }: { client: CatalogClient }) {
                       multiple
                       aria-label={t("drafts.catalog.browse")}
                       onChange={(e) => {
-                        const files = Array.from(e.target.files ?? [])
-                        setAttachments((cur) => [...cur, ...files.map((file) => ({ id: ++attachmentId.current, name: file.name, size: file.size, kind: "log" as const }))])
+                        addFiles(Array.from(e.target.files ?? []))
                         e.target.value = ""
                       }}
                     />

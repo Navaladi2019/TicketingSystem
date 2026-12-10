@@ -104,7 +104,7 @@ export interface MockCatalogOptions {
 
 /** What the mock recorded, so tests can check that nothing was created by a link or a suggestion. */
 export interface MockCatalogCalls {
-  submitted: { typeKey: string; values: CatalogValues }[]
+  submitted: { typeKey: string; values: CatalogValues; attachments: { name: string; kind: string }[] }[]
   drafts: { typeKey: string; values: CatalogValues }[]
   links: string[]
 }
@@ -145,10 +145,10 @@ export function createMockCatalogClient(opts: MockCatalogOptions = {}): CatalogC
       draftCount += 1
       return draftCount
     },
-    async submit(typeKey, values) {
+    async submit(typeKey, values, attachments) {
       await wait()
       if (opts.fail?.submit) throw new Error("mock submit failed")
-      calls.submitted.push({ typeKey, values: { ...values } })
+      calls.submitted.push({ typeKey, values: { ...values }, attachments: attachments.map((a) => ({ name: a.name, kind: a.kind })) })
       const prefix = TYPES.find((t) => t.key === typeKey)?.prefix ?? "REQ"
       seq += 1
       return { number: `${prefix}-${seq}` }
