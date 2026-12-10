@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1009" viewBox="0 0 1280 1009" fill="none">
+<rect id="canvas-background" x="0" y="0" width="1280" height="1009" fill="#f8f9fb" />
+<g id="top-navigation-bar">
+<rect x="0" y="0" width="1262" height="48" fill="#191c1e" />
+<rect x="24" y="12" width="24" height="24" rx="4" fill="#1f5fbf" />
+<text x="31.56" y="27.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="700" fill="#ffffff">N</text>
+<text x="60" y="28.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#eceef1">Nava | Design System &amp; Component Kit</text>
+<rect x="1023.89" y="11" width="214.11" height="26" rx="13" fill="#424752" fill-opacity="0.4" stroke="#737784" stroke-width="1" stroke-opacity="0.4" />
+<text x="1034.89" y="27.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#eceef1">17 Core Components · Tokens v2</text>
+</g>
+<text x="24" y="107.98" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="18" font-weight="600" fill="#191c1e">Core Workspace Specification Sheet</text>
+<text x="24" y="129.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#424752">Light mode tokens, form governance states, composite fieldsets, and conflict resolution primitives.</text>
+<text x="956.95" y="129.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#6b6f7b">Font: Inter · Surface: #F8F9FB · Accent: #1F5FBF</text>
+<g id="1-form-field-primitives-governance-states">
+<rect x="24" y="158" width="595" height="304" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<line x1="45" y1="213.5" x2="598" y2="213.5" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<text x="45" y="193.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">1. Form Field Primitives &amp; Governance States</text>
+<text x="555.92" y="192.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">6 states</text>
+<text x="45" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Summary</text>
+<text x="103.03" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ba1a1a">*</text>
+<rect x="45" y="252" width="268.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="57" y="274.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">H-1B Cap-Exempt Renewal</text>
+<text x="329.5" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Visa category</text>
+<rect x="329.5" y="252" width="268.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="341.5" y="274.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">H-1B Specialty Occupation</text>
+<g id="icon-expand_more" transform="translate(570, 261) scale(0.75)"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#6b6f7b" /></g>
+<text x="45" y="315.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">DOB / Expiry</text>
+<rect x="45" y="326" width="268.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="57" y="348.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">2032-08-14</text>
+<g id="icon-calendar_today" transform="translate(287.5, 336) scale(0.67)"><path d="M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z" fill="#6b6f7b" /></g>
+<text x="329.5" y="317.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Member UAN</text>
+<rect x="533.78" y="304" width="64.22" height="19.5" rx="4" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.7" />
+<text x="540.78" y="316.6" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="500" fill="#424752">Immutable</text>
+<rect x="329.5" y="329.5" width="268.5" height="36" rx="6" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.8" />
+<text x="341.5" y="351.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#424752">UAN-9940-2184</text>
+<g id="icon-lock" transform="translate(572, 339.5) scale(0.67)"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" fill="#6b6f7b" /></g>
+<text x="45" y="394.07" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Passport #</text>
+<rect x="227.09" y="381.5" width="86.41" height="17.5" rx="4" fill="#d8e2ff" />
+<text x="233.09" y="393.1" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="500" fill="#00479c">Masked by ACL</text>
+<rect x="45" y="405" width="268.5" height="36" rx="6" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.8" />
+<text x="57" y="427.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#424752">•••• •••• 4821</text>
+<g id="icon-shield" transform="translate(287.5, 415) scale(0.67)"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" fill="#1f5fbf" /></g>
+<text x="329.5" y="394.07" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Tax token</text>
+<rect x="491.89" y="381.5" width="106.11" height="17.5" rx="4" fill="#ffdbc9" />
+<text x="497.89" y="393.1" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="500" fill="#7c3600">Hidden after submit</text>
+<rect x="329.5" y="405" width="268.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="341.5" y="427.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">••••••••••••••••</text>
+<g id="icon-visibility_off" transform="translate(572, 415) scale(0.67)"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.804 11.804 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27z" fill="#6b6f7b" /></g>
+</g>
+<g id="2-composite-object-fieldset-address-guardian">
+<rect x="643" y="158" width="595" height="304" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<line x1="664" y1="213.5" x2="1217" y2="213.5" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<text x="664" y="193.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">2. Composite Object Fieldset (</text>
+<text x="867.41" y="194.32" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600" fill="#1f5fbf">Address</text>
+<text x="917.11" y="193.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">&amp;</text>
+<text x="929.94" y="194.32" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600" fill="#1f5fbf">Guardian</text>
+<text x="982.72" y="193.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">)</text>
+<rect x="1031.5" y="182" width="14" height="14" rx="3" fill="#1f5fbf" stroke="#1f5fbf" stroke-width="1" />
+<g transform="translate(1031.5, 182) scale(0.58)"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" fill="#ffffff" /></g>
+<text x="1053.5" y="192.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Same as permanent address</text>
+<text x="664" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Street address</text>
+<rect x="664" y="250" width="553" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="676" y="272.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">742 Evergreen Terrace, Suite 4B</text>
+<text x="664" y="311.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">City</text>
+<rect x="664" y="320" width="269.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="676" y="342.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">San Francisco</text>
+<text x="947.5" y="311.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">State / Province</text>
+<rect x="947.5" y="320" width="269.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="959.5" y="342.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">California</text>
+<text x="664" y="381.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Postal code</text>
+<rect x="664" y="390" width="269.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="676" y="412.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">94107</text>
+<text x="947.5" y="381.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Country</text>
+<rect x="947.5" y="390" width="269.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="959.5" y="412.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">United States</text>
+<g id="icon-expand_more" transform="translate(1189, 399) scale(0.75)"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#6b6f7b" /></g>
+</g>
+<g id="3-typed-document-attachment-slot">
+<rect x="24" y="486" width="595" height="204.69" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<line x1="45" y1="541.5" x2="598" y2="541.5" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<text x="45" y="521.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">3. Typed Document Attachment Slot</text>
+<text x="479.77" y="520.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Max 10 MB · PDF/PNG</text>
+<rect x="45" y="558" width="553" height="58" rx="8" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" />
+<rect x="58" y="571" width="176" height="32" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="68" y="591.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Passport Bio Page</text>
+<g id="icon-expand_more" transform="translate(210, 579) scale(0.67)"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z" fill="#6b6f7b" /></g>
+<rect x="244" y="571" width="149.31" height="32" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="254" y="591.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">Elena_Passport_203…</text>
+<rect x="403.31" y="577.58" width="113.69" height="18.84" rx="9.42" fill="#d8e2ff" />
+<rect x="411.31" y="584" width="6" height="6" rx="3" fill="#1f5fbf" />
+<text x="421.31" y="590.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#00479c">Verified · 1.4 MB</text>
+<g id="icon-swap_horiz" transform="translate(531, 579) scale(0.67)"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z" fill="#424752" /></g>
+<g id="icon-delete" transform="translate(563, 579) scale(0.67)"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="#424752" /></g>
+<rect x="45" y="633.69" width="553" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" stroke-dasharray="4 3" />
+<g id="icon-add" transform="translate(253.91, 643.69) scale(0.67)"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="#1f5fbf" /></g>
+<text x="275.91" y="655.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Add document type</text>
+</g>
+<g id="4-workflow-status-badges">
+<rect x="643" y="486" width="595" height="204.69" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<line x1="664" y1="541.5" x2="1217" y2="541.5" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<text x="664" y="521.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">4. Workflow &amp; Status Badges</text>
+<text x="1155.44" y="520.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">7 primitives</text>
+<text x="664" y="568.96" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">LIFECYCLE STATES</text>
+<rect x="664" y="580.84" width="57.89" height="24" rx="12" fill="#d8e2ff" />
+<rect x="674" y="589.84" width="6" height="6" rx="3" fill="#1f5fbf" />
+<text x="686" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#00479c">New</text>
+<rect x="729.89" y="580.84" width="96.59" height="24" rx="12" fill="#ffdbc9" />
+<rect x="739.89" y="589.84" width="6" height="6" rx="3" fill="#7c3600" />
+<text x="751.89" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">In progress</text>
+<rect x="834.48" y="580.84" width="76.53" height="24" rx="12" fill="#f2f4f6" />
+<rect x="844.48" y="589.84" width="6" height="6" rx="3" fill="#737784" />
+<text x="856.48" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">On hold</text>
+<rect x="919.02" y="580.84" width="92.61" height="24" rx="12" fill="#d8e2ff" />
+<g id="icon-check_circle" transform="translate(929.02, 585.84) scale(0.58)"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="#00479c" /></g>
+<text x="949.02" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#00479c">Resolved</text>
+<text x="664" y="631.8" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">SYSTEM &amp; VERSIONING METADATA</text>
+<rect x="664" y="644.69" width="128.41" height="24" rx="6" fill="#ffdad6" />
+<g id="icon-group_remove" transform="translate(674, 649.69) scale(0.58)"><path d="M24 9v2h-6V9h6zM10 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" fill="#93000a" /></g>
+<text x="692" y="660.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#93000a">Removed group</text>
+<rect x="800.41" y="643.69" width="121.75" height="26" rx="13" fill="#ffdbc9" stroke="#ffb68e" stroke-width="1" />
+<g id="icon-sync" transform="translate(811.41, 649.69) scale(0.58)"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" fill="#7c3600" /></g>
+<text x="831.41" y="660.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">Indexing 64%</text>
+<rect x="930.16" y="643.69" width="31.2" height="26" rx="6" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" />
+<text x="939.16" y="661.01" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600" fill="#424752">v4</text>
+</g>
+<g id="5-6-slot-pinned-summary-header-section-jump-chips">
+<rect x="24" y="714.69" width="595" height="253.69" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<line x1="45" y1="770.19" x2="598" y2="770.19" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<text x="45" y="750.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">5. 6-Slot Pinned Summary Header &amp; Section Jump Chips</text>
+<text x="542.97" y="749.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">INC-0412</text>
+<rect x="45" y="786.69" width="553" height="107.69" rx="8" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" />
+<text x="60" y="812.65" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">State</text>
+<text x="60" y="830.35" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">In progress</text>
+<text x="238.33" y="812.65" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Category</text>
+<text x="238.33" y="830.35" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">H-1B Transfer</text>
+<text x="416.66" y="812.65" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Nationality</text>
+<text x="416.66" y="830.35" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">Canada</text>
+<text x="60" y="857.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Expected Stay</text>
+<text x="60" y="875.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">36 months</text>
+<text x="238.33" y="857.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Passport Expiry</text>
+<text x="238.33" y="875.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">2032-08-14</text>
+<text x="416.66" y="857.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Assignee</text>
+<text x="416.66" y="875.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#1f5fbf">M. Chen</text>
+<line x1="45" y1="910.88" x2="598" y2="910.88" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<rect x="45" y="923.38" width="91.45" height="24" rx="12" fill="#1f5fbf" />
+<text x="55" y="939.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ffffff">Identity (18)</text>
+<rect x="144.45" y="923.38" width="109.3" height="24" rx="12" fill="#f2f4f6" />
+<text x="154.45" y="939.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Addresses (24)</text>
+<rect x="261.75" y="923.38" width="100.05" height="24" rx="12" fill="#f2f4f6" />
+<text x="271.75" y="939.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Guardian (16)</text>
+<rect x="369.8" y="923.38" width="69.67" height="24" rx="12" fill="#f2f4f6" />
+<text x="379.8" y="939.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Docs (6)</text>
+</g>
+<g id="6-conflict-diff-advisory-ai-cards">
+<rect x="643" y="714.69" width="595" height="253.69" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<line x1="664" y1="770.19" x2="1217" y2="770.19" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
+<text x="664" y="750.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">6. Conflict Diff &amp; Advisory AI Cards</text>
+<text x="1148.91" y="749.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">ETag / Assist</text>
+<rect x="664" y="786.69" width="553" height="60" rx="8" fill="#ffdad6" fill-opacity="0.3" stroke="#ba1a1a" stroke-width="1" />
+<g id="icon-warning" transform="translate(677, 801.69) scale(0.75)"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" fill="#ba1a1a" /></g>
+<text x="705" y="811.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#ba1a1a">412 Edit Conflict</text>
+<text x="810.53" y="811.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#93000a">Priority</text>
+<text x="705" y="829.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">Server (v5):</text>
+<text x="776" y="829.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">Critical</text>
+<rect x="1009.03" y="804.69" width="86.16" height="24" rx="6" fill="#ba1a1a" />
+<text x="1019.03" y="820.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ffffff">Use Critical</text>
+<rect x="1103.19" y="803.69" width="100.81" height="26" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="1114.19" y="820.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Keep Medium</text>
+<rect x="664" y="860.69" width="553" height="61.5" rx="8" fill="#d8e2ff" fill-opacity="0.3" stroke="#1f5fbf" stroke-width="1" stroke-opacity="0.5" />
+<g id="icon-auto_awesome" transform="translate(677, 875.69) scale(0.75)"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z" fill="#1f5fbf" /></g>
+<text x="705" y="886.26" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">Advisory AI Suggestion</text>
+<rect x="849.22" y="873.69" width="92.28" height="17.5" rx="8.75" fill="#d8e2ff" />
+<text x="855.22" y="885.29" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="600" fill="#00479c">94% confidence</text>
+<text x="705" y="905.01" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#424752">Auto-classify as</text>
+<text x="799.98" y="905.01" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Cap-Exempt Renewal</text>
+<text x="926.53" y="905.01" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#424752">based on I-797A.</text>
+<rect x="1077.42" y="879.44" width="60.83" height="24" rx="6" fill="#1f5fbf" />
+<text x="1087.42" y="895.26" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ffffff">Accept</text>
+<rect x="1146.25" y="878.44" width="57.75" height="26" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
+<text x="1157.25" y="895.26" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Reject</text>
+</g>
+</svg>
