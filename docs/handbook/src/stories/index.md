@@ -58,5 +58,6 @@ links the verdict and evidence. The step-by-step kit stays in the
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
 - [S19: A record number can carry a branch or other enum code](s19.md) (in progress, story branch)
+- [S57: Draft screens: five future console screens to try on mock data](s57.md) (in progress, story branch)
 
 S20 (planned) has no page: it is not on `main`. The table above lists it apart from the delivered stories.
