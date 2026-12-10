@@ -34,8 +34,6 @@ func TestTransitionRefusalsWriteNothing(t *testing.T) {
 	ver, audits := e.recordVersionAndAudit(t, id)
 
 	for _, body := range map[string]string{
-		"not an object":      `["in_progress"]`,
-		"a string":           `"in_progress"`,
 		"no to":              `{}`,
 		"to empty":           `{"to": ""}`,
 		"to not a string":    `{"to": 5}`,
@@ -44,6 +42,15 @@ func TestTransitionRefusalsWriteNothing(t *testing.T) {
 		"comment not string": `{"to": "in_progress", "comment": 7}`,
 	} {
 		nfProblem(t, e.transition(t, "user-a", id, etag1(v), body), http.StatusUnprocessableEntity, "record_invalid")
+	}
+	// A body that is not an object is refused by the contract check before
+	// the handler: 400 validation_failed at /body.
+	for _, body := range []string{`["in_progress"]`, `"in_progress"`} {
+		rec := e.transition(t, "user-a", id, etag1(v), body)
+		nfProblem(t, rec, http.StatusBadRequest, "validation_failed")
+		if !strings.Contains(rec.Body.String(), `"/body"`) {
+			t.Errorf("%s: pointer: %s", body, rec.Body)
+		}
 	}
 	post := func(path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(`{"to": "in_progress"}`))
