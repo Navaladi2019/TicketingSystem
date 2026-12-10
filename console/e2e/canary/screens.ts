@@ -23,6 +23,9 @@ registerScreen(
   "portal: my requests (S47)",
   () => "/portal",
   async (page, c) => {
+    // The list shows one type at a time; the real stack has others (Incident), so pick the canary's.
+    const picker = page.getByRole("combobox")
+    if ((await picker.count()) > 0) await picker.selectOption(c.type)
     await expect(page.getByTestId("my-requests")).toContainText(c.visible, { timeout: 5_000 })
   },
 )

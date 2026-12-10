@@ -57,15 +57,22 @@ export function useCapabilities(tenantId: string | undefined) {
       queryFn: () => api.entityTypes.capabilities(t.key),
     })),
   })
+  const failed = types.isError ? types : caps.find((c) => c.isError)
   return {
     isPending: types.isPending || caps.some((c) => c.isPending),
+    /** The first failed call (the type list or one type's capabilities): a failed load is not an empty one. */
+    error: (failed?.error as Error | null | undefined) ?? null,
+    refetch: () => {
+      void types.refetch()
+      caps.forEach((c) => { if (c.isError) void c.refetch() })
+    },
     types: (types.data ?? []).map((t, i) => ({ ...t, caps: caps[i]?.data })),
   }
 }
 
 /** The areas the caller can open. `isPending` while the role is still being read. */
-export function useAreas(me: Me | undefined): { areas: Area[]; isPending: boolean } {
-  const { types, isPending } = useCapabilities(me?.tenant_id)
-  if (!me) return { areas: ["portal"], isPending: true }
-  return { areas: areasFor(me, canFulfil(types.map((t) => t.caps))), isPending }
+export function useAreas(me: Me | undefined): { areas: Area[]; isPending: boolean; error: Error | null } {
+  const { types, isPending, error } = useCapabilities(me?.tenant_id)
+  if (!me) return { areas: ["portal"], isPending: true, error: null }
+  return { areas: areasFor(me, canFulfil(types.map((t) => t.caps))), isPending, error }
 }

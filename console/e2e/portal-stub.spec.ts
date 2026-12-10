@@ -19,12 +19,29 @@ function portalApi() {
   const records: Record<string, unknown>[] = []
   const comments: Record<string, unknown>[] = []
   const stored = new Map<string, unknown>()
-  const schema = { type: "object", required: ["title"], properties: { title: { type: "string", title: "Title" }, priority: { type: "string", title: "Priority", enum: ["low", "high"] } } }
+  // The shipped Incident type (internal/metadata/templates/incident.json): `state` is required, with a default.
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["short_description", "state"],
+    properties: {
+      short_description: { type: "string", title: "Short description", minLength: 1, maxLength: 160 },
+      description: { type: "string", title: "Description", maxLength: 32000 },
+      state: { type: "string", title: "State", enum: ["new", "in_progress", "resolved", "closed"], default: "new" },
+      priority: { type: "integer", title: "Priority", enum: [1, 2, 3, 4], default: 3 },
+      requester: { type: "string", format: "uuid", title: "Requester" },
+      assignee: { type: "string", format: "uuid", title: "Assignee" },
+      assignment_group: { type: "string", format: "uuid", title: "Assignment group" },
+    },
+  }
   const api: NonNullable<Parameters<typeof startStub>[0]["api"]> = (path, _q, req) => {
     const key = String(req.headers["idempotency-key"] ?? "")
-    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create"], readable: ["title", "priority"], writable: ["title", "priority"] } }
+    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create"], readable: Object.keys(schema.properties), writable: Object.keys(schema.properties) } }
     if (path === "/api/v1/entity-types/incident") return { status: 200, body: { key: "incident", name: "Incident", version: 1, current: true, schema } }
     if (path === "/api/v1/records/incident" && req.method === "POST") {
+      // As the server does: a body without the required `state` is refused, so a form that drops the default fails here too.
+      const sent = (req.body as { data?: Record<string, unknown> }).data ?? {}
+      if (typeof sent.state !== "string" || typeof sent.short_description !== "string") return { status: 422, body: { type: "urn:nava:problem:record_invalid", title: "invalid", status: 422, code: "record_invalid", detail: "", fields: [{ pointer: "/data/state" }] } }
       if (!stored.has(key)) {
         const n = records.length + 1
         records.push({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, number: `INC${String(n).padStart(4, "0")}`, version: 1, schema_version: 1, state: "new", data: (req.body as { data: object }).data, created_at: at, updated_at: at })

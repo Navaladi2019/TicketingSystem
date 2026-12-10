@@ -92,3 +92,13 @@ test("CI-C5 canary (N4): a response body that cannot be read is a violation unle
   expect(unreadable({ status: 302, body: null })).toBe(false)
   expect(unreadable({ status: 200, body: "" })).toBe(false)
 })
+
+test("CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen", async ({ page }) => {
+  const { violations } = await run(page, "history fetch fails")
+  expect(violations.some((v) => v.includes("body of") && v.includes("/history") && v.includes("unreadable"))).toBe(true)
+})
+
+test("CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught", async ({ page }) => {
+  const { violations } = await run(page, "history redirect leak")
+  expect(violations.some((v) => v.includes("CANARY-M") && v.includes("history-moved"))).toBe(true)
+})

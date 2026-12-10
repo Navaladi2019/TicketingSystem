@@ -18,7 +18,7 @@ export interface StubOptions {
   /** The caller's ACL ops on the stub's one entity type, `incident` (default: a fulfiller, who holds `write`). */
   ops?: string[]
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
-  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown } | undefined
+  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** Drop the connection without answering. */ destroy?: boolean } | undefined
 }
 
 export interface Stub {
@@ -72,8 +72,8 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
     return new URLSearchParams(Buffer.concat(chunks).toString())
   }
 
-  const json = (res: ServerResponse, status: number, value: unknown) => {
-    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" })
+  const json = (res: ServerResponse, status: number, value: unknown, extra: Record<string, string> = {}) => {
+    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", ...extra })
     res.end(JSON.stringify(value))
   }
 
@@ -168,7 +168,8 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
         }
       }
       const extra = opts.api?.(u.pathname, u.searchParams, { method: req.method ?? "GET", body: parsed, headers: req.headers })
-      if (extra) return void json(res, extra.status, extra.body)
+      if (extra?.destroy) return void req.socket.destroy()
+      if (extra) return void json(res, extra.status, extra.body, extra.headers)
       if (u.pathname === "/api/v1/entity-types") {
         return void json(res, 200, { items: [{ key: "incident", name: "Incident", number_prefix: "INC", numbering_mode: "gaps", current_version: 1, updated_at: "2026-12-01T10:00:00Z" }] })
       }

@@ -17,3 +17,33 @@ export function formatTenantDateTime(value: string | number | Date, opts: { zone
   const when = new Intl.DateTimeFormat(opts.locale, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: zone }).format(new Date(value))
   return `${when} ${zone}`
 }
+
+/** The wall-clock parts (`YYYY-MM-DDTHH:mm`) of an instant in `zone`. */
+export function instantToZonedText(value: string | number | Date, zone: string): string {
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ""
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+}
+
+/**
+ * The instant (ISO, UTC) at which the wall clock of `zone` shows `text` (`YYYY-MM-DDTHH:mm`), or "" when the text is
+ * not a date. A time skipped by a clock change takes the offset before it; a repeated time takes the first.
+ */
+export function zonedTextToInstant(text: string, zone: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(text)
+  if (!m) return ""
+  const wall = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!)
+  let guess = wall
+  for (let i = 0; i < 3; i++) {
+    const shown = zonedWall(guess, zone)
+    guess += wall - shown
+  }
+  return new Date(guess).toISOString()
+}
+
+function zonedWall(instant: number, zone: string): number {
+  const t = instantToZonedText(instant, zone)
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t)!
+  return Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!)
+}

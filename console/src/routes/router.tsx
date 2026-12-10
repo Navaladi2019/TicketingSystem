@@ -18,8 +18,10 @@ const TITLES: Record<Area, MessageId> = { portal: "area.portal.title", workspace
 function AreaPage({ area }: { area: Area }) {
   const t = useT()
   const me = useMe()
-  const { areas, isPending } = useAreas(me.data)
+  const { areas, isPending, error } = useAreas(me.data)
   if (!me.data || isPending) return null
+  // Not knowing the role is not a 403.
+  if (error) return <ApiErrorState error={error} onRetry={() => window.location.reload()} onSignIn={() => void signIn("/")} />
   if (!areas.includes(area)) return <ForbiddenState admin={area === "admin"} tenant={tenantLabel(me.data)} {...(exitFrom(areas, area) ? { exit: exitFrom(areas, area)! } : {})} />
   return (
     <StatePanel testId={`area-${area}`} icon={<InboxIcon className="size-10" />} title={t(TITLES[area])} body={t("area.empty")} />

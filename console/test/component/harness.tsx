@@ -39,16 +39,23 @@ export interface FakeType {
 }
 
 /** The seeded Incident type of the story: a requester raises and reads it, a fulfiller also writes. */
+// The shipped Incident type (internal/metadata/templates/incident.json): `state` is required and has a default.
 export const INCIDENT_SCHEMA = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
   type: "object",
-  required: ["title"],
+  additionalProperties: false,
+  required: ["short_description", "state"],
   properties: {
-    title: { type: "string", title: "Title" },
-    description: { type: "string", title: "Description", "x-nava-widget": "textarea" },
-    priority: { type: "string", title: "Priority", enum: ["low", "medium", "high"] },
+    short_description: { type: "string", title: "Short description", minLength: 1, maxLength: 160 },
+    description: { type: "string", title: "Description", maxLength: 32000 },
+    state: { type: "string", title: "State", enum: ["new", "in_progress", "resolved", "closed"], default: "new" },
+    priority: { type: "integer", title: "Priority", enum: [1, 2, 3, 4], default: 3 },
+    requester: { type: "string", format: "uuid", title: "Requester" },
+    assignee: { type: "string", format: "uuid", title: "Assignee" },
+    assignment_group: { type: "string", format: "uuid", title: "Assignment group" },
   },
 }
-export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops: ["read", "create"], writable: ["title", "description", "priority"], schema: INCIDENT_SCHEMA }
+export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops: ["read", "create"], writable: ["short_description", "description", "state", "priority", "requester", "assignee", "assignment_group"], schema: INCIDENT_SCHEMA }
 export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "write", "create", "internal"] }
 
 export interface FakeOver {
@@ -60,6 +67,7 @@ export interface FakeOver {
   types?: FakeType[]
   records?: NavaRecord[]
   pageSize?: number
+  commentPageSize?: number
   comments?: Comment[]
   history?: RecordChange[]
   create?: (data: Record<string, unknown>, key: string | undefined) => Promise<NavaRecord> | NavaRecord
@@ -67,7 +75,7 @@ export interface FakeOver {
   getRecord?: Error
 }
 
-export const rec = (n: number, data: Record<string, unknown> = { title: "Printer on fire" }): NavaRecord => ({
+export const rec = (n: number, data: Record<string, unknown> = { short_description: "Printer on fire" }): NavaRecord => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
   number: `INC${String(n).padStart(4, "0")}`,
   version: 1,
@@ -156,7 +164,13 @@ export function fakeApi(over: FakeOver = {}) {
         return { items: over.history ?? [] }
       },
       comments: {
-        list: async () => ({ items: over.comments ?? [] }),
+        list: async (_t, _i, o) => {
+          const all = over.comments ?? []
+          const size = over.commentPageSize ?? all.length
+          const from = o?.cursor ? Number(o.cursor) : 0
+          const next = from + size < all.length ? { next_cursor: String(from + size) } : {}
+          return { items: all.slice(from, from + size), ...next } as never
+        },
         add: async (_t, _i, body, o) => {
           calls.comments.push({ body, key: o?.idempotencyKey, visibility: o?.visibility })
           if (over.addComment) return over.addComment(body, o?.idempotencyKey)

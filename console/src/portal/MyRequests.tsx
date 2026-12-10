@@ -75,9 +75,11 @@ function RequestsOfType({ type, userId, tenantId }: { type: string; userId: stri
 export function MyRequests() {
   const t = useT()
   const me = useMe()
-  const { types, isPending } = useRaisableTypes()
+  const { types, isPending, error, refetch } = useRaisableTypes()
   const [picked, setPicked] = React.useState<string | undefined>()
   if (!me.data || isPending) return <Spinner />
+  // A failed load is not "nothing you can raise".
+  if (error) return <ApiErrorState error={error} onRetry={refetch} onSignIn={() => void signIn("/portal")} />
   if (types.length === 0) {
     return <StatePanel testId="portal-no-types" icon={<InboxIcon className="size-10" />} title={t("portal.myRequests.noTypes.title")} body={t("portal.myRequests.noTypes.body")} />
   }

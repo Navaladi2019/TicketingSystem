@@ -15,8 +15,9 @@ import { hasUnsupportedRequired, SchemaForm, type Values } from "./SchemaForm"
 /** The type picker: the entity types the caller holds `create` on. */
 export function RaisePicker() {
   const t = useT()
-  const { types, isPending } = useRaisableTypes()
+  const { types, isPending, error, refetch } = useRaisableTypes()
   if (isPending) return <Spinner />
+  if (error) return <ApiErrorState error={error} onRetry={refetch} onSignIn={() => void signIn("/portal")} />
   return (
     <section className="flex max-w-xl flex-col gap-4" data-testid="raise-picker">
       <h1 className="text-xl font-semibold">{t("portal.raise.pick")}</h1>
@@ -68,7 +69,8 @@ export function RaiseForm({ type }: { type: string }) {
       }
     },
   })
-  if (raisable.isPending || schema.isPending) return <Spinner />
+  if (raisable.isPending || (schema.isPending && !schema.isError)) return <Spinner />
+  if (raisable.error) return <ApiErrorState error={raisable.error} onRetry={raisable.refetch} onSignIn={() => void signIn("/portal")} />
   if (schema.isError) return <ApiErrorState error={schema.error} onRetry={() => void schema.refetch()} onSignIn={() => void signIn("/portal")} />
   const me = raisable.types.find((x) => x.key === type)
   if (!me) return <StatePanel testId="raise-no-type" icon={<FileQuestionIcon className="size-10" />} title={t("portal.raise.noSuchType")} body={t("state.notFound.body")} />

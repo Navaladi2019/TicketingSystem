@@ -4,12 +4,14 @@
 // The two negative fixtures break exactly one half of the check each:
 //   - "mask removed": the server forgets the mask, so CANARY-M and the key reach the browser;
 //   - "record not loaded": the record is not there (404), so CANARY-V never reaches the screen;
+//   - "history fetch fails" and "history redirect leak" (N4): the history call is dropped, or answered with a
+//     302 whose target carries CANARY-M. The harness must report both as violations, not pass them unseen.
 //   - "record get fails": only GET /records/{type}/{id} fails (500); history and audit still carry
 //     CANARY-V, so only the screen's per-part check can turn the walk red.
 import type { StubOptions } from "../stub-server.ts"
 import type { Canary, CanaryStack } from "./harness.ts"
 
-export type Fixture = "masked" | "remove op" | "mask removed" | "record not loaded" | "record get fails"
+export type Fixture = "masked" | "remove op" | "mask removed" | "record not loaded" | "record get fails" | "history fetch fails" | "history redirect leak"
 
 export interface StubCanaryStack extends CanaryStack {
   /** The /api/v1 hook to pass to startStub. */
@@ -98,6 +100,9 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
       if (fixture === "record not loaded" && path.startsWith(rec)) return { status: 404, body: notFound }
       if (path === rec && fixture === "record get fails") return { status: 500, body: { ...notFound, type: "urn:nava:problem:internal", title: "internal", status: 500, code: "internal" } }
       if (path === rec) return { status: 200, body: record() }
+      if (path === rec + "/history" && fixture === "history fetch fails") return { status: 0, body: null, destroy: true }
+      if (path === rec + "/history" && fixture === "history redirect leak") return { status: 302, body: {}, headers: { location: rec + "/history-moved" } }
+      if (path === rec + "/history-moved") return { status: 200, body: { items: [{ at, actor_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", source: "api", action: "update", changed: [], after: { [c.maskedKey]: c.masked, [c.visibleKey]: c.visible } }] } }
       if (path === rec + "/history") return { status: 200, body: history() }
       if (path === "/api/v1/audit/entries" && query.get("subject_id") === c.recordId) {
         return { status: 200, body: fixture === "record not loaded" ? { items: [] } : audit() }

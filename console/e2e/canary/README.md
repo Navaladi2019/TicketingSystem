@@ -72,9 +72,24 @@ stop it from shipping:
 - `consolebundle.Check`, which refuses any bundle that holds `nava-canary-test-route`. `task
   console:embed` and nava-core at start-up both run it.
 
-When the first record screen lands (P14-10), it registers itself here, and the test-only route can be
-retired once real screens cover the record, history and audit. P14-17 walks every M1 screen and the
-export body on the real stack.
+The portal screens (P14-10) are registered here. The test-only route can be retired once real screens
+cover the record, history and audit. P14-17 walks the rest of the M1 screens and the export body.
+
+## The real stack
+
+`real-stack.ts` seeds the canary through the public admin API: a type `canary-<hex>` per run, an ACL that
+masks `secret` from everyone outside the tenant's admins group, a record whose requester is the seeded
+requester, and an admin update (history and audit). `e2e/canary-stack.spec.ts` (the `stack-*` projects,
+the `console_e2e` stack case) signs in as that requester, the masked role, and walks every registered
+screen except the test-only route (the production console has none). The export range is not seeded:
+no console screen exports yet, and the screen that adds one registers it.
+
+## Responses the walk cannot read (N4)
+
+Every response is read in a route handler before the page sees it. A request whose own fetch fails is
+recorded as unreadable, and so is a response to a request Playwright does not route (every target of a
+redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
+spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
 
 ## Running it
 

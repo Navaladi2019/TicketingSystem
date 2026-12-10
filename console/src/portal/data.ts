@@ -7,8 +7,8 @@ import { useCapabilities, useMe } from "~/hooks/useMe"
 /** The entity types the caller may raise: those whose capabilities include `create`. */
 export function useRaisableTypes() {
   const me = useMe()
-  const { types, isPending } = useCapabilities(me.data?.tenant_id)
-  return { isPending: me.isPending || isPending, types: types.filter((t) => t.caps?.ops.includes("create")) }
+  const { types, isPending, error, refetch } = useCapabilities(me.data?.tenant_id)
+  return { isPending: me.isPending || isPending, error, refetch, types: types.filter((t) => t.caps?.ops.includes("create")) }
 }
 
 /** The published schema of a type (the form, and the labels of the request view). */

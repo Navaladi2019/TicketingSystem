@@ -73,6 +73,11 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     ...LIVE,
   })
+  // Comments are oldest first: read through to the last page, so a new comment is on screen.
+  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = q
+  React.useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage])
   // The portal shows public comments only, whatever the response carries.
   const items = (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public")
   const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
@@ -113,11 +118,6 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
           </li>
         ))}
       </ol>
-      {q.hasNextPage ? (
-        <Button variant="outline" className="self-start" onClick={() => void q.fetchNextPage()}>
-          {t("portal.request.comments.more")}
-        </Button>
-      ) : null}
       <form
         className="flex max-w-xl flex-col gap-2"
         onSubmit={(e) => {
@@ -134,6 +134,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
           id="comment-body"
           value={body}
           aria-invalid={tooLong || undefined}
+          readOnly={add.isPending}
           onChange={(e) => {
             setBody(e.target.value)
             key.current = null

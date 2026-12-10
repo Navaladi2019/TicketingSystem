@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { NavaProblem } from "@nava/sdk"
 
+import { instantToZonedText, zonedTextToInstant } from "~/i18n/time"
 import { axeViolations, fakeApi, FULFILLER_TYPE, INCIDENT_SCHEMA, ME, rec, renderApp, REQUESTER_TYPE, type FakeType } from "./harness"
 
 const auth = vi.hoisted(() => ({ signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn(), signIn: vi.fn() }))
@@ -22,17 +23,17 @@ describe("raise a request", () => {
   it("draws the form from the schema, asks for required fields and submits once with one Idempotency-Key", async () => {
     const { api, calls } = fakeApi({ ...requester })
     await renderApp(api, "/portal/raise/incident")
-    await expect.element(page.getByRole("heading", { name: "Raise a Incident" })).toBeVisible()
+    await expect.element(page.getByRole("heading", { name: "Raise a request: Incident" })).toBeVisible()
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect.element(page.getByText("This field is required.")).toBeVisible()
     expect(calls.create).toHaveLength(0)
     expect(await axeViolations()).toEqual([])
-    await page.getByLabelText(/Title/).fill("Printer on fire")
-    await page.getByLabelText("Priority").selectOptions("high")
+    await page.getByLabelText(/Short description/).fill("Printer on fire")
+    await page.getByLabelText("Priority").selectOptions("2")
     const submit = page.getByRole("button", { name: "Submit request" })
     await submit.dblClick() // a double click
     await expect.poll(() => calls.create.length).toBe(1)
-    expect(calls.create[0]).toMatchObject({ type: "incident", data: { title: "Printer on fire", priority: "high" } })
+    expect(calls.create[0]).toMatchObject({ type: "incident", data: { short_description: "Printer on fire", state: "new", priority: 2 } })
     expect(calls.create[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
     await expect.element(page.getByTestId("request-view")).toBeVisible()
   })
@@ -42,37 +43,88 @@ describe("raise a request", () => {
     const { api, calls } = fakeApi({
       ...requester,
       create: (data) => {
-        if (++n === 1) throw new TypeError("Failed to fetch")
+        if (++n <= 2) throw new TypeError("Failed to fetch")
         return rec(901, data)
       },
     })
     await renderApp(api, "/portal/raise/incident")
-    await page.getByLabelText(/Title/).fill("A")
+    await page.getByLabelText(/Short description/).fill("A")
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect.element(page.getByText(/could not be submitted/)).toBeVisible()
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect.poll(() => calls.create.length).toBe(2)
     expect(calls.create[1]!.key).toBe(calls.create[0]!.key)
+    await expect.element(page.getByText(/could not be submitted/)).toBeVisible()
+    // An edit is a different submission: a new key.
+    await page.getByLabelText(/Short description/).fill("AB")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(3)
+    expect(calls.create[2]!.key).toMatch(/^[0-9a-f-]{36}$/)
+    expect(calls.create[2]!.key).not.toBe(calls.create[0]!.key)
+  })
+
+  it("starts from each property's default, so the required State is sent, and leaves out optional person references", async () => {
+    const { api, calls } = fakeApi({ ...requester })
+    await renderApp(api, "/portal/raise/incident")
+    await expect.element(page.getByLabelText(/^State/)).toHaveValue("new")
+    await expect.element(page.getByLabelText(/^Priority/)).toHaveValue("3")
+    for (const label of ["Requester", "Assignee", "Assignment group"]) expect(document.querySelector('[data-testid="raise-form"]')!.textContent).not.toContain(label)
+    await page.getByLabelText(/Short description/).fill("Printer on fire")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(1)
+    expect(calls.create[0]!.data).toEqual({ short_description: "Printer on fire", state: "new", priority: 3 })
+  })
+
+  it("sends a date-time typed in the portal's zone as that instant (Berlin 14:00 is 13:00 UTC)", async () => {
+    const schema = { type: "object", required: ["short_description"], properties: { short_description: { type: "string", title: "Short description" }, due: { type: "string", format: "date-time", title: "Due" } } }
+    const { api, calls } = fakeApi({ ...requester, types: [{ ...REQUESTER_TYPE, schema, writable: ["short_description", "due"] }] })
+    await renderApp(api, "/portal/raise/incident")
+    await page.getByLabelText(/Short description/).fill("x")
+    await page.getByLabelText("Due").fill("2026-12-01T14:00")
+    await expect.element(page.getByLabelText("Due")).toHaveValue("2026-12-01T14:00")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(1)
+    expect(calls.create[0]!.data.due).toBe("2026-12-01T13:00:00.000Z")
+    // In summer the same wall clock is two hours ahead of UTC.
+    expect(zonedTextToInstant("2026-07-01T14:00", "Europe/Berlin")).toBe("2026-07-01T12:00:00.000Z")
+    expect(zonedTextToInstant("2026-12-01T14:00", "America/New_York")).toBe("2026-12-01T19:00:00.000Z")
+    expect(instantToZonedText("2026-12-01T13:00:00.000Z", "Europe/Berlin")).toBe("2026-12-01T14:00")
+  })
+
+  it("shows a failed load as an error with a retry, not as nothing to raise", async () => {
+    let failing = true
+    const { api } = fakeApi({ ...requester })
+    const caps = api.entityTypes.capabilities.bind(api.entityTypes)
+    api.entityTypes.capabilities = async (key) => {
+      if (failing) throw new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" })
+      return caps(key)
+    }
+    await renderApp(api, "/portal/raise")
+    await expect.element(page.getByTestId("state-server-error")).toBeVisible()
+    expect(document.body.textContent).not.toContain("Incident")
+    failing = false
+    await page.getByRole("button", { name: "Try again" }).click()
+    await expect.element(page.getByRole("link", { name: "Incident" })).toBeVisible()
   })
 
   it("shows a server validation error under its field", async () => {
     const { api } = fakeApi({
       ...requester,
       create: () => {
-        throw new NavaProblem({ status: 422, code: "record_invalid", title: "invalid", detail: "", fields: [{ pointer: "/data/title" }] })
+        throw new NavaProblem({ status: 422, code: "record_invalid", title: "invalid", detail: "", fields: [{ pointer: "/data/short_description" }] })
       },
     })
     await renderApp(api, "/portal/raise/incident")
-    await page.getByLabelText(/Title/).fill("x")
+    await page.getByLabelText(/Short description/).fill("x")
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect.element(page.getByText("This value is not valid.")).toBeVisible()
     expect(await axeViolations()).toEqual([])
   })
 
   it("does not offer a field the caller may not write", async () => {
-    const { api } = fakeApi({ ...requester, types: [{ ...REQUESTER_TYPE, writable: ["title"] }] })
+    const { api } = fakeApi({ ...requester, types: [{ ...REQUESTER_TYPE, writable: ["short_description"] }] })
     await renderApp(api, "/portal/raise/incident")
-    await expect.element(page.getByLabelText(/Title/)).toBeVisible()
+    await expect.element(page.getByLabelText(/Short description/)).toBeVisible()
     expect(document.body.textContent).not.toContain("Priority")
   })
 
@@ -85,17 +137,32 @@ describe("raise a request", () => {
   it("is reachable and usable by keyboard alone", async () => {
     const { api, calls } = fakeApi({ ...requester })
     await renderApp(api, "/portal/raise/incident")
-    await page.getByLabelText(/Title/).click()
+    await page.getByLabelText(/Short description/).click()
     await userEvent.keyboard("From the keyboard")
-    await userEvent.keyboard("{Tab}{Tab}{Tab}{Enter}")
+    await userEvent.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}")
     await expect.poll(() => calls.create.length).toBe(1)
-    expect(calls.create[0]!.data.title).toBe("From the keyboard")
+    expect(calls.create[0]!.data.short_description).toBe("From the keyboard")
+  })
+})
+
+describe("a failed capabilities call", () => {
+  const failing = () => {
+    const { api } = fakeApi({ ...requester })
+    api.entityTypes.capabilities = async () => {
+      throw new NavaProblem({ status: 500, code: "internal", title: "x", detail: "" })
+    }
+    return api
+  }
+  it.each(["/portal", "/portal/raise/incident", "/workspace"])("is an error on %s (never the empty or the 403 state)", async (path) => {
+    await renderApp(failing(), path)
+    await expect.element(page.getByTestId("state-server-error")).toBeVisible()
+    expect(document.querySelector('[data-testid="portal-no-types"], [data-testid="state-forbidden"], [data-testid="raise-no-type"]')).toBeNull()
   })
 })
 
 describe("my requests", () => {
   it("lists the caller's requests with filter[requester] set to their id, and pages by cursor", async () => {
-    const records = [rec(1), rec(2, { title: "Second" }), rec(3, { title: "Third" })]
+    const records = [rec(1), rec(2, { short_description: "Second" }), rec(3, { short_description: "Third" })]
     const { api, calls } = fakeApi({ ...requester, records, pageSize: 2 })
     await renderApp(api, "/portal")
     await expect.element(page.getByRole("link", { name: "INC0001" })).toBeVisible()
@@ -125,7 +192,7 @@ describe("my requests", () => {
 })
 
 describe("request view", () => {
-  const record = rec(7, { title: "Printer on fire", priority: "high" })
+  const record = rec(7, { short_description: "Printer on fire", priority: 2 })
   const comment = (id: string, body: string, visibility = "public") => ({ id, record_id: record.id, visibility, body, author_id: ME.user_id, created_at: "2026-12-01T10:30:00Z" })
   const path = `/portal/requests/incident/${record.id}`
 
@@ -169,6 +236,33 @@ describe("request view", () => {
     await renderApp(api, path)
     await expect.element(page.getByText("Ada Lovelace changed Priority", { exact: false })).toBeVisible()
     await expect.element(page.getByText("Ada Lovelace raised this request", { exact: false })).toBeVisible()
+  })
+
+  it("reads comments through to the last page, oldest first", async () => {
+    const comments = [comment("c1", "First"), comment("c2", "Second"), comment("c3", "Third")]
+    const { api } = fakeApi({ ...requester, records: [record], comments, commentPageSize: 2 })
+    await renderApp(api, path)
+    await expect.element(page.getByText("Third")).toBeVisible()
+    const text = document.querySelector('[data-testid="request-comments"]')!.textContent!
+    expect(text.indexOf("First")).toBeLessThan(text.indexOf("Third"))
+  })
+
+  it("makes the comment box read-only while sending, and clears it only when sent", async () => {
+    let release: () => void = () => {}
+    const { api } = fakeApi({
+      ...requester,
+      records: [record],
+      addComment: (body) => new Promise((resolve) => (release = () => resolve({ id: "c9", record_id: record.id, visibility: "public", body, author_id: ME.user_id, created_at: "2026-12-01T11:00:00Z" } as never))),
+    })
+    await renderApp(api, path)
+    const box = page.getByLabelText("Add a comment")
+    await box.fill("Thanks")
+    await page.getByRole("button", { name: "Send comment" }).click()
+    await expect.poll(() => (document.getElementById("comment-body") as HTMLTextAreaElement).readOnly).toBe(true)
+    await expect.element(box).toHaveValue("Thanks")
+    release()
+    await expect.poll(() => (document.getElementById("comment-body") as HTMLTextAreaElement).value).toBe("")
+    expect((document.getElementById("comment-body") as HTMLTextAreaElement).readOnly).toBe(false)
   })
 
   it("another tenant's or unreadable record is the reference 404", async () => {

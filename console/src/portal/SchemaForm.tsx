@@ -4,7 +4,9 @@ import * as React from "react"
 import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, unsupportedRequired, type JsonSchema, type Kind, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
+import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
 import { useT } from "~/i18n/i18n"
+import { instantToZonedText, zonedTextToInstant } from "~/i18n/time"
 
 export type Values = Record<string, unknown>
 
@@ -25,6 +27,8 @@ export function fieldsOf(schema: JsonSchema, depth: 0 | 1, writable?: readonly s
   const out: Field[] = []
   for (const [key, raw] of Object.entries(props)) {
     if (!isRecord(raw) || raw.readOnly === true) continue
+    // An optional reference to a person or group (Requester, Assignee, Assignment group) is set by the platform, not typed as a UUID.
+    if (raw.format === "uuid" && !required.includes(key)) continue
     if (depth === 0 && writable && !writable.includes(key)) continue
     const kind = fieldKind(raw, depth)
     if (kind === "unsupported") continue
@@ -48,17 +52,40 @@ function visible(field: Field, values: Values): boolean {
   return rule ? ruleVisible(rule, values[rule.when.field]) : true
 }
 
-/** The request body for the values: hidden and empty fields are left out, numbers are numbers. */
-export function toData(fields: Field[], values: Values): Values {
+/**
+ * The starting values: each property's `default`, nested objects included (as the widget does). A date-time default
+ * (an instant) becomes the wall-clock text of `zone`, because the form keeps what the person sees and types.
+ */
+export function defaultsOf(fields: Field[], zone: string): Values {
+  const out: Values = {}
+  for (const f of fields) {
+    if (f.kind === "object") {
+      const inner = defaultsOf(fieldsOf(f.schema, 1), zone)
+      if (Object.keys(inner).length > 0) out[f.key] = inner
+    } else if (f.schema.default !== undefined) {
+      out[f.key] = f.kind === "date-time" && typeof f.schema.default === "string" ? instantToZonedText(f.schema.default, zone) : f.schema.default
+    }
+  }
+  return out
+}
+
+/**
+ * The request body for the values: hidden and empty fields are left out, numbers are numbers. A date-time is kept as
+ * the wall-clock text the person typed and becomes an instant here, once, in the zone the portal shows times in.
+ */
+export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
   const out: Values = {}
   for (const f of fields) {
     const v = values[f.key]
     if (!visible(f, values) || isEmpty(v)) continue
     if (f.kind === "object") {
-      const inner = toData(fieldsOf(f.schema, 1), (v as Values) ?? {})
+      const inner = toData(fieldsOf(f.schema, 1), (v as Values) ?? {}, zone)
       if (Object.keys(inner).length > 0) out[f.key] = inner
     } else if (f.kind === "number" || f.kind === "integer") out[f.key] = Number(v)
-    else out[f.key] = v
+    else if (f.kind === "date-time") {
+      const instant = zonedTextToInstant(String(v), zone)
+      if (instant !== "") out[f.key] = instant
+    } else out[f.key] = v
   }
   return out
 }
@@ -113,7 +140,7 @@ function FieldControl({ field, id, value, error, onChange }: FieldViewProps) {
     case "date":
       return <Input {...common} type="date" value={text} onChange={(e) => onChange(e.target.value)} />
     case "date-time":
-      return <Input {...common} type="datetime-local" value={text.slice(0, 16)} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : "")} />
+      return <Input {...common} type="datetime-local" value={text.slice(0, 16)} onChange={(e) => onChange(e.target.value)} />
     case "email":
       return <Input {...common} type="email" value={text} onChange={(e) => onChange(e.target.value)} />
     default:
@@ -174,10 +201,11 @@ export interface SchemaFormProps {
 
 export function SchemaForm({ schema, writable, submitting, serverErrors = {}, onSubmit, onCancel, onEdit }: SchemaFormProps) {
   const t = useT()
-  const [values, setValues] = React.useState<Values>({})
+  const { zone } = useDisplayTimeZone()
+  const fields = React.useMemo(() => fieldsOf(schema, 0, writable), [schema, writable])
+  const [values, setValues] = React.useState<Values>(() => defaultsOf(fields, zone))
   const [clientErrors, setClientErrors] = React.useState<Record<string, string>>({})
   const summary = React.useRef<HTMLParagraphElement>(null)
-  const fields = React.useMemo(() => fieldsOf(schema, 0, writable), [schema, writable])
   const errors = { ...serverErrors, ...clientErrors }
   const count = Object.keys(errors).length
 
@@ -190,7 +218,7 @@ export function SchemaForm({ schema, writable, submitting, serverErrors = {}, on
     if (submitting) return
     const missing = missingRequired(fields, values)
     setClientErrors(Object.fromEntries(missing.map((p) => [p, t("form.required")])))
-    if (missing.length === 0) onSubmit(toData(fields, values))
+    if (missing.length === 0) onSubmit(toData(fields, values, zone))
   }
 
   return (

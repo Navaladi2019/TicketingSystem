@@ -82,7 +82,8 @@ async function tabTo(page: Page, target: Locator, max = 40) {
   }
   // WebKit does not put links in the Tab order unless the OS setting says so (Safari's default): focus the link
   // and go on. Buttons and fields are tabbable in every engine, so the form itself is still keyboard-only.
-  if ((await target.getAttribute("href")) === null) throw new Error("keyboard: the control never got focus")
+  const engine = page.context().browser()?.browserType().name()
+  if (engine !== "webkit" || (await target.getAttribute("href")) === null) throw new Error("keyboard: the control never got focus")
   await target.focus()
 }
 
