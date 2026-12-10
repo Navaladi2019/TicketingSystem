@@ -5,12 +5,12 @@ status: delivered
 normative: docs/architecture/access-document-format2.md
 sources: [internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/document.go, internal/authz/check.go, internal/authz/policycheck.go, internal/authz/explain.go, internal/platform/config/acl.go, api/openapi.bundled.yaml, docs/architecture/access-document-format2.md, docs/adr/ADR-010-A1-sp2-caps-size-cap-app-only-publish.md]
 packages: [internal/server, internal/authz]
-adrs: [ADR-010, ADR-010-A1, ADR-010-A2, ADR-001]
-stories: [S30, S10, S31, S19]
+adrs: [ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-001]
+stories: [S30, S10, S31, S19, S50]
 invariants: [I5, I8, I1]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess]
 tables: [acl_versions]
-tests: [TestPutAccessFormat2StoresAsSubmittedWithOneAuditEntry, TestPutAccessFormat1IsStoredAsFormat2, TestPutAccessFormat2ForeignIDsAreForeignID, TestPrepareRefusesTheFixture, TestPrepareCapsAreInclusive, TestPrepareByteLimitIsOnStoredTextAndOnMasks, TestPrepareFormat1OverTheChildCapIsChildCount, TestPrepareWarnsOnNotOverCallerLeaves, TestLoadACLMaxDocumentBytes, TestExplainPolicyTraceAndInvalid, TestS30Format2DenyTraceHasAFalseStep, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestSplitCoupledLeavesAPlainACLBodyAlone, TestSplitCoupledTakesTheDefinitionAndFormatOut, TestSplitCoupledRefusals, TestMaskPublishCoupledWithADefinitionThatKeepsTheFieldIsRefused, TestCoupledPublishLinkingAnotherFormatTakesANewEpoch, TestMaskCouplingInvalidReplayAndCrossTenant]
+tests: [TestPutAccessFormat2StoresAsSubmittedWithOneAuditEntry, TestPutAccessFormat1IsStoredAsFormat2, TestPutAccessFormat2ForeignIDsAreForeignID, TestPrepareRefusesTheFixture, TestPrepareCapsAreInclusive, TestPrepareByteLimitIsOnStoredTextAndOnMasks, TestPrepareFormat1OverTheChildCapIsChildCount, TestPrepareWarnsOnNotOverCallerLeaves, TestLoadACLMaxDocumentBytes, TestExplainPolicyTraceAndInvalid, TestS30Format2DenyTraceHasAFalseStep, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestSplitCoupledLeavesAPlainACLBodyAlone, TestSplitCoupledTakesTheDefinitionAndFormatOut, TestSplitCoupledRefusals, TestMaskPublishCoupledWithADefinitionThatKeepsTheFieldIsRefused, TestCoupledPublishLinkingAnotherFormatTakesANewEpoch, TestMaskCouplingInvalidReplayAndCrossTenant, TestPutAccessStoresTransitionPolicies, TestPutAccessRefusesMalformedTransitionPolicies, TestPutAccessChecksTransitionTargetsAgainstTheCoupledDefinition]
 ---
 
 ## Purpose
@@ -54,6 +54,31 @@ the normative [access-document-format2.md](../../../architecture/access-document
   format 2. A rule id that is not a valid name is renamed in place, for
   example `r-desk` becomes `r_desk`. Only a format-1 row stored before S30
   keeps its original id, as `legacy_id`, when it is read.
+
+## Transition policies (S50)
+
+On the story branch of [S50](../stories/s50.md), not yet on `main`. A policy
+may grant `transition` instead of `read`, `write` or `internal`
+([ADR-010-A6](../adr/adr-010-a6.md)). It lets its subject move a matching
+record into one of the states of `to`:
+
+```json
+{"name": "reopen", "ops": ["transition"], "to": ["in_progress"],
+ "when": {"all": [{"ref": "is_requester"},
+                  {"cmp": {"column": "state", "op": "in", "values": ["resolved"]}}]}}
+```
+
+| Mistake | Answer: `422 invalid_access_policy` |
+|---|---|
+| `transition` together with another op | `value` at `.../ops` |
+| `to` on a policy that does not grant `transition` | `value` at `.../to` |
+| `transition` with no `to`, or an empty one | `required` or `empty` at `.../to` |
+| A `to` that is not a state of the type | `unknown_state`; in a coupled publish, the states are those of the definition in the same body |
+| A group or user of another tenant | `foreign_id`, as for every policy |
+
+**Give every `transition` policy a "from" condition.** Without one it matches
+the record in every state. What the rule grants, and where it is checked, is on
+[Record ACL](core-acl.md#the-op-transition-s50).
 
 ## PUT check order
 
@@ -130,6 +155,7 @@ above). Each entry in `errors` has a JSON
 | `policy_leaves_exceeded` | A policy has more than 128 leaves after `ref` expands |
 | `policies_exceeded` | More than 64 policies |
 | `document_leaves_exceeded` | More than 128 leaves across every policy |
+| `unknown_state` | S50: a `transition` policy's `to` names a state the entity type does not have ([transition policies](#transition-policies-s50)) |
 | `foreign_id` | A group, user or org-unit id that is not a live id of the caller's tenant. Another tenant's id, a tombstoned unit and an unknown id answer the same, and the id is not echoed |
 | `under_sets_exceeded` | A policy names more than 4 distinct `under` start sets after `ref` expands (`{"of": "caller"}` is one; the same ids in any order are one), at `/rules/policies/<i>` |
 | `under_duplicate_id` | One `under` `of` lists the same unit twice, at each repeat's `.../under/of/<i>` (ADR-010-A2 A2-8) |

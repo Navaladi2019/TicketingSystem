@@ -3,14 +3,14 @@ title: "Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/Can
 section: system
 status: delivered
 normative: docs/architecture/record-acl.md
-sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
+sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-E3]
-stories: [S10, S30, S31, S21, S12]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3]
+stories: [S10, S30, S31, S21, S12, S50]
 invariants: [I5, I1, I8]
-operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord]
+operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord]
 tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates]
-tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant]
+tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant, TestAllowsTo, TestAllowsToUnder, TestMalformedTransitionRulesAreVoided, TestPlanOfOtherOpsIgnoresTransitionRules, TestI5TransitionRulesChangeNoOtherOp, TestPublishCheckOfTransitionRules, TestCheckTargets, TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly]
 ---
 
 ## Purpose
@@ -365,6 +365,47 @@ nothing, and a voided policy grants nothing (fail closed).
 | `authz.CompileOp(pol, p, op, alias, argBase)` (`acl.go`) | `CompileRead` generalised to any op. The I5 agreement suite runs `CompileOp(internal)` against `Allows(internal)` on the same generated policies, principals and records (`I5 agreement, op internal`). |
 | `authz.Explain` | Also reports `internal`: whether the target user may read and add work notes on the record, by the same `Allows` (`explainAccess` response field `internal`). |
 | `onboard.DefaultIncidentRules` | Grants `internal` to the admins rule and the service-desk rule, never to a requester rule. Tenants onboarded before S12 get it only when an admin republishes the ACL. |
+
+## The op `transition` (S50)
+
+On the story branch of [S50](../stories/s50.md), not yet on `main` (TICK-1404,
+[ADR-010-A6](../adr/adr-010-a6.md)). A `transition` policy lets its subject
+move a matching record into one of the states in its `to` list, and nothing
+else. It exists because `write` was the only right that allowed a status
+change, and `write` also allows editing every unmasked field.
+
+- **The "from" side** is the policy's condition, tested on the row **before**
+  the change. `requester` is the stored `requester_id`, never a value in the
+  request.
+- **Allow-only.** It adds one way to change the state. It takes nothing from a
+  `write` holder, and never satisfies `write`, so `patchRecord` is unchanged.
+- **The state model still decides.** A rule whose `to` names a state the type
+  can no longer reach grants nothing.
+- **Used only by** the [transitions routes](core-write-pipeline.md#transitions-the-state-only-update-s50).
+
+| Where | What |
+|---|---|
+| `authz.AllowsTo(pol, p, row, to)` (`acl.go`) | The one decision. `to` is an input, so plain `Allows(transition)` always denies: it has no target to check |
+| `ACL.CanTransition` (`cantransition.go`) | The check the pipeline calls: `nil` or `ErrForbidden`. Another tenant's principal is `ErrForbidden`; `under` is resolved against the row first. It is its own interface, `authz.TransitionChecker`; an authorizer without it grants moves only through `write` |
+| `toProblem` (`policycheck.go`) | The one pairing rule: `transition` is a policy's **only** op and has a non-empty `to`; no other policy has one. The publish check refuses a bad pair with `422`, and the planner **voids** a stored one |
+| `CheckTargets` | At publish, every `to` must be a state of the type's published model, else `unknown_state`. In a coupled publish it is checked against the definition being published |
+| `CompileOp(transition)` | Always `false`: Go only, no SQL form. No list can ask "which records may I reopen", and the Go/SQL agreement tests leave the op out on purpose (A6-6) |
+
+`to` entries count toward the 128-leaf caps. A `transition` policy changes no
+answer of `read`, `write` or `internal` (`TestI5TransitionRulesChangeNoOtherOp`).
+
+**The default incident rules** (`onboard.DefaultIncidentRules`) gain two, both
+for the requester:
+
+| Rule | From | To |
+|---|---|---|
+| `default-requester-reopen` | `resolved` | `in_progress` |
+| `default-requester-cancel` | `new`, `in_progress` | `cancelled` |
+
+They go only to a tenant with no incident rules yet (`PublishIfNone`). On an
+incident type with no `cancelled` state the Cancel rule is left out, because
+an unknown target would make the whole default refused
+(`WithoutUnreachableTransitions`).
 
 ## The node registry (ADR-010 D11)
 

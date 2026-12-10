@@ -1781,10 +1781,6 @@
       ]
     },
     {
-      "file": "20261210130200_acl_op_transition.sql",
-      "on_main": false
-    },
-    {
       "file": "20261210120000_entity_definition_versions_layout.sql",
       "on_main": true,
       "commit": "c130205d2",
@@ -1817,6 +1813,10 @@
       "tickets": [
         "TICK-1455"
       ]
+    },
+    {
+      "file": "20261210130200_acl_op_transition.sql",
+      "on_main": false
     },
     {
       "file": "20261210140000_tenant_theme.sql",

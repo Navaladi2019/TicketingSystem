@@ -265,6 +265,8 @@ paths:
                 $ref: "#/components/schemas/TenantTheme"
         "401":
           $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "429":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "500":

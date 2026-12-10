@@ -2,14 +2,14 @@
 title: "11. Host apps: client gate and origin check"
 section: security
 status: delivered
-sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md]
+sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md, docs/adr/ADR-007-A2-requester-widget-v2.md, internal/server/records_transitions.go, internal/tenantsettings/theme/theme.go]
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
-adrs: [ADR-007, ADR-007-A1, ADR-001]
+adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001]
 invariants: [I1, I2]
-stories: [S23]
-tables: [embedding_client, embedding_client_registry]
+stories: [S23, S50]
+tables: [embedding_client, embedding_client_registry, tenant_theme]
 packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
-tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14]
+tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState]
 ---
 
 Delivered by [S23](../stories/s23.md).
@@ -59,16 +59,32 @@ flowchart TD
 | Admin A reading or changing B's row | `TestTick818AdminACannotReachBsEmbeddingClient`, `TestCIE16PutBodyCarryingAnotherTenantsPair` |
 | The sign-in pair names another tenant or reads a binding table | `TestCIE16SignInPairIsTheCallersOwn`, `TestCIE16IdPHintReadsNoBindingTable` (CI-E16) |
 | Unknown, disabled, retired or empty client; unlisted origin | `TestUnknownClientFailsClosed`, `TestRefusedStates`, `TestEmptyClientIDIsRefusedNotFirstParty`, `TestOriginNotListedIsRefused` |
+| S50: a host app that is not enabled, or an unlisted origin, on the transitions routes or the theme read | `TestClientGateFrontsTheTransitionsRoutes` (CI-E), `TestClientGateFrontsTheThemeRead`: 403 `client_not_enabled` or `origin_not_allowed` |
 | A browser cannot read a refusal | `TestCORSHeadersOnEveryStatus`, `TestCORSPreflightSkipsAuthn` |
 | Keycloak issues a token naming an organization the user is not in | `TestE14` (CI-E14a to d, CI-E15, `internal/identitystack`), **full CI only**: label a PR `ci:full` when it touches `internal/identity/`, `internal/identitystack/`, `deploy/compose/keycloak/` or `scripts/ci/identity-attacks.sh` |
 
 The isolation tests live in `internal/tenancy/isolation` and run in the `isolation` CI job. The review of the suite is [`docs/reviews/tick-818-embedding-isolation-tests.md`](../../../reviews/tick-818-embedding-isolation-tests.md).
 
+## S50: transitions and the theme
+
+On the story branch of [S50](../stories/s50.md), not yet on `main`. The new routes sit behind the same request chain, so the gate needed no change. What S50 changes for a host app:
+
+- **A host app's token can now change a record's state.** Through `POST …/transitions` it can make the moves its user may make, such as reopen or cancel. That raises what a stolen token can do, so RR1 (`AR-TICK-792-01`) was **re-rated** by [ADR-007-A2](../adr/adr-007-a2.md). Requester portals often load chat, analytics or tag-manager scripts, so a hostile script on the page is now an expected case. It stays **Medium**, because the old limits hold: a token of 5 minutes or less, our audience only, the client gate, the origin list, ACLs and masks. The host page must use a strict CSP or SRI, and `getToken` must return a fresh token each time and never store it. If a tenant reports a compromised script, the iframe is the planned answer.
+- **A tenant's theme is text we will put into a page.** CSP does not check style sheets built in JavaScript, so the server's [value format](../system/tenant-theme.md#what-can-be-set) is the **only** control against CSS injection: `AR-TICK-1397-01`, **Low**. Only a tenant admin can save a theme, only that tenant's users read it, and nothing applies it before S52, which must set each value with `setProperty` and check it again. Review the risk if the format ever allows `(` or a new kind of setting.
+
+| Attack | Test |
+|---|---|
+| Tenant A lists or makes moves on tenant B's record | the missing-record 404: `TestTransitionsOfAnotherTenantsRecordAreNotFound` |
+| List or make moves on another requester's record in the same tenant | the missing-record 404: `TestTransitionsOfAnotherRequestersRecordAreNotFound` |
+| Use a transition to get around a field mask on `state` | `TestTransitionsHonourAMaskOnState` |
+| Read or write another tenant's theme | `TestTenantThemeIsolation` |
+| Save CSS as a theme value | `TestTenantThemeCorpusRefused`, over the S3 corpus |
+
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-792-01,AR-TICK-792-02,AR-TICK-792-03,AR-S23-01,AR-TICK-843-01,AR-TICK-843-02,AR-TICK-843-03,AR-TICK-843-04,AR-TICK-843-05 -->
+<!-- gen:accepted-risks ids=AR-TICK-792-01,AR-TICK-792-02,AR-TICK-792-03,AR-S23-01,AR-TICK-843-01,AR-TICK-843-02,AR-TICK-843-03,AR-TICK-843-04,AR-TICK-843-05,AR-TICK-1397-01 -->
 
-In short: the host page can read the embedded user's token (RR1); a request with no `Origin` skips the origin check; sub-buckets are per replica (RR4); and the ADR-007-A1 sign-in residuals RR-A1-1 to RR-A1-4 and RR-A1-6 are UX costs (a prompt, a 401 on a first brokered sign-in), never a token for a tenant the user is not in.
+In short: the host page can read the embedded user's token (RR1); the theme's value format is the only control against CSS injection (`AR-TICK-1397-01`); a request with no `Origin` skips the origin check; sub-buckets are per replica (RR4); and the ADR-007-A1 sign-in residuals RR-A1-1 to RR-A1-4 and RR-A1-6 are UX costs (a prompt, a 401 on a first brokered sign-in), never a token for a tenant the user is not in.
 
 ## Related
 

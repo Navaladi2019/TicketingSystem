@@ -1447,6 +1447,8 @@ paths:
                 $ref: "#/components/schemas/TenantTheme"
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
         "500":
