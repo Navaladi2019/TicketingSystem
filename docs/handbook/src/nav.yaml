@@ -358,6 +358,9 @@
         label: "ADR-016 Operator: list, suspend and see tenants"
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
+        children:
+          - page: adr/adr-017-e1.md
+            label: "E1: fixes from the product review"
     - page: stories/index.md
       label: "Stories"
       children:
