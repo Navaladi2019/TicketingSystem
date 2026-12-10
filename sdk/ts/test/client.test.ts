@@ -288,3 +288,18 @@ test("entityTypes.list and capabilities, comments.list and add (one Idempotency-
   assert.equal(add!.headers.get("Idempotency-Key"), "k1");
   assert.deepEqual(await add!.json(), { visibility: "public", body: "hi" });
 });
+
+test("listPage sends sort, and a field_not_ready problem carries index_progress", async () => {
+  const h = harness([
+    () => json(200, { items: [], next_cursor: null, total: 0, total_state: "exact" }),
+    () => json(422, problem(422, "field_not_ready", { index_progress: 42 })),
+  ]);
+  await h.client.records.listPage("loan", { sort: "-state" });
+  assert.equal(new URL(h.calls[0]!.url).searchParams.get("sort"), "-state");
+  await assert.rejects(h.client.records.listPage("loan", { filter: { amount: 1 } }), (e: unknown) => {
+    assert.ok(e instanceof NavaProblem);
+    assert.equal(e.code, "field_not_ready");
+    assert.equal(e.indexProgress, 42);
+    return true;
+  });
+});

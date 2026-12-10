@@ -53,3 +53,29 @@ registerScreen(
     await expect(page.getByTestId("request-comments")).toContainText(c.visible, { timeout: 5_000 })
   },
 )
+
+// S48 workspace screens (TICK-1384). The queue lists the canary record by its summary (CANARY-V) and never the masked key.
+registerScreen(
+  "workspace: queue (S48)",
+  () => "/workspace",
+  async (page, c) => {
+    await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+registerScreen(
+  "workspace: new ticket (S48)",
+  () => "/workspace/new",
+  async (page, c) => {
+    await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
+    // The masked field is not in capabilities.writable, so the form must not offer it.
+    await expect(page.getByLabel(c.maskedKey)).toHaveCount(0)
+    // Submit it, so the POST /records response is read, then back to the queue, where CANARY-V is listed.
+    await page.getByLabel("Title").fill("canary ticket")
+    await page.getByLabel(c.visible).fill(c.visible)
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect(page.getByTestId("ticket-stub")).toBeVisible({ timeout: 5_000 })
+    await page.getByRole("link", { name: "Back to the queue" }).click()
+    await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)

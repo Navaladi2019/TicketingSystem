@@ -1,0 +1,65 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { isRecord, type JsonSchema } from "@nava/forms-core"
+import type { SortingState } from "@nava/ui"
+
+import { useApi } from "~/api/context"
+import { useCapabilities, useMe } from "~/hooks/useMe"
+import { LIVE } from "~/shared/raise/data"
+
+/** The entity types a fulfiller works: those whose capabilities carry `internal` (work-note access). */
+export function useFulfilTypes() {
+  const me = useMe()
+  const { types, isPending, error, refetch } = useCapabilities(me.data?.tenant_id)
+  return { isPending: me.isPending || isPending, error, refetch, types: types.filter((t) => t.caps?.ops.includes("internal")) }
+}
+
+/** The values of the schema's `state` enum, in the order it lists them (none when the type has no enumerated state). */
+export function stateChoices(schema: JsonSchema | undefined): string[] {
+  const state = isRecord(schema?.properties) ? schema.properties.state : undefined
+  return isRecord(state) && Array.isArray(state.enum) ? state.enum.filter((v): v is string => typeof v === "string") : []
+}
+
+const CLOSED = new Set(["resolved", "closed", "cancelled", "canceled"])
+/** The states a queue starts with: the open ones. */
+export const openStates = (choices: readonly string[]): string[] => choices.filter((s) => !CLOSED.has(s))
+
+/** Only the columns the API sorts by index: `updated_at`, `created_at` and `state`. */
+export const SORTABLE = ["state", "updated_at", "created_at"] as const
+export const DEFAULT_SORT = "-updated_at"
+
+export function sortingOf(sort: string): SortingState {
+  const desc = sort.startsWith("-")
+  const id = desc ? sort.slice(1) : sort
+  return (SORTABLE as readonly string[]).includes(id) ? [{ id, desc }] : [{ id: "updated_at", desc: true }]
+}
+
+export const sortParam = (s: SortingState): string => (s[0] ? `${s[0].desc ? "-" : ""}${s[0].id}` : DEFAULT_SORT)
+
+export const PAGE_SIZE = 25
+
+export interface QueueQuery {
+  type: string
+  groupIds: readonly string[]
+  states: readonly string[]
+  sort: string
+  cursor: string | undefined
+}
+
+/** One page of the queue: `assignment_group` in the caller's groups, `state` in the chosen states. */
+export function useQueuePage(q: QueueQuery, tenantId: string, enabled: boolean) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ["workspace-queue", tenantId, q.type, [...q.groupIds].sort(), [...q.states].sort(), q.sort, q.cursor ?? null],
+    enabled,
+    placeholderData: keepPreviousData,
+    retry: false,
+    ...LIVE,
+    queryFn: () =>
+      api.records.listPage(q.type, {
+        filter: { assignment_group: [...q.groupIds], ...(q.states.length > 0 ? { state: [...q.states] } : {}) },
+        sort: q.sort,
+        pageSize: PAGE_SIZE,
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      }),
+  })
+}

@@ -23,7 +23,7 @@ async function run(page: import("@playwright/test").Page, fixture: Fixture) {
   test.setTimeout(120_000)
   const stack = stubCanaryStack(fixture)
   const c = await seedCanary(stack)
-  stub = await startStub({ dist: distCanary, api: stack.api })
+  stub = await startStub({ dist: distCanary, api: stack.api, me: { groups: ["11111111-1111-4111-8111-111111111111"], group_paths: [{ id: "11111111-1111-4111-8111-111111111111", path: "service-desk" }] } })
   await page.goto(stub.url + "/")
   await expect(page.getByTestId("account-menu")).toBeVisible() // signed in, so the walk opens screens directly
   // Playwright resolves screen paths against baseURL; the stub picks its port at start.
@@ -42,6 +42,13 @@ test("CI-C5 canary red path: mask removed turns the walk red", async ({ page }) 
   expect(violations.some((v) => v.includes("CANARY-M") && v.includes("response body"))).toBe(true)
   expect(violations.some((v) => v.includes("key secret") && v.includes("record response"))).toBe(true)
   expect(violations.some((v) => v.includes("audit entry"))).toBe(true)
+})
+
+test("CI-C5 canary red path: mask removed turns each workspace screen red (S48)", async ({ page }) => {
+  const { violations } = await run(page, "mask removed")
+  for (const screen of ["workspace: queue (S48)", "workspace: new ticket (S48)"]) {
+    expect(violations.some((v) => v.includes(screen) && v.includes("CANARY-M")), screen).toBe(true)
+  }
 })
 
 test("CI-C5 canary red path: record not loaded turns the walk red", async ({ page }) => {
