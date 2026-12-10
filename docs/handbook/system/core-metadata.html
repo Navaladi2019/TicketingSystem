@@ -476,8 +476,8 @@ body is parsed. A kept layout stays valid,
 because any schema change that could break it is already Breaking.</p>
 <p><strong>Versions.</strong> Each layout publish is a full version of the type, so the type's
 versions include its layout edits (ADR-014 L-R3: revisit above 100 on one
-type). Each also writes its <code>publish</code> audit entry. The entry's diff covers the
-schema, so for a layout-only publish it is empty.</p>
+type). Each also writes its <code>publish</code> audit entry, whose diff shows the layout
+before and after (<a href="../database/audit.html#what-an-entity-type-versions-entry-covers">what the entry covers</a>).</p>
 <h2 id="notes">Notes</h2>
 <ul>
 <li><code>org_unit_id</code> is a reserved property name (S31): the compiler refuses a

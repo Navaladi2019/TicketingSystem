@@ -118,12 +118,18 @@ every version stored before the column has.</p>
 <td>Each reads the column with the version row and does not decode it.</td>
 </tr>
 <tr>
+<td>Audit</td>
+<td>The version's <a href="../database/audit.html#what-an-entity-type-versions-entry-covers">audit entry</a> hashes and diffs the layout with the schema, <code>fixed_columns</code>, <code>states</code> and the number format.</td>
+</tr>
+<tr>
 <td>Growth</td>
 <td>Every layout publish is a version row and takes a version number, so a type's versions include its layout edits. Revisit above 100 versions on one type (ADR-014 L-R3).</td>
 </tr>
 </tbody>
 </table>
-<p>The database does not check the layout's content; the publish does. See
+<p>The database checks only that a layout is a JSON object or NULL
+(<code>entity_definition_versions_layout_check</code>, TICK-1455), as <code>fixed_columns</code> and
+<code>states</code> must be objects; the publish checks the content. See
 <a href="../system/core-metadata.html#form-layout-s54">the metadata engine</a> for the shape
 and the rules. Decision:
 <a href="../../../docs/data/entity-definition-versions-layout.md">entity-definition-versions-layout.md</a>.</p>

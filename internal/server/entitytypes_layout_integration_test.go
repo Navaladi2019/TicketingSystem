@@ -100,7 +100,7 @@ func TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord(t *testing.T) {
 	if got := etBackfills(t, e, e.a.id); got != backfills {
 		t.Errorf("backfills = %+v, want %+v", got, backfills)
 	}
-	// The publish is audited, though its diff, which covers the schema, has nothing to show.
+	// The publish is audited (TestAuditEntryCoversTheWholeVersion reads the entry).
 	var publishes int
 	if err := e.super.QueryRow(t.Context(), `
 SELECT count(*) FROM audit_log a JOIN entity_definitions d ON d.tenant_id = a.tenant_id AND d.id = a.subject_id

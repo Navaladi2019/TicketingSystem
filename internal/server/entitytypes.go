@@ -579,9 +579,14 @@ func fieldTokenProblem(e *entitytypes.FieldTokenError, err error) *problemError 
 }
 
 // secretProblem is the 422 config_secret_in_content. The response and the log
-// name the schema path and the rule, never the value.
+// name the path and the rule, never the value. The error's path is into the
+// version's document, whose members are the request's definition members, but
+// for number_format, which the request has beside definition.
 func (h *handlers) secretProblem(ctx context.Context, e *entitytypes.SecretInContentError, err error) *problemError {
-	ptr := "/definition/schema" + e.Path
+	ptr := e.Path
+	if ptr != "/number_format" && !strings.HasPrefix(ptr, "/number_format/") {
+		ptr = "/definition" + ptr
+	}
 	h.log.WarnContext(ctx, "entity type refused: secret in content",
 		slog.String("code", string(problem.ConfigSecretInContent)), slog.String("path", ptr), slog.String("reason", e.Reason))
 	return &problemError{problem.ConfigSecretInContent, []problem.FieldError{invalid(ptr, "secret")}, err}

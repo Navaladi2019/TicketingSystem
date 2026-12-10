@@ -21,13 +21,13 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 )
 
-// SecretInContentError is returned by Create and Publish when the schema
+// SecretInContentError is returned by Create and Publish when the version
 // carries a value where a secret belongs (ADR-004 R6, code
-// config_secret_in_content). It names the pointer into the schema, never the
-// value. Nothing is written once it is returned; the caller's transaction is
+// config_secret_in_content). It names the pointer, never the value. Nothing is written once it is returned; the caller's transaction is
 // unusable after it.
 type SecretInContentError struct {
-	// Path is a JSON pointer into the schema document.
+	// Path is a JSON pointer into the version's document (versionDoc):
+	// "/schema/...", "/layout/...".
 	Path string
 	// Reason is the fixed secrets.Reason vocabulary.
 	Reason string
@@ -37,8 +37,8 @@ func (e *SecretInContentError) Error() string {
 	return "entitytypes: config_secret_in_content: " + e.Reason + " at " + strconv.Quote(e.Path)
 }
 
-// SecretPaths returns the pointers, into schema, at which a value would be a
-// secret: default, const, enum and examples of every top-level property marked
+// SecretPaths returns the pointers, into a version's document (versionDoc), at
+// which a value would be a secret: default, const, enum and examples of every top-level property marked
 // x-nava-secret or writeOnly. metadata.Compile allows the marker nowhere else
 // (no applicator, $defs, items or $ref), so no walk of the schema and no array
 // wildcard is needed. A nested or array secret needs an ADR amendment first.
@@ -67,7 +67,7 @@ func SecretPaths(schema json.RawMessage) ([]patchwalk.Pointer, error) {
 			continue
 		}
 		for _, kw := range []string{"default", "const", "enum", "examples"} {
-			out = append(out, patchwalk.FromSegments([]string{"properties", name, kw}))
+			out = append(out, patchwalk.FromSegments([]string{"schema", "properties", name, kw}))
 		}
 	}
 	slices.Sort(out)
@@ -88,7 +88,9 @@ func CheckSchemaSecrets(schema json.RawMessage) error {
 	if len(paths) == 0 {
 		return nil
 	}
-	whole, err := jsondiff.Diff(nil, schema)
+	// schema decoded as one JSON value (SecretPaths), so it nests as it is.
+	doc := slices.Concat([]byte(`{"schema":`), schema, []byte(`}`))
+	whole, err := jsondiff.Diff(nil, doc)
 	if errors.Is(err, jsondiff.ErrInvalidDocument) {
 		return nil // metadata.Compile reports it
 	}
@@ -104,35 +106,69 @@ func CheckSchemaSecrets(schema json.RawMessage) error {
 	return nil
 }
 
-// schemaJSONB reads a stored schema back as jsonb text. The audit diff is
-// built from these values, never from the request body, so diff_sha256 does
-// not depend on the request's formatting (TICK-451).
-func schemaJSONB(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, version int) (json.RawMessage, error) {
-	var s string
-	err := tx.QueryRow(ctx, `
-SELECT schema::jsonb::text FROM entity_definition_versions WHERE definition_id = $1 AND version = $2`,
-		definitionID, version).Scan(&s)
-	if err != nil {
-		return nil, fmt.Errorf("entitytypes: read schema as jsonb: %w", err)
+// versionMembers are the members, after the schema's, of both the document a
+// version's audit entry diffs and the one its content_sha256 hashes. They read
+// the columns of a row v of entity_definition_versions.
+const versionMembers = `
+  'fixed_columns', v.fixed_columns,
+  'states', v.states,
+  'layout', v.layout,
+  'number_format', CASE WHEN num_nonnulls(v.number_format_id, v.number_format_version, v.number_compiled) > 0
+    THEN jsonb_build_object('id', v.number_format_id, 'version', v.number_format_version, 'compiled', v.number_compiled) END`
+
+// versionSum is the content_sha256 of v's entry (ADR-004 R3): the SHA-256 of
+// the version's document, as jsonb text, with the SHA-256 of the schema's exact
+// bytes in place of the schema.
+const versionSum = `sha256(convert_to(jsonb_build_object(
+  'schema_sha256', encode(sha256(convert_to(v.schema::text, 'UTF8')), 'hex'),` + versionMembers + `)::text, 'UTF8'))`
+
+// versionDocSQL reads a stored version's document and sum; $3, when not
+// NULL, is the schema to show in the document in place of the stored one.
+const versionDocSQL = `
+SELECT jsonb_build_object('schema', coalesce($3::text, v.schema::text)::jsonb,` + versionMembers + `)::text, ` + versionSum + `
+FROM entity_definition_versions v WHERE v.definition_id = $1 AND v.version = $2`
+
+// seedSumSQL is versionSum of a version onboarding inserts: its schema,
+// fixed_columns and states.
+const seedSumSQL = `
+SELECT ` + versionSum + `
+FROM (SELECT $1::text AS schema, $2::jsonb AS fixed_columns, $3::jsonb AS states, NULL::jsonb AS layout,
+        NULL::uuid AS number_format_id, NULL::integer AS number_format_version, NULL::jsonb AS number_compiled) v`
+
+// versionDoc reads what a version's audit entry covers: the document {schema,
+// fixed_columns, states, layout, number_format} as jsonb text, and its
+// content_sha256. The diff is built from these values, never from the request
+// body, so diff_sha256 does not depend on the request's formatting (TICK-451).
+// schema, when not nil, replaces the stored one in the document.
+func versionDoc(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, version int, schema *string) (json.RawMessage, [sha256.Size]byte, error) {
+	var (
+		doc string
+		b   []byte
+		sum [sha256.Size]byte
+	)
+	if err := tx.QueryRow(ctx, versionDocSQL, definitionID, version, schema).Scan(&doc, &b); err != nil {
+		return nil, sum, fmt.Errorf("entitytypes: read version document: %w", err)
 	}
-	return json.RawMessage(s), nil
+	copy(sum[:], b)
+	return json.RawMessage(doc), sum, nil
 }
 
-// previous is the schema a publish diff starts from.
+// previous is the document a publish diff starts from.
 type previous struct {
 	doc json.RawMessage // jsonb text; nil when collided
-	// escaped: doc is the stored schema with each NUL escaped (ADR-004-E10).
+	// escaped: doc's schema is the stored one with each NUL escaped
+	// (ADR-004-E10).
 	escaped bool
 	// collided: escaping made two keys of one object equal (E10-5).
 	collided bool
 }
 
-// previousSchema reads a stored version as the start of a publish diff. A
-// version stored before publish refused a NUL (TICK-1121) holds one, which
-// jsonb refuses (22P05): it is escaped in Go (escapeNUL), then read back as
-// jsonb text, so diff_sha256 still covers TICK-451's canonical bytes. A
-// version with no NUL is read exactly as schemaJSONB reads it.
-func previousSchema(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, version int) (previous, error) {
+// previousVersion reads a stored version as the start of a publish diff. A
+// version stored before publish refused a NUL (TICK-1121) holds one in its
+// schema, which jsonb refuses (22P05): it is escaped in Go (escapeNUL), then
+// read back as jsonb text, so diff_sha256 still covers TICK-451's canonical
+// bytes. The other columns are jsonb already, so they hold none.
+func previousVersion(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, version int) (previous, error) {
 	var raw string
 	if err := tx.QueryRow(ctx, `
 SELECT schema::text FROM entity_definition_versions WHERE definition_id = $1 AND version = $2`,
@@ -143,26 +179,24 @@ SELECT schema::text FROM entity_definition_versions WHERE definition_id = $1 AND
 	if err != nil {
 		return previous{}, err
 	}
-	switch {
-	case esc.Collided:
+	if esc.Collided {
 		return previous{escaped: true, collided: true}, nil
-	case !esc.Escaped:
-		doc, err := schemaJSONB(ctx, tx, definitionID, version)
-		return previous{doc: doc}, err
 	}
-	var s string
-	if err := tx.QueryRow(ctx, `SELECT $1::jsonb::text`, string(esc.Doc)).Scan(&s); err != nil {
-		return previous{}, fmt.Errorf("entitytypes: read escaped previous schema as jsonb: %w", err)
+	var escaped *string
+	if esc.Escaped {
+		s := string(esc.Doc)
+		escaped = &s
 	}
-	return previous{doc: json.RawMessage(s), escaped: true}, nil
+	doc, _, err := versionDoc(ctx, tx, definitionID, version, escaped)
+	return previous{doc: doc, escaped: esc.Escaped}, err
 }
 
 // auditVersion writes the config-domain entry of a version just inserted in
 // tx: create for version 1, publish after. before is the previous version
 // number, or 0 for the first. It returns the entry's id (the causation of a
 // schema backfill job, ADR-009 D1).
-func auditVersion(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, version int, schemaSum [sha256.Size]byte, by uuid.UUID) (uuid.UUID, error) {
-	after, err := schemaJSONB(ctx, tx, definitionID, version)
+func auditVersion(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, version int, by uuid.UUID) (uuid.UUID, error) {
+	after, sum, err := versionDoc(ctx, tx, definitionID, version, nil)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -170,7 +204,7 @@ func auditVersion(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, versio
 	action := audit.ActionCreate
 	var vBefore *int64
 	if version > 1 {
-		if before, err = previousSchema(ctx, tx, definitionID, version-1); err != nil {
+		if before, err = previousVersion(ctx, tx, definitionID, version-1); err != nil {
 			return uuid.Nil, err
 		}
 		action = audit.ActionPublish
@@ -187,9 +221,15 @@ func auditVersion(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, versio
 		diff, err = jsondiff.Diff(before.doc, after)
 	}
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("entitytypes: diff schema: %w", err)
+		return uuid.Nil, fmt.Errorf("entitytypes: diff version: %w", err)
 	}
-	paths, err := SecretPaths(after)
+	var stored struct {
+		Schema json.RawMessage `json:"schema"`
+	}
+	if err := json.Unmarshal(after, &stored); err != nil {
+		return uuid.Nil, fmt.Errorf("entitytypes: decode version document: %w", err)
+	}
+	paths, err := SecretPaths(stored.Schema)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -203,7 +243,7 @@ func auditVersion(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, versio
 		VersionAfter:   &va,
 		Actor:          audit.Actor{PrincipalID: &by},
 		Source:         audit.SourceUser,
-		ContentSHA256:  &schemaSum,
+		ContentSHA256:  &sum,
 		Diff:           diff,
 		DiffNULEscaped: before.escaped,
 		SecretPaths:    paths,
@@ -228,12 +268,18 @@ const onboardingActor = "onboarding"
 
 // auditSeed writes the config create entry of a version 1 Seed just inserted
 // in tx (P5-32, TICK-442). It is the entry migration A's backfill gives such
-// a version, without backfilled: actor onboarding, source onboarding,
-// content_sha256 = schema_sha256, no diff. nava_onboard has no SELECT on the
-// versions table, so there is no stored schema to diff against, and R3 makes
-// the content hash the config entry's evidence. One entry covers both rows:
+// a version, without backfilled: actor onboarding, source onboarding, no diff.
+// nava_onboard has no SELECT on the versions table, so there is no stored
+// version to diff against, and content_sha256 (versionSum) is computed from the
+// insert's parameters; R3 makes it the config entry's evidence. One entry covers both rows:
 // the commit check on each matches the subject, the definition id.
-func auditSeed(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, schemaSum [sha256.Size]byte) error {
+func auditSeed(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, schema, fixedColumns, states string) error {
+	var b []byte
+	if err := tx.QueryRow(ctx, seedSumSQL, schema, fixedColumns, states).Scan(&b); err != nil {
+		return fmt.Errorf("entitytypes: seed audit: hash version: %w", err)
+	}
+	var sum [sha256.Size]byte
+	copy(sum[:], b)
 	actor, va := onboardingActor, int64(1)
 	e := audit.Entry{
 		Domain:        audit.DomainConfig,
@@ -243,7 +289,7 @@ func auditSeed(ctx context.Context, tx pgx.Tx, definitionID uuid.UUID, schemaSum
 		VersionAfter:  &va,
 		Actor:         audit.Actor{System: &actor},
 		Source:        audit.SourceOnboarding,
-		ContentSHA256: &schemaSum,
+		ContentSHA256: &sum,
 	}
 	if id := requestid.FromContext(ctx); id != "" {
 		e.RequestID = &id

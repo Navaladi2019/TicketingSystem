@@ -28,4 +28,6 @@ flowchart LR
 | Who writes it | `nava_app`, on INSERT only (`db/grants.yaml`). No role updates a version. |
 | Tenant isolation | The table's forced RLS policies are per row and cover the column. |
 | A publish with no layout | Keeps the stored one, as it keeps the pinned number format. Re-publish linked types and the coupled publish of `PUT .../access` do too. A kept layout stays valid: every change that could break it (removing a property, a new required property with no default, a moved fixed column) is Breaking and refused. |
+| Top-level type | An object or NULL, for every role: `entity_definition_versions_layout_check` (TICK-1455). |
+| Audit | The version's entry hashes and diffs it: `docs/data/audit-log.md`. |
 | Record writes | Read the column with the version row and do not decode it. |

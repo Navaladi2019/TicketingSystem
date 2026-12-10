@@ -1782,6 +1782,22 @@
     },
     {
       "file": "20261210120000_entity_definition_versions_layout.sql",
+      "on_main": true,
+      "commit": "c130205d2",
+      "date": "2026-12-10",
+      "pr": "1221",
+      "story": "",
+      "tickets": [
+        "TICK-1424",
+        "TICK-1425"
+      ]
+    },
+    {
+      "file": "20261210130000_entity_definition_versions_layout_check.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261210130100_entity_definition_versions_layout_check_validate.sql",
       "on_main": false
     }
   ]

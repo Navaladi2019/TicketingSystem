@@ -1195,8 +1195,22 @@ comment.</p>
 <td><code>20261210120000</code></td>
 <td><code>20261210120000_entity_definition_versions_layout.sql</code></td>
 <td>TICK-1425 (S54, ADR-014 L1): the form layout of a definition version, on the immutable entity_definition_versions.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1424, TICK-1425, PR #1221 (2026-12-10)</td>
 <td>-</td>
+</tr>
+<tr>
+<td><code>20261210130000</code></td>
+<td><code>20261210130000_entity_definition_versions_layout_check.sql</code></td>
+<td>TICK-1455: entity_definition_versions.layout must be a JSON object, as fixed_columns and states must (TICK-378).</td>
+<td>in progress (not on main)</td>
+<td><code>entity_definition_versions_layout_check</code> NOT VALID, validated in <code>20261210130100</code></td>
+</tr>
+<tr>
+<td><code>20261210130100</code></td>
+<td><code>20261210130100_entity_definition_versions_layout_check_validate.sql</code></td>
+<td>TICK-1455: validates the previous migration's entity_definition_versions_layout_check in its own transaction.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>entity_definition_versions_layout_check</code> (added in <code>20261210130000</code>)</td>
 </tr>
 </tbody>
 </table>
