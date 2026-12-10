@@ -15,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect and Security & Multi
 
 # ADR-013 erratum E4: a refused sign-in stops on an error screen
 
-> **Status: PROPOSED.** The code is part of TICK-1453.
+> **Status: PROPOSED.** The code is part of TICK-1453 (PR #1213). This record is PR #1214.
 >
 > **Invariants source.** The project description lists no invariants, so this is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1, as ADR-013-E1 to E3 were.
 
@@ -24,7 +24,7 @@ deciders: "Solution Architect (author); Technical Architect and Security & Multi
 - **Background:** a user signs in at Keycloak, our login server, and gets *tokens* (short-lived passes). Our API then decides whether it accepts them. It answers `401` when it doesn't.
 - **What was wrong:** ADR-013 decision D3 says a `401` always sends the user back to sign in. That works when a session has expired. If the API refuses the user altogether, for example because their customer isn't set up yet, Keycloak still remembers them, signs them straight back in, and the API refuses again. The browser loops forever.
 - **What changes:** if the API has not accepted the user since they signed in, the console shows an error screen and stops.
-- **What you'll see:** "You signed in, but this app didn't accept your account", with a button to sign in with another account.
+- **What you'll see:** a message that sign-in worked but the platform did not accept it, with a button to sign in with another account.
 
 ## Options considered
 
