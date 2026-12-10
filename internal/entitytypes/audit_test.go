@@ -34,7 +34,7 @@ func TestSecretPaths(t *testing.T) {
 			var want []patchwalk.Pointer
 			for _, p := range c.want {
 				for _, kw := range []string{"const", "default", "enum", "examples"} {
-					want = append(want, patchwalk.Pointer(p+"/"+kw))
+					want = append(want, patchwalk.Pointer("/schema"+p+"/"+kw))
 				}
 			}
 			slices.Sort(want)
@@ -61,7 +61,7 @@ func TestCheckSchemaSecretsLeavesBadDocumentsToCompile(t *testing.T) {
 	}
 	var sec *entitytypes.SecretInContentError
 	err := entitytypes.CheckSchemaSecrets(json.RawMessage(`{"properties":{"x":true,"tok":{"x-nava-secret":true,"default":"v"}}}`))
-	if !errors.As(err, &sec) || sec.Path != "/properties/tok/default" {
-		t.Errorf("err = %v, want a secret at /properties/tok/default", err)
+	if !errors.As(err, &sec) || sec.Path != "/schema/properties/tok/default" {
+		t.Errorf("err = %v, want a secret at /schema/properties/tok/default", err)
 	}
 }
