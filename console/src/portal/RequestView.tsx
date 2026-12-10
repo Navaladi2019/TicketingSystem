@@ -41,8 +41,13 @@ function ValueText({ schema, value, t }: { schema: JsonSchema | undefined; value
   return <>{typeof value === "string" || typeof value === "number" ? String(value) : JSON.stringify(value)}</>
 }
 
-function Details({ schema, data }: { schema: JsonSchema | undefined; data: Record<string, unknown> }) {
+/** Fixed columns of an entity type that hold a principal id: shown by name, as the history does. */
+const PRINCIPAL_KEYS = ["requester", "assignee"]
+
+function Details({ schema, data, tenantId }: { schema: JsonSchema | undefined; data: Record<string, unknown>; tenantId: string }) {
   const t = useT()
+  const principalIds = PRINCIPAL_KEYS.flatMap((k) => (typeof data[k] === "string" && data[k] ? [data[k] as string] : []))
+  const names = usePrincipalNames(principalIds, tenantId)
   const props = isRecord(schema?.properties) ? schema.properties : {}
   const keys = [...Object.keys(props).filter((k) => k in data), ...Object.keys(data).filter((k) => !(k in props))]
   return (
@@ -51,7 +56,7 @@ function Details({ schema, data }: { schema: JsonSchema | undefined; data: Recor
         <div key={k}>
           <dt className="text-sm text-muted-foreground">{labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {})}</dt>
           <dd className="whitespace-pre-wrap break-words">
-            <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={data[k]} t={t} />
+            {PRINCIPAL_KEYS.includes(k) && typeof data[k] === "string" && data[k] ? names.nameOf(data[k]) : <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={data[k]} t={t} />}
           </dd>
         </div>
       ))}
@@ -236,7 +241,7 @@ export function RequestView({ type, id }: { type: string; id: string }) {
           {t("portal.request.raised")} <TenantDateTime value={r.created_at} /> · {t("portal.request.updated")} <TenantDateTime value={r.updated_at} />
         </p>
       </header>
-      <Details schema={schema.data} data={r.data} />
+      <Details schema={schema.data} data={r.data} tenantId={tenantId} />
       <Comments type={type} id={id} tenantId={tenantId} />
       <History type={type} id={id} tenantId={tenantId} schema={schema.data} />
     </article>
