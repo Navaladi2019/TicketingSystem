@@ -241,5 +241,24 @@
     "429": "The per-tenant limiter is shared by every route and S6.12 asserts it; TestConsoleReadsRefusals asserts it here.",
     "500": "Needs an internal failure; TestConsoleReadsDatabaseDownIs500 asserts it.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
+  "listRecordTransitions": {
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the acceptance kit's tokens are first-party (ADR-007 D2). Integration tests assert client_not_enabled and origin_not_allowed on every operation (internal/server/clientgate_integration_test.go, TICK-813).",
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "transitionRecord": {
+    "200": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
+    "400": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
+    "403": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
+    "412": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
+    "422": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
+    "428": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",
+    "409": "idempotency_in_flight comes from the idempotency middleware; not caused from outside a healthy stack.",
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
   }
 }

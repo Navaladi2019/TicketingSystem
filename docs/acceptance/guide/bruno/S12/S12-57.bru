@@ -1,0 +1,27 @@
+meta {
+  name: S12.57 No token: 401
+  type: http
+  seq: 57
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick905-s12-{{s12_run}}-t2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "in_progress"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

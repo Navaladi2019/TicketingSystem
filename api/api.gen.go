@@ -1221,6 +1221,22 @@ type RecordList struct {
 // RecordListTotalState `exact`: `total` is the full count. `capped`: more than 1,000 match and `total` is 1,000. `unknown`: the count ran out of its time budget; the page is still complete; a client must never render `unknown` as 0.
 type RecordListTotalState string
 
+// RecordTransition defines model for RecordTransition.
+type RecordTransition struct {
+	// Label The verb phrase for the move in the caller's locale. Text, never markup.
+	Label string `json:"label"`
+
+	// To The target state.
+	To string `json:"to"`
+}
+
+// RecordTransitioned defines model for RecordTransitioned.
+type RecordTransitioned struct {
+	RecordId openapi_types.UUID `json:"record_id"`
+	State    string             `json:"state"`
+	Version  int64              `json:"version"`
+}
+
 // RegisterEmbeddingClientRequest defines model for RegisterEmbeddingClientRequest.
 type RegisterEmbeddingClientRequest struct {
 	// ClientId The Keycloak clientId of the host app.
@@ -1295,6 +1311,9 @@ type TenantTimeZone struct {
 	// TimeZone An IANA time zone name.
 	TimeZone string `json:"time_zone"`
 }
+
+// TransitionRecordRequest Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers 400 `unknown_field` for any other member and 422 `record_invalid` for a bad `to` or `comment`.
+type TransitionRecordRequest = json.RawMessage
 
 // WorkflowDefinitionVersion defines model for WorkflowDefinitionVersion.
 type WorkflowDefinitionVersion struct {
@@ -1543,6 +1562,19 @@ type AddRecordLinkParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// ListRecordTransitionsParams defines parameters for ListRecordTransitions.
+type ListRecordTransitionsParams struct {
+	// AcceptLanguage The locale of the labels, a BCP-47 tag or a list of them; the first listed locale that has a label wins.
+	AcceptLanguage *string `json:"Accept-Language,omitempty"`
+}
+
+// TransitionRecordParams defines parameters for TransitionRecord.
+type TransitionRecordParams struct {
+	// IfMatch The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428 and not a generic 400.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
 // PutTenantDisplayNameParams defines parameters for PutTenantDisplayName.
 type PutTenantDisplayNameParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -1611,6 +1643,9 @@ type AddRecordCommentJSONRequestBody = AddCommentRequest
 
 // AddRecordLinkJSONRequestBody defines body for AddRecordLink for application/json ContentType.
 type AddRecordLinkJSONRequestBody = AddLinkRequest
+
+// TransitionRecordJSONRequestBody defines body for TransitionRecord for application/json ContentType.
+type TransitionRecordJSONRequestBody = TransitionRecordRequest
 
 // PutTenantDisplayNameJSONRequestBody defines body for PutTenantDisplayName for application/json ContentType.
 type PutTenantDisplayNameJSONRequestBody = PutTenantDisplayNameRequest
@@ -1734,6 +1769,12 @@ type ServerInterface interface {
 	// AddRecordLink Link a record to another record
 	// (POST /api/v1/records/{entity}/{id}/links)
 	AddRecordLink(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordLinkParams)
+	// ListRecordTransitions The state changes the caller may make on a record
+	// (GET /api/v1/records/{entity}/{id}/transitions)
+	ListRecordTransitions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordTransitionsParams)
+	// TransitionRecord Move a record to another state
+	// (POST /api/v1/records/{entity}/{id}/transitions)
+	TransitionRecord(w http.ResponseWriter, r *http.Request, entity Entity, id string, params TransitionRecordParams)
 	// GetTenantDisplayName Read the tenant's display name (tenant admin)
 	// (GET /api/v1/tenant/settings/display-name)
 	GetTenantDisplayName(w http.ResponseWriter, r *http.Request)
@@ -3799,6 +3840,147 @@ func (siw *ServerInterfaceWrapper) AddRecordLink(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecordTransitions operation middleware
+func (siw *ServerInterfaceWrapper) ListRecordTransitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecordTransitionsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Accept-Language" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Accept-Language")]; found {
+		var AcceptLanguage string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Accept-Language", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Accept-Language", valueList[0], &AcceptLanguage, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Accept-Language", Err: err})
+			return
+		}
+
+		params.AcceptLanguage = &AcceptLanguage
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecordTransitions(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TransitionRecord operation middleware
+func (siw *ServerInterfaceWrapper) TransitionRecord(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TransitionRecordParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransitionRecord(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTenantDisplayName operation middleware
 func (siw *ServerInterfaceWrapper) GetTenantDisplayName(w http.ResponseWriter, r *http.Request) {
 
@@ -4196,6 +4378,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/history", wrapper.GetRecordHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.ListRecordComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.AddRecordComment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/transitions", wrapper.ListRecordTransitions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/transitions", wrapper.TransitionRecord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/links", wrapper.ListRecordLinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/links", wrapper.AddRecordLink)
 
@@ -9450,6 +9634,341 @@ func (response AddRecordLink503ApplicationProblemPlusJSONResponse) VisitAddRecor
 	return err
 }
 
+type ListRecordTransitionsRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params ListRecordTransitionsParams
+}
+
+type ListRecordTransitionsResponseObject interface {
+	VisitListRecordTransitionsResponse(w http.ResponseWriter) error
+}
+
+type ListRecordTransitions200JSONResponse []RecordTransition
+
+func (response ListRecordTransitions200JSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordTransitions401ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions403ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordTransitions404ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions429ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions500ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions501ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecordRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params TransitionRecordParams
+	Body   *TransitionRecordJSONRequestBody
+}
+
+type TransitionRecordResponseObject interface {
+	VisitTransitionRecordResponse(w http.ResponseWriter) error
+}
+
+type TransitionRecord200ResponseHeaders struct {
+	ETag string
+}
+
+type TransitionRecord200JSONResponse struct {
+	Body    RecordTransitioned
+	Headers TransitionRecord200ResponseHeaders
+}
+
+func (response TransitionRecord200JSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response TransitionRecord400ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord401ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord401ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord403ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord403ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response TransitionRecord404ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord409ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord409ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord412ResponseHeaders struct {
+	ETag string
+}
+
+type TransitionRecord412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers TransitionRecord412ResponseHeaders
+}
+
+func (response TransitionRecord412ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord422ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord422ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord428ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord428ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord429ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord429ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord500ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord500ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord501ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord501ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord503ResponseHeaders struct {
+	RetryAfter *int
+}
+
+type TransitionRecord503ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers TransitionRecord503ResponseHeaders
+}
+
+func (response TransitionRecord503ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTenantDisplayNameRequestObject struct {
 }
 
@@ -10347,6 +10866,12 @@ type StrictServerInterface interface {
 	// AddRecordLink Link a record to another record
 	// (POST /api/v1/records/{entity}/{id}/links)
 	AddRecordLink(ctx context.Context, request AddRecordLinkRequestObject) (AddRecordLinkResponseObject, error)
+	// ListRecordTransitions The state changes the caller may make on a record
+	// (GET /api/v1/records/{entity}/{id}/transitions)
+	ListRecordTransitions(ctx context.Context, request ListRecordTransitionsRequestObject) (ListRecordTransitionsResponseObject, error)
+	// TransitionRecord Move a record to another state
+	// (POST /api/v1/records/{entity}/{id}/transitions)
+	TransitionRecord(ctx context.Context, request TransitionRecordRequestObject) (TransitionRecordResponseObject, error)
 	// GetTenantDisplayName Read the tenant's display name (tenant admin)
 	// (GET /api/v1/tenant/settings/display-name)
 	GetTenantDisplayName(ctx context.Context, request GetTenantDisplayNameRequestObject) (GetTenantDisplayNameResponseObject, error)
@@ -11502,6 +12027,69 @@ func (sh *strictHandler) AddRecordLink(w http.ResponseWriter, r *http.Request, e
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddRecordLinkResponseObject); ok {
 		if err := validResponse.VisitAddRecordLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecordTransitions operation middleware
+func (sh *strictHandler) ListRecordTransitions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordTransitionsParams) {
+	var request ListRecordTransitionsRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRecordTransitions(ctx, request.(ListRecordTransitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecordTransitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecordTransitionsResponseObject); ok {
+		if err := validResponse.VisitListRecordTransitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TransitionRecord operation middleware
+func (sh *strictHandler) TransitionRecord(w http.ResponseWriter, r *http.Request, entity Entity, id string, params TransitionRecordParams) {
+	var request TransitionRecordRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	var body TransitionRecordJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TransitionRecord(ctx, request.(TransitionRecordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransitionRecord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransitionRecordResponseObject); ok {
+		if err := validResponse.VisitTransitionRecordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

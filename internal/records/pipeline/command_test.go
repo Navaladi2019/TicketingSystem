@@ -68,6 +68,19 @@ func TestWriteRefusesBadCommands(t *testing.T) {
 		"ai write, uppercase source_ref": func(c *pipeline.Command) {
 			c.Actor, c.Source, c.SourceRef = system, pipeline.SourceAI, new(strings.ToUpper(uuid.NewString()))
 		},
+		// ADR-007-A2: a transition is a user update of the state alone.
+		"transition on a create": func(c *pipeline.Command) { c.Transition, c.Data = true, map[string]any{"state": "x"} },
+		"transition by a system source": func(c *pipeline.Command) {
+			c.Op, c.RecordID, c.ExpectedVersion, c.Transition = pipeline.OpUpdate, uuid.New(), 1, true
+			c.Actor, c.Source, c.Data = system, pipeline.SourceSystem, map[string]any{"state": "x"}
+		},
+		"transition with no data": func(c *pipeline.Command) {
+			c.Op, c.RecordID, c.ExpectedVersion, c.Transition = pipeline.OpUpdate, uuid.New(), 1, true
+		},
+		"transition with two members": func(c *pipeline.Command) {
+			c.Op, c.RecordID, c.ExpectedVersion, c.Transition = pipeline.OpUpdate, uuid.New(), 1, true
+			c.Data = map[string]any{"state": "x", "priority": 1}
+		},
 		"user write naming a source_ref": func(c *pipeline.Command) { c.SourceRef = new(uuid.NewString()) },
 	}
 	for name, mutate := range cases {

@@ -9,12 +9,14 @@
   },
   "states": {
     "initial": "new",
-    "states": ["new", "in_progress", "resolved", "closed"],
+    "states": ["new", "in_progress", "resolved", "closed", "cancelled"],
     "transitions": [
       {"from": "new", "to": "in_progress"},
       {"from": "in_progress", "to": "resolved"},
       {"from": "resolved", "to": "closed"},
-      {"from": "resolved", "to": "in_progress"}
+      {"from": "resolved", "to": "in_progress", "label": {"en": "Reopen"}},
+      {"from": "new", "to": "cancelled", "label": {"en": "Cancel request"}},
+      {"from": "in_progress", "to": "cancelled", "label": {"en": "Cancel request"}}
     ]
   },
   "schema": {
@@ -25,7 +27,7 @@
     "properties": {
       "short_description": {"type": "string", "title": "Short description", "minLength": 1, "maxLength": 160},
       "description": {"type": "string", "title": "Description", "maxLength": 32000},
-      "state": {"type": "string", "title": "State", "enum": ["new", "in_progress", "resolved", "closed"], "default": "new"},
+      "state": {"type": "string", "title": "State", "enum": ["new", "in_progress", "resolved", "closed", "cancelled"], "default": "new"},
       "priority": {"type": "integer", "x-nava-filterable": true, "title": "Priority", "enum": [1, 2, 3, 4], "default": 3},
       "requester": {"type": "string", "format": "uuid", "title": "Requester"},
       "assignee": {"type": "string", "format": "uuid", "title": "Assignee"},

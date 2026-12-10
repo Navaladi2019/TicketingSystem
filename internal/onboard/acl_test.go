@@ -13,6 +13,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
 // fakeACL records the tenants it was asked to publish for.
@@ -48,6 +49,10 @@ func TestDefaultIncidentRulesAreTheContractsDefault(t *testing.T) {
 		{ID: "default-requester", Ops: []string{"read"}, Who: authz.Subject{Requester: true}},
 		{ID: "default-requester-new", Ops: []string{"read", "write"}, Who: authz.Subject{Requester: true},
 			Where: []authz.Cond{{Column: "state", Op: "eq", Values: []string{"new"}}}},
+		{ID: "default-requester-reopen", Ops: []string{"transition"}, To: []string{"in_progress"}, Who: authz.Subject{Requester: true},
+			Where: []authz.Cond{{Column: "state", Op: "in", Values: []string{"resolved"}}}},
+		{ID: "default-requester-cancel", Ops: []string{"transition"}, To: []string{"cancelled"}, Who: authz.Subject{Requester: true},
+			Where: []authz.Cond{{Column: "state", Op: "in", Values: []string{"new", "in_progress"}}}},
 	}
 	got, _ := json.Marshal(rules)
 	exp, _ := json.Marshal(want)
@@ -63,7 +68,7 @@ func TestDefaultIncidentRulesWithoutAServiceDeskGroupHaveNoDeadRule(t *testing.T
 	for i, r := range rules {
 		ids[i] = r.ID
 	}
-	if want := []string{"default-admins", "default-requester", "default-requester-new"}; !slices.Equal(ids, want) {
+	if want := []string{"default-admins", "default-requester", "default-requester-new", "default-requester-reopen", "default-requester-cancel"}; !slices.Equal(ids, want) {
 		t.Fatalf("rule ids = %v, want %v", ids, want)
 	}
 }
@@ -155,6 +160,76 @@ func TestDefaultIncidentRulesDecide(t *testing.T) {
 		if _, _, ok := authz.Allows(pol, tc.p, tc.op, tc.row); ok != tc.allow {
 			t.Errorf("%s: allowed = %v, want %v", tc.name, ok, tc.allow)
 		}
+	}
+}
+
+// ADR-010-A6 A6-3, test 11: every target of the default rules is a state of
+// the published incident state model, and each edge the rules grant is on it.
+// A to naming a missing state would void the rule and, with it, the tenant's
+// whole incident ACL (fail closed).
+func TestDefaultIncidentRulesPassPolicycheckAgainstTheIncidentTemplate(t *testing.T) {
+	t.Parallel()
+	d, err := metadata.Template("incident")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"rules": DefaultIncidentRules(uuid.New(), []uuid.UUID{uuid.New()}), "masks": []authz.Mask{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ps := authz.Prepare(body, authz.DefaultMaxDocumentBytes)
+	if len(ps) > 0 {
+		t.Fatal(ps)
+	}
+	if ps := p.CheckTargets(d.States.States); len(ps) > 0 {
+		t.Fatalf("the default rules name a state the incident model lacks: %v", ps)
+	}
+	c, err := metadata.Compile(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string][]string{"resolved": {"in_progress"}, "new": {"cancelled"}, "in_progress": {"cancelled"}} {
+		for _, st := range to {
+			if !c.AllowsTransition(from, st) {
+				t.Errorf("the model has no edge %s -> %s", from, st)
+			}
+		}
+	}
+}
+
+// The default's requester can reopen their resolved incident and cancel one
+// that is new or in progress, and take no other edge (ADR-007-A2 test 2).
+func TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly(t *testing.T) {
+	t.Parallel()
+	pol := &authz.Policy{Version: 1, Document: authz.ConvertFormat1(DefaultIncidentRules(uuid.New(), nil))}
+	me, other := uuid.New(), uuid.New()
+	user := identity.Principal{PrincipalID: me}
+	at := func(state string, requester uuid.UUID) authz.Row {
+		return authz.Row{ID: uuid.New(), State: state, RequesterID: &requester}
+	}
+	for _, tc := range []struct {
+		name  string
+		row   authz.Row
+		to    string
+		allow bool
+	}{
+		{"reopen own resolved", at("resolved", me), "in_progress", true},
+		{"reopen own closed", at("closed", me), "in_progress", false},
+		{"reopen another's resolved", at("resolved", other), "in_progress", false},
+		{"cancel own new", at("new", me), "cancelled", true},
+		{"cancel own in progress", at("in_progress", me), "cancelled", true},
+		{"cancel own resolved", at("resolved", me), "cancelled", false},
+		{"cancel another's", at("new", other), "cancelled", false},
+		{"resolve own in progress", at("in_progress", me), "resolved", false},
+		{"close own resolved", at("resolved", me), "closed", false},
+	} {
+		if _, _, ok := authz.AllowsTo(pol, user, tc.row, tc.to); ok != tc.allow {
+			t.Errorf("%s: AllowsTo = %v, want %v", tc.name, ok, tc.allow)
+		}
+	}
+	// A transition grant is not a write grant.
+	if _, _, ok := authz.Allows(pol, user, authz.OpWrite, at("resolved", me)); ok {
+		t.Error("the requester may write their own resolved incident")
 	}
 }
 

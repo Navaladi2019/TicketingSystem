@@ -161,7 +161,7 @@ func Compile(d Definition) (*Compiled, error) {
 		states: StateModel{
 			Initial:     d.States.Initial,
 			States:      slices.Clone(d.States.States),
-			Transitions: slices.Clone(d.States.Transitions),
+			Transitions: cloneTransitions(d.States.Transitions),
 		},
 		schema:     sch,
 		doc:        doc,
@@ -728,7 +728,7 @@ func checkStates(m StateModel, bad *problems) {
 		bad.add("states", "initial")
 	}
 	next := map[string][]string{}
-	seen := map[Transition]bool{}
+	seen := map[edge]bool{}
 	for i, t := range m.Transitions {
 		at := []string{"states", "transitions", strconv.Itoa(i)}
 		if !known[t.From] {
@@ -737,10 +737,11 @@ func checkStates(m StateModel, bad *problems) {
 		if !known[t.To] {
 			bad.add(append(at, "to")...)
 		}
-		if seen[t] {
+		if seen[t.edge()] {
 			bad.add(at...)
 		}
-		seen[t] = true
+		seen[t.edge()] = true
+		checkLabel(t.Label, at, bad)
 		next[t.From] = append(next[t.From], t.To)
 	}
 	if !known[m.Initial] {
@@ -763,4 +764,40 @@ func checkStates(m StateModel, bad *problems) {
 			bad.add("states", "states", strconv.Itoa(i))
 		}
 	}
+}
+
+// Label bounds (ADR-007-A2): a label is a short verb phrase per locale.
+const (
+	maxLabelLocales = 16
+	maxLabelRunes   = 60
+)
+
+// localeRE is a BCP-47 tag as the API accepts it: a 2 or 3 letter language
+// and up to three subtags of 2 to 8 letters or digits, ASCII only.
+var localeRE = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$`)
+
+// checkLabel reports a label with too many locales, a key that is not a
+// BCP-47 tag, or a text that is empty, too long or not valid text. The text
+// is otherwise free: it is rendered as text, never as markup (SEC-S3).
+func checkLabel(label map[string]string, at []string, bad *problems) {
+	if len(label) > maxLabelLocales {
+		bad.add(append(slices.Clone(at), "label")...)
+	}
+	for _, loc := range slices.Sorted(maps.Keys(label)) {
+		path := append(slices.Clone(at), "label", loc)
+		text := label[loc]
+		n := len([]rune(text))
+		if !localeRE.MatchString(loc) || n < 1 || n > maxLabelRunes || strings.ToValidUTF8(text, "") != text || strings.IndexByte(text, 0) >= 0 {
+			bad.add(path...)
+		}
+	}
+}
+
+// cloneTransitions copies the edges and their labels.
+func cloneTransitions(in []Transition) []Transition {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Label = maps.Clone(out[i].Label)
+	}
+	return out
 }

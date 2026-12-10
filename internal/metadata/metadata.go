@@ -117,11 +117,20 @@ type StateModel struct {
 	Transitions []Transition `json:"transitions"`
 }
 
-// Transition allows a record to move from one state to another.
+// Transition allows a record to move from one state to another. Label is
+// presentation only (ADR-007-A2): a map from BCP-47 locale to a verb phrase
+// for the move. It never authorises anything, and the compatibility class and
+// the edge check ignore it.
 type Transition struct {
-	From string `json:"from"`
-	To   string `json:"to"`
+	From  string            `json:"from"`
+	To    string            `json:"to"`
+	Label map[string]string `json:"label,omitempty"`
 }
+
+// edge is a Transition without its label: the comparable identity of an edge.
+type edge struct{ from, to string }
+
+func (t Transition) edge() edge { return edge{t.From, t.To} }
 
 // Compat is the compatibility class of a new definition version against the
 // previous one (D-3-5). The classes are ordered: a change takes the highest

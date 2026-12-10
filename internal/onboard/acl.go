@@ -40,6 +40,11 @@ const (
 	// RuleRequesterNew lets a requester create and edit its own incident while
 	// it is new (A3): without it the requester could read but never raise one.
 	RuleRequesterNew = "default-requester-new"
+	// RuleRequesterReopen and RuleRequesterCancel let a requester reopen a
+	// resolved incident and cancel one that is not yet closed, and nothing
+	// else (ADR-007-A2, ADR-010-A6): transition rules, never write grants.
+	RuleRequesterReopen = "default-requester-reopen"
+	RuleRequesterCancel = "default-requester-cancel"
 )
 
 // DefaultIncidentRules is the default incident ACL v1: the tenant admins read
@@ -48,7 +53,10 @@ const (
 // and writes them while their state is new. The admins and the service desk
 // also hold internal (S12, D-3-22): they read and add work notes on the
 // incidents they can read; no requester rule grants it. An unassigned incident is
-// triaged by the admins group (M1 has no null condition). There are no masks.
+// triaged by the admins group (M1 has no null condition). A requester may also
+// reopen their resolved incident and cancel one that is new or in progress, as
+// transition rules (ADR-007-A2); a tenant onboarded before them keeps the
+// version it has (PublishIfNone). There are no masks.
 // A tenant with no service-desk group (serviceDesk
 // empty) gets no service-desk rule: a rule that names no group matches no one.
 func DefaultIncidentRules(admins uuid.UUID, serviceDesk []uuid.UUID) []authz.Rule {
@@ -64,7 +72,13 @@ func DefaultIncidentRules(admins uuid.UUID, serviceDesk []uuid.UUID) []authz.Rul
 	return append(rules,
 		authz.Rule{ID: RuleRequester, Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true}},
 		authz.Rule{ID: RuleRequesterNew, Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Requester: true},
-			Where: []authz.Cond{{Column: metadata.ColumnState, Op: authz.CondEq, Values: []string{"new"}}}})
+			Where: []authz.Cond{{Column: metadata.ColumnState, Op: authz.CondEq, Values: []string{"new"}}}},
+		// "Reopen" and "Cancel request" (plan D-8A2-8). Each has an explicit
+		// where: a transition rule with no where would match every state.
+		authz.Rule{ID: RuleRequesterReopen, Ops: []string{authz.OpTransition}, To: []string{"in_progress"}, Who: authz.Subject{Requester: true},
+			Where: []authz.Cond{{Column: metadata.ColumnState, Op: authz.CondIn, Values: []string{"resolved"}}}},
+		authz.Rule{ID: RuleRequesterCancel, Ops: []string{authz.OpTransition}, To: []string{"cancelled"}, Who: authz.Subject{Requester: true},
+			Where: []authz.Cond{{Column: metadata.ColumnState, Op: authz.CondIn, Values: []string{"new", "in_progress"}}}})
 }
 
 // ACLPublisher publishes the default incident ACL of one tenant.
