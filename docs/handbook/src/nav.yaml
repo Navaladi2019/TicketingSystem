@@ -101,6 +101,8 @@
           - page: system/temporal.md
     - page: system/core-write-pipeline.md
       label: "The write pipeline"
+    - page: system/tenant-theme.md
+      label: "The tenant theme"
     - page: system/api-errors.md
       label: "API errors and strict JSON bodies"
     - page: system/id-generation.md
@@ -441,6 +443,8 @@
             label: "Console foundation: sign in and out"
           - page: stories/s47.md
             label: "Requester portal"
+          - page: stories/s50.md
+            label: "Requester actions and brand theme"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md

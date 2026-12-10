@@ -2,7 +2,7 @@
 # Every table in schema.json is in exactly one area; the build fails otherwise
 # (TICK-729), so a new table cannot land without a home in the handbook.
 # Each area has a page, docs/handbook/src/database/<area>.md.
-tenancy: [tenants, tenant_limits]
+tenancy: [tenants, tenant_limits, tenant_theme]
 identity: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain,
            pending_invite, tenant_admin_group, tenant_auditor_group]
 entity-definitions: [entity_definitions, entity_definition_versions]

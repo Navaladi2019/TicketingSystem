@@ -127,6 +127,16 @@ only, in the request's tenant transaction.
   job gets `200` with empty `items`. A bad `limit` or cursor is `400
   validation_failed`, refused before the database is read.
 
+## Transition labels (S50)
+
+On the story branch of [S50](../stories/s50.md), not yet on `main`. An edge of
+the state model may carry an optional `label` per language, for example
+`{"from": "resolved", "to": "in_progress", "label": {"en": "Reopen"}}`. It names a
+button and grants nothing. How the language is picked is on
+[the write pipeline](core-write-pipeline.md#transitions-the-state-only-update-s50).
+The `incident` template gains the state `cancelled`, reached from `new` and
+`in_progress`, and the labels "Reopen" and "Cancel request".
+
 ## Filterable fields (S21, S22)
 
 ADR-006 D8, D11, D12 (TICK-743, TICK-744, TICK-750, TICK-751):

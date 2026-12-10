@@ -2,12 +2,12 @@
 title: "Tenancy"
 section: database
 status: delivered
-tables: [tenants, tenant_limits]
-stories: [S22, S46]
-operations: [setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
-adrs: [ADR-001, ADR-001-E3, ADR-013-E1]
-sources: [db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml]
-tests: [TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit]
+tables: [tenants, tenant_limits, tenant_theme]
+stories: [S22, S46, S50]
+operations: [getTenantTheme, putTenantTheme, setTenantLimits, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
+adrs: [ADR-001, ADR-001-E3, ADR-013-E1, ADR-007-A2]
+sources: [db/migrations/20261210140000_tenant_theme.sql, internal/tenantsettings/themestore.go, db/audited-tables.yaml, db/migrations/20261209120000_tenants_display_name.sql, db/migrations/20261209120100_tenants_display_name_validate.sql, internal/tenantsettings/displayname.go, internal/tenantsettings/tenantsettings.go, internal/server/tenantsettings.go, docs/adr/ADR-013-E1-tenant-display-name.md, docs/data/platform-tables.md, docs/adr/ADR-001-platform-blueprint.md, internal/server/operator_limits.go, internal/tenantlimits, db/grants.yaml]
+tests: [TestTenantThemeGrants, TestTenantThemeBodyCheck, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTick1393DisplayNameAgreement, TestTenantDisplayNameIfMatch, TestTenantTimeZoneIfMatch, TestTenantDisplayNameIsolationDatabaseLayer, TestTick795TenantIsolation, TestSetTenantLimitsRaisesOnceAndAudits, TestSetTenantLimitsRefusesNonOperators, TestPublishHonoursTheTenantsRaisedLimit]
 ---
 
 `tenants` is the root of every other table. It is the one table whose tenant
@@ -76,6 +76,29 @@ means the default, 5. The entity-type publish reads it through
   fixed in TICK-916). `nava_app` reads its own tenant's row only. No tenant
   role can write its own limit or another tenant's (S22 attack row 3, see
   [S22](../stories/s22.md)).
+
+## The brand theme: `tenant_theme` (S50)
+
+On the story branch of [S50](../stories/s50.md), not yet on `main` (migration
+`20261210140000`). One optional row per tenant holds the theme its admin saved
+for the portal. No row means our defaults. What a theme may contain, and who
+may read it, is on [The tenant theme](../system/tenant-theme.md).
+
+- **Isolation.** `tenant_id` is the primary key. Row-level security is enabled
+  and forced, with a tenant policy for each of `SELECT`, `INSERT` and `UPDATE`,
+  for `nava_app` only.
+- **No delete.** There is no `DELETE` policy or grant; an admin clears a theme
+  by saving an empty one. `UPDATE` covers `body`, `version` and `updated_at`, so
+  a row cannot move to another tenant.
+- **`body`** is `{"light": {…}, "dark": {…}}`, with `dark` optional. The `CHECK`
+  tests that shape and a 4 KiB limit only. It is a backstop: the server checks
+  the settings, their format and the contrast before it writes.
+- **`version`** counts the row's writes. It is not the `ETag`, which is the
+  SHA-256 of `{"tenant_theme": <body>}`, as for the other tenant settings.
+- **Audit.** Every write needs one `tenant_setting` audit entry in the same
+  transaction, or the commit fails.
+- **Two admins at once.** Writers lock the tenant's `tenants` row, since a theme
+  that does not exist yet cannot be locked. The second gets `412`.
 
 ## Diagram
 

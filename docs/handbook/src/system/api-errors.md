@@ -4,8 +4,8 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
 adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S6, GO127, S12, S19, S23, S58, S54]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
 ---
@@ -62,7 +62,8 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
 | `createNumberFormat`, `publishNumberFormatVersion`, `republishLinkedTypes` | `number_format_invalid` |
 | `putTenantTimeZone`, `putMyTimeZone` | `invalid_time_zone` |
-| `createRecord`, `patchRecord` | `record_invalid` |
+| `putTenantTheme` (S50) | `theme_invalid` |
+| `createRecord`, `patchRecord`, `transitionRecord` (S50) | `record_invalid` |
 
 ```mermaid
 flowchart LR
@@ -138,3 +139,16 @@ gains the field-token rules:
 | Code | Status | When |
 |---|---|---|
 | `invalid_layout` | 422 | `publishEntityTypeVersion` or a coupled `putEntityTypeAccess` sends a `definition.layout` that breaks a rule, or `createEntityType` sends one at all. One `errors[]` entry per place, up to 100, with pointers under `/definition/layout`. Nothing is written. A publish that also makes a breaking schema change gets `schema_breaking_change` instead, unless the layout's shape itself is wrong. The rules are on [metadata engine](core-metadata.md#form-layout-s54). |
+
+## Theme codes (S50)
+
+On the story branch of [S50](../stories/s50.md), not yet on `main`. Both come
+from `putTenantTheme` only, and nothing is written.
+
+| Code | Status | When | Extra members of `errors[]` |
+|---|---|---|---|
+| `theme_invalid` | 422 | A setting or value is not accepted | `mode`, `token`, `reason`: `unknown_token`, `unknown_member`, `type`, `non_ascii`, `forbidden_character`, `grammar`, `range` or `unknown_font`. The value is never echoed, and neither is an odd token name |
+| `theme_contrast` | 422 | A colour pair is too low in contrast; the first failing pair is named | `mode`, `pair`, `ratio`, `required` |
+
+The rules are on [The tenant theme](tenant-theme.md). `transitionRecord` adds no
+code; its answers are on [the write pipeline](core-write-pipeline.md#transitions-the-state-only-update-s50).

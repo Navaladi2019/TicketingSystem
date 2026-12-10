@@ -3,14 +3,14 @@ title: "Core: record write pipeline (write, read, list)"
 section: system
 status: delivered
 normative: docs/architecture/record-write-pipeline.md
-sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go]
+sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-009]
-stories: [S29, S12, S19]
-invariants: [I1, I4, I5, I7]
-operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6]
+stories: [S29, S12, S19, S50]
+invariants: [I1, I4, I5, I6, I7, I9]
+operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks, listRecordTransitions, transitionRecord]
 tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
-tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault, TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone, TestAddCommentRefusalsWriteNothing, TestAddLinkRules, TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes, TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType, TestCanInternalOfAnotherTenantsPrincipalIsForbidden, TestAnyFailedStatementFailsTheWholeCommentOrLink, TestAddCommentVisibilityAndRefusals, TestAddCommentReplayWritesOnce, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestLinks, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestImmutableChanges, TestImmutableRefusedOnEveryUpdatePath, TestImmutableFillFromAbsentOnce, TestImmutableAddedByLaterVersion, TestImmutableMaterializeFillsFromAbsent, TestMaterializedRefusesImmutableChange, TestImmutableNeverAnswersForAMaskedField, TestWorkflowWriter_ImmutableIsValidationRejection, TestPatchImmutableFieldIs422AndWritesNothing, TestErrorCodeFieldImmutable]
+tests: [TestWriteTakesTheTenantFromTheTransaction, TestWriteRefusesAnActorOfAnotherTenant, TestCrossTenantWritesRefused, TestIdempotencyKeyReplays, TestIdempotencyKeyIsScopedByPrincipal, TestIdempotencyKeyMismatchConflicts, TestUpdateOfAnUnreadableRecordIsNotFound, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestCreateValidatesBeforeWriting, TestIncidentTransitions, TestWriteChecksTheRowBeforeAndAfter, TestUniqueConcurrentCreatesOneWins, TestEveryWriteBumpsVersionOnce, TestConcurrentUpdatesOneWins, TestAuditAndSinkInTheWriteTransaction, TestDiffIsBuiltFromStoredJSONB, TestSecretInRecordDiffIsRefused, TestInsertRecordAsExpected, TestCreateRollsBackAtEveryStage, TestPipelineKill, TestFixedColumnsOnlyInTheirColumn, TestRecordWritersOnlyInPipeline, TestCompileReadAgreesWithAllows, TestTwoWritesPerTransactionDeadlockIsRetryable, TestMaterializeWritesMissingDefaultsOnce, TestMaterializeRecordHoldingTheKeyWritesNothing, TestMaterializeRefusalsWriteNothing, TestMaterializeLosesToALiveWrite, TestMaterializeRefusesEverythingButTheBackfill, TestErrorCode, TestEffectiveAppliesDefaultsToACopy, TestEffectiveUnderReadsTheStoredVersionOnlyWhenItIsNotCurrent, TestApplyDefaultsOnlyInHelper, TestEveryRecordSurfaceReturnsTheEffectiveValue, TestAMaskedFieldNeverShowsItsDefault, TestAddCommentWritesOneAuditEntryAndLeavesTheRecordAlone, TestAddCommentRefusalsWriteNothing, TestAddLinkRules, TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes, TestAddLinkRefusesATargetOfAnotherTypeAndAnUnknownLinkType, TestCanInternalOfAnotherTenantsPrincipalIsForbidden, TestAnyFailedStatementFailsTheWholeCommentOrLink, TestAddCommentVisibilityAndRefusals, TestAddCommentReplayWritesOnce, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestLinks, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestImmutableChanges, TestImmutableRefusedOnEveryUpdatePath, TestImmutableFillFromAbsentOnce, TestImmutableAddedByLaterVersion, TestImmutableMaterializeFillsFromAbsent, TestMaterializedRefusesImmutableChange, TestImmutableNeverAnswersForAMaskedField, TestWorkflowWriter_ImmutableIsValidationRejection, TestPatchImmutableFieldIs422AndWritesNothing, TestErrorCodeFieldImmutable, TestDecideTransition, TestDecideTransitionChecksWriteOnTheRowAfterTheMove, TestDecideTransitionMaskCheckFailsClosed, TestTransitionRequesterReopensOwnResolvedRecord, TestTransitionRefusesWhatNoRuleGrants, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsGetAndPostAgree, TestTransitionRuleToARemovedStateGrantsNothing, TestTransitionWritesTheSameOutboxAndAuditAsPatch, TestTransitionResponseHoldsNoRecordBody, TestTransitionCommentIsPublicAndAtomic, TestTransitionIdempotencyAndIfMatch, TestTransitionLabelsFollowAcceptLanguage, TestTransitionsHonourAMaskOnState, TestTransitionsOfAnotherRequestersRecordAreNotFound, TestTransitionRefusalsWriteNothing, TestTransitionLosingARaceIsStaleAndLeavesNoComment]
 ---
 
 ## Purpose
@@ -182,6 +182,61 @@ A comment is `{id, record_id, visibility, body, author_id, created_at}`; a
 link is `{id, link_type, other, created_by, created_at}`. The 404 on these
 routes carries no `instance`, so another tenant's record, an unreadable one
 and a made-up id answer byte for byte alike.
+
+## Transitions: the state-only update (S50)
+
+On the story branch of [S50](../stories/s50.md), not yet on `main` (TICK-1405,
+[ADR-007-A2](../adr/adr-007-a2.md) A2-6 and A2-8). Two routes let someone change
+a record's state without being allowed to edit it, which is how a requester
+reopens or cancels their own request.
+
+| Operation | Route | Success |
+|---|---|---|
+| `listRecordTransitions` | `GET /api/v1/records/{entity}/{id}/transitions` | `200 [{to, label}]`: the moves the caller may make now, possibly none |
+| `transitionRecord` | `POST` on the same path, `{to, comment?}` | `200 {record_id, state, version}` with an `ETag`, **never the record**: the caller may not be able to read it in its new state |
+
+**One decision for both.** `pipeline.DecideTransition` (`transition.go`) answers
+`GET` and `POST`, so the list never offers a move that the write refuses. A
+caller who can read the record may move it to `to` when all three hold:
+
+1. the type's state model has that edge;
+2. field masks let the caller read and write the state property;
+3. the caller has `write` on the record before **and** after the move, **or** a
+   [`transition` rule](core-acl.md#the-op-transition-s50) matches.
+
+An authorizer that cannot check a rule or a mask grants less, never more.
+
+**It is the ordinary update.** `POST` calls `pipeline.Write` with
+`Command.Transition` set and a patch of the state alone. The decision replaces
+the mask check (step 6) and the row write check (step 9). Every other step is
+the same as for a `PATCH`: version, audit entry, outbox event (I6) and cascade
+limits (I9). There is no second `UPDATE` path, and `patchRecord` is unchanged:
+changing `state` there still needs `write`.
+
+**The comment** is added in the same transaction, so either both are saved or
+neither is. It is always public. It is written *before* the move, because
+afterwards the caller may no longer be able to read the record.
+
+**`POST` answers, in check order:**
+
+| Check | Answer |
+|---|---|
+| the record does not exist, is another tenant's, or cannot be read | `404 not_found`, the same for all three |
+| `If-Match` missing or `*` | `428 if_match_required` |
+| `If-Match` is not the current version | `412 version_conflict` with the current `ETag` |
+| a member other than `to` and `comment` | `400 unknown_field`, not echoed |
+| `to` missing, or `to` or `comment` of the wrong type | `422 record_invalid` |
+| the decision above | `403 forbidden` |
+| the comment is empty or too long | `422 record_invalid` at `/comment` |
+
+Every refusal writes nothing. `Idempotency-Key` is required, and a retry gets
+the first answer again (I7).
+
+**Labels.** A transition in the state model may carry `label`, such as
+`{"en": "Reopen", "fr": "Rouvrir"}`: up to 16 languages, 1 to 60 characters
+each. For each language in `Accept-Language`, best first, the exact one is tried
+and then its base (`fr-CA`, then `fr`); then `en`; then the state's name. A label
+is the tenant's own text, so a screen must show it as text, never as HTML.
 
 ## Read and list
 
