@@ -4,7 +4,7 @@ Reviewed at `484a4c353`. Verdict: **changes requested** (one Bug).
 
 ## Findings
 
-1. **Bug: the new navigation is an open redirect.** `examples/host-app/pkce.js:143` and `:147` call
+1. **Bug: the new navigation is an open redirect.** `examples/host-app/pkce.js:141` and `:145` call
    `location.replace(location.pathname + location.hash)`. When the path starts with `//`, the browser reads it as
    another host. `http://localhost:5174//other-host/?code=x` serves the sample page, which then sends the user to
    `http://other-host/`. `?error=x` does the same. Integrators copy this file.
