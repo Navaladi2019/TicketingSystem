@@ -56,3 +56,4 @@ node_modules/
 /console/playwright-report/
 /console/test-results/
 /console/dist-canary/
+/console/dist-drafts/

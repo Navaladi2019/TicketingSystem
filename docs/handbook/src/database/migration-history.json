@@ -1758,10 +1758,30 @@
     },
     {
       "file": "20261210100000_principals_tenant_id_kind_key.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "b5fe5f18b",
+      "date": "2026-12-10",
+      "pr": "1212",
+      "story": "",
+      "tickets": [
+        "TICK-1450",
+        "TICK-1451"
+      ]
     },
     {
       "file": "20261210100100_principal_preferences.sql",
+      "on_main": true,
+      "commit": "b5fe5f18b",
+      "date": "2026-12-10",
+      "pr": "1212",
+      "story": "",
+      "tickets": [
+        "TICK-1450",
+        "TICK-1451"
+      ]
+    },
+    {
+      "file": "20261210120000_entity_definition_versions_layout.sql",
       "on_main": false
     }
   ]

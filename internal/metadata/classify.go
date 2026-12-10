@@ -68,7 +68,8 @@ func (c *classifier) result() (Compat, []string) {
 //
 // Adding or removing x-nava-filterable is Compatible (ADR-006 D8), and so is
 // adding or removing x-nava-immutable (P6-13): both are configuration, and
-// existing rows read unchanged. Changing
+// existing rows read unchanged. Changing a Definition's Layout is Compatible
+// (ADR-014 L3); a Compiled does not hold it. Changing
 // the value type of a property prev flags returns *RefusalError with
 // RefusalFilterableTypeChange, whatever the class of the rest of the change.
 func Classify(prev, next *Compiled) (Compat, []string, error) {

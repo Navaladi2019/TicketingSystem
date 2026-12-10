@@ -1,0 +1,28 @@
+meta {
+  name: S54.8 Step 2: read the type: the layout comes back; no backfill job started
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('still the version S54.6 published', () => expect(N.json().version).to.eql(Number(bru.getVar('s54_new'))));
+  const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+  test('the layout published in S54.6', () => expect(JSON.stringify(sorted(N.json().layout))).to.eql(JSON.stringify(sorted(JSON.parse(bru.getVar('s54_layout'))))));
+  test('the newest backfill job is the one from before, or none', () => expect(JSON.stringify(N.json().backfill || null)).to.eql(bru.getVar('s54_backfill')));
+}
+
+docs {
+  Any user of the tenant reads it.
+}

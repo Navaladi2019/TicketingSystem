@@ -79,8 +79,10 @@
             label: "Tenant transactions"
           - page: system/console.md
             label: "The console (web app)"
+          - page: system/console-portal.md
+            label: "The requester portal"
           - page: system/design-system.md
-            label: "Design system: tokens and @nava/ui"
+            label: "Design system"
           - page: system/keycloak.md
           - page: system/nava-core.md
           - page: system/nava-db.md
@@ -346,6 +348,8 @@
             label: "E2: every role sees the tenant time zone (Me.tenant_time_zone)"
           - page: adr/adr-013-e3.md
             label: "E3: host-client PKCE refused on adopt, reconciled by realm-upgrade"
+          - page: adr/adr-013-e4.md
+            label: "E4: a refused sign-in stops on an error screen"
       - page: adr/adr-014.md
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
     - page: stories/index.md
@@ -429,6 +433,12 @@
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
+          - page: stories/s47.md
+            label: "Requester portal"
+          - page: stories/s54.md
+            label: "Form layout of a record type"
+          - page: stories/s57.md
+            label: "Draft screens on mock data"
           - page: stories/s58.md
             label: "Your own time zone"
     - page: benchmarks/index.md

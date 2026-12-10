@@ -1,0 +1,136 @@
+---
+title: "The requester portal"
+section: system
+status: in-progress
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/portal/SchemaForm.tsx, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
+adrs: [ADR-013, ADR-013-A1, ADR-007]
+stories: [S47, S46, S58]
+operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
+packages: [internal/server, internal/authz]
+invariants: [I1, I2, I5, I7]
+---
+
+Delivered by [S47](../stories/s47.md) (TICK-1370) on its story branch. This page covers the portal's screens; [The console](console.md) covers the app they run in.
+
+## In plain words
+
+The portal is where a requester asks for something and follows it. They pick what to raise, fill in the form their tenant published, and submit it. Then they see it in a list, open it, add a comment and read what changed and who changed it.
+
+The portal has no special API. It calls the same public API as everyone else with the signed-in person's token, so the server decides what that person may see and do. The screens only show the answer.
+
+## The screens
+
+| Screen | Address | What it shows |
+|---|---|---|
+| My requests | `/portal` (also `/`) | The caller's own requests of one type: number, summary, state, last update. 25 at a time, with **Show more**. A type menu appears when the caller may raise more than one type. |
+| Pick a type | `/portal/raise` | The types the caller may create, and no others. |
+| The form | `/portal/raise/<type>` | The type's published form. |
+| The request | `/portal/requests/<type>/<id>` | The request's fields, its public comments with a box to add one, and its history with people's names. |
+
+## API calls each screen makes
+
+Every call goes through `@nava/sdk` with the session's token. The tenant is the token's; no screen sends one.
+
+| Screen | Calls | Why |
+|---|---|---|
+| Every screen | `getMe` | Who the caller is, their tenant, their time zone |
+| Every screen | `listEntityTypes`, then `getEntityTypeCapabilities` for each type | Which types the caller may raise, and which areas the side menu shows |
+| My requests | `listRecords` with `filter[requester]=<my id>`, `getEntityType` | The list; the schema says which field is the summary |
+| The form | `getEntityType`, then `createRecord` | The form; the submission |
+| The request | `getRecord`, `getEntityType` | The fields and their labels |
+| The request | `listRecordComments`, `addRecordComment` | The comments, read through to the last page |
+| The request | `getRecordHistory`, `listPrincipals` | The history; names for the ids, at most 100 per call |
+
+<!-- gen:operations ids=getMe,listEntityTypes,getEntityType,getEntityTypeCapabilities,listRecords,createRecord,getRecord,listRecordComments,addRecordComment,getRecordHistory,listPrincipals -->
+
+The list and the request refresh every 30 seconds and when the window gets focus. If a refresh fails, the screen keeps what it has, so a half-written comment is not lost. The exceptions are `401`, `403` and `404`: someone who lost access, or whose record is gone, stops seeing it.
+
+## One submission, one record
+
+Each submission carries one `Idempotency-Key`, a random UUID (invariant I7).
+
+```mermaid
+sequenceDiagram
+    participant U as Requester
+    participant B as Form
+    participant C as nava-core
+    U->>B: Submit (twice, quickly)
+    Note over B: the second click is ignored while the first is in flight
+    B->>C: createRecord, Idempotency-Key K1
+    C--xB: the answer is lost
+    U->>B: Submit again, nothing changed
+    B->>C: createRecord, Idempotency-Key K1
+    C-->>B: the record the first call created
+    B->>U: opens the request
+```
+
+- A retry of the same content keeps the key, so it cannot create a second record.
+- Editing a field starts a new submission with a new key. So does a `422`, because a refused body stores nothing against the key.
+- A comment works the same way, with its own key.
+
+## The form
+
+`@nava/forms-core` ([Design system](design-system.md#the-form-model-navaforms-core)) reads the type's JSON Schema and says which control each field gets and which SHOW/HIDE rules apply. `console/src/portal/SchemaForm.tsx` draws it.
+
+| Case | What the form does |
+|---|---|
+| A field the caller may not write (`capabilities.writable`) | Not offered |
+| A `readOnly` field, or an optional `uuid` reference (requester, assignee) | Not offered: the platform or a fulfiller sets it |
+| An optional field of a kind the form cannot draw | Left out |
+| A required field of a kind the form cannot draw | The form is replaced by a message: it could never be submitted |
+| A required field left empty | "This field is required." under it, and a summary at the top that takes focus |
+| A `422` from the server | "invalid" under each field the server named |
+| A hidden or empty field | Not sent |
+| A date and time | Read in the zone the portal shows times in ([your own time zone](console.md#your-own-time-zone-s58)) and sent as an instant in UTC |
+
+The form follows the schema's order. It does not read `definition.layout` ([S54](../stories/s54.md)) yet.
+
+## What a requester never sees
+
+- **Work notes.** The server sends a caller without the `internal` right public comments only ([Comments and work notes](../database/comments-links.md)). The portal also drops anything not marked `public`, and always posts `public`.
+- **Masked fields.** The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See [ACL and masks on reads](../security/09-acl-masks-read.md).
+- **Another tenant's request, or one they may not read.** Both give the same "not found" screen.
+
+The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API only. The run on the real stack is TICK-1389 (S49).
+
+## Who gets which area
+
+The side menu and the role label come from the caller's capabilities (`console/src/hooks/useMe.ts`). They are display only: the server decides every request.
+
+| Area | Shown to |
+|---|---|
+| Portal | Everyone |
+| Workspace | Anyone with the `internal` right (work notes) on at least one type: a fulfiller |
+| Admin | Members of the `admins` group |
+
+`write` cannot tell the two roles apart, because a requester needs it to raise a request.
+
+## The Stitch screens
+
+The look comes from the Stitch project `Nava Platform — Unified UX`. It is private: you need to be signed in to an account that has access.
+
+| Screen | Stitch |
+|---|---|
+| My requests | [Portal / My Requests](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2b352531fe6147d3ab1599a9ac3835fa), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=282cf65414ac4a58b7990e142f77cde0) |
+| Pick a type, the form | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=acf18f097b9e4cbfb91389bb6815645d) |
+| The request | No owner-drawn screen. It follows `epic26-ux-spec.md`, attached on TICK-1367. |
+
+Empty, loading and error states follow the same spec. Features a Stitch screen shows beyond S47's scope are not built here.
+
+## Proving tests
+
+| What | Where |
+|---|---|
+| Each screen's states, keys, retries, time zone, masked fields, comments and history | `console/test/component/portal.test.tsx` |
+| The whole journey, with accessibility checks, in three browsers on the stub and on the real stack | `console/e2e/portal-stub.spec.ts`, `console/e2e/portal-stack.spec.ts` (CI-C8) |
+| Raising a request by keyboard alone | `console/e2e/portal-stub.spec.ts` (CI-C7) |
+| No masked value on any portal screen | `console/e2e/canary/` (CI-C5) |
+
+**Known gap:** the accessibility scan skips the request screen in Firefox only, because Firefox crashes when the scan runs there. Chromium and WebKit scan it in full.
+
+## Related
+
+- [The console](console.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model)
+- [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
+
+[Back to the system map](index.md)

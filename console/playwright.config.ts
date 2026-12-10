@@ -23,6 +23,8 @@ export default defineConfig({
     // 60 s: a journey signs in twice and runs axe at several states; WebKit under a full worker pool
     // needed up to ~35 s on a laptop (TICK-1378).
     ...ENGINES.map(([name, device]) => ({ name: `stub-${name}`, testMatch: /(guards|stub|portal-stub)\.spec\.ts/, timeout: 60_000, use: { ...device } })),
+    // TICK-1453: sign-in on the Vite dev server (StrictMode on); one engine is enough.
+    { name: "dev-server", testMatch: "dev-server.spec.ts", timeout: 60_000, use: { ...devices["Desktop Chrome"] } },
     { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
     // CI-C5 (ADR-013 D5): the canary build (dist-canary) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: "canary/*.spec.ts", use: { ...devices["Desktop Chrome"] } },
@@ -33,5 +35,7 @@ export default defineConfig({
     { name: "s47-kit", testMatch: "s47-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.
+    { name: "s57-kit", testMatch: "s57-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],
 })

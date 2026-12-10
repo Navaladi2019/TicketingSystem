@@ -124,10 +124,15 @@ func validDNS(h string) bool {
 // loads a record through the SDK. A production bundle never holds it.
 const CanaryRouteMarker = "nava-canary-test-route"
 
+// DraftMarker is the attribute every S57 draft screen carries (console/src/drafts/DraftTag.tsx).
+// Only a `--mode drafts` build holds it; a release bundle never does.
+const DraftMarker = "data-nava-draft"
+
 // Check fails unless fsys holds an index.html that carries the csp-nonce meta
 // tag: a missing bundle is an error, never an empty site. It also fails when
 // any file holds CanaryRouteMarker, so neither the embed step nor nava-core
-// at start-up accepts the e2e canary build.
+// at start-up accepts the e2e canary build. The same goes for DraftMarker: the
+// draft screens (S57) ship only in the drafts build, never in nava-core.
 func Check(fsys fs.FS) error {
 	index, err := fs.ReadFile(fsys, "index.html")
 	if err != nil {
@@ -146,6 +151,9 @@ func Check(fsys fs.FS) error {
 		}
 		if bytes.Contains(b, []byte(CanaryRouteMarker)) {
 			return fmt.Errorf("consolebundle: %s holds the e2e canary route (%s): this is the canary build, not a production one", p, CanaryRouteMarker)
+		}
+		if bytes.Contains(b, []byte(DraftMarker)) {
+			return fmt.Errorf("consolebundle: %s holds the draft screens (%s): this is the drafts build, not a production one", p, DraftMarker)
 		}
 		return nil
 	})

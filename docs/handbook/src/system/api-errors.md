@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
 adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S6, GO127, S12, S19, S23, S58]
+stories: [S6, GO127, S12, S19, S23, S58, S54]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
@@ -132,3 +132,9 @@ gains the field-token rules:
 | `field_immutable` | 422 | `patchRecord` (or a workflow write, or the schema backfill) changes or removes the stored value of an `x-nava-immutable` property. One `errors[]` entry per property, pointer `/data/<key>`, rule `immutable`; the value is never echoed. Nothing is written. |
 | `mask_conflicts_number_format` | 422 | `putEntityTypeAccess` would hide a field the type's number format puts in the number from a role that can read the type. Pointer `/masks`, rule `field:<key>`. Nothing is written; the fix is a coupled publish ([access API](access-api.md#coupled-publish-s19-story-branch)). |
 | `number_format_invalid` | 422 | Also, on a type publish, a `{field:<key>}` token whose property is not `required`, not `immutable`, not an `enum` with every value mapped, or `masked` (pointer `/definition/schema/properties/<key>`), and on a format write, `cardinality` (more than 1,000 code combinations). |
+
+## Form layout code (S54)
+
+| Code | Status | When |
+|---|---|---|
+| `invalid_layout` | 422 | `publishEntityTypeVersion` or a coupled `putEntityTypeAccess` sends a `definition.layout` that breaks a rule, or `createEntityType` sends one at all. One `errors[]` entry per place, up to 100, with pointers under `/definition/layout`. Nothing is written. A publish that also makes a breaking schema change gets `schema_breaking_change` instead, unless the layout's shape itself is wrong. The rules are on [metadata engine](core-metadata.md#form-layout-s54). |

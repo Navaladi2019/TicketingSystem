@@ -2,9 +2,9 @@
 title: "Embedding records in your app"
 section: operations
 status: delivered
-sources: [widget/README.md, widget/package.json, widget/src, make/widget.mk, scripts/ci/widget-changed.sh, internal/embedbundle/embedbundle.go, examples/host-app/README.md, examples/host-app/pkce.js, examples/host-app/server.mjs, tools/ci/cisteps/required.yaml, .github/workflows/ci.yml, deploy/compose/test/cases/widget_e2e.sh, docs/quality/widget-browser-tests.md, docs/acceptance/S26/README.md]
+sources: [widget/README.md, widget/package.json, widget/src, widget/scripts/build.mjs, forms-core/src/index.ts, make/widget.mk, scripts/ci/widget-changed.sh, internal/embedbundle/embedbundle.go, examples/host-app/README.md, examples/host-app/pkce.js, examples/host-app/server.mjs, tools/ci/cisteps/required.yaml, .github/workflows/ci.yml, deploy/compose/test/cases/widget_e2e.sh, docs/quality/widget-browser-tests.md, docs/acceptance/S26/README.md]
 adrs: [ADR-007, ADR-007-A1]
-stories: [S26, S23, S25]
+stories: [S26, S23, S25, S47]
 operations: [getEmbeddingClient, putEmbeddingClient, listRecords, getRecord, createRecord]
 packages: [widget, examples/host-app, internal/embedbundle]
 evidence: [docs/acceptance/S26/README.md, docs/acceptance/S26/evidence/result.txt]
@@ -119,6 +119,8 @@ nava-records::part(button) { background: orange; }
 
 ## Supported field kinds on create
 
+The rules below are `@nava/forms-core` (`forms-core/`), which the widget imports and the console's [requester portal](../system/console-portal.md#the-form) shares since [S47](../stories/s47.md). The widget's builds bundle it in: the CDN file is still one file.
+
 | Schema | Control |
 |---|---|
 | `string` | text input; `x-nava-widget: "textarea"` for a text area; formats `date`, `date-time`, `email` |
@@ -134,11 +136,11 @@ Anything else is not shown on create. If such a field is **required**, the form 
 The `widget` job in `.github/workflows/ci.yml` (TICK-832, TICK-836) runs on the Node in `widget/.nvmrc`. Its four steps are pinned in `tools/ci/cisteps/required.yaml`, so none can be dropped quietly:
 
 1. `make widget-lint`: type-check (the browser tests included) and the no-eval lint (D8).
-2. `make widget-test`: unit tests on a fake DOM.
+2. `make widget-test`: unit tests on a fake DOM, and the `forms-core` tests.
 3. `make widget-build`: the CDN build, which fails on a second chunk or a dynamic `import()` (CI-E13).
 4. `make widget-e2e`: Playwright in Chromium, Firefox and WebKit by default (`WIDGET_BROWSERS` overrides the list), on a host page served with `script-src 'self'; style-src 'self'`. Any `securitypolicyviolation` fails the test, and a **canary** page with one inline style must be reported, which proves the detector works. The cross-origin projects run the sample host `examples/host-app/` on `http://localhost:5174` against a stub platform with nava-core's CORS answers, the `/embed/v1/` manifest and an OIDC stub that refuses a sign-in without the pair (CI-E9).
 
-The job runs only when `widget/`, `sdk/ts/`, `examples/host-app/`, `make/widget.mk`, `scripts/ci/widget-changed.sh` or `ci.yml` changed (`make ci-widget-changed`); `full-suite` accepts a skipped `widget` only when that step said `false`.
+The job runs only when a file it or the console depends on changed: `widget/`, `sdk/ts/`, `tokens/`, `ui/`, `forms-core/`, `console/` and the others listed in `scripts/ci/widget-changed.sh` (`make ci-widget-changed`); `full-suite` accepts a skipped `widget` only when that step said `false`.
 
 Against the real stack, the `stack` job runs the case `widget_e2e` (CI-E8): Chromium, tenant A, the create form submitted, the first answer lost in the browser, the retry sent with the same key, then exactly one record and one audit entry in Postgres. It runs in the full tier only (the daily run on `main`, `ci:full`, a manual run), like `sdk_ts`. The full test plan, with each risk and the layer that covers it, is `docs/quality/widget-browser-tests.md`.
 

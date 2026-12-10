@@ -2,7 +2,7 @@
 const message = "Use a --nava-* token; colour literals belong in @nava/tokens (tokens/src/nava.tokens.json)."
 
 export default {
-  ignoreFiles: ["**/dist/**", "**/dist-canary/**", "**/node_modules/**", "**/playwright-report/**", "tokens/**"],
+  ignoreFiles: ["**/dist/**", "**/dist-canary/**", "**/dist-drafts/**", "**/node_modules/**", "**/playwright-report/**", "tokens/**"],
   rules: {
     "color-no-hex": [true, { message }],
     "color-named": ["never", { message }],

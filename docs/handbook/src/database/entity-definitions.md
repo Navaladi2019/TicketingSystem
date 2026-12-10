@@ -3,10 +3,10 @@ title: "Entity definitions"
 section: database
 status: delivered
 tables: [entity_definitions, entity_definition_versions]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010]
-stories: [S22, S31]
-sources: [docs/data/platform-tables.md, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql]
-tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010, ADR-014]
+stories: [S22, S31, S54]
+sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql]
+tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs, TestTICK1425GrantsApplyBeforeAndAfterLayout, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord]
 ---
 
 An entity type (`entity_definitions`) is a per-tenant row, not a table, so
@@ -40,9 +40,8 @@ does: [Migration history](migrations.md#upgrading-to-s31). That repair is the on
 case where a stored version's schema changes. Decision and figures:
 [entity-versions-org-unit-id-reserved.md](../../../data/entity-versions-org-unit-id-reserved.md).
 
-## Who published a version: `published_by_system` (S22, story branch)
+## Who published a version: `published_by_system` (S22)
 
-On the story branch `TICK-740/search-finish` (TICK-1172), not yet on `main`.
 Onboarding seeds version 1 of each seed type, with its filterable fields
 flagged, while the tenant is still provisioning and has no principal. That row
 has `published_by` NULL and `published_by_system = 'onboarding'`.
@@ -61,6 +60,26 @@ one publisher; neither, both, or another word is refused with `23514` for
 every role. `nava_app` may insert every column but `published_by_system`, so
 only onboarding writes it. Both CHECKs were added `NOT VALID` and validated in
 a second migration. Decision: [entity-versions-published-by-system.md](../../../data/entity-versions-published-by-system.md).
+
+## The form layout: `layout` (S54)
+
+`entity_definition_versions.layout` (`jsonb`, nullable) holds how a version's
+form is arranged: pinned fields, sections and the portal form
+([ADR-014](../adr/adr-014.md)). NULL means the default rendering, and is what
+every version stored before the column has.
+
+| Point | How |
+|---|---|
+| Schema hash | The column is outside the `schema` bytes, so a layout never changes `schema_sha256`. |
+| Who writes it | `nava_app`, on INSERT only. No role can update it, so changing a layout means a new version. |
+| Tenant isolation | The table's row-level security covers it. It names fields, never values. |
+| Record writes | Each reads the column with the version row and does not decode it. |
+| Growth | Every layout publish is a version row and takes a version number, so a type's versions include its layout edits. Revisit above 100 versions on one type (ADR-014 L-R3). |
+
+The database does not check the layout's content; the publish does. See
+[the metadata engine](../system/core-metadata.md#form-layout-s54) for the shape
+and the rules. Decision:
+[entity-definition-versions-layout.md](../../../data/entity-definition-versions-layout.md).
 
 ## Diagram
 

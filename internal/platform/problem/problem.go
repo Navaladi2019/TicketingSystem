@@ -47,6 +47,7 @@ const (
 	EntityTypeExists          Code = "entity_type_exists"
 	NumberPrefixTaken         Code = "number_prefix_taken"
 	SchemaBreakingChange      Code = "schema_breaking_change"
+	InvalidLayout             Code = "invalid_layout" // ADR-014 L2
 	WorkflowDefinitionInvalid Code = "workflow_definition_invalid"
 	RecordInvalid             Code = "record_invalid"
 	IfMatchRequired           Code = "if_match_required"
@@ -122,7 +123,7 @@ func Codes() []Code {
 	return []Code{
 		TenantUnresolved, InvalidToken, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
-		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, WorkflowDefinitionInvalid, RecordInvalid,
+		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive,
 		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,

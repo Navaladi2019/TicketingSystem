@@ -10,8 +10,8 @@
 // (D1-A1.6). Without the hint the user sees Keycloak's username form; with an alias the user
 // cannot use and no hint, the user is stranded there (RR-A1-1).
 //
-// Tokens stay in memory (the caller keeps the Session); only the PKCE verifier and state cross
-// the redirect, in sessionStorage, and are removed when the code is redeemed.
+// Tokens stay in memory (the caller keeps the Session); only the PKCE verifier, state and the
+// one-time callback code cross the redirects, in sessionStorage, and are removed when read.
 
 /**
  * The pair, exactly as GET /api/v1/embedding-clients/{client_id} returns it (other members are ignored).
@@ -34,6 +34,8 @@
  */
 
 const PENDING = "nava-host-pkce";
+// The callback parameters between the redirect back and the clean-address page load (removed when read).
+const CALLBACK = "nava-host-callback";
 
 /**
  * Refuses anything but a complete pair: both members non-empty strings without whitespace.
@@ -119,41 +121,47 @@ async function tokenRequest(cfg, form) {
   return { access_token: t.access_token, refresh_token: t.refresh_token ?? "", expires_at: Date.now() + t.expires_in * 1000, id_token: t.id_token };
 }
 
+/** Replaces the page with this address without its query. An absolute URL: a path starting with // would name another host. */
+function leaveCallback() {
+  const u = new URL(location.href);
+  u.search = "";
+  location.replace(u.href);
+}
+
 /**
- * Finishes the sign-in on the redirect back: redeems ?code= with the kept verifier, after
- * checking state, and removes code and state from the address bar. Null when this page load is
- * not a redirect back.
+ * Finishes the sign-in in two page loads, so the address bar is clean before anything else runs.
+ * On the redirect back (?code= or ?error= in the address) it keeps the callback in sessionStorage,
+ * replaces the page with the same address without the query (a navigation, not history.replaceState:
+ * Firefox could reload the old ?code= URL when a fragment link was clicked right after, TICK-1454),
+ * and never settles, because the page is going away. On the clean page it redeems the code with the
+ * kept verifier, after checking state. Null when this page load is not part of a sign-in.
  * @param {OidcConfig} cfg
  * @returns {Promise<{ session: Session, tenant: string } | null>}
  */
 export async function completeSignIn(cfg) {
   const q = new URLSearchParams(location.search);
-  const code = q.get("code");
-  const raw = sessionStorage.getItem(PENDING);
-  if (!code && !q.get("error")) return null;
-  sessionStorage.removeItem(PENDING);
-  // A reload of a used callback URL has no pending sign-in: drop the stale code and show the picker.
-  if (!raw && code && !q.get("error")) {
-    await cleanCallbackUrl();
-    return null;
+  if (q.get("code") || q.get("error")) {
+    const pending = sessionStorage.getItem(PENDING);
+    sessionStorage.removeItem(PENDING);
+    // A reload of a used callback URL has no pending sign-in: drop the stale code and show the picker.
+    if (!pending && !q.get("error")) {
+      leaveCallback();
+      return new Promise(() => {});
+    }
+    sessionStorage.setItem(CALLBACK, JSON.stringify({ code: q.get("code"), state: q.get("state"), error: q.get("error"), error_description: q.get("error_description"), pending }));
+    leaveCallback();
+    return new Promise(() => {});
   }
-  try {
-    if (q.get("error")) throw new Error(`sign-in failed: ${q.get("error")} ${q.get("error_description") ?? ""}`.trim());
-    if (!raw) throw new Error("sign-in failed: no sign-in was started from this tab");
-    const pending = JSON.parse(raw);
-    if (q.get("state") !== pending.state) throw new Error("sign-in failed: state does not match");
-    const session = await tokenRequest(cfg, { grant_type: "authorization_code", code: /** @type {string} */ (code), code_verifier: pending.verifier, redirect_uri: cfg.redirect_uri });
-    return { session, tenant: pending.tenant };
-  } finally {
-    // Before the caller reports "signed in": a fragment link clicked right after must not find ?code= in the history entry.
-    await cleanCallbackUrl();
-  }
-}
-
-/** Removes ?code=/?state= from the address once the document has finished loading (Firefox reloads the old URL otherwise). */
-async function cleanCallbackUrl() {
-  if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));
-  history.replaceState(null, "", location.pathname + location.hash);
+  const kept = sessionStorage.getItem(CALLBACK);
+  if (!kept) return null;
+  sessionStorage.removeItem(CALLBACK);
+  const cb = JSON.parse(kept);
+  if (cb.error) throw new Error(`sign-in failed: ${cb.error} ${cb.error_description ?? ""}`.trim());
+  if (!cb.pending) throw new Error("sign-in failed: no sign-in was started from this tab");
+  const pending = JSON.parse(cb.pending);
+  if (cb.state !== pending.state) throw new Error("sign-in failed: state does not match");
+  const session = await tokenRequest(cfg, { grant_type: "authorization_code", code: cb.code, code_verifier: pending.verifier, redirect_uri: cfg.redirect_uri });
+  return { session, tenant: pending.tenant };
 }
 
 /**
