@@ -52,7 +52,7 @@
 <tr>
 <td>The request</td>
 <td><code>/portal/requests/&lt;type&gt;/&lt;id&gt;</code></td>
-<td>The request's fields, its public comments with a box to add one, and its history with people's names.</td>
+<td>The request's fields (the requester and assignee by name, or "User" and a short id when a name does not resolve), its public comments with a box to add one, and its history with people's names.</td>
 </tr>
 </tbody>
 </table>
@@ -91,6 +91,11 @@
 <td>The request</td>
 <td><code>getRecord</code>, <code>getEntityType</code></td>
 <td>The fields and their labels</td>
+</tr>
+<tr>
+<td>The request</td>
+<td><code>listPrincipals</code></td>
+<td>Names for the requester and assignee ids</td>
 </tr>
 <tr>
 <td>The request</td>
@@ -254,7 +259,7 @@
 <li><strong>Masked fields.</strong> The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See <a href="../security/09-acl-masks-read.html">ACL and masks on reads</a>.</li>
 <li><strong>Another tenant's request, or one they may not read.</strong> Both give the same "not found" screen.</li>
 </ul>
-<p>The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API only. The run on the real stack is TICK-1389 (S49).</p>
+<p>The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).</p>
 <h2 id="who-gets-which-area">Who gets which area</h2>
 <p>The side menu and the role label come from the caller's capabilities (<code>console/src/hooks/useMe.ts</code>). They are display only: the server decides every request.</p>
 <table>
@@ -364,7 +369,7 @@
 <h3>Invariant I5</h3><ul><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s19.html">S19: A record number can carry a branch or other enum code</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s46.html">S46: Console foundation: sign in, see who you are, sign out</a></li><li><a href="../stories/s47.html">S47: Requester portal: raise and follow a request</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/one-authorization-layer.html">I5: One authorization layer, inside the query</a></li></ul>
 <h3>Invariant I7</h3><ul><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s47.html">S47: Requester portal: raise and follow a request</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/idempotent-side-effects.html">I7: Every side effect is idempotent</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ c8a36803a6d5 (2026-12-10)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 95136e767b01 (2026-12-10)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

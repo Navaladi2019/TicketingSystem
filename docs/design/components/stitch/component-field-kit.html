@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nava | Design System &amp; Component Kit</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-surface": "#191c1e",
+            "primary-fixed": "#d8e2ff",
+            "on-tertiary": "#ffffff",
+            "on-primary-container": "#d2deff",
+            "on-surface-variant": "#424752",
+            "inverse-on-surface": "#f0f1f3",
+            "on-primary": "#ffffff",
+            "surface-variant": "#e1e2e4",
+            "surface-container-high": "#e7e8ea",
+            "surface-container-highest": "#e1e2e4",
+            "on-secondary-fixed-variant": "#35466b",
+            "surface-container-low": "#f2f4f6",
+            "surface": "#f8f9fb",
+            "secondary-fixed-dim": "#b4c6f2",
+            "inverse-surface": "#2e3132",
+            "outline-variant": "#c2c6d4",
+            "surface-container": "#edeef0",
+            "on-tertiary-fixed-variant": "#763300",
+            "on-error-container": "#93000a",
+            "primary-fixed-dim": "#aec6ff",
+            "primary-container": "#1f5fbf",
+            "surface-tint": "#185bbb",
+            "inverse-primary": "#aec6ff",
+            "on-secondary": "#ffffff",
+            "tertiary-fixed-dim": "#ffb68e",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "tertiary-fixed": "#ffdbc9",
+            "on-background": "#191c1e",
+            "on-tertiary-fixed": "#331200",
+            "on-secondary-container": "#48597f",
+            "on-primary-fixed-variant": "#004395",
+            "tertiary": "#7c3600",
+            "on-error": "#ffffff",
+            "tertiary-container": "#a14800",
+            "outline": "#737784",
+            "secondary-fixed": "#d8e2ff",
+            "on-secondary-fixed": "#051a3d",
+            "surface-container-lowest": "#ffffff",
+            "secondary-container": "#bfd1fe",
+            "surface-dim": "#d9dadc",
+            "primary": "#00479c",
+            "secondary": "#4c5e84",
+            "on-primary-fixed": "#001a42",
+            "background": "#f8f9fb",
+            "surface-bright": "#f8f9fb",
+            "on-tertiary-container": "#ffd6c1"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {},
+          "fontFamily": {
+            "headline": ["Inter"],
+            "display": ["Inter"],
+            "body": ["Inter"],
+            "label": ["Inter"]
+          },
+          "fontSize": {}
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col">
+<header class="bg-inverse-surface dark:bg-inverse-surface docked full-width top-0 h-12 sticky z-50">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-4 md:px-6 h-12">
+<div class="flex items-center gap-3">
+<div class="w-6 h-6 rounded bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs tracking-tight select-none">
+          N
+        </div>
+<span class="text-sm font-semibold text-inverse-on-surface dark:text-inverse-on-surface tracking-tight">
+          Nava | Design System &amp; Component Kit
+        </span>
+</div>
+<div class="flex items-center">
+<span class="font-headline text-xs font-medium tabular-nums px-2.5 py-1 rounded-full bg-on-surface-variant/40 text-inverse-on-surface border border-outline/40">
+          17 Core Components · Tokens v2
+        </span>
+</div>
+</div>
+</header>
+<main class="flex-1 w-full max-w-7xl mx-auto px-4 md:px-6 py-8 md:py-10">
+<div class="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+<div>
+<h1 class="text-lg font-semibold text-on-surface tracking-tight">Core Workspace Specification Sheet</h1>
+<p class="text-xs text-on-surface-variant mt-0.5">Light mode tokens, form governance states, composite fieldsets, and conflict resolution primitives.</p>
+</div>
+<div class="text-xs text-outline font-medium tabular-nums">
+        Font: Inter · Surface: #F8F9FB · Accent: #1F5FBF
+      </div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<!-- Card 1: Form Field Primitives & Governance States -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 flex flex-col">
+<div class="flex items-center justify-between pb-3.5 mb-4 border-b border-outline-variant/60">
+<h2 class="text-sm font-semibold text-on-surface">1. Form Field Primitives &amp; Governance States</h2>
+<span class="text-[11px] font-medium text-outline tabular-nums">6 states</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<!-- Standard Input -->
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1.5">
+              Summary <span class="text-error">*</span>
+</label>
+<input class="w-full h-9 px-3 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="text" value="H-1B Cap-Exempt Renewal"/>
+</div>
+<!-- Select -->
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1.5">Visa category</label>
+<div class="relative">
+<select class="w-full h-9 pl-3 pr-8 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface appearance-none focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors">
+<option>H-1B Specialty Occupation</option>
+<option>L-1A Intracompany</option>
+<option>O-1A Extraordinary</option>
+</select>
+<span class="material-symbols-outlined text-outline text-[18px] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+</div>
+<!-- Date Picker -->
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1.5">DOB / Expiry</label>
+<div class="relative">
+<input class="w-full h-9 pl-3 pr-9 text-xs tabular-nums bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="text" value="2032-08-14"/>
+<span class="material-symbols-outlined text-outline text-[16px] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">calendar_today</span>
+</div>
+</div>
+<!-- Immutable Locked Field -->
+<div>
+<div class="flex items-center justify-between mb-1.5">
+<label class="text-xs font-medium text-on-surface">Member UAN</label>
+<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-surface-container text-on-surface-variant border border-outline-variant/70">
+                Immutable
+              </span>
+</div>
+<div class="relative">
+<input class="w-full h-9 pl-3 pr-8 text-xs tabular-nums bg-surface-container-low border border-outline-variant/80 rounded-md text-on-surface-variant cursor-not-allowed focus:outline-none" readonly="" type="text" value="UAN-9940-2184"/>
+<span class="material-symbols-outlined text-outline text-[16px] absolute right-2.5 top-1/2 -translate-y-1/2">lock</span>
+</div>
+</div>
+<!-- Masked Field -->
+<div>
+<div class="flex items-center justify-between mb-1.5">
+<label class="text-xs font-medium text-on-surface">Passport #</label>
+<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-primary-fixed text-on-primary-fixed-variant">
+                Masked by ACL
+              </span>
+</div>
+<div class="relative">
+<input class="w-full h-9 pl-3 pr-8 text-xs tabular-nums bg-surface-container-low border border-outline-variant/80 rounded-md text-on-surface-variant cursor-not-allowed focus:outline-none" readonly="" type="text" value="•••• •••• 4821"/>
+<span class="material-symbols-outlined text-primary-container text-[16px] absolute right-2.5 top-1/2 -translate-y-1/2">shield</span>
+</div>
+</div>
+<!-- Write-only Secret -->
+<div>
+<div class="flex items-center justify-between mb-1.5">
+<label class="text-xs font-medium text-on-surface">Tax token</label>
+<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-tertiary-fixed text-on-tertiary-fixed-variant">
+                Hidden after submit
+              </span>
+</div>
+<div class="relative">
+<input class="w-full h-9 pl-3 pr-8 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="password" value="secret-token-value"/>
+<span class="material-symbols-outlined text-outline text-[16px] absolute right-2.5 top-1/2 -translate-y-1/2">visibility_off</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 2: Composite Object Fieldset (Address & Guardian) -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 flex flex-col">
+<div class="flex items-center justify-between pb-3.5 mb-4 border-b border-outline-variant/60">
+<h2 class="text-sm font-semibold text-on-surface">2. Composite Object Fieldset (<code class="font-mono text-xs text-primary-container">Address</code> &amp; <code class="font-mono text-xs text-primary-container">Guardian</code>)</h2>
+<label class="inline-flex items-center gap-2 cursor-pointer select-none">
+<input checked="" class="w-3.5 h-3.5 rounded border-outline-variant text-primary-container focus:ring-primary-container" id="sameAddressToggle" type="checkbox"/>
+<span class="text-xs font-medium text-on-surface-variant">Same as permanent address</span>
+</label>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5" id="addressFieldset">
+<div class="sm:col-span-2">
+<label class="block text-xs font-medium text-on-surface mb-1">Street address</label>
+<input class="w-full h-9 px-3 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="text" value="742 Evergreen Terrace, Suite 4B"/>
+</div>
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1">City</label>
+<input class="w-full h-9 px-3 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="text" value="San Francisco"/>
+</div>
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1">State / Province</label>
+<input class="w-full h-9 px-3 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="text" value="California"/>
+</div>
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1">Postal code</label>
+<input class="w-full h-9 px-3 text-xs tabular-nums bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors" type="text" value="94107"/>
+</div>
+<div>
+<label class="block text-xs font-medium text-on-surface mb-1">Country</label>
+<div class="relative">
+<select class="w-full h-9 pl-3 pr-8 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface appearance-none focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors">
+<option>United States</option>
+<option>Canada</option>
+<option>United Kingdom</option>
+</select>
+<span class="material-symbols-outlined text-outline text-[18px] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 3: Typed Document Attachment Slot -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-3.5 mb-4 border-b border-outline-variant/60">
+<h2 class="text-sm font-semibold text-on-surface">3. Typed Document Attachment Slot</h2>
+<span class="text-[11px] font-medium text-outline tabular-nums">Max 10 MB · PDF/PNG</span>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row sm:items-center gap-2.5">
+<div class="relative sm:w-44 shrink-0">
+<select class="w-full h-8 pl-2.5 pr-7 text-xs font-medium bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface appearance-none focus:outline-none focus:border-primary-container">
+<option>Passport Bio Page</option>
+<option>I-797A Approval</option>
+<option>Degree Certificate</option>
+</select>
+<span class="material-symbols-outlined text-outline text-[16px] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+<div class="flex-1 min-w-0">
+<input class="w-full h-8 px-2.5 text-xs bg-surface-container-lowest border border-outline-variant rounded-md text-on-surface truncate focus:outline-none focus:border-primary-container" type="text" value="Elena_Passport_2032.pdf"/>
+</div>
+<div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums bg-secondary-fixed text-on-secondary-fixed">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                Verified · 1.4 MB
+              </span>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" title="Replace" type="button">
+<span class="material-symbols-outlined text-[16px]">swap_horiz</span>
+</button>
+<button class="w-7 h-7 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors" title="Remove" type="button">
+<span class="material-symbols-outlined text-[16px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<button class="mt-4 w-full h-9 rounded-md border border-dashed border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low hover:border-outline text-xs font-medium text-on-surface-variant flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px] text-primary-container">add</span>
+          Add document type
+        </button>
+</section>
+<!-- Card 4: Workflow & Status Badges -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-3.5 mb-4 border-b border-outline-variant/60">
+<h2 class="text-sm font-semibold text-on-surface">4. Workflow &amp; Status Badges</h2>
+<span class="text-[11px] font-medium text-outline tabular-nums">7 primitives</span>
+</div>
+<div class="space-y-4">
+<div>
+<p class="text-[11px] font-medium text-outline uppercase tracking-wider mb-2">Lifecycle States</p>
+<div class="flex flex-wrap items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-primary-fixed text-on-primary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                  New
+                </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-tertiary-fixed text-on-tertiary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                  In progress
+                </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-surface-container-high text-on-surface-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+                  On hold
+                </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-secondary-container text-on-secondary-fixed">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                  Resolved
+                </span>
+</div>
+</div>
+<div>
+<p class="text-[11px] font-medium text-outline uppercase tracking-wider mb-2">System &amp; Versioning Metadata</p>
+<div class="flex flex-wrap items-center gap-2">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-[14px]">group_remove</span>
+                  Removed group
+                </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium tabular-nums bg-tertiary-fixed text-tertiary border border-tertiary-fixed-dim">
+<span class="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                  Indexing 64%
+                </span>
+<span class="inline-flex items-center px-2 py-1 rounded-md text-xs font-semibold tabular-nums font-mono bg-surface-container text-on-surface-variant border border-outline-variant">
+                  v4
+                </span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 5: 6-Slot Pinned Summary Header & Section Jump Chips -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-3.5 mb-4 border-b border-outline-variant/60">
+<h2 class="text-sm font-semibold text-on-surface">5. 6-Slot Pinned Summary Header &amp; Section Jump Chips</h2>
+<span class="text-[11px] font-medium text-outline tabular-nums">INC-0412</span>
+</div>
+<!-- 6-Slot Pinned Bar -->
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-lg bg-surface-container-low border border-outline-variant">
+<div>
+<div class="text-[11px] text-outline font-medium">State</div>
+<div class="text-xs font-semibold text-on-surface mt-0.5">In progress</div>
+</div>
+<div>
+<div class="text-[11px] text-outline font-medium">Category</div>
+<div class="text-xs font-semibold text-on-surface mt-0.5">H-1B Transfer</div>
+</div>
+<div>
+<div class="text-[11px] text-outline font-medium">Nationality</div>
+<div class="text-xs font-semibold text-on-surface mt-0.5">Canada</div>
+</div>
+<div>
+<div class="text-[11px] text-outline font-medium">Expected Stay</div>
+<div class="text-xs font-semibold text-on-surface tabular-nums mt-0.5">36 months</div>
+</div>
+<div>
+<div class="text-[11px] text-outline font-medium">Passport Expiry</div>
+<div class="text-xs font-semibold text-on-surface tabular-nums mt-0.5">2032-08-14</div>
+</div>
+<div>
+<div class="text-[11px] text-outline font-medium">Assignee</div>
+<div class="text-xs font-semibold text-primary-container mt-0.5">M. Chen</div>
+</div>
+</div>
+</div>
+<!-- Section Jump Chips -->
+<div class="mt-4 pt-3 border-t border-outline-variant/60 flex flex-wrap items-center gap-2" id="jumpChips">
+<button class="jump-chip px-2.5 py-1 rounded-full text-xs font-medium tabular-nums bg-primary-container text-on-primary transition-colors" data-chip="identity" type="button">
+            Identity (18)
+          </button>
+<button class="jump-chip px-2.5 py-1 rounded-full text-xs font-medium tabular-nums bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" data-chip="addresses" type="button">
+            Addresses (24)
+          </button>
+<button class="jump-chip px-2.5 py-1 rounded-full text-xs font-medium tabular-nums bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" data-chip="guardian" type="button">
+            Guardian (16)
+          </button>
+<button class="jump-chip px-2.5 py-1 rounded-full text-xs font-medium tabular-nums bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors" data-chip="docs" type="button">
+            Docs (6)
+          </button>
+</div>
+</section>
+<!-- Card 6: Conflict Diff & Advisory AI Cards -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-5 flex flex-col">
+<div class="flex items-center justify-between pb-3.5 mb-4 border-b border-outline-variant/60">
+<h2 class="text-sm font-semibold text-on-surface">6. Conflict Diff &amp; Advisory AI Cards</h2>
+<span class="text-[11px] font-medium text-outline tabular-nums">ETag / Assist</span>
+</div>
+<div class="space-y-3.5">
+<!-- 412 Edit Conflict Box -->
+<div class="p-3 rounded-lg border border-error bg-error-container/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-error text-[18px] mt-0.5">warning</span>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-xs font-semibold text-error tabular-nums">412 Edit Conflict</span>
+<span class="text-[11px] text-on-error-container font-medium">Priority</span>
+</div>
+<p class="text-xs text-on-surface mt-0.5 tabular-nums">
+                  Server (v5): <strong class="font-semibold">Critical</strong>
+</p>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="px-2.5 py-1 rounded-md text-xs font-medium bg-error text-on-error hover:opacity-90 transition-opacity" type="button">
+                Use Critical
+              </button>
+<button class="px-2.5 py-1 rounded-md text-xs font-medium bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors" type="button">
+                Keep Medium
+              </button>
+</div>
+</div>
+<!-- Advisory AI Suggestion Card -->
+<div class="p-3 rounded-lg border border-primary-container/50 bg-primary-fixed/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-primary-container text-[18px] mt-0.5">auto_awesome</span>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-xs font-semibold text-on-surface">Advisory AI Suggestion</span>
+<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums bg-primary-fixed text-on-primary-fixed-variant">
+                    94% confidence
+                  </span>
+</div>
+<p class="text-xs text-on-surface-variant mt-0.5">
+                  Auto-classify as <strong class="font-medium text-on-surface">Cap-Exempt Renewal</strong> based on I-797A.
+                </p>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="px-2.5 py-1 rounded-md text-xs font-medium bg-primary-container text-on-primary hover:bg-primary transition-colors" type="button">
+                Accept
+              </button>
+<button class="px-2.5 py-1 rounded-md text-xs font-medium bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors" type="button">
+                Reject
+              </button>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+<script>
+    document.querySelectorAll('.jump-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.jump-chip').forEach(c => {
+          c.classList.remove('bg-primary-container', 'text-on-primary');
+          c.classList.add('bg-surface-container', 'text-on-surface-variant');
+        });
+        chip.classList.remove('bg-surface-container', 'text-on-surface-variant');
+        chip.classList.add('bg-primary-container', 'text-on-primary');
+      });
+    });
+
+    const toggle = document.getElementById('sameAddressToggle');
+    const fieldset = document.getElementById('addressFieldset');
+    if (toggle && fieldset) {
+      toggle.addEventListener('change', (e) => {
+        const inputs = fieldset.querySelectorAll('input, select');
+        inputs.forEach(el => {
+          el.classList.toggle('bg-surface-container-low', !e.target.checked);
+        });
+      });
+    }
+  </script>
+</body></html>

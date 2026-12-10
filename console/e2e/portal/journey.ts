@@ -64,7 +64,7 @@ export async function portalJourney({ guard, signIn, base = "", title }: Journey
   expect(creates()).toBe(1)
   const number = (await page.getByTestId("request-view").getByRole("heading", { level: 1 }).innerText()).trim()
 
-  await page.getByRole("link", { name: "My requests" }).click()
+  await page.getByTestId("request-view").getByRole("link", { name: "My requests" }).click()
   await expect(page.getByTestId("my-requests")).toContainText(number)
   await guard.a11y(page, "portal: my requests with a row")
   await page.getByRole("link", { name: number }).click()
