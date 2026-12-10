@@ -249,7 +249,9 @@ role. A screen fails when:
 - `CANARY-V` is **not** on the screen: the positive control, so a screen
   that never loaded the record cannot pass.
 
-S46 has no record screen yet, so the one registered screen is a test-only
+S47 registers three portal screens: My requests, the raise form (which is
+submitted) and the request ([The requester portal](../system/console-portal.md)).
+S46 had no record screen, so it registered a test-only
 route, `/__canary/$type/$id`, that loads the record, its history and its
 audit entries through `@nava/sdk` and renders every key and value. It exists
 only in the canary build (`vite build --mode canary`, `dist-canary/`); a
@@ -266,7 +268,8 @@ field by field against `authz` for every mask fixture.
 against a stub that answers as `nava-core` does. It must be green for the
 masked role, and red for each mutation: the mask removed (`secret` returned),
 the record not loaded (`CANARY-V` missing), only the record `GET` failing
-while history and audit load, and the canary route present in `dist/`. These
+while history and audit load, and the canary route present in `dist/`. A response the browser cannot
+read is a failure too, unless it is a redirect. These
 are `Browser` paths in the isolation registry (`console_paths.go`);
 `TestBrowserPathsExist` fails if one is renamed, removed or skipped. P14-17
 walks every M1 screen on the real stack.

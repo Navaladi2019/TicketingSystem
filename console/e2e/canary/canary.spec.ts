@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test"
 
 import { startStub, type Stub } from "../stub-server.ts"
 import { canaryRouteHits } from "./bundle.ts"
-import { encodings, registeredScreens, seedCanary, walk } from "./harness.ts"
+import { encodings, registeredScreens, seedCanary, unreadable, walk } from "./harness.ts"
 import "./screens.ts"
 import { stubCanaryStack, type Fixture } from "./stub-stack.ts"
 
@@ -19,6 +19,8 @@ let stub: Stub | undefined
 test.afterEach(() => void stub?.server.close())
 
 async function run(page: import("@playwright/test").Page, fixture: Fixture) {
+  // A red fixture waits out each screen's 5 s assertions: three portal screens and the test-only route take a while.
+  test.setTimeout(120_000)
   const stack = stubCanaryStack(fixture)
   const c = await seedCanary(stack)
   stub = await startStub({ dist: distCanary, api: stack.api })
@@ -67,4 +69,43 @@ test("CI-C5 canary: the walk catches every encoding of CANARY-M", () => {
   expect(e).toContain("%43%41%4E%41%52%59" + [...m.slice(6)].map((ch) => "%" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")).join(""))
   expect(e.some((x) => x.startsWith("\u0043\u0041"))).toBe(true)
   expect(e).toContain(Buffer.from(m).toString("base64").replace(/=+$/, ""))
+})
+
+test("CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green", async ({ page }) => {
+  const { violations } = await run(page, "remove op")
+  expect(violations).toEqual([])
+})
+
+test("CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset", () => {
+  const m = "CANARY-M-00000000-0000-4000-8000-000000000001"
+  const e = encodings(m)
+  for (const lead of ['{"k":"', '{"k1":"', '{"key":"']) {
+    // 6, 7 and 8 bytes of lead-in: the value sits at offset 0, 1 and 2 of its base64 group
+    const segment = `h.${Buffer.from(lead + m + '"}').toString("base64url")}.s`
+    expect(e.some((x) => segment.includes(x)), `lead-in ${lead}`).toBe(true)
+    const std = Buffer.from(lead + m + '"}').toString("base64")
+    expect(e.some((x) => std.includes(x)), `base64, lead-in ${lead}`).toBe(true)
+  }
+})
+
+test("CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx", () => {
+  expect(unreadable({ status: 200, body: null })).toBe(true)
+  expect(unreadable({ status: 500, body: null })).toBe(true)
+  expect(unreadable({ status: 302, body: null })).toBe(false)
+  expect(unreadable({ status: 200, body: "" })).toBe(false)
+})
+
+test("CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen", async ({ page }) => {
+  const { violations } = await run(page, "history fetch fails")
+  expect(violations.some((v) => v.includes("body of") && v.includes("/history") && v.includes("unreadable"))).toBe(true)
+})
+
+test("CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught", async ({ page }) => {
+  const { violations } = await run(page, "history redirect leak")
+  expect(violations.some((v) => v.includes("CANARY-M") && v.includes("history-moved"))).toBe(true)
+})
+
+test("CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read)", async ({ page }) => {
+  const { violations } = await run(page, "mask removed")
+  expect(violations.some((v) => v.includes("raise a request") && v.includes("CANARY-M") && v.includes("response body"))).toBe(true)
 })

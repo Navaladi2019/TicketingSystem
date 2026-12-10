@@ -80,11 +80,12 @@ func advCheck(t *testing.T, before, after string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	doc := func(schema string) json.RawMessage { return json.RawMessage(`{"schema":` + schema + `}`) }
 	var b json.RawMessage
 	if before != "" {
-		b = json.RawMessage(before)
+		b = doc(before)
 	}
-	diff, err := jsondiff.Diff(b, json.RawMessage(after))
+	diff, err := jsondiff.Diff(b, doc(after))
 	if err != nil {
 		t.Fatal(err)
 	}

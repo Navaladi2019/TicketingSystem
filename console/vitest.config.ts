@@ -10,7 +10,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 export default defineConfig({
   define: { __NAVA_CANARY__: "false" },
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "~": here("./src"), "@": here("../ui/src"), "@nava/sdk": here("../sdk/ts/src/index.ts") } },
+  resolve: { alias: { "~": here("./src"), "@": here("../ui/src"), "@nava/sdk": here("../sdk/ts/src/index.ts"), "@nava/forms-core": here("../forms-core/src/index.ts") } },
   test: {
     projects: [
       // Logic with no DOM: the session state machine, formatting, the storage scan.

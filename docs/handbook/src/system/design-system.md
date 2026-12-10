@@ -1,24 +1,59 @@
 ---
-title: "Design system: tokens and @nava/ui"
+title: "Design system: tokens, components and the form model"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, ui/tokens.css, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
-adrs: [ADR-013, ADR-007-A2]
-stories: [S46]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
+adrs: [ADR-013, ADR-007-A2, ADR-007-E1]
+stories: [S46, S47]
 ---
 
-Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). Used by the console now; the requester widget moves onto the same tokens in S47 (ADR-007-A2).
+Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381).
 
 ## In plain words
 
-Every screen draws from one shared look: one list of named colours, sizes and spacings, and one set of controls (buttons, inputs, menus, the side menu, tables). Both live in the `ui/` package, `@nava/ui`. A screen never picks a colour of its own; it names a token, so a theme or dark mode changes the whole app at once.
+Every screen draws from one shared look: one list of named colours, sizes and spacings, and one set of controls (buttons, inputs, menus, the side menu, tables). The list is the package `@nava/tokens`; the controls are `@nava/ui`. A screen never picks a colour of its own; it names a token, so a theme or dark mode changes the whole app at once.
 
-## The tokens: `ui/tokens.css`
+## The tokens: `@nava/tokens`
 
-- The only file in the repository that may hold a colour literal. stylelint (`color-no-hex`, `color-named`) fails on one anywhere else.
-- Every token is a CSS custom property named `--nava-*`: spacing (`--nava-space-4` to `-64`), radius, font size and weight, the font family (Inter, bundled), border width, motion, and the colours. Dark mode is the same names redefined under `prefers-color-scheme: dark`.
-- The names come from the Penpot `Design System` file (sets `core`, `color/light`, `color/dark`). Penpot `a.b-c` becomes CSS `--nava-a-b-c`. **The names are the contract** shared with the widget and Epic 27: renaming or removing one is a breaking change (ADR-007-A2 A2-4).
-- shadcn's semantic variables (`--background`, `--primary`, `--sidebar`, …) and Tailwind's `@theme inline` colours are only aliases of `--nava-*`. There is no second palette.
+One JSON file, `tokens/src/nava.tokens.json`, holds every value. It is the only file that may hold a colour literal; stylelint (`color-no-hex`, `color-named`) fails on one in the `ui/` styles. Never edit a generated file: change the JSON, run `task tokens:build`, and commit both.
+
+| Generated output | Import | Who uses it |
+|---|---|---|
+| `tokens/dist/tokens.css` | `@nava/tokens/tokens.css` | The console: every token as a CSS property |
+| `tokens/dist/tailwind.css` | `@nava/tokens/tailwind.css` | The console: the Tailwind v4 theme, all aliases of the properties |
+| `tokens/dist/fallbacks.ts` | `@nava/tokens/fallbacks` | Made for the widget: the light values, for a host page that sets no token. The v1 widget does not import it yet; widget v2 will ([ADR-007-A2](../adr/adr-007-a2.md)) |
+
+The build also writes `dist/names.json` (the list of names) and `defaults.json` (every value, light and dark).
+
+**Names.** The JSON path `a.b-c` becomes the CSS property `--nava-a-b-c`. The sets `core`, `color/light` and `color/dark` are not part of the name: `color.accent-hover` in `color/light` is `--nava-color-accent-hover`.
+
+**The names are the contract.** Tenants and host pages will set them, so removing or renaming one needs a major version of `@nava/tokens`. Changing a value is a minor one. The CI job `tokens` (`make tokens-check`) fails on a name removed without a major version, and on generated files that do not match the JSON.
+
+**Dark mode** is the same colour names with other values, under `[data-nava-theme="dark"]` on the page's root element. The console sets that attribute from the operating system's setting (`console/src/theme-mode.ts`).
+
+shadcn's own variables (`--background`, `--primary`, `--sidebar`, …) are aliases of `--nava-*`. There is no second palette.
+
+### The contrast pairs
+
+`tokens/src/contrast.ts` lists the colour pairs that must stay readable (WCAG 2 AA, [ADR-007-E1](../adr/adr-007-e1.md)). The tests check each one in light and dark.
+
+| Foreground | On | At least |
+|---|---|---|
+| `on-accent` | `accent` | 4.5:1 |
+| `accent-text` | `surface`, `bg`, `accent-subtle` | 4.5:1 |
+| `text` | `surface`, `bg`, `accent-subtle` | 4.5:1 |
+| `text-2` | `surface`, `bg` | 4.5:1 |
+| `danger` | `surface` | 4.5:1 |
+| `focus` | `surface`, `bg` | 3:1 |
+| `border-strong` | `surface`, `bg` | 3:1 |
+
+`border` is decorative only (dividers, card edges, table rules) and has no pair; a control's outline uses `border-strong`. The list does not cover hover colours: the console's axe checks do, so a component must use a hover token (`accent-hover`), never a see-through version of a colour.
+
+## The form model: `@nava/forms-core`
+
+`forms-core/` turns an entity type's JSON Schema into form fields: which control a property gets, its choices, its SHOW/HIDE rule (`x-nava-rule`), and which required fields the form cannot draw. It also maps the server's error pointers to fields.
+
+S47 moved this code out of the widget so that the widget and the console share it. Each draws the fields its own way: the widget with plain HTML elements, the [portal](console-portal.md#the-form) with React. The package imports no React, DOM or UI library (lint rule), compiles no schema and uses no `eval`. It is private and source-only; the widget's build bundles it in, so the widget is still one file.
 
 ## The components: `@nava/ui`
 
@@ -36,12 +71,12 @@ The rules (ADR-013 D1):
 
 The exact versions are in [`docs/pins.md`](../../../pins.md#frontend-npm-workspaces) (section "Frontend"), locked in the root `package-lock.json`. `scripts/ci/check-ui-pins.mjs` (CI-C15, run by `make lint`) fails if the lockfile holds any other `@ui-sdk/*` version, or if `cn`, `class-variance-authority`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite` or `tw-animate-css` is not an exact pin. UI SDK is a beta with no WCAG conformance claim or support policy (AR-TICK-1366-05): it is upgraded only by a gated PR.
 
-The npm workspaces are `sdk/ts`, `widget`, `ui`, `forms-core` and `console`.
+The npm workspaces are `tokens`, `sdk/ts`, `widget`, `ui`, `forms-core` and `console`.
 
-## Penpot
+## Where the look comes from
 
-The source of the tokens and the component look is the Penpot library **`Design System`**, page `Final` (the UX Design Lead's file, also called `NAVA / Design System`). Its link goes here when TICK-1367 closes; until then, ask the UX Design Lead. The screens that use the library are in the files listed on [The console](console.md#the-screens-and-the-ux-boards).
+The token values and the component look come from the Stitch project [`Nava Platform — Unified UX`](https://stitch.withgoogle.com/projects/4532982388408271109), design system `Nava Core Workspace Design System`. It is private. The field and component kit is [Component & Field Kit](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=cfbcd8f812154fdcae853e2d4e0f0d3e). Penpot is no longer used.
 
 ## Related
 
-- [The console](console.md), [ADR-013](../adr/adr-013.md) D1, [ADR-007-A2](../adr/adr-007-a2.md) (requester widget v2, one token set)
+- [The console](console.md), [The requester portal](console-portal.md), [ADR-013](../adr/adr-013.md) D1, [ADR-007-A2](../adr/adr-007-a2.md) (requester widget v2, one token set)

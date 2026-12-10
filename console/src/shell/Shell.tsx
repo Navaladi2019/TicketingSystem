@@ -12,6 +12,9 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
 } from "@nava/ui"
@@ -20,7 +23,7 @@ import { BriefcaseIcon, InboxIcon, SettingsIcon } from "lucide-react"
 import { signOut, switchTenant } from "~/auth/session"
 import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
-import { areasFor, useMe, type Area } from "~/hooks/useMe"
+import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { TimeZoneDialog } from "~/profile/TimeZoneDialog"
 import { NavaProblem, type Me } from "@nava/sdk"
@@ -110,24 +113,41 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
 }
 
 /** Area-specific sidebar content (Queues, Entity types...). Each later area supplies its own sections. */
-export type NavSections = Partial<Record<Area, React.ReactNode>>
+export type NavSections = Partial<Record<Area | "drafts", React.ReactNode>>
 
 function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.ReactNode }) {
   const t = useT()
   const tenant = tenantLabel(me)
+  // A requester has no area-specific sections: the sidebar still offers the way back to their requests.
+  const content =
+    sections ??
+    (areas.includes("portal") ? (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/portal" />}>
+            <InboxIcon />
+            <span>{t("portal.myRequests.title")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    ) : null)
   return (
     <Sidebar collapsible="icon">
       <SidebarContent>
-        <nav aria-label={t("nav.label")}>{sections}</nav>
+        <nav aria-label={t("nav.label")}>{content}</nav>
       </SidebarContent>
-      {/* No tenant display name (null or absent): no label at all, never the id, alias or an email. */}
-      {tenant ? (
-        <SidebarFooter>
+      {/* The role always shows. The tenant name only when there is one: never the id, alias or an email. */}
+      <SidebarFooter>
+        {tenant ? (
           <p data-testid="tenant-name" className="truncate text-[0.8125rem] text-muted-foreground group-data-[collapsible=icon]:hidden">
             {t("nav.tenantRole", { tenant, role: t(roleLabel(areas)) })}
           </p>
-        </SidebarFooter>
-      ) : null}
+        ) : (
+          <p data-testid="role-name" className="truncate text-[0.8125rem] text-muted-foreground group-data-[collapsible=icon]:hidden">
+            {t(roleLabel(areas))}
+          </p>
+        )}
+      </SidebarFooter>
     </Sidebar>
   )
 }
@@ -135,7 +155,7 @@ function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.R
 export function Shell({ navSections = {} }: { navSections?: NavSections }) {
   const me = useMe()
   const path = useRouterState({ select: (s) => s.location.pathname })
-  const currentArea = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
+  const currentArea: Area | "drafts" | undefined = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to)) ?? (path.startsWith("/drafts") ? "drafts" : undefined)
   if (me.isPending) {
     return (
       <div className="grid min-h-svh place-items-center">
@@ -152,12 +172,16 @@ export function Shell({ navSections = {} }: { navSections?: NavSections }) {
       </div>
     )
   }
-  const areas = areasFor(me.data)
+  return <ShellBody me={me.data} navSections={navSections} currentArea={currentArea} />
+}
+
+function ShellBody({ me, navSections, currentArea }: { me: Me; navSections: NavSections; currentArea: Area | "drafts" | undefined }) {
+  const { areas } = useAreas(me)
   return (
     <SidebarProvider defaultOpen={typeof window === "undefined" ? true : window.innerWidth >= 1024}>
-      <Nav areas={areas} me={me.data} sections={currentArea ? navSections[currentArea] : null} />
+      <Nav areas={areas} me={me} sections={currentArea ? navSections[currentArea] : null} />
       <SidebarInset>
-        <Header me={me.data} areas={areas} />
+        <Header me={me} areas={areas} />
         <main className="flex-1 p-6">
           <Outlet />
         </main>

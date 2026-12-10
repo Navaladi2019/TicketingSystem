@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { page } from "vitest/browser"
 
-import { axeViolations, fakeApi, ME, renderApp } from "./harness"
+import { axeViolations, fakeApi, ME, renderApp, REQUESTER_TYPE } from "./harness"
 
 const auth = vi.hoisted(() => ({ signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn(), signIn: vi.fn() }))
 vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), ...auth }))
@@ -35,6 +35,22 @@ describe("the shell", () => {
     expect(document.querySelector('[data-testid="tenant-name"]')).toBeNull()
     expect(document.body.textContent).not.toContain(ME.tenant_id)
     expect(document.body.textContent).not.toContain(ME.idp_alias)
+  })
+
+  it("with no tenant display name the requester's sidebar still shows the role and a My requests link (TICK-1469)", async () => {
+    const { api } = fakeApi({ me: { tenant_display_name: null, group_paths: [{ id: "g2", path: "/requesters" }] }, types: [REQUESTER_TYPE] })
+    await renderApp(api)
+    await expect.element(page.getByTestId("role-name")).toHaveTextContent("Requester")
+    await expect.element(page.getByRole("link", { name: "My requests" })).toBeVisible()
+    expect(document.body.textContent).not.toContain(ME.tenant_id)
+    expect(document.body.textContent).not.toContain(ME.idp_alias)
+  })
+
+  it("with a tenant display name the sidebar shows tenant and role, and the My requests link", async () => {
+    const { api } = fakeApi({ me: { group_paths: [{ id: "g2", path: "/requesters" }] }, types: [REQUESTER_TYPE] })
+    await renderApp(api)
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Requester")
+    await expect.element(page.getByRole("link", { name: "My requests" })).toBeVisible()
   })
 
   it("shows no tenant label before TICK-1393: the field is absent", async () => {
@@ -74,7 +90,7 @@ describe("the shell", () => {
   })
 
   it("a requester has no area switcher; the avatar menu lists only what they can open", async () => {
-    const { api } = fakeApi({ me: { group_paths: [] } })
+    const { api } = fakeApi({ me: { group_paths: [] }, types: [REQUESTER_TYPE] })
     await renderApp(api)
     await openMenu()
     await expect.element(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible()
@@ -128,7 +144,7 @@ describe("the shell", () => {
   })
 
   it("opening an area the caller lacks shows the 403 state", async () => {
-    const { api } = fakeApi({ me: { group_paths: [] } })
+    const { api } = fakeApi({ me: { group_paths: [] }, types: [REQUESTER_TYPE] })
     await renderApp(api, "/admin")
     await expect.element(page.getByTestId("state-forbidden")).toBeVisible()
   })
@@ -178,5 +194,29 @@ describe("the shell", () => {
     const { api } = fakeApi({ me: new NavaProblem({ status: 500, code: "internal", title: "boom", detail: "" }) })
     await renderApp(api)
     await expect.element(page.getByTestId("state-server-error")).toBeVisible()
+  })
+})
+
+describe("the role label (S46 acceptance carry-over)", () => {
+  const requesterGroups = [{ id: "g1", path: "/ou/EMEA" }, { id: "g2", path: "/requesters" }]
+  it("requester-emea, in groups but holding no internal, sees Requester and no Workspace", async () => {
+    const { api } = fakeApi({ me: { group_paths: requesterGroups }, types: [REQUESTER_TYPE] })
+    await renderApp(api)
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Requester")
+    await openMenu()
+    await expect.element(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible()
+    expect(document.querySelector('[role="menuitem"][href="/workspace"]')).toBeNull()
+  })
+  it("alice, who holds internal on a type, sees Fulfiller and the Workspace", async () => {
+    const { api } = fakeApi({ me: { group_paths: [{ id: "g3", path: "/t/agents" }] } })
+    await renderApp(api)
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Fulfiller")
+    await openMenu()
+    await expect.element(page.getByRole("menuitem", { name: "Workspace" })).toBeVisible()
+  })
+  it("a capabilities read that fails leaves the caller a requester", async () => {
+    const { api } = fakeApi({ types: [] })
+    await renderApp(api)
+    await expect.element(page.getByTestId("tenant-name")).toHaveTextContent("Acme Corp · Requester")
   })
 })

@@ -4,12 +4,14 @@
 // The two negative fixtures break exactly one half of the check each:
 //   - "mask removed": the server forgets the mask, so CANARY-M and the key reach the browser;
 //   - "record not loaded": the record is not there (404), so CANARY-V never reaches the screen;
+//   - "history fetch fails" and "history redirect leak" (N4): the history call is dropped, or answered with a
+//     302 whose target carries CANARY-M. The harness must report both as violations, not pass them unseen.
 //   - "record get fails": only GET /records/{type}/{id} fails (500); history and audit still carry
 //     CANARY-V, so only the screen's per-part check can turn the walk red.
 import type { StubOptions } from "../stub-server.ts"
 import type { Canary, CanaryStack } from "./harness.ts"
 
-export type Fixture = "masked" | "mask removed" | "record not loaded" | "record get fails"
+export type Fixture = "masked" | "remove op" | "mask removed" | "record not loaded" | "record get fails" | "history fetch fails" | "history redirect leak"
 
 export interface StubCanaryStack extends CanaryStack {
   /** The /api/v1 hook to pass to startStub. */
@@ -59,23 +61,52 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
         diff_nul_escaped: false,
         diff_redacted: fixture !== "mask removed",
         diff: [
-          { op: "replace", path: `/data/${c!.maskedKey}`, value: fixture === "mask removed" ? c!.masked : { redacted: "mask" } },
+          fixture === "remove op"
+            ? { op: "remove", path: `/data/${c!.maskedKey}` } // nava-core returns a masked remove unchanged: no value (N2)
+            : { op: "replace", path: `/data/${c!.maskedKey}`, value: fixture === "mask removed" ? c!.masked : { redacted: "mask" } },
           { op: "replace", path: `/data/${c!.visibleKey}`, value: c!.visible },
         ],
       },
     ],
   })
 
+  // The type as the masked role sees it: `secret` is in the schema (the schema is not masked) but not in
+  // capabilities.writable, so the raise form must not offer it. `visible` is titled with the canary so the
+  // raise form, which carries no record, still shows CANARY-V.
+  const typeSchema = () => ({
+    type: "object",
+    required: ["title"],
+    properties: {
+      [c!.visibleKey]: { type: "string", title: c!.visible },
+      title: { type: "string", title: "Title" },
+      [c!.maskedKey]: { type: "string", title: c!.maskedKey },
+    },
+  })
+
   return {
     async seed(canary) {
       c = canary
     },
-    api(path, query) {
+    api(path, query, req) {
       if (!c) return undefined
+      if (path === "/api/v1/entity-types") {
+        return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
+      }
+      if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create", "write"], readable: [c.visibleKey, "title"], writable: [c.visibleKey, "title"] } }
+      if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, schema: typeSchema() } }
+      // A submitted request: the answer carries the masked field only when the mask is gone.
+      if (path === `/api/v1/records/${c.type}` && req.method === "POST") return { status: 201, body: record() }
+      if (path === `/api/v1/records/${c.type}` && fixture !== "record not loaded") return { status: 200, body: { items: [record()], total: 1, total_state: "exact" } }
+      if (path === `/api/v1/records/${c.type}/${c.recordId}/comments`) {
+        return { status: 200, body: { items: [{ id: "c1", record_id: c.recordId, visibility: "public", body: `Reply ${c.visible}`, author_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", created_at: at }] } }
+      }
       const rec = `/api/v1/records/${c.type}/${c.recordId}`
       if (fixture === "record not loaded" && path.startsWith(rec)) return { status: 404, body: notFound }
       if (path === rec && fixture === "record get fails") return { status: 500, body: { ...notFound, type: "urn:nava:problem:internal", title: "internal", status: 500, code: "internal" } }
       if (path === rec) return { status: 200, body: record() }
+      if (path === rec + "/history" && fixture === "history fetch fails") return { status: 0, body: null, destroy: true }
+      if (path === rec + "/history" && fixture === "history redirect leak") return { status: 302, body: {}, headers: { location: rec + "/history-moved" } }
+      if (path === rec + "/history-moved") return { status: 200, body: { items: [{ at, actor_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", source: "api", action: "update", changed: [], after: { [c.maskedKey]: c.masked, [c.visibleKey]: c.visible } }] } }
       if (path === rec + "/history") return { status: 200, body: history() }
       if (path === "/api/v1/audit/entries" && query.get("subject_id") === c.recordId) {
         return { status: 200, body: fixture === "record not loaded" ? { items: [] } : audit() }

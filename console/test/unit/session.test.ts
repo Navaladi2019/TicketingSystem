@@ -200,6 +200,7 @@ describe("getToken: lazy single-flight refresh", () => {
 
   it("goes straight to the sign-in redirect when the refresh is refused, and never retries with the old token", async () => {
     const { h } = await signedIn({ expires_in: 300 })
+    h.session.markApiAccepted()
     h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
     h.clock.t += 280 * 1000
     h.redirects.length = 0
@@ -214,6 +215,7 @@ describe("getToken: lazy single-flight refresh", () => {
 
   it("a refused refresh starts exactly one sign-in redirect, however many callers wait", async () => {
     const { h } = await signedIn({ expires_in: 300 })
+    h.session.markApiAccepted()
     h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
     h.clock.t += 280 * 1000
     h.redirects.length = 0
@@ -243,8 +245,74 @@ describe("getToken: lazy single-flight refresh", () => {
     expect(h.refreshTokens).toHaveBeenCalledTimes(1)
   })
 
+  it("a 401 before any API call succeeded shows an error and does not redirect (TICK-1453)", async () => {
+    const { h } = await signedIn()
+    h.redirects.length = 0
+    h.session.expire()
+    await Promise.resolve()
+    expect(h.redirects).toEqual([])
+    expect(h.session.getSnapshot()).toMatchObject({ phase: "error", error: "refused" })
+    expect(h.clearCache).toHaveBeenCalled()
+  })
+
+  it("signing out from the refused screen posts Keycloak's logout with the ID token", async () => {
+    const { h } = await signedIn()
+    h.session.expire()
+    h.session.signOut()
+    expect(h.posts).toHaveLength(1)
+    expect(h.posts[0]!.fields.id_token_hint).toBeTruthy()
+    expect(h.session.getSnapshot().phase).toBe("signed-out")
+  })
+
+  it("a 401 while a refresh is running still keeps the ID token for the sign-out", async () => {
+    const { h } = await signedIn({ expires_in: 30 })
+    h.refreshTokens.mockReturnValue(new Promise(() => {})) // the refresh never answers
+    void h.session.getToken()
+    h.session.expire()
+    h.session.signOut()
+    expect(h.posts[0]!.fields.id_token_hint).toBeTruthy()
+  })
+
+  it("another tab's logout drops the kept ID token", async () => {
+    const { h } = await signedIn()
+    h.session.expire()
+    h.fromOtherTab({ type: "logout" })
+    h.session.signOut()
+    expect(h.posts).toEqual([])
+  })
+
+  it("a refused refresh clears the query cache", async () => {
+    const { h } = await signedIn({ expires_in: 30 })
+    h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
+    await h.session.getToken().catch(() => {})
+    expect(h.clearCache).toHaveBeenCalled()
+  })
+
+  it("a successful token refresh does not reset the accepted flag: a later 401 redirects once", async () => {
+    const { h } = await signedIn({ expires_in: 30 })
+    h.session.markApiAccepted()
+    h.refreshTokens.mockResolvedValue(tokenSet({ expires_in: 300 }))
+    await h.session.getToken() // refreshes
+    h.redirects.length = 0
+    h.session.expire()
+    await vi.waitFor(() => expect(h.redirects).toHaveLength(1))
+    expect(h.session.getSnapshot().error).toBeUndefined()
+  })
+
+  it("a refused token refresh before any API call succeeded shows the error, no redirect", async () => {
+    const { h } = await signedIn({ expires_in: 30 }) // under the refresh window: getToken() refreshes
+    h.redirects.length = 0
+    h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
+    await expect(h.session.getToken()).rejects.toBeInstanceOf(SessionEndedError)
+    expect(h.redirects).toEqual([])
+    expect(h.session.getSnapshot()).toMatchObject({ phase: "error", error: "refused" })
+    h.session.signOut()
+    expect(h.posts[0]!.fields.id_token_hint).toBeTruthy()
+  })
+
   it("a 401 that survived the retry ends the session with a sign-in redirect", async () => {
     const { h } = await signedIn()
+    h.session.markApiAccepted()
     h.redirects.length = 0
     h.session.expire()
     await vi.waitFor(() => expect(h.redirects).toHaveLength(1))

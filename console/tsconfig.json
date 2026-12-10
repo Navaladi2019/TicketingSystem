@@ -4,7 +4,7 @@
     "jsx": "react-jsx", "strict": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true,
     "allowImportingTsExtensions": true, "resolveJsonModule": true,
     "types": ["node", "vite/client", "@vitest/browser-playwright"],
-    "paths": { "~/*": ["./src/*"], "@/*": ["../ui/src/*"], "@nava/sdk": ["../sdk/ts/src/index.ts"] }
+    "paths": { "~/*": ["./src/*"], "@/*": ["../ui/src/*"], "@nava/sdk": ["../sdk/ts/src/index.ts"], "@nava/forms-core": ["../forms-core/src/index.ts"] }
   },
   "include": ["src", "test", "e2e", "*.ts"]
 }

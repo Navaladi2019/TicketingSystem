@@ -29,7 +29,7 @@ const PENDING_TTL_MS = 10 * 60_000
 export const CHANNEL_NAME = "nava-session"
 
 export type SessionPhase = "starting" | "authenticated" | "redirecting" | "signed-out" | "error"
-export type SessionError = "callback" | "organization" | "config"
+export type SessionError = "callback" | "organization" | "config" | "refused"
 
 export interface Claims {
   locale?: string
@@ -109,6 +109,12 @@ export function createSession(deps: SessionDeps) {
   // a refused refresh). A refresh that finishes under an older generation is discarded.
   let generation = 0
   let started: Promise<void> | null = null
+  // True once any API call has succeeded since this sign-in. In memory only (ADR-013 D3). A 401 before that
+  // means the platform never accepted this user, so redirecting would loop through Keycloak forever.
+  let apiAccepted = false
+  // The latest ID token, memory only. It outlives dropTokens() so the "refused" screen can sign out at Keycloak
+  // (ADR-013-E4); a refresh in flight does not hide it. Cleared by clearEverything() and signIn().
+  let heldIdToken: string | null = null
   let state: SessionState = { phase: "starting", claims: {} }
   const listeners = new Set<() => void>()
 
@@ -127,6 +133,7 @@ export function createSession(deps: SessionDeps) {
     const claims = decodeClaims(set_.id_token)
     if (expectedNonce !== undefined && claims.nonce !== expectedNonce) throw new Error("nonce mismatch")
     if (organizationCount(claims.organization) > 1) throw new OrganizationError()
+    heldIdToken = set_.id_token
     tokens = { access: set_.access_token, refresh: set_.refresh_token, id: set_.id_token, expiresAt: deps.now() + set_.expires_in * 1000 }
     const next: Claims = {}
     if (typeof claims.locale === "string") next.locale = claims.locale
@@ -135,6 +142,7 @@ export function createSession(deps: SessionDeps) {
   }
 
   async function signIn(returnPath: string, opts: { tenantAlias?: string; forceLogin?: boolean } = {}): Promise<void> {
+    heldIdToken = null
     const verifier = randomString(48)
     const nonce = randomString(16)
     const state_ = encodeState(randomString(16), safeReturnPath(returnPath, deps.origin))
@@ -170,6 +178,7 @@ export function createSession(deps: SessionDeps) {
     // Same guard as doRefresh(): a sign-out (here or in another tab) or a tenant switch while the
     // code is being exchanged owns the next step, and the late token set must not revive the session.
     const mine = generation
+    apiAccepted = false
     try {
       const fresh = await deps.exchangeCode(deps.config, { code, verifier: pending.verifier, redirectUri: `${deps.origin}/` })
       if (mine !== generation) return
@@ -200,9 +209,17 @@ export function createSession(deps: SessionDeps) {
     return started
   }
 
+  /** The platform never accepted this user: an error screen, not a redirect that Keycloak answers at once. */
+  function refuse(): void {
+    deps.clearCache()
+    set({ phase: "error", error: "refused", claims: {} })
+  }
+
   function endedBy(redirectBack: boolean): SessionEndedError {
     dropTokens()
-    if (redirectBack && state.phase !== "redirecting") {
+    if (redirectBack && !apiAccepted && state.phase === "authenticated") {
+      refuse()
+    } else if (redirectBack && state.phase !== "redirecting") {
       // Mark it now, not after signIn's first await, so a second caller sees one redirect under way.
       set({ phase: "redirecting", claims: {} })
       void signIn(here())
@@ -251,12 +268,13 @@ export function createSession(deps: SessionDeps) {
 
   function clearEverything(next: SessionPhase): void {
     dropTokens()
+    heldIdToken = null
     deps.clearCache()
     set({ phase: next, claims: {} })
   }
 
   function signOut(): void {
-    const idToken = tokens?.id
+    const idToken = heldIdToken ?? undefined
     clearEverything("signed-out")
     deps.channel?.post({ type: "logout" })
     // A form POST, so the ID token never appears in a URL, history entry or log.
@@ -274,6 +292,11 @@ export function createSession(deps: SessionDeps) {
     if (state.phase !== "authenticated") return
     dropTokens()
     deps.clearCache()
+    if (!apiAccepted) {
+      // Refused before any call worked: show an error; its button signs out at Keycloak (needs the ID token).
+      refuse()
+      return
+    }
     void signIn(here())
   }
 
@@ -288,6 +311,9 @@ export function createSession(deps: SessionDeps) {
     switchTenant,
     getToken,
     expire,
+    markApiAccepted: () => {
+      apiAccepted = true
+    },
     getSnapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -367,6 +393,7 @@ export const signIn = (returnPath: string) => need().signIn(returnPath)
 export const signOut = () => need().signOut()
 export const switchTenant = (alias?: string) => need().switchTenant(alias)
 export const expireSession = () => need().expire()
+export const markApiAccepted = () => need().markApiAccepted()
 
 export function useSession(): SessionState {
   const s = need()

@@ -62,7 +62,7 @@ deciders: Solution Architect (author); Technical Architect (round 1 CHANGES; rou
   - closed adapter and plugin schemas, checked by a CI lint;
   - rejection of URLs that contain userinfo;
   - a secret-shape scanner on config-domain diffs only.
-- **R7 · masks are applied at read time,** for the reader.
+- **R7 · masks are applied at read time,** for the reader. *(Amended by [ADR-015](ADR-015-category-fields.md) D7: when the reader may not read a type's category, the whole diff of an entry touching it or any category's field is redacted.)*
   - A masked pointer reached through `path`, `from` or a nested `value` becomes `{"redacted":"mask"}`. When it cannot be cut out cleanly, the whole op is redacted.
   - `diff_redacted` is computed per reader; it is not stored.
   - **`diff_salt` is returned only with an unredacted diff**, in both the read and the export.

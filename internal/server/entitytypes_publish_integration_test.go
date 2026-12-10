@@ -352,14 +352,10 @@ func TestPublishWritesCreateThenPublishEntries(t *testing.T) {
 		t.Fatalf("%d entries, want 2: %+v", len(rows), rows)
 	}
 	for i, want := range []string{"create", "publish"} {
-		var sum []byte
-		if err := e.super.QueryRow(t.Context(),
-			"SELECT schema_sha256 FROM entity_definition_versions WHERE tenant_id = $1 AND version = $2", e.a.id, i+1).Scan(&sum); err != nil {
-			t.Fatal(err)
-		}
+		sum := e.recomputed(t, i+1)
 		r := rows[i]
-		if r.Action != want || r.VersionAfter != int64(i+1) || r.Source != "user" || r.Actor != e.a.admin.PrincipalID || hex.EncodeToString(r.ContentSHA) != hex.EncodeToString(sum) {
-			t.Errorf("entry %d = %+v, want %s v%d with the version's schema_sha256", i, r, want, i+1)
+		if r.Action != want || r.VersionAfter != int64(i+1) || r.Source != "user" || r.Actor != e.a.admin.PrincipalID || hex.EncodeToString(r.ContentSHA) != sum {
+			t.Errorf("entry %d = %+v, want %s v%d with the hash of the version", i, r, want, i+1)
 		}
 	}
 	for i, r := range rows {
@@ -371,7 +367,7 @@ func TestPublishWritesCreateThenPublishEntries(t *testing.T) {
 	var v1, v2, stored string
 	for n, dst := range map[int]*string{1: &v1, 2: &v2} {
 		if err := e.super.QueryRow(t.Context(),
-			"SELECT schema::jsonb::text FROM entity_definition_versions WHERE tenant_id = $1 AND version = $2", e.a.id, n).Scan(dst); err != nil {
+			"SELECT jsonb_build_object('schema', schema::jsonb)::text FROM entity_definition_versions WHERE tenant_id = $1 AND version = $2", e.a.id, n).Scan(dst); err != nil {
 			t.Fatal(err)
 		}
 	}

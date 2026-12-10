@@ -6,6 +6,8 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-10: PLAN-015 gains S61, an admin screen for ticket categories (TICK-1471), and the v1 widget draws category fields in S60](decisions/2026-12-10-plan-015-product-review.md)
+- [2026-12-10: PLAN-015: ADR-015 lands as S59 (server, TICK-1460) after S50, then S60 (forms, TICK-1456) after S48](decisions/2026-12-10-plan-015-adr-015.md)
 - [2026-12-09: S46, `EnsureHostClient` refuses a host client without PKCE S256 instead of setting it; `tools/realm-upgrade` reconciles it (ADR-013 D3 drift, owner Solution Architect)](decisions/2026-12-09-s46-ensurehostclient-drift.md)
 - [2026-12-09: PLAN-014-E1 drafted: ADR-013-E1 lands as one backend task (TICK-1393) inside S46, after PR #1175](decisions/2026-12-09-plan-014-e1-adr-013-e1.md)
 - [2026-12-09: PLAN-014-A1 drafted: ADR-013-A1 lands as one task (TICK-1451) in a new story S58 (TICK-1450) after S46 merges](decisions/2026-12-09-plan-014-a1-adr-013-a1.md)

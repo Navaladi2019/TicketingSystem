@@ -5,8 +5,8 @@ status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
 adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3]
 stories: [S18, S21d, S12, S23, S33]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql]
-tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql]
+tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -140,6 +140,50 @@ column that is in `audited_columns` (so in the audit diff) or in
 `data`, and the promote and demote sweeps that rewrite only these columns are
 bookkeeping. See [Records](records.md#promoted-filter-slots-s21d-story-branch)
 and the [generated list](roles-and-grants.md#audited-and-exempt-tables).
+
+## What an entity type version's entry covers
+
+Creating a type and publishing a version each write one `config` entry for the
+whole version, not only its schema (ADR-004 R3, TICK-1455). The document is
+read from the stored row:
+
+| Member | What it is |
+|---|---|
+| `schema` | The JSON Schema |
+| `fixed_columns` | Which properties live in record columns |
+| `states` | The states and the moves allowed between them |
+| `layout` | The form layout, `null` when unset |
+| `number_format` | The pinned number format, `{id, version, compiled}`, `null` when unset |
+
+- **The diff** goes from the previous version's document to this one, so its
+  paths start with the member: `/schema/properties/note`, `/layout/pinned`.
+- **`content_sha256`** is the SHA-256 of that document's `jsonb::text`, with
+  `schema` replaced by `schema_sha256` (hex), so it covers the schema's exact
+  bytes. Altering any of these columns in a stored version makes the hash
+  differ. This query recomputes it, and shows the entry's beside it:
+
+```sql
+SELECT v.version, encode(a.content_sha256, 'hex') AS logged,
+       encode(sha256(convert_to(jsonb_build_object(
+         'schema_sha256', encode(sha256(convert_to(v.schema::text, 'UTF8')), 'hex'),
+         'fixed_columns', v.fixed_columns, 'states', v.states, 'layout', v.layout,
+         'number_format', CASE WHEN v.number_format_id IS NOT NULL THEN jsonb_build_object(
+           'id', v.number_format_id, 'version', v.number_format_version, 'compiled', v.number_compiled) END
+       )::text, 'UTF8')), 'hex') AS recomputed
+FROM entity_definition_versions v
+JOIN audit_log a ON a.tenant_id = v.tenant_id AND a.subject_id = v.definition_id
+ AND a.subject_type = 'entity_definition' AND a.version_after = v.version
+WHERE v.tenant_id = :'tenant' ORDER BY v.definition_id, v.version;
+```
+
+- **Secrets.** The scan of R6 covers every member, so a secret-shaped section
+  title is refused with `422 config_secret_in_content` at
+  `/definition/layout/sections/0/title`, and nothing is written.
+- **Onboarding's entry** has the same hash and no diff: `nava_onboard` cannot
+  read the stored version, so it hashes what it inserts.
+- **Older entries stay as they are**, because the log is sealed. One whose
+  `content_sha256` equals the version's `schema_sha256` proves the schema only,
+  and its diff paths start at the schema (`/properties/note`).
 
 ## Platform audit log
 

@@ -12,10 +12,10 @@ registered screen as the masked role. A screen fails when:
 
 - `CANARY-M` is in any response body, request, download body, DOM (form values included) or browser
   storage. It is looked for as plain text, JSON `\u`-escaped, URL-encoded (upper- and lower-case hex) and
-  base64.
+  base64 (also at byte offsets 1 and 2 of a larger value, such as a JWT segment).
 - the key `secret` is in a record-carrying response (`/api/v1/records/...`). It may still be in the
   schema, capabilities and `masked_field`. An audit diff may keep the op's path only with the value
-  `{"redacted":"mask"}`.
+  `{"redacted":"mask"}`, or a `remove` op with no value. A response body the browser cannot read is a violation unless the status is 3xx.
 - `CANARY-V` is not on the screen. This is the positive control: a screen that never loaded the record
   cannot pass.
 
@@ -60,9 +60,16 @@ nava-core does for the masked role:
 These tests are registered as `Browser` paths in `internal/tenancy/isolation`
 (`console_paths.go`). `TestBrowserPathsExist` fails if one is renamed, removed or skipped.
 
+## Registered screens
+
+The portal screens (S47) are registered in `screens.ts`: My requests, the raise form (it is submitted, so
+the `POST /records` response is read), and the request view (CANARY-V in the record, the history and the
+comments, each on its own). The type picker (`/portal/raise`) is left out on purpose: it lists type names
+and carries no record data, so it cannot show CANARY-V, and the walk's positive control would fail it.
+
 ## The test-only route
 
-S46 has no record screens yet, so the only registered screen is `/__canary/$type/$id`
+The first registered screen is the test-only route `/__canary/$type/$id`
 (`src/canary/route.tsx`). It loads the record, its history and its audit entries through `@nava/sdk` and
 renders every key and value returned. It exists only in `vite build --mode canary`, which writes to
 `dist-canary/`. Every other build compiles `__NAVA_CANARY__` to `false` and drops the route. Two checks
@@ -72,9 +79,21 @@ stop it from shipping:
 - `consolebundle.Check`, which refuses any bundle that holds `nava-canary-test-route`. `task
   console:embed` and nava-core at start-up both run it.
 
-When the first record screen lands (P14-10), it registers itself here, and the test-only route can be
-retired once real screens cover the record, history and audit. P14-17 walks every M1 screen and the
-export body on the real stack.
+The portal screens (P14-10) are registered here. The test-only route can be retired once real screens
+cover the record, history and audit. P14-17 walks the rest of the M1 screens and the export body.
+
+## The real stack
+
+The walk runs against the stub stack only. The real-stack seed (a canary type with a real mask on nava-core)
+and the walk against it are TICK-1389. Until then S47's portal masking is checked in the browser against
+the stub; nava-core's own mask tests cover the server side.
+
+## Responses the walk cannot read (N4)
+
+Every response is read in a route handler before the page sees it. A request whose own fetch fails is
+recorded as unreadable, and so is a response to a request Playwright does not route (every target of a
+redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
+spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
 
 ## Running it
 

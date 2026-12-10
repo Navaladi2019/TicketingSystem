@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-015 explained: category fields</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-10</span> <span class="src">ADR-015 · issue TICK-1457 · RFC-037 rev 1</span>
+<h1>One ticket type, with different fields for each category</h1>
+<blockquote><strong>The decision.</strong> A ticket type such as Incident can have categories, and each category adds its own fields. All tickets stay in one list with one number series. If a ticket changes category, its old values are kept and come back if it returns.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Ask for the right details on each kind of ticket: the device model for a hardware problem, the app name for a software one.</td></tr>
+<tr><td><strong>Today</strong></td><td>An admin has two poor choices. Show every field on every ticket, or make a separate ticket type for each category, which splits the list of tickets, the numbering and the rules about who can see what.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The admin lists extra fields under each category. The form shows them when that category is chosen, and the server refuses a new ticket that leaves out a required one.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Admins can set up categories. People who raise or work on tickets see shorter, more relevant forms. Ticket types without categories do not change.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Older tickets may lack a field that became required later. Changing a ticket's category hides the old category's values until it changes back, even values that person is not allowed to edit.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Midway: tests show the server refusing a hardware ticket with no device model. At the end: raise a hardware ticket, switch it to software and back, and the device model is still there. Someone not allowed to see the category cannot work it out from any screen or error.</td></tr>
+</table>
+
+<h2>2. How it fits together</h2>
+<figure>
+<svg viewBox="0 0 720 210" role="img" aria-label="Incident holds shared fields; Hardware, Software and Network each add their own; all tickets go to one list">
+<rect x="10" y="60" width="170" height="90" rx="8" fill="#f6f8fa" stroke="#0969da"/>
+<text x="95" y="85" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">Incident</text>
+<text x="95" y="107" font-size="12" text-anchor="middle" fill="#59636e">shared fields: title,</text>
+<text x="95" y="123" font-size="12" text-anchor="middle" fill="#59636e">priority, category</text>
+<g stroke="#59636e" stroke-width="1.5"><line x1="180" y1="105" x2="260" y2="35"/><line x1="180" y1="105" x2="260" y2="105"/><line x1="180" y1="105" x2="260" y2="175"/><line x1="480" y1="35" x2="560" y2="105"/><line x1="480" y1="105" x2="560" y2="105"/><line x1="480" y1="175" x2="560" y2="105"/></g>
+<rect x="260" y="10" width="220" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="370" y="40" font-size="12" text-anchor="middle" fill="#1f2328">Hardware + device model</text>
+<rect x="260" y="80" width="220" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="370" y="110" font-size="12" text-anchor="middle" fill="#1f2328">Software + app name</text>
+<rect x="260" y="150" width="220" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="370" y="180" font-size="12" text-anchor="middle" fill="#1f2328">Network + site</text>
+<rect x="560" y="75" width="150" height="60" rx="8" fill="#fff" stroke="#0969da"/><text x="635" y="100" font-size="12" text-anchor="middle" fill="#1f2328">One ticket list,</text><text x="635" y="117" font-size="12" text-anchor="middle" fill="#1f2328">one number series</text>
+</svg>
+<figcaption>Every ticket has the shared fields plus those of its own category.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 720 110" role="img" aria-label="Changing category from Hardware to Software sets the device model aside; changing back restores it">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="10" y="25" width="180" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="100" y="50" font-size="12" text-anchor="middle" fill="#1f2328">Hardware</text><text x="100" y="68" font-size="12" text-anchor="middle" fill="#59636e">device model: X1</text>
+<rect x="270" y="25" width="180" height="60" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="360" y="50" font-size="12" text-anchor="middle" fill="#1f2328">Software, app name: Mail</text><text x="360" y="68" font-size="12" text-anchor="middle" fill="#59636e">set aside: X1</text>
+<rect x="530" y="25" width="180" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="620" y="50" font-size="12" text-anchor="middle" fill="#1f2328">Hardware again</text><text x="620" y="68" font-size="12" text-anchor="middle" fill="#59636e">X1 restored; Mail set aside</text>
+<g stroke="#59636e" stroke-width="1.5"><line x1="190" y1="55" x2="268" y2="55" marker-end="url(#a)"/><line x1="450" y1="55" x2="528" y2="55" marker-end="url(#a)"/></g>
+</svg>
+<figcaption>Set-aside values stay on the ticket but are not shown or searched.</figcaption>
+</figure>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td>A. One field list with show, hide and require rules</td><td class="bad">Rejected</td><td>We tested it. The rules work, but once the ticket type is published, the platform refuses every later change to a "required" rule.</td></tr>
+<tr><td><strong>B. Extra fields per category, inside the ticket type</strong></td><td class="good">Chosen</td><td>One list, one number series, one set of access rules. Adding a field to one category does not touch tickets in the others.</td></tr>
+<tr><td>C. A separate ticket type per category</td><td class="bad">Rejected</td><td>Splits the list, the numbering and the access rules. Still the right choice when categories need different stages.</td></tr>
+</table>
+
+<h2>4. The decision in detail</h2>
+<ul>
+<li><strong>Required means "from now on".</strong> A category's required field is checked when a ticket is created or moved into the category, and nobody can blank it afterwards. Older tickets can still be edited without it. In return, admins can add a required field at any time without updating old tickets.</li>
+<li><strong>One name, one field.</strong> Two categories can share a field only if it is defined identically in both.</li>
+<li><strong>A hidden category stays hidden.</strong> A user who may not see the category sees none of its fields. The audit log (the permanent record of changes) hides the detail of any change that would give it away.</li>
+<li><strong>Customers stay separate.</strong> The server keeps prepared checks in memory, shared across customers. Categories become part of the key that finds them, so one customer's rules can never be used for another's tickets.</li>
+<li><strong>Search limits.</strong> Up to 5 searchable fields, counted as the shared ones plus the largest category's. Today the 5 cover the whole type.</li>
+<li><strong>Not yet:</strong> access rules that depend on category, categories inside categories, different stages per category, and converting a type that already keeps all its fields in one list.</li>
+</ul>
+
+<h2>5. How it ships</h2>
+<p>One database change adds two empty columns, with no rewrite of existing tickets. Setting up categories stays switched off until every server runs the new version, because an older server would drop them. The form work (TICK-1456) follows, reduced in scope.</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>Older tickets may lack a required field</td><td>Otherwise adding one would block edits to every old ticket.</td><td>A customer needs it enforced on them</td></tr>
+<tr><td>Set-aside values cannot be seen or deleted by anyone</td><td>There is no feature yet to erase a person's data. When it is built, it must clear these too.</td><td>That work starts</td></tr>
+<tr><td>Changing category can hide a value the user may not edit, or bring back an outdated one</td><td>An admin can stop it by limiting who may change the category.</td><td>A customer uses such a field for approvals</td></tr>
+<tr><td>Some costs are not measured</td><td>Earlier tests of saving tickets showed a 3–6% difference at 10 searchable fields, within the noise. The new limit of 15 is an estimate.</td><td>Saves slow down</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<ul>
+<li>A small test of option A on the current code (<code>docs/adr/ADR-015/spikes/desk/</code>).</li>
+<li>Three reviews, by the Technical Architect, the database specialist and the security reviewer. All found option B sound, and all their blocking points are in this design (<code>docs/adr/ADR-015/critique/</code>).</li>
+<li>Nothing is built yet, so there are no feature tests. The tests required are listed in the ADR.</li>
+</ul>
+</main></body></html>

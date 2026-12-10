@@ -2,6 +2,21 @@
   "name": "@nava/forms-core",
   "version": "1.0.0-alpha.1",
   "private": true,
+  "description": "Framework-free schema -> field model and ADR-007 D8 rule interpreter, shared by the widget and the console (ADR-013 D1).",
   "type": "module",
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": { "types": "./src/index.ts", "default": "./src/index.ts" }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "lint": "npm run typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "typescript": "5.9.3"
+  }
 }

@@ -41,6 +41,15 @@ export function TimeZoneDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     if (open) setChoice(saved ?? TENANT_DEFAULT)
   }, [open, saved])
 
+  // Each opening is a new submission: no old error and no old Idempotency-Key (a reused key could answer 409).
+  React.useEffect(() => {
+    if (open) {
+      setFieldError(null)
+      setFormError(null)
+      key.current = null
+    }
+  }, [open])
+
   const save = useMutation({
     mutationFn: (zone: string | null) => {
       key.current ??= globalThis.crypto.randomUUID()
@@ -112,6 +121,11 @@ export function TimeZoneDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             {fieldError ? <FieldError id={errorId}>{fieldError}</FieldError> : null}
           </div>
           {formError ? <FieldError>{formError}</FieldError> : null}
+          {mine.isError ? (
+            <p role="alert" data-testid="time-zone-load-failed" className="text-sm text-destructive">
+              {t("profile.timeZone.loadFailed")}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("profile.timeZone.cancel")}
