@@ -275,6 +275,36 @@ describe("my requests", () => {
 })
 
 describe("request view", () => {
+  describe("principal references among the details (TICK-1469)", () => {
+    const other = "11111111-2222-4333-8444-555555555555"
+    const view = (data: Record<string, unknown>, principals: { id: string; kind: "user"; display_name: string | null }[]) => {
+      const r = rec(8, { short_description: "Printer on fire", ...data })
+      return { r, ...fakeApi({ ...requester, records: [r], principals }) }
+    }
+    it("shows the requester's and assignee's names, not their ids", async () => {
+      const { r, api } = view({ requester: ME.user_id, assignee: other }, [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }, { id: other, kind: "user", display_name: "Grace Hopper" }])
+      await renderApp(api, `/portal/requests/incident/${r.id}`)
+      await expect.poll(() => document.querySelector('[data-testid="request-details"]')?.textContent).toContain("Ada Lovelace")
+      const text = document.querySelector('[data-testid="request-details"]')!.textContent!
+      expect(text).toContain("Grace Hopper")
+      expect(text).not.toContain(ME.user_id)
+      expect(text).not.toContain(other)
+    })
+    it("shows User + short id for an id that does not resolve", async () => {
+      const { r, api } = view({ requester: other }, [])
+      await renderApp(api, `/portal/requests/incident/${r.id}`)
+      await expect.poll(() => document.querySelector('[data-testid="request-details"]')?.textContent).toContain("User 11111111")
+      expect(document.querySelector('[data-testid="request-details"]')!.textContent).not.toContain(other)
+    })
+    it("leaves a field the API left out absent, with no placeholder", async () => {
+      const { r, api } = view({ requester: ME.user_id }, [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }])
+      await renderApp(api, `/portal/requests/incident/${r.id}`)
+      await expect.poll(() => document.querySelector('[data-testid="request-details"]')?.textContent).toContain("Ada Lovelace")
+      const text = document.querySelector('[data-testid="request-details"]')!.textContent!
+      expect(text).not.toContain("Assignee")
+    })
+  })
+
   const record = rec(7, { short_description: "Printer on fire", priority: 2 })
   const comment = (id: string, body: string, visibility = "public") => ({ id, record_id: record.id, visibility, body, author_id: ME.user_id, created_at: "2026-12-01T10:30:00Z" })
   const path = `/portal/requests/incident/${record.id}`

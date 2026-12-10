@@ -51,7 +51,7 @@ test("AC1-AC3: the requester raises an incident, sees it listed, and reads publi
   await shot(page, "ac2-created")
 
   // AC3: listed; public comments only; history with names.
-  await page.getByRole("link", { name: "My requests" }).click()
+  await page.getByTestId("request-view").getByRole("link", { name: "My requests" }).click()
   await expect(page.getByTestId("my-requests")).toContainText(number)
   await shot(page, "ac3-my-requests")
   const recordId = process.env.S47_RECORD_ID
