@@ -12,10 +12,10 @@ registered screen as the masked role. A screen fails when:
 
 - `CANARY-M` is in any response body, request, download body, DOM (form values included) or browser
   storage. It is looked for as plain text, JSON `\u`-escaped, URL-encoded (upper- and lower-case hex) and
-  base64.
+  base64 (also at byte offsets 1 and 2 of a larger value, such as a JWT segment).
 - the key `secret` is in a record-carrying response (`/api/v1/records/...`). It may still be in the
   schema, capabilities and `masked_field`. An audit diff may keep the op's path only with the value
-  `{"redacted":"mask"}`.
+  `{"redacted":"mask"}`, or a `remove` op with no value. A response body the browser cannot read is a violation unless the status is 3xx.
 - `CANARY-V` is not on the screen. This is the positive control: a screen that never loaded the record
   cannot pass.
 

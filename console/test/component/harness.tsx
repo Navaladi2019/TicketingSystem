@@ -3,7 +3,7 @@ import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
 import { UiLabelsProvider } from "@nava/ui"
-import type { components, NavaClient } from "@nava/sdk"
+import { NavaProblem, type components, type NavaClient } from "@nava/sdk"
 import axe from "axe-core"
 import { render } from "vitest-browser-react"
 
@@ -25,8 +25,68 @@ export const ME: Me = {
 }
 
 /** An SDK stand-in typed from the generated schema: every method exists, calls are recorded. */
-export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Error; principals?: components["schemas"]["PrincipalName"][] } = {}) {
-  const calls = { principals: [] as string[][], timeZone: 0 }
+type NavaRecord = components["schemas"]["Record"]
+type Comment = components["schemas"]["Comment"]
+type RecordChange = components["schemas"]["RecordChange"]
+
+export interface FakeType {
+  key: string
+  name: string
+  ops: string[]
+  writable?: string[]
+  schema?: Record<string, unknown>
+}
+
+/** The seeded Incident type of the story: a requester raises and reads it, a fulfiller also writes. */
+export const INCIDENT_SCHEMA = {
+  type: "object",
+  required: ["title"],
+  properties: {
+    title: { type: "string", title: "Title" },
+    description: { type: "string", title: "Description", "x-nava-widget": "textarea" },
+    priority: { type: "string", title: "Priority", enum: ["low", "medium", "high"] },
+  },
+}
+export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops: ["read", "create"], writable: ["title", "description", "priority"], schema: INCIDENT_SCHEMA }
+export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "write", "create", "internal"] }
+
+export interface FakeOver {
+  me?: Partial<Me> | Error
+  timeZone?: string | Error
+  principals?: components["schemas"]["PrincipalName"][]
+  types?: FakeType[]
+  records?: NavaRecord[]
+  pageSize?: number
+  comments?: Comment[]
+  history?: RecordChange[]
+  create?: (data: Record<string, unknown>, key: string | undefined) => Promise<NavaRecord> | NavaRecord
+  addComment?: (body: string, key: string | undefined) => Promise<Comment> | Comment
+  getRecord?: Error
+}
+
+export const rec = (n: number, data: Record<string, unknown> = { title: "Printer on fire" }): NavaRecord => ({
+  id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  number: `INC${String(n).padStart(4, "0")}`,
+  version: 1,
+  schema_version: 1,
+  state: "new",
+  data,
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+})
+
+export function fakeApi(over: FakeOver = {}) {
+  const types = over.types ?? [FULFILLER_TYPE]
+  const calls = {
+    principals: [] as string[][],
+    timeZone: 0,
+    list: [] as { type: string; filter: unknown; cursor: string | undefined }[],
+    create: [] as { type: string; data: Record<string, unknown>; key: string | undefined }[],
+    comments: [] as { body: string; key: string | undefined; visibility: string | undefined }[],
+    get: 0,
+    history: 0,
+    capabilities: 0,
+  }
   const api: NavaClient = {
     me: {
       get: async () => {
@@ -49,18 +109,43 @@ export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Er
     },
     records: {
       list: async function* () {},
-      listPage: async () => ({ items: [], next_cursor: null, total: 0, total_state: "exact" }),
-      get: async () => {
-        throw new Error("not used")
+      listPage: async (type, o) => {
+        calls.list.push({ type, filter: o?.filter, cursor: o?.cursor })
+        const all = over.records ?? []
+        const size = over.pageSize ?? 100
+        const from = o?.cursor ? Number(o.cursor) : 0
+        const items = all.slice(from, from + size)
+        const next = from + size < all.length ? { next_cursor: String(from + size) } : {}
+        return { items, ...next, total: all.length, total_state: "exact" } as never
       },
-      create: async () => {
-        throw new Error("not used")
+      get: async (_type, id) => {
+        calls.get++
+        if (over.getRecord) throw over.getRecord
+        const record = (over.records ?? []).find((r) => r.id === id)
+        if (!record) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
+        return { record, version: record.version }
+      },
+      create: async (type, data, o) => {
+        calls.create.push({ type, data, key: o?.idempotencyKey })
+        if (over.create) return over.create(data, o?.idempotencyKey)
+        const made = rec(900 + (over.records?.length ?? 0), data)
+        over.records = [...(over.records ?? []), made]
+        return made
       },
       update: async () => {
         throw new Error("not used")
       },
       history: async () => {
-        throw new Error("not used")
+        calls.history++
+        return { items: over.history ?? [] }
+      },
+      comments: {
+        list: async () => ({ items: over.comments ?? [] }),
+        add: async (_t, _i, body, o) => {
+          calls.comments.push({ body, key: o?.idempotencyKey, visibility: o?.visibility })
+          if (over.addComment) return over.addComment(body, o?.idempotencyKey)
+          return { id: "c-new", record_id: "r", visibility: "public", body, author_id: ME.user_id, created_at: "2026-12-01T11:00:00Z" }
+        },
       },
     },
     audit: {
@@ -69,8 +154,17 @@ export function fakeApi(over: { me?: Partial<Me> | Error; timeZone?: string | Er
       },
     },
     entityTypes: {
-      get: async () => {
-        throw new Error("not used")
+      get: async (key) => {
+        const t = types.find((x) => x.key === key)
+        if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
+        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA } as never
+      },
+      list: async () => ({ items: types.map((t) => ({ key: t.key, name: t.name, number_prefix: "INC", numbering_mode: "gaps" as const, current_version: 1, updated_at: "2026-12-01T10:00:00Z" })) }),
+      capabilities: async (key) => {
+        calls.capabilities++
+        const t = types.find((x) => x.key === key)
+        if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
+        return { ops: t.ops, readable: Object.keys((t.schema ?? INCIDENT_SCHEMA).properties as object), writable: t.writable ?? [] }
       },
     },
   }

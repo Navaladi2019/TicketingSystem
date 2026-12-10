@@ -1,0 +1,86 @@
+// TICK-1382: the CI-C8 portal journey and the keyboard-only raise on the built console against the stub
+// (a stateful stand-in for records and comments), in Chromium, Firefox and WebKit. The real-stack run of
+// the same journey is portal-stack.spec.ts.
+import { fileURLToPath } from "node:url"
+
+import { expect, test } from "./guards/fixture.ts"
+import { keyboardRaise, portalJourney } from "./portal/journey.ts"
+import { startStub, TENANTS, type Stub } from "./stub-server.ts"
+
+const dist = fileURLToPath(new URL("../dist", import.meta.url))
+const ME = "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff"
+const at = "2026-12-01T10:00:00Z"
+
+let stub: Stub | undefined
+test.afterEach(() => void stub?.server.close())
+
+/** records and comments in memory; a repeated Idempotency-Key returns the first answer. */
+function portalApi() {
+  const records: Record<string, unknown>[] = []
+  const comments: Record<string, unknown>[] = []
+  const stored = new Map<string, unknown>()
+  const schema = { type: "object", required: ["title"], properties: { title: { type: "string", title: "Title" }, priority: { type: "string", title: "Priority", enum: ["low", "high"] } } }
+  const api: NonNullable<Parameters<typeof startStub>[0]["api"]> = (path, _q, req) => {
+    const key = String(req.headers["idempotency-key"] ?? "")
+    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create"], readable: ["title", "priority"], writable: ["title", "priority"] } }
+    if (path === "/api/v1/entity-types/incident") return { status: 200, body: { key: "incident", name: "Incident", version: 1, current: true, schema } }
+    if (path === "/api/v1/records/incident" && req.method === "POST") {
+      if (!stored.has(key)) {
+        const n = records.length + 1
+        records.push({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, number: `INC${String(n).padStart(4, "0")}`, version: 1, schema_version: 1, state: "new", data: (req.body as { data: object }).data, created_at: at, updated_at: at })
+        stored.set(key, records[n - 1])
+      }
+      return { status: 201, body: stored.get(key) }
+    }
+    if (path === "/api/v1/records/incident") return { status: 200, body: { items: records, total: records.length, total_state: "exact" } }
+    const m = /^\/api\/v1\/records\/incident\/([^/]+)(\/history|\/comments)?$/.exec(path)
+    if (m) {
+      const rec = records.find((r) => r.id === m[1])
+      if (!rec) return { status: 404, body: { type: "urn:nava:problem:not_found", title: "not found", status: 404, code: "not_found", detail: "" } }
+      if (m[2] === "/history") return { status: 200, body: { items: [{ at, actor_id: ME, source: "api", action: "create", changed: [], after: rec.data }] } }
+      if (m[2] === "/comments" && req.method === "POST") {
+        if (!stored.has(key)) {
+          const c = { id: `c${comments.length}`, record_id: rec.id, visibility: "public", body: (req.body as { body: string }).body, author_id: ME, created_at: at }
+          comments.push(c)
+          stored.set(key, c)
+        }
+        return { status: 201, body: stored.get(key) }
+      }
+      if (m[2] === "/comments") return { status: 200, body: { items: comments } }
+      return { status: 200, body: rec }
+    }
+    if (path === "/api/v1/principals") return { status: 200, body: { items: [{ id: ME, kind: "user", display_name: "Ada Lovelace" }] } }
+    return undefined
+  }
+  return api
+}
+
+async function begin(guard: import("./guards/fixture.ts").Guard) {
+  stub = await startStub({ dist, ops: ["read", "create"], api: portalApi() })
+  guard.setOrigins(stub.url, `${stub.url}/realms/nava`)
+  guard.forbid(TENANTS.acme.tenant_display_name)
+  return stub
+}
+
+test("CI-C8 portal journey (stub): raise, my requests, open, comment; double click creates one record; axe at every state", async ({ guard }) => {
+  test.slow()
+  const s = await begin(guard)
+  const { number } = await portalJourney({
+    guard,
+    base: s.url,
+    title: "Printer on fire",
+    signIn: async (page) => {
+      await page.goto(s.url + "/portal")
+      await expect(page.getByTestId("account-menu")).toBeVisible()
+    },
+  })
+  expect(number).toBe("INC0001")
+})
+
+test("CI-C7 portal: raise by keyboard alone", async ({ guard }) => {
+  test.slow()
+  const s = await begin(guard)
+  await guard.page.goto(s.url + "/portal")
+  await expect(guard.page.getByTestId("account-menu")).toBeVisible()
+  await keyboardRaise(guard, s.url, "From the keyboard")
+})

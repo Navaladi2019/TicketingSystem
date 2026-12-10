@@ -17,3 +17,33 @@ registerScreen(
     }
   },
 )
+
+// S47 portal screens (TICK-1382). Each shows CANARY-V and, as the masked role, never CANARY-M or the key.
+registerScreen(
+  "portal: my requests (S47)",
+  () => "/portal",
+  async (page, c) => {
+    await expect(page.getByTestId("my-requests")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+registerScreen(
+  "portal: raise a request (S47)",
+  (c) => `/portal/raise/${c.type}`,
+  async (page, c) => {
+    await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
+    // The masked field is not in capabilities.writable, so the form must not offer it.
+    await expect(page.getByLabel(c.maskedKey)).toHaveCount(0)
+  },
+)
+
+registerScreen(
+  "portal: request view (S47)",
+  (c) => `/portal/requests/${c.type}/${c.recordId}`,
+  async (page, c) => {
+    await expect(page.getByTestId("request-details")).toContainText(c.visible, { timeout: 5_000 })
+    await expect(page.getByTestId("request-history")).toBeVisible()
+    await expect(page.getByTestId("request-comments")).toBeVisible()
+    await page.getByRole("heading", { name: "History" }).waitFor()
+  },
+)

@@ -20,7 +20,7 @@ import { BriefcaseIcon, InboxIcon, SettingsIcon } from "lucide-react"
 import { signOut, switchTenant } from "~/auth/session"
 import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
-import { areasFor, useMe, type Area } from "~/hooks/useMe"
+import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { NavaProblem, type Me } from "@nava/sdk"
 import { ApiErrorState, NoAccessState, Spinner } from "~/states/states"
@@ -148,12 +148,16 @@ export function Shell({ navSections = {} }: { navSections?: NavSections }) {
       </div>
     )
   }
-  const areas = areasFor(me.data)
+  return <ShellBody me={me.data} navSections={navSections} currentArea={currentArea} />
+}
+
+function ShellBody({ me, navSections, currentArea }: { me: Me; navSections: NavSections; currentArea: Area | undefined }) {
+  const { areas } = useAreas(me)
   return (
     <SidebarProvider defaultOpen={typeof window === "undefined" ? true : window.innerWidth >= 1024}>
-      <Nav areas={areas} me={me.data} sections={currentArea ? navSections[currentArea] : null} />
+      <Nav areas={areas} me={me} sections={currentArea ? navSections[currentArea] : null} />
       <SidebarInset>
-        <Header me={me.data} areas={areas} />
+        <Header me={me} areas={areas} />
         <main className="flex-1 p-6">
           <Outlet />
         </main>

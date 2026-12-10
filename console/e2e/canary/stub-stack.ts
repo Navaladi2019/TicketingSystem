@@ -9,7 +9,7 @@
 import type { StubOptions } from "../stub-server.ts"
 import type { Canary, CanaryStack } from "./harness.ts"
 
-export type Fixture = "masked" | "mask removed" | "record not loaded" | "record get fails"
+export type Fixture = "masked" | "remove op" | "mask removed" | "record not loaded" | "record get fails"
 
 export interface StubCanaryStack extends CanaryStack {
   /** The /api/v1 hook to pass to startStub. */
@@ -59,11 +59,26 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
         diff_nul_escaped: false,
         diff_redacted: fixture !== "mask removed",
         diff: [
-          { op: "replace", path: `/data/${c!.maskedKey}`, value: fixture === "mask removed" ? c!.masked : { redacted: "mask" } },
+          fixture === "remove op"
+            ? { op: "remove", path: `/data/${c!.maskedKey}` } // nava-core returns a masked remove unchanged: no value (N2)
+            : { op: "replace", path: `/data/${c!.maskedKey}`, value: fixture === "mask removed" ? c!.masked : { redacted: "mask" } },
           { op: "replace", path: `/data/${c!.visibleKey}`, value: c!.visible },
         ],
       },
     ],
+  })
+
+  // The type as the masked role sees it: `secret` is in the schema (the schema is not masked) but not in
+  // capabilities.writable, so the raise form must not offer it. `visible` is titled with the canary so the
+  // raise form, which carries no record, still shows CANARY-V.
+  const typeSchema = () => ({
+    type: "object",
+    required: ["title"],
+    properties: {
+      [c!.visibleKey]: { type: "string", title: c!.visible },
+      title: { type: "string", title: "Title" },
+      [c!.maskedKey]: { type: "string", title: c!.maskedKey },
+    },
   })
 
   return {
@@ -72,6 +87,13 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
     },
     api(path, query) {
       if (!c) return undefined
+      if (path === "/api/v1/entity-types") {
+        return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
+      }
+      if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create"], readable: [c.visibleKey, "title"], writable: [c.visibleKey, "title"] } }
+      if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, schema: typeSchema() } }
+      if (path === `/api/v1/records/${c.type}` && fixture !== "record not loaded") return { status: 200, body: { items: [record()], total: 1, total_state: "exact" } }
+      if (path === `/api/v1/records/${c.type}/${c.recordId}/comments`) return { status: 200, body: { items: [] } }
       const rec = `/api/v1/records/${c.type}/${c.recordId}`
       if (fixture === "record not loaded" && path.startsWith(rec)) return { status: 404, body: notFound }
       if (path === rec && fixture === "record get fails") return { status: 500, body: { ...notFound, type: "urn:nava:problem:internal", title: "internal", status: 500, code: "internal" } }

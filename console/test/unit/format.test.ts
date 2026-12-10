@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { areasFor } from "~/hooks/useMe"
+import { areasFor, canFulfil } from "~/hooks/useMe"
 import { safeLabel, shortId } from "~/hooks/names"
 import { chunk, nameOrFallback } from "~/hooks/usePrincipalNames"
 import { createTranslator, labelOf, resolveLocale } from "~/i18n/i18n"
@@ -70,11 +70,17 @@ describe("tenant time zone", () => {
 
 describe("nav areas", () => {
   const groups = (...paths: string[]) => ({ group_paths: paths.map((path, i) => ({ id: String(i), path })) })
-  it("shows Portal to everyone, Workspace to group members, Admin to admins", () => {
-    expect(areasFor(groups())).toEqual(["portal"])
-    expect(areasFor(groups("/service-desk"))).toEqual(["portal", "workspace"])
-    expect(areasFor(groups("admins"))).toEqual(["portal", "admin"])
-    expect(areasFor(groups("/admins", "/service-desk"))).toEqual(["portal", "workspace", "admin"])
+  it("shows Portal to everyone, Workspace to a fulfiller (write on a type), Admin to admins", () => {
+    expect(areasFor(groups(), false)).toEqual(["portal"])
+    expect(areasFor(groups("/requesters", "/ou/EMEA"), false)).toEqual(["portal"]) // in groups, but a requester
+    expect(areasFor(groups("/service-desk"), true)).toEqual(["portal", "workspace"])
+    expect(areasFor(groups("admins"), false)).toEqual(["portal", "admin"])
+    expect(areasFor(groups("/admins", "/service-desk"), true)).toEqual(["portal", "workspace", "admin"])
+  })
+  it("tells a fulfiller from a requester by the ACL op write", () => {
+    expect(canFulfil([{ ops: ["read", "create"] }])).toBe(false)
+    expect(canFulfil([{ ops: ["read", "create"] }, undefined, { ops: ["read", "write"] }])).toBe(true)
+    expect(canFulfil([])).toBe(false)
   })
 })
 

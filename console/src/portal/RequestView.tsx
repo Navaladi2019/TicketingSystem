@@ -1,0 +1,238 @@
+import * as React from "react"
+import { Link } from "@tanstack/react-router"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { Button, Textarea } from "@nava/ui"
+
+import { useApi } from "~/api/context"
+import { signIn } from "~/auth/session"
+import { useMe } from "~/hooks/useMe"
+import { usePrincipalNames } from "~/hooks/usePrincipalNames"
+import { TenantDateTime } from "~/i18n/TenantDateTime"
+import { useT, type Translate } from "~/i18n/i18n"
+import { ApiErrorState, Spinner } from "~/states/states"
+import { LIVE, useTypeSchema } from "./data"
+import { labelOfProperty } from "./SchemaForm"
+
+/** A value as text. Only keys the response carries reach here: a masked field is absent, never a placeholder. */
+function ValueText({ schema, value, t }: { schema: JsonSchema | undefined; value: unknown; t: Translate }) {
+  if (typeof value === "boolean") return <>{value ? t("portal.request.yes") : t("portal.request.no")}</>
+  if (typeof value === "string" && schema && fieldKind(schema) === "date-time") return <TenantDateTime value={value} />
+  if (schema) {
+    const opt = optionsOf(schema)?.find((o) => o.value === value)
+    if (opt) return <>{opt.label}</>
+  }
+  if (isRecord(value)) {
+    const props = isRecord(schema?.properties) ? schema.properties : {}
+    return (
+      <dl className="ml-3 flex flex-col gap-1">
+        {Object.entries(value).map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-sm text-muted-foreground">{labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {})}</dt>
+            <dd>
+              <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={v} t={t} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  return <>{typeof value === "string" || typeof value === "number" ? String(value) : JSON.stringify(value)}</>
+}
+
+function Details({ schema, data }: { schema: JsonSchema | undefined; data: Record<string, unknown> }) {
+  const t = useT()
+  const props = isRecord(schema?.properties) ? schema.properties : {}
+  const keys = [...Object.keys(props).filter((k) => k in data), ...Object.keys(data).filter((k) => !(k in props))]
+  return (
+    <dl className="flex flex-col gap-3" data-testid="request-details">
+      {keys.map((k) => (
+        <div key={k}>
+          <dt className="text-sm text-muted-foreground">{labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {})}</dt>
+          <dd className="whitespace-pre-wrap break-words">
+            <ValueText schema={isRecord(props[k]) ? props[k] : undefined} value={data[k]} t={t} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: string }) {
+  const t = useT()
+  const api = useApi()
+  const qc = useQueryClient()
+  const key = React.useRef<string | null>(null)
+  const inFlight = React.useRef(false)
+  const [body, setBody] = React.useState("")
+  const [failed, setFailed] = React.useState(false)
+  const q = useInfiniteQuery({
+    queryKey: ["request-comments", tenantId, type, id],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => api.records.comments.list(type, id, pageParam ? { cursor: pageParam } : {}),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    ...LIVE,
+  })
+  // The portal shows public comments only, whatever the response carries.
+  const items = (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public")
+  const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
+  const add = useMutation({
+    mutationFn: async (text: string) => {
+      key.current ??= globalThis.crypto.randomUUID()
+      try {
+        return await api.records.comments.add(type, id, text, { visibility: "public", idempotencyKey: key.current })
+      } finally {
+        inFlight.current = false
+      }
+    },
+    onSuccess: () => {
+      key.current = null
+      setBody("")
+      setFailed(false)
+      void qc.invalidateQueries({ queryKey: ["request-comments", tenantId, type, id] })
+      void qc.invalidateQueries({ queryKey: ["request-history", tenantId, type, id] })
+    },
+    onError: () => setFailed(true),
+  })
+  const tooLong = body.length > 65536
+  return (
+    <section aria-labelledby="comments-h" className="flex flex-col gap-3" data-testid="request-comments">
+      <h2 id="comments-h" className="text-lg font-semibold">
+        {t("portal.request.comments")}
+      </h2>
+      {q.isPending ? <Spinner /> : null}
+      {q.isError ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
+      {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.comments.empty")}</p> : null}
+      <ol className="flex flex-col gap-3">
+        {items.map((c) => (
+          <li key={c.id} className="rounded-lg border p-3">
+            <p className="text-sm text-muted-foreground">
+              {names.nameOf(c.author_id)} · <TenantDateTime value={c.created_at} />
+            </p>
+            <p className="whitespace-pre-wrap break-words">{c.body}</p>
+          </li>
+        ))}
+      </ol>
+      {q.hasNextPage ? (
+        <Button variant="outline" className="self-start" onClick={() => void q.fetchNextPage()}>
+          {t("portal.request.comments.more")}
+        </Button>
+      ) : null}
+      <form
+        className="flex max-w-xl flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (inFlight.current || body.trim() === "" || tooLong) return
+          inFlight.current = true
+          add.mutate(body)
+        }}
+      >
+        <label htmlFor="comment-body" className="text-sm font-medium">
+          {t("portal.request.comments.add")}
+        </label>
+        <Textarea
+          id="comment-body"
+          value={body}
+          aria-invalid={tooLong || undefined}
+          onChange={(e) => {
+            setBody(e.target.value)
+            key.current = null
+            setFailed(false)
+          }}
+        />
+        {tooLong ? <p className="text-sm text-destructive">{t("portal.request.comments.tooLong")}</p> : null}
+        {failed ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t("portal.request.comments.failed")}
+          </p>
+        ) : null}
+        <Button type="submit" className="self-start" disabled={add.isPending || body.trim() === "" || tooLong}>
+          {add.isPending ? t("portal.request.comments.sending") : t("portal.request.comments.send")}
+        </Button>
+      </form>
+    </section>
+  )
+}
+
+function History({ type, id, tenantId, schema }: { type: string; id: string; tenantId: string; schema: JsonSchema | undefined }) {
+  const t = useT()
+  const api = useApi()
+  const q = useInfiniteQuery({
+    queryKey: ["request-history", tenantId, type, id],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => api.records.history(type, id, pageParam ? { cursor: pageParam } : {}),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    ...LIVE,
+  })
+  // Entries of the record itself; comments have their own list.
+  const items = (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.subject === undefined)
+  const names = usePrincipalNames(items.flatMap((c) => (c.actor_id ? [c.actor_id] : [])), tenantId)
+  const props = isRecord(schema?.properties) ? schema.properties : {}
+  const fieldLabel = (pointer: string) => {
+    const key = pointer.replace(/^\/data\//, "").split("/")[0] ?? pointer
+    return labelOfProperty(key, (props[key] as JsonSchema | undefined) ?? {})
+  }
+  return (
+    <section aria-labelledby="history-h" className="flex flex-col gap-3" data-testid="request-history">
+      <h2 id="history-h" className="text-lg font-semibold">
+        {t("portal.request.history")}
+      </h2>
+      {q.isPending ? <Spinner /> : null}
+      {q.isError ? <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/portal")} /> : null}
+      {q.isSuccess && items.length === 0 ? <p className="text-muted-foreground">{t("portal.request.history.empty")}</p> : null}
+      <ol className="flex flex-col gap-2">
+        {items.map((c, i) => {
+          const name = c.actor_id ? names.nameOf(c.actor_id) : t("principal.unnamed", { shortId: "system" })
+          const fields = [...new Set(c.changed.map(fieldLabel))].join(", ")
+          return (
+            <li key={`${c.at}-${i}`}>
+              {c.action === "create" ? t("portal.request.history.created", { name }) : fields ? t("portal.request.history.updated", { name, fields }) : t("portal.request.history.changedNothing", { name })}
+              {" · "}
+              <TenantDateTime value={c.at} />
+            </li>
+          )
+        })}
+      </ol>
+      {q.hasNextPage ? (
+        <Button variant="outline" className="self-start" onClick={() => void q.fetchNextPage()}>
+          {t("portal.request.history.more")}
+        </Button>
+      ) : null}
+    </section>
+  )
+}
+
+/** One request: its details, public comments (with a reply box) and history. Refetches on focus and every 30 s. */
+export function RequestView({ type, id }: { type: string; id: string }) {
+  const t = useT()
+  const api = useApi()
+  const me = useMe()
+  const tenantId = me.data?.tenant_id
+  const schema = useTypeSchema(type)
+  const record = useQuery({
+    queryKey: ["request", tenantId, type, id],
+    enabled: tenantId !== undefined,
+    queryFn: () => api.records.get(type, id),
+    ...LIVE,
+  })
+  if (record.isPending || !tenantId) return <Spinner />
+  if (record.isError) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/portal")} />
+  const r = record.data.record
+  return (
+    <article className="flex flex-col gap-6" data-testid="request-view">
+      <Link to="/portal" className="text-sm underline">
+        {t("portal.request.back")}
+      </Link>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-xl font-semibold">{r.number}</h1>
+        <p className="text-muted-foreground">
+          {r.state ? `${t("portal.request.state")}: ${r.state} · ` : ""}
+          {t("portal.request.raised")} <TenantDateTime value={r.created_at} /> · {t("portal.request.updated")} <TenantDateTime value={r.updated_at} />
+        </p>
+      </header>
+      <Details schema={schema.data} data={r.data} />
+      <Comments type={type} id={id} tenantId={tenantId} />
+      <History type={type} id={id} tenantId={tenantId} schema={schema.data} />
+    </article>
+  )
+}

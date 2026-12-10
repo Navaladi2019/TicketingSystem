@@ -18,6 +18,7 @@
     "airgap": "node scripts/airgap.mjs dist"
   },
   "dependencies": {
+    "@nava/forms-core": "*",
     "@nava/sdk": "*",
     "@nava/ui": "*",
     "@tanstack/react-query": "5.108.7",

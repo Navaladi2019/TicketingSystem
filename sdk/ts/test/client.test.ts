@@ -244,3 +244,23 @@ test("records.history and audit.listPage read one page each, with cursor and fil
   assert.equal(u2.pathname, "/api/v1/audit/entries");
   assert.equal(u2.searchParams.get("subject_id"), "r1");
 });
+
+test("entityTypes.list and capabilities, comments.list and add (one Idempotency-Key, public by default)", async () => {
+  const comment = { id: "c1", record_id: "r1", visibility: "public", body: "hi", author_id: "u1", created_at: "2026-01-01T00:00:00Z" };
+  const h = harness([
+    () => json(200, { items: [{ key: "incident", name: "Incident", number_prefix: "INC", numbering_mode: "gaps", current_version: 1, updated_at: "2026-01-01T00:00:00Z" }] }),
+    () => json(200, { ops: ["read", "create"], readable: ["title"], writable: ["title"] }),
+    () => json(200, { items: [comment] }),
+    () => json(201, comment),
+  ]);
+  assert.equal((await h.client.entityTypes.list({ limit: 5 })).items[0]?.key, "incident");
+  assert.deepEqual((await h.client.entityTypes.capabilities("incident")).ops, ["read", "create"]);
+  assert.equal((await h.client.records.comments.list("incident", "r1")).items.length, 1);
+  await h.client.records.comments.add("incident", "r1", "hi", { idempotencyKey: "k1" });
+  const [list, caps, comments, add] = h.calls;
+  assert.match(list!.url, /\/api\/v1\/entity-types\?limit=5/);
+  assert.match(caps!.url, /\/entity-types\/incident\/capabilities$/);
+  assert.match(comments!.url, /\/records\/incident\/r1\/comments$/);
+  assert.equal(add!.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await add!.json(), { visibility: "public", body: "hi" });
+});
