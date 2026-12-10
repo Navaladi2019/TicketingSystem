@@ -1,6 +1,6 @@
 // The swap contract (S57): the screen depends on this interface only; mock.ts implements it. Types are
 // provisional (no ADR): the requester's creatable types are G4, smart intake is Epic 25.
-import type { CatalogAdvisory, CatalogSubmitResult, CatalogType, CatalogValues, IntakeSuggestion } from "../provisional"
+import type { CatalogAdvisory, CatalogAttachment, CatalogSubmitResult, CatalogType, CatalogValues, IntakeSuggestion } from "../provisional"
 
 export interface CatalogClient {
   /** The entity types the requester may create. */
@@ -15,8 +15,8 @@ export interface CatalogClient {
   template(typeKey: string): Promise<CatalogValues>
   /** Save a draft. Write-only fields are never sent here. Resolves with the new draft count. */
   saveDraft(typeKey: string, values: CatalogValues): Promise<number>
-  /** Submit. Resolves with the record number. */
-  submit(typeKey: string, values: CatalogValues): Promise<CatalogSubmitResult>
+  /** Submit, with the attachments the requester added. Resolves with the record number. */
+  submit(typeKey: string, values: CatalogValues, attachments: CatalogAttachment[]): Promise<CatalogSubmitResult>
   /** Link the requester's issue to the advisory incident instead of creating a record. */
   linkToAdvisory(number: string): Promise<{ number: string }>
 }

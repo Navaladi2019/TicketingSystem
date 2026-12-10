@@ -1,7 +1,7 @@
 // ADR-014 L2 checks and the edit model of the layout draft (S57-T3).
 import { describe, expect, it } from "vitest"
 
-import { addSection, moveField, nudgeField, sectionKey, validate } from "~/drafts/layout/model"
+import { addSection, moveField, moveSectionBefore, nudgeField, sectionKey, validate } from "~/drafts/layout/model"
 import { FIELDS, LAYOUT_V4 } from "~/drafts/layout/mock"
 
 describe("layout model", () => {
@@ -44,5 +44,15 @@ describe("layout model", () => {
     expect(sectionKey("Identity", ["identity"])).toBe("identity_2")
     expect(sectionKey("123", [])).toMatch(/^[a-z]/)
     expect(addSection(LAYOUT_V4, "  ")).toBeNull()
+  })
+
+  it("moveSectionBefore: onto the next section swaps them, onto an earlier one goes before it, null goes to the end (TICK-1453)", () => {
+    const keys = (l: typeof LAYOUT_V4 | null) => l!.sections.map((x) => x.key)
+    const [a, b, c] = keys(LAYOUT_V4)
+    expect(LAYOUT_V4.sections.length).toBeGreaterThanOrEqual(3)
+    expect(keys(moveSectionBefore(LAYOUT_V4, a!, b!)).slice(0, 3)).toEqual([b, a, c])
+    expect(keys(moveSectionBefore(LAYOUT_V4, c!, a!)).slice(0, 3)).toEqual([c, a, b])
+    expect(keys(moveSectionBefore(LAYOUT_V4, a!, null)).at(-1)).toBe(a)
+    expect(moveSectionBefore(LAYOUT_V4, LAYOUT_V4.sections.at(-1)!.key, null)).toBeNull()
   })
 })

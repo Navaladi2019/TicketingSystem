@@ -72,14 +72,15 @@ export function moveSection(l: Layout, key: string, dir: -1 | 1): Layout | null 
   return derive({ ...l, sections })
 }
 
-/** Drop a section before another one (drag). */
-export function moveSectionBefore(l: Layout, key: string, before: string): Layout | null {
+/** Drop a section onto another one (drag): it takes that section's place, so onto the next one swaps them.
+ *  `onto` null drops it after the last section. */
+export function moveSectionBefore(l: Layout, key: string, onto: string | null): Layout | null {
   const from = l.sections.findIndex((s) => s.key === key)
-  const to = l.sections.findIndex((s) => s.key === before)
+  const to = onto === null ? l.sections.length - 1 : l.sections.findIndex((s) => s.key === onto)
   if (from < 0 || to < 0 || from === to) return null
   const sections = [...l.sections]
   const [s] = sections.splice(from, 1)
-  sections.splice(sections.findIndex((x) => x.key === before), 0, s!)
+  sections.splice(to, 0, s!)
   return derive({ ...l, sections })
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { AccessDraftPage } from "~/drafts/access/AccessDraftPage"
-import { AccessApiError } from "~/drafts/access/client"
+import { AccessApiError, type AccessClient } from "~/drafts/access/client"
 import { createMockAccessClient, type MockAccessOptions } from "~/drafts/access/mock"
 import { SAM } from "~/drafts/access/fixtures"
 import { axeViolations, fakeApi, renderState } from "./harness"
@@ -41,9 +41,16 @@ describe("draft: access policy AI draft and dry run", () => {
   })
 
   it("shows generating, then the proposed rules, the draft id, the change count and the impact", async () => {
-    await renderAccess({ delayMs: 40 })
+    // The draft answers only when the test lets it, so "generating" cannot be missed under load (a timer window flaked).
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const base = createMockAccessClient()
+    const client: AccessClient = { ...base, draft: async (req) => (await gate, base.draft(req)) }
+    await renderState(fakeApi().api, <AccessDraftPage client={client} />)
+    await expect.element(page.getByRole("heading", { name: "Loan application" })).toBeVisible()
     await generate(WIDEN)
     await expect.element(page.getByTestId("access-generating")).toBeVisible()
+    release()
     await expect.element(page.getByText("underwriter_read")).toBeVisible()
     await expect.element(page.getByText("Draft da:0001")).toBeVisible()
     await expect.element(page.getByText("3 changes")).toBeVisible()
@@ -181,6 +188,42 @@ describe("draft: access policy AI draft and dry run", () => {
     client.bumpAcl()
     await page.getByRole("button", { name: "Check status" }).click()
     await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Stale")
+  })
+
+  it("a second approval request works after the first one was approved (TICK-1453)", async () => {
+    await renderAccess()
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    await page.getByRole("combobox").selectOptions(SAM.id)
+    await page.getByRole("button", { name: "Approve" }).click()
+    await expect.element(page.getByText("Approved by Sam Okafor. Published as ACL v4.")).toBeVisible()
+    await page.getByRole("button", { name: "Start over" }).click()
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Pending")
+  })
+
+  it("recovers from a stale request: start over and request again (TICK-1453)", async () => {
+    const client = (await renderAccess()) as ReturnType<typeof createMockAccessClient>
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    client.bumpAcl()
+    await page.getByRole("button", { name: "Check status" }).click()
+    await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Stale")
+    await page.getByRole("button", { name: "Start over" }).click()
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Pending")
+  })
+
+  it("shows no decision button while the signed-in admin is unknown (whoami fails)", async () => {
+    const client = { ...createMockAccessClient(), whoami: () => Promise.reject(new Error("offline")) }
+    await renderState(fakeApi().api, <AccessDraftPage client={client} />)
+    await expect.element(page.getByRole("heading", { name: "Loan application" })).toBeVisible()
+    await generate(WIDEN)
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    await expect.poll(() => page.getByTestId("request-state").element().textContent).toContain("Pending")
+    for (const name of ["Approve", "Reject", "Withdraw"]) expect(page.getByRole("button", { name }).elements().length).toBe(0)
   })
 
   it("the mock fails closed and follows the A1 status codes (412 stale base, 409 not_widening, unknown document is widening, 404 and 403 codes)", async () => {

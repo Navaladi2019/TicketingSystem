@@ -18,7 +18,11 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 const DEV_TARGET = process.env.NAVA_DEV_TARGET ?? "http://127.0.0.1:18080"
 
 export default defineConfig(({ mode }) => ({
-  define: { __NAVA_CANARY__: JSON.stringify(mode === "canary") },
+  define: {
+    __NAVA_CANARY__: JSON.stringify(mode === "canary"),
+    // Only `--mode drafts` may see the flag: a VITE_NAVA_DRAFTS in the shell or a .env must not put drafts in a release build.
+    ...(mode === "drafts" ? {} : { "import.meta.env.VITE_NAVA_DRAFTS": "undefined" }),
+  },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

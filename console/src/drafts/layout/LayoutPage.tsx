@@ -240,6 +240,12 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
     if (d.kind === "field") move(d.key, { to: "section", key })
     else apply(moveSectionBefore(layout, d.key, key))
   }
+  const dropAtEnd = (e: React.DragEvent) => {
+    e.preventDefault()
+    const d = drag.current
+    drag.current = null
+    if (d?.kind === "section") apply(moveSectionBefore(layout, d.key, null))
+  }
   const dropOnPinned = (e: React.DragEvent) => {
     e.preventDefault()
     const d = drag.current
@@ -548,6 +554,7 @@ export function LayoutPage({ client }: { client: LayoutClient }) {
               </div>
             )
           })}
+          <div data-testid="sections-end" aria-hidden="true" className="h-4" onDragOver={allowDrop} onDrop={dropAtEnd} />
           <p id="drafts-layout-required-note" className="sr-only">
             {t("drafts.layout.field.inPortalRequired")}
           </p>
