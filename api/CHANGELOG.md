@@ -6,6 +6,7 @@ Changes to the `/api/v1` contract (`api/openapi.yaml`, `api/paths/`, `api/errors
 
 ### Added
 
+- Form layout (ADR-014 L1-L3): an optional `definition.layout` on `POST /api/v1/entity-types/{key}/versions` (and the coupled publish of `PUT .../access`), returned as `EntityTypeVersion.layout` (`EntityTypeLayout | null`). A publish without it keeps the current layout, `null` removes it; a layout-only publish is `compatible`. New code `invalid_layout` (422). (TICK-1425)
 - Your own display time zone (ADR-013-A1): `GET` and `PUT /api/v1/me/time-zone` (`getMyTimeZone`, `putMyTimeZone`), open to every signed-in user for their own value; `Me.time_zone` (`string | null`, required, null when none is set). Both answers carry an `ETag` (`{"principal_time_zone": value}`, a no-row and a null value are the same), `PUT` needs `Idempotency-Key` and `If-Match` (428 missing, 412 stale), refuses any body member but `time_zone` with 400 `unknown_field`, a bad zone with 422 `invalid_time_zone`, and an integration principal with 403. No new problem code. The spec diff is additive, so `api/approved-breaking-changes.txt` has no entry. (TICK-1451)
 - `Me.tenant_time_zone` (`string`, an IANA zone, required, never null; read by every member): the console takes the tenant time zone from `GET /api/v1/me` for every role (ADR-013-E2). `GET` and `PUT /api/v1/tenant/settings/time-zone` are unchanged and stay tenant-admin only. The spec diff is additive, so `api/approved-breaking-changes.txt` has no entry. (TICK-1440)
 

@@ -1,0 +1,54 @@
+meta {
+  name: S54.14 A stale If-Match: 412
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types/incident/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1425-s54-{{s54_run}}-stale
+  If-Match: W/"{{s54_prev}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "definition": "set by the pre-request script (built from the current incident version)"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const good = {
+    format: 1, pinned: ['priority', 'category'],
+    sections: [
+      { key: 'location', title: 'Location', fields: ['short_description', 'site', 'room'] },
+      { key: 'device', title: 'Device', fields: ['device_name', 'description'] },
+    ],
+    portal: { fields: ['short_description', 'category', 'site', 'device_name'], steps: ['location', 'device'] },
+  };
+  const body = (layout) => {
+    const schema = JSON.parse(bru.getVar('s54_schema'));
+    for (const [k, title] of [['category', 'Category'], ['site', 'Site'], ['room', 'Room'], ['device_name', 'Device name']])
+      schema.properties[k] = schema.properties[k] || { type: 'string', title, maxLength: 100 };
+    const def = { schema, fixed_columns: JSON.parse(bru.getVar('s54_fixed')), states: JSON.parse(bru.getVar('s54_states')) };
+    if (layout !== undefined) def.layout = layout;
+    return JSON.stringify({ definition: def });
+  };
+  req.setBody(body({ format: 1 }));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}
+
+docs {
+  Based on the version before S54.6.
+}

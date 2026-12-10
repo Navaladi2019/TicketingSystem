@@ -113,6 +113,11 @@ func template(t *testing.T) metadata.Definition {
 	return d
 }
 
+func withLayout(d metadata.Definition) metadata.Definition {
+	d.Layout = &metadata.Layout{Format: 1}
+	return d
+}
+
 func TestBreakingErrorNamesThePaths(t *testing.T) {
 	t.Parallel()
 	got := (&BreakingError{Paths: []string{"/a", "/b"}}).Error()
@@ -254,6 +259,17 @@ func TestPublishRefusalsAndFailures(t *testing.T) {
 	invalid := in
 	invalid.Definition = broken
 
+	// A layout is decoded only when the publish keeps it.
+	badLayout := step{scan: func(dest []any) error {
+		raw := `"x"`
+		*dest[15].(**string) = &raw
+		return cur.scan(dest)
+	}}
+	cleared := in
+	cleared.ClearLayout = true
+	unplaced := in
+	unplaced.Definition.Layout = &metadata.Layout{Format: 1, Pinned: []string{"nope"}}
+
 	stale := in
 	stale.ExpectedVersion = []int{7}
 	tests := []struct {
@@ -269,6 +285,9 @@ func TestPublishRefusalsAndFailures(t *testing.T) {
 		{"current version unreadable", in, []step{lock, fail(errDB)}, errDB, "read version"},
 		{"stored version does not compile", in, []step{lock, versionRow(broken, 1, 1, false)}, nil, "does not compile"},
 		{"new definition invalid", invalid, []step{lock, cur}, nil, ""},
+		{"stored layout unreadable", in, []step{lock, badLayout}, nil, "decode stored layout"},
+		{"stored layout unreadable, removed", cleared, []step{lock, badLayout, fail(errDB)}, errDB, "next version"},
+		{"layout names no property", unplaced, []step{lock, cur}, nil, "invalid layout at /layout/pinned/0"},
 		{"next number fails", in, []step{lock, cur, fail(errDB)}, errDB, "next version"},
 		{"pinned format unreadable", in, []step{lock, cur, found(), fail(errDB)}, errDB, "read pinned format"},
 		{"insert fails", in, []step{lock, cur, found(), found(), execFail(errDB)}, errDB, "insert version"},
@@ -332,6 +351,19 @@ func TestEncodeFailuresWriteNothing(t *testing.T) {
 		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: d})
 	if err == nil || !strings.Contains(err.Error(), "encode states") {
 		t.Errorf("Publish states: %v", err)
+	}
+
+	// A layout fails when both encode.
+	marshalJSON = func(v any) ([]byte, error) {
+		if _, ok := v.(*metadata.Layout); ok {
+			return nil, errors.New("cannot encode")
+		}
+		return orig(v)
+	}
+	_, err = Store{}.Publish(ctx, &fakeTx{t: t, steps: []step{lock, versionRow(d, 1, 1, false)}}, uuid.New(),
+		PublishInput{Key: d.Key, PublishedBy: uuid.New(), Definition: withLayout(d)})
+	if err == nil || !strings.Contains(err.Error(), "encode layout") {
+		t.Errorf("Publish layout: %v", err)
 	}
 }
 
