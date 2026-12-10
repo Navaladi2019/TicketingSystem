@@ -22,9 +22,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
@@ -203,7 +206,7 @@ func (c *cmd) tenantCreate(ctx context.Context, args []string) int {
 			fmt.Fprint(c.env.Stderr, usageText)
 			return ExitOK
 		}
-		return c.fail(usagef("%v", err))
+		return c.fail(usagef("invalid flag or value (see --help)"))
 	}
 	if fs.NArg() > 0 {
 		return c.fail(usagef("unexpected argument (flags look like --name value)"))
@@ -461,6 +464,9 @@ func (c *cmd) complete(ctx context.Context, r *onboardRequest) error {
 				if err != nil {
 					return usagef("cannot read the client secret")
 				}
+			} else if k == "clientSecret" {
+				// Never suggest a flag for a secret: it would land in shell history.
+				missing = append(missing, "clientSecret (set "+idpSecretEnv+" or use --file)")
 			} else if v, err = ask("Provider setting "+k, "--setting "+k+"=..."); err != nil {
 				return err
 			}
@@ -655,10 +661,11 @@ func (c *cmd) onboard(ctx context.Context, apiBase, token, idemKey string, r *on
 			TenantID string `json:"tenant_id"`
 			State    string `json:"state"`
 		}
-		if json.Unmarshal(rb, &t) != nil || t.TenantID == "" {
+		if json.Unmarshal(rb, &t) != nil || uuid.Validate(t.TenantID) != nil {
 			fmt.Fprintf(c.env.Stderr, "nava-operator: the API answered %d with an unreadable body. Run it again with --idempotency-key %s.\n", status, idemKey)
 			return c.result(ExitRetry, map[string]any{"result": "unreadable_response", "idempotency_key": idemKey})
 		}
+		t.TenantID, t.State = c.clean(t.TenantID), c.clean(t.State)
 		word, res := "created", "created"
 		if status == http.StatusOK {
 			word, res = "already done, nothing new created", "already_done"
@@ -757,7 +764,9 @@ func (c *cmd) explain(status int, p *problem, jsonBody bool) string {
 
 // redact hides every secret this run knows from text a server sent.
 func (c *cmd) redact(s string) string {
-	for _, sec := range c.secrets {
+	// Longest first: a secret that starts with a shorter one must go whole.
+	secs := slices.SortedFunc(slices.Values(c.secrets), func(a, b string) int { return len(b) - len(a) })
+	for _, sec := range secs {
 		if len(sec) >= 4 {
 			s = strings.ReplaceAll(s, sec, "[redacted]")
 		}
@@ -765,17 +774,19 @@ func (c *cmd) redact(s string) string {
 	return s
 }
 
-// clean hides every known secret in text a server sent, then drops control
-// characters and cuts it to 200 bytes. Hiding comes first, so a secret that
-// crosses the cut is not shown in part.
+// clean drops control characters from text a server sent, hides every known
+// secret, then cuts it to 200 bytes. The order matters: a control character
+// inside a secret would hide it from redact, and a cut before redact would
+// show part of a secret that crosses it.
 func (c *cmd) clean(s string) string {
-	s = c.redact(s)
+	// Control characters go first: one inside a secret would hide it from redact.
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return -1
 		}
 		return r
 	}, s)
+	s = c.redact(s)
 	if len(s) > 200 {
 		s = strings.ToValidUTF8(s[:200], "")
 	}

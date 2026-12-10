@@ -205,7 +205,7 @@ func TestKeyPrintedBeforeCall(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
 		stderrAtCall = errb.String()
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	env := baseEnv()
 	var out bytes.Buffer
@@ -298,7 +298,7 @@ func TestServerErrorThenResumeWithSameKey(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t-1","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	args := baseArgs(f)
 	r1 := run(t, baseEnv(), nil, "", args...)
@@ -472,7 +472,7 @@ func TestPromptsOnTerminal(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t-9","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	term := &fakeTerm{interactive: true, secrets: []string{testIdPSec, testPassword}}
 	stdin := "admin@acme.example\nacme.example, acme.test\noidc\ncid\nhttps://a/auth\nhttps://a/token\nhttps://a/jwks\noperator@nava.test\n"
@@ -499,7 +499,7 @@ func TestFileInput(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t-f","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":{"entityId":"e","singleSignOnServiceUrl":"https://idp.acme.example/sso","signingCertificate":"MIIB"}}}`
 	r := run(t, map[string]string{passwordEnv: testPassword}, nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
@@ -647,7 +647,7 @@ func TestSAMLFromFlags(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t-s","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	r := run(t, map[string]string{passwordEnv: testPassword}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
 		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e", "--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
@@ -713,7 +713,7 @@ func TestOIDCFromFlagsAndPromptsSendsUseJwksUrl(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	cfg := func() map[string]any { return got["identity_provider"].(map[string]any)["config"].(map[string]any) }
 	if r := run(t, baseEnv(), nil, "", append(baseArgs(f), "--idempotency-key", "k1")...); r.code != ExitOK || cfg()["useJwksUrl"] != "true" {
@@ -778,7 +778,7 @@ func TestSAMLIgnoresIdPSecretEnv(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	r := run(t, baseEnv(), nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
 		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e",

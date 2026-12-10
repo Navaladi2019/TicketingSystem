@@ -76,7 +76,7 @@ func TestFileFromDisk(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t-d","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	path := filepath.Join(t.TempDir(), "request.json")
 	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"oidc","config":{"clientId":"c","clientSecret":"` + testIdPSec + `","authorizationUrl":"https://a/auth","tokenUrl":"https://a/t","jwksUrl":"https://a/j","useJwksUrl":"true"}}}`
@@ -125,7 +125,7 @@ func TestSAMLPromptsForItsSettings(t *testing.T) {
 	f.onboard = func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
 		got = body
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"tenant_id":"t-s","state":"active"}`)
+		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	term := &fakeTerm{interactive: true, secrets: []string{testPassword}}
 	stdin := "a@acme.example\nacme.example\nsaml\nurn:acme\nhttps://idp.acme.example/sso\nMIIB\noperator@nava.test\n"
