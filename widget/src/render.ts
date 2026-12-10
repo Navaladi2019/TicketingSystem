@@ -1,9 +1,23 @@
 import type { FieldError } from "@nava/sdk";
-import { fieldKind, isRecord, isScalar, optionsOf, parseRule, ruleVisible, schemaPointer, typeOf, unsupportedRequired } from "@nava/forms-core";
-import type { JsonSchema, Kind, Option, Rule } from "@nava/forms-core";
+import { fieldKind as coreFieldKind, isRecord, isScalar, optionsOf as coreOptionsOf, parseRule, ruleVisible as coreRuleVisible, schemaPointer, typeOf, unsupportedRequired } from "@nava/forms-core";
 
-export { fieldKind, optionsOf, ruleVisible } from "@nava/forms-core";
-export type { JsonSchema, Kind, Option, Rule } from "@nava/forms-core";
+// @nava/forms-core is private and bundled into dist/index.js, so no published .d.ts may name it (TICK-1469).
+// These shapes are declared here instead; `test/core-types.test.ts` fails the typecheck if they drift from forms-core.
+export type JsonSchema = Record<string, unknown>;
+export type Kind = "text" | "textarea" | "date" | "date-time" | "email" | "number" | "integer" | "boolean" | "select" | "object" | "unsupported";
+type Scalar = string | number | boolean;
+export interface Rule {
+  effect: "SHOW" | "HIDE";
+  when: { field: string; const?: Scalar; enum?: Scalar[] };
+}
+export interface Option {
+  value: Scalar;
+  label: string;
+}
+
+export const fieldKind: (schema: JsonSchema, depth?: 0 | 1) => Kind = coreFieldKind;
+export const optionsOf: (schema: JsonSchema) => Option[] | undefined = coreOptionsOf;
+export const ruleVisible: (rule: Rule, sibling: unknown) => boolean = coreRuleVisible;
 
 /**
  * Form renderer for the v1 field kinds of ADR-007 D8, built straight from the entity type's published JSON Schema.
