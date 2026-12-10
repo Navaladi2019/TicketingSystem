@@ -19,6 +19,8 @@ let stub: Stub | undefined
 test.afterEach(() => void stub?.server.close())
 
 async function run(page: import("@playwright/test").Page, fixture: Fixture) {
+  // A red fixture waits out each screen's 5 s assertions: three portal screens and the test-only route take a while.
+  test.setTimeout(120_000)
   const stack = stubCanaryStack(fixture)
   const c = await seedCanary(stack)
   stub = await startStub({ dist: distCanary, api: stack.api })
@@ -101,4 +103,9 @@ test("CI-C5 canary (N4): a response whose fetch failed is a violation through ch
 test("CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught", async ({ page }) => {
   const { violations } = await run(page, "history redirect leak")
   expect(violations.some((v) => v.includes("CANARY-M") && v.includes("history-moved"))).toBe(true)
+})
+
+test("CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read)", async ({ page }) => {
+  const { violations } = await run(page, "mask removed")
+  expect(violations.some((v) => v.includes("raise a request") && v.includes("CANARY-M") && v.includes("response body"))).toBe(true)
 })

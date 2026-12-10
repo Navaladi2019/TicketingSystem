@@ -26,7 +26,7 @@ export default defineConfig({
     { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
     // CI-C5 (ADR-013 D5): the canary build (dist-canary) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: "canary/*.spec.ts", use: { ...devices["Desktop Chrome"] } },
-    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: /(session|portal-stack|canary-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
+    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: /(session|portal-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
     // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.

@@ -23,9 +23,6 @@ registerScreen(
   "portal: my requests (S47)",
   () => "/portal",
   async (page, c) => {
-    // The list shows one type at a time; the real stack has others (Incident), so pick the canary's.
-    const picker = page.getByRole("combobox")
-    if ((await picker.count()) > 0) await picker.selectOption(c.type)
     await expect(page.getByTestId("my-requests")).toContainText(c.visible, { timeout: 5_000 })
   },
 )
@@ -37,6 +34,11 @@ registerScreen(
     await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
     // The masked field is not in capabilities.writable, so the form must not offer it.
     await expect(page.getByLabel(c.maskedKey)).toHaveCount(0)
+    // Submit it, so the POST /records response is read too.
+    await page.getByLabel("Title").fill("canary request")
+    await page.getByLabel(c.visible).fill(c.visible)
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect(page.getByTestId("request-view")).toBeVisible({ timeout: 5_000 })
   },
 )
 
@@ -45,8 +47,9 @@ registerScreen(
   (c) => `/portal/requests/${c.type}/${c.recordId}`,
   async (page, c) => {
     await expect(page.getByTestId("request-details")).toContainText(c.visible, { timeout: 5_000 })
-    await expect(page.getByTestId("request-history")).toBeVisible()
-    await expect(page.getByTestId("request-comments")).toBeVisible()
-    await page.getByRole("heading", { name: "History" }).waitFor()
+    // CANARY-V in each part on its own: a history or comments call that failed must not pass because the part is visible.
+    // The history names the changed field by its label, which the stub sets to CANARY-V; the stub's comment carries it.
+    await expect(page.getByTestId("request-history")).toContainText(c.visible, { timeout: 5_000 })
+    await expect(page.getByTestId("request-comments")).toContainText(c.visible, { timeout: 5_000 })
   },
 )

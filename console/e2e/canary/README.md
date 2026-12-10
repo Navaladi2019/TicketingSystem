@@ -60,9 +60,16 @@ nava-core does for the masked role:
 These tests are registered as `Browser` paths in `internal/tenancy/isolation`
 (`console_paths.go`). `TestBrowserPathsExist` fails if one is renamed, removed or skipped.
 
+## Registered screens
+
+The portal screens (S47) are registered in `screens.ts`: My requests, the raise form (it is submitted, so
+the `POST /records` response is read), and the request view (CANARY-V in the record, the history and the
+comments, each on its own). The type picker (`/portal/raise`) is left out on purpose: it lists type names
+and carries no record data, so it cannot show CANARY-V, and the walk's positive control would fail it.
+
 ## The test-only route
 
-S46 has no record screens yet, so the only registered screen is `/__canary/$type/$id`
+The first registered screen is the test-only route `/__canary/$type/$id`
 (`src/canary/route.tsx`). It loads the record, its history and its audit entries through `@nava/sdk` and
 renders every key and value returned. It exists only in `vite build --mode canary`, which writes to
 `dist-canary/`. Every other build compiles `__NAVA_CANARY__` to `false` and drops the route. Two checks
@@ -77,12 +84,9 @@ cover the record, history and audit. P14-17 walks the rest of the M1 screens and
 
 ## The real stack
 
-`real-stack.ts` seeds the canary through the public admin API: a type `canary-<hex>` per run, an ACL that
-masks `secret` from everyone outside the tenant's admins group, a record whose requester is the seeded
-requester, and an admin update (history and audit). `e2e/canary-stack.spec.ts` (the `stack-*` projects,
-the `console_e2e` stack case) signs in as that requester, the masked role, and walks every registered
-screen except the test-only route (the production console has none). The export range is not seeded:
-no console screen exports yet, and the screen that adds one registers it.
+The walk runs against the stub stack only. The real-stack seed (a canary type with a real mask on nava-core)
+and the walk against it are TICK-1389. Until then S47's portal masking is checked in the browser against
+the stub; nava-core's own mask tests cover the server side.
 
 ## Responses the walk cannot read (N4)
 

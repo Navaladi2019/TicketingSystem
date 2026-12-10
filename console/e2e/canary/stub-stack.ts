@@ -87,15 +87,19 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
     async seed(canary) {
       c = canary
     },
-    api(path, query) {
+    api(path, query, req) {
       if (!c) return undefined
       if (path === "/api/v1/entity-types") {
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
       if (path === `/api/v1/entity-types/${c.type}/capabilities`) return { status: 200, body: { ops: ["read", "create"], readable: [c.visibleKey, "title"], writable: [c.visibleKey, "title"] } }
       if (path === `/api/v1/entity-types/${c.type}`) return { status: 200, body: { key: c.type, name: "Canary", version: 1, current: true, schema: typeSchema() } }
+      // A submitted request: the answer carries the masked field only when the mask is gone.
+      if (path === `/api/v1/records/${c.type}` && req.method === "POST") return { status: 201, body: record() }
       if (path === `/api/v1/records/${c.type}` && fixture !== "record not loaded") return { status: 200, body: { items: [record()], total: 1, total_state: "exact" } }
-      if (path === `/api/v1/records/${c.type}/${c.recordId}/comments`) return { status: 200, body: { items: [] } }
+      if (path === `/api/v1/records/${c.type}/${c.recordId}/comments`) {
+        return { status: 200, body: { items: [{ id: "c1", record_id: c.recordId, visibility: "public", body: `Reply ${c.visible}`, author_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", created_at: at }] } }
+      }
       const rec = `/api/v1/records/${c.type}/${c.recordId}`
       if (fixture === "record not loaded" && path.startsWith(rec)) return { status: 404, body: notFound }
       if (path === rec && fixture === "record get fails") return { status: 500, body: { ...notFound, type: "urn:nava:problem:internal", title: "internal", status: 500, code: "internal" } }
