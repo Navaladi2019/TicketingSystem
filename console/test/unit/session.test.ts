@@ -264,6 +264,30 @@ describe("getToken: lazy single-flight refresh", () => {
     expect(h.session.getSnapshot().phase).toBe("signed-out")
   })
 
+  it("a 401 while a refresh is running still keeps the ID token for the sign-out", async () => {
+    const { h } = await signedIn({ expires_in: 30 })
+    h.refreshTokens.mockReturnValue(new Promise(() => {})) // the refresh never answers
+    void h.session.getToken()
+    h.session.expire()
+    h.session.signOut()
+    expect(h.posts[0]!.fields.id_token_hint).toBeTruthy()
+  })
+
+  it("another tab's logout drops the kept ID token", async () => {
+    const { h } = await signedIn()
+    h.session.expire()
+    h.fromOtherTab({ type: "logout" })
+    h.session.signOut()
+    expect(h.posts).toEqual([])
+  })
+
+  it("a refused refresh clears the query cache", async () => {
+    const { h } = await signedIn({ expires_in: 30 })
+    h.refreshTokens.mockRejectedValue(new Error("invalid_grant"))
+    await h.session.getToken().catch(() => {})
+    expect(h.clearCache).toHaveBeenCalled()
+  })
+
   it("a refused token refresh before any API call succeeded shows the error, no redirect", async () => {
     const { h } = await signedIn({ expires_in: 30 }) // under the refresh window: getToken() refreshes
     h.redirects.length = 0
