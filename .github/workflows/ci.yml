@@ -1325,6 +1325,18 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Build, test, stale dist and token names
         run: make tokens-check BASE=origin/${{ github.base_ref }}
+      # P8A2-05 (TICK-1406; ADR-007-A2 TA-C6): the Go copy of the defaults is generated from
+      # tokens/defaults.json, and every stored theme of the release fixtures still passes the
+      # contrast check against them. The release checklist adds the production dump.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Theme defaults are generated, release fixtures pass contrast
+        run: |
+          go generate ./internal/tenantsettings/theme/
+          git diff --exit-code -- internal/tenantsettings/theme/defaults_gen.go
+          go run ./cmd/nava-themecheck --themes tokens/test/theme-fixtures.json
 
   console:
     # TICK-1378 (PLAN-014 P14-06; ADR-013 D2, D3, D4, D6, D7): the console app, split out of the
