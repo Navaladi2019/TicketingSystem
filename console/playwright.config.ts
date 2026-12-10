@@ -8,6 +8,7 @@ import { defineConfig, devices } from "@playwright/test"
 //   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case).
 //   s46-kit  the S46 acceptance kit's browser part (scripts/acceptance/s46.sh).
 //   s47-kit  the S47 acceptance kit's browser part (scripts/acceptance/s47.sh).
+//   s48-kit  the S48 acceptance kit's browser part (scripts/acceptance/s48.sh).
 const ENGINES = [
   ["chromium", devices["Desktop Chrome"]],
   ["firefox", devices["Desktop Firefox"]],
@@ -33,6 +34,8 @@ export default defineConfig({
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.
     { name: "s47-kit", testMatch: "s47-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S48 acceptance kit (scripts/acceptance/s48.sh): the fulfiller workspace on a fresh stack.
+    { name: "s48-kit", testMatch: "s48-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.

@@ -3,7 +3,7 @@ import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
 import { UiLabelsProvider } from "@nava/ui"
-import { NavaProblem, type components, type NavaClient } from "@nava/sdk"
+import { NavaProblem, VersionConflict, type components, type NavaClient } from "@nava/sdk"
 import axe from "axe-core"
 import { render } from "vitest-browser-react"
 
@@ -38,6 +38,20 @@ export interface FakeType {
   /** Properties the caller may read; default all of the schema's. */
   readable?: string[]
   schema?: Record<string, unknown>
+  /** The published state model (EntityTypeVersion.states); default: the shipped incident one. */
+  states?: Record<string, unknown>
+}
+
+export const INCIDENT_STATES = {
+  initial: "new",
+  states: ["new", "in_progress", "resolved", "closed"],
+  transitions: [
+    { from: "new", to: "in_progress" },
+    { from: "new", to: "resolved" },
+    { from: "in_progress", to: "resolved" },
+    { from: "resolved", to: "in_progress" },
+    { from: "resolved", to: "closed" },
+  ],
 }
 
 /** The seeded Incident type of the story: a requester raises and reads it, a fulfiller also writes. */
@@ -75,6 +89,9 @@ export interface FakeOver {
   create?: (data: Record<string, unknown>, key: string | undefined) => Promise<NavaRecord> | NavaRecord
   addComment?: (body: string, key: string | undefined) => Promise<Comment> | Comment
   getRecord?: Error
+  /** Replaces the PATCH: throw a VersionConflict to simulate a second session's save. */
+  update?: (patch: Record<string, unknown>, o: { version: number; state?: string }) => Promise<NavaRecord> | NavaRecord
+  historyError?: Error
   /** Replaces the list answer (a page with another total_state, an error, a delay). */
   list?: (type: string, o: { filter?: unknown; cursor?: string; sort?: string } | undefined) => Promise<unknown> | unknown
 }
@@ -100,6 +117,7 @@ export function fakeApi(over: FakeOver = {}) {
     create: [] as { type: string; data: Record<string, unknown>; key: string | undefined }[],
     comments: [] as { body: string; key: string | undefined; visibility: string | undefined }[],
     get: 0,
+    update: [] as { patch: Record<string, unknown>; version: number; state: string | undefined }[],
     history: 0,
     capabilities: 0,
   }
@@ -161,11 +179,26 @@ export function fakeApi(over: FakeOver = {}) {
         over.records = [...(over.records ?? []), made]
         return made
       },
-      update: async () => {
-        throw new Error("not used")
+      update: async (_t, id, patch, o) => {
+        calls.update.push({ patch, version: o.version, state: o.state })
+        if (over.update) return over.update(patch, o)
+        const all = over.records ?? []
+        const at = all.findIndex((r) => r.id === id)
+        const old = all[at]
+        if (!old) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
+        if (old.version !== o.version) throw new VersionConflict({ status: 412, code: "version_conflict", title: "stale", detail: "" })
+        const data: Record<string, unknown> = { ...old.data }
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) delete data[k]
+          else data[k] = v
+        }
+        const made = { ...old, data, state: o.state ?? old.state, version: old.version + 1 }
+        over.records = all.map((r, i) => (i === at ? made : r))
+        return made
       },
       history: async () => {
         calls.history++
+        if (over.historyError) throw over.historyError
         return { items: over.history ?? [] }
       },
       comments: {
@@ -192,7 +225,7 @@ export function fakeApi(over: FakeOver = {}) {
       get: async (key) => {
         const t = types.find((x) => x.key === key)
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
-        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA } as never
+        return { key, name: t.name, schema: t.schema ?? INCIDENT_SCHEMA, states: t.states ?? INCIDENT_STATES } as never
       },
       list: async () => ({ items: types.map((t) => ({ key: t.key, name: t.name, number_prefix: "INC", numbering_mode: "gaps" as const, current_version: 1, updated_at: "2026-12-01T10:00:00Z" })) }),
       capabilities: async (key) => {
