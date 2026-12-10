@@ -23,7 +23,7 @@ import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
 import { Conversation, commentsKey, historyKey, History } from "./Activity"
-import { formatValue, type Formatter } from "./data"
+import { formatValue, PERSON_KEYS, type Formatter } from "./data"
 import {
   conflictsOf,
   isImmutable,
@@ -240,9 +240,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const r = record.data?.record
   const schema = model.data?.schema
   const states = model.data?.states
-  const conflictIds = conflict ? [...Object.values(conflict.change.patch), ...Object.values(conflict.change.base), ...["assignee", "requester"].map((k) => conflict.current.data[k])] : []
+  // Only the person fields, and only UUID-shaped values, are looked up: edited text never goes into a /principals URL.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const conflictIds = conflict ? PERSON_KEYS.flatMap((k) => [conflict.change.patch[k], conflict.change.base[k], conflict.current.data[k]]) : []
   const names = usePrincipalNames(
-    [idOf(r?.data.requester), idOf(r?.data.assignee), ...conflictIds.map(idOf)].filter((x): x is string => x !== undefined),
+    [idOf(r?.data.requester), idOf(r?.data.assignee), ...conflictIds.map(idOf).filter((x) => x === undefined || UUID.test(x))].filter((x): x is string => x !== undefined),
     tenantId ?? "",
   )
   const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
