@@ -73,6 +73,8 @@ export interface FakeOver {
   create?: (data: Record<string, unknown>, key: string | undefined) => Promise<NavaRecord> | NavaRecord
   addComment?: (body: string, key: string | undefined) => Promise<Comment> | Comment
   getRecord?: Error
+  /** Replaces the list answer (a page with another total_state, an error, a delay). */
+  list?: (type: string, o: { filter?: unknown; cursor?: string; sort?: string } | undefined) => Promise<unknown> | unknown
 }
 
 export const rec = (n: number, data: Record<string, unknown> = { short_description: "Printer on fire" }): NavaRecord => ({
@@ -92,7 +94,7 @@ export function fakeApi(over: FakeOver = {}) {
     principals: [] as string[][],
     timeZone: 0,
     put: [] as Array<{ zone: string | null; etag: string; key?: string }>,
-    list: [] as { type: string; filter: unknown; cursor: string | undefined }[],
+    list: [] as { type: string; filter: unknown; cursor: string | undefined; sort: string | undefined }[],
     create: [] as { type: string; data: Record<string, unknown>; key: string | undefined }[],
     comments: [] as { body: string; key: string | undefined; visibility: string | undefined }[],
     get: 0,
@@ -134,7 +136,8 @@ export function fakeApi(over: FakeOver = {}) {
     records: {
       list: async function* () {},
       listPage: async (type, o) => {
-        calls.list.push({ type, filter: o?.filter, cursor: o?.cursor })
+        calls.list.push({ type, filter: o?.filter, cursor: o?.cursor, sort: o?.sort })
+        if (over.list) return (await over.list(type, o)) as never
         const all = over.records ?? []
         const size = over.pageSize ?? 100
         const from = o?.cursor ? Number(o.cursor) : 0

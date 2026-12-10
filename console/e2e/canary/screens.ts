@@ -53,3 +53,22 @@ registerScreen(
     await expect(page.getByTestId("request-comments")).toContainText(c.visible, { timeout: 5_000 })
   },
 )
+
+// S48 workspace screens (TICK-1384). The queue lists the canary record by its summary (CANARY-V) and never the masked key.
+registerScreen(
+  "workspace: queue (S48)",
+  () => "/workspace",
+  async (page, c) => {
+    await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+registerScreen(
+  "workspace: new ticket (S48)",
+  () => "/workspace/new",
+  async (page, c) => {
+    await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
+    // The masked field is not in capabilities.writable, so the form must not offer it.
+    await expect(page.getByLabel(c.maskedKey)).toHaveCount(0)
+  },
+)

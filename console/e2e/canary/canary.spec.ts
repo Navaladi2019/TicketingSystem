@@ -23,7 +23,7 @@ async function run(page: import("@playwright/test").Page, fixture: Fixture) {
   test.setTimeout(120_000)
   const stack = stubCanaryStack(fixture)
   const c = await seedCanary(stack)
-  stub = await startStub({ dist: distCanary, api: stack.api })
+  stub = await startStub({ dist: distCanary, api: stack.api, me: { groups: ["11111111-1111-4111-8111-111111111111"], group_paths: [{ id: "11111111-1111-4111-8111-111111111111", path: "service-desk" }] } })
   await page.goto(stub.url + "/")
   await expect(page.getByTestId("account-menu")).toBeVisible() // signed in, so the walk opens screens directly
   // Playwright resolves screen paths against baseURL; the stub picks its port at start.
