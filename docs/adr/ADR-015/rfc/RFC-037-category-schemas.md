@@ -2,7 +2,7 @@
 type: rfc
 id: RFC-037
 title: "Category fields inside one entity type"
-status: rev 1 (all round-1 blocking items accepted)
+status: rev 1, final (ADR-015 ACCEPTED 2026-12-10)
 date: 2026-12-10
 issue: TICK-1457
 target_adr: ADR-015 (assumed next free number)
@@ -35,13 +35,13 @@ Terms: the **selector** is the shared field that holds the category. A **categor
 
 | # | Decision | Why / what it prevents |
 |---|---|---|
-| **D1 · model** | As rev 0, plus: the selector has no `default`. Each category is checked by merging its fields into the shared `properties` and running all of `metadata.Compile` on the result, after scanning the raw `categories` bytes for duplicate keys, depth and invalid UTF-8. With categories, the shared schema's root may not hold a keyword that tests or counts fields (`allOf`, `if`, `dependentRequired`, `minProperties` and so on). | One safety check for tenant-written schemas. Keeps a hidden value from deciding an answer. |
+| **D1 · model** | As rev 0, plus: the selector has no `default`. Each category is checked by merging its fields into the shared `properties` and running all of `metadata.Compile` on the result, after scanning the raw `categories` bytes for duplicate keys, depth and invalid UTF-8. With categories, the shared schema's root may hold only the keywords listed in ADR-015 D1, and its `required` may name only shared fields. | One safety check for tenant-written schemas. Keeps a hidden value from deciding an answer. |
 | **D2 · add only** | A category field may not reuse a shared field's name. Two categories may share a name only if the definition is **identical**; only `required` may differ. Otherwise 422 `category_field_conflict`. | One name, one field. `form_schema` is then exact. |
 | **D3 · v1 limits** | As rev 0, plus: no `x-nava-secret` or `writeOnly` on a category field. | The audit masker reads only `schema`, and a ticket may not hold a secret anyway. |
 | **D4 · check on save** | The check uses shared fields plus the ticket's own category; any other category's field is 422 `not_in_category`. A category's `required` is enforced by the pipeline (code `required`), not by the compiled schema: a missing field is refused on create, when the category changes, or when this write removes it. | An unrelated edit, a workflow step or the ADR-009 backfill never fails on an old ticket because an admin added a required field. |
 | **D5 · changing category** | Set-aside values are stored **per category**: `{"hardware":{"device_model":"X1"}}`. Leaving a category stores its fields that the new one lacks. Entering one fills each field from the sent value, else the current one, else that category's own set-aside value, then clears its entry. The column is written only on a category change and stays out of `store.Record`. | No silent loss; an ordinary save cannot erase it. |
 | **D6 · versioning** | `Classify` gains the rules in §4. Publishing one category's change writes no tickets and changes no ETag. A publish that omits `categories` keeps the current ones, as `layout` does. | Other categories' tickets are untouched. |
-| **D7 · masks** | Rule as rev 0. Applied in `ACL.Policy`, `ACL.ReadMasks` and `ExplainAccess`, failing closed if the definition cannot be read, and never in `PolicyStore.Newest`. In the audit log and its export, an entry that touches the selector or any category field has its **whole diff** redacted for a reader who may not read the selector. | Field names alone give the category away. |
+| **D7 · masks** | Rule as rev 0. Applied in `ACL.policy`, `ACL.ReadMasks` and `ExplainAccess`, failing closed if the definition cannot be read, and never in `PolicyStore.Newest`. In the audit log and its export, an entry that touches the selector or any category field has its **whole diff** redacted for a reader who may not read the selector. | Field names alone give the category away. |
 | **D8 · no leak** | On a category change, a required field the caller may not read and did not send counts as missing, **wherever its value is**. | Set-aside or carried over, the answer is the same. |
 | **D9 · search quota** | Adopted now: shared + largest category ≤ 5 (10 with operator approval); at most 15 registry rows per type, counting rows being removed. | Postgres: existing measurements bound it up to 10 rows; 15 is extrapolated. SP-1 becomes a revisit trigger. |
 | **D10 · API** | `GET /entity-types/{key}` keeps `schema` byte for byte (shared fields) and, for a type with categories only, adds `categories` and `form_schema`. `form_schema` is one generated schema: all fields, with an `x-nava-rule` SHOW on each category field. `capabilities` keeps its shape and lists every field. | A type without categories responds exactly as today. `form_schema` uses a rule the v1 widget already applies. |
@@ -185,3 +185,5 @@ Every blocking item is accepted; none goes to the CTO.
 **Added by the author:** the root-keyword rule in D1. Merging makes it possible for a shared `if/then` to name a category field, which would reopen S3 by another route.
 
 **Non-blocking items:** all taken into the ADR. Deletion of a stale set-aside copy (TA, D5) is met by clearing a category's entry when the ticket enters it.
+
+**Re-check (Security and the Technical Architect):** final wording applied. D7 names `ACL.policy`, which the write check also uses. D1's banned-keyword list becomes an allowed list, because a root `$ref` bypassed it.
