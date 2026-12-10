@@ -20,7 +20,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S57: Draft screens: five future console screens to try on mock data</h1>
-<p>Story TICK-1443 (tasks TICK-1444 T1, TICK-1445 T2, TICK-1446 T3, and this handbook task TICK-1447 T4). Status: <strong>in progress</strong> on the story branch <code>TICK-1443/s57-drafts</code>. The three build tasks are merged into the branch; story acceptance on a fresh stack and the merge to <code>main</code> are still to come.</p>
+<p>Story TICK-1443 (tasks TICK-1444 T1, TICK-1445 T2, TICK-1446 T3, TICK-1453 for the sign-in fix and the review fixes, and this handbook task TICK-1447 T4). Status: <strong>in progress</strong> on the story branch <code>TICK-1443/s57-drafts</code>. The build tasks are merged into the branch; story acceptance on a fresh stack and the merge to <code>main</code> are still to come.</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>Run the console as a <strong>drafts build</strong> and click through five screens that the platform does not have yet. Each shows a <code>Draft</code> tag and runs on mock data. Nothing you do there reaches the platform, and a reload resets it. Customers never see them: a release build contains no draft code.</p>
 <table>
@@ -44,7 +44,7 @@
 </tr>
 <tr>
 <td><strong>Service catalog and smart intake</strong></td>
-<td>Describe a problem and see the form pre-filled, then change any value</td>
+<td>Describe a problem and see the form pre-filled, then change any value; drop a file to attach it</td>
 <td>Submit for you, or show the write-only value again</td>
 </tr>
 <tr>
@@ -59,6 +59,7 @@
 </tr>
 </tbody>
 </table>
+<p>One change reaches <strong>every</strong> user, in release builds too. Someone Keycloak accepts but the platform does not, for example because their tenant is not set up yet, used to be bounced between the two forever. They now get an error screen with a button to sign in with another account (<a href="../adr/adr-013-e4.html">ADR-013-E4</a>).</p>
 <h2 id="flow">Flow</h2>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart LR
     M[&quot;main.tsx&quot;] --&gt; Q{&quot;VITE_NAVA_DRAFTS set?&quot;}
@@ -89,6 +90,10 @@
 <td><a href="../adr/adr-012.html">ADR-012</a>, <a href="../adr/adr-012-a1.html">ADR-012-A1</a>, <a href="../adr/adr-014.html">ADR-014</a></td>
 </tr>
 <tr>
+<td>The error screen for a sign-in the platform does not accept</td>
+<td><a href="../security/13-console-sign-in.html">Console sign-in</a>, <a href="../adr/adr-013-e4.html">ADR-013-E4</a></td>
+</tr>
+<tr>
 <td>No token or draft state in browser storage</td>
 <td><a href="../adr/adr-013.html">ADR-013</a>, <a href="../security/13-console-sign-in.html">Console sign-in</a></td>
 </tr>
@@ -106,17 +111,18 @@ npm run dev:drafts
 <h2 id="verdict-and-evidence">Verdict and evidence</h2>
 <ul>
 <li>Not yet accepted. The Technical Lead's verdict will be posted on TICK-1443 after fresh-stack verification; this page moves to <code>delivered</code> with the merge to <code>main</code>.</li>
-<li>Task evidence: PRs #1197 (TICK-1444), #1201 (TICK-1445) and #1202 (TICK-1446), each approved by code review and by the UX Design Lead, and merged into the story branch.</li>
-<li>Tests: <code>console/test/component/drafts-*.test.tsx</code> cover the states, axe and keyboard paths of each screen; <code>console/test/drafts-check.test.mjs</code> covers the bundle check.</li>
+<li>Task evidence: PRs #1197 (TICK-1444), #1201 (TICK-1445) and #1202 (TICK-1446), each approved by code review and by the UX Design Lead; #1213 (the sign-in fix) and #1216 (fixes from the whole-story review), both TICK-1453, approved by code review. All are merged into the story branch.</li>
+<li>Tests: <code>console/test/component/drafts-*.test.tsx</code> cover the states, axe and keyboard paths of each screen; <code>console/test/drafts-check.test.mjs</code> covers the bundle check; <code>console/e2e/dev-server.spec.ts</code> signs in on the dev server; <code>console/test/unit/session.test.ts</code> covers the refused sign-in.</li>
 </ul>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../stories/s46.html">&larr; S46: Console foundation: sign in, see who you are, sign out</a><a class="next" href="../stories/s58.html">S58: Your own time zone in the console &rarr;</a></nav>
 <section class="backlinks"><h2>Also named by</h2>
 <h3>Story S46</h3><ul><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/13-console-sign-in.html">13. Console sign-in: PKCE, memory-only tokens, logout</a></li><li><a href="../stories/s46.html">S46: Console foundation: sign in, see who you are, sign out</a></li><li><a href="../stories/s58.html">S58: Your own time zone in the console</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/design-system.html">Design system: tokens and @nava/ui</a></li></ul>
-<h3>Story S57</h3><ul><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li></ul>
+<h3>Story S57</h3><ul><li><a href="../security/13-console-sign-in.html">13. Console sign-in: PKCE, memory-only tokens, logout</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li></ul>
 <h3>ADR ADR-012</h3><ul><li><a href="../adr/adr-012-a1.html">ADR-012-A1: AI-drafted access rules, two-person approval, ACL dry run</a></li><li><a href="../adr/adr-012.html">ADR-012: AI in durable workflows (agents, A2A, own models, evals)</a></li></ul>
 <h3>ADR ADR-012-A1</h3><ul><li><a href="../adr/adr-012-a1.html">ADR-012-A1: AI-drafted access rules, two-person approval, ACL dry run</a></li><li><a href="../adr/adr-014.html">ADR-014: form layout in the entity definition</a></li></ul>
 <h3>ADR ADR-013</h3><ul><li><a href="../adr/adr-007-a2.html">ADR-007-A2: requester widget v2, design tokens and tenant theme</a></li><li><a href="../adr/adr-013-a1.html">ADR-013-A1: per-user display time zone; business time uses a calendar zone</a></li><li><a href="../adr/adr-013-e1.html">ADR-013-E1: the tenant display name and versioned tenant settings</a></li><li><a href="../adr/adr-013-e2.html">ADR-013-E2: every role sees the tenant time zone (Me.tenant_time_zone)</a></li><li><a href="../adr/adr-013-e3.html">ADR-013-E3: host-client PKCE is refused on adopt and reconciled by realm-upgrade; two console storage keys</a></li><li><a href="../adr/adr-013-e4.html">ADR-013-E4: a refused sign-in stops on an error screen</a></li><li><a href="../adr/adr-013.html">ADR-013: Platform console frontend stack (D13)</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/13-console-sign-in.html">13. Console sign-in: PKCE, memory-only tokens, logout</a></li><li><a href="../stories/s46.html">S46: Console foundation: sign in, see who you are, sign out</a></li><li><a href="../stories/s58.html">S58: Your own time zone in the console</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/design-system.html">Design system: tokens and @nava/ui</a></li><li><a href="../system/nava-core.html">nava-core</a></li></ul>
+<h3>ADR ADR-013-E4</h3><ul><li><a href="../adr/adr-013-e4.html">ADR-013-E4: a refused sign-in stops on an error screen</a></li><li><a href="../security/13-console-sign-in.html">13. Console sign-in: PKCE, memory-only tokens, logout</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li></ul>
 <h3>ADR ADR-014</h3><ul><li><a href="../adr/adr-012-a1.html">ADR-012-A1: AI-drafted access rules, two-person approval, ACL dry run</a></li><li><a href="../adr/adr-014.html">ADR-014: form layout in the entity definition</a></li></ul>
 </section>
 <footer><p class="hb-footer">Content generated against main @ d7666ddf1f77 (2026-12-10)</p></footer>

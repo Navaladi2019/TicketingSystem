@@ -3,7 +3,7 @@ title: "The console: the platform's web app"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-007]
+adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
 stories: [S46, S57, S58]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
@@ -32,7 +32,7 @@ There is no separate web server. `nava-core`, the API service, serves the app fr
 
 ## How `nava-core` serves it
 
-`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build, never a production one). `nava-core` runs the same check at start-up and does not start with a bad bundle.
+`task console:embed` (`make console-embed` in CI) builds the app and copies `console/dist` into `internal/consolebundle/assets/`, so `go build` embeds it. The step refuses a bundle with no `index.html`, an `index.html` without the `<meta property="csp-nonce">` tag, or any file holding the canary-test route marker (the e2e canary build) or the draft-screen marker `data-nava-draft` (the [drafts build](#the-drafts-build-s57-story-branch)); neither is ever a production build. `nava-core` runs the same check at start-up and does not start with a bad bundle.
 
 `nava-core` mounts the console only when `NAVA_CONSOLE_ISSUER` is set:
 
@@ -134,21 +134,21 @@ A **drafts build** is the console plus five screens the platform does not have y
 
 | Command (in `console/`) | What you get |
 |---|---|
-| `npm run dev:drafts` | The dev server on `http://localhost:5173` with a **Drafts** section in the side menu of every area. `/api` and `/console/config.json` go to `nava-core` on port 18080, so a stack must be running: you still sign in. |
+| `npm run dev:drafts` | The dev server on `http://localhost:5173` with a **Drafts** section in the side menu of every area. `/api` and `/console/config.json` go to `nava-core` on `127.0.0.1:18080` (IPv4, where the compose stack listens), so a stack must be running: you still sign in. |
 | `npm run build:drafts` | The same as files, in `console/dist-drafts/`. Never in `console/dist/`, the folder `nava-core` embeds. |
 
-Both use Vite's `drafts` mode, which reads `VITE_NAVA_DRAFTS=1` from `console/.env.drafts`. Do not set that variable in an environment that makes a release build.
+Both use Vite's `drafts` mode, which reads `VITE_NAVA_DRAFTS=1` from `console/.env.drafts`. Every other mode ignores that variable, so setting it in a shell or a `.env` file cannot put drafts in a release build.
 
 The development realm allows `http://localhost:5173` as a web origin of `nava-web`, so sign-in from the dev server works on the compose stack. A stack started before S57 does not get this by restarting, because Keycloak skips the import when the realm already exists. Either recreate the stack's volumes (`docker compose down -v`, which deletes its data, then start it again), or add the origin by hand in the Keycloak admin console: realm `nava`, client `nava-web`, **Web origins**.
 
 ### Why a release build has none of it
 
-`console/src/main.tsx` imports `./drafts` only inside a test of `import.meta.env.VITE_NAVA_DRAFTS`. Without the flag the bundler removes that branch, and everything behind it. CI proves it on each run of the `console` job (`make console-drafts-check`):
+`console/src/main.tsx` imports `./drafts` only inside a test of `import.meta.env.VITE_NAVA_DRAFTS`. `console/vite.config.ts` fixes that flag to `undefined` in every mode except `drafts`, so the bundler removes the branch and everything behind it. As a second guard, the embed step and `nava-core`'s start-up both refuse a bundle that holds the `data-nava-draft` marker. CI proves it on each run of the `console` job (`make console-drafts-check`):
 
 1. The release build must have no `drafts/` chunk and no `data-nava-draft` marker.
 2. The drafts build must have **both**, so the check cannot pass by looking for the wrong thing.
 
-`console/test/drafts-check.test.mjs` is the negative test: an app that imports drafts without the flag must fail the check.
+`console/test/drafts-check.test.mjs` holds the negative tests: an app that imports drafts without the flag must fail the check, and the real console built in production mode with `VITE_NAVA_DRAFTS` set must still have no drafts.
 
 ### The five drafts
 
