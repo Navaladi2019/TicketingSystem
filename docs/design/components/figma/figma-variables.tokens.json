@@ -48,7 +48,7 @@
         "$type": "borderRadius"
       },
       "lg": {
-        "$value": "10",
+        "$value": "8",
         "$type": "borderRadius"
       },
       "xl": {
@@ -171,6 +171,19 @@
       }
     },
     "shadow": {
+      "sm": {
+        "$type": "shadow",
+        "$value": [
+          {
+            "offsetX": "0",
+            "offsetY": "1",
+            "blur": "2",
+            "spread": "0",
+            "color": "#191c1e0d",
+            "inset": false
+          }
+        ]
+      },
       "overlay": {
         "$type": "shadow",
         "$value": [
@@ -179,7 +192,7 @@
             "offsetY": "12",
             "blur": "32",
             "spread": "0",
-            "color": "#15171a2e",
+            "color": "#191c1e2e",
             "inset": false
           }
         ]
@@ -189,7 +202,7 @@
   "color/light": {
     "color": {
       "bg": {
-        "$value": "#f6f7f9",
+        "$value": "#f8f9fb",
         "$type": "color"
       },
       "surface": {
@@ -197,19 +210,19 @@
         "$type": "color"
       },
       "surface-sunken": {
-        "$value": "#f0f2f5",
+        "$value": "#f2f4f6",
         "$type": "color"
       },
       "text": {
-        "$value": "#15171a",
+        "$value": "#191c1e",
         "$type": "color"
       },
       "text-2": {
-        "$value": "#525866",
+        "$value": "#424752",
         "$type": "color"
       },
       "text-3": {
-        "$value": "#626976",
+        "$value": "#6b6f7b",
         "$type": "color"
       },
       "text-inv": {
@@ -217,11 +230,11 @@
         "$type": "color"
       },
       "border": {
-        "$value": "#e1e4e8",
+        "$value": "#c2c6d4",
         "$type": "color"
       },
       "border-strong": {
-        "$value": "#858c97",
+        "$value": "#737784",
         "$type": "color"
       },
       "accent": {
@@ -229,15 +242,15 @@
         "$type": "color"
       },
       "accent-hover": {
-        "$value": "#1a4fa0",
+        "$value": "#00479c",
         "$type": "color"
       },
       "accent-subtle": {
-        "$value": "#eaf1fb",
+        "$value": "#d8e2ff",
         "$type": "color"
       },
       "accent-text": {
-        "$value": "#174a94",
+        "$value": "#00479c",
         "$type": "color"
       },
       "on-accent": {
@@ -253,27 +266,27 @@
         "$type": "color"
       },
       "warning": {
-        "$value": "#8a5a00",
+        "$value": "#7c3600",
         "$type": "color"
       },
       "warning-subtle": {
-        "$value": "#fff5dc",
+        "$value": "#ffdbc9",
         "$type": "color"
       },
       "warning-border": {
-        "$value": "#f0d9a0",
+        "$value": "#ffb68e",
         "$type": "color"
       },
       "danger": {
-        "$value": "#b42318",
+        "$value": "#ba1a1a",
         "$type": "color"
       },
       "danger-hover": {
-        "$value": "#9a1e14",
+        "$value": "#93000a",
         "$type": "color"
       },
       "danger-subtle": {
-        "$value": "#fdecea",
+        "$value": "#ffdad6",
         "$type": "color"
       },
       "focus": {
@@ -281,7 +294,7 @@
         "$type": "color"
       },
       "scrim": {
-        "$value": "#15171a",
+        "$value": "#191c1e",
         "$type": "color"
       }
     }
@@ -321,7 +334,7 @@
         "$type": "color"
       },
       "border-strong": {
-        "$value": "#6b7380",
+        "$value": "#737784",
         "$type": "color"
       },
       "accent": {
@@ -337,7 +350,7 @@
         "$type": "color"
       },
       "accent-text": {
-        "$value": "#8fb3f5",
+        "$value": "#aec6ff",
         "$type": "color"
       },
       "on-accent": {
@@ -377,7 +390,7 @@
         "$type": "color"
       },
       "focus": {
-        "$value": "#8fb3f5",
+        "$value": "#aec6ff",
         "$type": "color"
       },
       "scrim": {
