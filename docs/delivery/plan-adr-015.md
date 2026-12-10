@@ -13,7 +13,7 @@ owner: Technical Lead
 
 ## Summary
 
-**What ships:** two stories under Epic 26. **S59 (TICK-1460)** is the server: D1 to D10, the API part of D11, and D12. **S60 (TICK-1456, narrowed)** is the forms.
+**What ships:** three stories under Epic 26. **S59 (TICK-1460)** is the server: D1 to D10, the API part of D11, and D12. **S60 (TICK-1456, narrowed)** is the forms. **S61 (TICK-1471)** is the admin screen, added 2026-12-10 (D-15-10).
 
 | Task | Issue | Role | What | Depends on |
 |---|---|---|---|---|
@@ -25,6 +25,8 @@ owner: Technical Lead
 | P15-06 | TICK-1466 | Technical Lead | Handbook update (S59) | P15-01 to P15-05 |
 | P15-07 | TICK-1467 | `frontend-dev` | Portal and workspace forms, S60 kit | S59, S47 (TICK-1370), S48 (TICK-1371) merged |
 | P15-08 | TICK-1468 | Technical Lead | Handbook update (S60) | P15-07 |
+| P15-09 | TICK-1472 | `frontend-dev` | Admin Categories tab, S61 kit | S60, S49 (TICK-1372) merged |
+| P15-10 | TICK-1473 | Technical Lead | Handbook update (S61) | P15-09 |
 
 **The one risk that matters most:** a category published before its isolation and masking work exists. The order removes it: no HTTP route accepts `categories` until P15-05, which merges last (D-15-1).
 
@@ -66,6 +68,7 @@ gantt
 | **D-15-7** | **Scope moved, not dropped:** hiding a layout section whose fields are all hidden moves from TICK-1456 to S55's TICK-1428, which builds section drawing. |
 | **D-15-8** | **No grooming meeting** (precedent D-14A1-7): the ADR had a critique round and a re-check by three reviewers, and fixes the tests. The comprehension Goldfish ran on both stories and the readiness Goldfish on the five S59 code tasks and P15-07; blockers are answered in the bodies. |
 | **D-15-9** | **The ADR-015 migration has a third column,** `categories_sha256`. D1 asks for "a SHA-256 check like `schema`", and `schema` keeps its hash in its own column. `nava_app` also needs `INSERT` on both category columns, because that grant lists columns. |
+| **D-15-10** | **Added after the Product Manager's review (TICK-1457, 2026-12-10).** (a) **S61**, the admin screen for categories, right after S49 and S60: without it, only API callers can set categories up. (b) **The shipped v1 widget's create form reads `form_schema ?? schema`**, in P15-07; `<nava-raise>` (TICK-1408) does the same. ADR-015's answer 6 is about older widgets, as RFC-037 says. (c) **A form layout decides field order**; category fields come after the shared ones only where there is no layout. |
 
 ## ADR questions, answered by the Solution Architect (TICK-1459, 2026-12-10)
 
@@ -82,7 +85,9 @@ gantt
 
 **S59:** `db/migrations/*`, `db/grants.yaml`, `db/audited-tables.yaml`, `internal/metadata/**`, `internal/entitytypes/**`, `internal/authz/**`, `internal/audit/read/**`, `internal/audit/export/**`, `internal/records/**`, `internal/server/**`, `internal/platform/config/**`, `internal/tenancy/isolation/**`, `cmd/nava-core/**`, `api/**`, `sdk/ts/**`, `compose.yaml`, `scripts/acceptance/**`, `.github/workflows/**` (the switch), the Bruno collection, `docs/acceptance/S59/**`, handbook pages.
 
-**S60:** `forms-core/**`, `console/src/**` (portal, workspace, i18n), `console/e2e/**`, seed scripts, `docs/acceptance/S60/**`, handbook pages.
+**S60:** `forms-core/**`, `widget/src/views.ts` and its tests, `console/src/**` (portal, workspace, i18n), `console/e2e/**`, seed scripts, `docs/acceptance/S60/**`, handbook pages.
+
+**S61:** `console/src/admin/**`, `console/src/i18n/**`, `console/e2e/**`, `docs/acceptance/S61/**`, handbook pages.
 
 ## The cut
 
