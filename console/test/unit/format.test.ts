@@ -4,7 +4,7 @@ import { areasFor, canFulfil } from "~/hooks/useMe"
 import { safeLabel, shortId } from "~/hooks/names"
 import { chunk, nameOrFallback } from "~/hooks/usePrincipalNames"
 import { createTranslator, labelOf, resolveLocale } from "~/i18n/i18n"
-import { formatTenantDateTime } from "~/i18n/time"
+import { formatTenantDateTime, zonedTextToInstant } from "~/i18n/time"
 import { onChunkLoadFailure } from "~/reload-guard"
 import { RELOAD_GUARD_KEY } from "~/auth/session"
 
@@ -98,5 +98,17 @@ describe("chunk-load reload guard", () => {
     expect(g.reloads()).toBe(1)
     expect([...g.store.keys()]).toEqual([RELOAD_GUARD_KEY])
     expect(onChunkLoadFailure("b2", g.deps)).toBe("reloading")
+  })
+})
+
+describe("zonedTextToInstant at clock changes", () => {
+  it("takes the first of a repeated time (Berlin, 25 Oct 2026, 02:30 is CEST first)", () => {
+    expect(zonedTextToInstant("2026-10-25T02:30", "Europe/Berlin")).toBe("2026-10-25T00:30:00.000Z")
+  })
+  it("takes the offset before a skipped time (Berlin, 29 Mar 2026, 02:30 does not exist)", () => {
+    expect(zonedTextToInstant("2026-03-29T02:30", "Europe/Berlin")).toBe("2026-03-29T01:30:00.000Z")
+  })
+  it("treats a year before 1000 as not a date", () => {
+    expect(zonedTextToInstant("0999-01-01T10:00", "Europe/Berlin")).toBe("")
   })
 })

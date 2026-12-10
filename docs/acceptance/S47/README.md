@@ -35,4 +35,4 @@ You should see `PASS` on every line and a closing `s47: PASS`.
 ## Also in this task
 
 - The CI-C8 journey runs on three engines on the stub (`console/e2e/portal-stub.spec.ts`, the console job) and on the real stack (`console/e2e/portal-stack.spec.ts`, the `stack-*` projects).
-- The nav role label (S46 carry-over) now comes from the capabilities read: a caller who holds `write` on some type is a Fulfiller and gets the Workspace; anyone else is a Requester.
+- The nav role label (S46 carry-over) now comes from the capabilities read: a caller who holds `internal` on some type is a Fulfiller and gets the Workspace; anyone else is a Requester.
