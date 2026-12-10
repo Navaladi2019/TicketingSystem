@@ -19,6 +19,23 @@ function ConfigFailed() {
   return <StatePanel testId="state-config" icon={<TriangleAlertIcon className="size-10" />} title={t("state.server.title")} body={t("state.error.config")} alert />
 }
 
+type Started = Awaited<ReturnType<typeof initSession>> & { extras?: RouterExtras }
+let started: Promise<Started> | null = null
+
+// The sign-in runs once per page load. StrictMode (development only) runs Boot's effect twice; a second
+// session.start() finds the single-use code already spent, redirects to Keycloak again and aborts the
+// first token request, so the page loops forever (TICK-1453). Both runs share this one promise.
+function startOnce(): Promise<Started> {
+  started ??= initSession().then(async ({ session, config }) => {
+    // S57 (TICK-1443): the drafts exist only in a `--mode drafts` build. VITE_NAVA_DRAFTS is unset in every
+    // other build, so this compiles to nothing and the release bundle has no trace of src/drafts/.
+    const extras: RouterExtras | undefined = import.meta.env.VITE_NAVA_DRAFTS ? (await import("./drafts")).draftExtras : undefined
+    void session.start()
+    return { session, config, ...(extras ? { extras } : {}) }
+  })
+  return started
+}
+
 function Boot() {
   const [update, setUpdate] = React.useState(false)
   const [ready, setReady] = React.useState<null | { extras?: RouterExtras; api: ReturnType<typeof createApi>; session: Awaited<ReturnType<typeof initSession>>["session"]; queryClient: ReturnType<typeof createQueryClient> }>(null)
@@ -33,20 +50,21 @@ function Boot() {
       if (outcome === "update-available") setUpdate(true)
     }
     window.addEventListener("vite:preloadError", onPreloadError)
-    initSession().then(
-      async ({ session, config }) => {
+    let live = true
+    startOnce().then(
+      ({ session, config, extras }) => {
+        if (!live) return
         buildId = config.build_id
         const queryClient = createQueryClient()
         setCacheCleaner(() => queryClient.clear())
-        // S57 (TICK-1443): the drafts exist only in a `--mode drafts` build. VITE_NAVA_DRAFTS is unset in every
-        // other build, so this compiles to nothing and the release bundle has no trace of src/drafts/.
-        const extras: RouterExtras | undefined = import.meta.env.VITE_NAVA_DRAFTS ? (await import("./drafts")).draftExtras : undefined
         setReady({ api: createApi(), session, queryClient, ...(extras ? { extras } : {}) })
-        void session.start()
       },
-      () => setFailed(true),
+      () => live && setFailed(true),
     )
-    return () => window.removeEventListener("vite:preloadError", onPreloadError)
+    return () => {
+      live = false
+      window.removeEventListener("vite:preloadError", onPreloadError)
+    }
   }, [])
 
   if (failed) {

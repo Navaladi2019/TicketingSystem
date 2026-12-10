@@ -15,6 +15,8 @@ export interface StubOptions {
   /** Seconds the access token lives; under 60 makes every getToken() refresh. */
   expiresIn?: number
   me?: Partial<Me>
+  /** Every /api/v1 call answers 401, as for a user the platform does not know (TICK-1453). */
+  refuseApi?: boolean
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
   api?: (path: string, query: URLSearchParams) => { status: number; body: unknown } | undefined
 }
@@ -139,7 +141,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
       const token = (req.headers.authorization ?? "").replace(/^Bearer /, "")
       const tenant = liveAccess.get(token)
       stats.calls.push({ path: u.pathname, token, tenant, at: Date.now() })
-      if (!tenant) return void json(res, 401, { type: "urn:nava:problem:unauthorized", title: "unauthorized", status: 401, code: "unauthorized", detail: "", instance: "urn:x" })
+      if (!tenant || opts.refuseApi) return void json(res, 401, { type: "urn:nava:problem:unauthorized", title: "unauthorized", status: 401, code: "unauthorized", detail: "", instance: "urn:x" })
       if (u.pathname === "/api/v1/me") {
         const meBody: Me = {
           user_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff",

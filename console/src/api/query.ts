@@ -1,7 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
 import { NavaProblem } from "@nava/sdk"
 
-import { expireSession } from "~/auth/session"
+import { expireSession, markApiAccepted } from "~/auth/session"
 
 /** A 401 that survived the SDK's one retry ends the session (top-level sign-in redirect). */
 function onError(error: unknown) {
@@ -10,8 +10,8 @@ function onError(error: unknown) {
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
-    queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+    queryCache: new QueryCache({ onError, onSuccess: () => markApiAccepted() }),
+    mutationCache: new MutationCache({ onError, onSuccess: () => markApiAccepted() }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

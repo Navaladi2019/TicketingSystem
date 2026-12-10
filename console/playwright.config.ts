@@ -22,6 +22,8 @@ export default defineConfig({
     // 60 s: a journey signs in twice and runs axe at several states; WebKit under a full worker pool
     // needed up to ~35 s on a laptop (TICK-1378).
     ...ENGINES.map(([name, device]) => ({ name: `stub-${name}`, testMatch: /(guards|stub)\.spec\.ts/, timeout: 60_000, use: { ...device } })),
+    // TICK-1453: sign-in on the Vite dev server (StrictMode on); one engine is enough.
+    { name: "dev-server", testMatch: "dev-server.spec.ts", timeout: 60_000, use: { ...devices["Desktop Chrome"] } },
     { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
     // CI-C5 (ADR-013 D5): the canary build (dist-canary) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: "canary/*.spec.ts", use: { ...devices["Desktop Chrome"] } },

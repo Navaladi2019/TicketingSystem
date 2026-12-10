@@ -84,7 +84,7 @@ export function ForbiddenState({ admin = false, tenant = "", exit }: { admin?: b
 }
 
 /** Sign-in could not finish (a failed callback, or a token bound to several tenants): not "session ended". */
-export function SignInErrorState({ error, tenant, onSignIn }: { error: "callback" | "organization" | "config"; tenant?: string | null; onSignIn: () => void }) {
+export function SignInErrorState({ error, tenant, onSignIn }: { error: "callback" | "organization" | "config" | "refused"; tenant?: string | null; onSignIn: () => void }) {
   const t = useT()
   return <AuthCard testId="state-sign-in-error" tenant={tenant} banner={{ tone: "danger", text: t(`state.error.${error}`) }} action={{ label: t("state.error.action"), onClick: onSignIn }} />
 }

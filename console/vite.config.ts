@@ -15,6 +15,8 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 // src/main.tsx loads src/drafts/ through a dynamic import, and it writes to dist-drafts/, never to dist/.
 // Every other mode leaves VITE_NAVA_DRAFTS unset, so the import is dead code and the release bundle has no
 // trace of drafts; scripts/check-no-drafts.mjs (task console-drafts-check) proves it in CI.
+const DEV_TARGET = process.env.NAVA_DEV_TARGET ?? "http://127.0.0.1:18080"
+
 export default defineConfig(({ mode }) => ({
   define: { __NAVA_CANARY__: JSON.stringify(mode === "canary") },
   plugins: [react(), tailwindcss()],
@@ -31,5 +33,7 @@ export default defineConfig(({ mode }) => ({
     // Drafts chunks live under assets/drafts/, so the CI check can name them (TICK-1444).
     rollupOptions: { output: { chunkFileNames: (c) => (c.moduleIds.some((m) => m.includes("/src/drafts/")) ? "assets/drafts/[name]-[hash].js" : "assets/[name]-[hash].js") } },
   },
-  server: { port: 5173, proxy: { "/api": "http://localhost:18080", "/console/config.json": "http://localhost:18080" } },
+  // 127.0.0.1, not localhost: where Node resolves localhost to ::1 first, the proxy got ECONNREFUSED, because the
+  // compose stack publishes IPv4 only (TICK-1453). NAVA_DEV_TARGET lets e2e/dev-server.spec.ts point it at a stub.
+  server: { port: 5173, proxy: { "/api": DEV_TARGET, "/console/config.json": DEV_TARGET } },
 }))
