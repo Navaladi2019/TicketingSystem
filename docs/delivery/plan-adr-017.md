@@ -2,9 +2,9 @@
 type: plan
 id: PLAN-017
 title: Implementing ADR-017 (outside users raise and follow tickets)
-adr: "[[ADR-017-outside-users]] (ACCEPTED 2026-12-10, TICK-176; PR #1238), with erratum E1 (PROPOSED, PR #1244)"
+adr: "[[ADR-017-outside-users]] (ACCEPTED 2026-12-10, TICK-176; PR #1238), with errata E1 (ACCEPTED, PR #1244) and E2 (TICK-1517)"
 issue: TICK-1501
-status: PROPOSED (awaiting PLAN VERDICT by the Solution Architect on TICK-1501)
+status: APPROVED (2026-12-11, PLAN VERDICT by the Solution Architect on TICK-1501)
 date: 2026-12-11
 owner: Technical Lead
 ---
@@ -36,7 +36,7 @@ flowchart LR
   P16 --> S65["S65<br/>operator web"]
   S69 --> S70["S70<br/>portal + emailed code<br/>FIRST OUTSIDE USER"]
   S65 --> S70
-  E1["erratum E1<br/>Q1, Q2"] --> S70
+  E1["errata E1, E2"] --> S70
   E1 --> T5["P17-05 in S69"]
   S70 --> S71["S71<br/>company sign-in"] --> S72["S72<br/>guests"] --> S73["S73<br/>notices"] --> S74["S74<br/>admin screen"]
 ```
@@ -72,28 +72,28 @@ gantt
 | P17-03 | TICK-1512 | `postgres-dev` | Kind `external`; settings table | CI-X5 again | S68 |
 | P17-04 | TICK-1513 | `core-dev` | Kind on every caller; the floor | CI-X2, CI-X3 | P17-03 |
 | P17-05 | TICK-1514 | `core-dev` | The two gates: operations and fields | CI-X4, CI-X19 | P17-04, **E1** |
-| P17-06 | TICK-1515 | `backend-dev` | Client id `nava-portal`; unique fields | CI-X13, CI-X15 (parts) | P17-04 |
+| P17-06 | TICK-1515 | `backend-dev` | Client id `nava-portal`; no exposed type with a writable unique field or no requester | CI-X13, CI-X15 (parts) | P17-04 |
 | P17-07 | TICK-1516 | Technical Lead | Handbook | | P17-03 to P17-06 |
-| **S70** | *written when E1 merges* | | | | |
-| P17-08 | | `postgres-dev` | Portal tables, role `nava_portal`, annex policies, `portal_address_lookup` | CI-X10 | S69, S65, Q1, Q2 |
+| **S70** | *written when E1 and E2 merge* | | | | |
+| P17-08 | | `postgres-dev` | Portal tables, role `nava_portal`, annex policies, `portal_address_lookup`, purge | CI-X2 (an identity can't point at staff), CI-X10 | S69, S65, E1, E2 |
 | P17-09 | | `core-dev` | Session check in `nava-core`: cookie, address, `Origin`, 404s | CI-X1, X9, X14, X15 | P17-08 |
 | P17-10 | | `backend-dev` | `nava-portal`: config, code, verify, logout; mail; limits; the dev proxy and mail catcher | CI-X6, X7, X16, X17 | P17-08 |
-| P17-11 | | `backend-dev` | Settings, customers, invitations, people, consent; `/portal-addresses` | CI-X13, X20 | P17-08 |
+| P17-11 | | `backend-dev` | Settings, customers, invitations, people, consent, who is told about new registrations; `/portal-addresses` | CI-X13, X20 | P17-08 |
 | P17-12 | | `frontend-dev` | Support page; S70 kit | | P17-09 to P17-11 |
 | P17-13 | | Technical Lead | Handbook | | P17-08 to P17-12 |
 | **S71** | *written when S70 starts* | | | | |
-| P17-14 | | `core-dev` | OpenID Connect adapter, its tables, `/external-connections` | CI-X8, X12 | S70 |
+| P17-14 | | `core-dev` | OpenID Connect adapter, its tables, `/external-connections` | CI-X8, X12; company sign-in parts of X6, X9, X20 | S70 |
 | P17-15 | | `frontend-dev` | Page and kit | | P17-14 |
 | P17-16 | | Technical Lead | Handbook | | P17-14, P17-15 |
 | **S72** | *written when S71 starts* | | | | |
-| P17-17 | | `backend-dev` | Guest start, lookup, claim, revoke, reissue | CI-X11, X18 | S71 |
+| P17-17 | | `backend-dev` | Guest start, lookup, claim, revoke, reissue | CI-X11, X18; guest part of X9 | S71 |
 | P17-18 | | `frontend-dev` | Page and kit | | P17-17 |
 | P17-19 | | Technical Lead | Handbook | | P17-17, P17-18 |
 | **S73** | *written when S72 starts* | | | | |
-| P17-20 | | `backend-dev` | Ticket and approval mail through the outbox; kit | | S72 |
+| P17-20 | | `backend-dev` | Ticket, approval and new-registration mail through the outbox; kit | | S72 |
 | P17-21 | | Technical Lead | Handbook | | P17-20 |
 | **S74** | *written when S73 starts* | | | | |
-| P17-22 | | `frontend-dev` | Console screen; kit | | S73, Q3 |
+| P17-22 | | `frontend-dev` | Console screen; kit | | S73 |
 | P17-23 | | Technical Lead | Handbook | | P17-22 |
 
 The Security & Multi-Tenancy Reviewer reviews every PR but the handbook's; the Postgres & Data Modeling Specialist writes or reviews every migration.
@@ -104,20 +104,20 @@ The Security & Multi-Tenancy Reviewer reviews every PR but the handbook's; the P
 |---|---|
 | **D-17-1** | **S68 goes first, alone.** It can start on approval. Its last merge waits for S50, because deployed databases must apply S50's migrations first. |
 | **D-17-2** | **Order on the board: PLAN-016's queue is unchanged (S59, S53, S63, S67), then S69, with S65 beside it, then S70.** S69 and S70 share files with all of them, and stories may not. Putting S69 earlier gains nothing: S70 needs S67 anyway, since both change operator sign-in and what a suspended tenant's callers are told, and that would be built twice. If vknavaladi wants outside users before operator tools, S69 can go before S63 and S67; S70 then redoes part of its operator sign-in later. |
-| **D-17-3** | **S70 to S74's tasks are named here, and written just before each story starts.** They rest on E1, which is not merged, and on code that earlier stories will change. S70's are written when E1 merges. |
+| **D-17-3** | **S70 to S74's tasks are named here, and written just before each story starts.** They rest on E1 and E2, which are not merged, and on code that earlier stories will change. S70's are written when both merge. |
 | **D-17-4** | **The outside-access settings table ships in S69**, though D14 is S70's. D9 and D17 read it. Nothing can write it until S70. |
 | **D-17-5** | **`nava_portal` gets 5 server connections.** S63 takes the budget to 240 of 247, so 5 fit and leave 2. P17-08 updates `docs/budgets.md`. |
 | **D-17-6** | **The dev proxy and mail catcher are small Go programs in `tools/`**, not new products, so they need no new dependency. Operators bring their own proxy and SMTP server. |
 | **D-17-7** | **No grooming meeting** (precedent D-16-7): the ADR had two review rounds. The Goldfish checks ran on S68 and P17-01; the rest run before their story is released. |
 
-## Questions for the Solution Architect
+## Questions, answered by the Solution Architect (TICK-1501, 2026-12-11)
 
-None blocks S68 or S69.
+Erratum E2 (TICK-1517) records the answers; Q1 also needs the CTO's sign-off, Q2 Security's agreement.
 
-| # | Question | Proposed answer | Needed before |
+| # | Question | Answer | Needed before |
 |---|---|---|---|
-| **Q1** | RFC-039 §3 says expired codes, sign-in states, bot proofs and sessions are purged, but not by whom. `nava_purge` works across tenants, so it would need allow-listed policies on all four tables, and **the CTO has signed off only `portal_address_lookup`**. E1-3's "unused guests are retired after an hour" has no owner either. | Allow-listed `expires_at < now()` pairs for `nava_purge`, as `idempotency_keys` has, with CTO sign-off. An unused guest needs no job: the session check and lookup refuse it once it is an hour old. | P17-08 |
-| **Q2** | Every tenant table must be listed as audited or exempt, and every role that writes an audited table must insert into the audit log. `nava_portal` writes `external_identity` and `external_invitation`, but D4 gives it no audit grant. | Tables `nava_portal` writes are exempt, and the admin routes write their own audit entries for approve, disable, claim and invite, each with a test. | P17-08 |
+| **Q1** | RFC-039 §3 says expired codes, sign-in states, bot proofs and sessions are purged, but not by whom. `nava_purge` works across tenants, so it would need allow-listed policies on all four tables, and **the CTO has signed off only `portal_address_lookup`**. E1-3's "unused guests are retired after an hour" has no owner either. | Yes, `nava_purge`, with allow-listed pairs: `expires_at < now()` on three tables, but `created_at < now() - interval '1 day'` on `external_challenge`, whose rows count the 10-a-day limit. An unused guest needs no job: the session check and lookup refuse it once it is an hour old. | P17-08 |
+| **Q2** | Every tenant table must be listed as audited or exempt, and every role that writes an audited table must insert into the audit log. `nava_portal` writes `external_identity` and `external_invitation`, but D4 gives it no audit grant. | Yes: tables `nava_portal` writes are exempt, and the admin routes write their own audit entries for approve, disable, claim and invite, each with a test. | P17-08 |
 | **Q3** | ADR-017 says an administrator "switches outside access on", and E1 mentions "the settings screen", but no decision lists a screen. | Yes, in release 1, as S74, last. Until then administrators use the API. | S74 |
 
 ## Files shared with other stories
