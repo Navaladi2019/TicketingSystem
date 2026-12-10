@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"path"
 	"reflect"
@@ -24,9 +25,10 @@ type fileReader func(file string) ([]byte, error)
 
 // classifyImages returns real when a change touches what the real image
 // build depends on and the thin CI images skip: a Dockerfile under deploy/,
-// Dockerfile.ci itself, .dockerignore, go.mod or go.sum, or the build: block
-// of a compose file service. Anything else keeps the thin images: the Go
-// sources the binaries come from are built either way. AR-TICK-628-01 is the
+// Dockerfile.ci itself, .dockerignore, go.mod or go.sum, the npm workspaces'
+// package files, or the build: block of a compose file service. Anything else
+// keeps the thin images: the Go sources the binaries come from are built
+// either way. AR-TICK-628-01 is the
 // risk this rule bounds.
 func classifyImages(files []string, base, head fileReader) (string, []string) {
 	mode := imagesThin
@@ -39,7 +41,7 @@ func classifyImages(files []string, base, head fileReader) (string, []string) {
 		}
 	}
 	if mode == imagesThin {
-		reasons = append(reasons, "images thin: no change to a Dockerfile, .dockerignore, go.mod, go.sum or a compose build: block")
+		reasons = append(reasons, "images thin: no change to a Dockerfile, .dockerignore, go.mod, go.sum, npm workspace package file or compose build: block")
 	}
 	return mode, reasons
 }
@@ -48,6 +50,16 @@ func fileNeedsRealImages(f string, base, head fileReader) (bool, string) {
 	switch {
 	case f == "go.mod" || f == "go.sum":
 		return true, "the module the real build stage downloads"
+	case f == "package.json" || f == "package-lock.json":
+		return true, "the npm workspaces the nava-core image builds"
+	case path.Base(f) == "package.json":
+		ws, err := isWorkspace(path.Dir(f), base, head)
+		if err != nil {
+			return true, "root package.json not readable (" + err.Error() + "), so assume it lists this workspace"
+		}
+		if ws {
+			return true, "an npm workspace the nava-core image may build"
+		}
 	case f == ".dockerignore":
 		return true, "the build context of every image"
 	case f == "deploy/compose/Dockerfile.ci":
@@ -64,6 +76,37 @@ func fileNeedsRealImages(f string, base, head fileReader) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// isWorkspace reports whether the root package.json of either side lists dir
+// as an npm workspace. The nava-core Dockerfile copies the workspaces one by
+// one; the thin images build from the runner's checkout, which has them all.
+func isWorkspace(dir string, base, head fileReader) (bool, error) {
+	for _, read := range []fileReader{base, head} {
+		data, err := read("package.json")
+		if err != nil {
+			return false, err
+		}
+		if data == nil {
+			continue
+		}
+		var root struct {
+			Workspaces []string `json:"workspaces"`
+		}
+		if err := json.Unmarshal(data, &root); err != nil {
+			return false, err
+		}
+		for _, w := range root.Workspaces {
+			ok, err := path.Match(path.Clean(w), dir)
+			if err != nil {
+				return false, err
+			}
+			if ok {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // isComposeFile is compose.yaml or a deploy/compose/*.yaml overlay.
