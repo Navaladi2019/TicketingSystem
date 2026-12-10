@@ -859,12 +859,12 @@ copies the binary onto the real final stage.
 | Run | Images |
 |---|---|
 | Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
 | Any other PR, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
 The `changes` job decides (`cichanged -images`, through `make ci-stages`'s
-`images` output); `TestClassifyImages` and the `TestCIStages` Dockerfile
+`images` output); `TestClassifyImages`, `TestClassifyImagesWorkspaces` and the `TestCIStages` Dockerfile
 scenario test the rule. `TestDockerfileCIMatchesRealFinalStages` fails when a
 `Dockerfile.ci` target and the real final stage differ in base image, UID,
 user, binary path, entrypoint or exposed ports;
