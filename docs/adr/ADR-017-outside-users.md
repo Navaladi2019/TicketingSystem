@@ -17,6 +17,8 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 > **Invariants source.** The project description is empty, so the check against the project is incomplete. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9.
 > **Numbering.** Comments on TICK-176 say RFC-038 and ADR-016. TICK-1479 took those numbers first, so this is RFC-039 and ADR-017.
 
+> **Corrected by [[ADR-017-E1-product-review-fixes]]** (ACCEPTED 2026-12-11): D5, D6, D9, D11, D12, D17, D18 and the claim route.
+
 ## In plain words
 
 - **What changes:** customers, partners, citizens and one-time guests can raise a ticket and follow it on an organisation's own support page. They no longer need to be in that organisation's staff sign-in.
