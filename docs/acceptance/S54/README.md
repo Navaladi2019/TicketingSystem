@@ -2,7 +2,16 @@
 
 Story TICK-1424 · task TICK-1425 (P13A1-08) · ADR-014 L1 to L4.
 
-**Result: not run yet on a fresh stack.** The Technical Lead runs it at acceptance and records the result here.
+**Result: PASS** on a fresh stack at `d15be4530` (images on tag `d15be4530bb9`, 13 `nava/*` containers), 2026-12-10, by the Quality, Testing & CI Advisor. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt).
+
+| Check | Result |
+|---|---|
+| Steps 1 to 4 as tenant A's admin, twice | PASS, 20 requests and 55 tests each time |
+| Steps 1 to 4 as tenant B's admin, the tenants swapped | PASS, 20 requests and 55 tests |
+| Isolation | While one tenant's layout was published, the other tenant's Incident showed `"layout": null`, in both directions |
+| Database after the three runs | No `schema_backfills` row; every published version is `compatible`; no refused publish left a version; every earlier ticket row kept its `version`, `schema_version` and `updated_at` |
+
+One limit: step 4 compared at most two tickets per tenant, because a fresh stack starts with none. That no ticket changes on a larger set was not run.
 
 ## What you can now do
 
@@ -23,6 +32,8 @@ sh docs/acceptance/guide/tools/api-test.sh S54          # every step below
 Or open `docs/acceptance/guide/bruno` in Bruno, choose the `local` environment and run the folder **S54**. The folder ends by removing the layout, so it can run again.
 
 The story's tenant `acme` is tenant A here, and its admin is `admin@tenant-a.test`. The seeded Incident type has no Category, Site, Room or Device name, so the first publish adds them as optional fields together with the layout.
+
+To repeat the swapped run, seed tenant B's admin (`node docs/acceptance/S18/tools/kit.mjs admin-b`, then `docker compose run --rm --no-deps nava-groupsync --once`), and pass `--env-var` overrides for the `admin_a_*`, `alice_*` and `bob_*` users after `api-test.sh S54`.
 
 ## Acceptance steps
 
