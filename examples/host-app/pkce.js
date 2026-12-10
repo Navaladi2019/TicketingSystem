@@ -121,6 +121,13 @@ async function tokenRequest(cfg, form) {
   return { access_token: t.access_token, refresh_token: t.refresh_token ?? "", expires_at: Date.now() + t.expires_in * 1000, id_token: t.id_token };
 }
 
+/** Replaces the page with this address without its query. An absolute URL: a path starting with // would name another host. */
+function leaveCallback() {
+  const u = new URL(location.href);
+  u.search = "";
+  location.replace(u.href);
+}
+
 /**
  * Finishes the sign-in in two page loads, so the address bar is clean before anything else runs.
  * On the redirect back (?code= or ?error= in the address) it keeps the callback in sessionStorage,
@@ -138,11 +145,11 @@ export async function completeSignIn(cfg) {
     sessionStorage.removeItem(PENDING);
     // A reload of a used callback URL has no pending sign-in: drop the stale code and show the picker.
     if (!pending && !q.get("error")) {
-      location.replace(location.pathname + location.hash);
+      leaveCallback();
       return new Promise(() => {});
     }
     sessionStorage.setItem(CALLBACK, JSON.stringify({ code: q.get("code"), state: q.get("state"), error: q.get("error"), error_description: q.get("error_description"), pending }));
-    location.replace(location.pathname + location.hash);
+    leaveCallback();
     return new Promise(() => {});
   }
   const kept = sessionStorage.getItem(CALLBACK);

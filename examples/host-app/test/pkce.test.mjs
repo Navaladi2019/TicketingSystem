@@ -60,12 +60,12 @@ test("tokenSource hands out the current token, renews one about to expire once f
 });
 
 /** Runs fn with fake browser globals; returns what the page did. */
-async function withPage({ search, hash = "", store = {} }, fn) {
+async function withPage({ search, hash = "", path = "/", store = {} }, fn) {
   const saved = { location: globalThis.location, history: globalThis.history, sessionStorage: globalThis.sessionStorage };
   const replaced = [];
   const history = [];
   Object.assign(globalThis, {
-    location: { search, pathname: "/", hash, replace: (u) => replaced.push(u) },
+    location: { search, pathname: path, hash, href: `http://localhost:5174${path}${search}${hash}`, replace: (u) => replaced.push(u) },
     history: { replaceState: (_s, _t, u) => history.push(u) },
     sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
   });
@@ -82,7 +82,7 @@ test("completeSignIn: a used callback URL (no pending sign-in) is replaced by th
   const { completeSignIn } = await import("../pkce.js");
   await withPage({ search: "?code=abc&state=xyz", hash: "#view=create" }, async ({ replaced, history, store }) => {
     assert.equal(await never(completeSignIn({})), "pending");
-    assert.deepEqual(replaced, ["/#view=create"]);
+    assert.deepEqual(replaced, ["http://localhost:5174/#view=create"]);
     assert.deepEqual(history, []);
     assert.deepEqual(store, {});
   });
@@ -93,7 +93,7 @@ test("completeSignIn: the redirect back keeps the callback, navigates to the cle
   const store = { "nava-host-pkce": pending };
   await withPage({ search: "?code=abc&state=xyz", store }, async ({ replaced }) => {
     assert.equal(await never(completeSignIn({})), "pending");
-    assert.deepEqual(replaced, ["/"]);
+    assert.deepEqual(replaced, ["http://localhost:5174/"]);
     assert.equal(store["nava-host-pkce"], undefined);
     assert.equal(JSON.parse(store["nava-host-callback"]).code, "abc");
   });
@@ -128,7 +128,7 @@ test("completeSignIn: an error= callback with no pending sign-in still reports t
   const store = {};
   await withPage({ search: "?error=access_denied", store }, async ({ replaced }) => {
     assert.equal(await never(completeSignIn({})), "pending");
-    assert.deepEqual(replaced, ["/"]);
+    assert.deepEqual(replaced, ["http://localhost:5174/"]);
   });
   await withPage({ search: "", store }, async () => {
     await assert.rejects(completeSignIn({}), /sign-in failed: access_denied/);
@@ -138,4 +138,16 @@ test("completeSignIn: an error= callback with no pending sign-in still reports t
 test("completeSignIn: an ordinary page load is not part of a sign-in", async () => {
   const { completeSignIn } = await import("../pkce.js");
   await withPage({ search: "" }, async () => assert.equal(await completeSignIn({}), null));
+});
+
+test("completeSignIn: a path starting with // never leaves the host's origin, with code or with error", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  for (const search of ["?code=x", "?error=x"]) {
+    await withPage({ search, path: "//evil.example/", hash: "#view=list" }, async ({ replaced }) => {
+      assert.equal(await never(completeSignIn({})), "pending");
+      assert.equal(replaced.length, 1);
+      assert.equal(new URL(replaced[0], "http://localhost:5174").origin, "http://localhost:5174");
+      assert.equal(replaced[0], "http://localhost:5174//evil.example/#view=list");
+    });
+  }
 });
