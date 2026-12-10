@@ -5,8 +5,11 @@ import { expect } from "@playwright/test"
 
 import { registerScreen } from "./harness.ts"
 
+/** The test-only route's screen. It is not in the production bundle nava-core serves, so the real-stack walk leaves it out by this name. */
+export const TEST_ONLY_ROUTE = "test-only route: record, history, audit (S46)"
+
 registerScreen(
-  "test-only route: record, history, audit (S46)",
+  TEST_ONLY_ROUTE,
   (c) => `/__canary/${c.type}/${c.recordId}`,
   async (page, c) => {
     await expect(page.getByTestId("nava-canary-test-route")).toHaveAttribute("data-canary-done", "1")
@@ -23,6 +26,11 @@ registerScreen(
   "portal: my requests (S47)",
   () => "/portal",
   async (page, c) => {
+    // With more than one raisable type the list opens on the first by key: pick the canary type (the stub has one, so no dropdown).
+    await expect(page.getByTestId("area-portal")).toBeVisible({ timeout: 5_000 })
+    await page.waitForLoadState("networkidle") // the type list has loaded, so the dropdown is there if there is one
+    const picker = page.getByTestId("area-portal").locator("select")
+    if (await picker.count()) await picker.selectOption(c.type)
     await expect(page.getByTestId("my-requests")).toContainText(c.visible, { timeout: 5_000 })
   },
 )

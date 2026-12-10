@@ -51,7 +51,7 @@ console-hashed: console-build
 ## runs it). Needs a running stack whose nava-core embeds this console build.
 console-e2e-stack: console-browsers
 	@test -n "$(CONSOLE_URL)" || { echo "console-e2e-stack: set CONSOLE_URL (a running stack)" >&2; exit 2; }
-	cd console && CONSOLE_URL="$(CONSOLE_URL)" npx playwright test --project stack-chromium --project stack-firefox --project stack-webkit
+	cd console && CONSOLE_URL="$(CONSOLE_URL)" npx playwright test --project stack-chromium --project stack-firefox --project stack-webkit --project canary-stack
 
 ## S57 (TICK-1443, TICK-1444): the drafts live only in the drafts build. The release build (console/dist, the
 ## bundle nava-core serves) must have no drafts/ chunk and no data-nava-draft marker; the drafts build
