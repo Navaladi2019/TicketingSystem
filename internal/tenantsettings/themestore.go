@@ -102,7 +102,7 @@ func (Store) SetTheme(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, t them
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO tenant_theme (tenant_id, body) VALUES ($1, $2::jsonb)
 		ON CONFLICT (tenant_id) DO UPDATE SET body = EXCLUDED.body, version = tenant_theme.version + 1, updated_at = now()`,
-		tenantID, body); err != nil {
+		tenantID, string(body)); err != nil {
 		return theme.Theme{}, fmt.Errorf("tenantsettings: set theme: %w", wrapNoDetail(err))
 	}
 	if err := auditDocs(ctx, tx, tenantID, settingTheme, bDoc, aDoc, by); err != nil {

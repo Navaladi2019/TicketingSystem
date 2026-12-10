@@ -33,6 +33,7 @@ CREATE TABLE tenant_theme (
     CONSTRAINT tenant_theme_version_check CHECK (version >= 1),
     CONSTRAINT tenant_theme_body_check CHECK (
         jsonb_typeof(body) = 'object'
+        AND body ? 'light'
         AND jsonb_typeof(body -> 'light') = 'object'
         AND (body - 'light' - 'dark') = '{}'::jsonb
         AND (NOT body ? 'dark' OR jsonb_typeof(body -> 'dark') = 'object')

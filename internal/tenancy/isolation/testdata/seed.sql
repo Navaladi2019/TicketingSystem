@@ -514,6 +514,11 @@ INSERT INTO principal_preferences (tenant_id, principal_id, time_zone) VALUES
 
 -- TICK-1406 (ADR-007-A2 A2-5): each tenant has a theme, so a probe that reads
 -- or writes tenant B's theme has a row to find.
+-- The commit check is off for these bare fixture rows, in their own transaction.
+BEGIN;
+ALTER TABLE tenant_theme DISABLE TRIGGER tenant_theme_audit_commit_check;
 INSERT INTO tenant_theme (tenant_id, body) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '{"light": {"color-accent": "#1f5fbf"}}'),
     ('0b000000-0000-4000-8000-00000000000b', '{"light": {"color-accent": "#b3261e"}}');
+ALTER TABLE tenant_theme ENABLE TRIGGER tenant_theme_audit_commit_check;
+COMMIT;
