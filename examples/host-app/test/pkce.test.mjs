@@ -59,36 +59,83 @@ test("tokenSource hands out the current token, renews one about to expire once f
   }
 });
 
-test("completeSignIn: a reload of a used callback URL (no pending sign-in) is ignored, URL cleaned, no error", async () => {
-  const { completeSignIn } = await import("../pkce.js");
-  const saved = { location: globalThis.location, history: globalThis.history, sessionStorage: globalThis.sessionStorage, document: globalThis.document };
+/** Runs fn with fake browser globals; returns what the page did. */
+async function withPage({ search, hash = "", store = {} }, fn) {
+  const saved = { location: globalThis.location, history: globalThis.history, sessionStorage: globalThis.sessionStorage };
   const replaced = [];
+  const history = [];
   Object.assign(globalThis, {
-    location: { search: "?code=abc&state=xyz", pathname: "/", hash: "#view=create" },
-    history: { replaceState: (_s, _t, u) => replaced.push(u) },
-    sessionStorage: { getItem: () => null, removeItem() {} },
-    document: { readyState: "complete" },
+    location: { search, pathname: "/", hash, replace: (u) => replaced.push(u) },
+    history: { replaceState: (_s, _t, u) => history.push(u) },
+    sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
   });
   try {
-    assert.equal(await completeSignIn({}), null);
-    assert.deepEqual(replaced, ["/#view=create"]);
+    return await fn({ replaced, history, store });
   } finally {
     for (const [k, v] of Object.entries(saved)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
   }
+}
+const never = (p) => Promise.race([p.then(() => "settled"), new Promise((r) => setTimeout(() => r("pending"), 20))]);
+const pending = JSON.stringify({ verifier: "v", state: "xyz", tenant: "t1" });
+
+test("completeSignIn: a used callback URL (no pending sign-in) is replaced by the clean address, no error", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  await withPage({ search: "?code=abc&state=xyz", hash: "#view=create" }, async ({ replaced, history, store }) => {
+    assert.equal(await never(completeSignIn({})), "pending");
+    assert.deepEqual(replaced, ["/#view=create"]);
+    assert.deepEqual(history, []);
+    assert.deepEqual(store, {});
+  });
+});
+
+test("completeSignIn: the redirect back keeps the callback, navigates to the clean address, and the next load redeems the code", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  const store = { "nava-host-pkce": pending };
+  await withPage({ search: "?code=abc&state=xyz", store }, async ({ replaced }) => {
+    assert.equal(await never(completeSignIn({})), "pending");
+    assert.deepEqual(replaced, ["/"]);
+    assert.equal(store["nava-host-pkce"], undefined);
+    assert.equal(JSON.parse(store["nava-host-callback"]).code, "abc");
+  });
+  const realFetch = globalThis.fetch;
+  let body;
+  globalThis.fetch = async (_u, init) => { body = Object.fromEntries(init.body); return { ok: true, json: async () => ({ access_token: "a", expires_in: 60 }) }; };
+  try {
+    await withPage({ search: "", store }, async ({ replaced }) => {
+      const done = await completeSignIn(cfg);
+      assert.equal(done.session.access_token, "a");
+      assert.equal(done.tenant, "t1");
+      assert.deepEqual(body, { client_id: "kit-host", grant_type: "authorization_code", code: "abc", code_verifier: "v", redirect_uri: "http://localhost:5174/" });
+      assert.deepEqual(replaced, []);
+      assert.equal(store["nava-host-callback"], undefined);
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("completeSignIn: a state that does not match is refused after the navigation", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  const store = { "nava-host-callback": JSON.stringify({ code: "abc", state: "other", pending }) };
+  await withPage({ search: "", store }, async () => {
+    await assert.rejects(completeSignIn(cfg), /state does not match/);
+    assert.equal(store["nava-host-callback"], undefined);
+  });
 });
 
 test("completeSignIn: an error= callback with no pending sign-in still reports the error", async () => {
   const { completeSignIn } = await import("../pkce.js");
-  const saved = { location: globalThis.location, history: globalThis.history, sessionStorage: globalThis.sessionStorage, document: globalThis.document };
-  Object.assign(globalThis, {
-    location: { search: "?error=access_denied", pathname: "/", hash: "" },
-    history: { replaceState() {} },
-    sessionStorage: { getItem: () => null, removeItem() {} },
-    document: { readyState: "complete" },
+  const store = {};
+  await withPage({ search: "?error=access_denied", store }, async ({ replaced }) => {
+    assert.equal(await never(completeSignIn({})), "pending");
+    assert.deepEqual(replaced, ["/"]);
   });
-  try {
+  await withPage({ search: "", store }, async () => {
     await assert.rejects(completeSignIn({}), /sign-in failed: access_denied/);
-  } finally {
-    for (const [k, v] of Object.entries(saved)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
-  }
+  });
+});
+
+test("completeSignIn: an ordinary page load is not part of a sign-in", async () => {
+  const { completeSignIn } = await import("../pkce.js");
+  await withPage({ search: "" }, async () => assert.equal(await completeSignIn({}), null));
 });
