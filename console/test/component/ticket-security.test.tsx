@@ -80,4 +80,23 @@ describe("ticket page security", () => {
     await expect.element(page.getByText(/changed Priority/)).toBeVisible()
     expect(document.body.innerText).not.toMatch(/salary/i)
   })
+
+  it("a conflict sends no ticket text to GET /principals: its ids travel in the URL, which proxies log", async () => {
+    const secret = "Suspected insider: J. Doe, case 4711"
+    const records = [rec(1, { short_description: "Printer on fire", description: "Old confidential text" })]
+    const { api, calls } = fakeApi({
+      records,
+      update: () => {
+        records[0] = { ...records[0]!, version: 2, data: { ...records[0]!.data, description: "Theirs" } }
+        throw new VersionConflict({ status: 412, code: "version_conflict", title: "stale", detail: "" })
+      },
+    })
+    await renderApp(api, URL1)
+    const field = page.getByLabelText("Description", { exact: true })
+    await field.fill(secret)
+    await field.element().blur()
+    await expect.element(page.getByTestId("conflict-dialog")).toBeVisible()
+    await new Promise((r) => setTimeout(r, 300))
+    expect(calls.principals.flat().filter((id) => !/^[0-9a-f-]{36}$/i.test(id))).toEqual([])
+  })
 })
