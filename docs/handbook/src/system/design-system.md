@@ -2,7 +2,7 @@
 title: "Design system: tokens, components and the form model"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
 adrs: [ADR-013, ADR-007-A2, ADR-007-E1]
 stories: [S46, S47]
 ---
@@ -45,9 +45,9 @@ shadcn's own variables (`--background`, `--primary`, `--sidebar`, …) are alias
 | `text-2` | `surface`, `bg` | 4.5:1 |
 | `danger` | `surface` | 4.5:1 |
 | `focus` | `surface`, `bg` | 3:1 |
-| `border-strong` | `surface` | 3:1 |
+| `border-strong` | `surface`, `bg` | 3:1 |
 
-`border` is decorative and has no pair. The list does not cover hover colours: the console's axe checks do, so a component must use a hover token (`accent-hover`), never a see-through version of a colour.
+`border` is decorative only (dividers, card edges, table rules) and has no pair; a control's outline uses `border-strong`. The list does not cover hover colours: the console's axe checks do, so a component must use a hover token (`accent-hover`), never a see-through version of a colour.
 
 ## The form model: `@nava/forms-core`
 

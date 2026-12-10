@@ -99,12 +99,12 @@
 </tr>
 <tr>
 <td><code>border-strong</code></td>
-<td><code>surface</code></td>
+<td><code>surface</code>, <code>bg</code></td>
 <td>3:1</td>
 </tr>
 </tbody>
 </table>
-<p><code>border</code> is decorative and has no pair. The list does not cover hover colours: the console's axe checks do, so a component must use a hover token (<code>accent-hover</code>), never a see-through version of a colour.</p>
+<p><code>border</code> is decorative only (dividers, card edges, table rules) and has no pair; a control's outline uses <code>border-strong</code>. The list does not cover hover colours: the console's axe checks do, so a component must use a hover token (<code>accent-hover</code>), never a see-through version of a colour.</p>
 <h2 id="the-form-model-navaforms-core">The form model: <code>@nava/forms-core</code></h2>
 <p><code>forms-core/</code> turns an entity type's JSON Schema into form fields: which control a property gets, its choices, its SHOW/HIDE rule (<code>x-nava-rule</code>), and which required fields the form cannot draw. It also maps the server's error pointers to fields.</p>
 <p>S47 moved this code out of the widget so that the widget and the console share it. Each draws the fields its own way: the widget with plain HTML elements, the <a href="../system/console-portal.html#the-form">portal</a> with React. The package imports no React, DOM or UI library (lint rule), compiles no schema and uses no <code>eval</code>. It is private and source-only; the widget's build bundles it in, so the widget is still one file.</p>

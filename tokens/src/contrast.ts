@@ -28,6 +28,7 @@ export const contrastPairs: readonly ContrastPair[] = [
   ui("focus", "surface"),
   ui("focus", "bg"),
   ui("border-strong", "surface"),
+  ui("border-strong", "bg"),
 ]
 
 function channel(hex: string, at: number): number {
