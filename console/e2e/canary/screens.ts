@@ -5,8 +5,11 @@ import { expect } from "@playwright/test"
 
 import { registerScreen } from "./harness.ts"
 
+/** The test-only route's screen. It is not in the production bundle nava-core serves, so the real-stack walk leaves it out by this name. */
+export const TEST_ONLY_ROUTE = "test-only route: record, history, audit (S46)"
+
 registerScreen(
-  "test-only route: record, history, audit (S46)",
+  TEST_ONLY_ROUTE,
   (c) => `/__canary/${c.type}/${c.recordId}`,
   async (page, c) => {
     await expect(page.getByTestId("nava-canary-test-route")).toHaveAttribute("data-canary-done", "1")
