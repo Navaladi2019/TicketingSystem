@@ -1,0 +1,22 @@
+meta {
+  name: S50.16 AC4: the admin reads the theme (none yet or from an earlier run)
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('light is an object', () => expect(N.json().light).to.be.an('object'));
+  test('an ETag is sent', () => expect(N.header('ETag')).to.be.a('string'));
+}

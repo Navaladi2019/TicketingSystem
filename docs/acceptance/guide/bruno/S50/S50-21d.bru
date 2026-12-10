@@ -1,0 +1,37 @@
+meta {
+  name: S50.21d Set without an Idempotency-Key: 400
+  type: http
+  seq: 27
+}
+
+put {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "light": {
+      "color-accent": "#0b5cad",
+      "color-on-accent": "#ffffff",
+      "radius-md": "10px",
+      "font-family-sans": "system-sans"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/tenant/settings/theme', 'admin_a_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

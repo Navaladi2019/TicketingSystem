@@ -1781,6 +1781,10 @@
       ]
     },
     {
+      "file": "20261210130200_acl_op_transition.sql",
+      "on_main": false
+    },
+    {
       "file": "20261210120000_entity_definition_versions_layout.sql",
       "on_main": true,
       "commit": "c130205d2",
@@ -1794,14 +1798,28 @@
     },
     {
       "file": "20261210130000_entity_definition_versions_layout_check.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c9acda9ad",
+      "date": "2026-12-10",
+      "pr": "1224",
+      "story": "",
+      "tickets": [
+        "TICK-1455"
+      ]
     },
     {
       "file": "20261210130100_entity_definition_versions_layout_check_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c9acda9ad",
+      "date": "2026-12-10",
+      "pr": "1224",
+      "story": "",
+      "tickets": [
+        "TICK-1455"
+      ]
     },
     {
-      "file": "20261210100200_acl_op_transition.sql",
+      "file": "20261210140000_tenant_theme.sql",
       "on_main": false
     }
   ]

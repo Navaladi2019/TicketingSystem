@@ -1,0 +1,21 @@
+meta {
+  name: S50.18 AC4: and reads it back
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the same theme', () => expect(N.json().light['color-accent']).to.eql('#0b5cad'));
+}

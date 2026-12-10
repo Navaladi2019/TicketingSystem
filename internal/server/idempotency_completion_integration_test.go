@@ -132,6 +132,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		"PUT /api/v1/tenant/settings/display-name": func(key string) *httptest.ResponseRecorder {
 			return e.putDN(t, "admin-a", key, `{"display_name":"Acme Corp"}`)
 		},
+		"PUT /api/v1/tenant/settings/theme": func(key string) *httptest.ResponseRecorder {
+			return e.putTheme(t, "admin-a", key, `{"light":{"color-accent":"#0b5cad"}}`)
+		},
 		"PUT /api/v1/embedding-clients/{client_id}": func(key string) *httptest.ResponseRecorder {
 			if _, err := platformtest.Exec(t.Context(), e.super, subjects.PlatformEmbeddingClientRegistry, "k487-host", platformtest.Create,
 				`INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by)

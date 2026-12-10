@@ -515,6 +515,14 @@ attack row pin both. See <a href="../database/field-index.html#promoted-slots-s2
 <td>-</td>
 </tr>
 <tr>
+<td><code>tenant_theme</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>body</code>, <code>version</code>, <code>updated_at</code></td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>tenants</code></td>
 <td><a href="../database/tenancy.html">tenancy</a></td>
 <td><code>id</code>, <code>state</code>, <code>time_zone</code>, <code>display_name</code></td>
@@ -557,7 +565,7 @@ attack row pin both. See <a href="../database/field-index.html#promoted-slots-s2
 </tbody>
 </table>
 <p>Functions: <code>public.acl2_bad(text,text)</code> (EXECUTE), <code>public.acl2_cond_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_expr(jsonb,text)</code> (EXECUTE), <code>public.acl2_id_pointers(jsonb)</code> (EXECUTE), <code>public.acl2_ids_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_max_under_sets()</code> (EXECUTE), <code>public.acl2_member_of_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_name_ok(text)</code> (EXECUTE), <code>public.acl2_problem(jsonb)</code> (EXECUTE), <code>public.acl2_rules_valid(jsonb)</code> (EXECUTE), <code>public.acl2_seg(text)</code> (EXECUTE), <code>public.acl2_under_key(jsonb)</code> (EXECUTE), <code>public.acl2_under_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_under_union(text,text)</code> (EXECUTE), <code>public.acl2_unknown_key(jsonb,text,text[])</code> (EXECUTE), <code>public.acl_cond_valid(jsonb)</code> (EXECUTE), <code>public.acl_masks_valid(jsonb)</code> (EXECUTE), <code>public.acl_rules_valid(jsonb)</code> (EXECUTE), <code>public.acl_subject_valid(jsonb)</code> (EXECUTE), <code>public.acl_uuids_valid(jsonb)</code> (EXECUTE), <code>public.record_field_coerce(jsonb,text)</code> (EXECUTE).</p>
-<p>Writes audited tables <code>acl_versions</code>, <code>comments</code>, <code>embedding_client</code>, <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>number_format_versions</code>, <code>number_formats</code>, <code>numbering_epochs</code>, <code>record_links</code>, <code>record_shares</code>, <code>records</code>, <code>workflow_definition_versions</code>, <code>workflow_definitions</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
+<p>Writes audited tables <code>acl_versions</code>, <code>comments</code>, <code>embedding_client</code>, <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>number_format_versions</code>, <code>number_formats</code>, <code>numbering_epochs</code>, <code>record_links</code>, <code>record_shares</code>, <code>records</code>, <code>tenant_theme</code>, <code>workflow_definition_versions</code>, <code>workflow_definitions</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
 <h4 id="navaauditreader"><code>nava_audit_reader</code></h4>
 <table>
 <thead>
@@ -1355,6 +1363,13 @@ table that is neither.</p>
 <td>audited</td>
 <td><code>nava_onboard</code></td>
 <td><code>tenant_limits</code></td>
+<td>true</td>
+</tr>
+<tr>
+<td><code>tenant_theme</code></td>
+<td>audited</td>
+<td><code>nava_app</code></td>
+<td><code>tenant_setting</code></td>
 <td>true</td>
 </tr>
 <tr>

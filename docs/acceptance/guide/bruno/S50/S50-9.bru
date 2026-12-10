@@ -1,0 +1,38 @@
+meta {
+  name: S50.9 AC2: a priority in the same body: 400
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-prio
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "in_progress",
+    "priority": 1
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('s50_resolved'), 'auditor_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_field', 400);
+}
+
+docs {
+  The body takes `to` and `comment` and nothing else.
+}

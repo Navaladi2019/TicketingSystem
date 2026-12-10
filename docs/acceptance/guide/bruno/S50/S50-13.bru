@@ -1,0 +1,34 @@
+meta {
+  name: S50.13 AC3: the requester cancels it
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s50_open}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-cancel
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "cancelled"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('s50_open'), 'auditor_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('cancelled', () => expect(N.json().state).to.eql('cancelled'));
+}

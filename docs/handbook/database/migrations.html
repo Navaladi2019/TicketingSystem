@@ -1192,13 +1192,6 @@ comment.</p>
 <td>-</td>
 </tr>
 <tr>
-<td><code>20261210100200</code></td>
-<td><code>20261210100200_acl_op_transition.sql</code></td>
-<td>TICK-1404 (S50 P8A2-03; ADR-010-A6): an ACL rule may grant the op transition, which lets its subject move the records it matches into the states of its to list (authz.OpTransition).</td>
-<td>in progress (not on main)</td>
-<td>-</td>
-</tr>
-<tr>
 <td><code>20261210120000</code></td>
 <td><code>20261210120000_entity_definition_versions_layout.sql</code></td>
 <td>TICK-1425 (S54, ADR-014 L1): the form layout of a definition version, on the immutable entity_definition_versions.</td>
@@ -1209,15 +1202,29 @@ comment.</p>
 <td><code>20261210130000</code></td>
 <td><code>20261210130000_entity_definition_versions_layout_check.sql</code></td>
 <td>TICK-1455: entity_definition_versions.layout must be a JSON object, as fixed_columns and states must (TICK-378).</td>
-<td>in progress (not on main)</td>
+<td>TICK-1455, PR #1224 (2026-12-10)</td>
 <td><code>entity_definition_versions_layout_check</code> NOT VALID, validated in <code>20261210130100</code></td>
 </tr>
 <tr>
 <td><code>20261210130100</code></td>
 <td><code>20261210130100_entity_definition_versions_layout_check_validate.sql</code></td>
 <td>TICK-1455: validates the previous migration's entity_definition_versions_layout_check in its own transaction.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1455, PR #1224 (2026-12-10)</td>
 <td>VALIDATE <code>entity_definition_versions_layout_check</code> (added in <code>20261210130000</code>)</td>
+</tr>
+<tr>
+<td><code>20261210130200</code></td>
+<td><code>20261210130200_acl_op_transition.sql</code></td>
+<td>TICK-1404 (S50 P8A2-03; ADR-010-A6): an ACL rule may grant the op transition, which lets its subject move the records it matches into the states of its to list (authz.OpTransition).</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261210140000</code></td>
+<td><code>20261210140000_tenant_theme.sql</code></td>
+<td>TICK-1406 (S50 P8A2-05; ADR-007-A2 A2-5, § Theme): a tenant's brand theme for the hosted portal.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
 </tr>
 </tbody>
 </table>

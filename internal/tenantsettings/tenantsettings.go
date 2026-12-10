@@ -277,11 +277,17 @@ func auditSetting(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, setting st
 	if err != nil {
 		return err
 	}
-	diff, err := jsondiff.Diff(b, a)
+	return auditDocs(ctx, tx, tenantID, setting, b, a, by)
+}
+
+// auditDocs appends the tenant_setting entry for a change from the before
+// document to the after document; name is the setting, for error text only.
+func auditDocs(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, name string, before, after []byte, by uuid.UUID) error {
+	diff, err := jsondiff.Diff(before, after)
 	if err != nil {
-		return fmt.Errorf("tenantsettings: diff %s: %w", setting, err)
+		return fmt.Errorf("tenantsettings: diff %s: %w", name, err)
 	}
-	sum := sha256.Sum256(a)
+	sum := sha256.Sum256(after)
 	e := audit.Entry{
 		Domain:        audit.DomainConfig,
 		Action:        audit.ActionUpdate,
@@ -296,7 +302,7 @@ func auditSetting(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, setting st
 		e.RequestID = &id
 	}
 	if _, err := audit.Append(ctx, tx, e); err != nil {
-		return fmt.Errorf("tenantsettings: audit %s: %w", setting, err)
+		return fmt.Errorf("tenantsettings: audit %s: %w", name, err)
 	}
 	return nil
 }

@@ -1,0 +1,21 @@
+meta {
+  name: S50.14 AC3: on a resolved incident Cancel is not offered
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved2}}/transitions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('no cancel', () => expect(N.json().some((t) => t.to === 'cancelled')).to.eql(false));
+}
