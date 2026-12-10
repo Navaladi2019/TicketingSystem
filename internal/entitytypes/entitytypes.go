@@ -283,7 +283,7 @@ VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8)`,
 	if err := registerFilterable(ctx, tx, tenantID, defID, 1, compiled.Filterable()); err != nil {
 		return nil, err
 	}
-	if _, err := auditVersion(ctx, tx, defID, 1, sum, in.PublishedBy); err != nil {
+	if _, err := auditVersion(ctx, tx, defID, 1, in.PublishedBy); err != nil {
 		return nil, err
 	}
 	return s.GetVersion(ctx, tx, d.Key, 1)
@@ -343,7 +343,7 @@ ON CONFLICT DO NOTHING`, tenantID, in.VersionID, in.DefinitionID, string(d.Schem
 	if def.RowsAffected()+ver.RowsAffected() == 0 {
 		return false, nil
 	}
-	if err := auditSeed(ctx, tx, in.DefinitionID, sum); err != nil {
+	if err := auditSeed(ctx, tx, in.DefinitionID, string(d.Schema), string(fixed), string(states)); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -558,7 +558,7 @@ VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $
 UPDATE entity_definitions SET current_version = $1, updated_at = now() WHERE id = $2`, number, defID); err != nil {
 		return nil, fmt.Errorf("entitytypes: set current version: %w", err)
 	}
-	auditID, err := auditVersion(ctx, tx, defID, number, sum, in.PublishedBy)
+	auditID, err := auditVersion(ctx, tx, defID, number, in.PublishedBy)
 	if err != nil {
 		return nil, err
 	}
