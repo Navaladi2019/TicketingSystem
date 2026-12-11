@@ -63,19 +63,20 @@ nava-core serves the CDN build at `/embed/v1/nava-records.<version>.js` (immutab
 
 ## v2 elements (`/embed/v2/`, ADR-007-A2)
 
-One single-file ES module, `nava-widget.<version>.js`, defines `<nava-records>` (v1, unchanged), `<nava-my-requests>` and `<nava-raise>`. nava-core serves it at `/embed/v2/nava-widget.<version>.js` with the SRI hashes at `/embed/v2/manifest.json`, next to `/embed/v1/` (v1 stays for one major version). Importing it never throws without a DOM (Next.js, Nuxt, Angular SSR): each element registers only where `customElements` exists and the name is free.
+One single-file ES module, `nava-widget.<version>.js`, defines `<nava-records>` (v1, unchanged), `<nava-my-requests>`, `<nava-raise>` and `<nava-request>`. nava-core serves it at `/embed/v2/nava-widget.<version>.js` with the SRI hashes at `/embed/v2/manifest.json`, next to `/embed/v1/` (v1 stays for one major version). Importing it never throws without a DOM (Next.js, Nuxt, Angular SSR): each element registers only where `customElements` exists and the name is free.
 
 ```html
 <script type="module" src="https://api.example.com/embed/v2/nava-widget.<version>.js" integrity="sha384-…" crossorigin="anonymous"></script>
 <nava-my-requests base-url="https://api.example.com" entity="ticket" href-template="/support/{record_id}"></nava-my-requests>
 <nava-raise base-url="https://api.example.com" entity="ticket"></nava-raise>
+<nava-request base-url="https://api.example.com" entity="ticket" record-id="…"></nava-request>
 <script type="module" src="/my-page.js"></script> <!-- an external file: the CSP we require blocks inline script -->
 ```
 
 `my-page.js`:
 
 ```js
-for (const el of document.querySelectorAll("nava-my-requests, nava-raise")) el.getToken = () => hostSession.freshAccessToken();
+for (const el of document.querySelectorAll("nava-my-requests, nava-raise, nava-request")) el.getToken = () => hostSession.freshAccessToken();
 document.addEventListener("nava-open", (e) => { e.preventDefault(); router.go(`/support/${e.detail.record_id}`); });
 ```
 
@@ -83,6 +84,7 @@ document.addEventListener("nava-open", (e) => { e.preventDefault(); router.go(`/
 |---|---|---|
 | `<nava-my-requests>` | `base-url`, `entity`, `href-template` (optional, e.g. `/support/{record_id}`) | The caller's own records: `GET /me` then `filter[requester]=<user_id>`. A plain click or Enter on a row fires the cancelable `nava-open`. With `href-template` rows are links, followed unless the host cancels `nava-open`. Ctrl, Cmd, Shift, Alt and middle clicks never fire `nava-open`. The element never touches `location` or `history`. |
 | `<nava-raise>` | `base-url`, `entity` | The create form for one entity type (the host picks the type). Uses `form_schema` when the API sends it, otherwise `schema`. |
+| `<nava-request>` | `base-url`, `entity`, `record-id` | One request: status, the public timeline (comments and public changes), a comment composer, Details (only the fields the API returned, titled from `form_schema ?? schema`) and the actions from `GET …/transitions`, shown with the server's labels (sent with `Accept-Language` from the browser locale). Fires `nava-commented` and `nava-transitioned`. 403/412 show an inline status message and re-read; 404 shows the not-found state. One column below 640px. No attachments. |
 
 `getToken` is a JS property, never an attribute. Setting a new function while one is set only replaces it (no reload, a form keeps its input), so an inline function re-created on every host render is fine. Set `getToken = undefined` on sign-out or a user switch: the element clears at once and drops late responses; the next function loads it fresh. Before every request the SDK calls it for a fresh token; it must return a fresh token on each call and never store one. **The embedding page needs a strict CSP or SRI on the script** (ADR-007-A2 RR1): the host page can read the token.
 

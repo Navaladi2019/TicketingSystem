@@ -62,7 +62,13 @@ export abstract class V2Element extends BaseElement {
       // cleared it is no longer `this.#client`, so a 401 retry still in flight can never fetch the next user's token and re-send this user's request.
       const client: NavaClient = createClient({
         baseUrl: this.getAttribute("base-url")!,
-        getToken: (ctx) => (this.#client === client && this.#getToken ? this.#getToken(ctx) : Promise.reject(new Error("getToken was cleared"))),
+        // The session is checked again after the host's function resolves: a switch during a token refresh must not hand the next user's token to this user's request.
+        getToken: async (ctx) => {
+          const fn = this.#client === client ? this.#getToken : undefined;
+          const token = fn && (await fn(ctx));
+          if (!token || this.#client !== client) throw new Error("getToken was cleared");
+          return token;
+        },
       });
       this.#client = client;
     }

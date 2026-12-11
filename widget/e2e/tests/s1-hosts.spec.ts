@@ -14,7 +14,7 @@ for (const fw of ["react", "vue", "svelte", "angular"]) {
       await request.post("/__reset");
     });
 
-    test(`${fw}: both elements render, getToken is passed, nava-open and nava-created reach the framework`, async ({ page, request }) => {
+    test(`${fw}: the elements render, getToken is passed, nava-open and nava-created reach the framework`, async ({ page, request }) => {
       await page.goto(`/hosts/${fw}.html`);
       await expect(page.locator('nava-my-requests [part~="row"]')).toHaveCount(2);
       await expect(page.locator('nava-raise [part~="primary"]')).toBeVisible();
@@ -30,6 +30,15 @@ for (const fw of ["react", "vue", "svelte", "angular"]) {
       await page.locator('nava-raise [part~="input"][type="number"]').fill("5");
       await page.locator('nava-raise [part~="primary"]').click();
       await expect(page.locator("#out")).toContainText('"created":[{"entity":"loan_application","record_id"');
+      // <nava-request> (TICK-1409): the stub's resolved request shows its status and a "Reopen" action; a comment and a reopen reach the framework.
+      await expect(page.locator('nava-request [part~="status"]')).toHaveText("resolved");
+      await page.locator('nava-request textarea').fill("Thanks");
+      await page.locator('nava-request [part~="composer"] [part~="primary"]').click();
+      await expect(page.locator('nava-request [part~="timeline"]')).toContainText("Thanks");
+      await expect(page.locator("#out")).toContainText('"commented":[{"entity":"loan_application","record_id"');
+      await page.locator('nava-request [part~="actions"] button', { hasText: "Reopen" }).click();
+      await expect(page.locator('nava-request [part~="status"]')).toHaveText("in_progress");
+      await expect(page.locator("#out")).toContainText('"transitioned":[{"entity":"loan_application","record_id"');
       const s1 = await page.evaluate(() => (window as unknown as { __s1: { tokenCalls: number } }).__s1);
       expect(s1.tokenCalls).toBeGreaterThan(0);
     });
