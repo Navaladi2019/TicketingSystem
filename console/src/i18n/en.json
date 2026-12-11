@@ -225,7 +225,7 @@
   "workspace.ticket.resolve.message": "Message to the requester",
   "workspace.ticket.resolve.confirm": "Resolve ticket",
   "workspace.ticket.resolve.retry": "Retry",
-  "workspace.ticket.resolve.gone": "This ticket can no longer be resolved from its current state, so nothing was sent.",
+  "workspace.ticket.resolve.gone": "This ticket can no longer be resolved from its current state.",
   "workspace.ticket.resolve.cancel": "Cancel",
   "workspace.ticket.resolve.replyFailed": "The reply was not sent, so the ticket is not resolved. Try again.",
   "workspace.ticket.resolve.notResolved": "Reply sent; ticket not resolved. Retry.",

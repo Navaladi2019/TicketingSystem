@@ -6,7 +6,7 @@ import type { Locator } from "@playwright/test"
 
 import { expect, test, type Guard } from "./guards/fixture.ts"
 import { startStub, TENANTS, type Stub } from "./stub-server.ts"
-import { countPatches, fulfillerJourney, ticketA11y } from "./workspace/journey.ts"
+import { fulfillerJourney, ticketA11y } from "./workspace/journey.ts"
 import { GROUP, GROUP2, REQUESTER_OPS, workspaceApi } from "./workspace/api.ts"
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url))
@@ -61,7 +61,6 @@ test("S48 conflict (stub): another field changed is saved again once (E6); the s
   test.slow()
   const { s, w } = await begin(guard)
   const { page } = guard
-  const patches = countPatches(page)
   await open(guard, s)
 
   // ADR-013-E6: their change to another field is no conflict. The refused save is sent again once, with the new version.
@@ -70,7 +69,7 @@ test("S48 conflict (stub): another field changed is saved again once (E6); the s
   await page.getByLabel("Short description").blur()
   await expect.poll(() => w.ctl.records[0]!.data).toMatchObject({ short_description: "Mine", priority: 2 })
   await expect(page.getByTestId("conflict-dialog")).toHaveCount(0)
-  expect(patches(), "one PATCH refused, one sent again: never a third").toBe(2)
+  expect(w.ctl.patches, "one PATCH refused, one sent again: never a third").toHaveLength(2)
   expect(w.ctl.patches[1]!.ifMatch).toBe(`W/"2"`)
 
   // Their change to the same field: I must choose; "Use theirs" saves nothing, "Keep mine" saves mine.
@@ -164,7 +163,6 @@ test("ADR-013-E5 blank fields (stub): a blank Description is filled, cleared and
   test.slow()
   const { s, w } = await begin(guard)
   const { page } = guard
-  const patches = countPatches(page)
   await open(guard, s)
   const d = page.getByLabel("Description", { exact: true })
   await expect(d).toHaveValue("") // case 1: an empty box, though the record has no description
@@ -177,14 +175,13 @@ test("ADR-013-E5 blank fields (stub): a blank Description is filled, cleared and
   await d.fill("Again") // case 2: clear, then refill
   await d.blur()
   await expect.poll(() => w.ctl.records[0]!.data.description).toBe("Again")
-  expect(patches()).toBe(3)
+  expect(w.ctl.patches).toHaveLength(3)
 })
 
 test("ADR-013-E5 masked meanwhile (stub): no PATCH for a field or for Assign to me, and the user is told", async ({ guard }) => {
   test.slow()
   const { s, w } = await begin(guard)
   const { page } = guard
-  const patches = countPatches(page)
   await open(guard, s)
   await expect(page.getByLabel("Description", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Assign to me" })).toBeVisible()
@@ -196,5 +193,5 @@ test("ADR-013-E5 masked meanwhile (stub): no PATCH for a field or for Assign to 
   w.ctl.masked = ["description", "assignee"] // the first check refreshed the capabilities; this one is newer again
   await page.getByRole("button", { name: "Assign to me" }).click() // case 6
   await expect(page.getByTestId("ticket-notice")).toContainText("Assignee")
-  expect(patches(), "nothing was saved").toBe(0)
+  expect(w.ctl.patches, "nothing was saved").toHaveLength(0)
 })
