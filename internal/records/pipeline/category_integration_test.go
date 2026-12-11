@@ -268,3 +268,46 @@ func TestConcurrentCategoryChanges(t *testing.T) {
 		t.Errorf("dormant_data %s at version %d, want %s at 2", got, v, asideX1)
 	}
 }
+
+// TICK-1465 step 8: two overlapping saves of one record from one version, both
+// category changes and both setting the same unique value. With no row lock of
+// ours the second waits in its UPDATE for the first, then is a version
+// conflict (a 412), never a deadlock or a unique violation, and the value the
+// first set aside is kept.
+func TestOverlappingCategoryChangesSettingOneUniqueValue(t *testing.T) {
+	e := migrated(t)
+	f := seedTenantWith(t, e, catDef("", `"serial_no": {"type": "string", "x-nava-unique": true},`))
+	p := newPipeline(e, nil)
+	ctx := context.Background()
+	id := mustCreate(t, e, p, f, map[string]any{"title": "t", "category": "hardware", "device_model": "X1"}).RecordID
+
+	wrote, release, first := make(chan error, 1), make(chan struct{}), make(chan error, 1)
+	go func() {
+		first <- tenancy.InTenantTx(ctx, e.app, f.id, func(tx pgx.Tx) error {
+			_, err := p.Write(ctx, tx, updateCmd(f, id, 1, map[string]any{"category": "software", "serial_no": "S1"}))
+			wrote <- err
+			<-release
+			return err
+		})
+	}()
+	if err := <-wrote; err != nil {
+		close(release)
+		t.Fatalf("first change: %v", err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		_, err := write(ctx, e, p, f.id, updateCmd(f, id, 1, map[string]any{"category": nil, "serial_no": "S1"}))
+		second <- err
+	}()
+	waitForLockWait(t, e)
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatalf("first commit: %v", err)
+	}
+	if err := <-second; !errors.Is(err, pipeline.ErrVersionConflict) {
+		t.Errorf("second change: %v, want ErrVersionConflict", err)
+	}
+	if got, v := dormant(t, e, id), versionOf(t, e, id); got != asideX1 || v != 2 {
+		t.Errorf("dormant_data %s at version %d, want %s at 2", got, v, asideX1)
+	}
+}

@@ -10,11 +10,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // apiCatSchema is etSchema with the selector "category".
@@ -209,5 +217,177 @@ func TestCategoriesSwitchOffRefusesAndWritesNothing(t *testing.T) {
 	}
 	if got := etVersionCount(t, e); got != versions {
 		t.Errorf("versions %d -> %d: a refused publish wrote", versions, got)
+	}
+}
+
+// jsonKeys is the top-level member names of a JSON object, in order.
+func jsonKeys(t *testing.T, body []byte) []string {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(string(body)))
+	if _, err := dec.Token(); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, k.(string))
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return keys
+}
+
+// covers: publishEntityTypeVersion 201
+// covers: publishEntityTypeVersion 422
+// covers: getEntityType 200
+func TestCategoriesReplayMoreRefusalsAuditAndUnchangedBody(t *testing.T) {
+	e := newETEnvWith(t, server.WithCategoriesEnabled(true))
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-cat", apiCatBody("incident", "INC", apiCats)); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body)
+	}
+	sum1, first := e.versionEntry(t, 1)
+
+	// Replay: the same key and body write one version.
+	more := strings.Replace(apiCats, `"software":`, `"network":{"properties":{"vlan":{"type":"integer"}}},"software":`, 1)
+	schema := strings.Replace(apiCatSchema, `["hardware", "software"]`, `["hardware", "software", "network"]`, 1)
+	body := apiCatPublish(schema, more)
+	versions := etVersionCount(t, e)
+	r1 := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-replay", body)
+	r2 := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-replay", body)
+	if r1.Code != http.StatusCreated || r2.Code != http.StatusCreated || r1.Body.String() != r2.Body.String() {
+		t.Fatalf("replay = %d, %d; bodies equal %v", r1.Code, r2.Code, r1.Body.String() == r2.Body.String())
+	}
+	if got := etVersionCount(t, e); got != versions+1 {
+		t.Errorf("versions %d -> %d, want one more", versions, got)
+	}
+	// The audit entry covers categories: its hash changed and its diff names them.
+	sum2, ops := e.versionEntry(t, 2)
+	if sum2 == sum1 {
+		t.Error("content_sha256 did not change with the categories")
+	}
+	if !slices.ContainsFunc(ops, func(op etPatchOp) bool { return strings.HasPrefix(op.Path, "/categories") }) {
+		t.Errorf("the diff of a categories change names no /categories path: %+v (create entry: %d ops)", ops, len(first))
+	}
+
+	// Refusals, each from the stored definition with one defect; nothing is written.
+	before := e.etWrites(t)
+	deep := `{"type":"string"}`
+	for range 200 {
+		deep = `{"type":"object","properties":{"a":` + deep + `}}`
+	}
+	var quota strings.Builder
+	for i := range 6 {
+		fmt.Fprintf(&quota, `,"f%d":{"type":"string","x-nava-filterable":true}`, i)
+	}
+	for name, c := range map[string]struct{ cats, code string }{
+		"root $ref":     {strings.Replace(more, `"format":1,`, `"format":1,"$ref":"#/items/hardware",`, 1), string(problem.InvalidDefinition)},
+		"duplicate key": {strings.Replace(more, `"hardware":{`, `"hardware":{"properties":{},"properties":{`, 1), string(problem.InvalidDefinition)},
+		"excess depth":  {strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":`+deep, 1), string(problem.InvalidDefinition)},
+		"over quota":    {strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":{"type":"string"}`+quota.String(), 1), string(problem.IndexQuotaExceeded)},
+	} {
+		rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-"+name, apiCatPublish(schema, c.cats))
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"code":"`+c.code+`"`) && !strings.Contains(rec.Body.String(), `"code": "`+c.code+`"`) {
+			t.Errorf("%s = %d: %s, want 422 %s", name, rec.Code, rec.Body, c.code)
+		}
+	}
+	// A layout that leaves out a field a category requires.
+	layout := `{"definition": {"schema": ` + schema + `, ` + etDefTail + `, "layout": ` + etLayout + `}}`
+	p := wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-layout", layout), http.StatusUnprocessableEntity, problem.InvalidLayout)
+	wantCatPointer(t, p, "/definition/layout/portal/fields", "required:device_model")
+	if after := e.etWrites(t); after != before {
+		t.Errorf("refusals wrote: %v -> %v", before, after)
+	}
+
+	// A type without categories reads exactly as it did: no new member.
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-plain", etBody("plain", "PLN")); rec.Code != http.StatusCreated {
+		t.Fatalf("create plain = %d: %s", rec.Code, rec.Body)
+	}
+	want := []string{"key", "name", "number_prefix", "numbering_mode", "version", "current", "schema", "schema_sha256", "fixed_columns", "states", "compat", "number_format", "layout", "published_at"}
+	for _, path := range []string{"/api/v1/entity-types/plain", "/api/v1/entity-types/plain/versions/1"} {
+		if got := jsonKeys(t, e.getType(t, path)); !slices.Equal(got, want) {
+			t.Errorf("GET %s members %v, want %v", path, got, want)
+		}
+	}
+}
+
+// covers: putEntityTypeAccess 200
+// covers: getEntityTypeAccess 200
+// covers: getEntityTypeCapabilities 200
+func TestCategoriesAccessMaskCapabilitiesAndNoComputedMask(t *testing.T) {
+	e := newETEnvWith(t, server.WithCategoriesEnabled(true))
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-cat", apiCatBody("incident", "INC", apiCats)); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body)
+	}
+	const path = "/api/v1/entity-types/incident/access"
+	admins := uuidList(e.a.adminGroup)
+	users := uuidList(e.a.admin.PrincipalID) + `,` + uuidList(e.a.user.PrincipalID) + `,` + uuidList(e.a.lookalike.PrincipalID)
+	put := func(key, etag, body string) *httptest.ResponseRecorder {
+		return e.access(t, http.MethodPut, path, "admin-a", key, etag, body)
+	}
+	etag := func() string { return e.access(t, http.MethodGet, path, "admin-a", "", "", "").Header().Get("ETag") }
+	// A mask on a category field: 200.
+	body := `{"rules": [{"id": "all", "ops": ["read", "write"], "who": {"users": [` + users + `]}}],
+	  "masks": [{"field": "device_model", "read": {"groups": [` + admins + `]}, "write": {"groups": [` + admins + `]}}]}`
+	if rec := put("k-mask", etag(), body); rec.Code != http.StatusOK {
+		t.Fatalf("mask on a category field = %d: %s", rec.Code, rec.Body)
+	}
+	// GET then PUT of what GET returned stores no computed mask.
+	get := e.access(t, http.MethodGet, path, "admin-a", "", "", "")
+	var cur struct {
+		Rules json.RawMessage  `json:"rules"`
+		Masks []map[string]any `json:"masks"`
+	}
+	if err := json.Unmarshal(get.Body.Bytes(), &cur); err != nil {
+		t.Fatal(err)
+	}
+	if len(cur.Masks) != 1 || cur.Masks[0]["field"] != "device_model" {
+		t.Fatalf("masks read = %v, want only the published one", cur.Masks)
+	}
+	again, _ := json.Marshal(map[string]any{"rules": cur.Rules, "masks": cur.Masks})
+	if rec := put("k-again", get.Header().Get("ETag"), string(again)); rec.Code != http.StatusOK {
+		t.Fatalf("PUT of the GET body = %d: %s", rec.Code, rec.Body)
+	}
+	var after struct {
+		Masks []map[string]any `json:"masks"`
+	}
+	if err := json.Unmarshal(e.access(t, http.MethodGet, path, "admin-a", "", "", "").Body.Bytes(), &after); err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Masks) != 1 {
+		t.Errorf("after GET then PUT the policy holds %d masks, want 1: %v", len(after.Masks), after.Masks)
+	}
+
+	// A hidden selector: no category field in capabilities. The mask on
+	// category is for the desk group; the admin and the plain user are hidden.
+	desk := authz.Subject{Groups: []uuid.UUID{e.a.lookalikeGroup}}
+	rules := acltest.AllowUsers(e.a.admin.PrincipalID, e.a.user.PrincipalID, e.a.lookalike.PrincipalID)
+	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
+		_, err := acltest.PublishPolicy(t.Context(), tx, "incident", []authz.Rule{rules}, []authz.Mask{{Field: "category", Read: desk, Write: desk}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	categoryFields := []string{"category", "device_model", "release"}
+	for _, token := range []string{"admin-a", "user-a"} {
+		c := e.capabilities(t, token, "incident")
+		for _, f := range categoryFields {
+			if slices.Contains(c.Readable, f) || slices.Contains(c.Writable, f) {
+				t.Errorf("%s: capabilities list the hidden %q: %+v", token, f, c)
+			}
+		}
+	}
+	c := e.capabilities(t, "lookalike-a", "incident")
+	for _, f := range categoryFields {
+		if !slices.Contains(c.Readable, f) {
+			t.Errorf("the desk group's capabilities lack %q: %+v", f, c)
+		}
+	}
+	if rec := e.do(t, http.MethodGet, "/api/v1/entity-types/incident/capabilities", "admin-b", "", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("cross-tenant capabilities = %d, want 404", rec.Code)
 	}
 }
