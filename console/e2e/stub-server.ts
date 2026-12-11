@@ -160,7 +160,7 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
         return void json(res, 200, meBody)
       }
       let parsed: unknown
-      if (req.method === "POST" || req.method === "PATCH") {
+      if (req.method === "POST" || req.method === "PATCH" || req.method === "PUT") {
         const chunks: Buffer[] = []
         for await (const c of req) chunks.push(c as Buffer)
         try {
