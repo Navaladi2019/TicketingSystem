@@ -66,3 +66,36 @@ it("the save lands, then a colleague changes the field: the newer text asks, it 
   expect(s.calls.update.map((u) => u.patch)).toEqual([{ description: "B" }])
   expect(dialog()).not.toBeNull()
 })
+
+it("text typed while the kept value saves is not checked against the old base: the user's own save is no conflict", async () => {
+  let go = () => {}
+  const gate = new Promise<void>((r) => (go = r))
+  const over: FakeOver = { types: [FULFILLER_TYPE], records: [ticket("A", 1)] }
+  let n = 0
+  over.update = async (p) => {
+    n++
+    if (n === 1) {
+      over.records![0] = ticket("THEIRS", 2)
+      throw new VersionConflict({ status: 412, code: "version_conflict", title: "", detail: "" })
+    }
+    if (n === 2) await gate
+    return (over.records![0] = ticket(String(p.description), n + 1))
+  }
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("B")
+  ;(d.element() as HTMLElement).blur()
+  await expect.poll(() => dialog() !== null).toBe(true)
+  await page.getByLabelText("Keep mine: B").click()
+  await page.getByTestId("conflict-dialog").getByRole("button", { name: "Save", exact: true }).click()
+  await expect.poll(() => calls.update.length).toBe(2)
+  await expect.poll(dialog).toBeNull()
+  await d.fill("C")
+  go()
+  await settle()
+  ;(d.element() as HTMLElement).blur()
+  await settle()
+  expect(dialog()?.textContent ?? "").toBe("")
+  expect(calls.update.map((u) => u.patch)).toEqual([{ description: "B" }, { description: "B" }, { description: "C" }])
+})
