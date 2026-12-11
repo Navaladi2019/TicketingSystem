@@ -74,7 +74,7 @@ gantt
 | `internal/server/**`, `api/**`, `sdk/ts/**` | S63, S67, S69 to S73 |
 | `operator-console/**` (one label, only if S65 is merged) | S65 |
 
-Outside these: `internal/identitystack/**`, `db/audited-tables.yaml`, `docs/operator/onboarding.md`, `docs/security/accepted-risks.md`, `docs/acceptance/S75/**`, `bruno/**`, `scripts/acceptance/s75.sh` and its workflow.
+Outside these: `internal/identitystack/**`, `db/audited-tables.yaml`, `docs/operator/onboarding.md`, `docs/security/accepted-risks.md`, `docs/acceptance/S75/**`, `tools/bruno/**`, `scripts/acceptance/s75.sh` and its workflow.
 
 ## Upgrade, for an installation that already has tenants
 
