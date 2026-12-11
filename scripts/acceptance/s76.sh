@@ -114,8 +114,7 @@ BOB=$(token bob@tenant-b.test dev-only-bob)
 [ "$(call "$BOB" GET "$INC/$PORTAL")" = 404 ] && pass "isolation: bob cannot open the portal ticket (404)" || fail "isolation: bob opens the portal ticket: $(cat "$tmp/body")"
 [ "$(call "$BOB" GET "$INC?$NOGROUP_Q&limit=200")" = 200 ] || die "bob's No group list: $(cat "$tmp/body")"
 ! grep -q "$PORTAL\|S76 " "$tmp/body" && pass "isolation: bob's No group list has none of tenant A's tickets" || fail "isolation: bob's No group list: $(cat "$tmp/body")"
-STATUS=$(call "$BOB" GET /api/v1/groups)
-if [ "$STATUS" = 403 ] || ! grep -q "$A" "$tmp/body"; then pass "isolation: bob's /groups ($STATUS) names none of tenant A's groups"; else fail "isolation: bob's /groups: $(cat "$tmp/body")"; fi
+[ "$(call "$BOB" GET /api/v1/groups)" = 403 ] && grep -q forbidden "$tmp/body" && pass "isolation: bob (not a tenant admin) gets 403 forbidden from /groups" || fail "isolation: bob's /groups: $(cat "$tmp/body")"
 
 echo "== AC3 and AC4 policy: alice reads what she raised and what is in her groups; $NG_USER reads what they raised"
 [ "$(call "$ADMIN" GET /api/v1/entity-types/incident/access)" = 200 ] || die "incident access: $(cat "$tmp/body")"
