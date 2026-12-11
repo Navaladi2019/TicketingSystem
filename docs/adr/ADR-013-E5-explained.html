@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 erratum E5 explained: blank fields on the ticket page</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+<span class="pill">PROPOSED · 2026-12-11</span> <span class="src">ADR-013-E5 · issue TICK-1371 · corrects ADR-013 D5 (hidden fields) · PR #PRNUM</span>
+
+<h1>Let support staff fill in empty fields, without overwriting anything hidden from them</h1>
+
+<blockquote><b>Status: proposed</b> on 2026-12-11 by the Solution Architect. Waiting for the technical architect and the security reviewer.</blockquote>
+
+<h2>The problem, in plain words</h2>
+<p>On the new ticket page, support staff can't fill in an empty field. If a ticket arrives with no Description, the Description box isn't there. If they clear it by mistake, it disappears.</p>
+<p>This comes from a safety rule in our design (ADR-013, decision <b>D5</b>). An administrator can <b>hide</b> a field from some staff. The server then leaves the field out of what it sends, so the page shows only what arrives. But the server leaves out empty fields too, and the page can't tell the two apart.</p>
+
+<blockquote><b>Decision.</b> Show an empty box when the server says this person may both see and change the field. Before saving into an empty box, ask the server again.</blockquote>
+
+<figure>
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="10" y="100" width="150" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="85" y="121" text-anchor="middle">User saves into</text><text x="85" y="138" text-anchor="middle">an empty box</text>
+<rect x="220" y="100" width="190" height="50" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="315" y="121" text-anchor="middle">Check with the server:</text><text x="315" y="138" text-anchor="middle">what is true now?</text>
+<rect x="500" y="10" width="250" height="60" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="625" y="36" text-anchor="middle">Allowed, and still empty:</text><text x="625" y="54" text-anchor="middle">save</text>
+<rect x="500" y="95" width="250" height="60" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="625" y="121" text-anchor="middle">No longer empty:</text><text x="625" y="139" text-anchor="middle">ask which value to keep</text>
+<rect x="500" y="180" width="250" height="60" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="625" y="206" text-anchor="middle">No longer allowed:</text><text x="625" y="224" text-anchor="middle">don't save, and say so</text>
+<line x1="160" y1="125" x2="218" y2="125" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="410" y1="115" x2="498" y2="45" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="410" y1="125" x2="498" y2="125" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="410" y1="135" x2="498" y2="208" stroke="#59636e" marker-end="url(#a)"/>
+</svg>
+<figcaption>The extra check happens only when someone saves into an empty box.</figcaption>
+</figure>
+
+<h2>Why ask again before saving?</h2>
+<p>The page keeps the server's list of permitted fields for a while. Suppose an administrator hides a field while a ticket is open. The page could show an empty box where there is really a hidden value. Typing there would replace that value, and nobody would be told.</p>
+<p>The page already warns when a colleague has changed the same ticket. That doesn't help here, because changing who may see a field doesn't change the ticket.</p>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><b>A. Show empty boxes, and check before saving</b></td><td class="good">Chosen</td><td>Staff can do their work, and hidden values are safe. No server change.</td></tr>
+<tr><td>B. Leave it</td><td class="bad">Rejected</td><td>Staff can't complete a ticket.</td></tr>
+<tr><td>C. Show empty boxes with no check</td><td class="bad">Rejected</td><td>A hidden value could be replaced without anyone knowing.</td></tr>
+<tr><td>D. Have the server refuse changes to fields a person can't see</td><td class="bad">Rejected</td><td>Some customers may want fields that people can fill in but not read back. It also doesn't cover a field that has just been un-hidden.</td></tr>
+<tr><td>E. Have the server say which fields are hidden on each ticket</td><td class="bad">Rejected</td><td>It changes the server's interface to fix one page.</td></tr>
+</table>
+
+<h2>The fix</h2>
+<ul>
+<li>Only the ticket page for support staff changes. Nothing needs migrating.</li>
+<li>An empty yes/no question looks unanswered, rather than looking like "No".</li>
+</ul>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
+<tr><td>If an administrator changes the rules in the moment between the check and the save, a value could still be replaced.</td><td>Low</td><td>The gap is one or two server requests long, and the audit log keeps the old value.</td></tr>
+<tr><td>A field that has just been hidden may show as an empty box until the user saves.</td><td>Low</td><td>It shows the field's name, never its value. Names are already visible to all of the customer's users.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>The code review of this feature (PR #1256) found the problem, and reading the code confirmed the cause.</li>
+<li>The overwrite risk also comes from reading the code. It has not been reproduced, because the empty boxes don't exist yet.</li>
+<li>No tests have been written yet. The decision record lists eight that the change must pass.</li>
+</ul>
+
+<h2>Invariants</h2>
+<p>Checked against the platform's nine fixed rules (ADR-001 §1). Customer separation and field hiding both hold: the server still decides everything a person can read or change.</p>
+</main></body></html>
