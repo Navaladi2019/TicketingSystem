@@ -2,7 +2,7 @@
 type: adr
 id: ADR-018
 title: "How the operator cancels a customer setup that failed halfway"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-11
 issue: TICK-1486
 rfc: RFC-040 rev 1 (docs/adr/ADR-018/rfc/RFC-040-abandon-failed-onboarding.md)
@@ -12,7 +12,7 @@ amends: "ADR-016 D2, D3 and D4; ADR-004-A3 A3-11; ADR-001-E3's condition (D11)"
 
 # ADR-018: Cancelling a failed customer setup
 
-**Status: PROPOSED, 2026-12-11.** Round 1: the Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist each returned CHANGES, four blocking items in all. All were accepted. Re-check: the Technical Architect and Postgres approved; Security still objected to one check (D6, check 4), and the **CTO ruled it resolved** on the Technical Architect's spike.
+**Status: ACCEPTED, 2026-12-11**, by the Solution Architect. Round 1: the Technical Architect, the Security & Multi-Tenancy Reviewer and the Postgres & Data Modeling Specialist each returned CHANGES, four blocking items in all. All were accepted. Re-check: the Technical Architect and Postgres approved; Security still objected to one check (D6, check 4), and the **CTO ruled it resolved** on the Technical Architect's [spike](ADR-018/spikes/keycloak/rfc040-recheck-spikes.txt.md).
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I2 (D11), I3 (D9) and I7 (D4). The others are unchanged.
 
@@ -21,11 +21,13 @@ amends: "ADR-016 D2, D3 and D4; ADR-004-A3 A3-11; ADR-001-E3's condition (D11)"
 **What you'll see when it's done:** you cancel the failed setup, then set the same customer up again with the same email domain, and it works. Cancelling a customer who is already live is refused.
 
 **Codes used below:**
-- **Tenant** = one customer. **Operator** = a member of our team who runs the platform. **Request key** = the `Idempotency-Key` header sent with a setup request; repeating it resumes the same setup.
+- **Tenant** = one customer. **Operator** = a member of our team who runs the platform. **Request key** = the `Idempotency-Key` header sent with a setup request; repeating it resumes the same setup; its **request hash** (`onboarding_request_hash`) detects a changed body. **The admin** = the customer's first administrator, whom setup invites.
+- **Setup's lock** = a PostgreSQL advisory lock, one per tenant, that lets one setup run at a time. Setup holds it in a transaction left open on its own database connection, so **losing that connection loses the lock** while the setup keeps running. Each running setup also takes one of a fixed number of **connection slots**.
+- **`app.tenant_id`** = the database setting, set by our code for each transaction, that tells row-level security which tenant's rows to show.
 - **States:** `provisioning` = setup not finished. `active` = live. `suspended` = switched off (ADR-016, not built yet). `abandoned` = setup cancelled (new).
 - **Keycloak** = our login server. For each tenant it holds an **organization**, an **IdP** (the link to the customer's own login), **groups** under `/t/<tenant id>`, and the **accounts** of people who signed in. **Binding** = our database row tying a tenant to its organization. **Group sync** = the job that copies accounts into our database.
-- **`nava-onboard`** = the process that serves operators; **`nava_onboard`** = its database role. **`Begin`, `CreateTenantOrg`, `Bind`, `Activate`** = setup's steps in `internal/onboard`, in that order. **RLS** = row-level security: PostgreSQL itself hides other tenants' rows. **Catalogue gate** = the check, after every migration, that the database's roles and policies are as listed.
-- **ADR-016** = how staff list and suspend tenants; its stories are **S63** (list) and **S67** (suspend). **ADR-004-A3** = the operator audit log; **A3-11** lists the tables it watches. **ADR-001-E3** = what `nava_onboard` may read. **I1** tenants kept apart, **I2** the tenant comes from a verified source, **I3** least privilege, **I7** nothing happens twice. **D23** (TICK-38) = the future design for deleting a live tenant. **AR-…** = rows in the accepted-risks register. **CI-…** = acceptance tests.
+- **`nava-onboard`** = the process that serves operators; **`nava_onboard`** = its database role; **`nava-core`** = the API customers use; **`nava-operator`** = the operators' command-line tool. **Audit sealing** = the recurring job that makes a tenant's own audit log tamper-evident. **`Begin`, `CreateTenantOrg`, `Bind`, `Activate`** = setup's steps in `internal/onboard`, in that order. **RLS** = row-level security: PostgreSQL itself hides other tenants' rows. **Catalogue gate** = the check, after every migration, that the database's roles and policies are as listed.
+- **ADR-016** = how staff list and suspend tenants; its stories are **S63** (list) and **S67** (suspend). **ADR-004-A3** = the operator audit log; **A3-11** lists the tables it watches. **ADR-001-E3** = what `nava_onboard` may read. **I1** tenants kept apart, **I2** the tenant comes from a verified source, **I3** least privilege, **I7** nothing happens twice. **D23** (TICK-38) = the future design for deleting a live tenant. **AR-…** = rows in the [accepted-risks register](../security/accepted-risks.md): **AR-036** = a failed setup cannot be removed; **AR-037** = another customer's login can take an email address first. **CI-…** = acceptance tests.
 
 ## Decision
 
@@ -39,8 +41,8 @@ amends: "ADR-016 D2, D3 and D4; ADR-004-A3 A3-11; ADR-001-E3's condition (D11)"
 | **D6 · race** | The cancel takes setup's per-tenant lock without waiting. Lock busy: 409 `tenant_busy`. No free connection slot: 503 `retry_later`. If a setup loses its lock and both still meet, whichever commits first wins. Setup gains the checks below. |
 | **D7 · accounts** | A cancel deletes an account only under the rule below, checked again just before each delete. |
 | **D8 · audit** | Two `platform_audit_log` entries by the operator, each in the transaction it records: `state_change` with the reason, then `update` listing the freed domains. A repeat that deletes a leftover binding adds one `update`; one that changes nothing adds none. Keycloak deletions are logged: tenant id and counts, no emails. |
-| **D9 · database** | One migration after ADR-016's, for `nava_onboard`, own tenant only: UPDATE `provisioning→abandoned`; domains deleted only when `abandoned` (today: `provisioning`); bindings deleted only when `abandoned`, with SELECT on `tenant_id`. The audit check also fires when a binding is deleted (amends A3-11). The catalogue gate pins **the trigger function's text**: RLS does not back it up, because PostgreSQL mixes one update policy's "from" with another's "to". `lock_timeout = '5s'`. Roll forward only. |
-| **D10 · list** | ADR-016's list shows and filters `abandoned`, and adds `cleanup_pending`: the tenant is `abandoned` and still has domains. `PUT …/state` on one is 409. |
+| **D9 · database** | One migration after ADR-016's, for `nava_onboard`, own tenant only: UPDATE `provisioning→abandoned`; domains deleted only when `abandoned` (today: `provisioning`); bindings deleted only when `abandoned`, with SELECT on `tenant_id`. The audit check also fires when a binding is deleted (amends A3-11). The catalogue gate pins **the trigger function's text**: RLS does not back it up. A row may be updated if it passes the "before" test of any update policy and the "after" test of any other, so suspend's "before" (`active`) plus cancel's "after" (`abandoned`) would let a live tenant be cancelled. `lock_timeout = '5s'`. Roll forward only. |
+| **D10 · list** | ADR-016's list shows and filters `abandoned`, and adds `cleanup_pending`: the tenant is `abandoned` and still has domains. ADR-016 D4's `PUT …/state` on one is 409. |
 | **D11 · ADR-001-E3** | Its condition, that a caller never chooses `app.tenant_id`, becomes: **only an operator route may take the tenant id from its request, after the operator token is verified.** It parses the id once, and uses that value for the database and for Keycloak names. `POST /tenants` still derives its id on the server. No route reachable by a tenant may do this. |
 
 ### Steps (D4)
@@ -68,7 +70,7 @@ Delete an account only if **one proof** holds and it has **no tie elsewhere**:
 | **Proof 2: stopped halfway** | No IdP link; its email is in a domain the tenant still owns, matched exactly; created after the tenant's row |
 | **No tie elsewhere** | Not a service account; no credential; no role but the default; no group outside `/t/<tenant id>`; no other organization |
 
-If it fails: an account linked to the IdP, or a member of the organization, stops the cancel with 409 `abandon_conflict`, for a person to untie. One found only by its domain is left alone and counted in the log. Refuse an empty IdP name: Keycloak would list every user.
+If it fails: an account linked to the IdP, or a member of the organization, stops the cancel with 409 `abandon_conflict`, and the log names its Keycloak id. An operator removes the tie in Keycloak's admin console (takes the account out of the organization, or of the other group), then repeats the cancel. One found only by its domain is left alone and counted in the log. Refuse an empty IdP name: Keycloak would list every user.
 
 **"Still owns" matters:** once freed, the domain can belong to the corrected tenant, and a repeat would delete its people.
 
@@ -76,7 +78,7 @@ If it fails: an account linked to the IdP, or a member of the organization, stop
 
 | When | Check | If it fails |
 |---|---|---|
-| Before finding or creating the organization | The lock is still held | Stop; repeating resumes |
+| Before finding or creating the organization | A query on the lock's own transaction succeeds, so the lock is still held | Stop; repeating resumes |
 | In `CreateTenantOrg`, right after creating the organization | **Read it back: it holds every domain asked for** | `ErrDomainLinked`, through the existing rollback, which deletes it: 409 `domain_claimed` |
 | In `Bind`'s transaction | `SELECT state FROM tenants WHERE id = $1 AND state = 'provisioning' FOR SHARE` | Stop. **Only if the tenant is `abandoned`**: 409 `onboarding_abandoned`, and delete the organization and IdP this run created. If `active`, another run is using them |
 | Before inviting the admin ("check 4") | Keycloak's search by each domain returns this tenant's organization and no other | 409 `domain_claimed` |
@@ -87,14 +89,14 @@ If it fails: an account linked to the IdP, or a member of the organization, stop
 
 | `domain_claimed`, and | Then |
 |---|---|
-| The log names a cancelled tenant | Cancel that tenant again, then repeat the setup with the **same** key |
-| It returns on every retry, because the setup crashed before the read-back | Cancel **both** tenants, then set up with a **new** key |
+| The log names a cancelled tenant (the usual case) | Cancel that tenant again, then repeat the setup with the **same** key |
+| It comes back after that. The new setup crashed before the read-back, and each repeat reuses its organization, which has no domain | Cancel the new tenant too, then set up with a **new** key |
 
 ## Consequences
 
-- **Order:** after S67 (it uses S63's trigger and S67's reason fields); the Technical Lead confirms. Upgrade every `nava-onboard` before the first cancel: an old one would resume an abandoned tenant.
+- **Order:** after S67 (it uses S63's trigger and S67's reason fields); the plan confirms it. Upgrade every `nava-onboard` before the first cancel: an old one would resume an abandoned tenant.
 - **Keycloak:** no new permission. `notFoundError` in `admin.go` learns `Organization not found.`, which arrives in `errorMessage`.
-- **Plan:** tests that delete bindings as superuser in `internal/tenancy/isolation` (`ci5_paths`, `role_paths`, `ci_e16`, `ci_e_hostapp`, `http`) will fail, some silently. The runbook warns that an idle-transaction timeout makes losing the lock routine.
+- **Plan:** tests that delete bindings as superuser in `internal/tenancy/isolation` (`ci5_paths`, `role_paths`, `ci_e16`, `ci_e_hostapp`, `http`) must also write an audit entry. Some ignore the error today, so they would pass while leaving rows behind; make them check it. The runbook says not to set PostgreSQL's idle-transaction timeout for `nava_onboard`: the lock's transaction sits idle, so the timeout would end it.
 - **Closes AR-036** when built.
 
 ## Acceptance tests

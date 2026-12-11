@@ -22,19 +22,19 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">PROPOSED · 2026-12-11</span> <span class="src">ADR-018 · issue TICK-1486 · RFC-040 rev 1</span>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-11</span> <span class="src">ADR-018 · issue TICK-1486 · RFC-040 rev 1</span>
 <h1>Cancelling a customer setup that failed</h1>
-<blockquote><strong>The decision.</strong> Our own team gets one command that cancels a customer setup that failed halfway, and frees the customer's email domain so they can be set up again. It never works on a customer who is already live.</blockquote>
+<blockquote><strong>The decision.</strong> Our own team gets one command that cancels a customer setup that failed halfway, and frees the customer's email domain so they can be set up again. It never works on a customer who is already live, meaning their setup finished and they can use the product.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>Let our team clear away a customer setup that failed, so the same customer can be set up again.</td></tr>
-<tr><td><strong>Today</strong></td><td>Setting up a customer reserves their email domain, the part of an address after the @. If the setup fails because the details were wrong, the domain stays reserved. Only editing the database by hand frees it.</td></tr>
-<tr><td><strong>What's new</strong></td><td>A command that marks the setup as cancelled for good, removes what it left in our login system, and then frees the domain. If it stops halfway, running it again finishes the job.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td>Our team, and a customer waiting to be set up. Anyone who signed in during the failed setup loses that login and gets a new one the next time. Live customers notice nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>A cancel cannot be undone, and one person can do it. Some details of the cancelled customer, such as the administrator's email address, stay in our database. In a rare case the cancel must be run twice, or a leftover login removed by hand.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Midway: tests show that a live customer cannot be cancelled. At the end: make a setup fail, cancel it, set the same customer up again with the same domain, and their administrator signs in.</td></tr>
+<tr><td><strong>Goal</strong></td><td>Let our team clear away a customer setup that failed (the steps we run once to give a new customer access), so the same customer can be set up again.</td></tr>
+<tr><td><strong>Today</strong></td><td>Setting up a customer reserves their email domain, the part of an address after the @. If the setup fails for any reason, the domain stays reserved. When the details were wrong, retrying cannot fix it. Only editing the database by hand frees it.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A command our team types that marks the setup as cancelled for good, removes what it left in our login system (logins, and the link to the customer's own company login), and then frees the domain. If it stops halfway, running it again finishes the job.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Our team, and a customer waiting to be set up. Anyone who signed in during the failed setup loses that login. After the corrected setup, signing in again creates a new one. Live customers notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A cancel cannot be undone, and one person can do it. Some details of the cancelled customer, such as the email address of the customer's administrator, stay in our database. Two rare cases need our team: if a crash left the domain taken, the next setup is refused and they cancel again; if someone was signing in at that very moment, that person may be blocked until they delete a leftover login by hand.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before release: automated tests show that a live customer cannot be cancelled. At release: make a setup fail, cancel it, set the same customer up again with the same domain, and their administrator signs in.</td></tr>
 </table>
 
 <h2>2. How it works</h2>

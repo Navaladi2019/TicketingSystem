@@ -1784,7 +1784,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1486-01 (a cancelled setup leaves personal data)</td>
 <td>🟡 Low</td>
 <td>ADR-018 R1. The invited admin's email in <code>pending_invite</code>, and the name and email in <code>principals</code> of anyone group sync copied. The API serves only <code>active</code> tenants, so no one can reach it.</td>
-<td>Proposed (ADR-018, 2026-12-11)</td>
+<td>Accepted (ADR-018, 2026-12-11)</td>
 <td>Solution Architect</td>
 <td>D23 (tenant deletion) is designed, or someone asks for erasure</td>
 <td><a href="../../../docs/adr/ADR-018-abandon-failed-onboarding.md#risks-and-residuals">ADR-018 Risks</a></td>
@@ -1793,7 +1793,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1486-02 (audit sealing keeps running for a cancelled tenant)</td>
 <td>⚪ Info</td>
 <td>ADR-018 R2. A small recurring cost per cancelled tenant.</td>
-<td>Proposed (ADR-018, 2026-12-11)</td>
+<td>Accepted (ADR-018, 2026-12-11)</td>
 <td>Technical Lead</td>
 <td>Cancelled tenants become common</td>
 <td><a href="../../../docs/adr/ADR-018-abandon-failed-onboarding.md#risks-and-residuals">ADR-018 Risks</a></td>
@@ -1802,7 +1802,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1486-03 (a cancel cannot be undone, and one operator can do it)</td>
 <td>🟡 Low</td>
 <td>ADR-018 R3. It needs a typed domain, is audited, and never applies to a tenant that went <code>active</code>. The operator sets the customer up again.</td>
-<td>Proposed (ADR-018, 2026-12-11)</td>
+<td>Accepted (ADR-018, 2026-12-11)</td>
 <td>CTO</td>
 <td>A wrong cancel happens</td>
 <td><a href="../../../docs/adr/ADR-018-abandon-failed-onboarding.md#risks-and-residuals">ADR-018 Risks</a></td>
@@ -1811,7 +1811,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1486-04 (a late organization can hold a cancelled tenant's domain)</td>
 <td>🟡 Low</td>
 <td>ADR-018 R4. A setup that lost its lock and crashed leaves it. The next setup is refused with <code>domain_claimed</code> until the cancel is repeated.</td>
-<td>Proposed (ADR-018, 2026-12-11)</td>
+<td>Accepted (ADR-018, 2026-12-11)</td>
 <td>Technical Lead</td>
 <td>It is seen once</td>
 <td><a href="../../../docs/adr/ADR-018-abandon-failed-onboarding.md#risks-and-residuals">ADR-018 Risks</a></td>
@@ -1820,7 +1820,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1486-05 (a sign-in stopped halfway may leave an account that blocks that person)</td>
 <td>🟡 Low</td>
 <td>ADR-018 R5. None in 160 tries. Once the domain is freed a repeat no longer looks for it; staff delete it in Keycloak.</td>
-<td>Proposed (ADR-018, 2026-12-11)</td>
+<td>Accepted (ADR-018, 2026-12-11)</td>
 <td>Technical Lead</td>
 <td>It is seen once</td>
 <td><a href="../../../docs/adr/ADR-018-abandon-failed-onboarding.md#risks-and-residuals">ADR-018 Risks</a></td>
