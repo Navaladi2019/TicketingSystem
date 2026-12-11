@@ -83,3 +83,33 @@ it("a save that hangs: leaving says that a save is still running", async () => {
   await page.getByRole("link", { name: /Back|queue/i }).first().click()
   await expect.element(page.getByTestId("ticket-still-saving")).toBeVisible()
 })
+
+const tk = (d: string, version = 1) => ({ ...rec(1, { short_description: "A", description: d }), version, state: "new" })
+it("Keep mine saves after an earlier failed save and a colleague's change", async () => {
+  const over: FakeOver = { records: [tk("Smoke")] }
+  let n = 0
+  over.update = async (patch) => {
+    if (++n === 1) throw new NavaProblem({ status: 500, code: "internal", title: "boom", detail: "" })
+    return (over.records![0] = { ...over.records![0]!, version: 3, data: { ...over.records![0]!.data, ...patch } })
+  }
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("Mine"); (d.element() as HTMLElement).blur()
+  await expect.poll(() => calls.update.length).toBe(1)
+  await new Promise((r) => setTimeout(r, 300))
+  over.records![0] = tk("Theirs", 2)
+  const g = calls.get
+  focusManager.setFocused(false); focusManager.setFocused(true)
+  await expect.poll(() => calls.get).toBeGreaterThan(g)
+  await new Promise((r) => setTimeout(r, 300))
+  ;(d.element() as HTMLElement).focus(); (d.element() as HTMLElement).blur()
+  await expect.poll(dialog).not.toBeNull()
+  for (let i = 0; i < 3; i++) {
+    if (!dialog()) break
+    await page.getByLabelText("Keep mine: Mine").click()
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  expect({ patches: calls.update.length, dialog: dialog() !== null }).toEqual({ patches: 2, dialog: false })
+})

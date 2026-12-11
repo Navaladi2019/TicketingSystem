@@ -109,8 +109,7 @@ describe("E6: save again after a 412 when only other fields changed", () => {
     over.records![0] = { ...over.records![0]!, version: 2 }
     await fill("Description", "Mine")
     await expect.poll(notice).toContain("Description")
-    expect(calls.update.length).toBeLessThanOrEqual(1)
-    expect(calls.update.every((u) => u.version === 1)).toBe(true)
+    expect(calls.update).toHaveLength(0) // E5-3: the check runs before any PATCH into a blank field
     expect(over.records![0]!.data.description).toBeUndefined()
     expect(document.querySelector('[data-testid="field-description"]')).toBeNull()
   })

@@ -31,9 +31,11 @@ import {
   isImmutable,
   legalNext,
   merged,
+  mineOf,
   missingKeys,
   resolveTarget,
   reverse,
+  same,
   useTypeModel,
   valueOf,
   type Change,
@@ -344,6 +346,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   }
   // Discarding a change ends its earlier failure: the field no longer holds anything to retry.
   const forgetFailed = (c: Change) => {
+    clearFailed(c)
     for (const k of [...Object.keys(c.patch), ...(c.state !== undefined ? ["state"] : [])]) failed.current.delete(k)
     if (failed.current.size === 0) setBanner(null)
   }
@@ -351,6 +354,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const deferred = React.useRef<Array<{ change: Change; o: SubmitOpts }>>([])
   const showConflict = (c: { change: Change; current: NavaRecord } | null) => {
     openConflict.current = c !== null
+    if (c) clearFailed(c.change)
     setConflict(c)
     if (c === null) {
       const next = deferred.current
@@ -427,7 +431,13 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     return run
   }
   // Values a failed save was checked against: a save queued behind it still starts from the value the server holds.
-  const failedBase = React.useRef<Record<string, unknown>>({})
+  const failedBase = React.useRef<Record<string, { tried: unknown; base: unknown }>>({})
+  const rememberFailed = (c: Change) => {
+    for (const k of changeKeys(c)) failedBase.current[k] = { tried: mineOf(c, k), base: c.base[k] }
+  }
+  const clearFailed = (c: Change) => {
+    for (const k of changeKeys(c)) delete failedBase.current[k]
+  }
   const labelOf = (k: string) => (k === "state" ? t("workspace.queue.col.state") : labelOfProperty(k, ((isRecord(schema?.properties) ? schema.properties : {})[k] as JsonSchema | undefined) ?? {}))
   /** E5-3/E6-1: fetch capabilities, then the record, as new requests; decide access first, then conflict. */
   async function recheck(change: Change): Promise<Checked> {
@@ -457,11 +467,12 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     }
     if (c.why === "access") {
       for (const k of keys) failed.current.delete(k)
+      clearFailed(change)
       setNotice(t("workspace.ticket.fieldGone", { field: c.keys.map(labelOf).join(", ") }))
       return { status: "denied" }
     }
     if (o.report !== false) fail(keys, t("workspace.ticket.saveFailed"))
-    failedBase.current = { ...failedBase.current, ...change.base }
+    rememberFailed(change)
     return { status: "error", error: c.error }
   }
   async function send(change0: Change, o: SubmitOpts): Promise<Saved> {
@@ -471,7 +482,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       return { status: "conflict" }
     }
     const keys = changeKeys(change0)
-    const change: Change = { ...change0, base: { ...change0.base, ...Object.fromEntries(Object.entries(failedBase.current).filter(([k]) => k in change0.base)) } }
+    // Only a change that builds on the value a failed save tried to write goes back to that save's base; a base the user chose since (Keep mine) stands.
+    const rebased = Object.fromEntries(Object.entries(failedBase.current).filter(([k, f]) => k in change0.base && same(change0.base[k], f.tried)).map(([k, f]) => [k, f.base]))
+    const change: Change = { ...change0, base: { ...change0.base, ...rebased } }
     busy.current = true
     setSaving(true)
     const patch = (version: number) => api.records.update(type, id, change.patch, { version, ...(change.state !== undefined ? { state: change.state } : {}) })
@@ -488,7 +501,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       return { status: "ok", record: saved }
     }
     const broke = (e: unknown): Saved => {
-      failedBase.current = { ...failedBase.current, ...change.base }
+      rememberFailed(change)
       if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
       return { status: "error", error: e }
     }

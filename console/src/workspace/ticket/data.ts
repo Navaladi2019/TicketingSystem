@@ -62,10 +62,10 @@ export function valueOf(r: NavaRecord, key: string): unknown {
   return r.data[key]
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export const changeKeys = (c: Change): string[] => [...Object.keys(c.patch), ...(c.state !== undefined ? ["state"] : [])]
-const mineOf = (c: Change, key: string): unknown => (key === "state" ? c.state : c.patch[key])
+export const mineOf = (c: Change, key: string): unknown => (key === "state" ? c.state : c.patch[key])
 
 /** The keys where someone else changed the field to a value other than the one the user is saving. */
 export function conflictsOf(c: Change, current: NavaRecord): string[] {
