@@ -43,6 +43,13 @@ export type Capabilities = components["schemas"]["Capabilities"];
 export type Comment = components["schemas"]["Comment"];
 export type CommentList = components["schemas"]["CommentList"];
 
+export type BackfillFailureList = components["schemas"]["BackfillFailureList"];
+export type BackfillStatus = components["schemas"]["BackfillStatus"];
+export type AccessPolicy = components["schemas"]["AccessPolicy"];
+export type AccessExplanation = components["schemas"]["AccessExplanation"];
+/** What a create sends (the generated request body; the server checks every member). */
+export type CreateEntityTypeBody = components["schemas"]["CreateEntityTypeRequest"];
+
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
@@ -101,6 +108,25 @@ export interface NavaClient {
     list(opts?: { cursor?: string; limit?: number }): Promise<EntityTypeList>;
     /** What the caller can do with records of the type (a hint for a screen; every request is still authorized). */
     capabilities(key: string): Promise<Capabilities>;
+    /** Creates the type and its version 1 (tenant admin). One `Idempotency-Key` per submit: pass the same one on a retry. */
+    create(body: CreateEntityTypeBody, opts?: { idempotencyKey?: string }): Promise<EntityTypeVersion>;
+    /** Publishes the next version (tenant admin). `version` is the current one and goes in `If-Match`; a stale one is a 412 VersionConflict. */
+    publish(key: string, body: components["schemas"]["PublishEntityTypeVersionRequest"], opts: { version: number; idempotencyKey?: string }): Promise<EntityTypeVersion>;
+    /** One published version, read as stored. */
+    version(key: string, n: number): Promise<EntityTypeVersion>;
+    /** The records the newest backfill job could not rewrite (entity-type admin). */
+    backfillFailures(key: string, opts?: { cursor?: string; limit?: number }): Promise<BackfillFailureList>;
+  };
+  access: {
+    /** The published access policy (tenant admin). Never published is a 404 NavaProblem. */
+    get(key: string): Promise<AccessPolicy>;
+    /**
+     * Publishes the next policy. `masks` is sent as given: omitting it removes every mask, so callers
+     * pass the full list. `version` is the one read (`0` when `get` was a 404) and goes in `If-Match`.
+     */
+    put(key: string, body: components["schemas"]["PutAccessPolicyRequest"], opts: { version: number; idempotencyKey?: string }): Promise<AccessPolicy>;
+    /** Why a user can or cannot read a record, by the published policy (tenant admin). */
+    explain(q: { entity: string; record: string; user: string }): Promise<AccessExplanation>;
   };
 }
 
@@ -264,6 +290,41 @@ export function createClient(opts: ClientOptions): NavaClient {
       },
       async capabilities(key) {
         return check(await api.GET("/api/v1/entity-types/{key}/capabilities", { params: { path: { key } } })).data;
+      },
+      async create(body, o = {}) {
+        const r = await api.POST("/api/v1/entity-types", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async publish(key, body, o) {
+        const r = await api.POST("/api/v1/entity-types/{key}/versions", {
+          params: { path: { key }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async version(key, n) {
+        return check(await api.GET("/api/v1/entity-types/{key}/versions/{n}", { params: { path: { key, n } } })).data;
+      },
+      async backfillFailures(key, o = {}) {
+        return check(await api.GET("/api/v1/entity-types/{key}/backfill/failures", { params: { path: { key }, query: { cursor: o.cursor, limit: o.limit } } })).data;
+      },
+    },
+    access: {
+      async get(key) {
+        return check(await api.GET("/api/v1/entity-types/{key}/access", { params: { path: { key } } })).data;
+      },
+      async put(key, body, o) {
+        const r = await api.PUT("/api/v1/entity-types/{key}/access", {
+          params: { path: { key }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body,
+        });
+        return check(r).data;
+      },
+      async explain(q) {
+        return check(await api.GET("/api/v1/access/explain", { params: { query: q } })).data;
       },
     },
   };

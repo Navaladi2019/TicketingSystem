@@ -101,3 +101,19 @@ registerScreen(
     await expect(page.getByTestId("ticket-details")).not.toContainText(c.maskedKey, { timeout: 5_000 })
   },
 )
+
+// S49 admin screens (TICK-1387). The stub answers for an admin whom the mask hides the field from.
+// The Fields page shows CANARY-V through the field title; the type's schema is not masked, so it also names the masked key but never its value.
+registerScreen(
+  "admin: entity type, fields (S49)",
+  (c) => `/admin/types/${c.type}`,
+  async (page, c) => {
+    await expect(page.getByRole("list", { name: "Fields" })).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+// Left out on purpose, each shows no record data, so it cannot show CANARY-V and the walk's positive control would fail it:
+// - /admin (entity types list): type names, keys and prefixes only.
+// - /admin/types/new: a form of typed-in values and the starting definition.
+// - /admin/types/$key/edit: the type's definition, not a record.
+// - /admin/types/$key/access: the policy's rules, mask field names and group ids, and an explainer that reads no record's data.
+// - the States and Versions tabs of the type page: the state model and version numbers.
