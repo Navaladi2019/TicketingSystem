@@ -23,7 +23,7 @@ import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
 import { Conversation, commentsKey, historyKey, History } from "./Activity"
-import { formatValue, PERSON_KEYS, type Formatter } from "./data"
+import { formatValue, PERSON_KEYS, useTenantGroups, type Formatter } from "./data"
 import {
   blankDrawable,
   changeKeys,
@@ -333,7 +333,8 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     [idOf(r?.data.requester), idOf(r?.data.assignee), ...conflictIds.map(idOf).filter((x) => x === undefined || UUID.test(x))].filter((x): x is string => x !== undefined),
     tenantId ?? "",
   )
-  const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
+  const tenantGroups = useTenantGroups(me.data, tenantId ?? "")
+  const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: tenantGroups.groups }
 
   /** The one write path: PATCH with the version on screen. A 412 runs the E5 check and saves again once if no field is in conflict (E6); else it opens the merge dialog. */
   // Saves run one at a time, in the order made: a second edit waits for the first instead of being refused.
@@ -501,6 +502,8 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       if (failed.current.size === 0) setBanner(null)
       qc.setQueryData(recordKey, { record: saved, version: saved.version })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
+      // The ticket may have moved between the queue's lists (My groups, No group): both are read again.
+      void qc.invalidateQueries({ queryKey: ["workspace-queue", tenantId ?? ""] })
       setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
       return { status: "ok", record: saved }
     }
@@ -568,7 +571,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const title = summaryOf(schema, r.data) || r.number
   const assignee = idOf(r.data.assignee)
   const requester = idOf(r.data.requester)
-  const groups = me.data?.group_paths ?? []
+  const groups = tenantGroups.groups
   const currentGroup = r.assignment_group?.id ?? idOf(r.data.assignment_group)
   // A field with unsaved text stays while the caller may still read it, so its save reaches the conflict check (ADR-013 D5).
   // Once it is unreadable it goes, and its stored value is never shown.
@@ -771,6 +774,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
                   ) : (
                     <p>{groups.find((g) => g.id === currentGroup)?.path.replace(/^\/+/, "") ?? (currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none"))}</p>
                   )}
+                  {tenantGroups.truncated ? <p className="text-xs text-muted-foreground">{t("workspace.ticket.group.truncated")}</p> : null}
                 </div>
               ) : null}
               {readable.has("assignee") ? (

@@ -39,6 +39,8 @@ export default defineConfig({
     { name: "s47-kit", testMatch: "s47-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S48 acceptance kit (scripts/acceptance/s48.sh): the fulfiller workspace on a fresh stack.
     { name: "s48-kit", testMatch: "s48-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S76 acceptance kit (scripts/acceptance/s76.sh): the No group queue on a fresh stack with no routing workflow.
+    { name: "s76-kit", testMatch: "s76-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.
