@@ -92,7 +92,7 @@ test("v1 aliases are fallback chains; font-family-sans defaults to inherit", () 
 
 // 4. <nava-my-requests>
 test("nava-my-requests lists the caller's own records: GET /me then filter[requester]", async () => {
-  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : json({ items: [rec("a"), rec("b", { state: "resolved" })], next_cursor: null, total: { kind: "exact", value: 2 } })));
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE()) : json({ items: [rec("a"), rec("b", { state: "resolved" })], next_cursor: null, total: { kind: "exact", value: 2 } })));
   const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" }, async () => TOKEN_SECRET);
   const seen = watch(el);
   el.connect();
@@ -107,14 +107,14 @@ test("nava-my-requests lists the caller's own records: GET /me then filter[reque
   assertCleanDetails(seen);
 });
 test("empty list shows the empty part", async () => {
-  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : json({ items: [], next_cursor: null, total: { kind: "exact", value: 0 } })));
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE()) : json({ items: [], next_cursor: null, total: { kind: "exact", value: 0 } })));
   const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
   el.connect();
   await settle();
   assert.ok(findPart(el.shadowRoot, "empty"));
 });
 test("a plain click fires a cancelable nava-open with ids only; modified clicks never do", async () => {
-  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : json({ items: [rec("a")], next_cursor: null, total: { kind: "exact", value: 1 } })));
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE()) : json({ items: [rec("a")], next_cursor: null, total: { kind: "exact", value: 1 } })));
   const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" }, async () => TOKEN_SECRET);
   const seen = watch(el);
   el.connect();
@@ -130,7 +130,7 @@ test("a plain click fires a cancelable nava-open with ids only; modified clicks 
   assertCleanDetails(seen);
 });
 test("with href-template rows are links: followed unless the host cancels nava-open", async () => {
-  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : json({ items: [rec("a/b")], next_cursor: null, total: { kind: "exact", value: 1 } })));
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE()) : json({ items: [rec("a/b")], next_cursor: null, total: { kind: "exact", value: 1 } })));
   const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket", "href-template": "/support/{record_id}" }, async () => "t");
   el.connect();
   await settle();
@@ -155,9 +155,19 @@ test("href-template cannot produce a javascript: or protocol-relative URL", () =
   assert.equal(isModified({ button: 2 }), true);
   assert.equal(isModified({}), false);
 });
+test("a row and its heading use the first text property in schema order, else the number", async () => {
+  const type = TYPE({ schema: { type: "object", properties: { priority: { type: "string", enum: ["p1"] }, short_description: { type: "string", title: "Short description" }, title: { type: "string" } } } });
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(type) : json({ items: [rec("a", { data: { priority: "p1", short_description: "S51 laptop does not start", title: "later" } }), rec("b", { data: { priority: "p1" } })], next_cursor: null, total: { kind: "exact", value: 2 } })));
+  const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
+  el.connect();
+  await settle();
+  const titles = findAll(el.shadowRoot, (n) => n.getAttribute("part") === "row-title").map((n: Any) => n.textContent);
+  assert.deepEqual(titles, ["S51 laptop does not start", "T-b"]);
+  assert.equal(urls.filter((x) => x.includes("/entity-types/")).length, 1, "one type read, not one per row");
+});
 test("a title containing markup renders literally as text", async () => {
   const evil = "<img src=x onerror=alert(1)>";
-  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : json({ items: [rec("a", { data: { title: evil }, state: evil })], next_cursor: null, total: { kind: "exact", value: 1 } })));
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE()) : json({ items: [rec("a", { data: { title: evil }, state: evil })], next_cursor: null, total: { kind: "exact", value: 1 } })));
   const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
   el.connect();
   await settle();
@@ -197,7 +207,7 @@ test("a server problem is shown and reported, and a 403 stays a 403 problem", as
   assert.ok(seen[0].detail instanceof NavaProblem);
 });
 test("a getToken set before upgrade (own property) is used", async () => {
-  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : json({ items: [], next_cursor: null, total: { kind: "exact", value: 0 } })));
+  api((u) => (u.pathname === "/api/v1/me" ? json(ME) : u.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE()) : json({ items: [], next_cursor: null, total: { kind: "exact", value: 0 } })));
   const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" });
   Object.defineProperty(el, "getToken", { value: async () => "early", writable: true, configurable: true, enumerable: true });
   el.connect();

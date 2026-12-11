@@ -1,6 +1,8 @@
 import { NavaProblem } from "@nava/sdk";
 import type { NavaRecord } from "@nava/sdk";
 import { V2Element, defineOnce, el } from "./base.ts";
+import { fieldKind } from "../render.ts";
+import type { JsonSchema } from "../render.ts";
 
 /** States that read as "closed". Tenant states carry no category yet (ADR-007-A2 RR-A2-2), so this is presentation only: colour plus dot plus the word. */
 export const CLOSED = new Set(["resolved", "closed", "cancelled", "canceled", "done", "completed", "rejected"]);
@@ -28,10 +30,20 @@ export function hrefFor(template: string, recordId: string): string | undefined 
   return href;
 }
 
-export const titleOf = (r: NavaRecord): string => {
-  for (const k of ["title", "subject", "summary", "name"]) {
-    const v = r.data[k];
-    if (typeof v === "string" && v) return v;
+/** The type's form: `form_schema ?? schema` from `GET /entity-types/{key}` (the same rule as `<nava-raise>`). */
+export const formSchemaOf = (type: unknown): JsonSchema | undefined => {
+  const t = type as { form_schema?: unknown; schema?: unknown } | undefined;
+  return (t?.form_schema ?? t?.schema) as JsonSchema | undefined;
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The portal's `summaryOf` (console/src/shared/raise/data.ts): the first non-empty text/textarea property in schema order; the record's number when there is none. */
+export const titleOf = (r: NavaRecord, schema?: JsonSchema): string => {
+  const props = isObj((schema as { properties?: unknown } | undefined)?.properties) ? (schema as { properties: Record<string, unknown> }).properties : {};
+  for (const [key, p] of Object.entries(props)) {
+    const v = r.data[key];
+    if (typeof v === "string" && v !== "" && isObj(p) && ["text", "textarea"].includes(fieldKind(p as JsonSchema))) return v;
   }
   return r.number;
 };
@@ -63,10 +75,17 @@ export class NavaMyRequests extends V2Element {
     skeleton.setAttribute("aria-label", "Loading");
     this.root.replaceChildren(skeleton);
     let page;
+    let schema: JsonSchema | undefined;
     try {
       const me = await client.me.get();
       if (!current()) return;
-      page = await client.records.listPage(entity, { filter: { requester: me.user_id } });
+      // One type read per list, not per row. A type that cannot be read leaves rows titled by their number.
+      const [first, type] = await Promise.all([
+        client.records.listPage(entity, { filter: { requester: me.user_id } }),
+        client.entityTypes.get(entity).then(formSchemaOf, () => undefined),
+      ]);
+      page = first;
+      schema = type;
     } catch (err) {
       if (!current()) return;
       this.#problem(err);
@@ -80,9 +99,9 @@ export class NavaMyRequests extends V2Element {
     this.#list = list;
     this.#rows = 0;
     this.root.replaceChildren(header);
-    this.#append(entity, page.items);
+    this.#append(entity, page.items, schema);
     this.root.append(this.#rows === 0 ? el("div", "empty", "You have no requests yet.") : list);
-    this.#more(entity, page.next_cursor ?? undefined, current);
+    this.#more(entity, page.next_cursor ?? undefined, current, schema);
   }
 
   #problem(err: unknown): void {
@@ -92,7 +111,7 @@ export class NavaMyRequests extends V2Element {
     else this.show("error-summary", p.detail || p.title || p.code, "alert");
   }
 
-  #more(entity: string, cursor: string | undefined, current: () => boolean): void {
+  #more(entity: string, cursor: string | undefined, current: () => boolean, schema: JsonSchema | undefined): void {
     if (!cursor || this.#rows === 0) return;
     const more = el("button", "button ghost", "Load more");
     more.setAttribute("type", "button");
@@ -108,9 +127,9 @@ export class NavaMyRequests extends V2Element {
           const me = await this.client!.me.get();
           const page = await this.client!.records.listPage(entity, { filter: { requester: me.user_id }, cursor });
           if (!current()) return;
-          this.#append(entity, page.items);
+          this.#append(entity, page.items, schema);
           this.root.replaceChildren(...Array.from(this.root.children).filter((c) => c !== more && c !== failed));
-          this.#more(entity, page.next_cursor ?? undefined, current);
+          this.#more(entity, page.next_cursor ?? undefined, current, schema);
         } catch (err) {
           if (!current()) return;
           const p = this.emitError(err);
@@ -123,7 +142,7 @@ export class NavaMyRequests extends V2Element {
     this.root.append(failed, more);
   }
 
-  #append(entity: string, items: readonly NavaRecord[]): void {
+  #append(entity: string, items: readonly NavaRecord[], schema: JsonSchema | undefined): void {
     const template = this.getAttribute("href-template");
     for (const r of items) {
       const href = template ? hrefFor(template, r.id) : undefined;
@@ -131,7 +150,7 @@ export class NavaMyRequests extends V2Element {
       if (href) row.setAttribute("href", href);
       else row.setAttribute("type", "button");
       const text = el("span");
-      text.append(el("span", "row-title", titleOf(r)));
+      text.append(el("span", "row-title", titleOf(r, schema)));
       const meta = el("span", "row-meta", ` ${r.number}`);
       text.append(meta);
       row.append(text);

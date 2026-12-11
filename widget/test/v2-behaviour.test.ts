@@ -128,6 +128,7 @@ test("an old list response never overwrites a newer one (entity changed while lo
   const slow = gate();
   api(async (c) => {
     if (c.url.pathname === "/api/v1/me") return json(ME);
+    if (c.url.pathname.startsWith("/api/v1/entity-types/")) return json(TYPE);
     if (c.url.pathname.endsWith("/records/slow")) { await slow.p; return json(page([rec("old")])); }
     return json(page([rec("new")]));
   });
