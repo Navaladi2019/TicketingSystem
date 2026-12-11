@@ -1,5 +1,5 @@
 // The fulfiller's ticket page (S48, ADR-013 D8). Every write is a PATCH with `If-Match`; a 412 reloads the ticket and
-// opens the merge dialog, never a retry. The only assignee changes are "Assign to me" and "Move to one of my groups"
+// opens the merge dialog, or (ADR-013-E6) saves again once when no field is in conflict. The only assignee changes are "Assign to me" and "Move to one of my groups"
 // (no people picker, D8). A field the API masked is absent from the response and so from the page; nothing here
 // stores a draft (D3: leaving with unsaved text shows the browser's warning).
 import * as React from "react"
@@ -25,12 +25,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
 import { Conversation, commentsKey, historyKey, History } from "./Activity"
 import { formatValue, PERSON_KEYS, type Formatter } from "./data"
 import {
+  blankDrawable,
+  changeKeys,
   conflictsOf,
   isImmutable,
   legalNext,
   merged,
+  mineOf,
+  missingKeys,
   resolveTarget,
   reverse,
+  same,
   useTypeModel,
   valueOf,
   type Change,
@@ -45,7 +50,9 @@ const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "b
 const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 
 type SubmitOpts = { toast?: (saved: NavaRecord) => ToastState; report?: boolean }
-type Saved = { status: "ok"; record: NavaRecord } | { status: "conflict" } | { status: "error"; error: unknown }
+type Saved = { status: "ok"; record: NavaRecord } | { status: "conflict" } | { status: "denied" } | { status: "error"; error: unknown }
+/** The E5 check (ADR-013-E5-3, E6-1): capabilities, then the record, both fetched anew, and what they allow. */
+type Checked = { ok: true; record: NavaRecord } | { ok: false; why: "fetch"; error: unknown } | { ok: false; why: "access"; keys: string[] } | { ok: false; why: "conflict"; record: NavaRecord }
 
 interface FieldProps {
   name: string
@@ -96,6 +103,13 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
       started.current = { value }
     }
   }, [quiet, failed, settle])
+  // Write access lost while typing (the control is gone): say so, as for a field that leaves the page.
+  React.useEffect(() => {
+    if (editable || draft === undefined) return
+    started.current = null
+    setDraft(undefined)
+    onDropped(name, label)
+  }, [editable, draft, name, label, onDropped])
   React.useEffect(
     () => () => {
       onDirty(name, false)
@@ -108,6 +122,16 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
   const id = `field-${name}`
   const control = (() => {
     if (!editable || !EDITABLE.includes(kind)) return null
+    if (kind === "boolean" && (value === undefined || value === null)) {
+      // Blank is not "No": a yes/no field nobody answered offers blank, Yes and No (E5-2).
+      return (
+        <select id={id} className={CONTROL} value="" onChange={(e) => (e.target.value === "" ? undefined : onCommit(name, e.target.value === "yes"))}>
+          <option value="" />
+          <option value="yes">{t("portal.request.yes")}</option>
+          <option value="no">{t("portal.request.no")}</option>
+        </select>
+      )
+    }
     if (kind === "boolean") {
       return <input id={id} type="checkbox" className={`size-4 ${FOCUS}`} checked={value === true} onChange={(e) => onCommit(name, e.target.checked)} />
     }
@@ -131,6 +155,8 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
         if (inflight.current === text) inflight.current = null
         const newer = draftNow.current !== text
         if (res.status === "error") {
+          started.current = { value: base }
+        } else if (res.status === "denied") {
           started.current = { value: base }
         } else if (res.status === "conflict") {
           // Newer text is checked against what this save was checked against, so a colleague's value asks again.
@@ -309,7 +335,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   )
   const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
 
-  /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
+  /** The one write path: PATCH with the version on screen. A 412 runs the E5 check and saves again once if no field is in conflict (E6); else it opens the merge dialog. */
   // Saves run one at a time, in the order made: a second edit waits for the first instead of being refused.
   const chain = React.useRef<Promise<unknown>>(Promise.resolve())
   // Fields whose save failed: the error stays until each of them saves, so a later save never hides it.
@@ -320,6 +346,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   }
   // Discarding a change ends its earlier failure: the field no longer holds anything to retry.
   const forgetFailed = (c: Change) => {
+    clearFailed(c)
     for (const k of [...Object.keys(c.patch), ...(c.state !== undefined ? ["state"] : [])]) failed.current.delete(k)
     if (failed.current.size === 0) setBanner(null)
   }
@@ -327,6 +354,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const deferred = React.useRef<Array<{ change: Change; o: SubmitOpts }>>([])
   const showConflict = (c: { change: Change; current: NavaRecord } | null) => {
     openConflict.current = c !== null
+    if (c) clearFailed(c.change)
     setConflict(c)
     if (c === null) {
       const next = deferred.current
@@ -375,9 +403,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   }, [wantLeave])
   // A field kept for its unsaved text may have been masked: ask for the capabilities again, not after their minute.
   React.useEffect(() => {
-    const data = record.data?.record.data
-    if (!data) return
-    for (const k of dirty.current) if (k !== "composer" && k !== "resolve" && !(k in data)) void qc.invalidateQueries({ queryKey: ["capabilities", tenantId, type] })
+    if (!record.data) return
+    // (also a field still in the record: its write access may be gone)
+    for (const k of dirty.current) if (k !== "composer" && k !== "resolve") void qc.invalidateQueries({ queryKey: ["capabilities", tenantId, type] })
   }, [record.data, qc, tenantId, type])
   React.useEffect(() => {
     if (!notice) return
@@ -397,49 +425,120 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     chain.current = run
       .catch(() => undefined)
       .then(() => {
-        if (--p.count === 0) p.values = {}
+        if (--p.count === 0) {
+          p.values = {}
+          failedBase.current = {} // a failed save's base never outlives the edits queued behind it
+        }
         setInflight(p.count)
       })
     return run
   }
-  async function send(change: Change, o: SubmitOpts): Promise<Saved> {
+  // Values a failed save was checked against: a save queued behind it still starts from the value the server holds.
+  const failedBase = React.useRef<Record<string, { tried: unknown; base: unknown }>>({})
+  const rememberFailed = (c: Change) => {
+    for (const k of changeKeys(c)) failedBase.current[k] = { tried: mineOf(c, k), base: c.base[k] }
+  }
+  const clearFailed = (c: Change) => {
+    for (const k of changeKeys(c)) delete failedBase.current[k]
+  }
+  const labelOf = (k: string) => (k === "state" ? t("workspace.queue.col.state") : labelOfProperty(k, ((isRecord(schema?.properties) ? schema.properties : {})[k] as JsonSchema | undefined) ?? {}))
+  /** E5-3/E6-1: fetch capabilities, then the record, as new requests; decide access first, then conflict. */
+  async function recheck(change: Change): Promise<Checked> {
+    let capsNow: Awaited<ReturnType<typeof api.entityTypes.capabilities>>
+    let fresh: Awaited<ReturnType<typeof api.records.get>>
+    try {
+      capsNow = await api.entityTypes.capabilities(type)
+      fresh = await api.records.get(type, id)
+    } catch (error) {
+      return { ok: false, why: "fetch", error }
+    }
+    qc.setQueryData(["capabilities", tenantId, type], capsNow)
+    latest.current = fresh.record
+    qc.setQueryData(recordKey, fresh)
+    const may = new Set(capsNow.ops.includes("write") ? capsNow.writable.filter((k) => capsNow.readable.includes(k)) : [])
+    const lost = missingKeys(change, fresh.record).filter((k) => !may.has(k))
+    if (lost.length > 0) return { ok: false, why: "access", keys: lost }
+    if (conflictsOf(change, fresh.record).length > 0) return { ok: false, why: "conflict", record: fresh.record }
+    return { ok: true, record: fresh.record }
+  }
+  /** E6-3: a failed check saves nothing. The first that applies: a fetch failed, access lost, a conflict. */
+  function refuse(c: Exclude<Checked, { ok: true }>, change: Change, o: SubmitOpts): Saved {
+    const keys = changeKeys(change)
+    if (c.why === "conflict") {
+      showConflict({ change, current: c.record })
+      return { status: "conflict" }
+    }
+    if (c.why === "access") {
+      for (const k of keys) failed.current.delete(k)
+      clearFailed(change)
+      if (failed.current.size === 0) setBanner(null)
+      setNotice(t("workspace.ticket.fieldGone", { field: c.keys.map(labelOf).join(", ") }))
+      return { status: "denied" }
+    }
+    if (o.report !== false) fail(keys, t("workspace.ticket.saveFailed"))
+    rememberFailed(change)
+    return { status: "error", error: c.error }
+  }
+  async function send(change0: Change, o: SubmitOpts): Promise<Saved> {
     if (!latest.current) return { status: "error", error: new Error("not loaded") }
     if (openConflict.current) {
-      deferred.current.push({ change, o })
+      deferred.current.push({ change: change0, o })
       return { status: "conflict" }
     }
-    // Someone else changed a field since this edit began (a refetch brought it in): ask, never overwrite.
-    if (conflictsOf(change, latest.current).length > 0) {
-      showConflict({ change, current: latest.current })
-      return { status: "conflict" }
-    }
+    const keys = changeKeys(change0)
+    // Only a change that builds on the value a failed save tried to write goes back to that save's base; a base the user chose since (Keep mine) stands.
+    const rebased = Object.fromEntries(Object.entries(failedBase.current).filter(([k, f]) => k in change0.base && same(change0.base[k], f.tried)).map(([k, f]) => [k, f.base]))
+    const change: Change = { ...change0, base: { ...change0.base, ...rebased } }
     busy.current = true
     setSaving(true)
-    const keys = [...Object.keys(change.patch), ...(change.state !== undefined ? ["state"] : [])]
-    try {
-      const saved = await api.records.update(type, id, change.patch, { version: latest.current.version, ...(change.state !== undefined ? { state: change.state } : {}) })
+    const patch = (version: number) => api.records.update(type, id, change.patch, { version, ...(change.state !== undefined ? { state: change.state } : {}) })
+    const landed = (saved: NavaRecord): Saved => {
       latest.current = saved
-      for (const k of keys) failed.current.delete(k)
+      for (const k of keys) {
+        failed.current.delete(k)
+        delete failedBase.current[k]
+      }
       if (failed.current.size === 0) setBanner(null)
       qc.setQueryData(recordKey, { record: saved, version: saved.version })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
       setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
       return { status: "ok", record: saved }
-    } catch (e) {
-      if (e instanceof VersionConflict) {
-        try {
-          const fresh = await api.records.get(type, id)
-          latest.current = fresh.record
-          qc.setQueryData(recordKey, fresh)
-          showConflict({ change, current: fresh.record })
-          return { status: "conflict" }
-        } catch (e2) {
-          if (o.report !== false) fail(keys, t("workspace.ticket.saveFailed"))
-          return { status: "error", error: e2 }
-        }
-      }
+    }
+    const broke = (e: unknown): Saved => {
+      rememberFailed(change)
       if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
       return { status: "error", error: e }
+    }
+    try {
+      let at = latest.current
+      if (missingKeys(change, at).length > 0) {
+        // A field missing from the record may be blank or masked: ask the server before saving into it (E5-3, E5-4).
+        const c = await recheck(change)
+        if (!c.ok) return refuse(c, change, o)
+        at = c.record
+      } else if (conflictsOf(change, at).length > 0) {
+        // Someone else changed a field since this edit began (a refetch brought it in): ask, never overwrite.
+        showConflict({ change, current: at })
+        return { status: "conflict" }
+      }
+      try {
+        return landed(await patch(at.version))
+      } catch (e) {
+        if (!(e instanceof VersionConflict)) return broke(e)
+      }
+      // A 412 (E6-1): run the check again. Passed: save again once, with the fetched version and a new Idempotency-Key.
+      const again = await recheck(change)
+      if (!again.ok) return refuse(again, change, o)
+      try {
+        return landed(await patch(again.record.version))
+      } catch (e) {
+        if (!(e instanceof VersionConflict)) return broke(e)
+      }
+      // A second 412 (E6-4): check once more, never save a third time without the user.
+      const last = await recheck(change)
+      if (!last.ok) return refuse(last, change, o)
+      showConflict({ change, current: last.record })
+      return { status: "conflict" }
     } finally {
       busy.current = false
       setSaving(false)
@@ -474,7 +573,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   // A field with unsaved text stays while the caller may still read it, so its save reaches the conflict check (ADR-013 D5).
   // Once it is unreadable it goes, and its stored value is never shown.
   const keep = (k: string) => dirty.current.has(k) && readable.has(k)
-  const fieldKeys = Object.keys(props).filter((k) => (k in r.data || keep(k)) && !PEOPLE.includes(k))
+  // A blank field (absent from the record) is drawn when the caller may read and write it (ADR-013-E5-1).
+  const blankOk = (k: string) => canWrite && readable.has(k) && writable.has(k) && !(k in r.data) && blankDrawable((props[k] as JsonSchema) ?? {}, r.data)
+  const fieldKeys = Object.keys(props).filter((k) => (k in r.data || keep(k) || blankOk(k)) && !PEOPLE.includes(k))
   const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
 
   const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)) =>
@@ -490,7 +591,13 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     replyKey.current = null
   }
   const confirmResolve = async () => {
-    if (!target || resolveText.trim() === "" || busy.current) return
+    if (busy.current || resolveText.trim() === "") return
+    if (!target) {
+      // The ticket was resolved (or can no longer be) while the dialog was open: say so, send nothing.
+      closeResolve()
+      setNotice(t("workspace.ticket.resolve.gone"))
+      return
+    }
     setResolveError(null)
     if (!replySent) {
       replyKey.current ??= globalThis.crypto.randomUUID()
@@ -554,6 +661,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       {banner ? (
         <p role="alert" className="rounded-md border border-destructive p-2 text-sm text-destructive">
           {banner}
+        </p>
+      ) : null}
+      {blocked && inflightCount > 0 ? (
+        <p role="status" data-testid="ticket-still-saving" className="rounded-md border p-2 text-sm">
+          {t("workspace.ticket.stillSaving")}
         </p>
       ) : null}
       {notice ? (
