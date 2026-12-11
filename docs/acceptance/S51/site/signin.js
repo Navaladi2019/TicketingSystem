@@ -80,7 +80,21 @@ export async function signIn(cfg) {
   if (back) history.replaceState(null, "", location.pathname + back);
   let session = done.session;
   const getToken = tokenSource(oidc, () => session, (s) => { session = s; });
-  return { getToken, email: claims(session.access_token).email || "" };
+  return { getToken, email: emailOf(session) };
+}
+
+/**
+ * The signed-in user's email: the id token's `email`, else the access token's, else `preferred_username` (the realm's username is the email).
+ * The access token alone carries none, which left the header reading "\u00b7 acme".
+ * @param {{ access_token: string, id_token?: string }} session
+ */
+export function emailOf(session) {
+  for (const jwt of [session.id_token, session.access_token]) {
+    const c = jwt ? claims(jwt) : {};
+    if (typeof c.email === "string" && c.email) return c.email;
+  }
+  const name = session.id_token ? claims(session.id_token).preferred_username : claims(session.access_token).preferred_username;
+  return typeof name === "string" ? name : "";
 }
 
 /** @param {string} jwt */

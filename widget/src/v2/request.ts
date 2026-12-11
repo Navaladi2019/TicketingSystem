@@ -1,7 +1,7 @@
 import { NavaProblem, PRINCIPALS_MAX_IDS } from "@nava/sdk";
 import type { Comment, RecordChange, RecordTransition } from "@nava/sdk";
 import { V2Element, defineOnce, el } from "./base.ts";
-import { CLOSED, titleOf } from "./my-requests.ts";
+import { CLOSED, formSchemaOf, titleOf } from "./my-requests.ts";
 
 import { optionsOf } from "../render.ts";
 import type { JsonSchema } from "../render.ts";
@@ -166,13 +166,13 @@ export class NavaRequest extends V2Element {
       const rec = got.record;
       version = got.version;
       state = rec.state ?? "";
-      const schema = ((type as { form_schema?: unknown }).form_schema ?? type.schema) as JsonSchema | undefined;
+      const schema = formSchemaOf(type);
       const me = await whoAmI();
       await nameAuthors((comments.items as Comment[]).filter((c) => c.visibility === "public" && c.author_id !== me).map((c) => c.author_id));
       if (!current()) return false;
       const label = (key: string): string => titleIn(schema, key);
 
-      title.textContent = titleOf(rec);
+      title.textContent = titleOf(rec, schema);
       status.setAttribute("part", state && CLOSED.has(state.toLowerCase()) ? "status status-closed" : "status status-open");
       status.textContent = state;
       status.hidden = !state;

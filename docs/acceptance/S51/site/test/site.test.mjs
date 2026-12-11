@@ -66,3 +66,20 @@ test("the sign-in request names acme's organization, uses PKCE S256 and the page
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the header email comes from the id token, then the access token, then preferred_username", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "s51-email-"));
+  try {
+    const { readFileSync, writeFileSync } = await import("node:fs");
+    copyFileSync(join(site, "..", "..", "..", "..", "examples", "host-app", "pkce.js"), join(dir, "pkce.mjs"));
+    writeFileSync(join(dir, "signin.mjs"), readFileSync(join(site, "signin.js"), "utf8").replace('from "/pkce.js"', 'from "./pkce.mjs"'));
+    const { emailOf } = await import(pathToFileURL(join(dir, "signin.mjs")).href);
+    const jwt = (c) => `h.${Buffer.from(JSON.stringify(c)).toString("base64url")}.s`;
+    assert.equal(emailOf({ access_token: jwt({}), id_token: jwt({ email: "a@t.test" }) }), "a@t.test");
+    assert.equal(emailOf({ access_token: jwt({ email: "b@t.test" }) }), "b@t.test");
+    assert.equal(emailOf({ access_token: jwt({}), id_token: jwt({ preferred_username: "c@t.test" }) }), "c@t.test");
+    assert.equal(emailOf({ access_token: "garbage" }), "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

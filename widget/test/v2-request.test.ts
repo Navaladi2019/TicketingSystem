@@ -361,3 +361,16 @@ test("while a comment is sending the actions are disabled, and while an action r
   g2.open(); await settle();
   assert.equal(send.getAttribute("disabled"), null);
 });
+
+test("the heading is the first text property in schema order, else the number, and markup stays text", async () => {
+  const evil = "<img src=x onerror=alert(1)>";
+  world.type = TYPE({ schema: { type: "object", properties: { priority: { type: "string", enum: ["p1"] }, short_description: { type: "string" }, title: { type: "string" } } } });
+  world.record = REC({ data: { priority: "p1", short_description: evil, title: "later" } });
+  api();
+  let el = make(); el.connect(); await settle();
+  assert.equal(part(el, "title")!.textContent, evil);
+  assert.equal(findAll(el.shadowRoot, (n) => n.tag === "img").length, 0);
+  world.record = REC({ data: { priority: "p1" } });
+  el = make(); el.connect(); await settle();
+  assert.equal(part(el, "title")!.textContent, "T-1");
+});
