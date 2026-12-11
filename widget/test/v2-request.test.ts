@@ -268,3 +268,73 @@ test("no nava-transitioned after a sign-out during the re-read", async () => {
   el.getToken = undefined; g.open(); await settle();
   assert.equal(seen.length, 0);
 });
+
+// --- review of PR #1276 (Principal Software Engineer)
+test("timeline changes: JSON-pointer paths are decoded, labelled from form_schema and show the new value; a removed value reads as such", async () => {
+  world.type = TYPE({ form_schema: { properties: { title: { title: "Subject" }, address: { title: "Address", properties: { city: { title: "City" } } }, "a/b": { title: "Slash" } } } });
+  world.history = [{ at: "2026-01-02T00:00:00Z", source: "api", action: "update", changed: ["/data/title", "/data/address/city", "/data/a~1b", "/data/gone"], before: {}, after: { data: { title: "New subject", address: { city: "Oslo" }, "a/b": "x" } } }];
+  api();
+  const el = make(); el.connect(); await settle();
+  const text = parts(el, "entry change").map(allText).join("\n");
+  assert.match(text, /Subject: New subject/);
+  assert.match(text, /Address \/ City: Oslo/);
+  assert.match(text, /Slash: x/);
+  assert.match(text, /gone: \(removed\)/);
+  assert.doesNotMatch(text, /\/data\//);
+});
+test("history_too_long: the record, comments and composer still show, with a note; also after a comment", async () => {
+  api((c) => (c.url.pathname.endsWith("/history") ? problem(422, "history_too_long") : undefined));
+  const el = make(); el.connect(); await settle();
+  assert.match(allText(el.shadowRoot), /Change history is not available/);
+  assert.match(allText(el.shadowRoot), /hello/);
+  textarea(el).value = "again"; composer(el).fire("submit"); await settle();
+  assert.match(allText(el.shadowRoot), /Change history is not available/);
+  assert.equal(part(el, "error-summary"), undefined);
+});
+test("another history error is still an error", async () => {
+  api((c) => (c.url.pathname.endsWith("/history") ? problem(500, "boom") : undefined));
+  const el = make(); el.connect(); await settle();
+  assert.ok(part(el, "error-summary"));
+});
+test("Details: a choice shows its title and an object is a labelled group of rows, never raw JSON", async () => {
+  world.record = REC({ data: { title: "P", kind: "hw", address: { city: "Oslo" } } });
+  world.type = TYPE({ schema: { type: "object", properties: {
+    title: { type: "string", title: "Title" },
+    kind: { type: "string", title: "Kind", oneOf: [{ const: "hw", title: "Hardware" }, { const: "sw", title: "Software" }] },
+    address: { type: "object", title: "Address", properties: { city: { type: "string", title: "Town" } } } } } });
+  api();
+  const el = make(); el.connect(); await settle();
+  const text = allText(part(el, "details")!);
+  assert.match(text, /Hardware/);
+  assert.doesNotMatch(text, /\bhw\b/);
+  assert.doesNotMatch(text, /[{}"]/);
+  const group = findAll(part(el, "details")!, (n) => n.getAttribute("role") === "group")[0]!;
+  assert.equal(group.getAttribute("aria-label"), "Address");
+  assert.match(allText(group), /Town\|Oslo/);
+});
+test("the requester's own comments read You (GET /me), others Support; times sit in <time datetime>", async () => {
+  world.comments = [{ ...COMMENT("c1", "mine"), author_id: "me-id" }, { ...COMMENT("c2", "theirs"), author_id: "agent" }];
+  api((c) => (c.url.pathname === "/api/v1/me" ? json({ user_id: "me-id", tenant_id: "t", groups: [] }) : undefined));
+  const el = make(); el.connect(); await settle();
+  const authors = findAll(el.shadowRoot, (n) => n.getAttribute("part") === "entry-author").map((n) => n.textContent);
+  assert.ok(authors.includes("You") && authors.includes("Support"));
+  const t = findAll(el.shadowRoot, (n) => n.tag === "time")[0]!;
+  assert.ok(t.getAttribute("datetime")?.startsWith("2026-01-0"));
+});
+test("while a comment is sending the actions are disabled, and while an action runs the composer button is", async () => {
+  const g = gate();
+  api(async (c) => { if (c.method === "POST") await g.p; return undefined; });
+  const el = make(); el.connect(); await settle();
+  textarea(el).value = "x"; composer(el).fire("submit"); await settle();
+  assert.notEqual(buttons(el)[0]!.getAttribute("disabled"), null);
+  g.open(); await settle();
+  assert.equal(buttons(el)[0]!.getAttribute("disabled"), null);
+  const g2 = gate();
+  api(async (c) => { if (c.method === "POST") await g2.p; return undefined; });
+  const el2 = make(); el2.connect(); await settle();
+  buttons(el2)[0]!.fire("click"); await settle();
+  const send = findAll(composer(el2), (n) => n.tag === "button")[0]!;
+  assert.notEqual(send.getAttribute("disabled"), null);
+  g2.open(); await settle();
+  assert.equal(send.getAttribute("disabled"), null);
+});
