@@ -1,7 +1,7 @@
 ---
 title: "The fulfiller workspace"
 section: system
-status: in-progress
+status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx]
 adrs: [ADR-013, ADR-013-A1]
 stories: [S48, S47, S46]
