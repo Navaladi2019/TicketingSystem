@@ -27,8 +27,8 @@ func TestCategoriesSecretShapeIsRefused(t *testing.T) {
 	// whole document can catch it.
 	token := "ghp_" + strings.Repeat("A1b2C3", 6)
 	for name, cats := range map[string]string{
-		"title":    catField(`{"type":"string","title":"` + token + `"}`),
-		"enum":     catField(`{"type":"string","enum":["` + token + `"]}`),
+		"title":      catField(`{"type":"string","title":"` + token + `"}`),
+		"enum":       catField(`{"type":"string","enum":["` + token + `"]}`),
 		"field name": catItems(`"hardware":{"properties":{"` + token + `":{"type":"string"}}}`),
 	} {
 		t.Run(name, func(t *testing.T) {
