@@ -36,6 +36,12 @@ export type EntityTypeVersion = components["schemas"]["EntityTypeVersion"];
 export type RecordHistory = components["schemas"]["RecordHistory"];
 export type AuditEntryList = components["schemas"]["AuditEntryList"];
 export type AuditListOptions = NonNullable<operations["listAuditEntries"]["parameters"]["query"]>;
+export type AuditExportOptions = NonNullable<operations["exportAuditEntries"]["parameters"]["query"]>;
+/** A finished audit export: the whole body, held in memory, and the media type the API sent. */
+export interface AuditExport {
+  blob: Blob;
+  contentType: string;
+}
 
 export type EntityTypeSummary = components["schemas"]["EntityTypeSummary"];
 export type EntityTypeList = components["schemas"]["EntityTypeList"];
@@ -100,6 +106,11 @@ export interface NavaClient {
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
     listPage(opts?: AuditListOptions): Promise<AuditEntryList>;
+    /**
+     * Download the audit export (`audit.export`) into a Blob. The token goes in the Authorization header, never in a URL.
+     * `onProgress` gets the bytes received so far. A second export while one runs rejects with a 409 `NavaProblem`.
+     */
+    export(opts?: AuditExportOptions, ctl?: { onProgress?: (bytes: number) => void; signal?: AbortSignal }): Promise<AuditExport>;
   };
   entityTypes: {
     /** The current published version, including its JSON Schema. */
@@ -279,6 +290,23 @@ export function createClient(opts: ClientOptions): NavaClient {
     audit: {
       async listPage(o = {}) {
         return check(await api.GET("/api/v1/audit/entries", { params: { query: o } })).data;
+      },
+      async export(o = {}, ctl = {}) {
+        const r = await api.GET("/api/v1/audit/entries:export", { params: { query: o }, parseAs: "stream", ...(ctl.signal ? { signal: ctl.signal } : {}) });
+        const body = r.response.body;
+        const contentType = r.response.headers.get("content-type") ?? "application/octet-stream";
+        if (!body) return { blob: new Blob([], { type: contentType }), contentType };
+        const reader = body.getReader();
+        const parts: Uint8Array<ArrayBuffer>[] = [];
+        let bytes = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value as Uint8Array<ArrayBuffer>);
+          bytes += value.byteLength;
+          ctl.onProgress?.(bytes);
+        }
+        return { blob: new Blob(parts, { type: contentType }), contentType };
       },
     },
     entityTypes: {

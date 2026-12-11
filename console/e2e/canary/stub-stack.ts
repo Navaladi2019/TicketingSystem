@@ -108,8 +108,13 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
       if (path === rec + "/history" && fixture === "history redirect leak") return { status: 302, body: {}, headers: { location: rec + "/history-moved" } }
       if (path === rec + "/history-moved") return { status: 200, body: { items: [{ at, actor_id: "0b9f1c2e-aaaa-bbbb-cccc-ddddeeeeffff", source: "api", action: "update", changed: [], after: { [c.maskedKey]: c.masked, [c.visibleKey]: c.visible } }] } }
       if (path === rec + "/history") return { status: 200, body: history() }
-      if (path === "/api/v1/audit/entries" && query.get("subject_id") === c.recordId) {
+      if (path === "/api/v1/audit/entries" && (!query.get("subject_id") || query.get("subject_id") === c.recordId)) {
         return { status: 200, body: fixture === "record not loaded" ? { items: [] } : audit() }
+      }
+      // The export (S49): the audit lines as the API sends them, one JSON object per line.
+      if (path === "/api/v1/audit/entries:export") {
+        const lines = [{ type: "header", format: "nava.audit.export/v1" }, ...(fixture === "record not loaded" ? [] : audit().items), { type: "trailer" }]
+        return { status: 200, body: null, raw: { contentType: "application/x-ndjson", text: lines.map((l) => JSON.stringify(l)).join("\n") + "\n" } }
       }
       return undefined
     },
