@@ -187,7 +187,7 @@ func UpdateCategory(ctx context.Context, tx pgx.Tx, r *Record, expected int64, d
 // not at version.
 func ReadDormant(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID, version int64) (Dormant, error) {
 	var raw []byte
-	err := tx.QueryRow(ctx, `SELECT dormant_data FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3`,
+	err := tx.QueryRow(ctx, `SELECT dormant_data FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3 FOR NO KEY UPDATE`,
 		tenantID, id, version).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrStale
