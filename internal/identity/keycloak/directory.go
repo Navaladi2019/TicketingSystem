@@ -1097,6 +1097,14 @@ func (d *Directory) CreateTenantOrg(ctx context.Context, tenantID uuid.UUID, ali
 			"config":                    spec.Config,
 		}, http.StatusCreated)
 	if err != nil {
+		// Keycloak refused the settings. Its message may carry the client
+		// secret, so it is dropped: the caller gets the bare sentinel.
+		var se *statusError
+		// Only the provider create: a 400 from the token fetch is our own
+		// service account, not the customer's settings.
+		if errors.As(err, &se) && se.status == http.StatusBadRequest && se.route == "/admin/realms/{realm}/identity-provider/instances" {
+			err = fmt.Errorf("%w: idp settings refused", identity.ErrInvalidInput)
+		}
 		// The create may have reached Keycloak though the reply was lost:
 		// clean up the alias (absent at the pre-check), except on a 409,
 		// where someone else created it meanwhile and it is not ours.

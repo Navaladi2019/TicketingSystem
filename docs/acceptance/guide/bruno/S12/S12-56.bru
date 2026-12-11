@@ -1,0 +1,16 @@
+meta {
+  name: S12.56 No token: 401
+  type: http
+  seq: 56
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s12_a}}/transitions
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

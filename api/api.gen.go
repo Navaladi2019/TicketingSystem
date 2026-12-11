@@ -36,9 +36,10 @@ func (e AccessDocumentFormat) Valid() bool {
 
 // Defines values for AccessDocumentPoliciesOps.
 const (
-	Internal AccessDocumentPoliciesOps = "internal"
-	Read     AccessDocumentPoliciesOps = "read"
-	Write    AccessDocumentPoliciesOps = "write"
+	Internal   AccessDocumentPoliciesOps = "internal"
+	Read       AccessDocumentPoliciesOps = "read"
+	Transition AccessDocumentPoliciesOps = "transition"
+	Write      AccessDocumentPoliciesOps = "write"
 )
 
 // Valid indicates whether the value is a known member of the AccessDocumentPoliciesOps enum.
@@ -47,6 +48,8 @@ func (e AccessDocumentPoliciesOps) Valid() bool {
 	case Internal:
 		return true
 	case Read:
+		return true
+	case Transition:
 		return true
 	case Write:
 		return true
@@ -229,6 +232,24 @@ func (e EntityTypeVersionNumberingMode) Valid() bool {
 	case EntityTypeVersionNumberingModeGapless:
 		return true
 	case EntityTypeVersionNumberingModeGaps:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FieldErrorMode.
+const (
+	Dark  FieldErrorMode = "dark"
+	Light FieldErrorMode = "light"
+)
+
+// Valid indicates whether the value is a known member of the FieldErrorMode enum.
+func (e FieldErrorMode) Valid() bool {
+	switch e {
+	case Dark:
+		return true
+	case Light:
 		return true
 	default:
 		return false
@@ -596,7 +617,10 @@ type AccessDocument struct {
 	Policies []struct {
 		Name string                      `json:"name"`
 		Ops  []AccessDocumentPoliciesOps `json:"ops"`
-		When map[string]interface{}      `json:"when"`
+
+		// To The states a `transition` policy lets its subject move a record into. Only a policy whose one op is `transition` has it.
+		To   *[]string              `json:"to,omitempty"`
+		When map[string]interface{} `json:"when"`
 	} `json:"policies"`
 }
 
@@ -930,12 +954,33 @@ type FieldError struct {
 	// Detail Present on a `document_too_large` error only. States the limit in bytes.
 	Detail *string `json:"detail,omitempty"`
 
+	// Mode Present on `theme_invalid` (when the refusal is inside a mode) and `theme_contrast`.
+	Mode *FieldErrorMode `json:"mode,omitempty"`
+
+	// Pair Present on `theme_contrast`. The failing pair as `foreground/background`, for example `text/surface`.
+	Pair *string `json:"pair,omitempty"`
+
 	// Pointer JSON Pointer to the failing field.
 	Pointer string `json:"pointer"`
 
+	// Ratio Present on `theme_contrast`. The contrast ratio of the final values, rounded to two decimals.
+	Ratio *float32 `json:"ratio,omitempty"`
+
+	// Reason Present on `theme_invalid`. Why the token was refused (`unknown_token`, `unknown_member`, `type`, `non_ascii`, `forbidden_character`, `grammar`, `range`, `unknown_font`); the same text as `rule`.
+	Reason *string `json:"reason,omitempty"`
+
+	// Required Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3.
+	Required *float32 `json:"required,omitempty"`
+
 	// Rule The schema keyword that failed, such as `format` or `pattern`.
 	Rule *string `json:"rule,omitempty"`
+
+	// Token Present on `theme_invalid`. The refused token name (an allow-list miss names the token as sent); never the value.
+	Token *string `json:"token,omitempty"`
 }
+
+// FieldErrorMode Present on `theme_invalid` (when the refusal is inside a mode) and `theme_contrast`.
+type FieldErrorMode string
 
 // FieldIndexAssignment defines model for FieldIndexAssignment.
 type FieldIndexAssignment struct {
@@ -1145,6 +1190,9 @@ type PutMyTimeZoneRequest = json.RawMessage
 // PutTenantDisplayNameRequest Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutTenantDisplayNameRequest = json.RawMessage
 
+// PutTenantThemeRequest Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[]`. Kept as the request bytes (`json.RawMessage`).
+type PutTenantThemeRequest = json.RawMessage
+
 // PutTenantTimeZoneRequest Deliberately unconstrained here: the server checks the body after the admin check and answers 422 with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutTenantTimeZoneRequest = json.RawMessage
 
@@ -1250,6 +1298,22 @@ type RecordList struct {
 // RecordListTotalState `exact`: `total` is the full count. `capped`: more than 1,000 match and `total` is 1,000. `unknown`: the count ran out of its time budget; the page is still complete; a client must never render `unknown` as 0.
 type RecordListTotalState string
 
+// RecordTransition defines model for RecordTransition.
+type RecordTransition struct {
+	// Label The verb phrase for the move in the caller's locale. Text, never markup.
+	Label string `json:"label"`
+
+	// To The target state.
+	To string `json:"to"`
+}
+
+// RecordTransitioned defines model for RecordTransitioned.
+type RecordTransitioned struct {
+	RecordId openapi_types.UUID `json:"record_id"`
+	State    string             `json:"state"`
+	Version  int64              `json:"version"`
+}
+
 // RegisterEmbeddingClientRequest defines model for RegisterEmbeddingClientRequest.
 type RegisterEmbeddingClientRequest struct {
 	// ClientId The Keycloak clientId of the host app.
@@ -1319,11 +1383,23 @@ type TenantLimits struct {
 	FilterableFieldsPerType int `json:"filterable_fields_per_type"`
 }
 
+// TenantTheme defines model for TenantTheme.
+type TenantTheme struct {
+	// Dark Brand tokens for dark mode. Absent when the tenant set none (dark stays on the defaults).
+	Dark *map[string]string `json:"dark,omitempty"`
+
+	// Light Allow-listed brand tokens for light mode; `{}` when none is set.
+	Light map[string]string `json:"light"`
+}
+
 // TenantTimeZone defines model for TenantTimeZone.
 type TenantTimeZone struct {
 	// TimeZone An IANA time zone name.
 	TimeZone string `json:"time_zone"`
 }
+
+// TransitionRecordRequest Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers 400 `unknown_field` for any other member and 422 `record_invalid` for a bad `to` or `comment`.
+type TransitionRecordRequest = json.RawMessage
 
 // WorkflowDefinitionVersion defines model for WorkflowDefinitionVersion.
 type WorkflowDefinitionVersion struct {
@@ -1580,8 +1656,29 @@ type AddRecordLinkParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// ListRecordTransitionsParams defines parameters for ListRecordTransitions.
+type ListRecordTransitionsParams struct {
+	// AcceptLanguage The locale of the labels, a BCP-47 tag or a list of them; the first listed locale that has a label wins.
+	AcceptLanguage *string `json:"Accept-Language,omitempty"`
+}
+
+// TransitionRecordParams defines parameters for TransitionRecord.
+type TransitionRecordParams struct {
+	// IfMatch The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428 and not a generic 400.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
 // PutTenantDisplayNameParams defines parameters for PutTenantDisplayName.
 type PutTenantDisplayNameParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+
+	// IfMatch The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
+// PutTenantThemeParams defines parameters for PutTenantTheme.
+type PutTenantThemeParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 
 	// IfMatch The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing.
@@ -1652,8 +1749,14 @@ type AddRecordCommentJSONRequestBody = AddCommentRequest
 // AddRecordLinkJSONRequestBody defines body for AddRecordLink for application/json ContentType.
 type AddRecordLinkJSONRequestBody = AddLinkRequest
 
+// TransitionRecordJSONRequestBody defines body for TransitionRecord for application/json ContentType.
+type TransitionRecordJSONRequestBody = TransitionRecordRequest
+
 // PutTenantDisplayNameJSONRequestBody defines body for PutTenantDisplayName for application/json ContentType.
 type PutTenantDisplayNameJSONRequestBody = PutTenantDisplayNameRequest
+
+// PutTenantThemeJSONRequestBody defines body for PutTenantTheme for application/json ContentType.
+type PutTenantThemeJSONRequestBody = PutTenantThemeRequest
 
 // PutTenantTimeZoneJSONRequestBody defines body for PutTenantTimeZone for application/json ContentType.
 type PutTenantTimeZoneJSONRequestBody = PutTenantTimeZoneRequest
@@ -1780,12 +1883,24 @@ type ServerInterface interface {
 	// AddRecordLink Link a record to another record
 	// (POST /api/v1/records/{entity}/{id}/links)
 	AddRecordLink(w http.ResponseWriter, r *http.Request, entity Entity, id string, params AddRecordLinkParams)
+	// ListRecordTransitions The state changes the caller may make on a record
+	// (GET /api/v1/records/{entity}/{id}/transitions)
+	ListRecordTransitions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordTransitionsParams)
+	// TransitionRecord Move a record to another state
+	// (POST /api/v1/records/{entity}/{id}/transitions)
+	TransitionRecord(w http.ResponseWriter, r *http.Request, entity Entity, id string, params TransitionRecordParams)
 	// GetTenantDisplayName Read the tenant's display name (tenant admin)
 	// (GET /api/v1/tenant/settings/display-name)
 	GetTenantDisplayName(w http.ResponseWriter, r *http.Request)
 	// PutTenantDisplayName Set, change or clear the tenant's display name (tenant admin)
 	// (PUT /api/v1/tenant/settings/display-name)
 	PutTenantDisplayName(w http.ResponseWriter, r *http.Request, params PutTenantDisplayNameParams)
+	// GetTenantTheme Read the tenant's brand theme (any signed-in user)
+	// (GET /api/v1/tenant/settings/theme)
+	GetTenantTheme(w http.ResponseWriter, r *http.Request)
+	// PutTenantTheme Set or change the tenant's brand theme (tenant admin)
+	// (PUT /api/v1/tenant/settings/theme)
+	PutTenantTheme(w http.ResponseWriter, r *http.Request, params PutTenantThemeParams)
 	// GetTenantTimeZone Read the tenant's numbering time zone (tenant admin)
 	// (GET /api/v1/tenant/settings/time-zone)
 	GetTenantTimeZone(w http.ResponseWriter, r *http.Request)
@@ -3923,6 +4038,147 @@ func (siw *ServerInterfaceWrapper) AddRecordLink(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecordTransitions operation middleware
+func (siw *ServerInterfaceWrapper) ListRecordTransitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecordTransitionsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Accept-Language" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Accept-Language")]; found {
+		var AcceptLanguage string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Accept-Language", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Accept-Language", valueList[0], &AcceptLanguage, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Accept-Language", Err: err})
+			return
+		}
+
+		params.AcceptLanguage = &AcceptLanguage
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecordTransitions(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TransitionRecord operation middleware
+func (siw *ServerInterfaceWrapper) TransitionRecord(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TransitionRecordParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransitionRecord(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTenantDisplayName operation middleware
 func (siw *ServerInterfaceWrapper) GetTenantDisplayName(w http.ResponseWriter, r *http.Request) {
 
@@ -3992,6 +4248,84 @@ func (siw *ServerInterfaceWrapper) PutTenantDisplayName(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutTenantDisplayName(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTenantTheme operation middleware
+func (siw *ServerInterfaceWrapper) GetTenantTheme(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTenantTheme(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutTenantTheme operation middleware
+func (siw *ServerInterfaceWrapper) PutTenantTheme(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutTenantThemeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutTenantTheme(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4309,6 +4643,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/tenant/settings/time-zone", wrapper.PutTenantTimeZone)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/tenant/settings/display-name", wrapper.GetTenantDisplayName)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/tenant/settings/display-name", wrapper.PutTenantDisplayName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/tenant/settings/theme", wrapper.GetTenantTheme)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/tenant/settings/theme", wrapper.PutTenantTheme)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}", wrapper.GetWorkflowDefinition)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/versions", wrapper.PublishWorkflowDefinitionVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/access/explain", wrapper.ExplainAccess)
@@ -4322,6 +4658,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/history", wrapper.GetRecordHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.ListRecordComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.AddRecordComment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/transitions", wrapper.ListRecordTransitions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/transitions", wrapper.TransitionRecord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/links", wrapper.ListRecordLinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/links", wrapper.AddRecordLink)
 
@@ -9844,6 +10182,341 @@ func (response AddRecordLink503ApplicationProblemPlusJSONResponse) VisitAddRecor
 	return err
 }
 
+type ListRecordTransitionsRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params ListRecordTransitionsParams
+}
+
+type ListRecordTransitionsResponseObject interface {
+	VisitListRecordTransitionsResponse(w http.ResponseWriter) error
+}
+
+type ListRecordTransitions200JSONResponse []RecordTransition
+
+func (response ListRecordTransitions200JSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordTransitions401ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions403ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecordTransitions404ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions429ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions500ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecordTransitions501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecordTransitions501ApplicationProblemPlusJSONResponse) VisitListRecordTransitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecordRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params TransitionRecordParams
+	Body   *TransitionRecordJSONRequestBody
+}
+
+type TransitionRecordResponseObject interface {
+	VisitTransitionRecordResponse(w http.ResponseWriter) error
+}
+
+type TransitionRecord200ResponseHeaders struct {
+	ETag string
+}
+
+type TransitionRecord200JSONResponse struct {
+	Body    RecordTransitioned
+	Headers TransitionRecord200ResponseHeaders
+}
+
+func (response TransitionRecord200JSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response TransitionRecord400ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord401ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord401ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord403ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord403ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response TransitionRecord404ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord409ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord409ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord412ResponseHeaders struct {
+	ETag string
+}
+
+type TransitionRecord412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers TransitionRecord412ResponseHeaders
+}
+
+func (response TransitionRecord412ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord422ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord422ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord428ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord428ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord429ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord429ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord500ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord500ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord501ApplicationProblemPlusJSONResponse Problem
+
+func (response TransitionRecord501ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransitionRecord503ResponseHeaders struct {
+	RetryAfter *int
+}
+
+type TransitionRecord503ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers TransitionRecord503ResponseHeaders
+}
+
+func (response TransitionRecord503ApplicationProblemPlusJSONResponse) VisitTransitionRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTenantDisplayNameRequestObject struct {
 }
 
@@ -10101,6 +10774,274 @@ func (response PutTenantDisplayName500ApplicationProblemPlusJSONResponse) VisitP
 type PutTenantDisplayName501ApplicationProblemPlusJSONResponse Problem
 
 func (response PutTenantDisplayName501ApplicationProblemPlusJSONResponse) VisitPutTenantDisplayNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTenantThemeRequestObject struct {
+}
+
+type GetTenantThemeResponseObject interface {
+	VisitGetTenantThemeResponse(w http.ResponseWriter) error
+}
+
+type GetTenantTheme200ResponseHeaders struct {
+	ETag string
+}
+
+type GetTenantTheme200JSONResponse struct {
+	Body    TenantTheme
+	Headers GetTenantTheme200ResponseHeaders
+}
+
+func (response GetTenantTheme200JSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTenantTheme401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetTenantTheme401ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTenantTheme403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTenantTheme403ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTenantTheme429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTenantTheme429ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTenantTheme500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTenantTheme500ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTenantTheme501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTenantTheme501ApplicationProblemPlusJSONResponse) VisitGetTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantThemeRequestObject struct {
+	Params PutTenantThemeParams
+	Body   *PutTenantThemeJSONRequestBody
+}
+
+type PutTenantThemeResponseObject interface {
+	VisitPutTenantThemeResponse(w http.ResponseWriter) error
+}
+
+type PutTenantTheme200ResponseHeaders struct {
+	ETag string
+}
+
+type PutTenantTheme200JSONResponse struct {
+	Body    TenantTheme
+	Headers PutTenantTheme200ResponseHeaders
+}
+
+func (response PutTenantTheme200JSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutTenantTheme400ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme401ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme403ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme412ResponseHeaders struct {
+	ETag string
+}
+
+type PutTenantTheme412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutTenantTheme412ResponseHeaders
+}
+
+func (response PutTenantTheme412ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme422ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme428ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme429ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme500ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTenantTheme501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutTenantTheme501ApplicationProblemPlusJSONResponse) VisitPutTenantThemeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -10747,12 +11688,24 @@ type StrictServerInterface interface {
 	// AddRecordLink Link a record to another record
 	// (POST /api/v1/records/{entity}/{id}/links)
 	AddRecordLink(ctx context.Context, request AddRecordLinkRequestObject) (AddRecordLinkResponseObject, error)
+	// ListRecordTransitions The state changes the caller may make on a record
+	// (GET /api/v1/records/{entity}/{id}/transitions)
+	ListRecordTransitions(ctx context.Context, request ListRecordTransitionsRequestObject) (ListRecordTransitionsResponseObject, error)
+	// TransitionRecord Move a record to another state
+	// (POST /api/v1/records/{entity}/{id}/transitions)
+	TransitionRecord(ctx context.Context, request TransitionRecordRequestObject) (TransitionRecordResponseObject, error)
 	// GetTenantDisplayName Read the tenant's display name (tenant admin)
 	// (GET /api/v1/tenant/settings/display-name)
 	GetTenantDisplayName(ctx context.Context, request GetTenantDisplayNameRequestObject) (GetTenantDisplayNameResponseObject, error)
 	// PutTenantDisplayName Set, change or clear the tenant's display name (tenant admin)
 	// (PUT /api/v1/tenant/settings/display-name)
 	PutTenantDisplayName(ctx context.Context, request PutTenantDisplayNameRequestObject) (PutTenantDisplayNameResponseObject, error)
+	// GetTenantTheme Read the tenant's brand theme (any signed-in user)
+	// (GET /api/v1/tenant/settings/theme)
+	GetTenantTheme(ctx context.Context, request GetTenantThemeRequestObject) (GetTenantThemeResponseObject, error)
+	// PutTenantTheme Set or change the tenant's brand theme (tenant admin)
+	// (PUT /api/v1/tenant/settings/theme)
+	PutTenantTheme(ctx context.Context, request PutTenantThemeRequestObject) (PutTenantThemeResponseObject, error)
 	// GetTenantTimeZone Read the tenant's numbering time zone (tenant admin)
 	// (GET /api/v1/tenant/settings/time-zone)
 	GetTenantTimeZone(ctx context.Context, request GetTenantTimeZoneRequestObject) (GetTenantTimeZoneResponseObject, error)
@@ -11966,6 +12919,69 @@ func (sh *strictHandler) AddRecordLink(w http.ResponseWriter, r *http.Request, e
 	}
 }
 
+// ListRecordTransitions operation middleware
+func (sh *strictHandler) ListRecordTransitions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordTransitionsParams) {
+	var request ListRecordTransitionsRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRecordTransitions(ctx, request.(ListRecordTransitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecordTransitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecordTransitionsResponseObject); ok {
+		if err := validResponse.VisitListRecordTransitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TransitionRecord operation middleware
+func (sh *strictHandler) TransitionRecord(w http.ResponseWriter, r *http.Request, entity Entity, id string, params TransitionRecordParams) {
+	var request TransitionRecordRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	var body TransitionRecordJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TransitionRecord(ctx, request.(TransitionRecordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransitionRecord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransitionRecordResponseObject); ok {
+		if err := validResponse.VisitTransitionRecordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetTenantDisplayName operation middleware
 func (sh *strictHandler) GetTenantDisplayName(w http.ResponseWriter, r *http.Request) {
 	var request GetTenantDisplayNameRequestObject
@@ -12016,6 +13032,63 @@ func (sh *strictHandler) PutTenantDisplayName(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutTenantDisplayNameResponseObject); ok {
 		if err := validResponse.VisitPutTenantDisplayNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTenantTheme operation middleware
+func (sh *strictHandler) GetTenantTheme(w http.ResponseWriter, r *http.Request) {
+	var request GetTenantThemeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTenantTheme(ctx, request.(GetTenantThemeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTenantTheme")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTenantThemeResponseObject); ok {
+		if err := validResponse.VisitGetTenantThemeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutTenantTheme operation middleware
+func (sh *strictHandler) PutTenantTheme(w http.ResponseWriter, r *http.Request, params PutTenantThemeParams) {
+	var request PutTenantThemeRequestObject
+
+	request.Params = params
+
+	var body PutTenantThemeJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutTenantTheme(ctx, request.(PutTenantThemeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutTenantTheme")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutTenantThemeResponseObject); ok {
+		if err := validResponse.VisitPutTenantThemeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

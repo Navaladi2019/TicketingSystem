@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017-E1 explained: fixes from the product review</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-11</span> <span class="src">ADR-017 erratum E1 · issue TICK-176</span>
+<h1>Outside users: fixes from the product review</h1>
+<blockquote><strong>The decision.</strong> Junk requests can no longer use up the day's sign-in codes, a guest's code always opens exactly one ticket, and the vague parts of the support page are spelled out.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Make sure new customers can get in, and guests can find their ticket, even when something goes wrong.</td></tr>
+<tr><td><strong>Today</strong></td><td>Nothing is built yet. On paper, 2,000 junk requests could use up every sign-in code for the day, and a guest with a bad connection could be given a code that opens nothing.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Junk requests no longer count toward the limit on codes we email. A guest sees their code only once the ticket exists, and staff can issue a new one. People waiting for approval are told so, and get an email when they are approved.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Customers, guests, and the administrators who let them in. Staff sign-in does not change.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Where anyone may sign up, an attacker can still invent 2,000 believable addresses and use up the day's codes for other new people. Existing and invited customers still get in.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Flood the support page with junk addresses, then sign in as a new person from an accepted company: the code arrives. Raise a ticket as a guest, cut the connection halfway, and try again: there is one ticket, and the code opens it.</td></tr>
+</table>
+<h2>2. How it fits together</h2>
+<figure><svg viewBox="0 0 720 170" role="img" aria-label="A junk request and a real new customer see the same page, but only the real one is mailed a code and counted toward the daily limit"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs><rect x="10" y="15" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="100.0" y="39" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Junk request</text><text x="100.0" y="57" font-size="12" text-anchor="middle" fill="#59636e">not allowed to sign in</text><rect x="10" y="100" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="100.0" y="124" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Real new customer</text><text x="100.0" y="142" font-size="12" text-anchor="middle" fill="#59636e">allowed to sign in</text><rect x="270" y="57" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="360.0" y="81" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Same page</text><text x="360.0" y="99" font-size="12" text-anchor="middle" fill="#59636e">same words, same speed</text><rect x="530" y="15" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="620.0" y="39" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">No code mailed</text><text x="620.0" y="57" font-size="12" text-anchor="middle" fill="#59636e">not counted</text><rect x="530" y="100" width="180" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="620.0" y="124" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Code mailed</text><text x="620.0" y="142" font-size="12" text-anchor="middle" fill="#59636e">counts toward 2,000 a day</text><line x1="190" y1="43" x2="268" y2="78" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="190" y1="128" x2="268" y2="92" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="450" y1="78" x2="528" y2="43" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="450" y1="92" x2="528" y2="128" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/></svg><figcaption>Both see the same page. Only codes we really mail count toward the daily limit.</figcaption></figure>
+
+<h2>3. What we decided</h2>
+<table>
+<tr><th>Question</th><th>Decision</th></tr>
+<tr><td>Can junk use up the codes?</td><td>No. The page looks the same to everyone, however busy it is, so nobody can use it to work out who is a customer.</td></tr>
+<tr><td>What if a guest's code leaks?</td><td>Staff issue a new one. The old code, and anyone signed in with it, stops working at once.</td></tr>
+<tr><td>Do guests get emails?</td><td>Not in the first release, and the page says so first. An organisation that wants to email the public lets them sign up instead.</td></tr>
+<tr><td>What can outside people do?</td><td>Raise a ticket, see it, reply, reopen and cancel. A short list of allowed actions is fixed; everything else is refused.</td></tr>
+<tr><td>Can they see who on staff did what?</td><td>No. Staff appear under the organisation's support name, and hidden work is left out of the ticket's history.</td></tr>
+<tr><td>Is agreement to terms recorded?</td><td>Yes: who, which version, and when.</td></tr>
+<tr><td>Can another application link straight to its own sign-in?</td><td>Yes. Customer companies' sign-ins are never listed on the page, because that would publish the customer list.</td></tr>
+</table>
+<h2>4. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why</th></tr>
+<tr><td>A "we are busy" notice after 2,000 requests</td><td>Watching when it appears would reveal who is a customer.</td></tr>
+<tr><td>Let the sign-in service create guest tickets</td><td>It would need access to tickets, and keeping it away from them is the main protection.</td></tr>
+<tr><td>Email guests who have not signed up</td><td>It needs another proof step, for an address that is not an account.</td></tr>
+</table>
+<h2>5. What we accept</h2>
+<p>Two low risks. One is the remaining flood risk above. The other: a customer can tell that staff changed something on their ticket, though not what or who. We look again at the first report or complaint.</p>
+
+<h2>6. Evidence</h2>
+<p>Reviews on TICK-176 by the Product Manager, the Technical Architect and the security reviewer, and a reading of the current code. Nothing is built yet, so no tests have run; the erratum lists four to write.</p>
+</main></body></html>

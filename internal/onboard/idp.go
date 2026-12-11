@@ -22,6 +22,14 @@ var urlKeys = map[string]bool{
 	"singleSignOnServiceUrl": true, "singleLogoutServiceUrl": true,
 }
 
+// requiredConfigKeys are the settings a request must carry, per provider.
+//
+//nolint:gochecknoglobals // read-only table
+var requiredConfigKeys = map[string][]string{
+	"oidc": {"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"},
+	"saml": {"entityId", "singleSignOnServiceUrl", "signingCertificate"},
+}
+
 // Resolver resolves a host to its addresses; net.DefaultResolver in
 // production.
 type Resolver interface {
@@ -43,7 +51,7 @@ const (
 )
 
 // buildSpec validates the request and returns the spec to create. It pins
-// validateSignature=true and syncMode=IMPORT whatever the request says. The
+// validateSignature=true, syncMode=IMPORT and (OIDC) useJwksUrl=true whatever the request says. The
 // returned string is the JSON pointer of the first failing field.
 func buildSpec(ctx context.Context, res Resolver, devHosts []string, in IdPRequest) (keycloak.IdPSpec, string) {
 	if in.ProviderID != "oidc" && in.ProviderID != "saml" {
@@ -75,8 +83,20 @@ func buildSpec(ctx context.Context, res Resolver, devHosts []string, in IdPReque
 		}
 		cfg[k] = v
 	}
+	// A missing or blank required setting is refused here, before anything is
+	// saved, so a half-made tenant never reserves the customer's domains.
+	for _, k := range requiredConfigKeys[in.ProviderID] {
+		if strings.TrimSpace(cfg[k]) == "" {
+			return keycloak.IdPSpec{}, "/identity_provider/config"
+		}
+	}
 	cfg["validateSignature"] = "true"
 	cfg["syncMode"] = "IMPORT"
+	if in.ProviderID == "oidc" {
+		// Keycloak refuses validateSignature=true on OIDC without it; the only
+		// alternative is a fixed public key, which the allow-list refuses.
+		cfg["useJwksUrl"] = "true"
+	}
 	return keycloak.IdPSpec{ProviderID: in.ProviderID, DisplayName: in.DisplayName, Config: cfg}, ""
 }
 

@@ -1,0 +1,21 @@
+meta {
+  name: S50.10 AC2: version and state are unchanged
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('unchanged', () => { expect(N.json().data.state).to.eql('in_progress'); expect(N.json().version).to.eql(bru.getVar('s50_v')); });
+}

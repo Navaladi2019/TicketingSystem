@@ -31,6 +31,7 @@
       {"shared": true}, {"shared": true}, {"shared": true}, {"shared": true}]}}]}},
   {"name": "longest name", "doc": {"format": 2, "conditions": [], "policies": [
     {"name": "a23456789012345678901234567890123456789012345678901234567890123", "ops": ["read"], "when": {"shared": true}}]}},
+  {"name": "op transition with its target states", "doc": {"format": 2, "conditions": [], "policies": [{"name": "p", "ops": ["transition"], "to": ["in_progress", "cancelled"], "when": {"shared": true}}]}},
   {"name": "a condition and a policy may share a name", "doc": {"format": 2,
     "conditions": [{"name": "mine", "expr": {"cmp": {"column": "requester_id", "op": "eq", "caller": "self"}}}],
     "policies": [{"name": "mine", "ops": ["read"], "when": {"ref": "mine"}}]}}

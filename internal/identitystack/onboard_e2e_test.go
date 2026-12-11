@@ -998,3 +998,16 @@ func TestOnboardDomainClaimedIsConflict(t *testing.T) {
 		t.Errorf("the refused tenant left %s tenants rows, want 0", n)
 	}
 }
+
+// TICK-1485: an OIDC request without useJwksUrl (the platform sets it) is
+// created, not a 500.
+func TestOnboardWithoutUseJwksUrlIs201(t *testing.T) {
+	key, tenant, domain, email := newOnboarding(t)
+	var req map[string]any
+	if err := json.Unmarshal(onboardBody(email, domain), &req); err != nil {
+		t.Fatal(err)
+	}
+	delete(req["identity_provider"].(map[string]any)["config"].(map[string]any), "useJwksUrl")
+	body, _ := json.Marshal(req)
+	mustOnboard(t, operatorToken(t), key, body, http.StatusCreated, tenant)
+}
