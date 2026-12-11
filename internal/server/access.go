@@ -381,8 +381,9 @@ func contains(vs []int, v int) bool {
 }
 
 // definitionNames lists what a publish body may name of the entity type's
-// current definition: the top-level properties of its schema (the mask field
-// check) and its states (the transition target check).
+// current definition: the top-level properties of its schema and its
+// category fields, so an admin can mask one (ADR-015 D7) (the mask field
+// check), and its states (the transition target check).
 func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (properties, states []string, err error) {
 	v, err := h.store.GetCurrent(ctx, tx, key)
 	if err != nil {
@@ -397,6 +398,23 @@ func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (
 	out := make([]string, 0, len(doc.Properties))
 	for k := range doc.Properties {
 		out = append(out, k)
+	}
+	if v.Categories != nil {
+		var cats struct {
+			Items map[string]struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(v.Categories, &cats); err != nil {
+			return nil, nil, fmt.Errorf("server: read category fields: %w", err)
+		}
+		for _, item := range cats.Items {
+			for k := range item.Properties {
+				if !slices.Contains(out, k) {
+					out = append(out, k)
+				}
+			}
+		}
 	}
 	return out, v.States.States, nil
 }
@@ -436,6 +454,12 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 		}
 		pol, err := (authz.PolicyStore{}).Current(ctx, tx, req.Params.Entity)
 		if err != nil {
+			return err
+		}
+		// The computed category masks (ADR-015 D7), as the target's own
+		// read applies them; the admin's own read of them decides what is
+		// listed.
+		if pol, err = authz.CategoryMasks(ctx, tx, h.store, pol, req.Params.Entity); err != nil {
 			return err
 		}
 		row, err := pipeline.RowOf(ctx, tx, target, rec)
