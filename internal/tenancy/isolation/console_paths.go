@@ -34,6 +34,8 @@ func consolePaths() []Path {
 		browser(PathCanaryMaskRemoved, "CI-C5 canary red path: mask removed turns the walk red"),
 		browser(PathCanaryNotLoaded, "CI-C5 canary red path: record not loaded turns the walk red"),
 		browser(PathCanaryRecordFails, "CI-C5 canary red path: a failed record call alone turns the walk red"),
+		browser(PathCanaryRealWalk, "CI-C5 canary (real stack): the requester's walk of the portal screens is green"),
+		browser(PathCanaryRealMaskRemoved, "CI-C5 canary red path (real stack): removing the mask through the access API turns the walk red"),
 		browser(PathCanaryBundle, "CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build"),
 	}
 }
@@ -56,6 +58,10 @@ const (
 	PathCanaryNotLoaded   = "console canary red path: a screen that never loaded the record turns the walk red"
 	PathCanaryRecordFails = "console canary red path: a screen whose record call failed, though its history and audit loaded, turns the walk red"
 	PathCanaryBundle      = "console canary: the production bundle holds no test-only canary route"
+
+	// The same walk on the real stack (TICK-1470), as the seeded requester.
+	PathCanaryRealWalk        = "console canary (real stack): as the requester signed in through Keycloak, no portal screen holds the masked value and every screen shows the readable sibling"
+	PathCanaryRealMaskRemoved = "console canary red path (real stack): a mask removed through the access API turns the real-stack walk red"
 )
 
 func principalsOtherTenant(ctx context.Context, e *etIso) error {

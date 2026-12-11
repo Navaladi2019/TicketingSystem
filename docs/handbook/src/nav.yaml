@@ -354,6 +354,13 @@
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
       - page: adr/adr-015.md
         label: "ADR-015 Category fields (extra fields per category in one type)"
+      - page: adr/adr-016.md
+        label: "ADR-016 Operator: list, suspend and see tenants"
+      - page: adr/adr-017.md
+        label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
+        children:
+          - page: adr/adr-017-e1.md
+            label: "E1: fixes from the product review"
     - page: stories/index.md
       label: "Stories"
       children:
