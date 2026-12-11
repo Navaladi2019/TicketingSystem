@@ -93,7 +93,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
       setDraft(undefined)
     } else if (shown === text) {
       // The save the user chose landed while they typed more: their own text is the base, never "theirs".
-      started.current = { value: text }
+      started.current = { value }
     }
   }, [quiet, failed, settle])
   React.useEffect(
