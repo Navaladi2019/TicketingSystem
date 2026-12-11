@@ -87,6 +87,8 @@ const (
 	NumberingTemplatesUnavailable Code = "numbering_templates_unavailable"
 	InvalidTimeZone               Code = "invalid_time_zone"
 	InvalidDisplayName            Code = "invalid_display_name" // TICK-1393, ADR-013-E1
+	ThemeInvalid                  Code = "theme_invalid"        // TICK-1406, ADR-007-A2
+	ThemeContrast                 Code = "theme_contrast"       // TICK-1406, ADR-007-A2
 	InvalidTenantLimits           Code = "invalid_tenant_limits"
 	// TICK-1218: the operator's promote or demote body is not strict JSON.
 	InvalidFieldIndexChange Code = "invalid_field_index_change"
@@ -129,7 +131,7 @@ func Codes() []Code {
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
-		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, InvalidTenantLimits, InvalidFieldIndexChange,
+		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 	}
@@ -148,6 +150,15 @@ type FieldError struct {
 	Pointer string `json:"pointer"`
 	Rule    string `json:"rule,omitempty"`
 	Detail  string `json:"detail,omitempty"`
+	// Token and Reason name a refused theme token (theme_invalid, ADR-007-A2
+	// § Theme); Mode, Pair, Ratio and Required name a failed contrast pair
+	// (theme_contrast). None carries a request value.
+	Token    string  `json:"token,omitempty"`
+	Reason   string  `json:"reason,omitempty"`
+	Mode     string  `json:"mode,omitempty"`
+	Pair     string  `json:"pair,omitempty"`
+	Ratio    float64 `json:"ratio,omitempty"`
+	Required float64 `json:"required,omitempty"`
 }
 
 // Registry maps a Code to its status, title and fixed detail text.

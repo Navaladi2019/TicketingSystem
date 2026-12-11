@@ -1,0 +1,44 @@
+meta {
+  name: S50.15g Isolation: Bob reopens tenant A's resolved incident: 404
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved2}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-bob-reopen-a
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "in_progress",
+    "comment": "S50 cross-tenant probe"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('s50_resolved2'), 'auditor_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 404 problem+json, code not_found, no instance', () => {
+    expect(res.getStatus()).to.eql(404);
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+  test('byte for byte the answer for an unknown id', () => expect(N.text()).to.eql(bru.getVar('s50_404_move')));
+}
+
+docs {
+  With the incident's real `ETag`, so only the tenant boundary can refuse it.
+}
