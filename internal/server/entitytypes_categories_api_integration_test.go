@@ -391,3 +391,45 @@ func TestCategoriesAccessMaskCapabilitiesAndNoComputedMask(t *testing.T) {
 		t.Errorf("cross-tenant capabilities = %d, want 404", rec.Code)
 	}
 }
+
+// A secret-shaped string in categories with no secret marker is 422
+// config_secret_in_content at /definition/categories/..., never a 500, on
+// create and on the coupled publish of PUT access, and nothing is written.
+//
+// covers: createEntityType 422
+// covers: putEntityTypeAccess 422
+func TestCategoriesSecretShapeIsRefusedOnCreateAndCoupledAccess(t *testing.T) {
+	e := newETEnvWith(t, server.WithCategoriesEnabled(true))
+	token := "ghp_" + strings.Repeat("A1b2C3", 6)
+	leak := strings.Replace(apiCats, `"device_model":{"type":"string"}`, `"device_model":{"type":"string","title":"`+token+`"}`, 1)
+	check := func(name string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ConfigSecretInContent)
+		if strings.Contains(rec.Body.String(), token) {
+			t.Errorf("%s echoes the secret", name)
+		}
+		if len(p.Errors) == 0 || !strings.HasPrefix(p.Errors[0].Pointer, "/definition/categories") {
+			t.Errorf("%s: pointer %+v", name, p.Errors)
+		}
+	}
+	before := e.etWrites(t)
+	check("create", e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-leak-create", apiCatBody("incident", "INC", leak)))
+	if after := e.etWrites(t); after != before {
+		t.Errorf("a refused create wrote: %v -> %v", before, after)
+	}
+
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k-cat", apiCatBody("incident", "INC", apiCats)); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body)
+	}
+	const path = "/api/v1/entity-types/incident/access"
+	etag := e.access(t, http.MethodGet, path, "admin-a", "", "", "").Header().Get("ETag")
+	before = e.etWrites(t)
+	body := `{"rules": [], "masks": [], ` + strings.TrimPrefix(apiCatPublish("", leak), "{")
+	check("coupled access", e.access(t, http.MethodPut, path, "admin-a", "k-leak-put", etag, body))
+	if got := e.access(t, http.MethodGet, path, "admin-a", "", "", "").Header().Get("ETag"); got != etag {
+		t.Errorf("access ETag %s -> %s: the refused change was kept", etag, got)
+	}
+	if after := e.etWrites(t); after != before {
+		t.Errorf("a refused coupled publish wrote: %v -> %v", before, after)
+	}
+}

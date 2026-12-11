@@ -20,6 +20,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/store"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
@@ -309,5 +310,50 @@ func TestOverlappingCategoryChangesSettingOneUniqueValue(t *testing.T) {
 	}
 	if got, v := dormant(t, e, id), versionOf(t, e, id); got != asideX1 || v != 2 {
 		t.Errorf("dormant_data %s at version %d, want %s at 2", got, v, asideX1)
+	}
+}
+
+// TICK-1465 step 8, the lock order the old row lock deadlocked on. A category
+// change used to take the row lock (LockDormant) and then the advisory lock of
+// a unique value; a plain save takes the advisory lock first and the row in its
+// UPDATE. Here tx B holds the advisory lock of "S1", save A (a category change
+// setting S1) runs and waits for it, then B does a plain save of the same record
+// and commits. With a row lock A would hold the row while B's UPDATE waits for
+// it: PostgreSQL ends one of them with 40P01. Without it B saves and A is a
+// version conflict.
+func TestCategoryChangeAndPlainSaveInTheOtherLockOrder(t *testing.T) {
+	e := migrated(t)
+	f := seedTenantWith(t, e, catDef("", `"serial_no": {"type": "string", "x-nava-unique": true},`))
+	p := newPipeline(e, nil)
+	ctx := context.Background()
+	id := mustCreate(t, e, p, f, map[string]any{"title": "t", "category": "hardware", "device_model": "X1"}).RecordID
+	var defID uuid.UUID
+	if err := e.super.QueryRow(ctx, `SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2`, f.id, entityKey).Scan(&defID); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := pipeline.CanonicalValue("S1", false)
+	asideBefore := dormant(t, e, id)
+
+	a := make(chan error, 1)
+	err := tenancy.InTenantTx(ctx, e.app, f.id, func(tx pgx.Tx) error {
+		if err := store.LockUnique(ctx, tx, f.id, defID, "serial_no", canon); err != nil {
+			return err
+		}
+		go func() {
+			_, err := write(ctx, e, p, f.id, updateCmd(f, id, 1, map[string]any{"category": "software", "serial_no": "S1"}))
+			a <- err
+		}()
+		waitForLockWait(t, e)
+		_, err := p.Write(ctx, tx, updateCmd(f, id, 1, map[string]any{"serial_no": "S1"}))
+		return err
+	})
+	if err != nil {
+		t.Fatalf("plain save: %v (a 40P01 here is the old row lock)", err)
+	}
+	if err := <-a; !errors.Is(err, pipeline.ErrVersionConflict) {
+		t.Errorf("category change: %v, want ErrVersionConflict", err)
+	}
+	if got, v := dormant(t, e, id), versionOf(t, e, id); got != asideBefore || v != 2 {
+		t.Errorf("dormant_data %s at version %d, want %s at 2", got, v, asideBefore)
 	}
 }

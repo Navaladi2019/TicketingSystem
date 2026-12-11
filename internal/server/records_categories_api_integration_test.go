@@ -269,3 +269,31 @@ func TestTwoTenantsOtherCategoriesBothLoadOrders(t *testing.T) {
 		})
 	}
 }
+
+// Tenant B, with a type of the same key and other categories, cannot read,
+// patch or see in its list tenant A's category ticket: the 404 of an unknown id.
+//
+// covers: getRecord 404
+func TestOtherTenantCannotReadACategoryTicket(t *testing.T) {
+	x := newCatRecEnv(t)
+	if rec := x.do(t, http.MethodPost, "/api/v1/entity-types", "admin-b", "ct-b", apiCatBody("incident", "INC", apiCats)); rec.Code != http.StatusCreated {
+		t.Fatalf("tenant B type = %d: %s", rec.Code, rec.Body)
+	}
+	r := x.mustCreateRec(t, "admin-a", "incident", "ct-1", `{"short_description": "s", "category": "hardware", "device_model": "X1"}`)
+	unknown := x.do(t, http.MethodGet, "/api/v1/records/incident/"+uuid.NewString(), "admin-b", "", "")
+	for _, token := range []string{"admin-b", "user-b"} {
+		rec := x.do(t, http.MethodGet, "/api/v1/records/incident/"+r.ID, token, "", "")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s reads A's ticket = %d, want 404: %s", token, rec.Code, rec.Body)
+		}
+		if token == "admin-b" && withoutInstance(t, rec) != withoutInstance(t, unknown) {
+			t.Errorf("the 404 differs from an unknown id's: %s vs %s", rec.Body, unknown.Body)
+		}
+	}
+	if rec := x.patch(t, "admin-b", "incident", r.ID, `W/"1"`, `{"data": {"category": "software"}}`); rec.Code != http.StatusNotFound {
+		t.Errorf("B patches A's ticket = %d, want 404: %s", rec.Code, rec.Body)
+	}
+	if list := x.do(t, http.MethodGet, "/api/v1/records/incident", "admin-b", "", ""); list.Code != http.StatusOK || strings.Contains(list.Body.String(), r.ID) {
+		t.Errorf("B's list = %d: %s", list.Code, list.Body)
+	}
+}
