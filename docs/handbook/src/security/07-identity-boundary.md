@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/deprovisioning-identity-boundary.md, docs/security/identity-ci5.md, internal/groupsync, internal/identity/keycloak/directory.go, internal/identity/keycloak/admin.go, internal/identity/pgstore, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/security/deprovisioning-identity-boundary.md]
-adrs: [ADR-001, ADR-013-A1]
+adrs: [ADR-001, ADR-013-A1, ADR-017]
 invariants: [I2]
-stories: [S3, S4, S5, S58]
+stories: [S3, S4, S5, S58, S68]
 tables: [principals, principal_preferences, groups]
 packages: [internal/groupsync, internal/identitystack, internal/tenancy/isolation]
-tests: [TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal]
+tests: [TestTICK1510SyncWithOutsideUsers, TestTICK1510GroupSyncNeverTouchesOutsideUsers, TestTICK1510GroupSyncNeverMakesStaffExternal, TestTICK1510TenantWall, TestTICK1510OldPoliciesFailTheOldBuild, TestRegisteredPaths, TestStackPathsExist, TestSelfServiceCannotChangeTenantRoleOrGroupAttributes, TestServiceAccountTokenCannotActInAnyTenant, TestTokenExchangeStaysDisabled, TestUserCannotSelfAssignOperatorRole, TestHostileSnapshotNeverTouchesAnotherTenant, TestTombstoneIsolatedPerTenant, TestDisableUserInAnotherTenantsSubtreeIsRefused, TestTenantACannotReachTenantBGroups, TestInviteCannotEnrolAnotherTenantsUser, TestInviteCannotSquatAnotherTenantsEmail, TestGetMeTombstonedAndDisabledPrincipals, TestChangesSince, TestUserDeletedDuringSnapshotIsTombstonedOnlyInItsTenant, TestUserStillThereOrUnreadableFailsOnlyItsTenant, TestDeletedUserReadsAre404, TestPrincipalPreferencesGrants, TestMyTimeZoneCrossTenant, TestMyTimeZoneSameTenantProbe, TestMyTimeZoneIntegrationPrincipal]
 ---
 
 ## Boundary
@@ -32,6 +32,12 @@ inside one tenant.
 - **Group sync is per tenant.** Each cycle applies one tenant's snapshot inside
   that tenant's transaction as `nava_groupsync`; a hostile snapshot that names
   another tenant's rows changes nothing there.
+- **Outside users cannot hold up deprovisioning (S68).** Row-level security
+  hides a tenant's outside users (`kind = 'external'`,
+  [ADR-017](../adr/adr-017.md)) from group sync. One visible row would fail
+  that tenant's sync, and its leavers would keep their access. Group sync also
+  cannot change an outside user, create one, or turn staff into one
+  ([policies](../database/identity.md#outside-users-and-group-sync-s68)).
 - **A user deleted while a tenant is read (TICK-1113).** Group sync reads the
   member lists first, then each user. It leaves a user out of the snapshot, and
   so tombstones the user in that tenant, only when two reads answer 404: the
@@ -106,6 +112,16 @@ Group sync and invitations across tenants: `TestHostileSnapshotNeverTouchesAnoth
 `TestDisableUserInAnotherTenantsSubtreeIsRefused`,
 `TestInviteCannotEnrolAnotherTenantsUser`, `TestInviteCannotSquatAnotherTenantsEmail`,
 `TestGetMeTombstonedAndDisabledPrincipals`.
+
+Outside users and group sync (real PostgreSQL):
+
+| Case | Test |
+|---|---|
+| With outside users in tenants A and B, A's sync succeeds, a leaver loses access, and no outside row changes | `TestTICK1510SyncWithOutsideUsers` |
+| Group sync cannot read, update or insert an outside user | `TestTICK1510GroupSyncNeverTouchesOutsideUsers` |
+| It cannot turn staff into an outside user | `TestTICK1510GroupSyncNeverMakesStaffExternal` |
+| In A's transaction, none of B's rows are visible; with no tenant set, 0 rows | `TestTICK1510TenantWall` |
+| Red proof: with the old policies, the old query fails on an outside user | `TestTICK1510OldPoliciesFailTheOldBuild` |
 
 A person's own preferences:
 
