@@ -142,7 +142,7 @@ gains the field-token rules:
 
 ## Theme codes (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main`. Both come
+Delivered by [S50](../stories/s50.md). Both come
 from `putTenantTheme` only, and nothing is written.
 
 | Code | Status | When | Extra members of `errors[]` |

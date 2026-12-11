@@ -86,7 +86,7 @@ after S12 get the grant from the default ACL.
 
 ## The op `transition` (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main`. Migration
+Delivered by [S50](../stories/s50.md). Migration
 `20261210130200` changes the same two check functions to accept the op
 [`transition`](../system/core-acl.md#the-op-transition-s50) with its `to` list
 of target states. For a format-2 document they refuse a malformed pair with the

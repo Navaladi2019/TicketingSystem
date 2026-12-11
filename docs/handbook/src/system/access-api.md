@@ -57,7 +57,7 @@ the normative [access-document-format2.md](../../../architecture/access-document
 
 ## Transition policies (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main`. A policy
+Delivered by [S50](../stories/s50.md). A policy
 may grant `transition` instead of `read`, `write` or `internal`
 ([ADR-010-A6](../adr/adr-010-a6.md)). It lets its subject move a matching
 record into one of the states of `to`:

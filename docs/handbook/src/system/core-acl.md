@@ -368,7 +368,7 @@ nothing, and a voided policy grants nothing (fail closed).
 
 ## The op `transition` (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main` (TICK-1404,
+Delivered by [S50](../stories/s50.md) (TICK-1404,
 [ADR-010-A6](../adr/adr-010-a6.md)). A `transition` policy lets its subject
 move a matching record into one of the states in its `to` list, and nothing
 else. It exists because `write` was the only right that allowed a status

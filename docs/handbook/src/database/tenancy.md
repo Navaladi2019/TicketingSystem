@@ -79,7 +79,7 @@ means the default, 5. The entity-type publish reads it through
 
 ## The brand theme: `tenant_theme` (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main` (migration
+Delivered by [S50](../stories/s50.md) (migration
 `20261210140000`). One optional row per tenant holds the theme its admin saved
 for the portal. No row means our defaults. What a theme may contain, and who
 may read it, is on [The tenant theme](../system/tenant-theme.md).

@@ -67,7 +67,7 @@ The isolation tests live in `internal/tenancy/isolation` and run in the `isolati
 
 ## S50: transitions and the theme
 
-On the story branch of [S50](../stories/s50.md), not yet on `main`. The new routes sit behind the same request chain, so the gate needed no change. What S50 changes for a host app:
+Delivered by [S50](../stories/s50.md). The new routes sit behind the same request chain, so the gate needed no change. What S50 changes for a host app:
 
 - **A host app's token can now change a record's state.** Through `POST …/transitions` it can make the moves its user may make, such as reopen or cancel. That raises what a stolen token can do, so RR1 (`AR-TICK-792-01`) was **re-rated** by [ADR-007-A2](../adr/adr-007-a2.md). Requester portals often load chat, analytics or tag-manager scripts, so a hostile script on the page is now an expected case. It stays **Medium**, because the old limits hold: a token of 5 minutes or less, our audience only, the client gate, the origin list, ACLs and masks. The host page must use a strict CSP or SRI, and `getToken` must return a fresh token each time and never store it. If a tenant reports a compromised script, the iframe is the planned answer.
 - **A tenant's theme is text we will put into a page.** CSP does not check style sheets built in JavaScript, so the server's [value format](../system/tenant-theme.md#what-can-be-set) is the **only** control against CSS injection: `AR-TICK-1397-01`, **Low**. Only a tenant admin can save a theme, only that tenant's users read it, and nothing applies it before S52, which must set each value with `setProperty` and check it again. Review the risk if the format ever allows `(` or a new kind of setting.

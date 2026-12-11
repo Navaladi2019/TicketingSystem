@@ -129,7 +129,7 @@ only, in the request's tenant transaction.
 
 ## Transition labels (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main`. An edge of
+Delivered by [S50](../stories/s50.md). An edge of
 the state model may carry an optional `label` per language, for example
 `{"from": "resolved", "to": "in_progress", "label": {"en": "Reopen"}}`. It names a
 button and grants nothing. How the language is picked is on

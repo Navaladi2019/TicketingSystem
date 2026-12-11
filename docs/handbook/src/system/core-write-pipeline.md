@@ -185,7 +185,7 @@ and a made-up id answer byte for byte alike.
 
 ## Transitions: the state-only update (S50)
 
-On the story branch of [S50](../stories/s50.md), not yet on `main` (TICK-1405,
+Delivered by [S50](../stories/s50.md) (TICK-1405,
 [ADR-007-A2](../adr/adr-007-a2.md) A2-6 and A2-8). Two routes let someone change
 a record's state without being allowed to edit it, which is how a requester
 reopens or cancels their own request.
