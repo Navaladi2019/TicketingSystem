@@ -610,7 +610,7 @@ func TestListRecordsTotalIsCappedAt1000UnderTheACL(t *testing.T) {
 	e := newRecEnv(t)
 	e.serviceDeskACL(t, "ticket")
 	user := e.a.user.PrincipalID
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
 	field := e.flagField(t, e.a.id, "ticket", "short_description", "text", "ready", 100)
 	const rows = totalCap + 5
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
@@ -648,7 +648,7 @@ func TestListRecordsTotalIsCappedAt1000UnderTheACL(t *testing.T) {
 	// published ACL (authz.ReadPredicate) and the list's EXISTS for the ready
 	// field (ExistsTermForTest), through store.List with DataFilter set and no
 	// count budget. The admin's count stops at the cap; the requester's is exact.
-	acl := authz.ACL{Policies: authz.PolicyStore{}}
+	acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
 	for _, c := range []struct {
 		name   string
 		p      identity.Principal

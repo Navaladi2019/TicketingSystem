@@ -95,7 +95,7 @@ func TestCreateNamingAnotherRequesterIsForbiddenForANonAdmin(t *testing.T) {
 // the command carries one.
 func TestSystemCreateLeavesTheRequesterNull(t *testing.T) {
 	e := newRecEnv(t)
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
 	for _, actor := range []identity.Principal{{TenantID: e.a.id}, e.a.user} {
 		var res pipeline.Result
 		if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {

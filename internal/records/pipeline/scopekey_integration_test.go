@@ -38,7 +38,7 @@ var numberingModes = []struct { //nolint:gochecknoglobals // read-only test/benc
 // racePipeline is a pipeline whose allocations may wait out a held lock
 // (noLatencyBudget).
 func racePipeline(e env) *pipeline.Pipeline {
-	return pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
+	return pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
 }
 
 // counterRows is the tenant's record_counters rows of the incident type, as

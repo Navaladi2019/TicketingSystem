@@ -184,7 +184,7 @@ func TestAllocatorPoolRunsOnlyAllocations(t *testing.T) {
 			linkFormat(t, e, f, "{prefix}-{seq:1}", numbering.Refuse, "")
 			alloc, tr := tracedAllocPool(t, appDSN(t, e.platform))
 			runner := &recordingRunner{PoolRunner: pipeline.PoolRunner{Pool: alloc, AllocTimeout: noLatencyBudget}}
-			p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+			p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 			// A `gaps` create allocates once on the pool; a `gapless` one
 			// takes its number in the create's transaction, never there.
 			allocs := map[string]int{"gaps": 1, "gapless": 0}[mode]
@@ -240,7 +240,7 @@ func TestAllocatorPoolRunsOnlyAllocations(t *testing.T) {
 		f := seedTenant(t, e)
 		alloc, tr := tracedAllocPool(t, appDSN(t, e.platform))
 		runner := &recordingRunner{PoolRunner: pipeline.PoolRunner{Pool: alloc, AllocTimeout: noLatencyBudget}}
-		p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+		p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 		cmd := createCmd(f, map[string]any{"title": "deep"})
 		cmd.Source, cmd.Causation = pipeline.SourceRule, outbox.Causation{OriginID: uuid.New(), Depth: config.CascadeDepthLimit + 1}
 		tr.reset()

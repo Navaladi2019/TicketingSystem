@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -212,7 +213,7 @@ func TestCapabilitiesEqualAuthzForEveryMaskFixtureField(t *testing.T) {
 		p := m.tokens[token]
 		var pol *authz.Policy
 		if err := tenancy.InTenantTx(t.Context(), m.pool, m.a.id, func(tx pgx.Tx) (err error) {
-			pol, err = authz.ACL{Policies: authz.PolicyStore{}}.Policy(t.Context(), tx, p, "job")
+			pol, err = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}.Policy(t.Context(), tx, p, "job")
 			return err
 		}); err != nil {
 			t.Fatal(err)

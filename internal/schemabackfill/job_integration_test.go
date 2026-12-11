@@ -506,7 +506,7 @@ func TestBackfillWithLiveWriters(t *testing.T) {
 	ids := f.insertRecords(t, e, 400, plain)
 	cause := f.publish(t, e, schemaV2)
 	j := f.queueJob(t, e, 2, &cause, "channel", "priority")
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{},
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{},
 		pipeline.PoolRunner{Pool: e.pipe}, pipeline.SystemClock{})
 
 	// The writers start once the job has committed its first record, so they

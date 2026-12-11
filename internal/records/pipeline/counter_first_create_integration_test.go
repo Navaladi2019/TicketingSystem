@@ -58,7 +58,7 @@ func TestConcurrentFirstCreatesOfATypeAllSucceed(t *testing.T) {
 				if mode == "gaps" {
 					runner = &barrierRunner{PoolRunner: e.runner(), n: creates}
 				}
-				p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{},
+				p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{},
 					runner, pipeline.SystemClock{})
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				start := make(chan struct{})

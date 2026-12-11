@@ -104,7 +104,7 @@ func TestExhaustedEntryIsAppendedOffTheAllocatorPoolAfterTheCreate(t *testing.T)
 			alloc := allocPool(t, appDSN(t, e.platform))
 			closeAfter := 0
 			runner := closingRunner{PoolRunner: pipeline.PoolRunner{Pool: alloc, AllocTimeout: noLatencyBudget}, closeAfter: &closeAfter}
-			fill := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+			fill := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 			for i := 1; i <= 9; i++ {
 				if n := mustCreate(t, e, fill, f, map[string]any{"title": fmt.Sprint(i)}).Number; n != fmt.Sprintf("INC-%d", i) {
 					t.Fatalf("create %d: number %s", i, n)
@@ -122,7 +122,7 @@ func TestExhaustedEntryIsAppendedOffTheAllocatorPoolAfterTheCreate(t *testing.T)
 			} else {
 				alloc.Close()
 			}
-			p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+			p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 
 			var txids []string
 			for i := range 2 {
