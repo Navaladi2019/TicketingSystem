@@ -113,3 +113,65 @@ it("Keep mine saves after an earlier failed save and a colleague's change", asyn
   }
   expect({ patches: calls.update.length, dialog: dialog() !== null }).toEqual({ patches: 2, dialog: false })
 })
+
+const tk2 = (data: Record<string, unknown> = {}, version = 1) => ({ ...rec(1, { short_description: "A", description: "A0", ...data }), version })
+const blurBase = (l: any) => (l.element() as HTMLElement).blur()
+async function failOnceBase() {
+  const over: FakeOver = { records: [tk2()] }
+  over.update = async () => { throw new NavaProblem({ status: 500, code: "internal", title: "boom", detail: "" }) }
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("B"); blurBase(d)
+  await expect.poll(() => calls.update.length).toBe(1)
+  await settle(300)
+  delete over.update
+  return { over, calls, d }
+}
+async function refocusBase(calls: { get: number }) {
+  const n = calls.get
+  focusManager.setFocused(false); focusManager.setFocused(true)
+  await expect.poll(() => calls.get).toBeGreaterThan(n)
+  await settle(200)
+}
+it("keep mine after an earlier failed save saves", async () => {
+  const { over, calls, d } = await failOnceBase()
+  over.records![0] = tk2({ description: "Theirs" }, 2)
+  await refocusBase(calls)
+  await d.fill("B2"); blurBase(d)
+  await expect.poll(dialog).not.toBeNull()
+  await page.getByRole("radio", { name: /Keep mine/ }).click()
+  await page.getByRole("button", { name: "Save", exact: true }).click()
+  await settle()
+  expect(dialog()).toBeNull()
+  expect(over.records![0]!.data.description).toBe("B2")
+})
+it("after abandoning the failed text, an ordinary later edit opens no dialog", async () => {
+  const { over, calls, d } = await failOnceBase()
+  await d.fill("A0"); blurBase(d)
+  await settle(200)
+  over.records![0] = tk2({ description: "X" }, 2)
+  await refocusBase(calls)
+  await d.fill("Y"); blurBase(d)
+  await settle()
+  expect(dialog()).toBeNull()
+  expect(over.records![0]!.data.description).toBe("Y")
+})
+
+it("Resolve dialog open while the ticket becomes resolved: the user is told, nothing is sent", async () => {
+  const over: FakeOver = { records: [ticket({}, 1, "in_progress")] }
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  await page.getByRole("button", { name: "Resolve", exact: true }).click()
+  await page.getByLabelText("Message to the requester").fill("Fixed")
+  over.records![0] = ticket({}, 2, "resolved")
+  const g = calls.get
+  focusManager.setFocused(false)
+  focusManager.setFocused(true)
+  await expect.poll(() => calls.get).toBeGreaterThan(g)
+  await settle(300)
+  await page.getByRole("button", { name: "Resolve ticket" }).click()
+  await expect.poll(notice).toContain("no longer be resolved")
+  expect(calls.comments).toHaveLength(0)
+  expect(calls.update).toHaveLength(0)
+})

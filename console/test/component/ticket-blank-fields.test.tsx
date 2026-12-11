@@ -186,14 +186,32 @@ describe("E5: blank fields on the ticket page", () => {
   it("9: a poll brings a newer version during the check: the PATCH carries the checked version, gets 412, and the dialog opens", async () => {
     const over: FakeOver = { me, types: [type()], records: [ticket()] }
     const { api, calls } = fakeApi(over)
-    const w = watchGet(api, (n) => {
-      if (n === 1) over.records![0] = ticket({ description: "Theirs" }, 3) // a newer version that changed the same field
-    })
+    // The check's record answer is held; meanwhile a 30 s poll brings in a newer version that changed the same field.
+    let release = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    const hold = { armed: false, held: false }
+    const orig = api.records.get.bind(api.records)
+    api.records.get = async (t, i) => {
+      const out = await orig(t, i)
+      if (hold.armed && !hold.held) {
+        hold.held = true
+        await gate
+      }
+      return out
+    }
     await renderApp(api, URL1)
     await expect.element(page.getByLabelText("Description", { exact: true })).toBeVisible()
     over.records![0] = ticket({}, 2)
-    w.armed = true
+    hold.armed = true
     await fill("Description", "Mine")
+    await expect.poll(() => hold.held).toBe(true)
+    over.records![0] = ticket({ description: "Theirs" }, 3)
+    const n = calls.get
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await expect.poll(() => calls.get).toBeGreaterThan(n)
+    await settle(300)
+    release()
     await expect.poll(dialog).not.toBeNull()
     expect(calls.update).toHaveLength(1)
     expect(calls.update[0]).toMatchObject({ patch: { description: "Mine" }, version: 2 })

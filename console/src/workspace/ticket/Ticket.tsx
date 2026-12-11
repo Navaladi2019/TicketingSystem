@@ -1,5 +1,5 @@
 // The fulfiller's ticket page (S48, ADR-013 D8). Every write is a PATCH with `If-Match`; a 412 reloads the ticket and
-// opens the merge dialog, never a retry. The only assignee changes are "Assign to me" and "Move to one of my groups"
+// opens the merge dialog, or (ADR-013-E6) saves again once when no field is in conflict. The only assignee changes are "Assign to me" and "Move to one of my groups"
 // (no people picker, D8). A field the API masked is absent from the response and so from the page; nothing here
 // stores a draft (D3: leaving with unsaved text shows the browser's warning).
 import * as React from "react"
@@ -335,7 +335,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   )
   const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
 
-  /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
+  /** The one write path: PATCH with the version on screen. A 412 runs the E5 check and saves again once if no field is in conflict (E6); else it opens the merge dialog. */
   // Saves run one at a time, in the order made: a second edit waits for the first instead of being refused.
   const chain = React.useRef<Promise<unknown>>(Promise.resolve())
   // Fields whose save failed: the error stays until each of them saves, so a later save never hides it.
@@ -425,7 +425,10 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     chain.current = run
       .catch(() => undefined)
       .then(() => {
-        if (--p.count === 0) p.values = {}
+        if (--p.count === 0) {
+          p.values = {}
+          failedBase.current = {} // a failed save's base never outlives the edits queued behind it
+        }
         setInflight(p.count)
       })
     return run
@@ -468,6 +471,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     if (c.why === "access") {
       for (const k of keys) failed.current.delete(k)
       clearFailed(change)
+      if (failed.current.size === 0) setBanner(null)
       setNotice(t("workspace.ticket.fieldGone", { field: c.keys.map(labelOf).join(", ") }))
       return { status: "denied" }
     }
@@ -587,7 +591,13 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     replyKey.current = null
   }
   const confirmResolve = async () => {
-    if (!target || resolveText.trim() === "" || busy.current) return
+    if (busy.current || resolveText.trim() === "") return
+    if (!target) {
+      // The ticket was resolved (or can no longer be) while the dialog was open: say so, send nothing.
+      closeResolve()
+      setNotice(t("workspace.ticket.resolve.gone"))
+      return
+    }
     setResolveError(null)
     if (!replySent) {
       replyKey.current ??= globalThis.crypto.randomUUID()
