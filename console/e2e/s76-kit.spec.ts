@@ -15,7 +15,8 @@ const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE
 const need = (k: string) => process.env[k] ?? ""
 const ADMIN = { username: env("NAVA_FULFILLER_USER", "admin@tenant-a.test"), password: env("NAVA_FULFILLER_PASSWORD", "dev-only-admin-a") }
 const ALICE = { username: "alice@tenant-a.test", password: "dev-only-alice" }
-const NOGROUP = { username: env("NAVA_REQUESTER_USER", "requester-emea@tenant-a.test"), password: env("NAVA_REQUESTER_PASSWORD", "dev-only-requester-emea") }
+// agent-emea is only in the org unit /ou/EMEA, which is not a group: a tenant A user in no group.
+const NOGROUP = { username: "agent-emea@tenant-a.test", password: "dev-only-agent-emea" }
 
 async function origins(guard: Parameters<Parameters<typeof test>[2]>[0]["guard"]) {
   const res = await guard.page.request.get("/console/config.json")
@@ -33,7 +34,9 @@ test("AC1 @ac1: a portal ticket is under No group, counted, and not under My gro
   await page.goto("/workspace?states=new,in_progress")
   await expect(page.getByRole("tab", { name: `No group (${noGroup})` })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId("queue-table")).toBeVisible()
-  expect(await rows(page), "not under My groups").not.toContain(number)
+  const mine = await rows(page)
+  expect(mine, "the admins' own ticket is under My groups").toContain(need("S76_ADMIN_NUMBER"))
+  expect(mine, "not under My groups").not.toContain(number)
   await shot(page, "ac1-my-groups")
   await guard.a11y(page, "AC1 My groups with the No group tab")
   await page.getByRole("tab", { name: /^No group/ }).click()
@@ -65,6 +68,16 @@ test("AC2 @ac2: the admin gives it to a group they are not in: one save, out of 
   await page.goto("/workspace?view=none&states=new,in_progress")
   await expect(page.getByTestId("queue-table")).toBeVisible()
   expect(await rows(page), "left No group").not.toContain(number)
+})
+
+test("AC2 @member: the handed-over ticket is in alice's My groups queue", async ({ guard }) => {
+  const { page } = guard
+  await origins(guard)
+  await signInRequester(page, ALICE)
+  await page.goto("/workspace?states=new,in_progress")
+  await expect(page.getByTestId("queue-table")).toBeVisible({ timeout: 30_000 })
+  expect(await rows(page), "in a member's queue").toContain(need("S76_PORTAL_NUMBER"))
+  await shot(page, "ac2-member-queue")
 })
 
 test("AC3 @ac3: a service-desk member who is not an admin sees only what the policy lets them, and picks only their own groups", async ({ guard }) => {
