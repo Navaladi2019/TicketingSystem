@@ -201,8 +201,8 @@ func TestLockedCategorySelector(t *testing.T) {
 	for _, body := range []string{`{"data": {"category": "software"}}`, `{"data": {"category": null}}`} {
 		rec := x.patch(t, "admin-a", "incident", set.ID, `W/"1"`, body)
 		p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.FieldImmutable)
-		if len(p.Errors) == 0 || p.Errors[0].Pointer != "/category" {
-			t.Errorf("%s: errors %+v, want one at /category", body, p.Errors)
+		if len(p.Errors) == 0 || p.Errors[0].Pointer != "/data/category" || p.Errors[0].Rule != "immutable" {
+			t.Errorf("%s: errors %+v, want immutable at /data/category", body, p.Errors)
 		}
 	}
 	got := x.recGet(t, "admin-a", set.ID)

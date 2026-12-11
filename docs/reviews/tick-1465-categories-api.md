@@ -38,3 +38,11 @@ PR #1282 into `TICK-1460/s59-category-fields-api`, head `58f539b1a` + QA commit.
 
 - CI's `stack` job runs the smoke tier on PRs; no CI job runs Bruno `S59`. The kit and the folder are verified only by this fresh-stack run.
 - Handbook pages listed in the PR are the Technical Lead's (TICK-1466).
+
+## Round 2 (`23dca854b`, `d741ddea5`)
+
+- O1–O5 are written. Mutation check: draft PR #1286 put `FOR NO KEY UPDATE` back in `ReadDormant`; `ci` run 48866697071 fails `TestCategoryChangeAndPlainSaveInTheOtherLockOrder` with `lock unique value: ERROR: deadlock detected (SQLSTATE 40P01), want ErrVersionConflict` (and `TestOnlyACategoryChangeSendsDormantData`). The lock-order test catches the lock coming back.
+- `ci` run 48866463497 on `d741ddea5`, two test defects, fixed by QA:
+  - **Bug:** `TestCategoriesReplayMoreRefusalsAuditAndUnchangedBody` used the case name (`k-root $ref`) as `Idempotency-Key`; the space makes it invalid, so all four cases were 400 `validation_failed` and tested nothing.
+  - **Spec drift (test):** `TestLockedCategorySelector` wanted the `field_immutable` pointer at `/category`; records errors point into the body, `/data/category`, as every other `x-nava-immutable` refusal does.
+- `stack` (Docker Hub token 500) and the mutant's `isolation` and `TestAlertRules` (Docker Hub 504) were registry faults, not tests.

@@ -290,7 +290,7 @@ func TestCategoriesReplayMoreRefusalsAuditAndUnchangedBody(t *testing.T) {
 		"excess depth":  {strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":`+deep, 1), string(problem.InvalidDefinition)},
 		"over quota":    {strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":{"type":"string"}`+quota.String(), 1), string(problem.IndexQuotaExceeded)},
 	} {
-		rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-"+name, apiCatPublish(schema, c.cats))
+		rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-"+strings.NewReplacer(" ", "-", "$", "").Replace(name), apiCatPublish(schema, c.cats))
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"code":"`+c.code+`"`) && !strings.Contains(rec.Body.String(), `"code": "`+c.code+`"`) {
 			t.Errorf("%s = %d: %s, want 422 %s", name, rec.Code, rec.Body, c.code)
 		}
