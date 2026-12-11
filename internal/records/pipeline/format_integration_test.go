@@ -344,7 +344,7 @@ func TestFormatRefuseAtTheWidth(t *testing.T) {
 			}
 			runner := e.runner()
 			runner.Metrics = m
-			p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+			p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 			for i := 1; i <= 9; i++ {
 				if n := mustCreate(t, e, p, f, map[string]any{"title": fmt.Sprint(i)}).Number; n != fmt.Sprintf("INC-203101-%d", i) {
 					t.Fatalf("create %d: number %s", i, n)

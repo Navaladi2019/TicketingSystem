@@ -234,10 +234,27 @@ const (
 // Base's pointers plus "/<field>" for each field; every other entry gets
 // Base's pointers only. A masked field is masked exactly as a secret is
 // (R7): {"redacted":"mask"}, and no salt with the diff.
+//
+// Whole maps an entity definition id to the category selector and category
+// fields of a type whose category the reader may not read (ADR-015 D7,
+// amending R7): a record entry of that type whose diff touches one of them is
+// redacted whole (WholeDiffFields).
 type FieldMasks struct {
 	Base   Masker
 	Fields map[uuid.UUID][]string
+	Whole  map[uuid.UUID][]string
 }
+
+// WholeDiffMasker is a Masker that also names, per subject, the top-level
+// properties whose touch redacts a diff whole, as {"redacted":"diff"}: an op
+// whose path or from is at or under "/<property>", or is the whole document
+// (""), touches it.
+type WholeDiffMasker interface {
+	Masker
+	WholeDiffFields(ctx context.Context, tx pgx.Tx, s Subject) ([]string, error)
+}
+
+var _ WholeDiffMasker = FieldMasks{}
 
 // MaskedPaths implements Masker.
 func (m FieldMasks) MaskedPaths(ctx context.Context, tx pgx.Tx, s Subject) ([]patchwalk.Pointer, error) {
@@ -245,7 +262,7 @@ func (m FieldMasks) MaskedPaths(ctx context.Context, tx pgx.Tx, s Subject) ([]pa
 	if err != nil {
 		return nil, err
 	}
-	if s.Domain != domainRecord || s.SubjectType != subjectRecord || s.EntityDefinitionID == nil {
+	if !isRecordEntry(s) {
 		return paths, nil
 	}
 	for _, f := range m.Fields[*s.EntityDefinitionID] {
@@ -257,10 +274,46 @@ func (m FieldMasks) MaskedPaths(ctx context.Context, tx pgx.Tx, s Subject) ([]pa
 	return paths, nil
 }
 
-// WithFieldMasks returns a copy of r whose masker also applies fields
-// (FieldMasks). r itself is unchanged, so one Reader serves every caller.
-func (r *Reader) WithFieldMasks(fields map[uuid.UUID][]string) *Reader {
+// WholeDiffFields implements WholeDiffMasker: the Whole entry of a record
+// entry's definition, nothing for any other entry.
+func (m FieldMasks) WholeDiffFields(_ context.Context, _ pgx.Tx, s Subject) ([]string, error) {
+	if !isRecordEntry(s) {
+		return nil, nil
+	}
+	return m.Whole[*s.EntityDefinitionID], nil
+}
+
+func isRecordEntry(s Subject) bool {
+	return s.Domain == domainRecord && s.SubjectType == subjectRecord && s.EntityDefinitionID != nil
+}
+
+// TouchesFields reports whether an op of diff has a path or from at or under
+// "/<field>" for one of fields, or on the whole document (""). Paths are
+// compared on their decoded first reference token. A diff the walker cannot
+// read counts as touching (fail closed). No fields touch nothing.
+func TouchesFields(diff []byte, fields []string) bool {
+	if len(fields) == 0 || len(diff) == 0 {
+		return false
+	}
+	hit := false
+	err := patchwalk.Walk(diff, func(op patchwalk.Op, ptr patchwalk.Pointer, _ json.RawMessage) error {
+		if op.Field != patchwalk.FieldPath && op.Field != patchwalk.FieldFrom {
+			return nil
+		}
+		segs := ptr.Segments()
+		if len(segs) == 0 || slices.Contains(fields, segs[0]) {
+			hit = true
+		}
+		return nil
+	})
+	return err != nil || hit
+}
+
+// WithFieldMasks returns a copy of r whose masker also applies fields and
+// whole (FieldMasks). r itself is unchanged, so one Reader serves every
+// caller.
+func (r *Reader) WithFieldMasks(fields, whole map[uuid.UUID][]string) *Reader {
 	c := *r
-	c.Masker = FieldMasks{Base: r.Masker, Fields: fields}
+	c.Masker = FieldMasks{Base: r.Masker, Fields: fields, Whole: whole}
 	return &c
 }

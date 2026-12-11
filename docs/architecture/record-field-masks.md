@@ -71,6 +71,44 @@ flowchart TB
   export redact it when the property mapped to the requester is masked
   (`addOrgUnitMasks`, TICK-1119), and fail closed.
 
+## Hidden category (ADR-015 D7, TICK-1463)
+
+A user who may not read a type's category selector may not read or write any
+category field, nor write the selector. No stored mask says so: the masks are
+computed on read, from the type's **current** definition, and added to a copy
+of the published policy (`internal/authz/category.go`). For each mask `m` on
+the selector there is one mask per category field and one on the selector,
+each with `Read` and `Write` both `m.Read`; masks on one field AND, so a real
+mask on a category field still counts.
+
+```mermaid
+flowchart LR
+  P[PolicyStore.Current<br/>published masks] --> C{p reads every field?}
+  C -- yes --> U[policy as published]
+  C -- no --> D[entitytypes.Store.Current<br/>selector + category fields]
+  D -- read fails --> E[500, no data]
+  D --> M[copy + computed masks]
+  M --> R[reads, queries, CanWriteFields,<br/>UnreadableFields]
+  P2[ReadMasks: acl_versions + key] --> D2[definition per masked type] --> A[audit list and export:<br/>Fields + Category]
+  P3[ExplainAccess] --> CM[authz.CategoryMasks]
+```
+
+- **Where.** `ACL.policy` (every read, list check, `CanWriteFields` and
+  `UnreadableFields`), `ACL.ReadMasks` and `ExplainAccess`
+  (`authz.CategoryMasks`). Never in `PolicyStore.Current` or
+  `PolicyStore.Newest`, so a GET then PUT of the access rules stores none.
+  `ACL.Definitions` is the injected definition reader (`entitytypes` imports
+  `authz`); without it, a check that needs one fails.
+- **Audit log and export (amends ADR-004 R7).** `ReadMasks` returns a
+  `ReadMask` per type: `Fields` as before, and `Category` (the selector and
+  every category field) when the reader may not read the selector. A record
+  entry whose diff has an op with a `path` or `from` at or under one of them,
+  or on the whole document, is `{"redacted":"diff"}`, `diff_redacted` true, no
+  salt (`read.FieldMasks.Whole`, `read.TouchesFields`).
+- **Access rules.** A publish may mask a category field (`definitionNames`).
+- **Sort.** A list sorts on fixed columns only and neither the selector nor a
+  category field can be one, so a sort on one is `unsortable` for everyone.
+
 ## Unique values (PR #523 finding 1)
 
 A `409 unique_violation` names the property only (`/data/<field>`), never
@@ -87,3 +125,6 @@ it); `internal/audit/read/fieldmask_test.go`; and, on real PostgreSQL,
 `internal/server/records_masks_integration_test.go` (422 with nothing
 written, the agent in `Write` can; GET, 201, PATCH 200, history and the audit
 timeline hide a masked field and show it to an allowed caller; the 409 body).
+The hidden category: `internal/authz/category_test.go`,
+`internal/audit/read/hiddencategory_test.go` and
+`internal/server/hidden_category_integration_test.go`.

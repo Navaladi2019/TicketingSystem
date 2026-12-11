@@ -318,6 +318,8 @@ func (r *Reader) mask(ctx context.Context, tx pgx.Tx, entries []Entry) error {
 		def             uuid.UUID
 	}
 	cache := map[key][]patchwalk.Pointer{}
+	wholeCache := map[key][]string{}
+	whole, _ := r.Masker.(WholeDiffMasker)
 	for i := range entries {
 		e := &entries[i]
 		if e.Diff == nil {
@@ -341,6 +343,23 @@ func (r *Reader) mask(ctx context.Context, tx pgx.Tx, entries []Entry) error {
 				return fmt.Errorf("audit/read: masker: %w", err)
 			}
 			cache[k] = paths
+		}
+		if whole != nil {
+			fields, ok := wholeCache[k]
+			if !ok {
+				var err error
+				fields, err = whole.WholeDiffFields(ctx, tx, Subject{Domain: e.Domain, SubjectType: e.SubjectType, EntityDefinitionID: e.EntityDefinitionID})
+				if err != nil {
+					return fmt.Errorf("audit/read: masker: %w", err)
+				}
+				wholeCache[k] = fields
+			}
+			// ADR-015 D7 (amends R7): an entry touching a hidden category
+			// gives nothing of its diff, not even which fields changed.
+			if TouchesFields(e.Diff, fields) {
+				e.Diff, e.DiffRedacted, e.DiffSalt = json.RawMessage(redactedDiff), true, nil
+				continue
+			}
 		}
 		out, redacted, err := MaskDiff(e.Diff, paths)
 		if err != nil {

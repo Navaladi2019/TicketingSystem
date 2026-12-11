@@ -922,4 +922,9 @@ type Authorizer interface {
 	// It returns nil, *ErrFieldNotWritable naming the fields p may not write,
 	// ErrForbidden, or a wrapped error when it could not decide.
 	CanWriteFields(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after, patch map[string]any) error
+	// UnreadableFields returns, sorted, those of fields that p may not read.
+	// Another tenant's principal: ErrForbidden. A nil policy: all of them. A
+	// name with no mask is readable. The computed category masks (ADR-015
+	// D7) count.
+	UnreadableFields(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, fields []string) ([]string, error)
 }

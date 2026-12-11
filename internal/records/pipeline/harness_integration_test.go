@@ -366,7 +366,7 @@ func newPipeline(e env, sink pipeline.EventSink) *pipeline.Pipeline {
 	if sink == nil {
 		sink = pipeline.NoopSink{}
 	}
-	return pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, sink, e.runner(), pipeline.SystemClock{})
+	return pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, sink, e.runner(), pipeline.SystemClock{})
 }
 
 // noLatencyBudget is the allocation timeout of the tests that check what a

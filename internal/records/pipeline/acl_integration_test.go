@@ -360,7 +360,7 @@ func TestNoPublishedACLRefusesUserWrites(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := (authz.ACL{Policies: authz.PolicyStore{}}).CanRead(ctx, tx, f.principal, "bare", row); !errors.Is(err, authz.ErrNotVisible) {
+		if err := (authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}).CanRead(ctx, tx, f.principal, "bare", row); !errors.Is(err, authz.ErrNotVisible) {
 			return fmt.Errorf("CanRead with no ACL: %w, want ErrNotVisible", err)
 		}
 		return nil

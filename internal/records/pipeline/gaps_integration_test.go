@@ -136,7 +136,7 @@ func (r *allocRecorder) taken() []pipeline.Allocation {
 }
 
 func recordedPipeline(r *allocRecorder) *pipeline.Pipeline {
-	return pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, r, pipeline.SystemClock{})
+	return pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, r, pipeline.SystemClock{})
 }
 
 // AC: an idempotent replay returns the original number and allocates
@@ -264,7 +264,7 @@ func TestAllocationTimeoutIsRetryableAndMeasured(t *testing.T) {
 	}
 	runner := e.runner()
 	runner.AllocTimeout, runner.Metrics = 100*time.Millisecond, m
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 	ctx := context.Background()
 	mustCreate(t, e, p, f, map[string]any{"title": "one"})
 
@@ -396,7 +396,7 @@ const controlStagger = 40 * time.Millisecond
 // of them hold their create transactions, and returns every error. The
 // controls pass controlStagger, the runs that must not starve 0.
 func starve(e env, f tenantFixture, alloc pipeline.PoolRunner, n int, stagger time.Duration) []error {
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{},
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{},
 		&barrierRunner{PoolRunner: alloc, n: n, stagger: stagger}, pipeline.SystemClock{})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

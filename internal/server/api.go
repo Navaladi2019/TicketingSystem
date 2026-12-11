@@ -203,7 +203,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			metric.WithUnit("{refusal}")); err != nil {
 			return nil, err
 		}
-		h.acl = authz.ACL{Policies: authz.PolicyStore{}}
+		h.acl = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
 		allocMetrics, err := pipeline.NewAllocMetrics(tel.MeterProvider)
 		if err != nil {
 			return nil, err
