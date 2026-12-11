@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-018 explained: cancelling a customer setup that failed</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-11</span> <span class="src">ADR-018 · issue TICK-1486 · RFC-040 rev 1</span>
+<h1>Cancelling a customer setup that failed</h1>
+<blockquote><strong>The decision.</strong> Our own team gets one command that cancels a customer setup that failed halfway, and frees the customer's email domain so they can be set up again. It never works on a customer who is already live, meaning their setup finished and they can use the product.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Let our team clear away a customer setup that failed (the steps we run once to give a new customer access), so the same customer can be set up again.</td></tr>
+<tr><td><strong>Today</strong></td><td>Setting up a customer reserves their email domain, the part of an address after the @. If the setup fails for any reason, the domain stays reserved. When the details were wrong, retrying cannot fix it. Only editing the database by hand frees it.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A command our team types that marks the setup as cancelled for good, removes what it left in our login system (logins, and the link to the customer's own company login), and then frees the domain. If it stops halfway, running it again finishes the job.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Our team, and a customer waiting to be set up. Anyone who signed in during the failed setup loses that login. After the corrected setup, signing in again creates a new one. Live customers notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A cancel cannot be undone, and one person can do it. Some details of the cancelled customer, such as the email address of the customer's administrator, stay in our database. Two rare cases need our team: if a crash left the domain taken, the next setup is refused and they cancel again; if someone was signing in at that very moment, that person may be blocked until they delete a leftover login by hand.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before release: automated tests show that a live customer cannot be cancelled. At release: make a setup fail, cancel it, set the same customer up again with the same domain, and their administrator signs in.</td></tr>
+</table>
+
+<h2>2. How it works</h2>
+<figure>
+<svg viewBox="0 0 720 130" role="img" aria-label="Cancel runs in three steps: mark the setup cancelled, clean up the login system, free the email domain. If a step fails, run it again.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="20" width="200" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="110" y="46">1. Mark it cancelled</text><text x="110" y="64" fill="#59636e">cannot come back</text>
+<rect x="260" y="20" width="200" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="360" y="46">2. Clean up the login system</text><text x="360" y="64" fill="#59636e">logins, company link, groups</text>
+<rect x="510" y="20" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="46">3. Free the email domain</text><text x="610" y="64" fill="#59636e">always last</text>
+<text x="360" y="118" fill="#59636e">If anything fails, run the command again.</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"><line x1="210" y1="50" x2="258" y2="50"/><line x1="460" y1="50" x2="508" y2="50"/></g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>Nothing is removed from the login system until the setup can no longer go live.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 720 190" role="img" aria-label="A customer being set up can become live or cancelled. A live customer can be suspended and reactivated, but never cancelled.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="20" y="25" width="150" height="50" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="95" y="55">Being set up</text>
+<rect x="270" y="25" width="150" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="345" y="55">Live</text>
+<rect x="550" y="25" width="150" height="50" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="625" y="55">Suspended</text>
+<rect x="20" y="130" width="150" height="50" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="95" y="152">Cancelled</text><text x="95" y="168" fill="#59636e">final</text>
+<text x="130" y="108" fill="#59636e">cancel</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#b)"><line x1="170" y1="50" x2="268" y2="50"/><line x1="420" y1="42" x2="548" y2="42"/><line x1="550" y1="60" x2="422" y2="60"/><line x1="95" y1="75" x2="95" y2="128"/></g>
+<defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>The database refuses every other change, so a live customer can never be cancelled.</figcaption>
+</figure>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>What happens to the failed setup's record</td><td><span class="good">Keep it, marked cancelled</span></td><td><span class="bad">Delete it.</span> A retry of the old request would bring it back.</td></tr>
+<tr><td>When the domain is freed</td><td><span class="good">Last</span></td><td><span class="bad">First.</span> The next setup would start, then be refused by the login system.</td></tr>
+<tr><td>Logins created during the failed setup</td><td><span class="good">Delete those proven to come from it</span></td><td><span class="bad">Keep them.</span> Tested: they stop the same people signing in after the corrected setup.</td></tr>
+<tr><td>Cancelling while the setup is still running</td><td><span class="good">Refuse at once</span></td><td><span class="bad">Wait, or stop the setup.</span> More complex, for no benefit.</td></tr>
+<tr><td>Who starts a cancel</td><td><span class="good">A person</span></td><td><span class="bad">Automatic, after a while.</span> It would delete logins with nobody deciding.</td></tr>
+</table>
+
+<h2>4. The decision in detail</h2>
+<ul>
+<li><strong>Naming the customer:</strong> by its id, plus typing one of its email domains to confirm.</li>
+<li><strong>Which logins are deleted:</strong> only one whose sole tie is to this setup. If a login that signed in through it also belongs somewhere else, the cancel stops and a person looks. A login found only because its email matches, and not proven to be from this setup, is left alone.</li>
+<li><strong>If a setup and a cancel still meet</strong> (for example, the setup lost its database connection), the first to finish wins. The setup now checks for this, so it cannot go live with a login that does not work.</li>
+<li><strong>Repeating an old setup request</strong> for a cancelled customer is refused. The corrected setup is a new request.</li>
+<li><strong>Every cancel is recorded:</strong> who, when, why, and which domains were freed.</li>
+<li><strong>An older rule changes.</strong> Until now, a customer's id was never taken from a request. Requests that only our own team can make may now name it, after their login is checked (ADR-001-E3).</li>
+</ul>
+
+<h2>5. How it ships</h2>
+<p>After customer suspension (story S67), because it builds on the same parts. Every copy of the operator service must be upgraded before the first cancel. The database change cannot be rolled back; a problem is fixed with a further change.</p>
+<p>The team's instructions will cover one message, "email domain already claimed":</p>
+<table>
+<tr><th>What they see</th><th>What they do</th></tr>
+<tr><td>The log names a cancelled customer</td><td>Cancel that one again, then repeat the new setup</td></tr>
+<tr><td>It comes back every time, because the new setup crashed at a bad moment</td><td>Cancel both, then start a new setup</td></tr>
+</table>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>Some personal details of the cancelled customer stay in our database</td><td>No one can reach them through the product. Deleting customer data needs its own design.</td><td>That design starts, or someone asks for erasure</td></tr>
+<tr><td>A cancel cannot be undone, and one person can do it</td><td>It only affects a customer who never went live, who can be set up again.</td><td>A wrong cancel happens</td></tr>
+<tr><td>A small background job keeps running for each cancelled customer</td><td>It costs little.</td><td>Cancelled customers become common</td></tr>
+<tr><td>A crash at the wrong moment can hold the domain until the cancel is repeated</td><td>The next setup is refused with a clear message, and the instructions cover it.</td><td>It is seen once</td></tr>
+<tr><td>Someone signing in at the exact moment of a cancel could keep a login that blocks them</td><td>It did not happen in 160 tries, though they cannot rule it out. Staff can delete it by hand.</td><td>It is seen once</td></tr>
+<tr><td>A login that another customer's company created for an address in this domain still blocks the administrator</td><td>This risk was already accepted (AR-037).</td><td>That decision changes</td></tr>
+</table>
+
+<h2>7. Evidence</h2>
+<ul>
+<li><strong>Login system tests</strong> (<code>docs/adr/ADR-018/spikes/keycloak/</code>): deleting the old login lets the administrator sign in to the corrected setup; keeping it blocks them. In a race between a sign-in and a cancel, the first design left a blocking login 2 times in 80, and the final one none in 120.</li>
+<li><strong>Two setups for one domain at once:</strong> in 12 of 345 simultaneous attempts, the login system accepted both but gave only one the domain. The design now detects this and recovers.</li>
+<li><strong>Database tests</strong> (<code>docs/adr/ADR-018/spikes/postgres/</code>): all 16 possible changes of state were tried and only the four allowed ones worked. In 500 races between going live and cancelling, there was always one winner.</li>
+<li><strong>Reviews</strong> (<code>docs/adr/ADR-018/critique/</code>): technical, security and database reviewers raised four blocking problems, and all are resolved. The CTO settled the last one on the test results.</li>
+<li><strong>Nothing is built yet</strong>, so there are no feature tests, and these tests did not run our own code. The ADR lists the tests required.</li>
+</ul>
+</main></body></html>
