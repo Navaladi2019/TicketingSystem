@@ -1,0 +1,37 @@
+meta {
+  name: S50.8 AC2: moving it to resolved: 403
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-resolve
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "resolved"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  await N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('s50_resolved'), 'auditor_token');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  The requester holds a `transition` rule for Reopen and Cancel only. Nothing is written.
+}
