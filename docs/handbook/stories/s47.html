@@ -164,7 +164,7 @@
 <p>Kit run 2026-12-10 at <code>a9ceb8e23</code>, fresh stack: <strong>every check passes</strong> (<a href="../../../docs/acceptance/S47/fresh-stack-run.txt"><code>fresh-stack-run.txt</code></a>). It includes a cross-tenant check: tenant B's bob gets a 404 for tenant A's incident, and sees it in none of their lists.</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
-<li>The canary walk runs against a stub API. The real-stack run is TICK-1389 (S49).</li>
+<li>The canary walk runs on the stub and, for the three portal screens, on the real stack (TICK-1470, Chromium only). Workspace and admin screens, the export body and the audit diff are TICK-1389 (S49).</li>
 <li>The form ignores <code>definition.layout</code> (<a href="../stories/s54.html">S54</a>) and cannot attach a file.</li>
 <li>My requests shows one type at a time.</li>
 <li>The accessibility scan of the request's page is skipped in Firefox, which crashes on it; Chromium and WebKit run it.</li>

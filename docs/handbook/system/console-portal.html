@@ -259,7 +259,7 @@
 <li><strong>Masked fields.</strong> The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See <a href="../security/09-acl-masks-read.html">ACL and masks on reads</a>.</li>
 <li><strong>Another tenant's request, or one they may not read.</strong> Both give the same "not found" screen.</li>
 </ul>
-<p>The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API only. The run on the real stack is TICK-1389 (S49).</p>
+<p>The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).</p>
 <h2 id="who-gets-which-area">Who gets which area</h2>
 <p>The side menu and the role label come from the caller's capabilities (<code>console/src/hooks/useMe.ts</code>). They are display only: the server decides every request.</p>
 <table>
