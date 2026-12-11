@@ -20,6 +20,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GroupList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "401":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "403":

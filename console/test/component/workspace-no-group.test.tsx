@@ -1,6 +1,7 @@
 // TICK-1532 (S76, ADR-013-A2): the No group view of the workspace queue and the tenant admin's group picker.
 import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import { QueryClient } from "@tanstack/react-query"
 import { NavaProblem } from "@nava/sdk"
 
 import { axeViolations, fakeApi, FULFILLER_TYPE, ME, rec, renderApp } from "./harness"
@@ -111,6 +112,29 @@ describe("No group view", () => {
     await expect.element(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true")
   })
 
+  it("keeps the view when the sort or the type changes", async () => {
+    const other = { ...FULFILLER_TYPE, key: "request", name: "Request" }
+    const { api, calls } = fakeApi({ ...fulfiller, types: [FULFILLER_TYPE, other], list: byView(page_(3), page_(5)) })
+    await renderApp(api, "/workspace?view=none")
+    await expect.element(page.getByRole("tab", { name: "No group (5)" })).toHaveAttribute("aria-selected", "true")
+    await page.getByRole("button", { name: "State" }).click()
+    await expect.poll(() => calls.list.at(-1)).toMatchObject({ sort: expect.stringMatching(/state$/), filter: { assignment_group: { empty: true } } })
+    await expect.element(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true")
+    await page.getByRole("combobox").first().selectOptions("request")
+    await expect.poll(() => calls.list.at(-1)).toMatchObject({ type: "request", filter: { assignment_group: { empty: true } } })
+    await expect.element(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true")
+  })
+
+  it("keeps view=none when the type changes from a type that masks the assignment group", async () => {
+    const masked = { ...FULFILLER_TYPE, key: "request", name: "Request", readable: ["short_description", "state"] }
+    const { api, calls } = fakeApi({ ...fulfiller, types: [masked, FULFILLER_TYPE], list: byView(page_(3), page_(5)) })
+    await renderApp(api, "/workspace?type=request&view=none")
+    await expect.element(page.getByTestId("queue-unavailable")).toBeVisible()
+    await page.getByRole("combobox").first().selectOptions("incident")
+    await expect.poll(() => calls.list.at(-1)).toMatchObject({ type: "incident", filter: { assignment_group: { empty: true } } })
+    await expect.element(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true")
+  })
+
   it("sends no request and shows no number when no state is ticked", async () => {
     const { api, calls } = fakeApi({ ...fulfiller, list: byView(page_(3), page_(12)) })
     await renderApp(api, "/workspace?view=none&states=")
@@ -154,11 +178,16 @@ describe("group picker", () => {
   })
 
   it("saves with one PATCH and then refetches both queue lists", async () => {
+    const spy = vi.spyOn(QueryClient.prototype, "invalidateQueries")
     const { api, calls } = fakeApi({ ...admin, records: [T1], groups: { items: [{ id: G2, path: "/network" }, { id: G3, path: "/billing" }], truncated: false } })
     await renderApp(api, URL1)
     await expect.poll(options).toEqual([G2, G3])
     await page.getByLabelText("Group", { exact: true }).selectOptions(G2)
     await expect.poll(() => calls.update).toHaveLength(1)
     expect(calls.update[0]!.patch).toEqual({ assignment_group: G2 })
+    // The queue's two lists (My groups, No group) share the ["workspace-queue", tenant] key: it must be invalidated after the save.
+    // Without the invalidateQueries line in Ticket.tsx this stays empty and the test fails.
+    await expect.poll(() => spy.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey)).toContainEqual(["workspace-queue", ME.tenant_id])
+    spy.mockRestore()
   })
 })

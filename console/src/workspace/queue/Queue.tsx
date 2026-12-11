@@ -271,7 +271,7 @@ export function Queue({ search, onSearch }: QueueProps) {
         {fulfil.types.length > 1 ? (
           <label className="flex items-center gap-2 text-sm">
             {t("workspace.queue.type")}
-            <select className="h-8 rounded-lg border border-input bg-transparent px-2" value={type} onChange={(e) => onSearch({ type: e.target.value, ...(view === "none" ? { view } : {}) })}>
+            <select className="h-8 rounded-lg border border-input bg-transparent px-2" value={type} onChange={(e) => onSearch({ type: e.target.value, ...(search.view === "none" ? { view: "none" as const } : {}) })}>
               {fulfil.types.map((x) => (
                 <option key={x.key} value={x.key}>
                   {x.name}
@@ -337,7 +337,7 @@ export function Queue({ search, onSearch }: QueueProps) {
             readable={readable}
             noStates={noStates}
             onSort={(next) => set({ sort: next })}
-            onClearFilters={() => onSearch({ type, states: choices.join(","), ...(view === "none" ? { view } : {}) })}
+            onClearFilters={() => onSearch({ type, states: choices.join(","), ...(search.view === "none" ? { view: "none" as const } : {}) })}
           />
         </div>
       )}
