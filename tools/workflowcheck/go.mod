@@ -5,7 +5,7 @@ module github.com/Navaladi2019/TicketingSystem/tools/workflowcheck
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 tool go.temporal.io/sdk/contrib/tools/workflowcheck
 

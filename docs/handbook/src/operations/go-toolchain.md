@@ -7,17 +7,17 @@ stories: [GO127]
 packages: [tools/navalint, tools/workflowcheck]
 ---
 
-The Go version every module builds with, what a developer installs to build and test without the stack, and where the version is pinned. Go 1.27.4 is on `main` (TICK-961).
+The Go version every module builds with, what a developer installs to build and test without the stack, and where the version is pinned. Go 1.27.5 is on `main` (TICK-961).
 
 ## The version
 
 | Module | `go` line | `toolchain` | Image that builds it |
 |---|---|---|---|
-| Platform (`go.mod`, root) | `go 1.27.0` | `go1.27.4` | `golang:1.27.4-alpine` (every `deploy/compose/*/Dockerfile`) |
-| `temporal-server` | `go 1.27.0` | `go1.27.4` | `golang:1.27.4-bookworm` |
-| `tools/navalint`, `tools/workflowcheck` | `go 1.27.0` (each in its own `go.mod`) | `go1.27.4` | not built into an image; `task lint` runs them. A toolchain bump edits these two `go.mod` files too |
+| Platform (`go.mod`, root) | `go 1.27.0` | `go1.27.5` | `golang:1.27.5-alpine` (every `deploy/compose/*/Dockerfile`) |
+| `temporal-server` | `go 1.27.0` | `go1.27.5` | `golang:1.27.5-bookworm` |
+| `tools/navalint`, `tools/workflowcheck` | `go 1.27.0` (each in its own `go.mod`) | `go1.27.5` | not built into an image; `task lint` runs them. A toolchain bump edits these two `go.mod` files too |
 
-`go 1.27.0` is the floor: an older Go refuses to build the module. The `toolchain` line makes Go 1.21 or later download and use go1.27.4 when the installed Go is older (`GOTOOLCHAIN=auto`, the default). The reason for every raise is in `docs/pins.md` ("Toolchain and CI tools").
+`go 1.27.0` is the floor: an older Go refuses to build the module. The `toolchain` line makes Go 1.21 or later download and use go1.27.5 when the installed Go is older (`GOTOOLCHAIN=auto`, the default). The reason for every raise is in `docs/pins.md` ("Toolchain and CI tools").
 
 CI never names a version. Every Go job reads it from `go-version-file: go.mod` (or `temporal-server/go.mod`), and the pinned-tools cache key ends in `-go<version>`, so a toolchain bump rebuilds `golangci-lint` and `govulncheck` with the new Go. `.golangci.yml` sets `run.go: "1.27"`.
 
@@ -31,7 +31,7 @@ No `go.work` (or `go.work.sum`) is tracked: one changes the scanned versions wit
 
 | Tool | Version | Used by |
 |---|---|---|
-| Go | 1.27.4 (or any Go ≥ 1.21 with `GOTOOLCHAIN=auto`) | everything |
+| Go | 1.27.5 (or any Go ≥ 1.21 with `GOTOOLCHAIN=auto`) | everything |
 | go-task | v3 | `task build`, `task test`, `task lint` |
 | golangci-lint | v2.14.0 (`docs/pins.md`) | `task lint` |
 | A C compiler (cgo) | any | `task test` runs with `-race`; use `task test:short` on a host without cgo |
@@ -39,7 +39,7 @@ No `go.work` (or `go.work.sum`) is tracked: one changes the scanned versions wit
 | Python 3 | standard library only | `task handbook` |
 
 ```sh
-go version                 # go1.27.4, or older with the toolchain downloaded on first use
+go version                 # go1.27.5, or older with the toolchain downloaded on first use
 task build                 # bin/nava-core and bin/nava
 task test                  # every test with the race detector, navalint's included
 task lint                  # golangci-lint, navalint (uuidv7 among them), workflowcheck, adrgate, compat

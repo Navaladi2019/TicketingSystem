@@ -5,7 +5,7 @@ module github.com/Navaladi2019/TicketingSystem/tools/navalint
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require golang.org/x/tools v0.52.0
 

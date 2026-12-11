@@ -18,7 +18,7 @@ COPY forms-core ./forms-core
 COPY tokens ./tokens
 COPY console ./console
 RUN cd sdk/ts && npm run build && cd /src/widget && npm run build && npm run check:chunks && cd /src/console && npm run build
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
