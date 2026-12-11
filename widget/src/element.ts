@@ -91,7 +91,8 @@ export class NavaRecords extends BaseElement {
     const problem =
       err instanceof NavaProblem
         ? err
-        : new NavaProblem({ status: 0, code: "client_error", title: "request failed", detail: err instanceof Error ? err.message : String(err) });
+        : // Fixed text: an engine error can quote the host's getToken value (a malformed token in Headers.set), and the host's own message can hold a secret.
+          new NavaProblem({ status: 0, code: "client_error", title: "request failed", detail: "The request could not be completed." });
     this.dispatchEvent(new CustomEvent("nava-error", { detail: problem, bubbles: true, composed: true }));
     return problem;
   }

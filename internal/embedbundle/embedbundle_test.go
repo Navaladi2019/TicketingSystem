@@ -199,3 +199,17 @@ func TestV2ServedNextToV1(t *testing.T) {
 		t.Error("Owns")
 	}
 }
+
+func TestRouteIsOneFixedLabelPerMajor(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		"/embed/v1/nava-records.1.0.0.js": embedbundle.Prefix,
+		"/embed/v1/anything/else":         embedbundle.Prefix,
+		"/embed/v2/nava-widget.2.0.0.js":  embedbundle.PrefixV2,
+		"/embed/v2/x/y/z":                 embedbundle.PrefixV2,
+	} {
+		if got := embedbundle.Route(path); got != want {
+			t.Errorf("Route(%q) = %q, want %q", path, got, want)
+		}
+	}
+}

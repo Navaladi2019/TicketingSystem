@@ -96,24 +96,31 @@ export class NavaMyRequests extends V2Element {
     if (!cursor || this.#rows === 0) return;
     const more = el("button", "button ghost", "Load more");
     more.setAttribute("type", "button");
+    // A failed page is shown here, inline and as an alert, as well as fired as nava-error: the list above stays.
+    const failed = el("div", "error-summary");
+    failed.setAttribute("role", "alert");
+    failed.hidden = true;
     more.addEventListener("click", () => {
       more.setAttribute("disabled", "");
+      failed.hidden = true;
       void (async () => {
         try {
           const me = await this.client!.me.get();
           const page = await this.client!.records.listPage(entity, { filter: { requester: me.user_id }, cursor });
           if (!current()) return;
           this.#append(entity, page.items);
-          this.root.replaceChildren(...Array.from(this.root.children).filter((c) => c !== more));
+          this.root.replaceChildren(...Array.from(this.root.children).filter((c) => c !== more && c !== failed));
           this.#more(entity, page.next_cursor ?? undefined, current);
         } catch (err) {
           if (!current()) return;
-          this.emitError(err);
+          const p = this.emitError(err);
+          failed.textContent = p.detail || p.title || p.code;
+          failed.hidden = false;
           more.removeAttribute("disabled");
         }
       })();
     });
-    this.root.append(more);
+    this.root.append(failed, more);
   }
 
   #append(entity: string, items: readonly NavaRecord[]): void {

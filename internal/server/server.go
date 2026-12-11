@@ -44,7 +44,7 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 		api, bundle := h, o.embedBundle
 		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if embedbundle.Owns(r.URL.EscapedPath()) {
-				r.Pattern = embedbundle.Prefix // the access log's route (httpobs); v2 shares it so route cardinality stays fixed
+				r.Pattern = embedbundle.Route(r.URL.EscapedPath()) // the access log's route (httpobs): one fixed label per major version
 				bundle.ServeHTTP(w, r)
 				return
 			}

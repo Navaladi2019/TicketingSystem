@@ -84,7 +84,7 @@ document.addEventListener("nava-open", (e) => { e.preventDefault(); router.go(`/
 | `<nava-my-requests>` | `base-url`, `entity`, `href-template` (optional, e.g. `/support/{record_id}`) | The caller's own records: `GET /me` then `filter[requester]=<user_id>`. A plain click or Enter on a row fires the cancelable `nava-open`. With `href-template` rows are links, followed unless the host cancels `nava-open`. Ctrl, Cmd, Shift, Alt and middle clicks never fire `nava-open`. The element never touches `location` or `history`. |
 | `<nava-raise>` | `base-url`, `entity` | The create form for one entity type (the host picks the type). Uses `form_schema` when the API sends it, otherwise `schema`. |
 
-`getToken` is a JS property, never an attribute. Before every request the SDK calls it for a fresh token; it must return a fresh token on each call and never store one. **The embedding page needs a strict CSP or SRI on the script** (ADR-007-A2 RR1): the host page can read the token.
+`getToken` is a JS property, never an attribute. Setting a new function while one is set only replaces it (no reload, a form keeps its input), so an inline function re-created on every host render is fine. Set `getToken = undefined` on sign-out or a user switch: the element clears at once and drops late responses; the next function loads it fresh. Before every request the SDK calls it for a fresh token; it must return a fresh token on each call and never store one. **The embedding page needs a strict CSP or SRI on the script** (ADR-007-A2 RR1): the host page can read the token.
 
 ### Events
 

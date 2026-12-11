@@ -69,11 +69,12 @@ export class NavaRaise extends V2Element {
       try {
         const record = await this.client!.records.create(entity, data, { idempotencyKey: attempt.key });
         attempt = undefined;
+        // The record exists whatever the view is doing now: the host must hear about it.
+        this.emit("nava-created", { entity, record_id: record.id });
         if (!current()) return;
         const done = el("div", "banner", `Request ${record.number} created.`);
         done.setAttribute("role", "status");
         this.root.replaceChildren(done);
-        this.emit("nava-created", { entity, record_id: record.id });
       } catch (err) {
         if (!current()) return;
         const problem = this.emitError(err);

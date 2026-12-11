@@ -25,6 +25,14 @@ const (
 	PrefixV2 = "/embed/v2/"
 )
 
+// Route is the fixed access-log route for an owned path: one label per major version, so v1 usage stays visible and cardinality stays fixed.
+func Route(path string) string {
+	if strings.HasPrefix(path, PrefixV2) {
+		return PrefixV2
+	}
+	return Prefix
+}
+
 // Owns reports whether path belongs to the embed bundle (either major version).
 func Owns(path string) bool {
 	return strings.HasPrefix(path, Prefix) || strings.HasPrefix(path, PrefixV2)

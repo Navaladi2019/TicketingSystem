@@ -37,15 +37,30 @@ export abstract class V2Element extends BaseElement {
   get getToken(): GetToken | undefined {
     return this.#getToken;
   }
+  /**
+   * Setting a function when the element already has one only replaces it: the client calls the current function, so a host that
+   * re-renders with a new inline `getToken` neither reloads the element nor loses what the user typed. Setting `undefined` clears the
+   * element (nothing of the previous user stays on screen, late responses are dropped), and the next function loads it fresh.
+   */
   set getToken(fn: GetToken | undefined) {
+    const had = this.#getToken !== undefined;
     this.#getToken = fn;
-    this.#client = undefined;
-    if (this.#connected) this.refresh();
+    if (fn === undefined) {
+      this.#run++;
+      this.#client = undefined;
+      if (this.#connected) this.root.replaceChildren();
+      return;
+    }
+    if (!had && this.#connected) this.refresh();
   }
 
   protected get client(): NavaClient | undefined {
-    if (!this.#client && this.#getToken && this.getAttribute("base-url")) {
-      this.#client = createClient({ baseUrl: this.getAttribute("base-url")!, getToken: this.#getToken });
+    if (!this.#client && this.getAttribute("base-url")) {
+      // Reads the current getToken on every call, so replacing the function never needs a new client.
+      this.#client = createClient({
+        baseUrl: this.getAttribute("base-url")!,
+        getToken: () => (this.#getToken ? this.#getToken() : Promise.reject(new Error("getToken was cleared"))),
+      });
     }
     return this.#client;
   }
@@ -56,7 +71,6 @@ export abstract class V2Element extends BaseElement {
       const v = (this as unknown as Record<string, unknown>).getToken as GetToken | undefined;
       delete (this as unknown as Record<string, unknown>).getToken;
       this.#getToken = v;
-      this.#client = undefined;
     }
     this.#connected = true;
     this.refresh();

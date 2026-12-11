@@ -1,6 +1,6 @@
 {
   "name": "@nava/records-widget",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0-alpha.2",
   "description": "The <nava-records> web component, built on @nava/sdk (ADR-007 D7, contract C7).",
   "type": "module",
   "license": "UNLICENSED",
