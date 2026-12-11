@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 rmSync("dist", { recursive: true, force: true });
 rmSync("build", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
-const common = { bundle: true, format: "esm", target: "es2022", minify: false, logLevel: "warning", define: { "process.env.NODE_ENV": '"production"' } };
+const common = { absWorkingDir: here, bundle: true, format: "esm", target: "es2022", minify: false, logLevel: "warning", define: { "process.env.NODE_ENV": '"production"' } };
 
 await build({ ...common, entryPoints: { react: "src/react.js" }, outdir: "dist" });
 await build({ ...common, entryPoints: { vue: "src/vue.js" }, outdir: "dist", alias: { vue: "vue/dist/vue.runtime.esm-bundler.js" }, define: { ...common.define, __VUE_OPTIONS_API__: "true", __VUE_PROD_DEVTOOLS__: "false", __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false" } });
@@ -42,4 +42,7 @@ const linkerPlugin = {
   },
 };
 await build({ ...common, plugins: [linkerPlugin], entryPoints: { angular: join("build", "angular", "angular", "main.js") }, outdir: "dist", conditions: ["browser"] });
-console.log("hosts built:", ["react", "vue", "svelte", "angular"].join(", "));
+// Angular SSR: AOT-compile a server entry that calls renderApplication, then bundle it for Node (the linker runs on the libraries too).
+execFileSync(process.execPath, [join(here, "node_modules", "@angular", "compiler-cli", "bundles", "src", "bin", "ngc.js"), "-p", "tsconfig.angular-ssr.json"], { stdio: "inherit" });
+await build({ ...common, plugins: [linkerPlugin], platform: "node", alias: { "@nava/records-widget/v2": join(here, "..", "..", "dist", "v2.js") }, entryPoints: { "angular-ssr": join("build", "angular-ssr", "server.js") }, outdir: "dist", outExtension: { ".js": ".mjs" }, banner: { js: "import { createRequire as __cr } from \"node:module\"; const require = __cr(import.meta.url);" } });
+console.log("hosts built:", ["react", "vue", "svelte", "angular", "angular-ssr"].join(", "));

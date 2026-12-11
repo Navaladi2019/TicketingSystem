@@ -6,8 +6,9 @@ import { test, expect } from "../fixtures.ts";
 
 for (const fw of ["react", "vue", "svelte", "angular"]) {
   test.describe(`S1 ${fw}`, () => {
-    // The hosts are not part of the root install: `npm run s1` installs and builds them. Without the build the spec has nothing to load.
-    test.skip(!existsSync(new URL(`../hosts/dist/${fw}.js`, import.meta.url)), "S1 hosts not built: run npm run s1");
+    // The hosts are not part of the root install: `make widget-hosts` (npm run s1:build) installs and builds them. Locally a missing build skips;
+    // in CI (CI is set) it fails, so the spike cannot go green by not running.
+    test.skip(!process.env.CI && !existsSync(new URL(`../hosts/dist/${fw}.js`, import.meta.url)), "S1 hosts not built: run npm run s1:build");
 
     test.beforeEach(async ({ request }) => {
       await request.post("/__reset");
