@@ -515,6 +515,16 @@ stories:
     evidence:
       - docs/acceptance/S62/README.md
       - docs/acceptance/S62/fresh-stack-run.txt
+  - id: S68
+    issue: TICK-1503
+    title: Group sync ignores outside users
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-11
+    verdict_comment: "TICK-1503 VERDICT: ACCEPTED; story PR #1270 into main"
+    evidence:
+      - docs/acceptance/S68/README.md
+      - docs/acceptance/S68/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story

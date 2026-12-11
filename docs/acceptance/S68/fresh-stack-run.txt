@@ -1,0 +1,245 @@
+S68 (TICK-1503) fresh-stack run, 2026-12-11, head d1c742ac39129592dfe440e154ab4b40935e01db. Times are UTC.
+Compose project nava-s68; images nava/*:d1c742ac3912, built from this head. jq is not installed on the host: node used in its place.
+
+##### SETUP (fresh-stack.sh + seed.sh): first and last lines
+Fri Dec 11 09:12:00 UTC 2026
+fresh-stack: no dev CA at deploy/compose/certs/ca.pem; running make dev-ca
+wrote development certificates to ../deploy/compose/certs
+fresh-stack: project nava-s68, images nava/*:d1c742ac3912
+...
+--------------------------------------+----------+-----------------+------------------------------------------------------------------
+ 00000000-0000-4000-8000-0000000000a1 | change   |               1 | d2b754f491dec0207b69fcb7c1591be830ed5c3f98d91cd669bcb566133ac889
+ 00000000-0000-4000-8000-0000000000a1 | incident |               1 | 00633a02a5716d48d8e84cba67642ebae026895cae0f58a77c1b218568667478
+ 00000000-0000-4000-8000-0000000000a1 | request  |               1 | 3f6a6b800e3ee5e4c5799aee9bbffaa4d390b9eed81f9e710516552ebed77e95
+ 00000000-0000-4000-8000-0000000000b1 | change   |               1 | d2b754f491dec0207b69fcb7c1591be830ed5c3f98d91cd669bcb566133ac889
+ 00000000-0000-4000-8000-0000000000b1 | incident |               1 | 00633a02a5716d48d8e84cba67642ebae026895cae0f58a77c1b218568667478
+ 00000000-0000-4000-8000-0000000000b1 | request  |               1 | 3f6a6b800e3ee5e4c5799aee9bbffaa4d390b9eed81f9e710516552ebed77e95
+(6 rows)
+
+seed: default incident ACL in A and B (nava-onboard reconcile-default-acl)
+{"time":"2026-12-11T09:25:22.673786376Z","level":"INFO","msg":"default acl published","tenant_id":"00000000-0000-4000-8000-0000000000a1"}
+{"time":"2026-12-11T09:25:22.722110359Z","level":"INFO","msg":"default acl published","tenant_id":"00000000-0000-4000-8000-0000000000b1"}
+{"time":"2026-12-11T09:25:22.72220099Z","level":"INFO","msg":"default acl reconcile done","published":2,"unchanged":0,"failed":0}
+                tenant                | incident_acl_version | default_acl 
+--------------------------------------+----------------------+-------------
+ 00000000-0000-4000-8000-0000000000a1 |                    1 | t
+ 00000000-0000-4000-8000-0000000000b1 |                    1 | t
+(2 rows)
+
+seed: field-index registry rows for the template-flagged fields in A and B
+                tenant                |   key    | field_key | value_type | state 
+--------------------------------------+----------+-----------+------------+-------
+ 00000000-0000-4000-8000-0000000000a1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000a1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000a1 | request  | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | change   | risk      | text       | ready
+ 00000000-0000-4000-8000-0000000000b1 | incident | priority  | num        | ready
+ 00000000-0000-4000-8000-0000000000b1 | request  | priority  | num        | ready
+(6 rows)
+
+seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
+seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
+seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
+EXIT 0
+Fri Dec 11 09:25:30 UTC 2026
+
+##### PART (a): S5 kit steps 4-6 (console clicks made through the Keycloak admin API)
+== S5 step 4: Alice signs in, /me
+{"display_name":"Alice A","group_paths":[{"id":"01a2646b-bd4b-7625-8207-57069b04d416","path":"/service-desk"}],"groups":["01a2646b-bd4b-7625-8207-57069b04d416"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-bd2d-7243-9cc3-d7f8550e7443"}
+
+200
+== S5 step 5: remove Alice from service-desk (admin API); sync; same token
+09:26:09
+ Container nava-s68-nava-groupsync-run-01d2fb34d874 Creating 
+ Container nava-s68-nava-groupsync-run-01d2fb34d874 Created 
+{"time":"2026-12-11T09:26:16.179806854Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:26:16.832118233Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:26:16.834367295Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-11T09:26:16.834598399Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+{"display_name":"Alice A","group_paths":[],"groups":[],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-bd2d-7243-9cc3-d7f8550e7443"}
+
+200
+09:26:18
+-- Bob (tenant B) at the same point
+{"display_name":"Bob B","group_paths":[{"id":"01a2646b-c0f9-785c-8135-5632cacb06a7","path":"/service-desk"}],"groups":["01a2646b-c0f9-785c-8135-5632cacb06a7"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000b1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-c0f1-79bf-9947-42aec31ca672"}
+
+200
+== S5 step 6: fresh token, disable Alice; new sign-in; sync; same token
+{"display_name":"Alice A","group_paths":[],"groups":[],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-bd2d-7243-9cc3-d7f8550e7443"}
+
+200
+09:26:21
+{"error":"invalid_grant","error_description":"Account disabled"}
+ Container nava-s68-nava-groupsync-run-295e842f8fc1 Creating 
+ Container nava-s68-nava-groupsync-run-295e842f8fc1 Created 
+{"time":"2026-12-11T09:26:28.528039214Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":1,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:26:29.129660712Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:26:29.131275878Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-11T09:26:29.131434015Z","level":"INFO","msg":"nava-groupsync --once done","tenants":2,"failed":0}
+{"type":"urn:nava:problem:tenant_unresolved","title":"Tenant unresolved","status":401,"code":"tenant_unresolved","detail":"The request could not be tied to a tenant.","instance":"urn:nava:request:ed4e52dbac1afcdd03985b28a5d0b445"}
+401
+09:26:31
+-- Bob
+{"display_name":"Bob B","group_paths":[{"id":"01a2646b-c0f9-785c-8135-5632cacb06a7","path":"/service-desk"}],"groups":["01a2646b-c0f9-785c-8135-5632cacb06a7"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000b1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-c0f1-79bf-9947-42aec31ca672"}
+
+200
+== S5 step 7 prep: re-enable Alice
+alice enabled=true
+
+##### PART (a): S5 step 7, make identity-attacks
+An earlier attempt hit the runner's 10-minute limit after the 14-row report passed; this is the complete second run.
+# CI-5 report: adversarial identity suite
+
+Generated by `make identity-attacks` (tools/ci/ci5report) on 2026-12-11T09:43:43Z, against the compose Keycloak, the production Keycloak adapter, and a platform database filled by one real group sync. ADR-001 Annex B CI-5; PLAN-001 task T19. The CI-5.06 negative fixture (the same tamper succeeding on Keycloak 26.1.2) runs in `make identity-attacks-fixture`.
+
+| # | Case | Test | Result | Time |
+|---|---|---|---|---|
+| CI-5.01 | a token naming zero organizations is refused | `TestCI5/IdentityResolver/[CI-5.01]_user_in_tenant_A's_groups_but_no_organization` | PASS | 0.0s |
+| CI-5.02 | a token naming two organizations is refused | `TestCI5/IdentityResolver/[CI-5.02]_organization:*_for_a_member_of_tenant-a_and_tenant-b` | PASS | 0.0s |
+| CI-5.03 | a token from an unknown issuer is refused | `TestCI5/IdentityResolver/[CI-5.03]_a_Keycloak-signed_token_of_realm_master` | PASS | 0.0s |
+| CI-5.04 | a token signed with realm X's key and iss=Y is refused | `TestCI5/Scenarios/[CI-5.04]_a_test-held_realm_key_signs_a_token_with_iss_of_realm_nava` | PASS | 5.5s |
+| CI-5.05 | an ID token used as an access token is refused | `TestCI5/IdentityResolver/[CI-5.05]_alice's_ID_token` | PASS | 0.0s |
+| CI-5.06 | the kc.org organization-picker tamper to a non-member organization is refused | `TestCI5/Scenarios/[CI-5.06]_kc.org_names_tenant-b_on_the_organization_picker` | PASS | 3.1s |
+| CI-5.07 | a brokered login asserting an existing user's email is refused | `TestCI5/Scenarios/[CI-5.07]_tenant_B's_IdP_asserts_alice's_email_and_username` | PASS | 1.5s |
+| CI-5.08 | an out-of-domain brokered user gets no tenant | `TestCI5/Scenarios/[CI-5.08]_tenant_A's_IdP_asserts_an_address_outside_tenant_A's_domains` | PASS | 3.0s |
+| CI-5.09 | an idp not bound to the tenant is refused | `TestCI5/IdentityResolver/[CI-5.09]_dave_brokered_through_idp-tenant-b,_which_tenant_B's_binding_does_not_list` | PASS | 0.1s |
+| CI-5.10 | a user federated to a foreign IdP is refused at login | `TestCI5/Scenarios/[CI-5.10]_a_tenant_A_user_linked_to_tenant_B's_IdP,_after_one_group_sync` | PASS | 4.0s |
+| CI-5.11 | a user federated to a foreign IdP is refused at invitation | `TestCI5/DirectoryAdmin/[CI-5.11]_tenant_A_invites_a_user_federated_to_tenant_B's_IdP` | PASS | 2.8s |
+| CI-5.12 | a duplicate (issuer, organization) binding is refused | `TestCI5/Scenarios/[CI-5.12]_tenant_B_binds_tenant_A's_organization` | PASS | 0.0s |
+| CI-5.13 | tenant B's admin, with full rights in B, gets no token accepted for tenant A | `TestCI5/Scenarios/[CI-5.13]_tenant_B's_admin_reaches_for_tenant_A` | PASS | 2.5s |
+| CI-5.14 | allowed: an in-domain brokered user gets the organization and idp | `TestCI5/Scenarios/[CI-5.14]_carol_brokered_through_idp-tenant-a` | PASS | 0.0s |
+
+**All 14 CI-5 cases pass.**
+
+-- last lines of the command
+    120.5s  TestUnverifiedUpstreamEmailNotPlaced  identitystack
+    111.1s  TestExpiredInviteNotLinked  identitystack
+    101.5s  TestUninvitedLocalUserNotLinked  identitystack
+suiteran: FAIL: github.com/Navaladi2019/TicketingSystem/internal/identitystack TestConsoleClientRequiresPKCEAfterTheRealmUpgrade, github.com/Navaladi2019/TicketingSystem/internal/identitystack TestHostClientsRequirePKCE, github.com/Navaladi2019/TicketingSystem/internal/identitystack TestRealmUpgradeBringsPreS23RealmToTheShippedFile, github.com/Navaladi2019/TicketingSystem/internal/identitystack TestRealmUpgradeChangesNothingOnAFreshS23Realm, github.com/Navaladi2019/TicketingSystem/internal/identitystack
+exit status 1
+make: *** [make/identity.mk:33: identity-attacks] Error 1
+EXIT 2
+Fri Dec 11 09:53:08 UTC 2026
+
+-- failed tests: every one says 'realm-upgrade: FAILED: fetch failed'. Node on this host resolves localhost to ::1 only; Keycloak publishes 127.0.0.1 only (ECONNREFUSED ::1:18081).
+-- the same tests with NAVA_TEST_KEYCLOAK_URL=http://127.0.0.1:18081
+--- PASS: TestConsoleClientRequiresPKCEAfterTheRealmUpgrade (12.06s)
+--- PASS: TestHostClientsRequirePKCE (2.87s)
+    --- PASS: TestHostClientsRequirePKCE/created_by_EnsureHostClient (0.77s)
+    --- PASS: TestHostClientsRequirePKCE/registered_earlier,_after_the_realm_upgrade_step (2.10s)
+--- PASS: TestRealmUpgradeBringsPreS23RealmToTheShippedFile (11.97s)
+--- PASS: TestRealmUpgradeChangesNothingOnAFreshS23Realm (9.71s)
+PASS
+ok  	github.com/Navaladi2019/TicketingSystem/internal/identitystack	52.324s
+EXIT 0
+
+##### PART (b): README code blocks, run verbatim. The sync lists 44 tenants because step 7's suite also creates some; 'group sync applied' lines kept for A and B only.
+== (b) step 1  09:55:44
+ Container nava-s68-nava-groupsync-run-0de990d884b6 Creating 
+ Container nava-s68-nava-groupsync-run-0de990d884b6 Created 
+{"time":"2026-12-11T09:55:59.162027395Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-11T09:55:59.162360519Z","level":"INFO","msg":"nava-groupsync --once done","tenants":44,"failed":0}
+== (b) step 2  09:55:59
+BEGIN
+SET
+ALTER TABLE
+ALTER TABLE
+INSERT 0 2
+COMMIT
+              tenant_id               |                  id                  |   kind   | keycloak_user_id |         email          | enabled 
+--------------------------------------+--------------------------------------+----------+------------------+------------------------+---------
+ 00000000-0000-4000-8000-0000000000a1 | 00000000-0000-4000-8000-0000000068a1 | external |                  | outside-a@example.test | t
+ 00000000-0000-4000-8000-0000000000b1 | 00000000-0000-4000-8000-0000000068b1 | external |                  | outside-b@example.test | t
+(2 rows)
+
+ xmin  |              tenant_id               |                  id                  | keycloak_user_id |         email          | enabled | federated_links |           synced_at           | deleted_at |   kind   | display_name 
+-------+--------------------------------------+--------------------------------------+------------------+------------------------+---------+-----------------+-------------------------------+------------+----------+--------------
+ 30069 | 00000000-0000-4000-8000-0000000000a1 | 00000000-0000-4000-8000-0000000068a1 |                  | outside-a@example.test | t       |                 | 2026-12-11 09:56:01.886698+00 |            | external | 
+ 30069 | 00000000-0000-4000-8000-0000000000b1 | 00000000-0000-4000-8000-0000000068b1 |                  | outside-b@example.test | t       |                 | 2026-12-11 09:56:01.886698+00 |            | external | 
+(2 rows)
+
+== (b) step 3  09:56:03
+ Container nava-s68-nava-groupsync-run-37cb9e14a1c5 Creating 
+ Container nava-s68-nava-groupsync-run-37cb9e14a1c5 Created 
+{"time":"2026-12-11T09:56:18.822184064Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-11T09:56:18.822347167Z","level":"INFO","msg":"nava-groupsync --once done","tenants":44,"failed":0}
+{"display_name":"Jo A","group_paths":[{"id":"01a2646b-bd4b-7625-8207-57069b04d416","path":"/service-desk"}],"groups":["01a2646b-bd4b-7625-8207-57069b04d416"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a26488-19b6-79b7-b47d-f6f9d9c76eb9"}
+
+200
+UNCHANGED
+== (b) step 4  09:56:22
+{"display_name":"Alice A","group_paths":[{"id":"01a2646b-bd4b-7625-8207-57069b04d416","path":"/service-desk"}],"groups":["01a2646b-bd4b-7625-8207-57069b04d416"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000a1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-bd2d-7243-9cc3-d7f8550e7443"}
+
+200
+{"display_name":"Bob B","group_paths":[{"id":"01a2646b-c0f9-785c-8135-5632cacb06a7","path":"/service-desk"}],"groups":["01a2646b-c0f9-785c-8135-5632cacb06a7"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000b1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-c0f1-79bf-9947-42aec31ca672"}
+
+200
+ enabled | tombstoned | groups 
+---------+------------+--------
+ t       | f          |      1
+(1 row)
+
+== (b) step 5  09:56:26
+ Container nava-s68-nava-groupsync-run-ce111e71f87a Creating 
+ Container nava-s68-nava-groupsync-run-ce111e71f87a Created 
+{"time":"2026-12-11T09:56:38.216635172Z","level":"INFO","msg":"largest live org-unit tree","tenant_id":"00000000-0000-4000-8000-0000000000a1","live_org_units":6}
+{"time":"2026-12-11T09:56:38.216762661Z","level":"INFO","msg":"nava-groupsync --once done","tenants":44,"failed":0}
+== (b) step 6  09:56:39
+{"type":"urn:nava:problem:tenant_unresolved","title":"Tenant unresolved","status":401,"code":"tenant_unresolved","detail":"The request could not be tied to a tenant.","instance":"urn:nava:request:8ad71f1eec81c619465125ca01f25e4d"}
+401
+{"display_name":"Bob B","group_paths":[{"id":"01a2646b-c0f9-785c-8135-5632cacb06a7","path":"/service-desk"}],"groups":["01a2646b-c0f9-785c-8135-5632cacb06a7"],"idp_alias":"","tenant_display_name":null,"tenant_id":"00000000-0000-4000-8000-0000000000b1","tenant_time_zone":"UTC","time_zone":null,"user_id":"01a2646b-c0f1-79bf-9947-42aec31ca672"}
+
+200
+ enabled | tombstoned | groups 
+---------+------------+--------
+ f       | t          |      0
+(1 row)
+
+UNCHANGED
+-- applied lines, A and B
+{"time":"2026-12-11T09:55:51.522406604Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:55:51.910848328Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:56:10.851255453Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":1,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:56:11.103885557Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:56:30.956587626Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000a1","principals_written":0,"principals_tombstoned":1,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":1,"org_subtree_max":2,"org_closure_rows":8,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+{"time":"2026-12-11T09:56:31.202086385Z","level":"INFO","msg":"group sync applied","tenant_id":"00000000-0000-4000-8000-0000000000b1","principals_written":0,"principals_tombstoned":0,"groups_written":0,"groups_deleted":0,"org_units_written":0,"org_units_deleted":0,"org_members_written":0,"org_members_removed":0,"org_subtree_max":1,"org_closure_rows":4,"org_closure_rebuilt":false,"org_closure_unrooted":0,"ignored_outside_subtree":0}
+
+##### EXTRA: what role nava_groupsync sees as tenant A, then B (2 external rows exist)
+    rolname     | rolbypassrls 
+----------------+--------------
+ nava_groupsync | f
+(1 row)
+
+         policyname          |  cmd   | permissive |      roles       |                                                         qual                                                          
+-----------------------------+--------+------------+------------------+-----------------------------------------------------------------------------------------------------------------------
+ principals_groupsync_select | SELECT | PERMISSIVE | {nava_groupsync} | ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))
+ principals_insert           | INSERT | PERMISSIVE | {nava_groupsync} | 
+ principals_update           | UPDATE | PERMISSIVE | {nava_groupsync} | ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))
+(3 rows)
+
+ total_external 
+----------------
+              2
+(1 row)
+
+              set_config              
+--------------------------------------
+ 00000000-0000-4000-8000-0000000000a1
+(1 row)
+
+SET
+ kind | count 
+------+-------
+ user |    12
+(1 row)
+
+              set_config              
+--------------------------------------
+ 00000000-0000-4000-8000-0000000000b1
+(1 row)
+
+ kind | count 
+------+-------
+ user |     3
+(1 row)
+

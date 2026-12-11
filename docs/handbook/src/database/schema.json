@@ -4067,6 +4067,16 @@
       ],
       "policies": [
         {
+          "name": "principals_groupsync_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_groupsync"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))",
+          "check": ""
+        },
+        {
           "name": "principals_insert",
           "command": "INSERT",
           "roles": [
@@ -4074,14 +4084,13 @@
           ],
           "permissive": true,
           "using": "",
-          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))"
         },
         {
           "name": "principals_select",
           "command": "SELECT",
           "roles": [
             "nava_app",
-            "nava_groupsync",
             "nava_worker"
           ],
           "permissive": true,
@@ -4095,8 +4104,8 @@
             "nava_groupsync"
           ],
           "permissive": true,
-          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
-          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))"
         }
       ]
     },
