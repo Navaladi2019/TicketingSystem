@@ -28,7 +28,7 @@ erDiagram
 | Point | How |
 |---|---|
 | Existing rows | NULL in every new column. No table rewrite. |
-| `categories` | `json` plus a checksum, as `schema` is: stored byte for byte. Three checks: both columns NULL or both set, the checksum matches, at most 65,536 bytes. The checks do not require a JSON object; the publish does (D1). |
+| `categories` | `json` plus a checksum, as `schema` is: stored byte for byte. Four checks: a JSON object, both columns NULL or both set, the checksum matches, at most 65,536 bytes. |
 | Who writes `categories` | `nava_app`, on INSERT. `nava_onboard` could, through its whole-table INSERT on the tenant it is provisioning. No role updates a version. |
 | Who writes `dormant_data` | `nava_app` and `nava_worker`. An update needs an audit entry in the same transaction (`records_audit_commit_check`). It is not a payload column, so it stays out of `metadata.PayloadColumns` and the entry's content. |
 | Who reads them | `nava_app` and `nava_worker`. Not `nava_audit_reader`. |
