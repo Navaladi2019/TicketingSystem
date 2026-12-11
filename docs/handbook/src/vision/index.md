@@ -27,7 +27,7 @@ This table is the intent. What is built is in the next section. The three record
 
 ## Intent and delivered
 
-Checked against `main` on 2026-11-13. "Delivered" means it works on `main`. Nothing is described as working unless it is in the "Delivered on `main`" column.
+Checked against `main` on 2026-12-11. "Delivered" means it works on `main`. Nothing is described as working unless it is in the "Delivered on `main`" column.
 
 | Capability | Delivered on `main` | Not built yet |
 |---|---|---|
@@ -39,7 +39,7 @@ Checked against `main` on 2026-11-13. "Delivered" means it works on `main`. Noth
 | Tenants, groups and users | An operator onboards a tenant with one API call ([S4](../stories/s4.md), [tour step 1](../tour/01-onboard-a-tenant.md)). Groups, users and organisation units arrive as a sync from the identity provider and apply within 10 minutes ([S5](../stories/s5.md), tour steps [3](../tour/03-create-groups.md), [4](../tour/04-add-users-to-groups.md) and [5](../tour/05-organisation-units.md)). | A platform API to manage groups and users. |
 | Tenant isolation | A query without the right tenant returns nothing ([S2](../stories/s2.md)). | |
 | Audit log and export | One audit log, hash-chained per tenant, and a filtered export an auditor can verify offline ([S13](../stories/s13.md), [S16](../stories/s16.md), [tour step 10](../tour/10-audit.md), [audit](../database/audit.md)). | |
-| User interface | A web [console](../system/console.md) with a [requester portal](../system/console-portal.md), and a [widget](../operations/embedding.md) that shows records on another company's page. | The requester's screens on another company's page ([S51](../stories/s51.md), in progress). |
+| User interface | A web [console](../system/console.md) with a [requester portal](../system/console-portal.md), a [widget](../operations/embedding.md) that shows records on another company's page, and the [requester's screens on another company's page](../operations/requester-widget.md) ([S51](../stories/s51.md)). | The console's workspace (S48) and admin (S49) areas. |
 | Embedding SDK | A [TypeScript SDK](../operations/sdk.md) over the API. | |
 
 ## Embedding

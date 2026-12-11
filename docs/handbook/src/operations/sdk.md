@@ -43,13 +43,13 @@ const client = createClient({ baseUrl: "http://127.0.0.1:18080", getToken: async
 | `records.comments.list(type, id, { cursor, limit })` | `GET /api/v1/records/{entity}/{id}/comments` | one page, oldest first; a caller without the `internal` right gets public comments only (S47) |
 | `records.comments.add(type, id, body, { visibility, idempotencyKey })` | `POST /api/v1/records/{entity}/{id}/comments` | `public` unless you say `internal` (S47) |
 | `records.transitions.list(type, id, { acceptLanguage })` | `GET /api/v1/records/{entity}/{id}/transitions` | the moves the caller may make now, as `[{ to, label }]`; maybe empty (S51) |
-| `records.transitions.take(type, id, to, { version, comment, idempotencyKey })` | `POST /api/v1/records/{entity}/{id}/transitions` | changes the state only; returns `{ record_id, state, version }` (S51) |
+| `records.transitions.take(type, id, to, { version, comment, idempotencyKey })` | `POST /api/v1/records/{entity}/{id}/transitions` | moves the record to `to`; an optional `comment` is added as a public comment in the same transaction, before the move (if either fails, neither happens); returns `{ record_id, state, version }` only (S51) |
 | `entityTypes.list({ cursor, limit })` | `GET /api/v1/entity-types` | one page, ordered by key (S47) |
 | `entityTypes.capabilities(key)` | `GET /api/v1/entity-types/{key}/capabilities` | what the caller may do with the type; a hint for a screen (S47) |
 
 <!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord,listRecordComments,addRecordComment,listRecordTransitions,transitionRecord,listEntityTypes,getEntityTypeCapabilities -->
 
-History, attachments, entity types and admin calls are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
+`records.history(type, id, { cursor, limit })` returns one page of a record's change history, newest first, shaped by the caller's field masks, and `principals.list(ids)` returns display names for up to 100 ids (ids outside the caller's tenant are absent). Attachments, entity types and admin calls are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
 
 ## List totals: `describeTotal`
 

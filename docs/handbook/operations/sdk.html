@@ -81,7 +81,7 @@ const client = createClient({ baseUrl: &quot;http://127.0.0.1:18080&quot;, getTo
 <tr>
 <td><code>records.transitions.take(type, id, to, { version, comment, idempotencyKey })</code></td>
 <td><code>POST /api/v1/records/{entity}/{id}/transitions</code></td>
-<td>changes the state only; returns <code>{ record_id, state, version }</code> (S51)</td>
+<td>moves the record to <code>to</code>; an optional <code>comment</code> is added as a public comment in the same transaction, before the move (if either fails, neither happens); returns <code>{ record_id, state, version }</code> only (S51)</td>
 </tr>
 <tr>
 <td><code>entityTypes.list({ cursor, limit })</code></td>
@@ -167,7 +167,7 @@ const client = createClient({ baseUrl: &quot;http://127.0.0.1:18080&quot;, getTo
 </tr>
 </tbody>
 </table>
-<p>History, attachments, entity types and admin calls are not in the v1 layer; the generated types for them are exported (<code>paths</code>, <code>components</code>, <code>operations</code>) and <code>createRawClient(baseUrl)</code> gives the raw generated client.</p>
+<p><code>records.history(type, id, { cursor, limit })</code> returns one page of a record's change history, newest first, shaped by the caller's field masks, and <code>principals.list(ids)</code> returns display names for up to 100 ids (ids outside the caller's tenant are absent). Attachments, entity types and admin calls are not in the v1 layer; the generated types for them are exported (<code>paths</code>, <code>components</code>, <code>operations</code>) and <code>createRawClient(baseUrl)</code> gives the raw generated client.</p>
 <h2 id="list-totals-describetotal">List totals: <code>describeTotal</code></h2>
 <p>A list page's <code>total</code> is <code>integer | null</code> and <code>total_state</code> is <code>exact</code>, <code>capped</code> or <code>unknown</code> (<a href="../adr/adr-006-a2.html">ADR-006-A2</a> A2-1; <code>total_capped</code> is deprecated). <code>unknown</code> means the count ran out of its time budget: the page is complete, <code>total</code> is <code>null</code>, and it must never be shown as 0. <code>describeTotal</code> (<code>sdk/ts/src/total.ts</code>, added in S21 by TICK-1050) turns a page into text:</p>
 <pre><code class="language-js">import { describeTotal } from &quot;@nava/sdk&quot;;
