@@ -20,7 +20,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">Go toolchain and setup</h1>
-<p>The Go version every module builds with, what a developer installs to build and test without the stack, and where the version is pinned. Go 1.27.4 is on <code>main</code> (TICK-961).</p>
+<p>The Go version every module builds with, what a developer installs to build and test without the stack, and where the version is pinned. Go 1.27 came with TICK-961; 1.27.5 with TICK-1518.</p>
 <h2 id="the-version">The version</h2>
 <table>
 <thead>
@@ -35,24 +35,24 @@
 <tr>
 <td>Platform (<code>go.mod</code>, root)</td>
 <td><code>go 1.27.0</code></td>
-<td><code>go1.27.4</code></td>
-<td><code>golang:1.27.4-alpine</code> (every <code>deploy/compose/*/Dockerfile</code>)</td>
+<td><code>go1.27.5</code></td>
+<td><code>golang:1.27.5-alpine</code> (every <code>deploy/compose/*/Dockerfile</code>)</td>
 </tr>
 <tr>
 <td><code>temporal-server</code></td>
 <td><code>go 1.27.0</code></td>
-<td><code>go1.27.4</code></td>
-<td><code>golang:1.27.4-bookworm</code></td>
+<td><code>go1.27.5</code></td>
+<td><code>golang:1.27.5-bookworm</code></td>
 </tr>
 <tr>
 <td><code>tools/navalint</code>, <code>tools/workflowcheck</code></td>
 <td><code>go 1.27.0</code> (each in its own <code>go.mod</code>)</td>
-<td><code>go1.27.4</code></td>
+<td><code>go1.27.5</code></td>
 <td>not built into an image; <code>task lint</code> runs them. A toolchain bump edits these two <code>go.mod</code> files too</td>
 </tr>
 </tbody>
 </table>
-<p><code>go 1.27.0</code> is the floor: an older Go refuses to build the module. The <code>toolchain</code> line makes Go 1.21 or later download and use go1.27.4 when the installed Go is older (<code>GOTOOLCHAIN=auto</code>, the default). The reason for every raise is in <code>docs/pins.md</code> ("Toolchain and CI tools").</p>
+<p><code>go 1.27.0</code> is the floor: an older Go refuses to build the module. The <code>toolchain</code> line makes Go 1.21 or later download and use go1.27.5 when the installed Go is older (<code>GOTOOLCHAIN=auto</code>, the default). The reason for every raise is in <code>docs/pins.md</code> ("Toolchain and CI tools").</p>
 <p>CI never names a version. Every Go job reads it from <code>go-version-file: go.mod</code> (or <code>temporal-server/go.mod</code>), and the pinned-tools cache key ends in <code>-go&lt;version&gt;</code>, so a toolchain bump rebuilds <code>golangci-lint</code> and <code>govulncheck</code> with the new Go. <code>.golangci.yml</code> sets <code>run.go: &quot;1.27&quot;</code>.</p>
 <h2 id="scanned-go-is-shipped-go">Scanned Go is shipped Go</h2>
 <p>The <code>toolchain</code> line of a module's <code>go.mod</code> must equal the version in every <code>FROM golang:</code> of that module: <code>temporal-server/Dockerfile</code> for <code>temporal-server</code>, the seven <code>deploy/compose/nava-*/Dockerfile</code> for the root module (ADR-001-E4 contract rule 8). govulncheck judges the standard library of the <code>toolchain</code> Go; the image ships the Go of its <code>FROM</code> line (the <code>golang</code> images set <code>GOTOOLCHAIN=local</code>). <code>make check-pins</code> fails when they differ, and <code>TestScannedToolchainIsTheShippedToolchain</code> (<code>tools/ci/checkpins</code>, V-5) is red on a lowered Dockerfile. A toolchain bump therefore edits <code>go.mod</code> and every Dockerfile of the module in one pull request.</p>
@@ -69,7 +69,7 @@
 <tbody>
 <tr>
 <td>Go</td>
-<td>1.27.4 (or any Go ≥ 1.21 with <code>GOTOOLCHAIN=auto</code>)</td>
+<td>1.27.5 (or any Go ≥ 1.21 with <code>GOTOOLCHAIN=auto</code>)</td>
 <td>everything</td>
 </tr>
 <tr>
@@ -99,7 +99,7 @@
 </tr>
 </tbody>
 </table>
-<pre><code class="language-sh">go version                 # go1.27.4, or older with the toolchain downloaded on first use
+<pre><code class="language-sh">go version                 # go1.27.5, or older with the toolchain downloaded on first use
 task build                 # bin/nava-core and bin/nava
 task test                  # every test with the race detector, navalint&#x27;s included
 task lint                  # golangci-lint, navalint (uuidv7 among them), workflowcheck, adrgate, compat
@@ -141,7 +141,7 @@ task lint                  # golangci-lint, navalint (uuidv7 among them), workfl
 <section class="backlinks"><h2>Also named by</h2>
 <h3>Story GO127</h3><ul><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/id-generation.html">Id generation</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 943a7cece474 (2026-12-11)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ b59e873449af (2026-12-11)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
