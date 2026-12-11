@@ -108,6 +108,21 @@ catalogue gate checks the 15 new ones.
 
 Policy names are `<table>_select` (TO `nava_app`, `nava_groupsync`) and
 `<table>_insert`, `_update`, `_delete` (TO `nava_groupsync`).
+
+`principals` differs since ADR-017 D2 (TICK-1510,
+`db/migrations/20261210205000_principals_hide_outside_users.sql`): outside
+users (`kind = 'external'`) are out of group sync's reach. `T` is the tenant
+predicate above.
+
+| Policy | Command, role | Predicate |
+| --- | --- | --- |
+| `principals_select` | SELECT, `nava_app`, `nava_worker` | `T` |
+| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
+| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
+| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
+
+The last three are pinned in `internal/db/catalog/policy.go`.
+
 `group_members` has no UPDATE grant or policy. `UPDATE` never covers a key
 column: sync re-keys a row by deleting and inserting it, so a bug cannot
 point an existing id at a different Keycloak user (`TestT16WriteGrants`).

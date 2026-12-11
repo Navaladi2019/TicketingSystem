@@ -24,6 +24,8 @@ export interface ListOptions {
   /** `filter[<property>]=value`; an array becomes `filter[<property>][in]=a,b`; an object of bounds becomes `filter[<property>][gte]=...`. */
   filter?: Record<string, Scalar | Scalar[] | RangeFilter>;
   pageSize?: number;
+  /** `sort=<property>` or `sort=-<property>` (descending); the default is `-updated_at`. */
+  sort?: string;
   /** Start after this cursor (`listPage` only; `list` follows cursors itself). */
   cursor?: string;
 }
@@ -80,7 +82,8 @@ export interface NavaClient {
     listPage(type: string, opts?: ListOptions): Promise<RecordPage>;
     get(type: string, id: string): Promise<{ record: NavaRecord; version: number }>;
     create(type: string, data: Record<string, unknown>, opts?: { idempotencyKey?: string }): Promise<NavaRecord>;
-    update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
+    /** A merge patch on `data` and/or the new `state` (a state change alone sends no `data`). `version` goes in `If-Match`. */
+    update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number; state?: string }): Promise<NavaRecord>;
     /** One page of a record's change history, newest first, shaped by the caller's field masks. */
     history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
     /** A record's comments, oldest first. A caller without the ACL op `internal` gets public comments only. */
@@ -110,10 +113,11 @@ export interface NavaClient {
   };
 }
 
-function serializeQuery(q: { limit?: number; cursor?: string; filter?: ListOptions["filter"] }): string {
+function serializeQuery(q: { limit?: number; cursor?: string; sort?: string; filter?: ListOptions["filter"] }): string {
   const p = new URLSearchParams();
   if (q.limit !== undefined) p.append("limit", String(q.limit));
   if (q.cursor !== undefined) p.append("cursor", q.cursor);
+  if (q.sort !== undefined) p.append("sort", q.sort);
   for (const [prop, val] of Object.entries(q.filter ?? {})) {
     if (Array.isArray(val)) p.append(`filter[${prop}][in]`, val.join(","));
     else if (val === null || val === undefined) continue;
@@ -153,7 +157,7 @@ export function createClient(opts: ClientOptions): NavaClient {
   }
 
   async function listPage(type: string, o: ListOptions = {}): Promise<RecordPage> {
-    const q = { limit: o.pageSize, cursor: o.cursor, filter: o.filter };
+    const q = { limit: o.pageSize, cursor: o.cursor, sort: o.sort, filter: o.filter };
     const r = await api.GET("/api/v1/records/{entity}", {
       params: { path: { entity: type } },
       querySerializer: () => serializeQuery(q),
@@ -226,7 +230,7 @@ export function createClient(opts: ClientOptions): NavaClient {
             path: { entity: type, id },
             header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": globalThis.crypto.randomUUID() },
           },
-          body: { data: patch },
+          body: { ...(o.state !== undefined && Object.keys(patch).length === 0 ? {} : { data: patch }), ...(o.state !== undefined ? { state: o.state } : {}) },
           headers: { "Content-Type": "application/merge-patch+json" },
         });
         return check(r).data;

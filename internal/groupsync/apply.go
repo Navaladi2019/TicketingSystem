@@ -403,7 +403,9 @@ type principalRow struct {
 // tombstoned), and it is reported in st.IntegrationsRefused. Sync never
 // turns a person into an integration principal or back.
 func applyPrincipals(ctx context.Context, tx pgx.Tx, tid string, users []identity.DirectoryUser, kinds map[string]string, bound map[string]bool, now time.Time, st *stats) (map[string]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT id, keycloak_user_id, email, enabled, federated_links, deleted_at IS NOT NULL, kind, display_name FROM principals WHERE tenant_id = $1::uuid`, tid)
+	// An outside user has no Keycloak id; row-level security hides it too
+	// (ADR-017 D2).
+	rows, err := tx.Query(ctx, `SELECT id, keycloak_user_id, email, enabled, federated_links, deleted_at IS NOT NULL, kind, display_name FROM principals WHERE tenant_id = $1::uuid AND keycloak_user_id IS NOT NULL`, tid)
 	if err != nil {
 		return nil, fmt.Errorf("read principals: %w", err)
 	}

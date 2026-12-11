@@ -22,6 +22,10 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES T1,
 > **Corrected by [[ADR-013-E4-refused-sign-in-stops]]** (ACCEPTED 2026-12-10): D3 sign-in redirect. A session the API never accepted ends on an error screen.
 >
 > **Corrected by [[ADR-013-E5-blank-fields-on-the-ticket-page]]** (ACCEPTED 2026-12-11): D5 "renders only keys that are present". The workspace ticket page draws blank fields the user may read and write.
+>
+> **Corrected by [[ADR-013-E6-save-again-after-412]]** (ACCEPTED 2026-12-11): E5. After a `412`, the workspace ticket page saves again once if only other fields changed.
+
+> **Amended by [[ADR-013-A2-no-group-queue]]** (ACCEPTED 2026-12-11): D8 gains a "No group" queue view, and tenant admins can move a ticket to any group.
 
 > **Invariants source.** The project description is empty. Checked against I1–I9 in [[ADR-001-platform-blueprint]] §1 (I8 as amended by ADR-012 D12).
 
