@@ -103,6 +103,7 @@ export class NavaRequest extends V2Element {
       } catch (err) {
         if (!current()) return false;
         const p = this.emitError(err);
+        if (!current()) return false; // a nava-error listener may sign out
         if (p instanceof NavaProblem && p.status === 404) {
           notFound();
           return false;
@@ -195,6 +196,7 @@ export class NavaRequest extends V2Element {
       } catch (err) {
         if (!current()) return;
         const p = this.emitError(err);
+        if (!current()) return; // a nava-error listener may sign out
         if (p instanceof NavaProblem && p.status === 404) return notFound();
         if (p instanceof NavaProblem && (p.status === 403 || p.status === 412)) {
           say(p.status === 412 ? "This request changed. It has been refreshed." : "You can no longer do that.");
@@ -225,14 +227,16 @@ export class NavaRequest extends V2Element {
       try {
         const added = await client.records.comments.add(entity, id, body, { visibility: "public", idempotencyKey: commentAttempt.key });
         commentAttempt = undefined;
+        if (!current()) return; // signed out while sending: the next user's host hears nothing of it
         this.emit("nava-commented", { entity, record_id: id, comment_id: added.id });
-        if (!current()) return;
+        if (!current()) return; // a listener may have signed out
         if (textarea.value.trim() === body) textarea.value = ""; // text typed while sending stays
         await reload();
         if (current()) textarea.focus();
       } catch (err) {
         if (!current()) return;
         const p = this.emitError(err);
+        if (!current()) return; // a nava-error listener may sign out
         if (p instanceof NavaProblem && p.status === 404) return notFound();
         if (p instanceof NavaProblem && (p.status === 403 || p.status === 412)) {
           say(p.status === 412 ? "This request changed. It has been refreshed." : "You can no longer comment.");
