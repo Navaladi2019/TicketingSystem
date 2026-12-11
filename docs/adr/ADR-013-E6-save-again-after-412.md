@@ -15,7 +15,7 @@ deciders: "Solution Architect (author). Review requested: Technical Architect; S
 
 # ADR-013 erratum E6: save again when someone else changed only other fields
 
-> **Status: PROPOSED** on 2026-12-11 by the Solution Architect (TICK-1528).
+> **Status: PROPOSED** on 2026-12-11 by the Solution Architect (TICK-1528, PR #1267).
 >
 > **Invariants source.** The project description lists no invariants, so this is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1.
 
