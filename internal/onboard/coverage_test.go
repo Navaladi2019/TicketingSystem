@@ -119,7 +119,7 @@ func TestOnboardStepFailuresStopTheRun(t *testing.T) {
 		{"domain linked in keycloak", func(_ *errStore, d *fakeDir) { d.createErr = keycloak.ErrDomainLinked }, func(e error) bool { return errors.Is(e, ErrDomainClaimed) }},
 		{"idp refused", func(_ *errStore, d *fakeDir) { d.createErr = identity.ErrInvalidInput }, func(e error) bool {
 			var fe *FieldError
-			return errors.As(e, &fe) && fe.Pointer == "/identity_provider"
+			return errors.As(e, &fe) && fe.Pointer == "/identity_provider/config"
 		}},
 		{"create fails", func(_ *errStore, d *fakeDir) { d.createErr = boom }, func(e error) bool { return errors.Is(e, boom) }},
 		{"bind", func(s *errStore, _ *fakeDir) { s.failOnce = boom }, func(e error) bool { return errors.Is(e, boom) }},
@@ -196,7 +196,9 @@ func TestOnboardDomainOwnedByAnotherTenantIsRefused(t *testing.T) {
 func TestBuildSpecRefusals(t *testing.T) {
 	t.Parallel()
 	base := func() IdPRequest {
-		return IdPRequest{ProviderID: "oidc", DisplayName: "Acme", Config: map[string]string{"clientId": "c"}}
+		return IdPRequest{ProviderID: "oidc", DisplayName: "Acme", Config: map[string]string{
+			"clientId": "c", "authorizationUrl": "https://93.184.216.34/auth", "tokenUrl": "https://93.184.216.34/token", "jwksUrl": "https://93.184.216.34/jwks",
+		}}
 	}
 	many := map[string]string{}
 	for i := range maxConfigKeys + 1 {
@@ -376,5 +378,57 @@ func TestRegistryDatabaseErrorsAreNotAbsence(t *testing.T) {
 	}
 	if got, err := r.BoundIdPAliases(t.Context(), uuid.New()); err == nil || len(got) != 0 {
 		t.Errorf("BoundIdPAliases = %v, %v: a dead database must not read as 'no aliases'", got, err)
+	}
+}
+
+// TICK-1485: useJwksUrl is pinned for OIDC; required settings are refused
+// when missing or blank.
+func TestBuildSpecPinsUseJwksUrlAndRequiresSettings(t *testing.T) {
+	t.Parallel()
+	oidc := func() map[string]string {
+		return map[string]string{
+			"clientId": "c", "clientSecret": "s", "authorizationUrl": "https://93.184.216.34/auth",
+			"tokenUrl": "https://93.184.216.34/token", "jwksUrl": "https://93.184.216.34/jwks",
+		}
+	}
+	saml := func() map[string]string {
+		return map[string]string{
+			"entityId": "e", "singleSignOnServiceUrl": "https://93.184.216.34/sso", "signingCertificate": "MIIB",
+		}
+	}
+	for _, v := range []string{"", "false", "true"} {
+		cfg := oidc()
+		if v != "" {
+			cfg["useJwksUrl"] = v
+		}
+		spec, ptr := buildSpec(t.Context(), okResolver, nil, IdPRequest{ProviderID: "oidc", Config: cfg})
+		if ptr != "" || spec.Config["useJwksUrl"] != "true" {
+			t.Errorf("oidc useJwksUrl=%q: spec %v, ptr %q", v, spec.Config, ptr)
+		}
+	}
+	spec, ptr := buildSpec(t.Context(), okResolver, nil, IdPRequest{ProviderID: "saml", Config: saml()})
+	if _, has := spec.Config["useJwksUrl"]; ptr != "" || has {
+		t.Errorf("saml: spec %v, ptr %q", spec.Config, ptr)
+	}
+	for _, tc := range []struct {
+		provider string
+		cfg      func() map[string]string
+		keys     []string
+	}{
+		{"oidc", oidc, []string{"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"}},
+		{"saml", saml, []string{"entityId", "singleSignOnServiceUrl", "signingCertificate"}},
+	} {
+		for _, k := range tc.keys {
+			for name, mut := range map[string]func(map[string]string){
+				"missing": func(c map[string]string) { delete(c, k) },
+				"blank":   func(c map[string]string) { c[k] = "  " },
+			} {
+				cfg := tc.cfg()
+				mut(cfg)
+				if _, ptr := buildSpec(t.Context(), okResolver, nil, IdPRequest{ProviderID: tc.provider, Config: cfg}); ptr != "/identity_provider/config" {
+					t.Errorf("%s %s %s: ptr = %q", tc.provider, k, name, ptr)
+				}
+			}
+		}
 	}
 }
