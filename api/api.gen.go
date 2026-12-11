@@ -705,7 +705,7 @@ type AuditEntry struct {
 	// ContentSha256 Lowercase hex.
 	ContentSha256 *string `json:"content_sha256,omitempty"`
 
-	// Diff The RFC 6902 patch as this reader may see it. Absent when the entry has none or it was erased.
+	// Diff The RFC 6902 patch as this reader may see it. Absent when the entry has none or it was erased. In an update to a ticket, a change at a category field means the server also set aside and restored category fields (ADR-015 D5), so some changes in this diff are the server's.
 	Diff *json.RawMessage `json:"diff,omitempty"`
 
 	// DiffNulEscaped True when the previous value this diff was built from had each NUL character escaped to the text `\u0000` first, because the database cannot store NUL (ADR-004-E10). Sealed into the entry's hash.
@@ -911,13 +911,19 @@ type EntityTypeSummaryNumberingMode string
 // EntityTypeVersion defines model for EntityTypeVersion.
 type EntityTypeVersion struct {
 	// Backfill The type's newest schema backfill job (ADR-009 D10). `remaining` is the job's pending rows plus its failure rows, counted up to 1,001: 1,001 means more than 1,000.
-	Backfill *BackfillStatus         `json:"backfill,omitempty"`
-	Compat   EntityTypeVersionCompat `json:"compat"`
+	Backfill *BackfillStatus `json:"backfill,omitempty"`
+
+	// Categories The categories as published (ADR-015), the stored bytes. Absent, not null, on a type without categories.
+	Categories *json.RawMessage        `json:"categories,omitempty"`
+	Compat     EntityTypeVersionCompat `json:"compat"`
 
 	// Current Whether this is the version new records are written under.
 	Current      bool              `json:"current"`
 	FixedColumns map[string]string `json:"fixed_columns"`
-	Key          string            `json:"key"`
+
+	// FormSchema Only on `getEntityType`. The schema a form renders (ADR-015 D11). Absent on a type without categories.
+	FormSchema *json.RawMessage `json:"form_schema,omitempty"`
+	Key        string           `json:"key"`
 
 	// Layout The version's form layout; `null` is the default rendering.
 	Layout *EntityTypeLayout `json:"layout"`

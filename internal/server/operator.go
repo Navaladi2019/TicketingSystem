@@ -115,6 +115,8 @@ type options struct {
 	// devOrigins admits http://localhost origins in an embedding client's
 	// allowed origins (WithDevOrigins, NAVA_ENV=dev).
 	devOrigins bool
+	// categoriesEnabled is the ADR-015 D12 switch.
+	categoriesEnabled bool
 	// nfGate overrides the number-format publish gate; set by tests only.
 	nfGate *numberformats.Gate
 	// typePublishCheck overrides the per-type publish authorisation; set by
@@ -136,6 +138,11 @@ func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
 // embedding client's allowed origins. It is set when NAVA_ENV=dev and never
 // otherwise: production origins are https only (ADR-007 D13).
 func WithDevOrigins(dev bool) Option { return func(o *options) { o.devOrigins = dev } }
+
+// WithCategoriesEnabled sets the ADR-015 D12 switch (NAVA_CATEGORIES_ENABLED).
+// Off, which is the default, a definition with non-null categories is refused
+// with 422 categories_not_enabled.
+func WithCategoriesEnabled(on bool) Option { return func(o *options) { o.categoriesEnabled = on } }
 
 // WithNumberFormatGate replaces the number-format publish gate (default: the
 // catalog probe, cached 60 s). Tests inject a probe and a clock.

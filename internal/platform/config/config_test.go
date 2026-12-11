@@ -380,3 +380,31 @@ func TestLoadConsole(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadCategoriesEnabled(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		val     string
+		set     bool
+		want    bool
+		wantErr bool
+	}{
+		{set: false}, {val: "", set: true}, {val: "false", set: true}, {val: "true", set: true, want: true},
+		{val: "TRUE", set: true, wantErr: true}, {val: "1", set: true, wantErr: true}, {val: "yes", set: true, wantErr: true},
+	} {
+		m := map[string]string{}
+		if c.set {
+			m["NAVA_CATEGORIES_ENABLED"] = c.val
+		}
+		cfg, err := config.Load(env(m))
+		if (err != nil) != c.wantErr {
+			t.Errorf("%q: err = %v, want error %v", c.val, err, c.wantErr)
+		}
+		if err == nil && cfg.CategoriesEnabled != c.want {
+			t.Errorf("%q: CategoriesEnabled = %v, want %v", c.val, cfg.CategoriesEnabled, c.want)
+		}
+		if err != nil && strings.Contains(err.Error(), c.val) && c.val != "" && strings.Contains(err.Error(), "="+c.val) {
+			t.Errorf("%q: error echoes the value: %v", c.val, err)
+		}
+	}
+}

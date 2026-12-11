@@ -43,6 +43,10 @@ type Config struct {
 	// BuildID is NAVA_BUILD_ID, served in /console/config.json (T10). It is
 	// not a secret.
 	BuildID string
+	// CategoriesEnabled is NAVA_CATEGORIES_ENABLED, "true" or "false", default
+	// false (ADR-015 D12). Off, a definition with categories is refused with
+	// 422 categories_not_enabled; saves and reads ignore it.
+	CategoriesEnabled bool
 }
 
 // HTTP configures the two listeners. Both use the same timeouts.
@@ -197,6 +201,7 @@ func Load(lookup LookupFunc) (Config, error) {
 	cfg.Dev = r.str("NAVA_ENV") == "dev"
 	cfg.ConsoleIssuer = r.consoleIssuer("NAVA_CONSOLE_ISSUER")
 	cfg.BuildID = r.str("NAVA_BUILD_ID")
+	cfg.CategoriesEnabled = r.strictBool("NAVA_CATEGORIES_ENABLED")
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),
@@ -459,6 +464,19 @@ func (r *reader) level(key string, def slog.Level) slog.Level {
 		return def
 	}
 	return l
+}
+
+// strictBool reads key as exactly "true" or "false"; unset or empty is false.
+func (r *reader) strictBool(key string) bool {
+	v, ok := r.lookup(key)
+	switch {
+	case !ok || v == "" || v == "false":
+		return false
+	case v == "true":
+		return true
+	}
+	r.errs = append(r.errs, fmt.Errorf("%s: want true or false", key))
+	return false
 }
 
 func (r *reader) oneOf(key, def string, allowed ...string) string {
