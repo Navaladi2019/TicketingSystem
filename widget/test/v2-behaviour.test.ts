@@ -74,7 +74,7 @@ test("a failed load more shows an inline alert, fires nava-error and keeps the l
 });
 
 // --- Idempotency-Key: retry keeps it, a change gets a new one, a double submit sends one request
-test("raise: a retry of the same data keeps the Idempotency-Key, changed data gets a new one", async () => {
+test("raise: a retry of the same data keeps the Idempotency-Key", async () => {
   let n = 0;
   api(async (c) => (c.url.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE) : ++n === 1 ? json({ code: "unavailable", title: "x", status: 503 }, 503) : json(rec("new"), 201)));
   const el = make(NavaRaise, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
@@ -88,14 +88,23 @@ test("raise: a retry of the same data keeps the Idempotency-Key, changed data ge
   const [first, second] = posts();
   assert.ok(first!.key && second!.key);
   assert.equal(first!.key, second!.key, "a retry must reuse the key");
-  // A third submission after success is new data and a new record: new key.
-  const el2 = make(NavaRaise, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
-  el2.connect();
+});
+test("raise: after a failed submit, editing the same form gets a new Idempotency-Key", async () => {
+  let n = 0;
+  api(async (c) => (c.url.pathname.startsWith("/api/v1/entity-types/") ? json(TYPE) : ++n === 1 ? json({ code: "unavailable", title: "x", status: 503 }, 503) : json(rec("new"), 201)));
+  const el = make(NavaRaise, { "base-url": "https://api.test", entity: "ticket" }, async () => "t");
+  el.connect();
   await settle();
-  inputs(el2)[0]!.value = "other";
-  form(el2).fire("submit");
+  const field = inputs(el)[0]!;
+  field.value = "one";
+  form(el).fire("submit");
   await settle();
-  assert.notEqual(posts()[2]!.key, first!.key);
+  field.value = "two"; // edited data is a different submission
+  form(el).fire("submit");
+  await settle();
+  const [first, second] = posts();
+  assert.ok(first!.key && second!.key);
+  assert.notEqual(first!.key, second!.key, "edited data must not reuse the old key");
 });
 test("raise: a double submit while the request is in flight sends one POST", async () => {
   const g = gate();
@@ -275,3 +284,24 @@ test("v1 <nava-records>: a malformed token and a getToken rejection never reach 
     assert.ok(!shown.includes("SECRET"), "the token is on the page");
   }
 });
+
+// --- sign-out values: anything that is not a function clears (plain JavaScript hosts pass null, or false from `signedIn && fn`)
+for (const signedOut of [undefined, null, false, 0, ""] as Any[]) {
+  test(`getToken = ${JSON.stringify(signedOut) ?? "undefined"} clears the element; the next function loads it fresh`, async () => {
+    api((c) => (c.url.pathname === "/api/v1/me" ? json(ME) : json(page([rec("alice")]))));
+    const el = make(NavaMyRequests, { "base-url": "https://api.test", entity: "ticket" }, async () => "alice");
+    el.connect();
+    await settle();
+    assert.equal(rows(el).length, 1);
+    const before = calls.length;
+    el.getToken = signedOut;
+    assert.equal(el.shadowRoot.children[0].children.length, 0, "the previous user's requests are still on screen");
+    assert.equal(el.getToken, undefined);
+    await settle();
+    assert.equal(calls.length, before);
+    el.getToken = async () => "bob";
+    await settle();
+    assert.equal(calls[calls.length - 1]!.auth, "Bearer bob");
+    assert.equal(rows(el).length, 1);
+  });
+}

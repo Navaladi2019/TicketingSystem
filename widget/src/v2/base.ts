@@ -45,8 +45,9 @@ export abstract class V2Element extends BaseElement {
    */
   set getToken(fn: GetToken | undefined) {
     const had = this.#getToken !== undefined;
-    this.#getToken = fn;
-    if (fn === undefined) {
+    // Anything that is not a function is a sign-out: `undefined`, `null`, and `false` from `signedIn && fn` in a plain JavaScript host.
+    this.#getToken = typeof fn === "function" ? fn : undefined;
+    if (typeof fn !== "function") {
       this.#run++;
       this.#client = undefined;
       if (this.#connected) this.root.replaceChildren();
