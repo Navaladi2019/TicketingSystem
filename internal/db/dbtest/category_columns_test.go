@@ -113,7 +113,7 @@ func TestTICK1461MigrationUpDownUp(t *testing.T) {
 		if got, want := columns(), "categories json false false,categories_sha256 bytea false false,dormant_data jsonb false false"; got != want {
 			t.Errorf("%s: columns (type, not null, default) = %q, want %q", when, got, want)
 		}
-		if got, want := checks(), "entity_definition_versions_categories_pair_check true,"+
+		if got, want := checks(), "entity_definition_versions_categories_object_check true,entity_definition_versions_categories_pair_check true,"+
 			"entity_definition_versions_categories_sha256_check true,entity_definition_versions_categories_size_check true"; got != want {
 			t.Errorf("%s: checks (validated) = %q, want %q", when, got, want)
 		}
@@ -172,7 +172,7 @@ const insertCategories = `WITH v AS (INSERT INTO entity_definition_versions
 		CASE WHEN $2 = 1 THEN 'initial' ELSE 'compatible' END, $1, $3::text::json, $4)) ` +
 	configEntry + ` VALUES ($1, gen_random_uuid(), 'config', 'publish', 'entity_definition', $1, $2, 'system', 'system', sha256(''::bytea))`
 
-// ADR-015 D1: categories is stored byte for byte, with the SHA-256 of those
+// ADR-015 D1: categories is a JSON object, stored byte for byte, with the SHA-256 of those
 // bytes, at most 64 KiB, or not at all. The checks hold for every role.
 func TestTICK1461CategoriesChecks(t *testing.T) {
 	migratedPlatform(t)
@@ -200,6 +200,9 @@ func TestTICK1461CategoriesChecks(t *testing.T) {
 		{"checksum without categories", nil, schemaSum(small), prefix + "pair_check"},
 		{"categories without checksum", small, nil, prefix + "pair_check"},
 		{"65,537 bytes", doc(65537), schemaSum(doc(65537)), prefix + "size_check"},
+		{"JSON null", "null", schemaSum("null"), prefix + "object_check"},
+		{"an array", "[]", schemaSum("[]"), prefix + "object_check"},
+		{"a string", `"x"`, schemaSum(`"x"`), prefix + "object_check"},
 	} {
 		for role, conn := range map[string]*pgx.Conn{"nava_app": app, "superuser": super} {
 			_, err := execIn(conn, tenantA, insertCategories, tenantA, 1, tt.categories, tt.sum)
