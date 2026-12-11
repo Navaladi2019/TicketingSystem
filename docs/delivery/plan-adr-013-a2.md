@@ -4,7 +4,7 @@ id: PLAN-014-A2
 title: Implementing ADR-013 amendment A2 (the "No group" queue)
 adr: "[[ADR-013-A2-no-group-queue]] (ACCEPTED 2026-12-11, TICK-1529; PR #1263 merged at f6c2c76d1)"
 issue: TICK-1529
-status: DRAFT (awaiting the Solution Architect's PLAN VERDICT on TICK-1529)
+status: APPROVED (PLAN VERDICT by the Solution Architect, TICK-1529, 2026-12-11)
 date: 2026-12-11
 owner: Technical Lead
 ---
