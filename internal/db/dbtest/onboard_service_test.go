@@ -178,7 +178,7 @@ func TestP306bServiceOnboardSeedsThreeTypesAndActivates(t *testing.T) {
 		FILTER (WHERE p -> 'ops' ? 'internal'), '') || ' | ' || coalesce(string_agg(p ->> 'name', ',' ORDER BY p ->> 'name')
 		FILTER (WHERE NOT p -> 'ops' ? 'internal'), '')
 		FROM acl_versions a CROSS JOIN jsonb_array_elements(a.rules -> 'policies') p
-		WHERE a.tenant_id = $1 AND a.version = 1`, want); got != "default_admins | default_requester,default_requester_new" {
+		WHERE a.tenant_id = $1 AND a.version = 1`, want); got != "default_admins | default_requester,default_requester_cancel,default_requester_new,default_requester_reopen" {
 		t.Errorf("default ACL policies with internal | without = %q, want the admins | the requester rules", got)
 	}
 	fp := tenantFootprint(t, want)

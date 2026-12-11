@@ -32,21 +32,28 @@ import (
 // resolves everything that depends only on the principal (its groups, its id,
 // self, my_groups, member_of) into constants and fixed sets. What is left
 // depends only on the row, and has exactly two renderings: pnode.eval (Go) and
-// pnode.sql (SQL). Every case either rendering handles must be handled the
-// same way in the other, and no SQL term may be NULL (plan.go, D5a).
+// pnode.sql (SQL). Every case of read, write and internal either rendering
+// handles must be handled the same way in the other, and no SQL term may be
+// NULL (plan.go, D5a). transition is Go only: AllowsTo decides it on one row,
+// nothing renders it as SQL, and the fuzz excludes it on purpose (A6-6).
 
 // The ops a rule grants. OpInternal (S12, D-3-22) lets its subject read and
 // add work notes (internal comments) on the records the rule matches; no
 // rule grants it unless it names it, so nobody sees work notes by default
-// (fail closed). Masks never involve it.
+// (fail closed). Masks never involve it. OpTransition (ADR-010-A6) lets its
+// subject move the records the rule matches into one of the rule's To states
+// and nothing else; only AllowsTo decides it.
 const (
-	OpRead     = "read"
-	OpWrite    = "write"
-	OpInternal = "internal"
+	OpRead       = "read"
+	OpWrite      = "write"
+	OpInternal   = "internal"
+	OpTransition = "transition"
 )
 
 // ValidOp reports whether s is an op a rule may grant.
-func ValidOp(s string) bool { return s == OpRead || s == OpWrite || s == OpInternal }
+func ValidOp(s string) bool {
+	return s == OpRead || s == OpWrite || s == OpInternal || s == OpTransition
+}
 
 // The comparison operators of a Cond.
 const (
@@ -100,10 +107,12 @@ type Cond struct {
 }
 
 // Rule is one allow rule: Who may perform Ops on the records where every
-// condition in Where holds (an empty Where is every record).
+// condition in Where holds (an empty Where is every record). To is the target
+// states of a transition rule, and is set on no other (ADR-010-A6).
 type Rule struct {
 	ID    string   `json:"id"`
 	Ops   []string `json:"ops"`
+	To    []string `json:"to,omitempty"`
 	Who   Subject  `json:"who"`
 	Where []Cond   `json:"where,omitempty"`
 }
@@ -155,10 +164,27 @@ type Row struct {
 // named condition that policy reaches (TraceStep). The answer is the OR over
 // the policies granting op (D1); the order only decides which name is
 // reported. A voided policy grants nothing and is counted. A nil policy
-// allows nothing.
+// allows nothing. OpTransition needs a target state, which Allows does not
+// take, so it is never allowed here: use AllowsTo.
 func Allows(pol *Policy, p identity.Principal, op string, r Row) (policy string, trace []TraceStep, ok bool) {
+	if op == OpTransition {
+		return "", nil, false
+	}
 	planned := planRow(pol, p, op, r)
 	countVoided(pol, planned)
+	return firstGrant(planned, r)
+}
+
+// AllowsTo is Allows for OpTransition: it reports whether pol lets p move r,
+// the row before the change, into the state to (ADR-010-A6). A rule counts
+// when its To holds to and its condition holds on r, so requester is r's
+// stored requester_id, never a value from the request. It does not check that
+// the state model has the edge (metadata.Compiled.AllowsTransition does), and
+// a grant is not a write grant.
+func AllowsTo(pol *Policy, p identity.Principal, r Row, to string) (policy string, trace []TraceStep, ok bool) {
+	planned := planRow(pol, p, OpTransition, r)
+	countVoided(pol, planned)
+	planned = slices.DeleteFunc(planned, func(pp plannedPolicy) bool { return !slices.Contains(pp.to, to) })
 	return firstGrant(planned, r)
 }
 
@@ -197,11 +223,15 @@ func CompileRead(pol *Policy, p identity.Principal, alias string, argBase int) (
 }
 
 // CompileOp is CompileRead for any op: a predicate true exactly for the rows
-// Allows(pol, p, op, row) admits. An unknown op compiles to "false". S12
+// Allows(pol, p, op, row) admits. An unknown op compiles to "false", and so
+// does OpTransition, which has no SQL form (ADR-010-A6 A6-6). S12
 // renders OpInternal with it (D-3-22: which records' work notes p may see).
 func CompileOp(pol *Policy, p identity.Principal, op, alias string, argBase int) (sql string, args []any) {
 	if !identRE.MatchString(alias) {
 		panic(fmt.Sprintf("authz: CompileRead alias %q is not a plain identifier", alias))
+	}
+	if op == OpTransition {
+		return "false", nil
 	}
 	planned := plan(pol, p, op)
 	countVoided(pol, planned)

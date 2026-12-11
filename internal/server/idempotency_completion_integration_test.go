@@ -88,6 +88,18 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			return e.do(t, http.MethodPost, "/api/v1/records/job/"+rec.ID+"/links", "user-a", key,
 				`{"target_entity": "job", "target_id": "`+tgt.ID+`", "link_type": "relates_to"}`)
 		},
+		"POST /api/v1/records/{entity}/{id}/transitions": func(key string) *httptest.ResponseRecorder {
+			// A record of its own: the shared one moves version when the PATCH driver runs.
+			fresh := e.mustCreateRec(t, "user-a", "job", key+"-fresh", `{"short_description": "to move"}`)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/records/job/"+fresh.ID+"/transitions", strings.NewReader(`{"to": "closed"}`))
+			req.Header.Set("Authorization", "Bearer user-a")
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", key)
+			req.Header.Set("If-Match", `W/"1"`)
+			w := httptest.NewRecorder()
+			e.h.ServeHTTP(w, req)
+			return w
+		},
 		"PUT /api/v1/entity-types/{key}/access": func(key string) *httptest.ResponseRecorder {
 			// Keeps the seeded principals able to use the types, as the test ACL did.
 			body := `{"rules": [{"id": "k487", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` + e.a.user.PrincipalID.String() + `"]}}]}`
@@ -119,6 +131,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		},
 		"PUT /api/v1/tenant/settings/display-name": func(key string) *httptest.ResponseRecorder {
 			return e.putDN(t, "admin-a", key, `{"display_name":"Acme Corp"}`)
+		},
+		"PUT /api/v1/tenant/settings/theme": func(key string) *httptest.ResponseRecorder {
+			return e.putTheme(t, "admin-a", key, `{"light":{"color-accent":"#0b5cad"}}`)
 		},
 		"PUT /api/v1/embedding-clients/{client_id}": func(key string) *httptest.ResponseRecorder {
 			if _, err := platformtest.Exec(t.Context(), e.super, subjects.PlatformEmbeddingClientRegistry, "k487-host", platformtest.Create,

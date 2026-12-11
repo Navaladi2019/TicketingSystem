@@ -608,6 +608,168 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/transitions:
+    get:
+      operationId: listRecordTransitions
+      summary: The state changes the caller may make on a record
+      description: >
+        The target states the caller may move the record to now, each with a
+        label, in the order of the entity type's state model. Check order:
+        authentication, entity type, record, read authorization (an unknown
+        entity type, a missing record, another tenant's record and a record
+        the caller cannot read are the one 404 of getRecord, byte for byte, with
+        no `instance`). A target is listed when `POST` would take it: the same
+        function decides both (ADR-007-A2), so the list never offers a move
+        that answers 403. The answer holds target states and labels only: no
+        rule id, group id or `who`. `label` is the transition's label in the
+        locale of `Accept-Language`: the exact locale, then its language only
+        (`fr-CA` gives `fr`), then `en`, then the target state's name. It is
+        returned as JSON text and never as markup; a client renders it as text.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: Accept-Language
+          in: header
+          required: false
+          description: The locale of the labels, a BCP-47 tag or a list of them; the first listed locale that has a label wins.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The moves the caller may make, possibly none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecordTransition"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: transitionRecord
+      summary: Move a record to another state
+      description: >
+        Body `{to, comment?}` and nothing else: any other member is 400
+        `unknown_field` and nothing is written. The caller's `ETag` is required
+        in `If-Match`; `*` counts as missing.
+        Check order: authentication, entity type, record and read permission
+        (the one 404 of getRecord), `If-Match` missing (428), stale (412), the
+        body (400 `unknown_field`, 422 `record_invalid`), then the decision
+        (403 `forbidden`): the edge from the record's state to `to` must be
+        published in the state model, and the caller must hold `write` on the
+        record before and after, or a `transition` rule that lets them move it
+        to `to` (ADR-010-A6). `requester` in a rule is the record's stored
+        requester. `patchRecord` is unchanged: changing `state` there still
+        needs `write`.
+        The write is the record write pipeline's update with the patch
+        `{state}`: version bump, audit entry, `on_updated` through the outbox
+        and cycle suppression are those of a `PATCH`. The optional `comment`
+        is added as a public comment in the same transaction; it is never a
+        work note, and a failure of either leaves neither.
+        The 200 body is `{record_id, state, version}` and never the record:
+        the caller may no longer read the record in its new state.
+        `Idempotency-Key` is required: a retry with the same key returns the
+        stored response, `ETag` included.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on. Optional in the contract only so
+            that its absence is the registered 428 and not a generic 400.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransitionRecordRequest"
+      responses:
+        "200":
+          description: The record is in the new state.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the new version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordTransitioned"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The record is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the current version.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          description: retry_later. The write changed nothing; retry after the Retry-After interval.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
   /api/v1/records/{entity}/{id}/links:
     post:
       operationId: addRecordLink
@@ -832,6 +994,41 @@ components:
           description: A JSON Merge Patch (RFC 7396) on the record payload, an object.
         state:
           description: The new value of the state property, a string.
+    TransitionRecordRequest:
+      type: object
+      description: >
+        Deliberately unconstrained here: the server resolves the record and
+        `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers
+        400 `unknown_field` for any other member and 422 `record_invalid` for a
+        bad `to` or `comment`.
+      x-go-type: json.RawMessage
+      properties:
+        to:
+          description: The target state, a string.
+        comment:
+          description: An optional public comment, 1 to 65,536 characters.
+    RecordTransition:
+      type: object
+      required: [to, label]
+      properties:
+        to:
+          type: string
+          description: The target state.
+        label:
+          type: string
+          description: The verb phrase for the move in the caller's locale. Text, never markup.
+    RecordTransitioned:
+      type: object
+      required: [record_id, state, version]
+      properties:
+        record_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+        version:
+          type: integer
+          format: int64
     RecordHistory:
       type: object
       required: [items]
