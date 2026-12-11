@@ -470,6 +470,8 @@
             label: "Your own time zone"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
+          - page: stories/s68.md
+            label: "Group sync ignores outside users"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

@@ -1816,10 +1816,29 @@
     },
     {
       "file": "20261210130200_acl_op_transition.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "4b50864fb",
+      "date": "2026-12-11",
+      "pr": "1246",
+      "story": "",
+      "tickets": [
+        "TICK-1399"
+      ]
     },
     {
       "file": "20261210140000_tenant_theme.sql",
+      "on_main": true,
+      "commit": "4b50864fb",
+      "date": "2026-12-11",
+      "pr": "1246",
+      "story": "",
+      "tickets": [
+        "TICK-1399",
+        "TICK-1406"
+      ]
+    },
+    {
+      "file": "20261210205000_principals_hide_outside_users.sql",
       "on_main": false
     }
   ]
