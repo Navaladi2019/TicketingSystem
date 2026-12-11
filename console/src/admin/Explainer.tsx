@@ -19,8 +19,8 @@ export function Explainer({ typeKey, unsaved }: { typeKey: string; unsaved: bool
   const ok = UUID_RE.test(record.trim()) && UUID_RE.test(user.trim())
   const r = m.data
   return (
-    <section aria-labelledby="explain-h" className="flex flex-col gap-3 border-t pt-4">
-      <h2 id="explain-h" className="text-lg font-semibold">{t("admin.explain.title")}</h2>
+    <section aria-label={t("admin.explain.title")} className="flex flex-col gap-3 border-t pt-4">
+      <h2 className="text-lg font-semibold">{t("admin.explain.title")}</h2>
       {unsaved ? <p className="text-sm">{t("admin.explain.unsaved")}</p> : null}
       <div className="flex flex-wrap items-start gap-3">
         <label className="flex flex-col gap-1 text-sm">

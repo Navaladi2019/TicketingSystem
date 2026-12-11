@@ -319,8 +319,8 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       <ErrorList testId="save-errors" lines={topLines} />
       {saved ? <p role="status">{t("admin.access.saved", { version })}</p> : null}
 
-      <section aria-labelledby="rules-h" className="flex flex-col gap-3">
-        <h2 id="rules-h" className="text-lg font-semibold">{t("admin.access.rules")}</h2>
+      <section aria-label={t("admin.access.rules")} className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">{t("admin.access.rules")}</h2>
         <ul className="flex flex-col gap-2">
           {rules.map((r, i) => (
             <li key={r.id} className="flex flex-col gap-2 rounded-md border p-3" data-testid={`rule-${r.name || "new"}`}>
@@ -366,8 +366,8 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
         </details>
       </section>
 
-      <section aria-labelledby="masks-h" className="flex flex-col gap-3">
-        <h2 id="masks-h" className="text-lg font-semibold">{t("admin.access.masks")}</h2>
+      <section aria-label={t("admin.access.masks")} className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">{t("admin.access.masks")}</h2>
         <p className="text-sm text-muted-foreground">{t("admin.access.masksHelp")}</p>
         <ul className="flex flex-col gap-2">
           {live.map((m) => (
