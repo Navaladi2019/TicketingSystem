@@ -1,0 +1,29 @@
+== setup
+== AC1: create
+PASS AC1 exit 0
+PASS AC1 result created
+PASS AC1 state active
+PASS AC1 tenant id 5f3833b7-106b-546d-a039-bf9e957dc78e
+PASS AC1 the key was printed before the call
+PASS AC1: no password, token or client secret in stdout or stderr
+== AC3: the same key and request again
+PASS AC3 exit 0
+PASS AC3 already done, nothing new created
+PASS AC3 same tenant id
+PASS AC3 text output
+PASS AC3: no password, token or client secret in stdout or stderr
+== AC4: a domain another tenant owns; a reused key
+PASS AC4 exit 1 (refused)
+PASS AC4 domain_claimed
+PASS AC4 a clear message
+PASS AC4 still refused on a second try: nothing was created
+PASS AC4 the same key with another body: idempotency_key_reuse
+== AC5: not an operator
+PASS AC5 a tenant admin's sign-in: exit 1
+PASS AC5 sign-in refused
+PASS AC5: no password, token or client secret in stdout or stderr
+PASS AC5 a tenant token: exit 1
+PASS AC5 refused by the API (401 or 403)
+== AC2: the invited admin of the tenant the command made signs in and sees only their tenant
+PASS AC2 TestS62Acceptance: the command's tenant, its admin signs in through the IdP, /me names only that tenant
+s62: PASS

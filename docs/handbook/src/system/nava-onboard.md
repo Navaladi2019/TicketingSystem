@@ -2,11 +2,12 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go]
 adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3]
-packages: [cmd/nava-onboard, internal/onboard]
+stories: [S62]
+packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey]
 ---
 
 The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It is the only process that holds the onboarding service account's secret and the `nava_onboard` database URL.
@@ -52,6 +53,48 @@ member or invalid UTF-8 `422 invalid_field_index_change`. The same key and
 body replays the stored `202`; the same key with another body is `409
 idempotency_key_reuse`. The workflow side is [Field-index
 workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-branch).
+
+## Sign-in settings it requires
+
+`onboardTenant` checks the customer's sign-in settings before it saves
+anything (TICK-1485). A missing or blank one is `422 invalid_idp_config`, and
+nothing is saved.
+
+| Provider | Required settings |
+|---|---|
+| `oidc` | `clientId`, `authorizationUrl`, `tokenUrl`, `jwksUrl` |
+| `saml` | `entityId`, `singleSignOnServiceUrl`, `signingCertificate` |
+
+The platform itself sets `validateSignature=true`, `syncMode=IMPORT` and, for
+`oidc`, `useJwksUrl=true`, whatever the request says.
+
+Keycloak can still refuse settings that pass this check. That is also `422
+invalid_idp_config`, but the tenant row and its email domains are already
+saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
+`409 domain_claimed` (new key) until the domain is released by hand
+([AR-036](../security/accepted-risks.md)).
+
+## The operator's command: `nava-operator` (S62)
+
+`nava-operator tenant create` ([S62](../stories/s62.md)) is the main way to call
+`onboardTenant`. It runs on the operator's machine, not in the stack, and is
+only a client: it calls Keycloak's token endpoint (client `nava-operator-cli`)
+and `POST /api/v1/operator/tenants`. It opens no database and no Keycloak admin
+API, and no other operator route has a command yet. It is not part of `nava`,
+which is offline by contract.
+
+- **Reaching this process:** it publishes no port, so the operator opens the
+  [tunnel](../operations/listeners.md#tunnels) and passes
+  `--api-url http://127.0.0.1:18082`.
+- **Token safety:** plain `http` is refused unless the host is loopback, and a
+  redirect is never followed.
+- **Secrets:** passwords, tokens and the customer's `clientSecret` are never
+  flags, never written to disk and never printed, including when a server
+  echoes one back.
+- **Retries:** the `Idempotency-Key` is printed before the call, and the command
+  never retries by itself. The operator reruns it with that key.
+
+Flags, variables and exit codes: [`docs/operator/onboarding.md`](../../../operator/onboarding.md#onboard-with-nava-operator-the-main-way).
 
 ## Platform audit entries (S33 story branch)
 
