@@ -71,13 +71,25 @@ export class NavaRequest extends V2Element {
       this.show("empty", "Not found", "status");
     };
 
+    /** Follows `next_cursor` (50 per page) so a long request still shows its newest comment; bounded so a runaway cursor cannot loop. */
+    const allPages = async <T>(page: (cursor?: string) => Promise<{ items: T[]; next_cursor?: string }>): Promise<{ items: T[] }> => {
+      const items: T[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 100; i++) {
+        const p = await page(cursor);
+        items.push(...p.items);
+        if (!p.next_cursor) break;
+        cursor = p.next_cursor;
+      }
+      return { items };
+    };
     const fetchAll = async () => {
       const lang = acceptLanguage();
       const [got, type, comments, history, transitions] = await Promise.all([
         client.records.get(entity, id),
         client.entityTypes.get(entity),
-        client.records.comments.list(entity, id),
-        client.records.history(entity, id),
+        allPages((cursor) => client.records.comments.list(entity, id, cursor ? { cursor } : {})),
+        allPages((cursor) => client.records.history(entity, id, cursor ? { cursor } : {})),
         client.records.transitions.list(entity, id, lang ? { acceptLanguage: lang } : {}),
       ]);
       return { got, type, comments, history, transitions };
@@ -157,6 +169,13 @@ export class NavaRequest extends V2Element {
       return true;
     };
 
+    const enableActions = (): void => {
+      for (const b of Array.from(actionsBox.children)) b.removeAttribute("disabled");
+    };
+    const refocus = (button: HTMLElement): void => {
+      // A re-read replaces the buttons: find the one that ran by its label, else the composer.
+      ((Array.from(actionsBox.children).find((b) => b.textContent === button.textContent) as HTMLElement | undefined) ?? textarea).focus();
+    };
     const take = async (to: string, button: HTMLElement): Promise<void> => {
       if (busy) return;
       busy = true;
@@ -169,8 +188,10 @@ export class NavaRequest extends V2Element {
         actionAttempt = undefined;
         if (!current()) return;
         const ok = await reload();
+        if (!current()) return; // signed out during the re-read: nothing more is said to the host
         this.emit("nava-transitioned", { entity, record_id: id, state: done.state });
-        if (ok && current()) (Array.from(actionsBox.children).find((b) => b.textContent === button.textContent) as HTMLElement | undefined ?? textarea).focus();
+        if (ok) refocus(button);
+        else enableActions();
       } catch (err) {
         if (!current()) return;
         const p = this.emitError(err);
@@ -178,10 +199,11 @@ export class NavaRequest extends V2Element {
         if (p instanceof NavaProblem && (p.status === 403 || p.status === 412)) {
           say(p.status === 412 ? "This request changed. It has been refreshed." : "You can no longer do that.");
           actionAttempt = undefined;
-          if (await reload()) button.focus();
+          if (await reload()) refocus(button);
+          else if (current()) enableActions();
         } else {
           say(p.detail || p.title || p.code);
-          for (const b of Array.from(actionsBox.children)) b.removeAttribute("disabled");
+          enableActions();
         }
       } finally {
         busy = false;
@@ -205,7 +227,7 @@ export class NavaRequest extends V2Element {
         commentAttempt = undefined;
         this.emit("nava-commented", { entity, record_id: id, comment_id: added.id });
         if (!current()) return;
-        textarea.value = "";
+        if (textarea.value.trim() === body) textarea.value = ""; // text typed while sending stays
         await reload();
         if (current()) textarea.focus();
       } catch (err) {

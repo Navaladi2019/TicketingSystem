@@ -226,3 +226,45 @@ test("missing getToken and record-id are visible errors", async () => {
   const e2 = make(); e2.removeAttribute("record-id"); e2.connect();
   assert.match(part(e2, "error-summary")!.textContent, /record-id attribute is required/);
 });
+
+test("a long request: comments follow next_cursor, so the new comment shows (51 comments, two pages)", async () => {
+  const many = Array.from({ length: 50 }, (_, i) => COMMENT(`c${i}`, `old ${i}`));
+  api((c) => {
+    if (c.url.pathname.endsWith("/comments") && c.method === "GET") {
+      return c.url.searchParams.get("cursor") ? json({ items: [COMMENT("c-new", "newest")] }) : json({ items: many, next_cursor: "p2" });
+    }
+    return undefined;
+  });
+  const el = make(); el.connect(); await settle();
+  assert.equal(parts(el, "entry comment").length, 51);
+  assert.match(allText(el.shadowRoot), /newest/);
+});
+test("a failed re-read after a successful action re-enables the action buttons", async () => {
+  let gets = 0;
+  api((c) => {
+    if (c.method === "POST") return undefined;
+    if (c.url.pathname.endsWith("/transitions") && ++gets > 1) return problem(500, "boom");
+    return undefined;
+  });
+  const el = make(); el.connect(); await settle();
+  buttons(el)[0]!.fire("click"); await settle();
+  assert.equal(buttons(el)[0]!.getAttribute("disabled"), null);
+});
+test("text typed while a comment is sending is kept", async () => {
+  const g = gate();
+  api(async (c) => { if (c.method === "POST") await g.p; return undefined; });
+  const el = make(); el.connect(); await settle();
+  textarea(el).value = "first"; composer(el).fire("submit"); await settle();
+  textarea(el).value = "second, typed meanwhile";
+  g.open(); await settle();
+  assert.equal(textarea(el).value, "second, typed meanwhile");
+});
+test("no nava-transitioned after a sign-out during the re-read", async () => {
+  const g = gate();
+  let posted = false;
+  api(async (c) => { if (c.method === "POST") posted = true; else if (posted && c.url.pathname.endsWith("/transitions")) await g.p; return undefined; });
+  const el = make(); const seen = events(el, "nava-transitioned"); el.connect(); await settle();
+  buttons(el)[0]!.fire("click"); await settle();
+  el.getToken = undefined; g.open(); await settle();
+  assert.equal(seen.length, 0);
+});

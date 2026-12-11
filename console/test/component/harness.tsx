@@ -159,6 +159,7 @@ export function fakeApi(over: FakeOver = {}) {
       update: async () => {
         throw new Error("not used")
       },
+      transitions: { list: async () => [], take: async () => { throw new Error("not used") } },
       history: async () => {
         calls.history++
         return { items: over.history ?? [] }
