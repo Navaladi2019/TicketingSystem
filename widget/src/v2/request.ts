@@ -1,4 +1,4 @@
-import { NavaProblem } from "@nava/sdk";
+import { NavaProblem, PRINCIPALS_MAX_IDS } from "@nava/sdk";
 import type { Comment, RecordChange, RecordTransition } from "@nava/sdk";
 import { V2Element, defineOnce, el } from "./base.ts";
 import { CLOSED, titleOf } from "./my-requests.ts";
@@ -19,6 +19,7 @@ const titleIn = (schema: JsonSchema | undefined, key: string): string => {
 export function valueText(schema: JsonSchema | undefined, v: unknown, removed = ""): string {
   if (v === undefined || v === null) return removed;
   if (isObj(v)) return Object.entries(v).map(([k, x]) => `${titleIn(schema, k)}: ${valueText(sub(schema, k), x, removed)}`).join(", ");
+  if (Array.isArray(v)) return v.map((x) => valueText(schema && isObj((schema as { items?: unknown }).items) ? ((schema as { items: JsonSchema }).items) : undefined, x, removed)).join(", ");
   const opt = schema ? optionsOf(schema)?.find((o) => o.value === v) : undefined;
   if (opt) return opt.label;
   return typeof v === "string" ? v : JSON.stringify(v);
@@ -127,7 +128,21 @@ export class NavaRequest extends V2Element {
       return { got, type, comments, history, transitions };
     };
     let meId: Promise<string | undefined> | undefined;
-    const whoAmI = (): Promise<string | undefined> => (meId ??= client.me.get().then((m) => m.user_id, () => undefined));
+    // A failed GET /me is not kept: the next read tries again.
+    const whoAmI = (): Promise<string | undefined> => {
+      const p = (meId ??= client.me.get().then((m) => m.user_id, () => undefined));
+      void p.then((v) => { if (v === undefined && meId === p) meId = undefined; });
+      return p;
+    };
+    const names = new Map<string, string>(); // author id -> display name, kept for the session
+    const nameAuthors = async (ids: string[]): Promise<void> => {
+      const todo = [...new Set(ids)].filter((x) => !names.has(x));
+      for (let i = 0; i < todo.length; i += PRINCIPALS_MAX_IDS) {
+        try {
+          for (const n of await client.principals.list(todo.slice(i, i + PRINCIPALS_MAX_IDS))) if (n.display_name) names.set(n.id, n.display_name);
+        } catch { /* a name is a nicety: the element still loads, the author reads "User" */ }
+      }
+    };
 
     /** Reads everything again and redraws the sections together. Returns false when the view is gone or the record is. */
     const reload = async (): Promise<boolean> => {
@@ -153,6 +168,7 @@ export class NavaRequest extends V2Element {
       state = rec.state ?? "";
       const schema = ((type as { form_schema?: unknown }).form_schema ?? type.schema) as JsonSchema | undefined;
       const me = await whoAmI();
+      await nameAuthors((comments.items as Comment[]).filter((c) => c.visibility === "public" && c.author_id !== me).map((c) => c.author_id));
       if (!current()) return false;
       const label = (key: string): string => titleIn(schema, key);
 
@@ -165,7 +181,7 @@ export class NavaRequest extends V2Element {
       for (const c of comments.items as Comment[]) {
         if (c.visibility !== "public") continue; // a work note is never shown here
         const li = el("li", "entry comment");
-        li.append(el("span", "entry-author", me && c.author_id === me ? "You" : "Support"), timeEl(c.created_at), el("p", undefined, c.body));
+        li.append(el("span", "entry-author", me && c.author_id === me ? "You" : names.get(c.author_id) ?? "User"), timeEl(c.created_at), el("p", undefined, c.body));
         entries.push({ at: c.created_at, node: li });
       }
       for (const ch of history.items as RecordChange[]) {
@@ -181,7 +197,7 @@ export class NavaRequest extends V2Element {
             let sch: JsonSchema | undefined = schema;
             const names = path.map((k) => { const n = titleIn(sch, k); sch = sub(sch, k); return n; });
             const after = ch.after as Record<string, unknown> | undefined;
-            const value = walk(after, segs) ?? walk(after, path);
+            const value = walk(after, path); // `after` is the flat record body; only the `changed` pointers start with /data
             li.append(el("p", undefined, `${names.join(" / ")}: ${valueText(sch, value, "(removed)")}`));
           }
         }
@@ -257,8 +273,11 @@ export class NavaRequest extends V2Element {
         if (p instanceof NavaProblem && (p.status === 403 || p.status === 412)) {
           say(p.status === 412 ? "This request changed. It has been refreshed." : "You can no longer do that.");
           actionAttempt = undefined;
-          if (await reload()) refocus(button);
-          else if (current()) enableActions();
+          const ok = await reload();
+          if (current()) {
+            enableActions();
+            if (ok) refocus(button);
+          }
         } else {
           say(p.detail || p.title || p.code);
           enableActions();

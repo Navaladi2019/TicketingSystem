@@ -272,7 +272,7 @@ test("no nava-transitioned after a sign-out during the re-read", async () => {
 // --- review of PR #1276 (Principal Software Engineer)
 test("timeline changes: JSON-pointer paths are decoded, labelled from form_schema and show the new value; a removed value reads as such", async () => {
   world.type = TYPE({ form_schema: { properties: { title: { title: "Subject" }, address: { title: "Address", properties: { city: { title: "City" } } }, "a/b": { title: "Slash" } } } });
-  world.history = [{ at: "2026-01-02T00:00:00Z", source: "api", action: "update", changed: ["/data/title", "/data/address/city", "/data/a~1b", "/data/gone"], before: {}, after: { data: { title: "New subject", address: { city: "Oslo" }, "a/b": "x" } } }];
+  world.history = [{ at: "2026-01-02T00:00:00Z", source: "api", action: "update", changed: ["/data/title", "/data/address/city", "/data/a~1b", "/data/gone"], before: {}, after: { title: "New subject", address: { city: "Oslo" }, "a/b": "x", data: { title: "WRONG" } } }];
   api();
   const el = make(); el.connect(); await settle();
   const text = parts(el, "entry change").map(allText).join("\n");
@@ -312,14 +312,37 @@ test("Details: a choice shows its title and an object is a labelled group of row
   assert.equal(group.getAttribute("aria-label"), "Address");
   assert.match(allText(group), /Town\|Oslo/);
 });
-test("the requester's own comments read You (GET /me), others Support; times sit in <time datetime>", async () => {
-  world.comments = [{ ...COMMENT("c1", "mine"), author_id: "me-id" }, { ...COMMENT("c2", "theirs"), author_id: "agent" }];
-  api((c) => (c.url.pathname === "/api/v1/me" ? json({ user_id: "me-id", tenant_id: "t", groups: [] }) : undefined));
+test("authors: own comment You, a named author by name, an unresolved author User; the time is in <time datetime>", async () => {
+  world.comments = [{ ...COMMENT("c1", "mine"), author_id: "me-id" }, { ...COMMENT("c2", "named"), author_id: "bob" }, { ...COMMENT("c3", "ghost"), author_id: "ghost" }];
+  api((c) => c.url.pathname === "/api/v1/me" ? json({ user_id: "me-id", tenant_id: "t", groups: [] }) : c.url.pathname === "/api/v1/principals" ? json({ items: [{ id: "bob", kind: "user", display_name: "Bob B" }] }) : undefined);
   const el = make(); el.connect(); await settle();
   const authors = findAll(el.shadowRoot, (n) => n.getAttribute("part") === "entry-author").map((n) => n.textContent);
-  assert.ok(authors.includes("You") && authors.includes("Support"));
-  const t = findAll(el.shadowRoot, (n) => n.tag === "time")[0]!;
-  assert.ok(t.getAttribute("datetime")?.startsWith("2026-01-0"));
+  assert.ok(authors.includes("You") && authors.includes("Bob B") && authors.includes("User"), authors.join());
+  assert.ok(!authors.includes("Support"));
+  assert.ok(findAll(el.shadowRoot, (n) => n.tag === "time")[0]!.getAttribute("datetime"));
+});
+test("authors: a failed GET /me or GET /principals still loads; every author reads User", async () => {
+  world.comments = [{ ...COMMENT("c1", "mine"), author_id: "me-id" }];
+  api((c) => (c.url.pathname === "/api/v1/me" || c.url.pathname === "/api/v1/principals" ? problem(500, "boom") : undefined));
+  const el = make(); el.connect(); await settle();
+  assert.equal(part(el, "error-summary"), undefined);
+  assert.ok(findAll(el.shadowRoot, (n) => n.getAttribute("part") === "entry-author").some((n) => n.textContent === "User"));
+});
+for (const status of [403, 412]) {
+  test(`after a ${status} on an action the re-read buttons are enabled and focused`, async () => {
+    api((c) => (c.method === "POST" ? problem(status, "no") : undefined));
+    const el = make(); el.connect(); await settle();
+    buttons(el)[0]!.fire("click"); await settle();
+    assert.equal(buttons(el)[0]!.getAttribute("disabled"), null);
+    assert.equal((globalThis as Any).document.activeElement, buttons(el)[0]);
+  });
+}
+test("an array value reads as a comma list, not JSON", async () => {
+  world.record = REC({ data: { title: "P", tags: ["a", "b"] } });
+  api();
+  const el = make(); el.connect(); await settle();
+  assert.match(allText(part(el, "details")!), /a, b/);
+  assert.doesNotMatch(allText(part(el, "details")!), /\[/);
 });
 test("while a comment is sending the actions are disabled, and while an action runs the composer button is", async () => {
   const g = gate();

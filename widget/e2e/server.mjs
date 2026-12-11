@@ -137,8 +137,8 @@ function recordSub(req, res, body, id, sub) {
     return json(res, 201, c);
   }
   if (sub === "history" && req.method === "GET") {
-    // The real shape: `changed` holds JSON pointers and `after` the record body (api/paths/records.yaml).
-    return json(res, 200, { items: [{ at: "2026-01-02T00:00:00Z", source: "api", action: "update", changed: ["/data/purpose"], before: { data: { purpose: "car" } }, after: { data: { purpose: "home" } } }] });
+    // The real shape: `changed` holds JSON pointers (/data/<field>) and `after` is the flat record body.
+    return json(res, 200, { items: [{ at: "2026-01-02T00:00:00Z", source: "api", action: "update", changed: ["/data/purpose"], before: { purpose: "car" }, after: { purpose: "home" } }] });
   }
   if (sub === "transitions" && req.method === "GET") {
     return json(res, 200, r.state === "resolved" ? [{ to: "in_progress", label: "Reopen" }] : [{ to: "resolved", label: "Mark resolved" }]);
