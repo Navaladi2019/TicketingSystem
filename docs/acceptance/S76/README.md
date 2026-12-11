@@ -2,7 +2,7 @@
 
 Story TICK-1530 · task TICK-1532 · [[ADR-013-A2-no-group-queue]] rules A2-1 and A2-3, tests 1, 2, 3 and 8.
 
-**Result: not yet run on a fresh stack.** The scripts and specs are written and the stub-level checks pass (see "What was run"). The Quality, Testing & CI Advisor runs the kit on a fresh stack and replaces this line with the result, the image tag and `fresh-stack-run.txt`.
+**Result: PASS on a fresh stack, 2026-12-11** (Quality, Testing & CI Advisor). Images `nava/*:98d2b1932b74` (story head `98d2b1932`, PR #1279 merged), kit from the TICK-1532 kit-fix PR. Every line passes, isolation included; AC5 is covered by TICK-1531's Go tests. Log: `fresh-stack-run.txt`. Screenshots: `evidence/`.
 
 ## What you can now do
 
@@ -26,16 +26,33 @@ You should see `PASS` on every line and a closing `s76: PASS`.
 
 | # | Check (story line) | How the kit tests it |
 | --- | --- | --- |
-| AC1 | A requester raises an incident in the portal. The admin sees it under **No group**, counted, not under **My groups** | The script raises it as the requester (no group) and reads the API's count of tickets with no group. The browser (`@ac1`) finds the ticket and the same count on the No group tab and the list, and not in My groups. axe on both tabs. |
-| AC2 | The admin gives it to a group they aren't in: one save in history; it leaves No group and is in a member's queue | The browser (`@ac2`) picks a group the admin is not in from the picker, counts the `PATCH` requests (one), finds the change in History and the ticket gone from No group. The script then reads the ticket: that group, version 2. |
-| AC3 | A service-desk member who isn't an admin sees under No group only what the policy lets them read; their picker lists only their own groups | The script publishes a policy where the service desk reads only tickets it raised, and alice raises one. The API (`GET /groups` is 403 for alice; her No group list is that one ticket) and the browser (`@ac3`: the list, the picker's options, and no `/groups` request). |
-| AC4 | A user in no group can open No group. Under a policy that masks the assignment group, there is no tab | The policy grants `requester-emea@tenant-a.test`, who is in no group, `read` and `internal` by user id. The browser (`@ac4`) opens No group. Then a policy masks `assignment_group`: the API answers the empty filter with 400 `masked_field`, and the browser (`@masked`) shows no tab and sends no `[empty]` request, with and without `view=none`. |
-| AC5 | Through the API: a workflow that sets a removed group fails after one attempt, and the ticket is unchanged | **Not in this kit.** It needs a removed group, which only a Keycloak delete plus a group sync makes, and a way to read the run's attempts. It is covered by the Go tests of TICK-1531 (A2-5). The Technical Lead decides whether to add it here. |
+| AC1 | A requester raises an incident in the portal. The admin sees it under **No group**, counted, not under **My groups** | The script raises it as the requester (no group), plus one ticket in the admin's own group, and reads the API's count of tickets with no group after every no-group ticket of the run is raised. The browser (`@ac1`) finds the admin's ticket but not the portal ticket under My groups, then the portal ticket and the same count on the No group tab and the list. axe on both tabs. |
+| AC2 | The admin gives it to a group they aren't in: one save in history; it leaves No group and is in a member's queue | The browser (`@ac2`) picks `service-desk`, which the admin is not in, from the picker, counts the `PATCH` requests (one), finds the change in History and the ticket gone from No group. The script reads the ticket (that group, version 2) and as alice, a service-desk member, and the browser (`@member`) finds it in alice's My groups queue. |
+| AC3 | A service-desk member who isn't an admin sees under No group only what the policy lets them read; their picker lists only their own groups | The script publishes a policy where the service desk reads tickets it raised and tickets in its own groups, and alice raises one. The API (`GET /groups` is 403 for alice; her No group list is that one ticket) and the browser (`@ac3`: the list, the picker's options, and no `/groups` request). |
+| AC4 | A user in no group can open No group. Under a policy that masks the assignment group, there is no tab | The user is `agent-emea@tenant-a.test`, who is only in the org unit `/ou/EMEA`, so `/me` lists no groups and the tenant still resolves. (A user with no group path under the tenant at all gets 401 `tenant_unresolved`.) The policy grants that user `read`, `write` and `internal` on the tickets they raised (create needs `write`), and they raise one ticket. The browser (`@ac4`) opens No group. Then a policy masks `assignment_group`: the API answers the empty filter with 400 `masked_field`, and the browser (`@masked`) shows no tab and sends no `[empty]` request, with and without `view=none`. |
+| AC5 | Through the API: a workflow that sets a removed group fails after one attempt, and the ticket is unchanged | **Not in this kit.** It needs a removed group, which only a Keycloak delete plus a group sync makes, and a way to read the run's attempts. It is covered by the Go tests of TICK-1531 (A2-5). |
+
+An isolation check runs too: tenant B's bob gets 404 on the portal ticket, none of tenant A's tickets in his No group list, and none of tenant A's groups from `/groups`.
 
 The canary walk covers the No group view (`workspace: queue, No group view (S76)` in `console/e2e/canary/screens.ts`). The script restores the original incident access policy when it ends.
 
-## What was run (by the author, without a fresh stack)
+## What was run
 
-- Component tests (`console/test/component/workspace-no-group.test.tsx`), SDK unit tests, and the e2e stub specs (`console/e2e/workspace-no-group-stub.spec.ts`: ADR tests 1, 2, 3 and 8) on Chromium, Firefox and WebKit.
-- The canary project, including the new No group screen.
-- **Not run:** `scripts/acceptance/s76.sh` and `console/e2e/s76-kit.spec.ts` against a real stack. The policy JSON in the script follows S48's and the access grammar of ADR-010 (`member_of.users`, `cmp ... caller: self`); an error there shows up as a die message on the first run.
+- By the author: component tests (`console/test/component/workspace-no-group.test.tsx`), SDK unit tests, the e2e stub specs (`console/e2e/workspace-no-group-stub.spec.ts`: ADR tests 1, 2, 3 and 8) on Chromium, Firefox and WebKit, and the canary project, including the new No group screen.
+- By the Quality, Testing & CI Advisor: `scripts/acceptance/s76.sh` and `console/e2e/s76-kit.spec.ts` on a fresh stack (`docker compose down -v`, `up --wait`, `check-images.sh`), log in `fresh-stack-run.txt`.
+
+| Evidence | Shows |
+| --- | --- |
+| `evidence/ac1-my-groups.png` | My groups with the admins' ticket and the `No group (3)` tab; no portal ticket |
+| `evidence/ac1-no-group.png` | No group: the portal ticket and the same count |
+| `evidence/ac2-handed-over.png` | The ticket after the one save, History naming `service-desk` |
+| `evidence/ac2-member-queue.png` | alice's My groups queue with the handed-over ticket |
+| `evidence/ac3-alice-no-group.png` | alice's No group list: only the ticket she raised |
+| `evidence/ac3-alice-picker.png` | alice's picker: her own groups only |
+| `evidence/ac4-no-group-user.png` | agent-emea, in no group, on the No group tab |
+| `evidence/ac4-masked-no-tab.png` | Masked `assignment_group`: the unavailable panel, no tabs |
+
+## Known limits
+
+- One run per stack: the kit checks "exactly the tickets this user raised", so tickets left by an earlier run on the same stack fail AC3. Start a fresh stack (`fresh-stack.sh`) before each run.
+- The run used a second stack on ports 28080/28081 (`COMPOSE_PROJECT_NAME`, `NAVA_CORE_PORT`, `KEYCLOAK_PORT`, `KEYCLOAK_PUBLIC_URL` in `.env`) because another stack held the default ports. Keycloak's `nava-web` client lists only `http://localhost:18080` as a web origin, so on any other port the browser sign-in fails with "Sign-in could not be completed" until that origin is added (done by hand in this stack's Keycloak; not a repo change). On the default ports nothing extra is needed.
