@@ -255,6 +255,40 @@ sequenceDiagram
 `rejectTooDeep` still writes `cascade_too_deep` on the TxRunner (RS-E9-3):
 moving it to this placement needs the caller to append, more than one line.
 
+## Categories (ADR-015 D4, D5, D8; TICK-1464)
+
+Code: `internal/records/pipeline/category.go`.
+
+```mermaid
+flowchart TD
+    M[mask check on the caller's own data] --> P{does the patch change<br/>the category?}
+    P -- yes --> L["LockDormant: lock the row at its version,<br/>read dormant_data"]
+    L --> V["set aside what the new category lacks,<br/>bring back what it set aside"]
+    V --> D[defaults, immutable check]
+    P -- no --> D
+    D --> H["category changed: drop required fields the<br/>caller may not read and did not send (D8)"]
+    H --> C["Validate + required + category_retired:<br/>one sorted list, 422"]
+    C --> R[the rest, unchanged]
+    R --> U["UPDATE; category changed: also dormant_data"]
+```
+
+| Write | Required fields checked | `dormant_data` |
+|---|---|---|
+| Create | all of its category's | never |
+| Category change | all of the new category's | read and written |
+| Any other update | only those this write removes | never |
+| `OpMaterialize` | none | never |
+
+- A field the caller sends beats the current value, which beats the set-aside
+  one. `null` counts as sent: it neither sets a value aside nor brings it back.
+- Entering a retired category, on a create or a change, is `category_retired`
+  at the selector. A record already in it can be edited.
+- D8's dropped values never reach storage: the same write is then refused with
+  `required`.
+- System sources have no user, so D8 does not apply to them. D4 and D5 do.
+- The audit entry has no marker. A change at the selector in an update's diff
+  means the server made the moves.
+
 ## Errors
 
 | Error | Meaning |

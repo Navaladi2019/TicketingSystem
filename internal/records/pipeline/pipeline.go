@@ -31,7 +31,8 @@
 // create that then fails leaves a gap.
 // Every write checks the type's state model and its unique properties
 // (D-3-22) (P3-11), and every update and materialize keeps the stored value
-// of an "x-nava-immutable" property (P6-13, ErrFieldImmutable). A write that changes assignment_group_id must
+// of an "x-nava-immutable" property (P6-13, ErrFieldImmutable). A write also
+// enforces its category's fields (ADR-015 D4, D5, D8; category.go). A write that changes assignment_group_id must
 // name a live group of the tenant (ADR-004-E5 D6); an unchanged value passes
 // even after its group is tombstoned (D7).
 //
@@ -851,7 +852,7 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		after[w.def.StateProperty()] = w.def.InitialState()
 	}
-	if fe := w.def.Validate(after); fe != nil {
+	if fe := entryErrors(w.def, after, w.def.Validate(after)); fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
 	}
 	if state, _ := after[w.def.StateProperty()].(string); state != w.def.InitialState() {
@@ -1047,13 +1048,21 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 			return Result{}, err
 		}
 	}
+	// After the mask check: the moves are the server's, not the caller's.
+	change, err := w.changeCategory(ctx, rec, before, merged, patch)
+	if err != nil {
+		return Result{}, err
+	}
 	after := w.def.ApplyDefaults(merged)
 	// An immutable property keeps its stored value (P6-13). After the mask
 	// check, so a refusal never tells a masked stored value.
 	if err := immutableChanges(w.def, before, after); err != nil {
 		return Result{}, err
 	}
-	fe := w.def.Validate(after)
+	fe, err := w.categoryErrors(ctx, change != nil, before, after, patch)
+	if err != nil {
+		return Result{}, err
+	}
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
 	}
@@ -1103,7 +1112,12 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	rec.UpdatedAt = w.p.clock.Now()
 	w.causation(rec)
 	tenancy.Forget(w.tx, storedKey{rec.ID})
-	v, err := store.Update(ctx, w.tx, rec, w.cmd.ExpectedVersion)
+	var v int64
+	if change != nil {
+		v, err = store.UpdateCategory(ctx, w.tx, rec, w.cmd.ExpectedVersion, change)
+	} else {
+		v, err = store.Update(ctx, w.tx, rec, w.cmd.ExpectedVersion)
+	}
 	if errors.Is(err, store.ErrStale) {
 		return Result{}, ErrVersionConflict
 	}
