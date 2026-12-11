@@ -20,6 +20,8 @@ import (
 //	 "conditions": [{"name": "...", "expr": <node>}],
 //	 "policies":   [{"name": "...", "ops": ["read"], "when": <node>}]}
 //
+// A policy whose op is transition also has "to", its target states (A6).
+//
 // Decode reads either and always returns a format-2 Document: a format-1 array
 // is converted on read (convert.go, D12). Masks are not part of the document;
 // they stay in their own column, unchanged.
@@ -145,7 +147,8 @@ type Condition struct {
 	Expr Node   `json:"expr"`
 }
 
-// NamedPolicy grants Ops on the records where When holds (D1: allow-only).
+// NamedPolicy grants Ops on the records where When holds (D1: allow-only). To
+// is the target states of a transition policy, set on no other (ADR-010-A6).
 //
 // LegacyID is set only on a policy converted from a format-1 rule whose id is
 // not a valid name: Name is then a valid name derived from it (convert.go) and
@@ -155,6 +158,7 @@ type NamedPolicy struct {
 	Name     string   `json:"name"`
 	LegacyID string   `json:"legacy_id,omitempty"`
 	Ops      []string `json:"ops"`
+	To       []string `json:"to,omitempty"`
 	When     Node     `json:"when"`
 }
 
@@ -368,12 +372,13 @@ func decodeFormat2(raw []byte) (Document, error) {
 		names := map[string]bool{}
 		for i, e := range arr {
 			ptr := child("/policies", i)
-			o, ok := c.object(ptr, e, "name", "ops", "when")
+			o, ok := c.object(ptr, e, "name", "ops", "to", "when")
 			if !ok {
 				continue
 			}
 			p := NamedPolicy{Name: c.name(o, ptr, names)}
 			p.Ops = c.ops(o, ptr)
+			p.To = c.to(o, ptr)
 			if x, present := o["when"]; present {
 				p.When = c.node(child(ptr, "when"), x)
 			} else {
@@ -435,8 +440,8 @@ func (c *policyCheck) name(obj map[string]any, ptr string, seen map[string]bool)
 	return s
 }
 
-// ops reads obj["ops"]: a non-empty array of read, write and internal
-// (ValidOp), as a format-1 rule's ops.
+// ops reads obj["ops"]: a non-empty array of read, write, internal
+// and transition (ValidOp), as a format-1 rule's ops.
 func (c *policyCheck) ops(obj map[string]any, ptr string) []string {
 	ptr = child(ptr, "ops")
 	v, present := obj["ops"]

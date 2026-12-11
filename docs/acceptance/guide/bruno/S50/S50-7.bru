@@ -1,0 +1,21 @@
+meta {
+  name: S50.7 AC1: the incident shows in_progress
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('in_progress at the version the move returned', () => { expect(N.json().data.state).to.eql('in_progress'); expect(N.json().version).to.eql(bru.getVar('s50_v')); });
+}
