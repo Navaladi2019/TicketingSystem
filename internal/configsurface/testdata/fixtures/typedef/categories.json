@@ -1,0 +1,30 @@
+{
+  "key": "fx_categories",
+  "number_prefix": "FX",
+  "fixed_columns": { "state": "state" },
+  "states": {
+    "initial": "open",
+    "states": ["open", "closed"],
+    "transitions": [{ "from": "open", "to": "closed" }]
+  },
+  "categories": {
+    "format": 1,
+    "field": "category",
+    "items": {
+      "hardware": {
+        "properties": { "asset_tag": { "type": "string", "maxLength": 40, "x-nava-filterable": true } },
+        "required": ["asset_tag"]
+      },
+      "network": { "properties": {}, "retired": true }
+    }
+  },
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["category"],
+    "properties": {
+      "state": { "type": "string", "enum": ["open", "closed"] },
+      "category": { "type": "string", "enum": ["hardware", "network"] }
+    }
+  }
+}

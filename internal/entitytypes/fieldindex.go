@@ -3,11 +3,13 @@ package entitytypes
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
@@ -47,10 +49,54 @@ func (e *FieldIndexBusyError) Error() string {
 	return "entitytypes: field_index_busy at " + strings.Join(e.Paths, ", ")
 }
 
-// fieldPointer is the JSON pointer of a top-level property, relative to the
-// definition (the handler prefixes /definition).
-func fieldPointer(key string) string {
-	return "/schema/properties/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(key)
+// maxRegistryRows is the most registry rows one entity type may have, those
+// being removed included (ADR-015 D9).
+const maxRegistryRows = 15
+
+// fieldPointer is the JSON pointer of def's property key, relative to the
+// definition (the handler prefixes /definition). A category field's is in the
+// first category that has it.
+func fieldPointer(def *metadata.Compiled, key string) string {
+	for _, category := range def.CategoryKeys() {
+		if slices.Contains(def.FieldsOf(category), key) {
+			return categoryPointer(category, key)
+		}
+	}
+	return string(patchwalk.FromSegments([]string{"schema", "properties", key}))
+}
+
+func categoryPointer(category, key string) string {
+	return string(patchwalk.FromSegments([]string{"categories", "items", category, "properties", key}))
+}
+
+// quotaFields is what the per-type quota counts (ADR-015 D9): the shared
+// flagged fields plus those of the category with the most, retired ones
+// included.
+func quotaFields(def *metadata.Compiled) int {
+	if def == nil {
+		return 0
+	}
+	flagged := map[string]bool{}
+	for _, f := range def.Filterable() {
+		flagged[f.Key] = true
+	}
+	shared := len(flagged)
+	for _, key := range def.CategoryFields() {
+		if flagged[key] {
+			shared--
+		}
+	}
+	largest := 0
+	for _, category := range def.CategoryKeys() {
+		n := 0
+		for _, key := range def.FieldsOf(category) {
+			if flagged[key] {
+				n++
+			}
+		}
+		largest = max(largest, n)
+	}
+	return shared + largest
 }
 
 // removedFilterable returns the keys of the fields prev flags that next does
@@ -70,11 +116,29 @@ func removedFilterable(prev, next *metadata.Compiled) []string {
 	return keys
 }
 
-// addedFilterable returns the fields next flags that prev does not.
+// takenUpFields returns the pointers of the flagged fields that a category of
+// next has and the same category of prev does not.
+func takenUpFields(prev, next *metadata.Compiled) []string {
+	var paths []string
+	for _, category := range next.CategoryKeys() {
+		for _, f := range next.Filterable() {
+			had := prev != nil && slices.Contains(prev.FieldsOf(category), f.Key)
+			if !had && slices.Contains(next.FieldsOf(category), f.Key) {
+				paths = append(paths, categoryPointer(category, f.Key))
+			}
+		}
+	}
+	return paths
+}
+
+// addedFilterable returns the fields next flags that prev does not; every one
+// when prev is nil.
 func addedFilterable(prev, next *metadata.Compiled) []metadata.FilterableField {
 	had := map[string]bool{}
-	for _, f := range prev.Filterable() {
-		had[f.Key] = true
+	if prev != nil {
+		for _, f := range prev.Filterable() {
+			had[f.Key] = true
+		}
 	}
 	var out []metadata.FilterableField
 	for _, f := range next.Filterable() {
@@ -94,15 +158,19 @@ const tenantQuotaLockSQL = `SELECT pg_advisory_xact_lock(hashtextextended('field
 
 // registerFilterable writes, in the publish transaction, one registry row
 // (backfilling, progress 0, requested_version = version) and one outbox row
-// per newly flagged field (ADR-006 D8, D12, P7-04). It holds the tenant's
-// quota lock before it counts, so two concurrent publishes cannot both pass.
+// per field next flags and prev does not (ADR-006 D8, D12, P7-04); prev is nil
+// for version 1. It holds the tenant's quota lock before it counts, so two
+// concurrent publishes cannot both pass. A version that flags nothing new can
+// still pass the per-type limit, when a category takes up a field another has.
 // A field that already has a registry row gets none: a row in state removing
 // is *FieldIndexBusyError. This is the only nava_app path that writes the
 // registry. Its two callers, Store.Create (version 1) and Store.Publish, run
 // it inside the audited version write, which is why the registry is exempt
 // from the audit commit check.
-func registerFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, version int, added []metadata.FilterableField) error {
-	if len(added) == 0 {
+func registerFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, version int, prev, next *metadata.Compiled) error {
+	added := addedFilterable(prev, next)
+	grew := quotaFields(next) > quotaFields(prev)
+	if len(added) == 0 && !grew {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, tenantQuotaLockSQL, tenantID); err != nil {
@@ -132,23 +200,32 @@ SELECT field_key, state FROM record_index_fields WHERE tenant_id = $1 AND entity
 		switch existing[f.Key] {
 		case "":
 			create = append(create, f)
-			fresh = append(fresh, fieldPointer(f.Key))
+			fresh = append(fresh, fieldPointer(next, f.Key))
 		case fieldindex.StateRemoving:
-			busy = append(busy, fieldPointer(f.Key))
+			busy = append(busy, fieldPointer(next, f.Key))
 		}
 	}
 	if len(busy) > 0 {
 		return &FieldIndexBusyError{Paths: busy}
 	}
-	if len(create) == 0 {
+	if len(create) == 0 && !grew {
 		return nil
 	}
 	typeLimit, err := tenantlimits.PerType(ctx, tx, tenantID)
 	if err != nil {
 		return fmt.Errorf("entitytypes: per-type index limit: %w", err)
 	}
-	if len(existing)+len(create) > typeLimit {
+	if quotaFields(next) > typeLimit {
+		if len(fresh) == 0 {
+			fresh = takenUpFields(prev, next)
+		}
 		return &IndexQuotaError{Scope: QuotaPerType, Limit: typeLimit, Paths: fresh}
+	}
+	if len(create) == 0 {
+		return nil
+	}
+	if len(existing)+len(create) > maxRegistryRows {
+		return &IndexQuotaError{Scope: QuotaPerType, Limit: maxRegistryRows, Paths: fresh}
 	}
 	var inTenant int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM record_index_fields WHERE tenant_id = $1`, tenantID).Scan(&inTenant); err != nil {
@@ -195,11 +272,11 @@ RETURNING id`
 // transition ends: that is *FieldIndexBusyError, and nothing is written. The
 // rows are locked first (lockRetiringSQL), so a promotion committing after
 // the check cannot slip under the flip.
-func retireFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, version int, keys []string) error {
+func retireFilterable(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, version int, next *metadata.Compiled, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
-	if err := refuseTransitioning(ctx, tx, tenantID, defID, keys); err != nil {
+	if err := refuseTransitioning(ctx, tx, tenantID, defID, next, keys); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, retireFilterableSQL, tenantID, defID, keys, version)
@@ -230,7 +307,7 @@ FOR UPDATE`
 
 // refuseTransitioning returns *FieldIndexBusyError naming every key whose
 // registry row is promoting or demoting (TICK-1218, TICK-1217 review).
-func refuseTransitioning(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, keys []string) error {
+func refuseTransitioning(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, next *metadata.Compiled, keys []string) error {
 	rows, err := tx.Query(ctx, lockRetiringSQL, tenantID, defID, keys)
 	if err != nil {
 		return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
@@ -244,7 +321,7 @@ func refuseTransitioning(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UU
 			return fmt.Errorf("entitytypes: lock field index registry rows: %w", err)
 		}
 		if st == fieldindex.StatePromoting || st == fieldindex.StateDemoting {
-			busy = append(busy, fieldPointer(key))
+			busy = append(busy, fieldPointer(next, key))
 		}
 	}
 	if err := rows.Err(); err != nil {

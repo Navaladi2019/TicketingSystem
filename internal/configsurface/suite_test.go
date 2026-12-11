@@ -365,8 +365,8 @@ func typedefFixture(name string, b []byte) fixtureResult {
 		return r
 	}
 	compile := metadata.Compile
-	if d.Layout != nil {
-		compile = metadata.CompileNew // only a publish checks the layout
+	if d.Layout != nil || d.Categories != nil {
+		compile = metadata.CompileNew // only a publish checks these in full
 	}
 	if _, err := compile(d); err != nil {
 		r.problem = problemText(err)
@@ -381,13 +381,13 @@ func typedefFixture(name string, b []byte) fixtureResult {
 }
 
 // documentFields records the definition-document field paths in v. The
-// schema and fixed_columns values are data, not fields.
+// schema, fixed_columns and categories values are data, not fields.
 func documentFields(s itemSet, v any, prefix string) {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, child := range t {
 			s.add("type_definition.fields", prefix+k)
-			if prefix == "" && (k == "schema" || k == "fixed_columns") {
+			if prefix == "" && (k == "schema" || k == "fixed_columns" || k == "categories") {
 				continue
 			}
 			documentFields(s, child, prefix+k+".")

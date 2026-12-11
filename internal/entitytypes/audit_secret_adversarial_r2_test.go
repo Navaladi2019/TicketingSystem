@@ -75,7 +75,7 @@ func TestAdversarialR2SecretViaRootApplicatorIsRefused(t *testing.T) {
 		if err := r2Compile(s); err != nil {
 			t.Fatalf("Compile refuses the base schema: %v", err)
 		}
-		if err := entitytypes.CheckSchemaSecrets(json.RawMessage(s)); err != nil {
+		if err := entitytypes.CheckSchemaSecrets(json.RawMessage(s), nil); err != nil {
 			t.Fatalf("CheckSchemaSecrets refuses the base schema: %v", err)
 		}
 	})
@@ -90,7 +90,7 @@ func TestAdversarialR2SecretViaRootApplicatorIsRefused(t *testing.T) {
 			if cerr != nil && !errors.As(cerr, &inv) {
 				t.Fatalf("Compile: unexpected error %v", cerr)
 			}
-			serr := entitytypes.CheckSchemaSecrets(json.RawMessage(s))
+			serr := entitytypes.CheckSchemaSecrets(json.RawMessage(s), nil)
 			var sec *entitytypes.SecretInContentError
 			if serr != nil && !errors.As(serr, &sec) {
 				t.Fatalf("CheckSchemaSecrets: unexpected error %v", serr)

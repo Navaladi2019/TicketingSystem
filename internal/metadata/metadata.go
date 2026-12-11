@@ -94,6 +94,9 @@ type Definition struct {
 	// It changes nothing a record is validated against: Compile and Classify
 	// ignore it, and CompileNew checks it.
 	Layout *Layout `json:"layout,omitempty"`
+	// Categories is the extra fields each category adds (ADR-015 D1), as the
+	// exact bytes; nil is none.
+	Categories json.RawMessage `json:"categories,omitempty"`
 }
 
 // NumberingMode is an entity type's record numbering mode (PLAN-003 D-3-9,
@@ -212,6 +215,8 @@ type Compiled struct {
 	immutable []string
 	// filterable holds the x-nava-filterable properties, sorted by Key.
 	filterable []FilterableField
+	// categories is nil when the type has none.
+	categories *categorySet
 }
 
 // pointer builds a JSON pointer (RFC 6901) from unescaped tokens.

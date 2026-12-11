@@ -190,14 +190,15 @@ func (p *layoutProblems) strings(v any, at ...string) []string {
 }
 
 // CheckLayout checks l against the compiled schema (ADR-014 L2). It gives
-// *ErrInvalidLayout with a pointer to every offending place. A nil l, the
-// default rendering, is valid.
+// *ErrInvalidLayout with a pointer to every offending place. A category field
+// counts as a property, and one its category requires must be on the portal
+// form (ADR-015 D11). A nil l, the default rendering, is valid.
 func (c *Compiled) CheckLayout(l *Layout) error {
 	if l == nil {
 		return nil
 	}
 	var bad layoutProblems
-	props, _ := c.doc["properties"].(map[string]any)
+	props := c.allProperties()
 
 	// placed is where each field is: pinned, or in the section of that key.
 	const inPinned = "" // no section key is empty
@@ -275,7 +276,13 @@ func (c *Compiled) checkPortal(p *LayoutPortal, props map[string]any, sections m
 		}
 		listed[name] = true
 	}
-	for name := range stringSet(c.doc["required"]) {
+	required := stringSet(c.doc["required"])
+	for _, key := range c.CategoryKeys() {
+		for _, name := range c.RequiredIn(key) {
+			required[name] = true
+		}
+	}
+	for name := range required {
 		_, hasDefault := c.defaults[name]
 		column := c.fixedColumns[name]
 		if !listed[name] && !hasDefault && column != ColumnState && column != ColumnRequesterID {

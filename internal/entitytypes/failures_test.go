@@ -100,6 +100,10 @@ func versionRow(def metadata.Definition, version, current int, badSum bool) step
 		}
 		*d[8].(*map[string]string) = def.FixedColumns
 		*d[9].(*metadata.StateModel) = def.States
+		if def.Categories != nil {
+			s := string(def.Categories)
+			*d[16].(**string) = &s
+		}
 		return nil
 	}}
 }

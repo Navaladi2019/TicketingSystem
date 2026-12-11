@@ -2,6 +2,7 @@ package entitytypes
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 // requires a property marked x-nava-secret or writeOnly (ADR-004-E5 D9, code
 // definition_secret_required). A record may never hold a value at a marked
 // path, so such a definition could not be satisfied by any record. Paths are
-// JSON pointers into the schema, one per offending required entry. Nothing is
+// JSON pointers into the definition, one per offending required entry. Nothing is
 // written once it is returned.
 type SecretRequiredError struct {
 	Paths []string
@@ -37,28 +38,27 @@ func joinPaths(p []string) string {
 // CheckSchemaSecretRequired refuses a schema that requires a marked top-level
 // property, through `required` or `dependentRequired`, at the root or in any
 // subschema that applies at the root instance location. The marker itself
-// stays legal. A schema of an unexpected shape is not judged here:
+// stays legal. A category (categories nil is none) may not require one either.
+// A schema or categories of an unexpected shape is not judged here:
 // metadata.Compile reports it.
-func CheckSchemaSecretRequired(schema json.RawMessage) error {
+func CheckSchemaSecretRequired(schema, categories json.RawMessage) error {
 	var root map[string]any
 	if json.Unmarshal(schema, &root) != nil || root == nil {
 		return nil
 	}
-	marked := map[string]bool{}
-	props, _ := root["properties"].(map[string]any)
-	for name, raw := range props {
-		p, _ := raw.(map[string]any)
-		secret, _ := p["x-nava-secret"].(bool)
-		wo, _ := p["writeOnly"].(bool)
-		if secret || wo {
-			marked[name] = true
+	shared := markedNames(root["properties"])
+	var bad []patchwalk.Pointer
+	walkRequired(root, []string{"schema"}, shared, &bad)
+	var cats map[string]any
+	if json.Unmarshal(categories, &cats) == nil {
+		items, _ := cats["items"].(map[string]any)
+		for key, v := range items {
+			item, _ := v.(map[string]any)
+			marked := markedNames(item["properties"])
+			maps.Copy(marked, shared)
+			walkRequired(map[string]any{"required": item["required"]}, []string{"categories", "items", key}, marked, &bad)
 		}
 	}
-	if len(marked) == 0 {
-		return nil
-	}
-	var bad []patchwalk.Pointer
-	walkRequired(root, nil, marked, &bad)
 	if len(bad) == 0 {
 		return nil
 	}
@@ -68,6 +68,22 @@ func CheckSchemaSecretRequired(schema json.RawMessage) error {
 		paths[i] = string(p)
 	}
 	return &SecretRequiredError{Paths: paths}
+}
+
+// markedNames returns the names in properties marked x-nava-secret or
+// writeOnly.
+func markedNames(properties any) map[string]bool {
+	marked := map[string]bool{}
+	props, _ := properties.(map[string]any)
+	for name, raw := range props {
+		p, _ := raw.(map[string]any)
+		secret, _ := p["x-nava-secret"].(bool)
+		wo, _ := p["writeOnly"].(bool)
+		if secret || wo {
+			marked[name] = true
+		}
+	}
+	return marked
 }
 
 // walkRequired visits the root and the subschemas that apply at the root
