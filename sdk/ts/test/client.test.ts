@@ -311,3 +311,59 @@ test("listPage sends sort, and a field_not_ready problem carries index_progress"
     return true;
   });
 });
+
+test("entityTypes.create posts the body with its Idempotency-Key", async () => {
+  const h = harness([() => json(201, { key: "k1", version: 1 })]);
+  await h.client.entityTypes.create({ key: "k1", name: "K", number_prefix: "KK", definition: { schema: {} } }, { idempotencyKey: "idem-1" });
+  const r = h.calls[0]!;
+  assert.equal(r.method, "POST");
+  assert.equal(new URL(r.url).pathname, "/api/v1/entity-types");
+  assert.equal(r.headers.get("Idempotency-Key"), "idem-1");
+  assert.deepEqual(await r.json(), { key: "k1", name: "K", number_prefix: "KK", definition: { schema: {} } });
+});
+
+test("entityTypes.publish sends If-Match W/version and the same key on a retry, a new key after an edit", async () => {
+  const h = harness([() => json(502, problem(502, "bad_gateway")), () => json(200, { version: 4 }), () => json(200, { version: 5 })]);
+  await assert.rejects(h.client.entityTypes.publish("inc", { definition: { a: 1 } }, { version: 3, idempotencyKey: "k-a" }));
+  await h.client.entityTypes.publish("inc", { definition: { a: 1 } }, { version: 3, idempotencyKey: "k-a" });
+  await h.client.entityTypes.publish("inc", { definition: { a: 2 } }, { version: 4, idempotencyKey: "k-b" });
+  assert.equal(h.calls[0]!.headers.get("Idempotency-Key"), h.calls[1]!.headers.get("Idempotency-Key"));
+  assert.notEqual(h.calls[1]!.headers.get("Idempotency-Key"), h.calls[2]!.headers.get("Idempotency-Key"));
+  assert.equal(h.calls[1]!.headers.get("If-Match"), 'W/"3"');
+  assert.equal(new URL(h.calls[1]!.url).pathname, "/api/v1/entity-types/inc/versions");
+  assert.deepEqual(await h.calls[1]!.json(), { definition: { a: 1 } });
+});
+
+test("entityTypes.version and backfillFailures use their paths and query", async () => {
+  const h = harness([() => json(200, { version: 2 }), () => json(200, { items: [] })]);
+  await h.client.entityTypes.version("inc", 2);
+  await h.client.entityTypes.backfillFailures("inc", { cursor: "c", limit: 10 });
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/entity-types/inc/versions/2");
+  const u = new URL(h.calls[1]!.url);
+  assert.equal(u.pathname, "/api/v1/entity-types/inc/backfill/failures");
+  assert.equal(u.searchParams.get("cursor"), "c");
+  assert.equal(u.searchParams.get("limit"), "10");
+});
+
+test("access.get, put and explain", async () => {
+  const h = harness([() => json(200, { version: 1 }), () => json(200, { version: 2 }), () => json(200, { decision: "allow" })]);
+  await h.client.access.get("inc");
+  await h.client.access.put("inc", { rules: { format: 2 }, masks: [] }, { version: 0, idempotencyKey: "i1" });
+  await h.client.access.explain({ entity: "inc", record: "r1", user: "u1" });
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/entity-types/inc/access");
+  const put = h.calls[1]!;
+  assert.equal(put.method, "PUT");
+  assert.equal(put.headers.get("If-Match"), 'W/"0"');
+  assert.equal(put.headers.get("Idempotency-Key"), "i1");
+  assert.deepEqual(await put.json(), { rules: { format: 2 }, masks: [] });
+  const u = new URL(h.calls[2]!.url);
+  assert.equal(u.pathname, "/api/v1/access/explain");
+  assert.equal(u.searchParams.get("entity"), "inc");
+  assert.equal(u.searchParams.get("record"), "r1");
+  assert.equal(u.searchParams.get("user"), "u1");
+});
+
+test("access.put 412 is a VersionConflict", async () => {
+  const h = harness([() => json(412, problem(412, "version_conflict"))]);
+  await assert.rejects(h.client.access.put("inc", { rules: {}, masks: [] }, { version: 1 }), VersionConflict);
+});

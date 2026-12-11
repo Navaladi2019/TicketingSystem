@@ -1,22 +1,26 @@
-import { createRootRoute, createRoute, createRouter, redirect, useParams, type AnyRoute, type RouterHistory } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, Link, redirect, useParams, type AnyRoute, type RouterHistory } from "@tanstack/react-router"
 import type * as React from "react"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
 import { canaryRoute } from "~/canary/route"
 import { useAreas, useMe, type Area } from "~/hooks/useMe"
-import { useT, type MessageId } from "~/i18n/i18n"
+import { useT } from "~/i18n/i18n"
 import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
-import { ApiErrorState, ForbiddenState, NotFoundState, StatePanel } from "~/states/states"
-import { InboxIcon } from "lucide-react"
+import { ApiErrorState, ForbiddenState, NotFoundState } from "~/states/states"
 import { MyRequests } from "~/portal/MyRequests"
 import { RaiseForm, RaisePicker } from "~/portal/Raise"
 import { RequestView } from "~/portal/RequestView"
 import { NewTicket, type NewSearch } from "~/workspace/new/NewTicket"
 import { parseQueueSearch, Queue, type QueueSearch } from "~/workspace/queue/Queue"
 import { Ticket } from "~/workspace/ticket/Ticket"
-
-const TITLES: Record<Area, MessageId> = { portal: "area.portal.title", workspace: "area.workspace.title", admin: "area.admin.title" }
+import { Access } from "~/admin/Access"
+import { EditType } from "~/admin/EditType"
+import { NewType } from "~/admin/NewType"
+import { TypesList } from "~/admin/TypesList"
+import { TypeView } from "~/admin/TypeView"
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@nava/ui"
+import { ShapesIcon } from "lucide-react"
 
 /** The nav hides areas the caller lacks; opening one anyway is a 403 state. */
 function AreaGate({ area, children }: { area: Area; children: React.ReactNode }) {
@@ -29,13 +33,24 @@ function AreaGate({ area, children }: { area: Area; children: React.ReactNode })
   return <>{children}</>
 }
 
-/** An empty area (screens come later). */
-function AreaPage({ area }: { area: Area }) {
+/** The admin area's sidebar section. */
+function AdminNav() {
   const t = useT()
+  const me = useMe()
+  const { areas } = useAreas(me.data)
+  if (!areas.includes("admin")) return null
   return (
-    <AreaGate area={area}>
-      <StatePanel testId={`area-${area}`} icon={<InboxIcon className="size-10" />} title={t(TITLES[area])} body={t("area.empty")} />
-    </AreaGate>
+    <SidebarGroup>
+      <SidebarGroupLabel>{t("admin.nav.label")}</SidebarGroupLabel>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin" />}>
+            <ShapesIcon />
+            <span>{t("admin.nav.types")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
   )
 }
 
@@ -47,7 +62,7 @@ export interface RouterExtras {
 
 export function createAppRouter(_queryClient: QueryClient, history?: RouterHistory, navSectionsArg?: NavSections, extras: RouterExtras = {}) {
   // Build-time extras add to an area's own sections; they never replace them.
-  const navSections: NavSections = { ...navSectionsArg }
+  const navSections: NavSections = { admin: <AdminNav />, ...navSectionsArg }
   for (const [key, node] of Object.entries(extras.navSections ?? {}) as [keyof NavSections, React.ReactNode][]) {
     navSections[key] = navSections[key] ? (
       <>
@@ -124,8 +139,34 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
       )
     },
   })
-  const admin = createRoute({ getParentRoute: () => root, path: "/admin", component: () => <AreaPage area="admin" /> })
-  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin]
+  const admin = createRoute({ getParentRoute: () => root, path: "/admin", component: () => <AreaGate area="admin"><TypesList /></AreaGate> })
+  const adminNew = createRoute({ getParentRoute: () => root, path: "/admin/types/new", component: () => <AreaGate area="admin"><NewType /></AreaGate> })
+  const typeKeyOf = () => (useParams({ strict: false }) as { key: string }).key
+  const adminType = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/types/$key",
+    component: function AdminType() {
+      const key = typeKeyOf()
+      return <AreaGate area="admin"><TypeView key={key} typeKey={key} /></AreaGate>
+    },
+  })
+  const adminEdit = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/types/$key/edit",
+    component: function AdminEdit() {
+      const key = typeKeyOf()
+      return <AreaGate area="admin"><EditType key={key} typeKey={key} /></AreaGate>
+    },
+  })
+  const adminAccess = createRoute({
+    getParentRoute: () => root,
+    path: "/admin/types/$key/access",
+    component: function AdminAccess() {
+      const key = typeKeyOf()
+      return <AreaGate area="admin"><Access key={key} typeKey={key} /></AreaGate>
+    },
+  })
+  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess]
   // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
   if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
   if (extras.routes) children.push(...(extras.routes(root) as never[]))

@@ -234,6 +234,16 @@ export function fakeApi(over: FakeOver = {}) {
         if (!t) throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" })
         return { ops: t.ops, readable: t.readable ?? Object.keys((t.schema ?? INCIDENT_SCHEMA).properties as object), writable: t.writable ?? [] }
       },
+      // The admin screens have their own fake (admin-fake.tsx).
+      create: async () => { throw new Error("not used") },
+      publish: async () => { throw new Error("not used") },
+      version: async () => { throw new Error("not used") },
+      backfillFailures: async () => { throw new Error("not used") },
+    },
+    access: {
+      get: async () => { throw new NavaProblem({ status: 404, code: "not_found", title: "not found", detail: "" }) },
+      put: async () => { throw new Error("not used") },
+      explain: async () => { throw new Error("not used") },
     },
   }
   return { api, calls }
