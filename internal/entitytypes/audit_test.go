@@ -55,12 +55,12 @@ func TestCheckSchemaSecretsLeavesBadDocumentsToCompile(t *testing.T) {
 		"invalid UTF-8": "{\"properties\":{\"tok\":{\"x-nava-secret\":true,\"title\":\"ÿ\"}}}",
 		"bool property": `{"properties":{"x":true}}`,
 	} {
-		if err := entitytypes.CheckSchemaSecrets(json.RawMessage(schema)); err != nil {
+		if err := entitytypes.CheckSchemaSecrets(json.RawMessage(schema), nil); err != nil {
 			t.Errorf("%s: err = %v, want nil (Compile reports it)", name, err)
 		}
 	}
 	var sec *entitytypes.SecretInContentError
-	err := entitytypes.CheckSchemaSecrets(json.RawMessage(`{"properties":{"x":true,"tok":{"x-nava-secret":true,"default":"v"}}}`))
+	err := entitytypes.CheckSchemaSecrets(json.RawMessage(`{"properties":{"x":true,"tok":{"x-nava-secret":true,"default":"v"}}}`), nil)
 	if !errors.As(err, &sec) || sec.Path != "/schema/properties/tok/default" {
 		t.Errorf("err = %v, want a secret at /schema/properties/tok/default", err)
 	}

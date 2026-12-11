@@ -47,6 +47,7 @@ var (
 	// not an onboarding seed: its current version is not 1, or version 1 was
 	// not written by the onboarding seed (published_by_system 'onboarding').
 	ErrNotOnboardingSeed = errors.New("entitytypes: not an onboarding seed at version 1")
+	errSeedCategories    = errors.New("entitytypes: a seeded definition has no categories")
 )
 
 // BreakingError is returned by Publish when the new definition is a breaking
@@ -114,13 +115,16 @@ type Version struct {
 	// rendering. It is kept encoded: every record write reads a Version, and
 	// none needs it decoded.
 	Layout json.RawMessage
+	// Categories is the exact bytes that were published (ADR-015 D1), nil for
+	// none.
+	Categories json.RawMessage
 }
 
 const versionSelect = `
 SELECT d.key, d.name, d.number_prefix, d.numbering_mode, d.current_version, v.version, v.schema::text,
        v.schema_sha256, v.fixed_columns, v.states, v.compat, v.published_at,
        v.number_format_id, v.number_format_version, v.number_compiled::text,
-       v.layout::text
+       v.layout::text, v.categories::text
 FROM entity_definitions d
 JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id`
 
@@ -134,8 +138,9 @@ func scanVersion(row pgx.Row) (*Version, error) {
 		fmtVer *int
 		fmtC   *string
 		layout *string
+		cats   *string
 	)
-	err := row.Scan(&v.Key, &v.Name, &v.NumberPrefix, &v.NumberingMode, &cur, &v.Version, &schema, &sum, &v.FixedColumns, &v.States, &v.Compat, &v.PublishedAt, &fmtID, &fmtVer, &fmtC, &layout)
+	err := row.Scan(&v.Key, &v.Name, &v.NumberPrefix, &v.NumberingMode, &cur, &v.Version, &schema, &sum, &v.FixedColumns, &v.States, &v.Compat, &v.PublishedAt, &fmtID, &fmtVer, &fmtC, &layout, &cats)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -156,6 +161,9 @@ func scanVersion(row pgx.Row) (*Version, error) {
 	}
 	if layout != nil {
 		v.Layout = json.RawMessage(*layout)
+	}
+	if cats != nil {
+		v.Categories = json.RawMessage(*cats)
 	}
 	return &v, nil
 }
@@ -208,7 +216,7 @@ type NewInput struct {
 
 // Create inserts the entity type and its version 1 and returns the stored
 // version. It returns ErrKeyExists, ErrPrefixTaken, or *metadata.ErrInvalidDefinition
-// when the schema holds a NUL (metadata.CheckStorable); the key is checked
+// when the schema or the categories hold a NUL (metadata.CheckStorable); the key is checked
 // first, so a request that clashes on both reports the key, also when two
 // creates race (TICK-1160): a transaction-scoped advisory lock per tenant makes
 // the second one wait for the first to commit, so its key check sees the row.
@@ -240,14 +248,14 @@ func (s Store) Create(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in New
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: encode states: %w", err)
 	}
-	if err := CheckSchemaSecrets(d.Schema); err != nil {
+	if err := CheckSchemaSecrets(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
-	if err := CheckSchemaSecretRequired(d.Schema); err != nil {
+	if err := CheckSchemaSecretRequired(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
-	// The audit entry reads the schema back as jsonb (TICK-1121).
-	if err := metadata.CheckStorable(d.Schema); err != nil {
+	// The audit entry reads both back as jsonb (TICK-1121).
+	if err := metadata.CheckStorable(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(d.Schema)
@@ -266,12 +274,16 @@ VALUES ($1, $2, $3, $4, $5, $6, 1)`, tenantID, defID, d.Key, in.Name, d.NumberPr
 		return nil, mapUnique(err)
 	}
 	// The schema goes in as text cast to json, so the stored bytes are the
-	// request bytes; the table CHECK ties schema_sha256 to them.
+	// request bytes; the table CHECK ties schema_sha256 to them. So do the
+	// categories.
+	categories, categoriesSum := encodeCategories(d.Categories)
 	if _, err := tx.Exec(ctx, `
 INSERT INTO entity_definition_versions
-  (tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by)
-VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8)`,
-		tenantID, verID, defID, string(d.Schema), sum[:], string(fixed), string(states), in.PublishedBy); err != nil {
+  (tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by,
+   categories, categories_sha256)
+VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8, $9::json, $10)`,
+		tenantID, verID, defID, string(d.Schema), sum[:], string(fixed), string(states), in.PublishedBy,
+		categories, categoriesSum); err != nil {
 		return nil, fmt.Errorf("entitytypes: insert version: %w", err)
 	}
 	// Flags in version 1 get their registry and backfill rows and count against
@@ -280,7 +292,7 @@ VALUES ($1, $2, $3, 1, $4::json, $5, $6::jsonb, $7::jsonb, 'initial', $8)`,
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: compile created definition: %w", err)
 	}
-	if err := registerFilterable(ctx, tx, tenantID, defID, 1, compiled.Filterable()); err != nil {
+	if err := registerFilterable(ctx, tx, tenantID, defID, 1, nil, compiled); err != nil {
 		return nil, err
 	}
 	if _, err := auditVersion(ctx, tx, defID, 1, in.PublishedBy); err != nil {
@@ -309,10 +321,14 @@ type SeedInput struct {
 // crash finishes what is missing and never duplicates; on a second run it inserts nothing. When it inserts, it
 // also writes the version's config create entry (auditSeed), which the
 // commit check on both tables requires from migration B (P5-32) on. The
-// caller's transaction must run as the tenant (tenancy.InTenantTx).
+// caller's transaction must run as the tenant (tenancy.InTenantTx). A
+// definition with categories is refused: auditSeed does not cover them.
 func (Store) Seed(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in SeedInput) (bool, error) {
 	defer tenancy.Forget(tx, currentKey{in.Definition.Key})
 	d := in.Definition
+	if d.Categories != nil {
+		return false, errSeedCategories
+	}
 	if _, err := metadata.CompileNew(d); err != nil {
 		return false, fmt.Errorf("entitytypes: compile seeded definition: %w", err)
 	}
@@ -399,7 +415,7 @@ SELECT published_by_system, published_by FROM entity_definition_versions WHERE d
 	if err != nil {
 		return err
 	}
-	return registerFilterable(ctx, tx, tenantID, defID, 1, c.Filterable())
+	return registerFilterable(ctx, tx, tenantID, defID, 1, nil, c)
 }
 
 // OnboardingSystem is the published_by_system word of a version onboarding
@@ -407,7 +423,7 @@ SELECT published_by_system, published_by FROM entity_definition_versions WHERE d
 const OnboardingSystem = "onboarding"
 
 // PublishInput is the next version of an existing entity type. Definition
-// carries Schema, FixedColumns, States and Layout; its Key, NumberPrefix and
+// carries Schema, FixedColumns, States, Layout and Categories; its Key, NumberPrefix and
 // NumberingMode are ignored, since the stored type owns them.
 type PublishInput struct {
 	Key         string
@@ -417,6 +433,10 @@ type PublishInput struct {
 	// the previous version's otherwise, so a publish that says nothing of the
 	// layout never drops it.
 	ClearLayout bool
+	// ClearCategories removes the categories; Definition.Categories is then
+	// nil. It is Breaking on a type that has some. A Definition with no
+	// Categories keeps the previous version's otherwise (ADR-015 D6).
+	ClearCategories bool
 	// NumberFormat changes the pinned number format; its zero value keeps the
 	// previous version's (ADR-005 §3.2).
 	NumberFormat NumberFormatChange
@@ -434,7 +454,8 @@ type PublishInput struct {
 // returns it. It runs in the caller's transaction and locks the definition
 // row, so concurrent publishes queue and number 2..N with no gap or
 // duplicate. It returns ErrNoPublisher, ErrNotFound, *metadata.ErrInvalidDefinition
-// when the definition does not compile or holds a NUL, *metadata.ErrInvalidLayout
+// when the definition does not compile or holds a NUL,
+// *metadata.CategoryFieldConflictError when its categories break ADR-015 D2, *metadata.ErrInvalidLayout
 // when its layout breaks ADR-014 L2, *BreakingError when the change is
 // Breaking, and *FieldTokenError when a field token of the linked number format names a
 // property that breaks an ADR-005 §3.4 rule; nothing is written then. The caller's transaction is unusable
@@ -477,15 +498,18 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 			return nil, fmt.Errorf("entitytypes: decode stored layout: %w", err)
 		}
 	}
-	if err := CheckSchemaSecrets(d.Schema); err != nil {
+	if d.Categories == nil && !in.ClearCategories {
+		d.Categories = prevVersion.Categories
+	}
+	if err := CheckSchemaSecrets(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
-	if err := CheckSchemaSecretRequired(d.Schema); err != nil {
+	if err := CheckSchemaSecretRequired(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
-	// The audit entry reads the schema back as jsonb (TICK-1121). Compile
+	// The audit entry reads both back as jsonb (TICK-1121). Compile
 	// cannot refuse a NUL: it also loads stored versions, which may hold one.
-	if err := metadata.CheckStorable(d.Schema); err != nil {
+	if err := metadata.CheckStorable(d.Schema, d.Categories); err != nil {
 		return nil, err
 	}
 	// The layout is checked after Classify: a kept one can name a property the
@@ -525,10 +549,10 @@ SELECT id, number_prefix, numbering_mode, current_version FROM entity_definition
 SELECT coalesce(max(version), 0) + 1 FROM entity_definition_versions WHERE definition_id = $1`, defID).Scan(&number); err != nil {
 		return nil, fmt.Errorf("entitytypes: next version: %w", err)
 	}
-	if err := registerFilterable(ctx, tx, tenantID, defID, number, addedFilterable(prev, next)); err != nil {
+	if err := registerFilterable(ctx, tx, tenantID, defID, number, prev, next); err != nil {
 		return nil, err
 	}
-	if err := retireFilterable(ctx, tx, tenantID, defID, number, removedFilterable(prev, next)); err != nil {
+	if err := retireFilterable(ctx, tx, tenantID, defID, number, next, removedFilterable(prev, next)); err != nil {
 		return nil, err
 	}
 	// The epoch is taken after the row lock above, in this transaction (C10).
@@ -541,6 +565,7 @@ SELECT coalesce(max(version), 0) + 1 FROM entity_definition_versions WHERE defin
 		return nil, err
 	}
 	sum := sha256.Sum256(d.Schema)
+	categories, categoriesSum := encodeCategories(d.Categories)
 	verID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: version id: %w", err)
@@ -548,10 +573,11 @@ SELECT coalesce(max(version), 0) + 1 FROM entity_definition_versions WHERE defin
 	if _, err := tx.Exec(ctx, `
 INSERT INTO entity_definition_versions
   (tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat, published_by,
-   number_format_id, number_format_version, number_compiled, layout)
-VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13::jsonb, $14::jsonb)`,
+   number_format_id, number_format_version, number_compiled, layout,
+   categories, categories_sha256)
+VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::json, $16)`,
 		tenantID, verID, defID, number, string(d.Schema), sum[:], string(fixed), string(states), class.String(), in.PublishedBy,
-		lk.id, lk.version, lk.compiled, layout); err != nil {
+		lk.id, lk.version, lk.compiled, layout, categories, categoriesSum); err != nil {
 		return nil, mapFormatFK(fmt.Errorf("entitytypes: insert version: %w", err))
 	}
 	if _, err := tx.Exec(ctx, `
@@ -664,6 +690,16 @@ func encodeLayout(l *metadata.Layout) (*string, error) {
 	}
 	s := string(b)
 	return &s, nil
+}
+
+// encodeCategories is the categories and categories_sha256 columns' values: the
+// published bytes as text, and their checksum. Both are SQL NULL for none.
+func encodeCategories(raw json.RawMessage) (*string, []byte) {
+	if raw == nil {
+		return nil, nil
+	}
+	s, sum := string(raw), sha256.Sum256(raw)
+	return &s, sum[:]
 }
 
 func mapUnique(err error) error {
@@ -809,7 +845,7 @@ func compile(v *Version) (*metadata.Compiled, error) {
 	}
 	c, err := metadata.Compile(metadata.Definition{
 		Key: v.Key, Schema: v.Schema, NumberPrefix: v.NumberPrefix, NumberingMode: v.NumberingMode,
-		FixedColumns: v.FixedColumns, States: v.States,
+		FixedColumns: v.FixedColumns, States: v.States, Categories: v.Categories,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("entitytypes: stored %s v%d does not compile: %v", v.Key, v.Version, err) //nolint:errorlint // %v on purpose: must not match *metadata.ErrInvalidDefinition (a caller 422)
@@ -860,7 +896,10 @@ func (c *compileCache) put(k [sha256.Size]byte, v *metadata.Compiled) *metadata.
 	return v
 }
 
-// compileKey hashes the inputs of metadata.Compile, length-prefixed. It
+// compileKey hashes the inputs of metadata.Compile, length-prefixed, with no
+// categories distinct from empty ones. The cache is shared by every tenant, so
+// an input left out would let one tenant's definition answer for another's
+// (ADR-015 D10); TestCompileKeyCoversEveryDefinitionField checks. It
 // reports false when an input cannot be encoded, which skips the cache.
 func compileKey(v *Version) ([sha256.Size]byte, bool) {
 	fixed, err := json.Marshal(v.FixedColumns) // map keys are sorted
@@ -875,6 +914,10 @@ func compileKey(v *Version) ([sha256.Size]byte, bool) {
 	for _, p := range [][]byte{[]byte(v.Key), []byte(v.NumberPrefix), []byte(v.NumberingMode), v.Schema, fixed, states} {
 		_, _ = fmt.Fprintf(h, "%d:", len(p))
 		h.Write(p)
+	}
+	if v.Categories != nil {
+		_, _ = fmt.Fprintf(h, "%d:", len(v.Categories))
+		h.Write(v.Categories)
 	}
 	var k [sha256.Size]byte
 	h.Sum(k[:0])

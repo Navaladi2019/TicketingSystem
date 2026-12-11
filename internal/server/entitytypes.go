@@ -597,7 +597,7 @@ func (h *handlers) secretProblem(ctx context.Context, e *entitytypes.SecretInCon
 func (h *handlers) secretRequiredProblem(ctx context.Context, e *entitytypes.SecretRequiredError, err error) *problemError {
 	fields := make([]problem.FieldError, len(e.Paths))
 	for i, p := range e.Paths {
-		fields[i] = invalid("/definition/schema"+p, "secret_required")
+		fields[i] = invalid("/definition"+p, "secret_required")
 	}
 	h.log.WarnContext(ctx, "entity type refused: required secret property",
 		slog.String("code", string(problem.DefinitionSecretRequired)), slog.Int("entries", len(e.Paths)))
@@ -675,7 +675,7 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 	// generic compile errors (ADR-004 R6).
 	if defOK {
 		var secret *entitytypes.SecretInContentError
-		if err := entitytypes.CheckSchemaSecrets(def.Schema); errors.As(err, &secret) {
+		if err := entitytypes.CheckSchemaSecrets(cr.def.Schema, cr.def.Categories); errors.As(err, &secret) {
 			return cr, &problemError{problem.ConfigSecretInContent, nil, err}
 		}
 	}
