@@ -7,7 +7,7 @@ stories: [GO127]
 packages: [tools/navalint, tools/workflowcheck]
 ---
 
-The Go version every module builds with, what a developer installs to build and test without the stack, and where the version is pinned. Go 1.27.5 is on `main` (TICK-961).
+The Go version every module builds with, what a developer installs to build and test without the stack, and where the version is pinned. Go 1.27 came with TICK-961; 1.27.5 with TICK-1518.
 
 ## The version
 
