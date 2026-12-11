@@ -24,6 +24,8 @@ export interface WorkspaceStub {
     records: Rec[]
     patches: { id: string; ifMatch: string; body: unknown }[]
     comments: Comment[]
+    /** While true every PATCH answers 500 (a save that fails). */
+    failPatches: boolean
     /** A second session's save: changes the record and bumps its version. */
     otherSessionSaves(id: string, data: Record<string, unknown>, state?: string): void
   }
@@ -35,6 +37,7 @@ export function workspaceApi(): WorkspaceStub {
   const ctl: WorkspaceStub["ctl"] = {
     ops: FULFILLER_OPS,
     patches: [],
+    failPatches: false,
     comments: [],
     records: Array.from({ length: 30 }, (_, i) => ({
       id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
@@ -150,6 +153,7 @@ export function workspaceApi(): WorkspaceStub {
       if (req.method === "PATCH") {
         const ifMatch = String(req.headers["if-match"] ?? "")
         ctl.patches.push({ id: r.id, ifMatch, body: req.body })
+        if (ctl.failPatches) return { status: 500, body: problem(500, "internal") }
         if (ifMatch !== `W/"${r.version}"`) return { status: 412, body: problem(412, "version_conflict"), headers: { etag: `W/"${r.version}"` } }
         const b = req.body as { data?: Record<string, unknown>; state?: string }
         patch(r, b.data ?? {}, b.state, ME)
