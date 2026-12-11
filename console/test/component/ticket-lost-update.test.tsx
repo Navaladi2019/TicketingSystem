@@ -129,3 +129,29 @@ it("saving from the conflict dialog after a refresh behind it asks again", async
   await expect.element(page.getByTestId("conflict-dialog")).toBeVisible()
   expect(over.records![0]!.data.description).toBe("Theirs 2")
 })
+
+it("typing in a field while its own save runs, then leaving after it is saved, is no conflict", async () => {
+  const records = [rec(1, { short_description: "A", description: "Old" })]
+  let release = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  let v = 1
+  const { api, calls } = fakeApi({ records, update: async (patch) => {
+    if (calls.update.length === 1) await gate
+    const next = { ...records[0]!, version: ++v, data: { ...records[0]!.data, ...patch } }
+    records[0] = next
+    return next
+  } })
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("One")
+  d.element().blur()
+  await expect.poll(() => calls.update.length).toBe(1)
+  await d.fill("Two")
+  release()
+  await expect.element(page.getByText("Saved")).toBeVisible()
+  d.element().blur()
+  await expect.poll(() => calls.update.length).toBe(2)
+  expect(calls.update[1]!.patch.description).toBe("Two")
+  await new Promise((r) => setTimeout(r, 300))
+  expect(document.querySelector('[data-testid="conflict-dialog"]')).toBeNull()
+})

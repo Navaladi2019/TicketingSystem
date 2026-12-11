@@ -55,10 +55,12 @@ interface FieldProps {
   editable: boolean
   onCommit: (key: string, value: unknown, base?: unknown) => void
   onDirty: (key: string, dirty: boolean) => void
+  /** The field's value as it will stand once the saves already running or queued have finished. */
+  baseOf: (key: string) => unknown
 }
 
 /** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
-function Field({ name, schema, value, required, editable, onCommit, onDirty }: FieldProps) {
+function Field({ name, schema, value, required, editable, onCommit, onDirty, baseOf }: FieldProps) {
   const t = useT()
   const kind = fieldKind(schema)
   const label = labelOfProperty(name, schema)
@@ -117,7 +119,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
       "aria-invalid": error ? true : undefined,
       "aria-describedby": error ? `${id}-error` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        if (draft === undefined && !started.current) started.current = { value }
+        if (draft === undefined && !started.current) started.current = { value: baseOf(name) }
         setDraft(e.target.value)
         setError(null)
       },
@@ -281,6 +283,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   }
   // Values of saves still waiting or running: an edit made meanwhile builds on them, so the user's own earlier save is no conflict.
   const pending = React.useRef({ count: 0, values: {} as Record<string, unknown> })
+  const baseOf = (key: string): unknown => (pending.current.count > 0 && key in pending.current.values ? pending.current.values[key] : latest.current ? valueOf(latest.current, key) : undefined)
   function submit(change: Change, o: SubmitOpts = {}): Promise<Saved> {
     const p = pending.current
     const base = { ...change.base }
@@ -500,10 +503,10 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             </div>
           ) : null}
           {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} />
+            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} baseOf={baseOf} />
           ))}
           {extraKeys.map((k) => (
-            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} />
+            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} baseOf={baseOf} />
           ))}
           {requester || readable.has("assignee") || readable.has("assignment_group") ? (
             <div className="flex flex-col py-2" data-testid="ticket-people">
