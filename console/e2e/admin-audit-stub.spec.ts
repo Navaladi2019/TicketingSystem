@@ -15,9 +15,9 @@ import { startStub, TENANTS, type Stub } from "./stub-server.ts"
 const dist = fileURLToPath(new URL("../dist", import.meta.url))
 const GROUP = "11111111-1111-4111-8111-111111111111"
 
-/** Focus the dialog's date input by position, select all and type. Firefox on Windows crashed on getByLabel() and fill() in this dialog after an axe run (a local browser fault, not the console). */
+/** Focus a date input by its accessible name, select all and type. Firefox on Windows crashed on getByLabel() and fill() in this dialog after an axe run (a local browser fault, not the console). */
 async function typeInto(page: Page, label: string, text: string) {
-  await page.getByRole("dialog").locator("input").nth(label === "From" ? 0 : 1).focus()
+  await page.getByRole("textbox", { name: label }).focus()
   await page.keyboard.press("Control+A")
   await page.keyboard.type(text)
 }

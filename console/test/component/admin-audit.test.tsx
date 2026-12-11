@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { NavaProblem, type AuditEntryList } from "@nava/sdk"
 
 import { adminApi } from "./admin-fake"
@@ -111,8 +111,8 @@ it("Export / Default: a 31-day range downloads once through the SDK, as a blob, 
   })
   const { api, calls } = setup()
   await openExport(api)
-  await page.getByLabelText("From", { exact: false }).fill("2026-11-01")
-  await page.getByLabelText("To", { exact: false }).fill("2026-12-01")
+  await page.getByRole("textbox", { name: /^From/ }).fill("2026-11-01")
+  await page.getByRole("textbox", { name: /^To/ }).fill("2026-12-01")
   expect(page.getByTestId("export-range-error").element().textContent).toBe("")
   expect(await axeViolations()).toEqual([])
   await page.getByRole("button", { name: "Download export" }).click()
@@ -125,8 +125,8 @@ it("Export / Default: a 31-day range downloads once through the SDK, as a blob, 
 it("Export: a 32-day range is refused in the UI and nothing is sent", async () => {
   const { api, calls } = setup()
   await openExport(api)
-  await page.getByLabelText("From", { exact: false }).fill("2026-11-01")
-  await page.getByLabelText("To", { exact: false }).fill("2026-12-02")
+  await page.getByRole("textbox", { name: /^From/ }).fill("2026-11-01")
+  await page.getByRole("textbox", { name: /^To/ }).fill("2026-12-02")
   await expect.poll(() => page.getByTestId("export-range-error").element().textContent).toContain("at most 31 days")
   await expect.element(page.getByRole("button", { name: "Download export" })).toBeDisabled()
   expect(calls.exports).toHaveLength(0)
@@ -157,4 +157,52 @@ it("Export / Already running: a 409 says so", async () => {
   await page.getByRole("button", { name: "Download export" }).click()
   await expect.element(page.getByTestId("export-running")).toBeVisible()
   expect(await axeViolations()).toEqual([])
+})
+
+it("Export: a preset fills the dates in UTC ending today, and typing a date switches to Custom", async () => {
+  const { api } = setup()
+  await openExport(api)
+  const today = new Date().toISOString().slice(0, 10)
+  const from = page.getByRole("textbox", { name: /^From/ })
+  const sel = page.getByRole("combobox", { name: "Range" })
+  expect((to31(from)).value).toBe(new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10))
+  await sel.selectOptions("31")
+  await expect.poll(() => (page.getByRole("textbox", { name: /^From/ }).element() as HTMLInputElement).value).toBe(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10))
+  expect((page.getByRole("textbox", { name: /^To/ }).element() as HTMLInputElement).value).toBe(today)
+  await page.getByRole("textbox", { name: /^From/ }).fill("2026-11-01")
+  await expect.poll(() => (sel.element() as HTMLSelectElement).value).toBe("custom")
+})
+const to31 = (l: { element(): Element }) => l.element() as HTMLInputElement
+
+it("Export: the verify guide opens inline by keyboard, with no link, and passes axe", async () => {
+  const { api } = setup()
+  await openExport(api)
+  const b = page.getByRole("button", { name: "Verify CLI guide" })
+  ;(b.element() as HTMLElement).focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(page.getByTestId("export-guide")).toBeVisible()
+  expect(page.getByTestId("export-guide").element().textContent).toContain("nava audit verify <file>")
+  expect(page.getByTestId("export-guide").element().querySelector("a")).toBeNull()
+  expect(b.element().getAttribute("aria-expanded")).toBe("true")
+  expect(await axeViolations()).toEqual([])
+})
+
+it("Export / Failed: a 500 shows the alert and leaves Download enabled for a retry", async () => {
+  let n = 0
+  const { api, calls } = setup({
+    exportFn: async () => {
+      if (++n === 1) throw new NavaProblem({ status: 500, code: "internal", title: "internal", detail: "" })
+      return { blob: new Blob(["x"]), contentType: "application/x-ndjson" }
+    },
+  })
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+  await openExport(api)
+  await page.getByRole("button", { name: "Download export" }).click()
+  await expect.element(page.getByRole("alert").filter({ hasText: "The export failed" })).toBeVisible()
+  expect(page.getByTestId("export-running").elements()).toHaveLength(0)
+  await expect.element(page.getByRole("button", { name: "Download export" })).toBeEnabled()
+  expect(await axeViolations()).toEqual([])
+  await page.getByRole("button", { name: "Download export" }).click()
+  await expect.element(page.getByTestId("export-done")).toBeVisible()
+  expect(calls.exports).toHaveLength(2)
 })

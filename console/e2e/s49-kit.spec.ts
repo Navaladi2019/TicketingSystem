@@ -87,8 +87,8 @@ test("AC3: the audit log shows record and configuration entries, an entry expand
   const to = new Date().toISOString().slice(0, 10)
   const from = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
   const dialog = page.getByRole("dialog")
-  for (const [i, v] of [from, to].entries()) {
-    await dialog.locator("input").nth(i).focus()
+  for (const [name, v] of [["From", from], ["To", to]] as const) {
+    await dialog.getByRole("textbox", { name }).focus()
     await page.keyboard.press("Control+A")
     await page.keyboard.type(v)
   }
@@ -103,7 +103,7 @@ test("AC3: the audit log shows record and configuration entries, an entry expand
 
   // A 32-day range is refused before any request.
   const exportsBefore = urls.filter((u) => u.includes("/audit/entries:export")).length
-  await dialog.locator("input").nth(0).focus()
+  await dialog.getByRole("textbox", { name: "From" }).focus()
   await page.keyboard.press("Control+A")
   await page.keyboard.type(new Date(Date.now() - 31 * 86_400_000).toISOString().slice(0, 10))
   await expect(page.getByRole("button", { name: "Download export" })).toBeDisabled()

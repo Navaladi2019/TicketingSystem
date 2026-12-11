@@ -9,6 +9,7 @@ import { checkRange, EXPORT_MAX_DAYS, exportFilename, isoDay, rangeQuery } from 
 import { inputClass } from "./common"
 
 type Format = "jsonl" | "csv"
+type Preset = "7" | "31" | "custom"
 
 /** Saves a Blob through a temporary object URL. The link is a `blob:` URL: the API's address, and so a token, is never in one. */
 function saveBlob(blob: Blob, filename: string) {
@@ -19,7 +20,7 @@ function saveBlob(blob: Blob, filename: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 /** Export (31-day cap): the SDK fetches the stream into a Blob; progress shows the bytes so far; 409 reads "already running". */
@@ -27,8 +28,20 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const t = useT()
   const api = useApi()
   const today = React.useMemo(() => new Date(), [])
+  const [preset, setPreset] = React.useState<Preset>("7")
   const [from, setFrom] = React.useState(() => isoDay(new Date(today.getTime() - 6 * 86_400_000)))
   const [to, setTo] = React.useState(() => isoDay(today))
+  const [guide, setGuide] = React.useState(false)
+  const pick = (p: Preset) => {
+    setPreset(p)
+    if (p === "custom") return
+    setFrom(isoDay(new Date(today.getTime() - (Number(p) - 1) * 86_400_000)))
+    setTo(isoDay(today))
+  }
+  const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPreset("custom")
+    set(e.target.value)
+  }
   const [format, setFormat] = React.useState<Format>("jsonl")
   const [verifiable, setVerifiable] = React.useState(true)
   const [bytes, setBytes] = React.useState(0)
@@ -62,14 +75,22 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <DialogDescription>{t("admin.audit.export.lead", { days: EXPORT_MAX_DAYS })}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4 text-sm">
+          <label className="flex flex-col gap-1">
+            {t("admin.audit.export.range")}
+            <select className={inputClass} value={preset} disabled={running} onChange={(e) => pick(e.target.value as Preset)}>
+              <option value="7">{t("admin.audit.export.last7")}</option>
+              <option value="31">{t("admin.audit.export.last31")}</option>
+              <option value="custom">{t("admin.audit.export.custom")}</option>
+            </select>
+          </label>
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1">
               {t("admin.audit.export.from")}
-              <input type="text" inputMode="numeric" placeholder={t("admin.audit.export.dateHint")} className={inputClass} value={from} aria-invalid={problem !== null} disabled={running} onChange={(e) => setFrom(e.target.value)} />
+              <input type="text" inputMode="numeric" placeholder={t("admin.audit.export.dateHint")} className={inputClass} value={from} aria-invalid={problem !== null} disabled={running} onChange={typed(setFrom)} />
             </label>
             <label className="flex flex-col gap-1">
               {t("admin.audit.export.to")}
-              <input type="text" inputMode="numeric" placeholder={t("admin.audit.export.dateHint")} className={inputClass} value={to} aria-invalid={problem !== null} disabled={running} onChange={(e) => setTo(e.target.value)} />
+              <input type="text" inputMode="numeric" placeholder={t("admin.audit.export.dateHint")} className={inputClass} value={to} aria-invalid={problem !== null} disabled={running} onChange={typed(setTo)} />
             </label>
           </div>
           <p aria-live="polite" data-testid="export-range-error" className="text-destructive">
@@ -90,6 +111,16 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <input type="checkbox" checked={verifiable} disabled={running} onChange={(e) => setVerifiable(e.target.checked)} />
             {t("admin.audit.export.verifiable")}
           </label>
+          <div>
+            <Button type="button" variant="outline" aria-expanded={guide} aria-controls="export-guide" onClick={() => setGuide((g) => !g)}>
+              {t("admin.audit.export.guide")}
+            </Button>
+            {guide ? (
+              <p id="export-guide" data-testid="export-guide" className="mt-2 rounded-md border p-3 text-xs">
+                {t("admin.audit.export.guideBody")}
+              </p>
+            ) : null}
+          </div>
           <div aria-live="polite" data-testid="export-status">
             {running ? <p data-testid="export-progress">{t("admin.audit.export.downloading", { kb: Math.ceil(bytes / 1024) })}</p> : null}
             {already ? <p data-testid="export-running">{t("admin.audit.export.alreadyRunning")}</p> : null}

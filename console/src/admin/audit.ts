@@ -8,7 +8,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const parseDay = (s: string): number | null => {
   if (!DATE_RE.test(s)) return null
   const ms = Date.parse(`${s}T00:00:00Z`)
-  return Number.isNaN(ms) ? null : ms
+  // V8 rolls 2026-02-30 over to 2 March; Firefox says NaN. Only a day that survives the round trip is a day.
+  return Number.isNaN(ms) || isoDay(new Date(ms)) !== s ? null : ms
 }
 
 export type RangeProblem = "missing" | "order" | "tooLong" | null

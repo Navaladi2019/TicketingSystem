@@ -427,6 +427,12 @@
   "admin.audit.export.done": "The export was downloaded.",
   "admin.audit.export.download": "Download export",
   "admin.audit.export.stop": "Stop",
+  "admin.audit.export.range": "Range",
+  "admin.audit.export.last7": "Last 7 days",
+  "admin.audit.export.last31": "Last 31 days",
+  "admin.audit.export.custom": "Custom",
+  "admin.audit.export.guide": "Verify CLI guide",
+  "admin.audit.export.guideBody": "Run nava audit verify '<'file> to check the downloaded file against the audit chain. Keep \"Keep the file verifiable\" on: a filtered export only verifies when it includes the hash-only stubs. The details are in the handbook's audit-chain page (security/10-audit-chain).",
   "admin.audit.export.dateHint": "YYYY-MM-DD",
   "admin.audit.hash": "Diff SHA-256",
   "admin.audit.export.close": "Close"
