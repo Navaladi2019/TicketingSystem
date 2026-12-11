@@ -329,6 +329,7 @@ func TestValidateByCategory(t *testing.T) {
 		{"another category's field", `"category":"software","model":"X1"`, []string{"/model not_in_category"}},
 		{"another category's, also invalid", `"category":"software","model":7`, []string{"/model not_in_category"}},
 		{"another category's, null", `"category":"software","model":null`, []string{"/model not_in_category"}},
+		{"two other categories' fields", `"category":"software","model":7,"vlan":"z"`, []string{"/model not_in_category", "/vlan not_in_category"}},
 		{"shared by two categories", `"category":"software","vendor":"v"`, nil},
 		{"no category", `"vendor":"v"`, []string{"/vendor not_in_category"}},
 		{"category without an item", `"category":"other","vendor":"v"`, []string{"/vendor not_in_category"}},
