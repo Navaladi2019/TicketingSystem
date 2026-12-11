@@ -3,7 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004]
+adrs: [ADR-001, ADR-004, ADR-017]
+stories: [S68]
 packages: [internal/db/catalog]
 ---
 
@@ -18,6 +19,11 @@ or `TO PUBLIC`, when a policy name is used on two tables, or when a policy is
 not exactly the tenant predicate and is not one of the pinned exceptions
 below. An exception that differs from its pinned text by one character also
 fails the gate.
+
+Three of the pinned policies are on `principals`: they add
+`kind <> 'external'` to the tenant predicate, so that group sync never reaches
+an outside user
+([why](identity.md#outside-users-and-group-sync-s68), S68).
 
 The `audit_log` policies are built when the migrator runs, from
 `db/audited-tables.yaml` (ADR-004 R12), so no migration file holds them. They

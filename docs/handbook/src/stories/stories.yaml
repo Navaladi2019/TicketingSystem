@@ -495,6 +495,10 @@ stories:
     evidence:
       - docs/acceptance/S58/README.md
     bruno: [S58]
+  - id: S68
+    issue: TICK-1503
+    title: Group sync ignores outside users
+    status: in-progress
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story
