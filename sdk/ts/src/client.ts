@@ -40,6 +40,9 @@ export type EntityTypeList = components["schemas"]["EntityTypeList"];
 export type Capabilities = components["schemas"]["Capabilities"];
 export type Comment = components["schemas"]["Comment"];
 export type CommentList = components["schemas"]["CommentList"];
+export type RecordChange = components["schemas"]["RecordChange"];
+export type RecordTransition = components["schemas"]["RecordTransition"];
+export type RecordTransitioned = components["schemas"]["RecordTransitioned"];
 
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
@@ -85,6 +88,12 @@ export interface NavaClient {
       list(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<CommentList>;
       /** One `Idempotency-Key` per submission: pass the same key when retrying it. */
       add(type: string, id: string, body: string, opts?: { visibility?: "public" | "internal"; idempotencyKey?: string }): Promise<Comment>;
+    };
+    transitions: {
+      /** The moves the caller may make now, labels in the locale of `acceptLanguage` (text, never markup). Possibly empty. */
+      list(type: string, id: string, opts?: { acceptLanguage?: string }): Promise<RecordTransition[]>;
+      /** Moves the record to `to`. `version` is the one last read; one `Idempotency-Key` per submission (pass the same on a retry). The answer is `{record_id, state, version}` only. */
+      take(type: string, id: string, to: string, opts: { version: number; comment?: string; idempotencyKey?: string }): Promise<RecordTransitioned>;
     };
   };
   audit: {
@@ -241,6 +250,21 @@ export function createClient(opts: ClientOptions): NavaClient {
           const r = await api.POST("/api/v1/records/{entity}/{id}/comments", {
             params: { path: { entity: type, id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
             body: { visibility: o.visibility ?? "public", body },
+          });
+          return check(r).data;
+        },
+      },
+      transitions: {
+        async list(type, id, o = {}) {
+          const r = await api.GET("/api/v1/records/{entity}/{id}/transitions", {
+            params: { path: { entity: type, id }, header: o.acceptLanguage ? { "Accept-Language": o.acceptLanguage } : {} },
+          });
+          return check(r).data;
+        },
+        async take(type, id, to, o) {
+          const r = await api.POST("/api/v1/records/{entity}/{id}/transitions", {
+            params: { path: { entity: type, id }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+            body: o.comment === undefined ? { to } : { to, comment: o.comment },
           });
           return check(r).data;
         },

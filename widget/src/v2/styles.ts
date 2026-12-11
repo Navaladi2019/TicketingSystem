@@ -39,8 +39,20 @@ fieldset[part~="field"] { border: ${tok("border-width-default")} solid ${tok("co
 [part~="danger"] { background: ${tok("color-danger")}; color: ${tok("color-text-inv")}; }
 [part~="button"][disabled] { opacity: 0.6; cursor: not-allowed; }
 [part~="button"]:focus-visible, [part~="row"]:focus-visible, [part~="input"]:focus-visible { outline: ${tok("border-width-focus")} solid ${tok("color-focus")}; outline-offset: 3px; }
+[part~="timeline"] { list-style: none; margin: 0 0 ${tok("space-16")}; padding: 0; display: flex; flex-direction: column; gap: ${tok("space-8")}; }
+[part~="entry"] { padding: ${tok("space-12")}; background: ${tok("color-surface")}; border: ${tok("border-width-default")} solid ${tok("color-border")}; border-radius: ${tok("radius-md")}; overflow-wrap: anywhere; }
+[part~="entry"] p { margin: ${tok("space-4")} 0 0; white-space: pre-wrap; }
+[part~="entry-author"] { font-weight: ${tok("font-weight-medium")}; margin-inline-end: ${tok("space-8")}; }
+[part~="entry-time"] { color: ${tok("color-text-2")}; font-size: ${tok("font-size-caption")}; }
+[part~="composer"] { display: flex; flex-direction: column; gap: ${tok("space-8")}; margin-block-end: ${tok("space-16")}; }
+textarea[part~="input"] { min-height: 96px; resize: vertical; }
+[part~="details"] { margin: 0 0 ${tok("space-16")}; display: grid; gap: ${tok("space-8")}; }
+[part~="details-row"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: ${tok("space-8")}; overflow-wrap: anywhere; }
+[part~="details-row"] dt { color: ${tok("color-text-2")}; }
+[part~="details-row"] dd { margin: 0; }
+[part~="actions"] { display: flex; flex-wrap: wrap; gap: ${tok("space-8")}; }
 @media (prefers-reduced-motion: no-preference) { [part~="row"], [part~="button"] { transition: background ${tok("motion-fast")}; } }
-@container (max-width: 640px) { [part~="row"] { flex-direction: column; align-items: flex-start; } }
+@container (max-width: 640px) { [part~="row"] { flex-direction: column; align-items: flex-start; } [part~="details-row"] { grid-template-columns: 1fr; } }
 `;
 
 let sheet: CSSStyleSheet | undefined;

@@ -3,7 +3,7 @@ import type { NavaRecord } from "@nava/sdk";
 import { V2Element, defineOnce, el } from "./base.ts";
 
 /** States that read as "closed". Tenant states carry no category yet (ADR-007-A2 RR-A2-2), so this is presentation only: colour plus dot plus the word. */
-const CLOSED = new Set(["resolved", "closed", "cancelled", "canceled", "done", "completed", "rejected"]);
+export const CLOSED = new Set(["resolved", "closed", "cancelled", "canceled", "done", "completed", "rejected"]);
 
 const PROBE = "https://href-probe.invalid";
 
@@ -28,7 +28,7 @@ export function hrefFor(template: string, recordId: string): string | undefined 
   return href;
 }
 
-const titleOf = (r: NavaRecord): string => {
+export const titleOf = (r: NavaRecord): string => {
   for (const k of ["title", "subject", "summary", "name"]) {
     const v = r.data[k];
     if (typeof v === "string" && v) return v;

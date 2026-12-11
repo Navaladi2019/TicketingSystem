@@ -92,9 +92,15 @@ const SCHEMA = {
     notes: { type: "string", title: "Notes", "x-nava-widget": "textarea" },
   },
 };
-const stub = { records: [], keys: new Map(), log: [] };
+const stub = { records: [], keys: new Map(), log: [], comments: [], transitioned: new Map() };
+/** The first seeded record has a fixed id, so the sample hosts can point <nava-request> at it. */
+export const FIRST_ID = "00000000-0000-4000-8000-000000000001";
 function seedStub() {
   stub.records = [1, 2].map((n) => record({ applicant: n === 1 ? "Ada" : "Grace", amount: 100 * n, purpose: "home" }));
+  stub.records[0].id = FIRST_ID;
+  stub.records[0].state = "resolved";
+  stub.comments = [];
+  stub.transitioned = new Map();
   stub.keys = new Map();
   stub.log = [];
 }
@@ -114,6 +120,40 @@ function readBody(req) {
   });
 }
 
+// GET/POST .../comments, GET .../history, GET/POST .../transitions: the shapes of api/openapi.yaml, for <nava-request>.
+function recordSub(req, res, body, id, sub) {
+  const r = stub.records.find((x) => x.id === id);
+  if (!r) return problem(res, 404, "not_found", "no such record");
+  if (sub === "comments" && req.method === "GET") return json(res, 200, { items: stub.comments.filter((c) => c.record_id === id) });
+  if (sub === "comments" && req.method === "POST") {
+    const k = req.headers["idempotency-key"];
+    if (!k) return problem(res, 400, "idempotency_key_required", "Idempotency-Key is required");
+    const seen = stub.keys.get(k);
+    if (seen) return json(res, 201, seen, { "Idempotent-Replayed": "true" });
+    const b = JSON.parse(body.toString("utf8") || "{}");
+    const c = { id: randomUUID(), record_id: id, visibility: b.visibility, body: b.body, author_id: ME_ID, created_at: new Date().toISOString() };
+    stub.comments.push(c);
+    stub.keys.set(k, c);
+    return json(res, 201, c);
+  }
+  if (sub === "history" && req.method === "GET") return json(res, 200, { items: [] });
+  if (sub === "transitions" && req.method === "GET") {
+    return json(res, 200, r.state === "resolved" ? [{ to: "in_progress", label: "Reopen" }] : [{ to: "resolved", label: "Mark resolved" }]);
+  }
+  if (sub === "transitions" && req.method === "POST") {
+    const k = req.headers["idempotency-key"];
+    if (!k) return problem(res, 400, "idempotency_key_required", "Idempotency-Key is required");
+    const seen = stub.transitioned.get(k);
+    if (seen) return json(res, 200, seen);
+    r.state = JSON.parse(body.toString("utf8") || "{}").to;
+    r.version += 1;
+    const done = { record_id: id, state: r.state, version: r.version };
+    stub.transitioned.set(k, done);
+    return json(res, 200, done, { ETag: `W/"${r.version}"` });
+  }
+  return problem(res, 404, "not_found", "not found");
+}
+
 async function stubApi(req, res, url) {
   const body = await readBody(req);
   stub.log.push({ method: req.method, path: url.pathname, query: url.search, authorization: req.headers.authorization ?? null, idempotencyKey: req.headers["idempotency-key"] ?? null, origin: req.headers.origin ?? null });
@@ -128,6 +168,8 @@ async function stubApi(req, res, url) {
     return json(res, 200, { key, version: 1, name: "Loan application", schema: SCHEMA, published_at: "2026-01-01T00:00:00Z" });
   }
   if (kind === "records" && key) {
+    const sub = parts[5];
+    if (id && sub) return recordSub(req, res, body, id, sub);
     if (req.method === "GET" && !id) return json(res, 200, { items: stub.records, next_cursor: null, total: stub.records.length, total_state: "exact" });
     if (req.method === "GET" && id) {
       const r = stub.records.find((x) => x.id === id);

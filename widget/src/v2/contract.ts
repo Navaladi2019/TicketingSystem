@@ -4,6 +4,7 @@
 export const ELEMENTS = {
   "nava-my-requests": { attributes: ["entity", "href-template", "base-url"] },
   "nava-raise": { attributes: ["entity", "base-url"] },
+  "nava-request": { attributes: ["entity", "record-id", "base-url"] },
 } as const;
 
 /** `detail` carries ids and the new state only: never a token, a payload or a field value. */
