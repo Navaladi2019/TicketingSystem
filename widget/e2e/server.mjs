@@ -41,8 +41,21 @@ const cdnDir = join(here, "..", "dist", "cdn");
 const PORT = Number(process.env.PORT || 4178);
 const UPSTREAM = process.env.UPSTREAM || "";
 export const STUB_TOKEN = "stub-token";
+const ME_ID = "11111111-1111-4111-8111-111111111111";
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "";
 const TOKEN_TTL = Number(process.env.TOKEN_TTL || 300);
+
+function cdnV2Bundle() {
+  const dir = join(here, "..", "dist", "cdn-v2");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".js"));
+  if (files.length !== 1) throw new Error(`dist/cdn-v2 holds ${files.length} .js files, want 1: run npm run build first`);
+  return readFileSync(join(dir, files[0]));
+}
+
+/** A spike S1 host page: the same strict CSP, the v2 module, and one framework bundle (e2e/hosts/). */
+function hostPage(fw) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>S1 ${fw}</title><script src="/csp-watch.js"></script><script type="module" src="/nava-widget.js"></script></head><body><div id="app"></div>${fw === "angular" ? "<app-root></app-root>" : ""}<script type="module" src="/hosts/dist/${fw}.js"></script></body></html>`;
+}
 
 function cdnBundle() {
   const files = readdirSync(cdnDir).filter((f) => f.endsWith(".js"));
@@ -103,11 +116,14 @@ function readBody(req) {
 
 async function stubApi(req, res, url) {
   const body = await readBody(req);
-  stub.log.push({ method: req.method, path: url.pathname, authorization: req.headers.authorization ?? null, idempotencyKey: req.headers["idempotency-key"] ?? null, origin: req.headers.origin ?? null });
+  stub.log.push({ method: req.method, path: url.pathname, query: url.search, authorization: req.headers.authorization ?? null, idempotencyKey: req.headers["idempotency-key"] ?? null, origin: req.headers.origin ?? null });
   const denied = CORS_ORIGIN ? platformAuth(req) : req.headers.authorization === `Bearer ${STUB_TOKEN}` ? null : [401, "unauthenticated", "no or wrong bearer token"];
   if (denied) return problem(res, ...denied);
   const parts = url.pathname.split("/").filter(Boolean); // api v1 <kind> <key> [id]
   const [, , kind, key, id] = parts;
+  // v2 (TICK-1408): GET /me, and a key that is not this tenant's answers the one 404.
+  if (kind === "me" && req.method === "GET") return json(res, 200, { user_id: ME_ID, tenant_id: randomUUID(), groups: [], display_name: null, tenant_display_name: null });
+  if (key === "other-tenant") return problem(res, 404, "not_found", "not found");
   if (kind === "entity-types" && req.method === "GET" && key && !id) {
     return json(res, 200, { key, version: 1, name: "Loan application", schema: SCHEMA, published_at: "2026-01-01T00:00:00Z" });
   }
@@ -327,6 +343,26 @@ const server = createServer(async (req, res) => {
         const type = url.pathname.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8";
         return send(res, 200, type, readFileSync(join(pageDir, url.pathname.slice(1))));
       }
+      case "/v2.html":
+      case "/v2-host.js":
+      case "/v2-host.css": {
+        const type = url.pathname.endsWith(".js") ? "text/javascript" : url.pathname.endsWith(".css") ? "text/css" : "text/html; charset=utf-8";
+        return send(res, 200, type, readFileSync(join(pageDir, url.pathname.slice(1))));
+      }
+      case "/hosts/react.html":
+      case "/hosts/vue.html":
+      case "/hosts/svelte.html":
+      case "/hosts/angular.html": {
+        const fw = url.pathname.slice("/hosts/".length, -".html".length);
+        return send(res, 200, "text/html; charset=utf-8", hostPage(fw));
+      }
+      case "/hosts/dist/react.js":
+      case "/hosts/dist/vue.js":
+      case "/hosts/dist/svelte.js":
+      case "/hosts/dist/angular.js":
+        return send(res, 200, "text/javascript", readFileSync(join(here, "hosts", url.pathname.slice("/hosts/".length))));
+      case "/nava-widget.js":
+        return send(res, 200, "text/javascript", cdnV2Bundle());
       case "/nava-records.js":
         return send(res, 200, "text/javascript", cdnBundle());
       case "/__token":

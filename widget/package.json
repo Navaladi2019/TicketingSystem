@@ -1,31 +1,36 @@
 {
   "name": "@nava/records-widget",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0-alpha.2",
   "description": "The <nava-records> web component, built on @nava/sdk (ADR-007 D7, contract C7).",
   "type": "module",
   "license": "UNLICENSED",
   "engines": { "node": ">=20" },
-  "sideEffects": ["./dist/index.js"],
+  "sideEffects": ["./dist/index.js", "./dist/v2.js"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./v2": { "types": "./dist/v2/index.d.ts", "import": "./dist/v2.js" }
   },
-  "files": ["dist", "!dist/cdn"],
+  "files": ["dist", "!dist/cdn", "!dist/cdn-v2"],
   "scripts": {
     "build": "node scripts/build.mjs",
     "check:chunks": "node scripts/check-chunks.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "npm --prefix ../sdk/ts run build --silent",
-    "test": "npm --prefix ../forms-core run typecheck --silent && npm --prefix ../forms-core test --silent && tsc -p tsconfig.json --noEmit && node --test --experimental-strip-types test/*.test.ts && node --test ../examples/host-app/test/pkce.test.mjs && npm run build --silent && node --experimental-strip-types --test check/published.check.ts && npm run check:chunks --silent",
+    "test": "npm --prefix ../forms-core run typecheck --silent && npm --prefix ../forms-core test --silent && tsc -p tsconfig.json --noEmit && node --test --experimental-strip-types test/*.test.ts && node --test ../examples/host-app/test/pkce.test.mjs && npm run build --silent && node --experimental-strip-types --test check/published.check.ts && npm run check:chunks --silent && node scripts/check-chunks.mjs dist/cdn-v2",
     "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.e2e.json --noEmit && node --experimental-strip-types scripts/lint-no-eval.ts src",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "s1:build": "npm run build --silent && node e2e/hosts/setup.mjs",
+    "s1:ssr": "node e2e/hosts/ssr-import.mjs dist/v2.js && node --test e2e/hosts/ssr.test.mjs",
+    "s1": "npm run s1:build && npm run s1:ssr && playwright test tests/s1-hosts.spec.ts"
   },
   "dependencies": {
     "@nava/sdk": "1.0.0-alpha.1"
   },
   "devDependencies": {
     "@nava/forms-core": "*",
+    "@nava/tokens": "*",
     "@playwright/test": "1.65.2",
     "@types/node": "22.10.2",
     "esbuild": "0.28.2",

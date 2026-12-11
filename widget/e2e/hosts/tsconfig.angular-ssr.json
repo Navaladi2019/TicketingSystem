@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "target": "ES2022", "module": "ES2022", "moduleResolution": "bundler", "experimentalDecorators": true, "allowJs": true, "outDir": "build/angular-ssr", "skipLibCheck": true, "strict": false, "lib": ["ES2022", "DOM"], "types": ["node"], "typeRoots": ["../../../node_modules/@types"] },
+  "files": ["src/angular-ssr/server.ts", "src/angular-ssr/widget-v2.d.ts"],
+  "angularCompilerOptions": { "strictTemplates": false }
+}

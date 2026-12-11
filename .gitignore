@@ -32,6 +32,7 @@ __pycache__/
 
 # TICK-837: the widget CDN build copied in for go:embed (make widget-embed)
 /internal/embedbundle/assets/nava-records.*.js
+/internal/embedbundle/assets/nava-widget.*.js
 
 # TICK-1376: the console build copied in for go:embed (task console:embed); the
 # committed index.html placeholder stays until P14-05 ships the real bundle.
@@ -57,3 +58,5 @@ node_modules/
 /console/test-results/
 /console/dist-canary/
 /console/dist-drafts/
+/widget/e2e/hosts/dist/
+/widget/e2e/hosts/build/
