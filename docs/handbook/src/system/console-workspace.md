@@ -129,7 +129,9 @@ A **public reply** goes to the requester. A **work note** is for the team; it is
 - The server sends work notes only to callers with the `internal` right ([Comments and work notes](../database/comments-links.md)), so a requester without that right never receives one.
 - **A note never turns into a reply.** If the caller loses `internal` while writing one, the text stays, sending is switched off, and the page says why.
 
-Leaving the page with unsaved text brings up the browser's warning. No draft is stored.
+The page does not lose your work when you leave. While there is unsaved field text, an unsent reply, work note or Resolve message, a save running or waiting, or an open conflict, both a reload (the browser's own warning) and in-app links such as **Back to the queue** are held. In-app, a prompt asks **Stay on the ticket** or **Leave and discard**; it works from the keyboard (Escape stays). If the only thing pending is a save that then succeeds, the page leaves without asking. No draft is stored.
+
+A field's text stays in the box when its save fails, so you can try again by leaving the field again. A background refresh never removes a field you have typed into, unless you may no longer read it; then it is removed with a notice and its stored value is not shown.
 
 ### Masked fields
 

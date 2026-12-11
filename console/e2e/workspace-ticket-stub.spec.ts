@@ -126,3 +126,38 @@ test("S48 view only (stub): without `write` the fields are read-only and there i
   await expect(page.getByLabel("Short description")).toHaveCount(0)
   await ticketA11y(guard, page, "ticket: view only")
 })
+
+test("TICK-1520 leave (stub): Back with a failing save, or an unsent reply, asks first and loses nothing", async ({ guard }) => {
+  test.slow()
+  const { s, w } = await begin(guard)
+  const { page } = guard
+  await open(guard, s)
+  const back = page.getByRole("navigation").getByRole("link").first()
+
+  // An edit whose save fails: Back opens the prompt, Escape stays, the text is still there and the failure is told.
+  w.ctl.failPatches = true
+  const field = page.getByLabel("Short description")
+  await field.fill("Mine")
+  await back.click()
+  const leave = page.getByTestId("leave-dialog")
+  await expect(leave).toBeVisible()
+  await ticketA11y(guard, page, "ticket: leave prompt")
+  await page.keyboard.press("Escape")
+  await expect(leave).toHaveCount(0)
+  await expect(page.getByTestId("ticket-view")).toBeVisible()
+  await expect(field).toHaveValue("Mine")
+  await expect(page.getByRole("alert").first()).toContainText("not saved")
+
+  // An unsent reply: the same prompt; Leave goes to the queue.
+  w.ctl.failPatches = false
+  await field.fill("Ticket 1")
+  await field.blur()
+  await page.getByLabel("Write a reply").fill("half a thought")
+  await back.click()
+  await expect(leave).toBeVisible()
+  await page.getByRole("button", { name: "Stay on the ticket" }).click()
+  await expect(page.getByLabel("Write a reply")).toHaveValue("half a thought")
+  await back.click()
+  await page.getByRole("button", { name: "Leave and discard" }).click()
+  await expect(page.getByTestId("ticket-view")).toHaveCount(0)
+})

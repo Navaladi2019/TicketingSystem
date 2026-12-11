@@ -168,7 +168,7 @@ function QueueTable({ type, groupIds, states, sort, tenantId, readable, noStates
         sorting={sorting}
         onSortingChange={(updater) => onSort(sortParam(typeof updater === "function" ? updater(sorting) : updater))}
         cursor={q.data.next_cursor}
-        onNextPage={(cursor) => setPages((p) => [...p, { cursor, before: at.before + items.length }])}
+        onNextPage={(cursor) => setPages((p) => (p[p.length - 1]!.cursor === cursor ? p : [...p, { cursor, before: at.before + items.length }]))}
         onPrevPage={pages.length > 1 ? () => setPages((p) => p.slice(0, -1)) : undefined}
         total={{ text: total.text }}
       />
