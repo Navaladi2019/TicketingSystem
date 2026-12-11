@@ -259,6 +259,12 @@
     "500": "Needs an internal failure; TestConsoleReadsDatabaseDownIs500 asserts it.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
   },
+  "listGroups": {
+    "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the kit's tokens are first-party. TestListGroupsNeedsAnEnabledClient asserts it.",
+    "429": "The per-tenant limiter is shared by every route and S6.12 asserts it; TestListGroupsRefusals asserts it here.",
+    "500": "Needs an internal failure; TestListGroupsDatabaseDownIs500 asserts it.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation."
+  },
   "getEntityTypeCapabilities": {
     "403": "Needs a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the kit's tokens are first-party. TestConsoleReadsNeedAnEnabledClient asserts it.",
     "429": "The per-tenant limiter is shared by every route and S6.12 asserts it; TestConsoleReadsRefusals asserts it here.",

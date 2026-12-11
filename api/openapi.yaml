@@ -18,6 +18,8 @@ paths:
     $ref: "paths/me.yaml#/paths/~1api~1v1~1me~1time-zone"
   /api/v1/principals:
     $ref: "paths/principals.yaml#/paths/~1api~1v1~1principals"
+  /api/v1/groups:
+    $ref: "paths/groups.yaml#/paths/~1api~1v1~1groups"
   /api/v1/operator/tenants:
     $ref: "paths/operator.yaml#/paths/~1api~1v1~1operator~1tenants"
   /api/v1/operator/embedding-clients:

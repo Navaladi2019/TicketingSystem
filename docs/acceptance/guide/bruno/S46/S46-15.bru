@@ -1,0 +1,16 @@
+meta {
+  name: S46.15 Groups with no token: 401
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{core_url}}/api/v1/groups
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

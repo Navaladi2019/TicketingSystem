@@ -31,6 +31,9 @@ func TestMapError(t *testing.T) {
 		"transition":      {&pipeline.ErrIllegalTransition{}, interp.ErrIllegalTransition},
 		"validation":      {&pipeline.ErrValidation{}, interp.ErrValidation},
 		"invalid command": {pipeline.ErrInvalidCommand, interp.ErrValidation},
+		// ADR-013-A2 A2-5: a removed or foreign group is a fixed rejection.
+		"group removed":         {pipeline.ErrAssignmentGroupRemoved, interp.ErrValidation},
+		"group removed wrapped": {fmt.Errorf("x: %w", pipeline.ErrAssignmentGroupRemoved), interp.ErrValidation},
 		// P6-13: a fixed rejection, never retried.
 		"immutable field":    {&pipeline.ErrAtVersion{Err: &pipeline.ErrFieldImmutable{Fields: []string{"/branch"}}}, interp.ErrValidation},
 		"version conflict":   {pipeline.ErrVersionConflict, nil},
