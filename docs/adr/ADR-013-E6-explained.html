@@ -23,18 +23,18 @@ figure svg{width:100%;min-width:640px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
-<span class="pill">PROPOSED · 2026-12-11</span> <span class="src">ADR-013-E6 · issue TICK-1528 · corrects ADR-013-E5 · PR #1267</span>
+<span class="pill">ACCEPTED · 2026-12-11</span> <span class="src">ADR-013-E6 · issue TICK-1528 · corrects ADR-013-E5 · PR #1267</span>
 
 <h1>Stop warning people about changes that don't clash with theirs</h1>
 
-<blockquote><b>Status: proposed</b> on 2026-12-11 by the Solution Architect. Waiting for the technical architect and the security reviewer.</blockquote>
+<blockquote><b>Status: accepted</b> on 2026-12-11 by the Solution Architect. The technical architect and the security reviewer both approved, and nothing was contested.</blockquote>
 
 <h2>The problem, in plain words</h2>
 <p>Support staff work tickets on a page in the browser. If someone saves a ticket that has changed since they opened it, the server refuses, and the page warns: "Someone else changed this ticket". That stops people overwriting each other.</p>
-<p>The warning also appears when there is nothing to worry about. Suppose a customer has set up an automatic rule that puts each new ticket in a group. A member of staff raises a ticket, and a few seconds later clicks <b>Assign to me</b>. They are told someone else changed the ticket, but nobody did. The rule changed the group, and they changed the assignee.</p>
+<p>The warning also appears when there is nothing to worry about. Suppose a company using the platform has set up an automatic rule that gives each new ticket to a support group. A member of staff raises a ticket, and a few seconds later clicks <b>Assign to me</b>. They are told someone else changed the ticket, but nobody did. The rule changed the group, and they changed the assignee.</p>
 <p>People who see needless warnings learn to click past them, including the ones that matter.</p>
 
-<blockquote><b>Decision.</b> If the other change was to a different field, the page saves again by itself, once. If it was to the same field, the page still asks.</blockquote>
+<blockquote><b>Decision.</b> If the other change was to a different field, the page saves again by itself, once. If the same field now holds something else, the page still asks.</blockquote>
 
 <figure>
 <svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13">
@@ -74,14 +74,14 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>What we accept (residual risks)</h2>
 <table>
 <tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
-<tr><td>Two changes can each make sense alone but not together. For example, one person takes a ticket while another moves it to a different group.</td><td>Low</td><td>It can already happen today. Both changes are in the ticket's history and can be undone.</td></tr>
+<tr><td>Two changes can each make sense alone but not together. For example, one person takes or resolves a ticket while another moves it to a different group.</td><td>Low</td><td>It can already happen today. Both changes are in the ticket's history and can be undone.</td></tr>
 </table>
 
 <h2>Evidence</h2>
 <ul>
 <li>The acceptance test run for this page hit the needless warning on a real system with an automatic rule.</li>
 <li>Reading the code confirmed that a refused save writes nothing, and that a save after a refresh already goes through without asking.</li>
-<li>No tests have been written yet. The decision record lists eight that the change must pass.</li>
+<li>No tests have been written yet. The decision record lists eleven that the change must pass.</li>
 </ul>
 
 <h2>Invariants</h2>
