@@ -17,7 +17,11 @@ import (
 // TICK-1510 (P17-01, ADR-017 D2): row-level security hides principals rows of
 // kind external (outside users) from nava_groupsync, and only from it.
 
-const outsideUsersVersion = 20261210205000
+const (
+	outsideUsersVersion    = 20261210205000
+	outsideUsersMigration  = "20261210205000_principals_hide_outside_users.sql"
+	principalKindMigration = "20261205172632_principal_kind.sql"
+)
 
 // frozenPrincipalsSelect is applyPrincipals' SELECT (internal/groupsync/
 // apply.go) as it was before TICK-1510, frozen: a group sync built before the
