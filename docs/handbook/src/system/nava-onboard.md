@@ -2,7 +2,7 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/operatorcli/run.go]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go]
 adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3]
 stories: [S62]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
@@ -53,6 +53,26 @@ member or invalid UTF-8 `422 invalid_field_index_change`. The same key and
 body replays the stored `202`; the same key with another body is `409
 idempotency_key_reuse`. The workflow side is [Field-index
 workflows](../workflows/field-index-backfill.md#promote-and-demote-s21d-story-branch).
+
+## Sign-in settings it requires
+
+`onboardTenant` checks the customer's sign-in settings before it saves
+anything (TICK-1485). A missing or blank one is `422 invalid_idp_config`, and
+nothing is saved.
+
+| Provider | Required settings |
+|---|---|
+| `oidc` | `clientId`, `authorizationUrl`, `tokenUrl`, `jwksUrl` |
+| `saml` | `entityId`, `singleSignOnServiceUrl`, `signingCertificate` |
+
+The platform itself sets `validateSignature=true`, `syncMode=IMPORT` and, for
+`oidc`, `useJwksUrl=true`, whatever the request says.
+
+Keycloak can still refuse settings that pass this check. That is also `422
+invalid_idp_config`, but the tenant row and its email domains are already
+saved. A corrected request then gets `409 idempotency_key_reuse` (same key) or
+`409 domain_claimed` (new key) until the domain is released by hand
+([AR-036](../security/accepted-risks.md)).
 
 ## The operator's command: `nava-operator` (S62)
 

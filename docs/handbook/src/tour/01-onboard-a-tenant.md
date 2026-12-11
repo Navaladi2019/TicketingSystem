@@ -51,10 +51,19 @@ curl -i -X POST $ONBOARD/api/v1/operator/tenants \
       "authorizationUrl": "https://93.184.216.34/auth",
       "tokenUrl": "https://93.184.216.34/token",
       "jwksUrl": "https://93.184.216.34/jwks",
-      "useJwksUrl": "true", "defaultScope": "openid email profile"}}}'
+      "defaultScope": "openid email profile"}}}'
 ```
 
 The address `93.184.216.34` stands for the customer's login system. The platform refuses private and local addresses, so a public one is needed even on a laptop.
+
+Each kind of login system has settings you must give:
+
+| Provider | Required settings |
+|---|---|
+| `oidc` | `clientId`, `authorizationUrl`, `tokenUrl`, `jwksUrl` |
+| `saml` | `entityId`, `singleSignOnServiceUrl`, `signingCertificate` |
+
+If one is missing or blank, the answer is `422 invalid_idp_config` and nothing is saved: correct it and send it again.
 
 ## What you see
 
@@ -67,11 +76,12 @@ HTTP/1.1 201 Created
 
 The same call again, with the same key and body, answers `200` and the same body. The tenant id is derived from the operator and the key, so a retry finds the same tenant.
 
-Three refusals, each with a problem body:
+Four refusals, each with a problem body:
 
 | Call | Answer |
 |---|---|
 | Same body, a new `Idempotency-Key` (the domain is taken) | `409 domain_claimed` |
+| A new key and domain, with `jwksUrl` left out (nothing is saved) | `422 invalid_idp_config` |
 | A tenant administrator's token instead of the operator's | `403 forbidden` |
 | The same call on the tenant API (`$CORE`) instead of `$ONBOARD` | `501 not_implemented` |
 
@@ -104,7 +114,7 @@ sequenceDiagram
   B-->>O: 201 tenant_id
 ```
 
-The tenant stays `provisioning` until the last step, so a failure halfway is finished by repeating the call with the same key. The first administrator has no local account and no password: they sign in through the tenant's company login, and the next group sync (step 4) places them in the tenant and uses up the invite. No email is sent. Details: [`nava-onboard`](../system/nava-onboard.md), [tenants](../database/tenancy.md), and the operator reference `docs/operator/onboarding.md`.
+The tenant stays `provisioning` until the last step, so a failure halfway is finished by repeating the call with the same key. The exception is when Keycloak itself refuses the settings (also `422 invalid_idp_config`): the email domain stays reserved, and a corrected request is refused until someone releases it by hand (AR-036). The first administrator has no local account and no password: they sign in through the tenant's company login, and the next group sync (step 4) places them in the tenant and uses up the invite. No email is sent. Details: [`nava-onboard`](../system/nava-onboard.md), [tenants](../database/tenancy.md), and the operator reference `docs/operator/onboarding.md`.
 
 ## Not built yet
 

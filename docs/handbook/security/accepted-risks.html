@@ -388,7 +388,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-036</td>
 <td>🟡 Low</td>
-<td>There is no way to abandon a <code>provisioning</code> tenant (T21). A tenant whose onboarding fails or is never retried keeps its Keycloak organization and IdP, and once bound its <code>tenant_identity_binding</code> and <code>tenant_email_domain</code> rows, so its email domains stay claimed against the real owner (see AR-035). The same holds for a tenant whose retry is refused with <code>onboarding_conflict</code> because its stored binding names a different org (TICK-242): it stays <code>provisioning</code> and only the abandon operation releases it. Nothing is exposed to another tenant; the cost is stuck domains and orphaned Keycloak objects that only a manual cleanup removes.</td>
+<td>There is no way to abandon a <code>provisioning</code> tenant (T21). A tenant whose onboarding fails or is never retried keeps its Keycloak organization and IdP, and once bound its <code>tenant_identity_binding</code> and <code>tenant_email_domain</code> rows, so its email domains stay claimed against the real owner (see AR-035). A refusal of the IdP settings by Keycloak itself (answered <code>422</code>) still reserves the domain; the platform's own checks refuse incomplete settings before anything is saved (TICK-1485). The same holds for a tenant whose retry is refused with <code>onboarding_conflict</code> because its stored binding names a different org (TICK-242): it stays <code>provisioning</code> and only the abandon operation releases it. Nothing is exposed to another tenant; the cost is stuck domains and orphaned Keycloak objects that only a manual cleanup removes.</td>
 <td>Accepted</td>
 <td>Technical Lead</td>
 <td>An abandon operation for the operator (delete the Keycloak organization and IdP, release the rows), or the first stuck domain in practice</td>
@@ -1789,7 +1789,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/13-console-sign-in.html">&larr; 13. Console sign-in: PKCE, memory-only tokens, logout</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 3007fc1d12c0 (2026-12-11)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 943a7cece474 (2026-12-11)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
