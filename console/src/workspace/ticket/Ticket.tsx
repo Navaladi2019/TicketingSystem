@@ -56,13 +56,17 @@ interface FieldProps {
   onCommit: (key: string, value: unknown, base?: unknown) => Promise<Saved>
   onDirty: (key: string, dirty: boolean) => void
   /** Told when the field leaves the page while it still holds unsaved text. */
-  onDropped: (key: string) => void
+  onDropped: (key: string, label: string) => void
+  /** True when no conflict is open and no save is running or waiting. */
+  quiet: boolean
+  /** True while the last save of this field failed. */
+  failed: boolean
   /** The field's value as it will stand once the saves already running or queued have finished. */
   baseOf: (key: string) => unknown
 }
 
 /** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
-function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, baseOf }: FieldProps) {
+function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf }: FieldProps) {
   const t = useT()
   const kind = fieldKind(schema)
   const label = labelOfProperty(name, schema)
@@ -75,10 +79,23 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
   // The text of a save running now: typing meanwhile builds on it, and only text no newer than it is cleared when it lands.
   const inflight = React.useRef<string | null>(null)
   React.useEffect(() => onDirty(name, draft !== undefined), [draft, name, onDirty])
+  // A 412 on this field's save: its text stays until the user has settled the conflict. If the save they chose then
+  // failed, the text stays; if they took the other value or it saved, the text goes (unless newer text was typed).
+  const awaiting = React.useRef<string | null>(null)
+  const [settle, setSettle] = React.useState(0)
+  React.useEffect(() => {
+    if (awaiting.current === null || !quiet) return
+    const text = awaiting.current
+    awaiting.current = null
+    if (!failed && draftNow.current === text) {
+      started.current = null
+      setDraft(undefined)
+    }
+  }, [quiet, failed, settle])
   React.useEffect(
     () => () => {
       onDirty(name, false)
-      if (draftNow.current !== undefined) onDropped(name)
+      if (draftNow.current !== undefined) onDropped(name, label)
     },
     [name, onDirty, onDropped],
   )
@@ -103,16 +120,25 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
       )
     }
     // The text stays in the field until the save has landed: a failed save loses nothing and can be tried again.
+    // After a 412 it stays until the conflict is settled (see the effect below).
     const save = (text: string, v: unknown, base: unknown) => {
       inflight.current = text
       void onCommit(name, v, base).then((res) => {
         if (inflight.current === text) inflight.current = null
+        const newer = draftNow.current !== text
         if (res.status === "error") {
           started.current = { value: base }
-          return
+        } else if (res.status === "conflict") {
+          // Newer text is checked against what this save was checked against, so a colleague's value asks again.
+          started.current = { value: base }
+          awaiting.current = text
+          setSettle((n) => n + 1)
+        } else if (newer) {
+          started.current = { value: v }
+        } else {
+          started.current = null
+          setDraft(undefined)
         }
-        started.current = null
-        if (draftNow.current === text) setDraft(undefined)
       })
     }
     const commit = () => {
@@ -232,7 +258,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const [toast, setToast] = React.useState<ToastState | null>(null)
   const [conflict, setConflict] = React.useState<{ change: Change; current: NavaRecord } | null>(null)
   const [saving, setSaving] = React.useState(false)
-  const [, setInflight] = React.useState(0)
+  const [inflightCount, setInflight] = React.useState(0)
   const busy = React.useRef(false)
   const latest = React.useRef<NavaRecord | undefined>(undefined)
   latest.current = record.data?.record
@@ -249,8 +275,8 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const composerDirty = React.useCallback((on: boolean) => setDirty("composer", on), [setDirty])
   const [notice, setNotice] = React.useState<string | null>(null)
   const dropped = React.useCallback(
-    (key: string) => {
-      setNotice(t("workspace.ticket.fieldGone", { field: key }))
+    (_key: string, label: string) => {
+      setNotice(t("workspace.ticket.fieldGone", { field: label }))
     },
     [t],
   )
@@ -303,7 +329,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const pending = React.useRef({ count: 0, values: {} as Record<string, unknown> })
   const baseOf = (key: string): unknown => (pending.current.count > 0 && key in pending.current.values ? pending.current.values[key] : latest.current ? valueOf(latest.current, key) : undefined)
   // Anything not yet safe on the server: unsaved text, a save running or waiting, an open conflict.
-  const unsaved = () => dirty.current.size > 0 || pending.current.count > 0 || openConflict.current
+  // A ticket that cannot be shown (404, 403) has no page to hold: its drafts are gone with it.
+  const unavailable = React.useRef(false)
+  const unsaved = () => !unavailable.current && (dirty.current.size > 0 || pending.current.count > 0 || openConflict.current)
   const unsavedNow = React.useRef(unsaved)
   unsavedNow.current = unsaved
   const isUnsaved = React.useCallback(() => unsavedNow.current(), [])
@@ -324,7 +352,29 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   React.useEffect(() => {
     if (blocker.status === "blocked" && settled) blocker.proceed()
   })
-  const askLeave = blocked && !settled && pending.current.count === 0
+  // Never together with the conflict dialog: one Escape would close both and discard the edit. A leave waits for the conflict.
+  React.useEffect(() => {
+    if (blocker.status === "blocked" && conflict) blocker.reset()
+  })
+  // Shown only if it stays: the moment a save lands, the field text has not been cleared yet.
+  const wantLeave = blocked && !settled && pending.current.count === 0 && conflict === null
+  const [askLeave, setAskLeave] = React.useState(false)
+  React.useEffect(() => {
+    if (!wantLeave) return setAskLeave(false)
+    const h = window.setTimeout(() => setAskLeave(true), 60)
+    return () => window.clearTimeout(h)
+  }, [wantLeave])
+  // A field kept for its unsaved text may have been masked: ask for the capabilities again, not after their minute.
+  React.useEffect(() => {
+    const data = record.data?.record.data
+    if (!data) return
+    for (const k of dirty.current) if (k !== "composer" && k !== "resolve" && !(k in data)) void qc.invalidateQueries({ queryKey: ["capabilities", tenantId, type] })
+  }, [record.data, qc, tenantId, type])
+  React.useEffect(() => {
+    if (!notice) return
+    const h = window.setTimeout(() => setNotice(null), 15_000)
+    return () => window.clearTimeout(h)
+  }, [notice])
 
   function submit(change: Change, o: SubmitOpts = {}): Promise<Saved> {
     const p = pending.current
@@ -387,12 +437,15 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     }
   }
 
+  unavailable.current = record.isPending || !tenantId || model.isPending || !r ? !!record.error && isBlocking(record.error, false) : isBlocking(record.error, true)
   if (record.isPending || !tenantId || model.isPending || !r) {
     if (record.error && isBlocking(record.error, false)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
     return <Spinner />
   }
   if (isBlocking(record.error, true)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
 
+  // No conflict open and no save running or waiting: a field that met a 412 can now settle.
+  const quiet = conflict === null && inflightCount === 0 && deferred.current.length === 0
   const canWrite = caps?.ops.includes("write") === true
   const canInternal = caps?.ops.includes("internal") === true
   const writable = new Set(canWrite ? (caps?.writable ?? []) : [])
@@ -554,10 +607,10 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             </div>
           ) : null}
           {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} onDropped={dropped} baseOf={baseOf} />
+            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
           ))}
           {extraKeys.map((k) => (
-            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} baseOf={baseOf} />
+            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
           ))}
           {requester || readable.has("assignee") || readable.has("assignment_group") ? (
             <div className="flex flex-col py-2" data-testid="ticket-people">

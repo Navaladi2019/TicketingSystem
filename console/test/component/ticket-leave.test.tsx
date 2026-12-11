@@ -205,3 +205,82 @@ it("a draft on the hidden Conversation tab still guards leaving", async () => {
   await expect.poll(() => !!prompt()).toBe(true)
   expect(onQueue()).toBe(false)
 })
+
+// Review of PR #1260 (Principal Software Engineer, Security).
+const V = () => new VersionConflict({ status: 412, code: "version_conflict", title: "", detail: "" })
+const leaveOpen = () => !!prompt()
+const conflictOpen = () => !!document.querySelector('[data-testid="conflict-dialog"]')
+
+it("Back with a 412: only the conflict dialog shows, and Escape neither discards the edit nor leaves", async () => {
+  const over: FakeOver = { me, records: base(), update: async () => { await wait(300); over.records![0] = { ...base()[0]!, version: 5, data: { short_description: "A", description: "COLLEAGUE" } }; throw V() } }
+  const { api } = fakeApi(over)
+  await renderApp(api, U)
+  await page.getByLabelText("Description", { exact: true }).fill("Mine")
+  await userEvent.click(back())
+  await expect.poll(conflictOpen).toBe(true)
+  await wait(400)
+  expect(leaveOpen()).toBe(false)
+  await userEvent.keyboard("{Escape}")
+  await wait(500)
+  expect(onQueue()).toBe(false)
+  expect(leaveOpen()).toBe(false)
+})
+
+it("a ticket that becomes unavailable does not trap the links", async () => {
+  const over: FakeOver = { me, records: base() }
+  const { api } = fakeApi(over)
+  await renderApp(api, U)
+  await page.getByLabelText("Write a reply").fill("x")
+  over.getRecord = new NavaProblem({ status: 404, code: "not_found", title: "", detail: "" })
+  focusManager.setFocused(false); focusManager.setFocused(true)
+  await expect.poll(() => !!document.querySelector('[data-testid="state-not-found"]')).toBe(true)
+  const l = document.querySelector<HTMLElement>('a[href="/workspace"]') ?? document.querySelector<HTMLElement>('a[href="/portal"]')
+  l!.click()
+  await wait(500)
+  expect(leaveOpen()).toBe(false)
+  expect(document.querySelector('[data-testid="ticket-view"]')).toBeNull()
+})
+
+it("after a 412 the user keeps their own value and that save fails: the text stays and Back asks", async () => {
+  let n = 0
+  const over: FakeOver = { me, records: base(), update: () => { if (++n === 1) { over.records![0] = { ...base()[0]!, version: 5, data: { short_description: "A", description: "COLLEAGUE" } }; throw V() } throw new NavaProblem({ status: 500, code: "internal", title: "", detail: "" }) } }
+  const { api } = fakeApi(over)
+  await renderApp(api, U)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("Mine"); d.element().blur()
+  await expect.poll(conflictOpen).toBe(true)
+  ;(document.querySelectorAll('[data-testid="conflict-dialog"] input[type=radio]')[1] as HTMLElement).click()
+  await page.getByRole("button", { name: /save/i }).click()
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent ?? "").toMatch(/not saved/)
+  expect((d.element() as HTMLTextAreaElement).value).toBe("Mine")
+  await userEvent.click(back())
+  await expect.poll(leaveOpen).toBe(true)
+})
+
+it("after a 412 the user takes the colleague's value: the field is clean and Back goes", async () => {
+  const over: FakeOver = { me, records: base(), update: () => { over.records![0] = { ...base()[0]!, version: 5, data: { short_description: "A", description: "COLLEAGUE" } }; throw V() } }
+  const { api } = fakeApi(over)
+  await renderApp(api, U)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("Mine"); d.element().blur()
+  await expect.poll(conflictOpen).toBe(true)
+  await page.getByRole("button", { name: "Discard my change" }).click()
+  await expect.poll(() => (d.element() as HTMLTextAreaElement).value).toBe("COLLEAGUE")
+  await userEvent.click(back())
+  await expect.poll(onQueue).toBe(true)
+})
+
+it("the leave prompt never flashes when the running save succeeds", async () => {
+  let go = () => {}
+  const gate = new Promise<void>((r) => (go = r))
+  const { api } = fakeApi({ me, records: base(), update: async (p) => { await gate; return { ...base()[0]!, version: 2, data: { ...base()[0]!.data, ...p } } } })
+  await renderApp(api, U)
+  let seen = 0
+  new MutationObserver(() => { if (prompt()) seen++ }).observe(document.body, { childList: true, subtree: true })
+  await page.getByLabelText("Description", { exact: true }).fill("Mine")
+  await userEvent.click(back())
+  await wait(200)
+  go()
+  await expect.poll(onQueue).toBe(true)
+  expect(seen).toBe(0)
+})

@@ -107,11 +107,9 @@ test("a second tab drops its token when the first signs out (BroadcastChannel)",
   const held = new Set(s.stats.calls.map((c) => c.token))
 
   await openMenu(page)
+  const signedOutAt = Date.now()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   expect(await secondTabDropped(other)).toEqual([])
-  // From here both tabs have dropped their tokens. A background refetch that the tabs sent just before (opening the
-  // menu moves focus, which refetches) reaches the stub after the click; it was legitimate, so it is not counted.
-  const signedOutAt = Date.now()
   await guard.storage(other, "second tab after the first signed out")
   await guard.a11y(other, "signed out by another tab")
   // The first tab signs straight back in (stub SSO); the second never calls with what it held.
