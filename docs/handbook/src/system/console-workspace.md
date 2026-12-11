@@ -2,15 +2,15 @@
 title: "The fulfiller workspace"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx]
-adrs: [ADR-013, ADR-013-A1]
-stories: [S48, S47, S46]
-operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2]
+stories: [S48, S47, S46, S76]
+operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
 ---
 
-Built by [S48](../stories/s48.md) (TICK-1371). This page covers the workspace's screens; [The console](console.md) covers the app they run in, and [The requester portal](console-portal.md) the requester's side of the same ticket.
+Built by [S48](../stories/s48.md) (TICK-1371); the **No group** tab and the admin's group picker by [S76](../stories/s76.md) (TICK-1530, [ADR-013-A2](../adr/adr-013-a2.md)). This page covers the workspace's screens; [The console](console.md) covers the app they run in, and [The requester portal](console-portal.md) the requester's side of the same ticket.
 
 ## In plain words
 
@@ -22,7 +22,7 @@ Like the portal, it has no special API. The server decides what each person may 
 
 | Screen | Address | What it shows |
 |---|---|---|
-| The queue | `/workspace` | Tickets of one type assigned to the caller's groups: number, summary, state, assignee, requester, last update. 25 at a time, with **Previous** and **Next**. |
+| The queue | `/workspace` | Two tabs: **My groups**, the tickets of one type assigned to the caller's groups, and **No group** (`?view=none`), the tickets with no assignment group. Number, summary, state, assignee, requester, last update. 25 at a time, with **Previous** and **Next**. |
 | New ticket | `/workspace/new` | A type picker when there is more than one type, then the type's form. |
 | The ticket | `/workspace/tickets/<type>/<id>` | The details, the people, the conversation, and the history. |
 
@@ -34,31 +34,44 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 |---|---|---|
 | Every screen | `getMe`, `listEntityTypes`, `getEntityTypeCapabilities` | Who the caller is, their groups, and what they may do with each type |
 | The queue | `listRecords` with `filter[assignment_group][in]=<my groups>`, `filter[state][in]=…`, `sort` and `cursor` | One page of tickets and the count |
+| The queue, **No group** tab and its count | `listRecords` with `filter[assignment_group][empty]=true` and the same states, sort and cursor | One page of tickets with no group, and the tab's number (S76) |
 | New ticket | `getEntityType`, `createRecord` | The form; the submission |
 | The ticket | `getRecord`, `getEntityType` | The fields, their labels, and the published states and transitions |
 | The ticket | `patchRecord` with `If-Match` | Every edit, assignment, group move and state change |
+| The ticket, tenant admins only | `listGroups` | Every live group of the tenant, for the group picker (S76) |
 | The ticket | `listRecordComments`, `addRecordComment` | Public replies and work notes |
 | The ticket | `getRecordHistory` | Who changed what |
 | The queue and the ticket | `listPrincipals` | People's names for the ids |
 
-<!-- gen:operations ids=getMe,listEntityTypes,getEntityType,getEntityTypeCapabilities,listRecords,createRecord,getRecord,patchRecord,listRecordComments,addRecordComment,getRecordHistory,listPrincipals -->
+<!-- gen:operations ids=getMe,listEntityTypes,getEntityType,getEntityTypeCapabilities,listRecords,createRecord,getRecord,patchRecord,listRecordComments,addRecordComment,getRecordHistory,listPrincipals,listGroups -->
 
 The queue and the ticket refresh every 30 seconds and when the window gets focus.
 
 ## The queue
 
-- **Which tickets.** Those whose `assignment_group` is one of the caller's groups. The state boxes start with every state ticked except `resolved`, `closed` and `cancelled`.
+- **Which tickets.** Under **My groups**, those whose `assignment_group` is one of the caller's groups; under **No group**, those with none ([below](#no-group-s76)). The state boxes start with every state ticked except `resolved`, `closed` and `cancelled`.
 - **Order.** Latest update first. State and last update can be sorted, by the server.
-- **The address holds the view.** Type, states and sort are in the URL, so **Back**, and **Cancel** on a new ticket, return to the same view.
+- **The address holds the view.** Type, states, sort and the tab (`view=none`) are in the URL, so **Back**, and **Cancel** on a new ticket, return to the same view.
 - **The count** comes from `describeTotal` ([SDK](../operations/sdk.md#list-totals-describetotal)), so a capped or unknown count is never shown as an exact one.
 
 | Case | What the caller sees |
 |---|---|
 | Nothing matches the filter | An empty state with **Clear filters** |
 | `422 field_not_ready`: a filtered field is still being indexed | "Still indexing, NN%", from the answer's `index_progress` |
-| The caller is in no group | "You are not in a group yet" |
+| The caller is in no group | "You are not in a group yet", under **My groups** only |
 | The caller may not read `state`, `assignee` or `requester` on this type | That column is not drawn. Without `state` there is no state filter or sort either, because the API refuses them with `400 masked_field`. |
-| The caller may not read `assignment_group` on this type | "This queue is not available". The type menu and **New** stay. |
+| The caller may not read `assignment_group` on this type | "This queue is not available", with no tabs, even with `view=none` in the URL. The type menu and **New** stay. |
+
+### No group (S76)
+
+[ADR-013-A2](../adr/adr-013-a2.md) A2-1. A portal ticket has no group, so without this tab it was in nobody's queue.
+
+- **Two tabs above the state filter:** **My groups** (the default) and **No group**. The URL carries `view=none` for the second; anything else means My groups. Changing the type, the states or the sort, and **Clear filters**, keep the tab. The tabs follow the ARIA tabs pattern and work from the keyboard.
+- **Which rows.** `filter[assignment_group][empty]=true` with the same states, sort, columns and paging. It ignores the caller's groups, so someone in no group can open it. The access policy decides which rows each person sees: by default tenant admins see them all, and a service-desk member sees at most the tickets they raised.
+- **The count** is on the tab in both views: "No group (12)", or "No group (1,000+)" when capped. It is the `total` of the No group list for the chosen states; under My groups the tab runs the same first-page query, so switching is instant. No number while it loads, when it is `unknown`, or on an error, never 0. It refreshes with the queue. With no state ticked there is no request and no number.
+- **Empty:** "No tickets without a group" / "Every ticket in these states has been given to a group", with **Clear filters**.
+- **Masked assignment group:** no tabs and no count request; the queue shows its "not available" panel.
+- **Nobody is notified** of a ticket that lands here (`AR-TICK-1529-01`): tenant admins have to look.
 
 ## New ticket
 
@@ -78,12 +91,23 @@ The form sends no requester: the server sets it to the signed-in person.
 | Any edit | The caller's `ops` on the type include `write`. Otherwise the page says it is view only. |
 | A field's control | The field is in `capabilities.writable` and is of a kind the page can draw. Text fields save when you leave them; menus and tick boxes save at once. |
 | **Assign to me** | `assignee` is readable and writable, and the ticket is not already yours. There is no other people picker (ADR-013 D8). |
-| **Group** menu | `assignment_group` is writable. It offers the caller's own groups only; any other group reads "Another group". |
+| **Group** menu | `assignment_group` is writable. A tenant admin is offered every live group of the tenant; everyone else their own groups only ([below](#the-admins-group-picker-s76)). A group not in the list reads "Another group". |
 | **State** menu | `state` is readable and writable. It offers only the next states the type publishes. |
 | **Resolve** | `state` is writable and a closing state is a legal next one: `resolved` if it can be, else `closed` or `cancelled`. |
 | **Work note** | `ops` includes `internal` |
 
 These only decide what is drawn. The server checks every request again.
+
+### The admin's group picker (S76)
+
+[ADR-013-A2](../adr/adr-013-a2.md) A2-3: a tenant admin can give a ticket to a group they are not in.
+
+- **Who is an admin:** `/admins` is in `me.group_paths`, as `areasFor` decides. For them the options come from `GET /api/v1/groups` ([The console](console.md#tenant-groups-s76)), in the order returned, even when their own group list is empty.
+- **While it loads, or if it fails (a 403 included),** the picker offers the caller's own groups, as before. No error panel.
+- **More than 1,000 groups** (`truncated: true`): "Showing the first 1,000 groups" under the picker.
+- **Everyone else:** unchanged, and no request to `/groups`.
+- **Names.** For an admin the same list also names groups in **History** and in the read-only group line.
+- **Saving is unchanged:** one `PATCH` with `If-Match`, after the check below. Afterwards both queue tabs are refetched.
 
 ### Saving, and the conflict dialog
 
@@ -167,6 +191,8 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 | What | Where |
 |---|---|
 | Every queue state, masked columns, New ticket | `console/test/component/workspace.test.tsx` |
+| Both tabs, the count (exact, capped, unknown, error), no group, masked group with and without `view=none`, the view kept, the admin's picker (loaded, failed, truncated) and the non-admin's (no request), both lists refetched after a save (S76) | `console/test/component/workspace-no-group.test.tsx` |
+| ADR-013-A2 tests 1, 2, 3 and 8 in three browsers on the stub, with accessibility checks on both tabs | `console/e2e/workspace-no-group-stub.spec.ts` |
 | Every ticket state: conflict, Undo, resolve, work notes, history, view only | `console/test/component/ticket.test.tsx` |
 | Blank fields and the check before saving (ADR-013-E5) | `console/test/component/ticket-blank-fields.test.tsx` |
 | Save again after a `412` (ADR-013-E6) | `console/test/component/ticket-save-again.test.tsx` |
@@ -175,13 +201,13 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 | The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |
 | The queue and New ticket, in three browsers on the stub | `console/e2e/workspace-stub.spec.ts` |
 | Keyboard only: the queue, New ticket and resolving | Both stub specs (CI-C7) |
-| No masked value on any workspace screen | `console/e2e/canary/` (CI-C5) |
+| No masked value on any workspace screen, the No group tab included | `console/e2e/canary/` (CI-C5) |
 
-**Known gaps:** the journey runs against a stub in CI; the real stack is covered by the [S48 kit](../../../acceptance/S48/README.md) only. In Firefox the ticket journey skips the group move and the accessibility scan, because Firefox crashes on them under Playwright. Chromium and WebKit run both.
+**Known gaps:** the journey runs against a stub in CI; the real stack is covered by the [S48 kit](../../../acceptance/S48/README.md) and the [S76 kit](../../../acceptance/S76/README.md) only. In Firefox the ticket journey skips the group move and the accessibility scan, because Firefox crashes on them under Playwright. Chromium and WebKit run both.
 
 ## Related
 
 - [The console](console.md), [The requester portal](console-portal.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
-- [S48](../stories/s48.md), [ADR-013](../adr/adr-013.md)
+- [S48](../stories/s48.md), [S76](../stories/s76.md), [ADR-013](../adr/adr-013.md), [ADR-013-A2](../adr/adr-013-a2.md)
 
 [Back to the system map](index.md)
