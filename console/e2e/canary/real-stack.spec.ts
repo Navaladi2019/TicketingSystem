@@ -18,7 +18,7 @@ test("CI-C5 canary (real stack): the requester's walk of the portal screens is g
   const c = await seedCanary(stack, REAL_TYPE)
   await signInRequester(page)
   const screens = portalScreens()
-  expect(screens.map((s) => s.name).join("|")).toContain("portal: request view")
+  expect(screens.map((s) => s.name)).toEqual(["portal: my requests (S47)", "portal: raise a request (S47)", "portal: request view (S47)"])
   expect(await walk(page, c, screens)).toEqual([])
 })
 

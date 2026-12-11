@@ -126,7 +126,7 @@ If the first fails, the ticket is not resolved. If the second fails, the dialog 
 
 A **public reply** goes to the requester. A **work note** is for the team; it is tinted and carries a lock and "team only".
 
-- The server sends work notes only to callers with the `internal` right ([Comments and work notes](../database/comments-links.md)), so a requester never receives one.
+- The server sends work notes only to callers with the `internal` right ([Comments and work notes](../database/comments-links.md)), so a requester without that right never receives one.
 - **A note never turns into a reply.** If the caller loses `internal` while writing one, the text stays, sending is switched off, and the page says why.
 
 Leaving the page with unsaved text brings up the browser's warning. No draft is stored.
