@@ -124,6 +124,7 @@ type idEnv struct {
 	dir   *fakeDir
 	lim   *spyLimiter
 	hosts *fakeHostAdmin
+	logs  *etLogBuf // everything the handler and the onboarding service log
 }
 
 func roleLoginPool(t *testing.T, role string, maxConns int32) *pgxpool.Pool {
@@ -163,6 +164,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	}
 	adapter := realm.Resolver(t, pgstore.New(appPool), operatorSub)
 
+	logs := &etLogBuf{}
 	dir := &fakeDir{orgs: map[uuid.UUID]string{}}
 	onboardPool := roleLoginPool(t, "nava_onboard", 4)
 	store, err := onboard.NewPGStore(onboardPool, onboard.NewRegistry(pool))
@@ -171,7 +173,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	}
 	svc, err := onboard.New(onboard.Options{
 		Store: store, Directory: dir, Finder: dir, Domains: onboard.NewRegistry(pool), ACL: onboard.ACLStore{Pool: pool}, Index: onboard.IndexStore{Pool: pool},
-		Specs: onboard.NewSpecs(), Resolver: pubResolver{}, Issuer: realm.Issuer(), Log: slog.New(slog.DiscardHandler),
+		Specs: onboard.NewSpecs(), Resolver: pubResolver{}, Issuer: realm.Issuer(), Log: slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -184,14 +186,14 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 	lim := &spyLimiter{}
 	lim.reset(true)
 	hosts := newFakeHostAdmin()
-	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, nil}, &slog.HandlerOptions{Level: slog.LevelError})),
+	h, err := newTestHandler(slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelError})),
 		tel, adapter, pgstore.New(appPool), server.WithLimiter(lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithOperator(adapter, svc),
 		server.WithOperatorLimits(onboardPool), server.WithOperatorFieldIndex(pool),
 		server.WithOperatorEmbeddingClients(onboardPool, hosts))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &idEnv{h: h, e: e, realm: realm, dir: dir, lim: lim, hosts: hosts}
+	return &idEnv{h: h, e: e, realm: realm, dir: dir, lim: lim, hosts: hosts, logs: logs}
 }
 
 func (v *idEnv) call(t *testing.T, method, path, token, key, body string) *httptest.ResponseRecorder {
@@ -784,4 +786,83 @@ func TestOnboardNotConfiguredIs501(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	wantStatus(t, rec, http.StatusNotImplemented, problem.NotImplemented)
 	sameFootprint(t, before, v.footprint(t))
+}
+
+// samlJSON is onboardJSON for a SAML provider.
+func samlJSON(domain string) string {
+	return fmt.Sprintf(`{"admin_email":"admin@%s","email_domains":[%q],"identity_provider":{"provider_id":"saml","display_name":"Acme","config":{"entityId":"https://idp.example.org/saml","singleSignOnServiceUrl":"https://idp.example.org/sso","signingCertificate":"MIIBfixture"}}}`, domain, domain)
+}
+
+// withoutSetting removes one key from identity_provider.config.
+func withoutSetting(t *testing.T, body, key string) string {
+	t.Helper()
+	var req map[string]any
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatal(err)
+	}
+	cfg := req["identity_provider"].(map[string]any)["config"].(map[string]any)
+	if _, ok := cfg[key]; !ok {
+		t.Fatalf("setting %s not in the fixture", key)
+	}
+	delete(cfg, key)
+	out, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+// TICK-1485: a missing required IdP setting is a 422 before anything is
+// saved; the corrected request with the same key then completes, and a
+// resend answers 200 and creates nothing more.
+func TestOnboardMissingIdPSettingIs422ThenCorrectedSameKeyWorks(t *testing.T) {
+	for _, tc := range []struct {
+		name, domain string
+		good         func(string) string
+		keys         []string
+	}{
+		{"oidc", "acme-tick1485.test", onboardJSON, []string{"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"}},
+		{"saml", "acme-tick1485-saml.test", samlJSON, []string{"entityId", "singleSignOnServiceUrl", "signingCertificate"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newIDEnv(t, nil)
+			op := v.operatorToken(t)
+			good := tc.good(tc.domain)
+			key := "tick1485-" + tc.name
+			before := v.footprint(t)
+			for _, k := range tc.keys {
+				rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, key, withoutSetting(t, good, k))
+				wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidIdPConfig)
+				if v.dir.createCount() != 0 {
+					t.Fatalf("%s: directory was called", k)
+				}
+				sameFootprint(t, before, v.footprint(t))
+			}
+			if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, key, good); rec.Code != http.StatusCreated {
+				t.Fatalf("corrected = %d: %s", rec.Code, rec.Body)
+			}
+			creates := v.dir.createCount()
+			if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, key, good); rec.Code != http.StatusOK {
+				t.Fatalf("resend = %d: %s", rec.Code, rec.Body)
+			}
+			if v.dir.createCount() != creates {
+				t.Errorf("resend created again: %d -> %d", creates, v.dir.createCount())
+			}
+		})
+	}
+}
+
+// Keycloak refusing the settings (ErrInvalidInput from the directory) is a
+// 422 invalid_idp_config, not a 500, and the cause text (Keycloak's message
+// may carry the client secret) reaches neither the response nor the logs.
+func TestOnboardKeycloakRefusalIs422AndLeaksNothing(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	const leak = "kc-message-with-secret-hunter2"
+	v.dir.createErr = fmt.Errorf("%w: %s", identity.ErrInvalidInput, leak)
+	rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, "kc-refuse", onboardJSON("acme-refused.test"))
+	wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidIdPConfig)
+	if strings.Contains(rec.Body.String(), leak) || strings.Contains(v.logs.String(), leak) {
+		t.Errorf("the cause leaked: body %s, logs %s", rec.Body, v.logs)
+	}
 }
