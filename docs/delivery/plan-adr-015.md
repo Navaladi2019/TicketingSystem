@@ -62,7 +62,7 @@ gantt
 | **D-15-1** | **P15-05 merges last of the code tasks.** D10 lands in P15-02, D7 in P15-03 and D8 in P15-04. Until P15-05, tests publish through the store, not HTTP. It costs some parallel work and removes the worst failure. |
 | **D-15-2** | **S59 waits for S50** (rule: no two open stories touch one file). S50 changes `internal/metadata`, `internal/authz`, `internal/records/pipeline`, `internal/server` and `api/`. So on plan approval S59 stays in `backlog` and starts when S50 merges. |
 | **D-15-3** | **S59 goes before S53 (TICK-1417).** They share files, and both wait for S50. S59 feeds S60, which follows S48; S53 feeds S55, which follows S49. S59 is needed sooner. |
-| **D-15-4** | **S60 goes after S48 and before S49**, so S49's full hidden-field check covers the category forms. If S59 has not merged when S48 does, S49 goes first. |
+| **D-15-4** | **S60 goes after S48 and before S49**, so S49's full hidden-field check covers the category forms. If S59 has not merged when S48 does, S49 goes first. **Outcome (2026-12-11): S49 goes first**, so S60 extends the check to the category forms (TICK-1467); see D-14-15 in PLAN-014. |
 | **D-15-5** | **Who turns the switch on:** the operator who deploys, after every `nava-core` and `nava-worker` runs the new build. It is `NAVA_CATEGORIES_ENABLED` on `nava-core`, default `false`; the runbook is in P15-06. The acceptance stack and CI's stack jobs set it to `true`. While off, a publish that omits `categories` still works and keeps stored ones. |
 | **D-15-6** | **Handbook:** P15-06 and P15-08. |
 | **D-15-7** | **Scope moved, not dropped:** hiding a layout section whose fields are all hidden moves from TICK-1456 to S55's TICK-1428, which builds section drawing. |
