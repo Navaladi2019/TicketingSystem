@@ -23,6 +23,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES T1,
 >
 > **Corrected by [[ADR-013-E5-blank-fields-on-the-ticket-page]]** (ACCEPTED 2026-12-11): D5 "renders only keys that are present". The workspace ticket page draws blank fields the user may read and write.
 
+> **Amendment proposed: [[ADR-013-A2-no-group-queue]]** (PROPOSED 2026-12-11, TICK-1529): D8 gains a "No group" queue view. Not binding until accepted.
+
 > **Invariants source.** The project description is empty. Checked against I1–I9 in [[ADR-001-platform-blueprint]] §1 (I8 as amended by ADR-012 D12).
 
 ## In plain words
