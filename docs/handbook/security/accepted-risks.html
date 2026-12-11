@@ -1784,18 +1784,18 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1517-01 (outside users' sign-ins are not in the audit log)</td>
 <td>🟡 Low†</td>
 <td>ADR-017-E2 RR11. They are in service logs. On the exempt tables, tests, not the database, catch an administrator route that forgets its audit entry.</td>
-<td>Proposed (ADR-017-E2, 2026-12-11)</td>
+<td>Accepted (ADR-017-E2, 2026-12-11)</td>
 <td>Technical Lead</td>
 <td>A tenant must prove who signed in</td>
 <td><a href="../../../docs/adr/ADR-017-E2-cleanup-audit-admin.md#risks-accepted">ADR-017-E2 Risks accepted</a></td>
 </tr>
 <tr>
-<td>AR-TICK-1517-02 (a guest code never stops if its ticket type has no final state)</td>
+<td>AR-TICK-1517-02 (a guest code never stops while its ticket can still change state)</td>
 <td>🟡 Low†</td>
-<td>ADR-017-E2 RR12. Control: staff revoke the code.</td>
-<td>Proposed (ADR-017-E2, 2026-12-11)</td>
+<td>ADR-017-E2 RR12. While a ticket stays in a state with a way out, such as a resolved incident nobody closes, its guest code never stops. Control: staff close the ticket or revoke the code.</td>
+<td>Accepted (ADR-017-E2, 2026-12-11)</td>
 <td>Solution Architect</td>
-<td>A tenant exposes such a type to guests</td>
+<td>A tenant leaves resolved guest tickets open</td>
 <td><a href="../../../docs/adr/ADR-017-E2-cleanup-audit-admin.md#risks-accepted">ADR-017-E2 Risks accepted</a></td>
 </tr>
 </tbody>

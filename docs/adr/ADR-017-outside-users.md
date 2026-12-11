@@ -18,6 +18,8 @@ amends: "[[ADR-001-platform-blueprint]] I2, D26, A.3, A.4"
 > **Numbering.** Comments on TICK-176 say RFC-038 and ADR-016. TICK-1479 took those numbers first, so this is RFC-039 and ADR-017.
 
 > **Corrected by [[ADR-017-E1-product-review-fixes]]** (ACCEPTED 2026-12-11): D5, D6, D9, D11, D12, D17, D18 and the claim route.
+>
+> **Corrected by [[ADR-017-E2-cleanup-audit-admin]]** (ACCEPTED 2026-12-11): D4, D12, D14, the Annex and RFC-039 §3 and S15.
 
 ## In plain words
 
