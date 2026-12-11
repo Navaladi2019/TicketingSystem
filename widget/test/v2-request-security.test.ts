@@ -141,3 +141,44 @@ test("a host that signs out inside nava-error (a 401 on load): the element stays
   el.connect(); await settle();
   assert.equal(dump(el.shadowRoot).replace(/\|/g, ""), "");
 });
+
+// Anyone who can read the record can post a public comment (records.yaml, addRecordComment): a colleague it is shared with, an auditor. The API does not
+// say who is staff, so the element must not vouch for one: "Support: confirm your password at ..." would be believed.
+test("author names: a commenter the API did not identify as staff is never labelled as staff", async () => {
+  world({ onGet: (p) => (p === "/api/v1/me" ? json({ user_id: "me-id" }) : undefined) }); // the comment's author is "u"
+  const el = make(async () => "t"); el.connect(); await settle();
+  const authors = findAll(el.shadowRoot, (n: Any) => n.getAttribute("part") === "entry-author").map((n: Any) => n.textContent);
+  assert.ok(!authors.some((a: string) => /support|agent|staff/i.test(a)), JSON.stringify(authors));
+});
+test("author names: when GET /me fails, the caller's own comment is not labelled as staff", async () => {
+  world({ onGet: (p) => (p === "/api/v1/me" ? json({ status: 503, code: "unavailable", title: "x" }, 503) : undefined) });
+  const el = make(async () => "t"); el.connect(); await settle();
+  const authors = findAll(el.shadowRoot, (n: Any) => n.getAttribute("part") === "entry-author").map((n: Any) => n.textContent);
+  assert.ok(!authors.some((a: string) => /support|agent|staff/i.test(a)), JSON.stringify(authors));
+});
+test("GET /me: the next user's comments are matched against the next user's id, and a late answer for Alice draws nothing", async () => {
+  const g = gate();
+  let who = "u";
+  world();
+  const base = (globalThis as Any).fetch;
+  (globalThis as Any).fetch = async (req: Request) => {
+    if (!new URL(req.url).pathname.endsWith("/me")) return base(req);
+    const id = who;
+    if (id === "u") await g.p;
+    return json({ user_id: id });
+  };
+  const el = make(async () => "alice"); el.connect(); await settle();
+  el.getToken = undefined; who = "bob"; el.getToken = async () => "bob"; await settle();
+  g.open(); await settle();
+  const authors = findAll(el.shadowRoot, (n: Any) => n.getAttribute("part") === "entry-author").map((n: Any) => n.textContent);
+  assert.ok(authors.length > 0 && !authors.includes("You"), JSON.stringify(authors));
+});
+test("timeline values: markup in nested, choice and array values, and prototype names in a pointer, stay text", async () => {
+  world({ onGet: (p) => (p.endsWith("/history") ? json({ items: [{ at: "2026-01-03T00:00:00Z", source: "api", action: "update",
+    changed: ["/data/o", "/data/o/k", "/data/a", "/data/__proto__", "/data/constructor/prototype", "/data/secret", EVIL],
+    after: { o: { k: EVIL, [EVIL]: { z: EVIL } }, a: [EVIL, { b: EVIL }], secret: { redacted: "mask" } } }] }) : undefined) });
+  const el = make(async () => "t"); el.connect(); await settle();
+  assert.equal(findAll(el.shadowRoot, (n: Any) => ["img", "script"].includes(n.tag)).length, 0);
+  assert.ok(dump(el.shadowRoot).includes(EVIL));
+  assert.equal(({} as Any).k, undefined);
+});
