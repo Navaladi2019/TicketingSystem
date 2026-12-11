@@ -3,10 +3,10 @@ title: "Core: record write pipeline (write, read, list)"
 section: system
 status: delivered
 normative: docs/architecture/record-write-pipeline.md
-sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go]
+sources: [docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go, internal/records/pipeline/category.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6]
-stories: [S29, S12, S19, S50]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6, ADR-015]
+stories: [S29, S12, S19, S50, S59]
 invariants: [I1, I4, I5, I6, I7, I9]
 operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks, listRecordTransitions, transitionRecord]
 tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
@@ -241,6 +241,43 @@ each. For each language in `Accept-Language`, best first, the exact one is tried
 and then its base (`fr-CA`, then `fr`); then `en`; then the state's name. A label
 is the tenant's own text, so a screen must show it as text, never as HTML.
 
+## Categories (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D4, D5, D8; TICK-1464). Code: `internal/records/pipeline/category.go`. A ticket of a type with [categories](core-metadata.md#categories-s59) is checked against the shared fields plus its own category's.
+
+```mermaid
+flowchart TD
+    M[mask check on the caller's own data] --> P{does the write change<br/>the category?}
+    P -- yes --> L["store.ReadDormant: dormant_data<br/>at the row's version, no lock"]
+    L --> V["set aside what the new category lacks,<br/>bring back what it set aside"]
+    V --> D[defaults, immutable check]
+    P -- no --> D
+    D --> H["category changed: a required field the caller<br/>may not read and did not send counts as missing (D8)"]
+    H --> C["Validate + required + category_retired:<br/>one sorted list, 422 record_invalid"]
+    C --> R[the rest of the pipeline, unchanged]
+    R --> U["UPDATE; on a category change also dormant_data"]
+```
+
+| Write | Required category fields checked | `dormant_data` |
+|---|---|---|
+| Create | all of its category's | never |
+| Category change | all of the new category's | read and written |
+| Any other update | only those this write removes | never |
+| `OpMaterialize` (schema backfill) | none | never |
+
+- **Another category's field** is refused, rule `not_in_category`; a missing required one, rule `required`. Both are `422 record_invalid`, one entry per field, and nothing is written.
+- **Changing category (D5).** Leaving: each field the new category lacks moves from `data` into `records.dormant_data`, under the category left: `{"hardware": {"device_model": "X1"}}`. Entering: each field takes the value sent, else the current one, else that category's set-aside value; then the category's entry is cleared. `null` counts as sent: it neither sets a value aside nor brings one back. When two categories share a field, its value is set aside under the category the ticket last left, and returns only with that category.
+- **The server makes the moves**, so write masks do not apply to them (accepted risk AR-TICK-1457-01; the control is a write mask on the selector).
+- **No leak by error (D8).** On a category change, a required field the caller may not read and did not send counts as missing, wherever its value is: the 422 is the same whether a set-aside value exists or not. A user who can neither read nor write a required field cannot move a ticket into that category.
+- **Retired category.** Entering one, on a create or a change, is `category_retired` at the selector. A ticket already in it can be edited.
+- **Old tickets.** A ticket that already lacks a required field added by a later publish can still be edited, as long as the save does not remove it (ADR-015 R1).
+- **System sources** (workflows, rules, the backfill) have no user, so D8 does not apply to them; D4 and D5 do. A workflow step that sets another category's field fails with a validation error.
+- **Concurrency.** `dormant_data` is read without a row lock at the version the write read; the `UPDATE ... WHERE version = expected` makes a stale save `412 version_conflict`, so two overlapping category changes never lose a set-aside value (`TestConcurrentCategoryChanges`, `TestCategoryChangeAndPlainSaveInTheOtherLockOrder`).
+- **Reads.** `dormant_data` is not in `store.Record`, not in any API body, and not in the list page's column list. A filter on a set-aside field does not find the ticket: the index trigger copies only `data` (`TestSetAsideValuesAreNotReturnedOrFound`).
+- **The audit entry** has no marker for the moves: see [Audit log](../database/audit.md#a-category-change-in-a-record-entry-s59).
+
+Proving tests: `TestCategoryFieldsOnCreate`, `TestCategoryFieldsOnPatch`, `TestCategoryChangeSetsAsideAndRestores`, `TestRequiredFieldAddedByPublish`, `TestRetiredCategory`, `TestWriteMaskDoesNotStopAMove`, `TestHiddenRequiredFieldLooksMissingWhereverItIs`, `TestNullForAHiddenRequiredField`, `TestCategoryChangeVersionReplayAndTenant`, `TestBackfillLeavesSetAsideValues`, `TestOnlyACategoryChangeSendsDormantData`, `TestWorkflowStepAndCategories`, `TestCategoryRecordsSaveChangeAndRefuse`.
+
 ## Read and list
 
 - **Get**: `pipeline.Get` answers a record created in the same transaction from
@@ -287,7 +324,7 @@ write used.
 | `ErrNotFound` (also an unreadable record on update) | 404 | `not_found` |
 | `authz.ErrForbidden` | 403 | `forbidden` |
 | `*authz.ErrFieldNotWritable` | 422 | `field_not_writable` |
-| `*ErrValidation` (incl. rule `audit_secret_in_diff`) | 422 | `record_invalid` |
+| `*ErrValidation` (incl. rule `audit_secret_in_diff`; S59 rules `not_in_category`, `required`, `category_retired`) | 422 | `record_invalid` |
 | `*ErrFieldImmutable` (S19) | 422 | `field_immutable`: one entry per property, pointer `/data/<key>`, rule `immutable`, never a value |
 | `*ErrIllegalTransition` | 422 | `illegal_transition` |
 | `ErrAssignmentGroupRemoved` | 422 | `assignment_group_removed` |

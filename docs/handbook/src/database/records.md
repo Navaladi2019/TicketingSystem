@@ -3,9 +3,9 @@ title: "Records"
 section: database
 status: delivered
 tables: [records, record_write_keys]
-adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4]
-stories: [S31, S21b, S21, S29, S21d]
-sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4, ADR-015]
+stories: [S31, S21b, S21, S29, S21d, S59]
+sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go, docs/data/category-fields.md, db/migrations/20261211070200_records_dormant_data.sql, internal/records/store/store.go]
 tests: [TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue]
 ---
 
@@ -80,6 +80,27 @@ A4-R5).
 and its audit entry instead of writing twice. `records` is audited.
 `record_write_keys` is exempt, because the write it deduplicates is
 audited.
+
+## Set-aside values: `dormant_data` (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D5; TICK-1461, TICK-1464). `records.dormant_data jsonb`, nullable, holds the values a ticket **set aside** when it left a category: the category's fields the new one lacks, keyed by the category left.
+
+```json
+{"hardware": {"device_model": "X1", "serial_number": "SN-42"}}
+```
+
+When the ticket returns to Hardware, the [write pipeline](../system/core-write-pipeline.md#categories-s59) moves the values back into `data` and clears that entry. NULL means nothing is set aside, and is what every record stored before S59 has. The migration (`20261211070200`) rewrote no table.
+
+| Point | How |
+|---|---|
+| Who writes it | `nava_app` and `nava_worker` (`UPDATE (dormant_data)`), only on a category change |
+| Audit | In `records.audited_columns` and the commit check's `UPDATE OF` list: an update of it needs an audit entry in the same transaction. It is **not** a payload column, so it is in no entry's diff or `content_sha256` |
+| Who reads it | `store.ReadDormant`, by record id, on a category change only, at the version the write read, without a row lock. Not in `store.Record`, any API body, the list page (its column list names its columns) or the field index |
+| Indexes | none |
+| Tenant isolation | `records`' forced row-level security covers it (`TestTICK1461DormantData`) |
+| Down | Drops the column: every set-aside value is lost for good |
+
+**It is personal data nobody can see.** A set-aside value can be a name, a device serial or anything else a category field holds, and no API returns or deletes it. Erasure of a person's data must clear it, and a person's data export must include it, marked as set aside, when Epic 30 builds them (accepted risk AR-TICK-1457-02; see [Audit export and erasure](../security/08-exports-erasure.md#set-aside-category-values-s59)).
 
 ## Diagram
 

@@ -3,14 +3,14 @@ title: "Core: metadata engine (entity definitions and versions)"
 section: system
 status: delivered
 normative: docs/architecture/metadata-engine.md
-sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go]
+sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go, internal/metadata/categories.go, internal/metadata/formschema.go]
 packages: [internal/metadata, internal/entitytypes]
-adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009, ADR-014]
-stories: [S21, S22, S29, S19, S54]
+adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009, ADR-014, ADR-015]
+stories: [S21, S22, S29, S19, S54, S59]
 invariants: [I4, I8]
 operations: [createEntityType, publishEntityTypeVersion, getEntityType, getEntityTypeVersion, listEntityTypes, listEntityTypeBackfillFailures]
 tables: [entity_definitions, entity_definition_versions, schema_backfills, tenant_limits]
-tests: [TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked, TestLayoutRefused, TestLayoutAccepted, TestLayoutRequiredExemptions, TestLayoutErrorsAreCapped, TestLayoutRoundTrips, TestClassifyIgnoresTheLayout, TestLayoutStaysValidWhenAPropertyIsAdded, TestPublishReportsABreakingChangeBeforeAKeptLayout, TestKeptLayoutDoesNotHideABreakingChange, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestLayoutRefusalsNameThePointerAndWriteNothing, TestPublishWithoutALayoutKeepsItAndNullRemovesIt, TestRepublishLinkedKeepsTheLayout, TestCreateWithALayoutIsRefusedAndWritesNothing]
+tests: [TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked, TestLayoutRefused, TestLayoutAccepted, TestLayoutRequiredExemptions, TestLayoutErrorsAreCapped, TestLayoutRoundTrips, TestClassifyIgnoresTheLayout, TestLayoutStaysValidWhenAPropertyIsAdded, TestPublishReportsABreakingChangeBeforeAKeptLayout, TestKeptLayoutDoesNotHideABreakingChange, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestLayoutRefusalsNameThePointerAndWriteNothing, TestPublishWithoutALayoutKeepsItAndNullRemovesIt, TestRepublishLinkedKeepsTheLayout, TestCreateWithALayoutIsRefusedAndWritesNothing, TestCategoriesAccepted, TestCategoriesRefused, TestCategoryFieldConflict, TestClassifyCategories, TestFormSchema, TestCompileCacheSeparatesCategories, TestCompileKeyCoversEveryDefinitionField, TestCategoriesSearchQuota, TestCategoriesAreStoredReadAndAbsentWithoutThem, TestCategoriesPublishKeepsClearsAndRefuses, TestCategoriesSwitchOffRefusesAndWritesNothing, TestCategoriesAccessMaskCapabilitiesAndNoComputedMask]
 ---
 
 ## Purpose
@@ -99,9 +99,9 @@ The full lists are in the normative note. In short:
 
 | Class | Publish | Example |
 |---|---|---|
-| Compatible | accepted | add an optional property; widen an enum; add or remove `x-nava-filterable` or `x-nava-immutable`; add, change or remove the form layout |
+| Compatible | accepted | add an optional property; widen an enum; add or remove `x-nava-filterable` or `x-nava-immutable`; add, change or remove the form layout; add or retire a category or a category field (S59) |
 | NeedsBackfill | accepted, and a schema backfill is queued | add a required property with a default; add a default to an existing property; **make an existing property required when the next version gives it a default** (ADR-009 D14, S29) |
-| Breaking | `422 schema_breaking_change` | change a type; remove a property; change or remove a default; make a property required without a default |
+| Breaking | `422 schema_breaking_change` | change a type; remove a property; change or remove a default; make a property required without a default; remove a category or a category field (S59) |
 
 Adding an optional property **with** a default is Compatible, but it also
 queues a backfill, so old records get the value stored (ADR-009 D1). The job
@@ -257,6 +257,65 @@ because any schema change that could break it is already Breaking.
 versions include its layout edits (ADR-014 L-R3: revisit above 100 on one
 type). Each also writes its `publish` audit entry, whose diff shows the layout
 before and after ([what the entry covers](../database/audit.md#what-an-entity-type-versions-entry-covers)).
+
+## Categories (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D1 to D3, D6, D9 to D12; TICK-1462, TICK-1465). A definition may carry `categories`: each category of the type adds its own fields to the shared ones. It is sent as `definition.categories` on create, publish and the coupled publish of `PUT …/access`, and stored in its own column ([Entity definitions](../database/entity-definitions.md#categories-categories-s59)):
+
+```json
+{"format": 1, "field": "category",
+ "items": {"hardware": {"properties": {"device_model": {"type": "string"},
+                                       "serial_number": {"type": "string"}},
+                        "required": ["device_model"]},
+           "software": {"properties": {"app_name": {"type": "string"}},
+                        "required": ["app_name"]},
+           "network":  {"properties": {}, "retired": true}}}
+```
+
+```mermaid
+flowchart LR
+  L["Compile: every read"] --> P["parseCategories:<br/>shape, selector, names"]
+  N["CompileNew: create, publish, seed"] --> P
+  P -- "a name defined twice differently" --> X["422 invalid_definition,<br/>rule category_field_conflict"]
+  P --> C["*Compiled"]
+  N --> M["checkMerged: every Compile check,<br/>once per category"]
+  C -- "first record of a category" --> S["that category's merged schema,<br/>compiled once and cached"]
+```
+
+| Rule | What is checked |
+|---|---|
+| The selector (`field`) | a shared, top-level string `enum`; no `default`, fixed column, secret marker or `x-nava-rule`. Each item key is one of its values; a value with no item adds no fields |
+| Size | at most 50 categories and 64 KiB; the raw bytes are scanned for duplicate keys, depth (32) and invalid UTF-8 first |
+| The schema root of a type with categories | only `$schema`, `$id`, `$comment`, `title`, `description`, `type`, `properties`, `required`, `additionalProperties`, `$defs`; `required` names shared fields only |
+| Category fields | may not reuse a shared field's name; two categories may share a name only with an identical definition (`required` may differ), else rule `category_field_conflict`. No `default`, `x-nava-unique`, `x-nava-immutable`, `x-nava-rule`, `x-nava-secret` or `writeOnly`. One level only |
+| An item | `properties`, `required` and `retired` only. `"retired": true`: no ticket may enter or return; those in it keep working |
+| Each category merged | all of `metadata.Compile`'s checks run on the shared fields plus that category's, with a fresh compiler |
+
+A refusal is `422 invalid_definition` with pointers under `/definition/categories`, and nothing is written. The secret scan (`CheckSchemaSecrets`, `CheckSchemaSecretRequired`) and the layout check also cover category fields: a layout may place them, and a required category field must be on the portal form.
+
+**What a publish does with it.** The same holds for the coupled publish of `PUT …/access`.
+
+| `definition.categories` | Result |
+|---|---|
+| absent | the current version's categories are kept |
+| `null` | removes them: Breaking on a type that has them, so refused |
+| an object | replaces them, classified as below |
+| any object, switch off | `422 categories_not_enabled` (see [Turn on categories](../operations/categories.md)) |
+
+**Versioning (D6).** Publishing a category change writes no ticket.
+
+| Class | Category changes |
+|---|---|
+| Compatible | add categories, a category or a category field; make a category field required or optional; retire a category or undo it |
+| Breaking (`422 schema_breaking_change`) | remove categories, a category or a category field; change a field's type; narrow its enum; change the selector; move a shared field into a category |
+
+**Search quota (D9, amends ADR-006 D12).** The shared plus the largest category's `x-nava-filterable` fields, counted in the new version, stay within the type's limit (5, or up to 10 when an operator raised it). At most 15 registry rows per type, including those being removed. The 50 per tenant stands. See [Field index](../database/field-index.md#categories-and-the-quota-s59).
+
+**The cache key (D10).** `entitytypes.compileKey` hashes `categories`. The compile cache is shared by every tenant and keyed by content, so without it one tenant's tickets could be checked, and its fields hidden, by another tenant's rules. `TestCompileKeyCoversEveryDefinitionField` fails when a `metadata.Definition` field is missing from the key; `TestTwoTenantsOtherCategoriesBothLoadOrders` proves it through HTTP in both load orders.
+
+**What `getEntityType` returns (D11).** `schema` is unchanged, byte for byte. A type with categories also returns `categories` as stored and a generated `form_schema` (`Compiled.FormSchema`, `formschema.go`): every shared field, then every category field in written order, each with an `x-nava-rule` that shows it only for the categories that have it. Clients read "required" from `categories`, not from `form_schema`. A type without categories returns neither member, so its body is the same as before S59. `getEntityTypeVersion` returns `categories` with the version.
+
+**Who can read them.** `getEntityType` returns `categories` and `form_schema` to every member of the tenant, including a user who may not read the selector. That user learns the category field names and their definitions, never a value. `schema` already shows masked fields the same way. This is by design (ADR-015 D11, TICK-1465 security review), not a leak: masks hide values, not the type's shape. `capabilities` does leave category fields out for that user.
 
 ## Notes
 
