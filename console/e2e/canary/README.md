@@ -66,7 +66,8 @@ The portal screens (S47) are registered in `screens.ts`: My requests, the raise 
 the `POST /records` response is read), and the request view (CANARY-V in the record, the history and the
 comments, each on its own). The workspace screens (S48) are the queue (CANARY-V in the listed ticket's
 summary) and New ticket (the form is submitted, so the `POST /records` response is read, then the queue
-lists CANARY-V again). The type picker (`/portal/raise`) is left out on purpose: it lists type names
+lists CANARY-V again) and the ticket (CANARY-V in the details, the conversation and the history, each on
+its own; the details must not name the masked field). The type picker (`/portal/raise`) is left out on purpose: it lists type names
 and carries no record data, so it cannot show CANARY-V, and the walk's positive control would fail it.
 
 ## The test-only route
@@ -86,9 +87,16 @@ cover the record, history and audit. P14-17 walks the rest of the M1 screens and
 
 ## The real stack
 
-The walk runs against the stub stack only. The real-stack seed (a canary type with a real mask on nava-core)
-and the walk against it are TICK-1389. Until then S47's portal masking is checked in the browser against
-the stub; nava-core's own mask tests cover the server side.
+`real-stack.spec.ts` (Playwright project `canary-stack`, Chromium, run by the `console_e2e` stack case through
+`make console-e2e-stack`) walks the three portal screens on the real stack (TICK-1470). `real-stack.ts` is its
+`CanaryStack`: through the public API, as tenant A's admin, it publishes the type `canary_portal` (a new version
+each run, titled with the run's canary), puts an access policy on it that masks `secret` from everyone but the admin,
+creates a record whose requester is `requester-emea@tenant-a.test`, changes `visible` and `secret` (history), and adds
+a public comment with CANARY-V. The walk then runs as that requester, signed in through Keycloak. The test-only route
+is not in the bundle nava-core serves, and the requester has no workspace, so only screens named `portal:` are walked. The red path removes
+the mask with `PUT /entity-types/canary_portal/access` and requires the walk to turn red on CANARY-M; the mask is put
+back in a `finally`. A green walk that turns red here is a mask leak, not a test to relax. Workspace and admin
+screens, the export body, the audit diff and the other two engines stay with TICK-1389.
 
 ## Responses the walk cannot read (N4)
 

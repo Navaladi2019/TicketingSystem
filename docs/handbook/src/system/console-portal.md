@@ -2,9 +2,9 @@
 title: "The requester portal"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/portal/SchemaForm.tsx, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
 adrs: [ADR-013, ADR-013-A1, ADR-007]
-stories: [S47, S46, S58]
+stories: [S47, S46, S48, S58]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -25,7 +25,7 @@ The portal has no special API. It calls the same public API as everyone else wit
 | My requests | `/portal` (also `/`) | The caller's own requests of one type: number, summary, state, last update. 25 at a time, with **Show more**. A type menu appears when the caller may raise more than one type. |
 | Pick a type | `/portal/raise` | The types the caller may create, and no others. |
 | The form | `/portal/raise/<type>` | The type's published form. |
-| The request | `/portal/requests/<type>/<id>` | The request's fields, its public comments with a box to add one, and its history with people's names. |
+| The request | `/portal/requests/<type>/<id>` | The request's fields (the requester and assignee by name, or "User" and a short id when a name does not resolve), its public comments with a box to add one, and its history with people's names. |
 
 ## API calls each screen makes
 
@@ -38,6 +38,7 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 | My requests | `listRecords` with `filter[requester]=<my id>`, `getEntityType` | The list; the schema says which field is the summary |
 | The form | `getEntityType`, then `createRecord` | The form; the submission |
 | The request | `getRecord`, `getEntityType` | The fields and their labels |
+| The request | `listPrincipals` | Names for the requester and assignee ids |
 | The request | `listRecordComments`, `addRecordComment` | The comments, read through to the last page |
 | The request | `getRecordHistory`, `listPrincipals` | The history; names for the ids, at most 100 per call |
 
@@ -70,7 +71,7 @@ sequenceDiagram
 
 ## The form
 
-`@nava/forms-core` ([Design system](design-system.md#the-form-model-navaforms-core)) reads the type's JSON Schema and says which control each field gets and which SHOW/HIDE rules apply. `console/src/portal/SchemaForm.tsx` draws it.
+`@nava/forms-core` ([Design system](design-system.md#the-form-model-navaforms-core)) reads the type's JSON Schema and says which control each field gets and which SHOW/HIDE rules apply. `console/src/shared/raise/SchemaForm.tsx` draws it, here and for the workspace's [New ticket](console-workspace.md#new-ticket).
 
 | Case | What the form does |
 |---|---|
@@ -91,7 +92,7 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 - **Masked fields.** The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See [ACL and masks on reads](../security/09-acl-masks-read.md).
 - **Another tenant's request, or one they may not read.** Both give the same "not found" screen.
 
-The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API only. The run on the real stack is TICK-1389 (S49).
+The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).
 
 ## Who gets which area
 
@@ -130,7 +131,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 
 ## Related
 
-- [The console](console.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model)
+- [The console](console.md), [The fulfiller workspace](console-workspace.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model)
 - [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)

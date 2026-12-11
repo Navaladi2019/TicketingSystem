@@ -81,6 +81,8 @@
             label: "The console (web app)"
           - page: system/console-portal.md
             label: "The requester portal"
+          - page: system/console-workspace.md
+            label: "The fulfiller workspace"
           - page: system/design-system.md
             label: "Design system"
           - page: system/keycloak.md
@@ -354,6 +356,13 @@
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
       - page: adr/adr-015.md
         label: "ADR-015 Category fields (extra fields per category in one type)"
+      - page: adr/adr-016.md
+        label: "ADR-016 Operator: list, suspend and see tenants"
+      - page: adr/adr-017.md
+        label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
+        children:
+          - page: adr/adr-017-e1.md
+            label: "E1: fixes from the product review"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -437,6 +446,8 @@
             label: "Console foundation: sign in and out"
           - page: stories/s47.md
             label: "Requester portal"
+          - page: stories/s48.md
+            label: "Fulfiller workspace"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md

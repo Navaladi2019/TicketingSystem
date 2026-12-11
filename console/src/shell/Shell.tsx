@@ -12,6 +12,9 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
 } from "@nava/ui"
@@ -115,19 +118,36 @@ export type NavSections = Partial<Record<Area | "drafts", React.ReactNode>>
 function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.ReactNode }) {
   const t = useT()
   const tenant = tenantLabel(me)
+  // A requester has no area-specific sections: the sidebar still offers the way back to their requests.
+  const content =
+    sections ??
+    (areas.includes("portal") ? (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/portal" />}>
+            <InboxIcon />
+            <span>{t("portal.myRequests.title")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    ) : null)
   return (
     <Sidebar collapsible="icon">
       <SidebarContent>
-        <nav aria-label={t("nav.label")}>{sections}</nav>
+        <nav aria-label={t("nav.label")}>{content}</nav>
       </SidebarContent>
-      {/* No tenant display name (null or absent): no label at all, never the id, alias or an email. */}
-      {tenant ? (
-        <SidebarFooter>
+      {/* The role always shows. The tenant name only when there is one: never the id, alias or an email. */}
+      <SidebarFooter>
+        {tenant ? (
           <p data-testid="tenant-name" className="truncate text-[0.8125rem] text-muted-foreground group-data-[collapsible=icon]:hidden">
             {t("nav.tenantRole", { tenant, role: t(roleLabel(areas)) })}
           </p>
-        </SidebarFooter>
-      ) : null}
+        ) : (
+          <p data-testid="role-name" className="truncate text-[0.8125rem] text-muted-foreground group-data-[collapsible=icon]:hidden">
+            {t(roleLabel(areas))}
+          </p>
+        )}
+      </SidebarFooter>
     </Sidebar>
   )
 }

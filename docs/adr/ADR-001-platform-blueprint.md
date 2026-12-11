@@ -16,6 +16,8 @@ supersedes: none
 
 **Changes on acceptance:** the status above, Annex A.4 (identity port), the Zitadel row in §4, the consequence line in §3, and CI-11. No decision changed.
 
+> **Amended by [[ADR-017-outside-users]]:** D26 and A.1 apply to staff. I2 gains two platform-written tenant sources, the external session row and, for pre-session steps only, `portal_address`. A.3 gains role `nava_portal` and policy `portal_address_lookup`; A.4 gains a second sign-in adapter.
+
 The body is the decision. **Annex A** holds the binding contracts that Epics 02, 03, 07 and 08 implement against. **Annex B** is the acceptance tests.
 
 > **D-number note.** This ADR uses the TICK-3 numbering, where **D28** is privileged and system-actor access. The TICK-2 gap list numbered differently: its D28 was the real-time channel and its D29 operator access. Human support access is **TICK-40** (D28b).
@@ -125,6 +127,8 @@ temporal custom server module: go.temporal.io/server v1.28.4 + go.temporal.io/ap
 
 ### A.1 D26: tenant resolution
 
+> **Amended by [[ADR-017-outside-users]].**
+
 **1. Validate the token.**
 - Signature from the JWKS of the realm named by `iss`. A key from realm X with `iss=Y` is rejected.
 - `alg` allow-list, `aud`, and `exp`/`nbf` with ±60 s skew.
@@ -218,6 +222,10 @@ A denied task retries until someone acts, so **each deny raises an alert** that 
 
 ### A.3 D28: roles, tables, policies
 
+> **Amended by [[ADR-017-outside-users]].**
+>
+> **Amended by [[ADR-016-operator-tenant-management]] D1:** adds the role `nava_tenant_list` and the allow-listed policies `tenants_list` and `email_domain_list`, both `FOR SELECT`.
+
 **Global settings (first migration):**
 - `REVOKE ALL ON DATABASE nava FROM PUBLIC`
 - `REVOKE ALL ON SCHEMA public FROM PUBLIC`
@@ -270,6 +278,8 @@ That is the 8 entries from round 2. **Plus** `workflow_ref_purge` and `workflow_
 - The final activity writes `closed_at`.
 
 ### A.4 Identity port (accepted with ADR-001)
+
+> **Amended by [[ADR-017-outside-users]].**
 
 The platform reaches the identity provider (IdP) **only** through two Go interfaces in the core, built in Epic 03. Nothing else in the platform talks to the IdP directly: no other code calls the Keycloak admin API, reads Keycloak-specific token claims, or depends on a Keycloak library. The **Keycloak adapter** is the only implementation in M1, and A.1 is its contract.
 

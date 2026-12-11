@@ -6,7 +6,7 @@ sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, conso
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
 adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46]
+stories: [S31, S10, S30, S12, S46, S48]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding]
 packages: [internal/authz, internal/tenancy/isolation]
 tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation]
@@ -251,6 +251,8 @@ role. A screen fails when:
 
 S47 registers three portal screens: My requests, the raise form (which is
 submitted) and the request ([The requester portal](../system/console-portal.md)).
+S48 registers three workspace screens, on the stub only: the queue, New ticket
+(which is submitted) and the ticket ([The fulfiller workspace](../system/console-workspace.md)).
 S46 had no record screen, so it registered a test-only
 route, `/__canary/$type/$id`, that loads the record, its history and its
 audit entries through `@nava/sdk` and renders every key and value. It exists
@@ -265,7 +267,7 @@ use; `TestCapabilitiesEqualAuthzForEveryMaskFixtureField` checks them
 field by field against `authz` for every mask fixture.
 
 **Red paths (permanent).** The walk runs in `console/e2e/canary/canary.spec.ts`
-against a stub that answers as `nava-core` does. It must be green for the
+against a stub that answers as `nava-core` does, and in `real-stack.spec.ts` against the real stack for the three portal screens (TICK-1470: a canary type seeded through the API; the red path removes the mask through `PUT .../access`). It must be green for the
 masked role, and red for each mutation: the mask removed (`secret` returned),
 the record not loaded (`CANARY-V` missing), only the record `GET` failing
 while history and audit load, and the canary route present in `dist/`. A response the browser cannot

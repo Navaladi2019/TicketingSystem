@@ -453,6 +453,10 @@ stories:
     evidence:
       - docs/acceptance/S47/README.md
       - docs/acceptance/S47/fresh-stack-run.txt
+  - id: S48
+    issue: TICK-1371
+    title: "Fulfiller workspace: pick up, note and resolve a ticket"
+    status: in-progress
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"

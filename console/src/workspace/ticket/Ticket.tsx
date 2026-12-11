@@ -44,6 +44,7 @@ const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "b
 
 const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 
+type SubmitOpts = { toast?: (saved: NavaRecord) => ToastState; report?: boolean }
 type Saved = { status: "ok"; record: NavaRecord } | { status: "conflict" } | { status: "error"; error: unknown }
 
 interface FieldProps {
@@ -52,17 +53,21 @@ interface FieldProps {
   value: unknown
   required: boolean
   editable: boolean
-  onCommit: (key: string, value: unknown) => void
+  onCommit: (key: string, value: unknown, base?: unknown) => void
   onDirty: (key: string, dirty: boolean) => void
+  /** The field's value as it will stand once the saves already running or queued have finished. */
+  baseOf: (key: string) => unknown
 }
 
 /** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
-function Field({ name, schema, value, required, editable, onCommit, onDirty }: FieldProps) {
+function Field({ name, schema, value, required, editable, onCommit, onDirty, baseOf }: FieldProps) {
   const t = useT()
   const kind = fieldKind(schema)
   const label = labelOfProperty(name, schema)
   const [draft, setDraft] = React.useState<string | undefined>(undefined)
   const [error, setError] = React.useState<string | null>(null)
+  // The value on screen when typing started: the save is checked against it, not against a later refetch.
+  const started = React.useRef<{ value: unknown } | null>(null)
   React.useEffect(() => {
     onDirty(name, draft !== undefined)
     return () => onDirty(name, false)
@@ -90,17 +95,23 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
     const commit = () => {
       if (draft === undefined) return
       const text = draft
-      if (text === shown) return setDraft(undefined)
+      const base = started.current ? started.current.value : value
+      if (text === shown) {
+        started.current = null
+        return setDraft(undefined)
+      }
       if (text === "") {
         if (required) return setError(t("workspace.ticket.field.required"))
         setDraft(undefined)
-        return onCommit(name, null)
+        started.current = null
+        return onCommit(name, null, base)
       }
       const n = kind === "integer" || kind === "number" ? Number(text) : undefined
       if (n !== undefined && (!Number.isFinite(n) || (kind === "integer" && !Number.isInteger(n)))) return setError(t("workspace.ticket.field.number"))
       setError(null)
       setDraft(undefined)
-      onCommit(name, n ?? text)
+      started.current = null
+      onCommit(name, n ?? text, base)
     }
     const common = {
       id,
@@ -108,6 +119,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
       "aria-invalid": error ? true : undefined,
       "aria-describedby": error ? `${id}-error` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        if (draft === undefined && !started.current) started.current = { value: baseOf(name) }
         setDraft(e.target.value)
         setError(null)
       },
@@ -250,13 +262,64 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
 
   /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
-  async function submit(change: Change, o: { toast?: (saved: NavaRecord) => ToastState; report?: boolean } = {}): Promise<Saved> {
-    if (busy.current || !latest.current) return { status: "error", error: new Error("busy") }
+  // Saves run one at a time, in the order made: a second edit waits for the first instead of being refused.
+  const chain = React.useRef<Promise<unknown>>(Promise.resolve())
+  // Fields whose save failed: the error stays until each of them saves, so a later save never hides it.
+  const failed = React.useRef(new Set<string>())
+  const fail = (keys: string[], text: string) => {
+    for (const k of keys) failed.current.add(k)
+    setBanner(text)
+  }
+  const openConflict = React.useRef(false)
+  const deferred = React.useRef<Array<{ change: Change; o: SubmitOpts }>>([])
+  const showConflict = (c: { change: Change; current: NavaRecord } | null) => {
+    openConflict.current = c !== null
+    setConflict(c)
+    if (c === null) {
+      const next = deferred.current
+      deferred.current = []
+      for (const d of next) void submit(d.change, d.o)
+    }
+  }
+  // Values of saves still waiting or running: an edit made meanwhile builds on them, so the user's own earlier save is no conflict.
+  const pending = React.useRef({ count: 0, values: {} as Record<string, unknown> })
+  const baseOf = (key: string): unknown => (pending.current.count > 0 && key in pending.current.values ? pending.current.values[key] : latest.current ? valueOf(latest.current, key) : undefined)
+  function submit(change: Change, o: SubmitOpts = {}): Promise<Saved> {
+    const p = pending.current
+    const base = { ...change.base }
+    if (p.count > 0) for (const k of Object.keys(base)) if (k in p.values) base[k] = p.values[k]
+    const queued: Change = { ...change, base }
+    p.count++
+    Object.assign(p.values, change.patch, change.state !== undefined ? { state: change.state } : {})
+    const run = chain.current.then(() => send(queued, o))
+    chain.current = run
+      .catch(() => undefined)
+      .then(() => {
+        if (--p.count === 0) p.values = {}
+      })
+    return run
+  }
+  async function send(change: Change, o: SubmitOpts): Promise<Saved> {
+    if (!latest.current) return { status: "error", error: new Error("not loaded") }
+    if (openConflict.current) {
+      deferred.current.push({ change, o })
+      return { status: "conflict" }
+    }
+    // Someone else changed a field since this edit began (a refetch brought it in): ask, never overwrite.
+    if (conflictsOf(change, latest.current).length > 0) {
+      showConflict({ change, current: latest.current })
+      return { status: "conflict" }
+    }
     busy.current = true
     setSaving(true)
-    if (o.report !== false) setBanner(null)
+    const keys = [...Object.keys(change.patch), ...(change.state !== undefined ? ["state"] : [])]
     try {
       const saved = await api.records.update(type, id, change.patch, { version: latest.current.version, ...(change.state !== undefined ? { state: change.state } : {}) })
+      latest.current = saved
+      if (o.report !== false) {
+        for (const k of keys) failed.current.delete(k)
+        if (failed.current.size === 0) setBanner(null)
+      }
       qc.setQueryData(recordKey, { record: saved, version: saved.version })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
       setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
@@ -265,15 +328,16 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       if (e instanceof VersionConflict) {
         try {
           const fresh = await api.records.get(type, id)
+          latest.current = fresh.record
           qc.setQueryData(recordKey, fresh)
-          setConflict({ change, current: fresh.record })
+          showConflict({ change, current: fresh.record })
           return { status: "conflict" }
         } catch (e2) {
-          if (o.report !== false) setBanner(t("workspace.ticket.saveFailed"))
+          if (o.report !== false) fail(keys, t("workspace.ticket.saveFailed"))
           return { status: "error", error: e2 }
         }
       }
-      if (o.report !== false) setBanner(e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
+      if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
       return { status: "error", error: e }
     } finally {
       busy.current = false
@@ -306,8 +370,8 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const fieldKeys = Object.keys(props).filter((k) => k in r.data && !PEOPLE.includes(k))
   const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
 
-  const edit = (key: string, value: unknown) =>
-    void submit({ patch: { [key]: value }, base: { [key]: valueOf(r, key) }, undoable: !isImmutable(schema, key) })
+  const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)) =>
+    void submit({ patch: { [key]: value }, base: { [key]: base }, undoable: !isImmutable(schema, key) })
   const changeState = (to: string) => void submit({ patch: {}, state: to, base: { state: r.state }, undoable: !isImmutable(schema, "state") })
   const assignToMe = () => edit("assignee", meId)
 
@@ -439,10 +503,10 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             </div>
           ) : null}
           {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} />
+            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} baseOf={baseOf} />
           ))}
           {extraKeys.map((k) => (
-            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} />
+            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} baseOf={baseOf} />
           ))}
           {requester || readable.has("assignee") || readable.has("assignment_group") ? (
             <div className="flex flex-col py-2" data-testid="ticket-people">
@@ -512,10 +576,10 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           change={conflict.change}
           current={conflict.current}
           schema={schema}
-          onCancel={() => setConflict(null)}
+          onCancel={() => showConflict(null)}
           onDone={(c) => {
-            setConflict(null)
             if (c) void submit(c)
+            showConflict(null)
           }}
         />
       ) : null}

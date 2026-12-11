@@ -1,0 +1,180 @@
+---
+title: "The fulfiller workspace"
+section: system
+status: in-progress
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx]
+adrs: [ADR-013, ADR-013-A1]
+stories: [S48, S47, S46]
+operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
+packages: [internal/server, internal/authz]
+invariants: [I1, I2, I5, I7]
+---
+
+Built by [S48](../stories/s48.md) (TICK-1371). This page covers the workspace's screens; [The console](console.md) covers the app they run in, and [The requester portal](console-portal.md) the requester's side of the same ticket.
+
+## In plain words
+
+The workspace is where a fulfiller works tickets. They open a queue of their groups' tickets, pick one, take it, talk to the requester, keep private notes with the team, and resolve it. If someone else changed the ticket in the meantime, they are asked which value to keep; nobody's change is overwritten silently.
+
+Like the portal, it has no special API. The server decides what each person may see and do, and the screens only show the answer. Anyone with the `internal` right (work notes) on at least one type sees the workspace.
+
+## The screens
+
+| Screen | Address | What it shows |
+|---|---|---|
+| The queue | `/workspace` | Tickets of one type assigned to the caller's groups: number, summary, state, assignee, requester, last update. 25 at a time, with **Previous** and **Next**. |
+| New ticket | `/workspace/new` | A type picker when there is more than one type, then the type's form. |
+| The ticket | `/workspace/tickets/<type>/<id>` | The details, the people, the conversation, and the history. |
+
+## API calls each screen makes
+
+Every call goes through `@nava/sdk` with the session's token. The tenant is the token's; no screen sends one.
+
+| Screen | Calls | Why |
+|---|---|---|
+| Every screen | `getMe`, `listEntityTypes`, `getEntityTypeCapabilities` | Who the caller is, their groups, and what they may do with each type |
+| The queue | `listRecords` with `filter[assignment_group][in]=<my groups>`, `filter[state][in]=…`, `sort` and `cursor` | One page of tickets and the count |
+| New ticket | `getEntityType`, `createRecord` | The form; the submission |
+| The ticket | `getRecord`, `getEntityType` | The fields, their labels, and the published states and transitions |
+| The ticket | `patchRecord` with `If-Match` | Every edit, assignment, group move and state change |
+| The ticket | `listRecordComments`, `addRecordComment` | Public replies and work notes |
+| The ticket | `getRecordHistory` | Who changed what |
+| The queue and the ticket | `listPrincipals` | People's names for the ids |
+
+<!-- gen:operations ids=getMe,listEntityTypes,getEntityType,getEntityTypeCapabilities,listRecords,createRecord,getRecord,patchRecord,listRecordComments,addRecordComment,getRecordHistory,listPrincipals -->
+
+The queue and the ticket refresh every 30 seconds and when the window gets focus.
+
+## The queue
+
+- **Which tickets.** Those whose `assignment_group` is one of the caller's groups. The state boxes start with every state ticked except `resolved`, `closed` and `cancelled`.
+- **Order.** Latest update first. State and last update can be sorted, by the server.
+- **The address holds the view.** Type, states and sort are in the URL, so **Back**, and **Cancel** on a new ticket, return to the same view.
+- **The count** comes from `describeTotal` ([SDK](../operations/sdk.md#list-totals-describetotal)), so a capped or unknown count is never shown as an exact one.
+
+| Case | What the caller sees |
+|---|---|
+| Nothing matches the filter | An empty state with **Clear filters** |
+| `422 field_not_ready`: a filtered field is still being indexed | "Still indexing, NN%", from the answer's `index_progress` |
+| The caller is in no group | "You are not in a group yet" |
+| The caller may not read `state`, `assignee` or `requester` on this type | That column is not drawn. Without `state` there is no state filter or sort either, because the API refuses them with `400 masked_field`. |
+| The caller may not read `assignment_group` on this type | "This queue is not available". The type menu and **New** stay. |
+
+## New ticket
+
+**New** shows only when the caller may create at least one type. The form is the portal's ([how it works](console-portal.md#the-form)), now shared from `console/src/shared/raise`, with the same [one submission, one record](console-portal.md#one-submission-one-record) rule. Two differences:
+
+- If the caller may write `assignment_group`, the form offers their own groups.
+- On success it opens the new ticket.
+
+The form sends no requester: the server sets it to the signed-in person.
+
+## The ticket
+
+### Who may do what
+
+| Control | Shown when |
+|---|---|
+| Any edit | The caller's `ops` on the type include `write`. Otherwise the page says it is view only. |
+| A field's control | The field is in `capabilities.writable` and is of a kind the page can draw. Text fields save when you leave them; menus and tick boxes save at once. |
+| **Assign to me** | `assignee` is readable and writable, and the ticket is not already yours. There is no other people picker (ADR-013 D8). |
+| **Group** menu | `assignment_group` is writable. It offers the caller's own groups only; any other group reads "Another group". |
+| **State** menu | `state` is readable and writable. It offers only the next states the type publishes. |
+| **Resolve** | `state` is writable and a closing state is a legal next one: `resolved` if it can be, else `closed` or `cancelled`. |
+| **Work note** | `ops` includes `internal` |
+
+These only decide what is drawn. The server checks every request again.
+
+### Saving, and the conflict dialog
+
+Every save is one `PATCH` whose `If-Match` is the version on screen. The server refuses it with `412` if the ticket has changed since. The page never retries by itself.
+
+```mermaid
+sequenceDiagram
+    participant A as Fulfiller A
+    participant P as Ticket page
+    participant C as nava-core
+    A->>P: edits a field (the page shows version 4)
+    Note over C: meanwhile someone else saves version 5
+    P->>C: patchRecord, If-Match W/"4"
+    C-->>P: 412 version_conflict
+    P->>C: getRecord
+    C-->>P: version 5
+    P->>A: dialog: use theirs, or keep mine
+    A->>P: keep mine, Save
+    P->>C: patchRecord, If-Match W/"5"
+    C-->>P: 200, version 6
+```
+
+- **Different fields changed:** the dialog says the changes do not overlap, and **Save** puts yours on top of theirs.
+- **The same field changed:** you choose theirs or yours for each field. Choosing theirs for all of them sends nothing.
+- **Discard my change** sends nothing.
+- If the ticket changes again before you save, you get the dialog again.
+
+After a save, a message offers **Undo** for ten seconds. Undo is a `PATCH` like any other, so it can meet the same dialog. A field marked `x-nava-immutable` or `readOnly` gets no Undo.
+
+### Resolve
+
+Resolve asks for a message to the requester, then does two things in this order:
+
+1. Posts the message as a public reply.
+2. Moves the state.
+
+If the first fails, the ticket is not resolved. If the second fails, the dialog says the reply was sent, and **Retry** moves the state without posting it twice. Undo is offered only if the type publishes a transition back.
+
+### Replies and work notes
+
+A **public reply** goes to the requester. A **work note** is for the team; it is tinted and carries a lock and "team only".
+
+- The server sends work notes only to callers with the `internal` right ([Comments and work notes](../database/comments-links.md)), so a requester without that right never receives one.
+- **A note never turns into a reply.** If the caller loses `internal` while writing one, the text stays, sending is switched off, and the page says why.
+
+Leaving the page with unsaved text brings up the browser's warning. No draft is stored.
+
+### Masked fields
+
+The server leaves a masked field out of the record, the `PATCH` answer and the history. The page draws only what it received and shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
+
+When a save conflicts, the page looks up people's names by id only. Edited text never goes into a URL.
+
+## The Stitch screens
+
+The look comes from the Stitch project `Nava Platform — Unified UX`. It is private: you need to be signed in to an account that has access. Where Stitch holds two versions of a screen, both are linked.
+
+| Screen | Stitch |
+|---|---|
+| The queue | [Workspace / Queue](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dbe3d9bd59e94fba8426779d6faab035) |
+| The queue: capped count | [Count capped](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=875f3d6087734fc28d887e3020192523), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=97ac6fbf8d1e4dd49f52aa0a903c73cb) |
+| The queue: still indexing | [Field not ready](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0214e1a1e2c1439ebb70044286566aab), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=bc1111cf9b7e4f838883b2c4231d6ece) |
+| The queue: error | [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=730ff964e4c14b63a74967e01fb351b1), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d7b05843990e45ae947e5a5b24eb8228) |
+| New ticket | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842): it reuses the portal's form |
+| The ticket | [Workspace / Record Detail](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6f05bcbe39e04890ae6af9b2fec922c1), [Default (unassigned)](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ff2703d75f9c405fb60362324c44f844), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6f2f0eec511e41ae9438c6c35ff63fe2) |
+| The ticket: work note | [Work note](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11c9bac901544bc5b11b342464fc6cff), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0dea6dec4ee54383aab6d02d29e92dcb) |
+| The ticket: history | [History](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=95891c7016014540ac366bf4c96f2506), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=136a345ab4a04792af496415d51fa6b1) |
+| The ticket: conflict | [Record Detail, Edit Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=742a8259b3de419c9e0ab36407fe15bd), [Edit conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=16b483bcf8a34354ab7c0ce5621d59ee), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d9fbc4bde4664488ad72c2a23ba951f1) |
+| The ticket: view only | [View only](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b19e5a810dc44a668e79008f57e6ec3d), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=54aeae32e6ef4d20bf41059ccf6b2c57) |
+| The ticket: resolving | [Resolve dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=359242f3c3b342abbbaa4a0ee3550d53), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3f94076226e34cb1ab015faace23f5c8) |
+| The ticket: resolved | [Resolved toast](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3099fe907d514cff819e1a2f29c61ac4), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3e4232056b1c4df3b2409838355330c6) |
+
+Differences left for later, by the UX Design Lead's ruling on TICK-1384: the queue has no table card, state dots, initials or filter chips, and "Still indexing" is a centred panel rather than an amber banner. Search, bulk select and a column picker, which Stitch also shows, are outside S48.
+
+## Proving tests
+
+| What | Where |
+|---|---|
+| Every queue state, masked columns, New ticket | `console/test/component/workspace.test.tsx` |
+| Every ticket state: conflict, Undo, resolve, work notes, history, view only | `console/test/component/ticket.test.tsx` |
+| A note never becomes a reply; edited text never reaches a URL | `console/test/component/ticket-security.test.tsx` |
+| The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |
+| The queue and New ticket, in three browsers on the stub | `console/e2e/workspace-stub.spec.ts` |
+| Keyboard only: the queue, New ticket and resolving | Both stub specs (CI-C7) |
+| No masked value on any workspace screen | `console/e2e/canary/` (CI-C5) |
+
+**Known gaps:** the journey runs against a stub in CI; the real stack is covered by the [S48 kit](../../../acceptance/S48/README.md) only. In Firefox the ticket journey skips the group move and the accessibility scan, because Firefox crashes on them under Playwright. Chromium and WebKit run both.
+
+## Related
+
+- [The console](console.md), [The requester portal](console-portal.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
+- [S48](../stories/s48.md), [ADR-013](../adr/adr-013.md)
+
+[Back to the system map](index.md)
