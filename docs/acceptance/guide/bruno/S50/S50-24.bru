@@ -1,0 +1,21 @@
+meta {
+  name: S50.24 AC5: a tenant B user reads tenant B's theme: not tenant A's
+  type: http
+  seq: 42
+}
+
+get {
+  url: {{core_url}}/api/v1/tenant/settings/theme
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('tenant B has no theme', () => expect(N.json()).to.eql({ light: {} }));
+}

@@ -21,7 +21,7 @@ import (
 // returning zero on every environment.
 
 // ConvertFormat1 converts S10 rules to a format-2 document, in rule order.
-// Each Rule becomes a policy with the rule's ops and
+// Each Rule becomes a policy with the rule's ops, its to and
 //
 //	when = all[ any[subjects...], cmp(where[0]), cmp(where[1]), ... ]
 //
@@ -39,7 +39,7 @@ func ConvertFormat1(rules []Rule) Document {
 	d := Document{Format: FormatV2, Conditions: []Condition{}, Policies: make([]NamedPolicy, 0, len(rules))}
 	names := format1Names(rules)
 	for i, r := range rules {
-		p := NamedPolicy{Name: names[i], Ops: slices.Clone(r.Ops), When: format1When(r)}
+		p := NamedPolicy{Name: names[i], Ops: slices.Clone(r.Ops), To: slices.Clone(r.To), When: format1When(r)}
 		if p.Ops == nil {
 			p.Ops = []string{}
 		}

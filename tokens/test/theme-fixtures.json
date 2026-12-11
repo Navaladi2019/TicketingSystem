@@ -1,0 +1,5 @@
+[
+  {"tenant": "acme", "theme": {"light": {"color-accent": "#0b5cad", "color-on-accent": "#ffffff", "radius-md": "10px"}}},
+  {"tenant": "globex", "theme": {"light": {}}},
+  {"tenant": "initech", "theme": {"light": {"color-bg": "#ffffff", "color-text": "#000000"}, "dark": {"color-accent": "#8ab4ff"}}}
+]

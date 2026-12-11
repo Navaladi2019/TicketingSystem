@@ -217,6 +217,7 @@ func testEveryCommandIsAStackRoot(t *testing.T, g graph) {
 		"cmd/openapi-compat":   true, // lint's check-openapi
 		"cmd/demo-interpreter": true, // the S11a demo (TICK-352): make demo-interpreter-*, no image or stack test builds it
 		"cmd/nava":             true, // the offline CLI (P5-03, TICK-425): unit-tested, no image or stack test builds it
+		"cmd/nava-themecheck":  true, // the theme contrast release gate (TICK-1406): the tokens CI job runs it, no image or stack test builds it
 	}
 	root, err := git("rev-parse", "--show-toplevel")
 	if err != nil {

@@ -1,0 +1,35 @@
+meta {
+  name: S50.15a Isolation: Bob (tenant B) raises his own incident
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-bob
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S50 {{s50_run}} bob"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s50_bob', N.json().id);
+}
+
+docs {
+  The control: Bob may cancel his own incident, so the refusals below come from the tenant boundary, not from a missing rule.
+}
