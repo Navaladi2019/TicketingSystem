@@ -39,7 +39,9 @@ export async function fulfillerJourney({ guard, number, note, reply, signIn, bas
   const { page } = guard
   const patches = countPatches(page)
   await signIn(page)
-  await page.goto(`${base}/workspace`)
+  // Only when sign-in landed elsewhere: loading /workspace again cancels its fetches mid-flight, and WebKit reports a
+  // cancelled fetch as an uncaught "due to access control checks" page error, which the guard rightly fails on.
+  if (new URL(page.url()).pathname !== "/workspace") await page.goto(`${base}/workspace`)
   await expect(page.getByTestId("queue-table")).toBeVisible()
   await ticketA11y(guard, page, "workspace: queue") // same document as the ticket: see ticketA11y
   await page.getByRole("link", { name: `Open ${number}` }).click()
