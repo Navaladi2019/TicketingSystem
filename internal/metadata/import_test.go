@@ -19,7 +19,7 @@ func TestNoDatabaseOrNetworkImports(t *testing.T) {
 	direct := goList(t, "{{join .Imports \"\\n\"}}", ".")
 	allowed := []string{
 		"bytes", "cmp", "embed", "encoding/json", "encoding/json/jsontext", "errors", "fmt", "io", "io/fs", "maps",
-		"path", "reflect", "regexp", "slices", "strconv", "strings",
+		"path", "reflect", "regexp", "slices", "strconv", "strings", "sync",
 		"github.com/santhosh-tekuri/jsonschema/v6", "github.com/santhosh-tekuri/jsonschema/v6/kind",
 		fieldindexPkg,
 	}

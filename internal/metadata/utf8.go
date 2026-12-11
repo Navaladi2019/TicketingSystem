@@ -12,7 +12,7 @@ import (
 // encoding/json/v2 makes by default (TICK-964). It is the same rule as
 // internal/platform/strictjson, restated here because this package imports
 // no other platform package (P3-03). A duplicate key or a syntax error is
-// not reported; scanSchema reports those.
+// not reported; scanDocument reports those.
 func invalidUTF8At(raw []byte) (string, bool) {
 	ptr, offset, err := firstJSONError(raw)
 	if err == nil || errors.Is(err, jsontext.ErrDuplicateName) {

@@ -683,7 +683,7 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 	// field errors and the definition errors together. CheckStorable is the
 	// write-only rule Compile cannot hold (TICK-1121); it runs first.
 	if defOK {
-		err := metadata.CheckStorable(cr.def.Schema)
+		err := metadata.CheckStorable(cr.def.Schema, cr.def.Categories)
 		if err == nil {
 			_, err = metadata.CompileNew(cr.def)
 		}

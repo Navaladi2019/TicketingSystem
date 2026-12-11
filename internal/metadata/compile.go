@@ -91,8 +91,22 @@ func (p problems) err() error {
 }
 
 // Compile checks a definition and compiles its schema. A refused definition
-// gives *ErrInvalidDefinition with every offending path.
+// gives *ErrInvalidDefinition with every offending path, or, when nothing else
+// is wrong, *CategoryFieldConflictError. Each category compiles on first use
+// (CompileNew compiles them all).
 func Compile(d Definition) (*Compiled, error) {
+	c, clashes, err := compileDefinition(d)
+	if err != nil {
+		return nil, err
+	}
+	if len(clashes) > 0 {
+		return nil, &CategoryFieldConflictError{Paths: clashes}
+	}
+	return c, nil
+}
+
+// compileDefinition is Compile, with ADR-015 D2's clashes returned apart.
+func compileDefinition(d Definition) (_ *Compiled, clashes []string, _ error) {
 	var bad problems
 	if !keyPattern.MatchString(d.Key) {
 		bad.add("key")
@@ -109,34 +123,41 @@ func Compile(d Definition) (*Compiled, error) {
 	}
 	checkStates(d.States, &bad)
 
-	doc, ok := decodeSchema(d.Schema, &bad)
+	doc, ok := decodeDocument(d.Schema, "schema", MaxSchemaBytes, &bad)
 	if !ok {
-		return nil, bad.err()
+		return nil, nil, bad.err()
 	}
 	props, refused := checkShape(doc, &bad)
 	if refused != nil {
-		return nil, refused
+		return nil, nil, refused
 	}
-	filterable := collectFilterable(props, &bad)
+	filterable := collectFilterable(props, &bad, "schema", "properties")
+	var categories *categorySet
+	if d.Categories != nil {
+		if categories, clashes = parseCategories(d, doc, props, &bad); categories != nil {
+			filterable = append(filterable, categories.filterable(&bad)...)
+			slices.SortFunc(filterable, func(a, b FilterableField) int { return strings.Compare(a.Key, b.Key) })
+		}
+	}
 	if len(bad) > 0 {
-		return nil, bad.err()
+		return nil, nil, bad.err()
 	}
 
 	c := newSchemaCompiler()
 	if err := c.AddResource(schemaURL, doc); err != nil {
 		bad.add("schema")
-		return nil, bad.err()
+		return nil, nil, bad.err()
 	}
 	sch, err := c.Compile(schemaURL)
 	if err != nil {
 		schemaErrorPaths(err, &bad)
-		return nil, bad.err()
+		return nil, nil, bad.err()
 	}
 
 	defaults := checkDefaults(c, props, &bad)
 	checkFixedColumns(d, props, &bad)
 	if len(bad) > 0 {
-		return nil, bad.err()
+		return nil, nil, bad.err()
 	}
 
 	var unique, immutable []string
@@ -153,6 +174,9 @@ func Compile(d Definition) (*Compiled, error) {
 
 	fixed := make(map[string]string, len(d.FixedColumns))
 	maps.Copy(fixed, d.FixedColumns)
+	if categories != nil {
+		categories.prepare(doc)
+	}
 	return &Compiled{
 		key:           d.Key,
 		numberPrefix:  d.NumberPrefix,
@@ -169,7 +193,8 @@ func Compile(d Definition) (*Compiled, error) {
 		unique:     unique,
 		immutable:  immutable,
 		filterable: filterable,
-	}, nil
+		categories: categories,
+	}, clashes, nil
 }
 
 // CompileNew is Compile for a definition being created, published or seeded:
@@ -178,13 +203,19 @@ func Compile(d Definition) (*Compiled, error) {
 // lacks the key, and two records would share a unique value. Compile alone
 // does not refuse it, so a stored version that already has the pair still
 // compiles when it is read (D15 lists such types; the rollout skips them).
-// It also checks d.Layout (ADR-014 L2), refusing it with *ErrInvalidLayout.
+// It also compiles every category's merged schema (ADR-015 D1) and checks
+// d.Layout (ADR-014 L2), refusing it with *ErrInvalidLayout.
 func CompileNew(d Definition) (*Compiled, error) {
-	c, err := Compile(d)
+	c, clashes, err := compileDefinition(d)
 	if err != nil {
 		return nil, err
 	}
 	var bad problems
+	if c.categories != nil {
+		if err := c.categories.checkMerged(c.doc, &bad); err != nil {
+			return nil, err
+		}
+	}
 	for _, name := range c.unique {
 		if _, ok := c.defaults[name]; ok {
 			bad.add("schema", "properties", name, "default")
@@ -193,49 +224,52 @@ func CompileNew(d Definition) (*Compiled, error) {
 	if err := bad.err(); err != nil {
 		return nil, err
 	}
+	if len(clashes) > 0 {
+		return nil, &CategoryFieldConflictError{Paths: clashes}
+	}
 	if err := c.CheckLayout(d.Layout); err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-// decodeSchema enforces the size cap, the depth cap and the no-duplicate-keys
+// decodeDocument decodes raw, the definition's member root, as a JSON object. It enforces the size cap, the depth cap and the no-duplicate-keys
 // rule (TICK-360 (d), (e)) in one token pass, then decodes the document with
 // numbers kept exact. Duplicate keys are refused because Go keeps the last
 // value and PostgreSQL's json type keeps every one, so two readers could see
 // two different schemas.
-func decodeSchema(raw json.RawMessage, bad *problems) (map[string]any, bool) {
+func decodeDocument(raw json.RawMessage, root string, maxBytes int, bad *problems) (map[string]any, bool) {
 	if len(raw) == 0 {
-		bad.add("schema")
+		bad.add(root)
 		return nil, false
 	}
-	if len(raw) > MaxSchemaBytes {
-		bad.add("schema")
+	if len(raw) > maxBytes {
+		bad.add(root)
 		return nil, false
 	}
 	// encoding/json v1 below turns invalid UTF-8 and a lone surrogate escape
 	// into U+FFFD without an error, so the stored bytes and the compiled
 	// schema would differ; the encoding/json/v2 policy refuses them first
-	// (TICK-964). Duplicate keys are left to scanSchema, which reports
+	// (TICK-964). Duplicate keys are left to scanDocument, which reports
 	// every one, not only the first.
 	if ptr, invalid := invalidUTF8At(raw); invalid {
-		*bad = append(*bad, "/schema"+ptr)
+		*bad = append(*bad, pointer(root)+ptr)
 		return nil, false
 	}
-	if !scanSchema(raw, bad) {
+	if !scanDocument(raw, root, bad) {
 		return nil, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil || doc == nil {
-		bad.add("schema")
+		bad.add(root)
 		return nil, false
 	}
 	return doc, true
 }
 
-// scanFrame is one open object or array during scanSchema.
+// scanFrame is one open object or array during scanDocument.
 type scanFrame struct {
 	path   []string
 	object bool
@@ -245,9 +279,9 @@ type scanFrame struct {
 	hasKey bool
 }
 
-// scanSchema walks the token stream once, refusing malformed JSON, trailing
+// scanDocument walks the token stream once, refusing malformed JSON, trailing
 // data, nesting deeper than MaxSchemaDepth and duplicate object keys.
-func scanSchema(raw []byte, bad *problems) bool {
+func scanDocument(raw []byte, root string, bad *problems) bool {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var stack []*scanFrame
@@ -255,7 +289,7 @@ func scanSchema(raw []byte, bad *problems) bool {
 	// childPath is the path of the value that the next token starts.
 	childPath := func() []string {
 		if len(stack) == 0 {
-			return []string{"schema"}
+			return []string{root}
 		}
 		top := stack[len(stack)-1]
 		var tok string
@@ -274,7 +308,7 @@ func scanSchema(raw []byte, bad *problems) bool {
 			break
 		}
 		if err != nil {
-			bad.add("schema")
+			bad.add(root)
 			return false
 		}
 		if len(stack) > 0 {
@@ -283,7 +317,7 @@ func scanSchema(raw []byte, bad *problems) bool {
 				if d, isDelim := t.(json.Delim); isDelim && d == '}' {
 					stack = stack[:len(stack)-1]
 					if len(stack) == 0 && dec.More() {
-						bad.add("schema") // trailing data after the document
+						bad.add(root) // trailing data after the document
 						return false
 					}
 					continue
@@ -313,7 +347,7 @@ func scanSchema(raw []byte, bad *problems) bool {
 			childPath()
 		}
 		if len(stack) == 0 && dec.More() {
-			bad.add("schema") // trailing data after the document
+			bad.add(root) // trailing data after the document
 			return false
 		}
 	}
