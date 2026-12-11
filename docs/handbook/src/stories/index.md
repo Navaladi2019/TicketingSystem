@@ -55,7 +55,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S33: Tenant onboarding leaves a platform-only audit record](s33.md)
 - [S46: Console foundation: sign in, see who you are, sign out](s46.md)
 - [S47: Requester portal: raise and follow a request](s47.md)
-- [S50: A requester reopens or cancels their own request; a tenant saves its brand theme](s50.md) (in progress, story branch)
+- [S50: A requester reopens or cancels their own request; a tenant saves its brand theme](s50.md)
 - [S54: Form layout in the ticket type definition](s54.md)
 - [S57: Draft screens: five future console screens to try on mock data](s57.md)
 - [S58: Your own time zone in the console](s58.md)

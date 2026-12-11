@@ -13,7 +13,7 @@ invariants: [I1, I2, I4, I7, I8]
 tests: [TestTenantThemeSetAndRead, TestTenantThemeAuth, TestClientGateFrontsTheThemeRead, TestTenantThemeCorpusRefused, TestTenantThemeContrastPairs, TestTenantThemeIfMatchAndReplay, TestTenantThemeIsolation, TestTenantThemeIsolationInsertForAnotherTenant, TestTenantThemeWriteNeedsAuditEntry, TestTenantThemeConcurrentChangesFromOneETag, TestSpikeS3Corpus, TestPairsMatchTokens, TestLightNeverFillsDark, TestEveryPairFailsInBothModes, TestFailingThemeExitsOneAndNamesTenantAndPair]
 ---
 
-On the story branch of [S50](../stories/s50.md), not yet on `main`.
+Delivered by [S50](../stories/s50.md).
 
 ## Purpose
 

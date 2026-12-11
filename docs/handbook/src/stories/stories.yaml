@@ -456,10 +456,14 @@ stories:
   - id: S50
     issue: TICK-1399
     title: "A requester reopens or cancels their own request; a tenant saves its brand theme"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-11
+    verdict_comment: "TICK-1399 VERDICT: ACCEPTED; story PR #1246 into main"
     bruno: [S50]
     evidence:
       - docs/acceptance/S50/README.md
+      - docs/acceptance/S50/fresh-stack-run.txt
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"

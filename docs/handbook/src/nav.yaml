@@ -363,6 +363,8 @@
         children:
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
+      - page: adr/adr-018.md
+        label: "ADR-018 Operator: cancel a failed setup"
     - page: stories/index.md
       label: "Stories"
       children:
