@@ -23,7 +23,7 @@ func (w *write) changeCategory(ctx context.Context, rec *store.Record, before, m
 	if from == to {
 		return nil, nil //nolint:nilnil // nil is the answer "no change"
 	}
-	dormant, err := store.LockDormant(ctx, w.tx, w.tenant, rec.ID, rec.Version)
+	dormant, err := store.ReadDormant(ctx, w.tx, w.tenant, rec.ID, rec.Version)
 	if errors.Is(err, store.ErrStale) {
 		return nil, ErrVersionConflict
 	}

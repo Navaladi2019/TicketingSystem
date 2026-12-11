@@ -180,12 +180,14 @@ func UpdateCategory(ctx context.Context, tx pgx.Tx, r *Record, expected int64, d
 	return update(ctx, tx, r, expected, updateSet+", dormant_data = $13"+updateWhere, jsonParam(b))
 }
 
-// LockDormant locks the record at version until the transaction ends and
+// ReadDormant reads the record's dormant_data at version, without locking the row (the
+// version is checked here and again by the update, so a lock adds nothing and
+// turns a 412 into a deadlock on two overlapping saves). It
 // returns its dormant_data, never nil. It returns ErrStale when the record is
 // not at version.
-func LockDormant(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID, version int64) (Dormant, error) {
+func ReadDormant(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID, version int64) (Dormant, error) {
 	var raw []byte
-	err := tx.QueryRow(ctx, `SELECT dormant_data FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3 FOR NO KEY UPDATE`,
+	err := tx.QueryRow(ctx, `SELECT dormant_data FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3`,
 		tenantID, id, version).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrStale

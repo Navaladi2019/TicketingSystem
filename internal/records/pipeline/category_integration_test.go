@@ -220,13 +220,17 @@ func TestOnlyACategoryChangeSendsDormantData(t *testing.T) {
 		t.Errorf("an ordinary save sends\n%s\nwant\n%s", got, want)
 	}
 	got := statements(cats, b, 2, map[string]any{"category": "software"})
+	if strings.Contains(got, "FOR NO KEY UPDATE") || strings.Contains(got, "FOR UPDATE") {
+		t.Errorf("a category change takes no row lock of its own: %s", got)
+	}
 	if read, update := strings.Index(got, "SELECT dormant_data FROM records"), strings.Index(got, "dormant_data = "); read < 0 || update < read {
 		t.Errorf("a category change reads, then writes dormant_data: %s", got)
 	}
 }
 
-// Two category changes from one version: the second waits for the first's
-// row lock, then is ErrVersionConflict, and nothing set aside is lost.
+// Two category changes from one version, no row lock of ours: the second reads
+// at version 1, waits in its UPDATE on the first's row, then is
+// ErrVersionConflict (a 412, never a deadlock), and nothing set aside is lost.
 func TestConcurrentCategoryChanges(t *testing.T) {
 	e := migrated(t)
 	f := seedTenantWith(t, e, catDef("", ""))

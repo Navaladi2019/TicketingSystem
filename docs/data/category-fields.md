@@ -33,7 +33,7 @@ erDiagram
 | Who writes `dormant_data` | `nava_app` and `nava_worker`. An update needs an audit entry in the same transaction (`records_audit_commit_check`). It is not a payload column, so it stays out of `metadata.PayloadColumns` and the entry's content. |
 | Who reads them | `nava_app` and `nava_worker`. Not `nava_audit_reader`. |
 | Tenant isolation | Both tables' forced RLS policies are per row and cover the columns. |
-| Indexes | None. `dormant_data` is read by record id, on a category change only, with the row locked `FOR NO KEY UPDATE` at the version the write read (`store.LockDormant`). |
+| Indexes | None. `dormant_data` is read by record id, on a category change only, at the version the write read, without a row lock (`store.ReadDormant`; the read and the update both check the version, so a stale save gets 412). |
 | List page | Its materialized form names its columns, so `dormant_data` is not carried. |
 | Down | Deletes every category definition and set-aside value for good. |
 
