@@ -34,8 +34,9 @@ inside one tenant.
   another tenant's rows changes nothing there.
 - **Outside users cannot hold up deprovisioning (S68).** Row-level security
   hides a tenant's outside users (`kind = 'external'`,
-  [ADR-017](../adr/adr-017.md)) from group sync. One visible row would fail
-  that tenant's sync, and its leavers would keep their access. Group sync also
+  [ADR-017](../adr/adr-017.md)) from group sync. A group sync built before
+  S68 fails on one visible row, and that tenant's leavers would keep their
+  access. The current build also skips rows with no Keycloak id. Group sync also
   cannot change an outside user, create one, or turn staff into one
   ([policies](../database/identity.md#outside-users-and-group-sync-s68)).
 - **A user deleted while a tenant is read (TICK-1113).** Group sync reads the

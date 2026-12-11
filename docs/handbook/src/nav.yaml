@@ -344,6 +344,8 @@
         children:
           - page: adr/adr-013-a1.md
             label: "A1: per-user display time zone; business time uses a calendar zone"
+          - page: adr/adr-013-a2.md
+            label: "A2: the No group queue"
           - page: adr/adr-013-e1.md
             label: "E1: tenant display name, versioned tenant settings (If-Match)"
           - page: adr/adr-013-e2.md
@@ -354,6 +356,8 @@
             label: "E4: a refused sign-in stops on an error screen"
           - page: adr/adr-013-e5.md
             label: "E5: blank fields on the ticket page"
+          - page: adr/adr-013-e6.md
+            label: "E6: save again when someone else changed only other fields"
       - page: adr/adr-014.md
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
       - page: adr/adr-015.md
@@ -365,6 +369,8 @@
         children:
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
+          - page: adr/adr-017-e2.md
+            label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
     - page: stories/index.md
