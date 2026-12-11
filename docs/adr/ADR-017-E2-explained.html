@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017-E2 explained: clean-up, audit and admin screen</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-11</span> <span class="src">ADR-017 erratum E2 · issue TICK-1517</span>
+<h1>Outside users: clean-up, audit and the admin screen</h1>
+<blockquote><strong>The decision.</strong> Our hourly clean-up job deletes old sign-in records. What administrators do to customers' accounts is recorded. Administrators get a screen in the first release. A guest's code stops working 30 days after their ticket is closed for good.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Close four gaps found while planning customer sign-in, so the team can start building it.</td></tr>
+<tr><td><strong>Today</strong></td><td>Nothing is built yet. On paper, nobody deletes old sign-in records, nobody has said which customer-account changes are recorded, and the service that checks guests' codes cannot see whether a ticket is closed.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The clean-up job we already run takes on the old sign-in records. Each administrator action that changes a customer's account leaves a record of who did it. Administrators get a screen. The ticket service, which can see tickets, stops old guest codes.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators, who get the screen and whose actions are recorded. Guests, who are people who raise one ticket without an email address and return to it with a secret code.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A customer signing in is written to our technical logs, not to the audit log (the permanent record of who changed what). If an organisation lets every closed ticket be reopened, its guests' codes keep working until staff cancel them.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Use up one address's 10 codes for the day and run the clean-up: an eleventh code is still refused. Disable a customer: the audit log names the administrator. Close a guest's ticket and wait 31 days: the code is refused.</td></tr>
+</table>
+<h2>2. How an old guest code is stopped</h2>
+<figure><svg viewBox="0 0 720 170" role="img" aria-label="A guest code is checked twice: the sign-in service checks the code, then the ticket service checks whether the ticket closed for good over 30 days ago"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs><rect x="10" y="57" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="100" y="81" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Sign-in service</text><text x="100" y="99" font-size="12" text-anchor="middle" fill="#59636e">is the code right?</text><rect x="270" y="57" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="360" y="81" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Ticket service</text><text x="360" y="99" font-size="12" text-anchor="middle" fill="#59636e">is the ticket still live?</text><rect x="530" y="15" width="180" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="620" y="39" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Ticket opens</text><text x="620" y="57" font-size="12" text-anchor="middle" fill="#59636e">open, or closed recently</text><rect x="530" y="100" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="620" y="124" font-size="12" font-weight="700" text-anchor="middle" fill="#1f2328">Refused</text><text x="620" y="142" font-size="12" text-anchor="middle" fill="#59636e">closed over 30 days ago</text><line x1="190" y1="85" x2="268" y2="85" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="450" y1="78" x2="528" y2="43" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="450" y1="92" x2="528" y2="128" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/></svg><figcaption>The sign-in service may not see tickets, so the ticket service makes the second check on every request.</figcaption></figure>
+
+<h2>3. What we decided</h2>
+<table>
+<tr><th>Question</th><th>Decision</th></tr>
+<tr><td>What gets deleted, and when?</td><td>Sign-in sessions, half-finished company sign-ins and used bot checks: once they expire. Requests for an emailed code: after 24 hours, because they are how we count each address's 10 codes a day.</td></tr>
+<tr><td>Is it safe for one job to clean up every organisation?</td><td>The job can see only expired rows, and only the few columns it needs to delete them. It cannot see an email address or a code. The CTO signs off the exact database rules.</td></tr>
+<tr><td>What is recorded?</td><td>Approving or disabling a person, inviting someone, replacing or cancelling a guest's code, and moving a guest's ticket to an account. The record never contains an email address or a name.</td></tr>
+<tr><td>When do administrators get a screen?</td><td>In the first release, as its last piece. Until then they use the API (the interface for programs).</td></tr>
+<tr><td>When does a guest's code stop?</td><td>30 days after the last change to a ticket that can no longer be reopened. While it can be reopened, the code works, so the guest can ask for that.</td></tr>
+</table>
+<h2>4. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why</th></tr>
+<tr><td>Delete code requests when the code expires</td><td>The limit of 10 codes a day would reset every 10 minutes.</td></tr>
+<tr><td>Let the sign-in service write the audit log</td><td>Someone who broke into it could forge the record.</td></tr>
+<tr><td>Let the sign-in service see tickets</td><td>Keeping it away from tickets is the main protection.</td></tr>
+<tr><td>Store an end date on each code when its ticket closes</td><td>Every change to every ticket would have to keep that date right.</td></tr>
+<tr><td>Stop the code 30 days after any last change</td><td>A guest would be locked out of a ticket that staff had not answered yet.</td></tr>
+</table>
+<h2>5. What we accept</h2>
+<p>The two risks in section 1, both low. We look again if an organisation must prove who signed in, or opens guest access on a ticket type whose tickets can always be reopened.</p>
+
+<h2>6. Evidence</h2>
+<p>A reading of the current code: the clean-up job, the audit rules and the three built-in ticket types, where "closed" cannot be reopened. Nothing is built yet, so no tests have run; the erratum lists three to write.</p>
+</main></body></html>
