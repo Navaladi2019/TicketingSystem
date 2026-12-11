@@ -45,6 +45,8 @@ __pycache__/
 
 # S26 acceptance kit work folder (TICK-838): fixture lines with dev-only passwords.
 .s26-kit/
+# S51 acceptance kit work folder (TICK-1409): the sample site's config.json and setup.json.
+.s51-kit/
 
 # npm workspaces (TICK-1373)
 node_modules/

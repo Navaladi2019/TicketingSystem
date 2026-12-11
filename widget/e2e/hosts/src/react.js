@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { getToken, baseUrl, record, requestId } from "./common.js";
+import { getToken, baseUrl, record, requestId, entity } from "./common.js";
 
 // React 19 passes unknown props on custom elements as properties when the element defines them (getToken) and as attributes otherwise;
 // events are wired with addEventListener in an effect, the documented way for custom events.
@@ -17,8 +17,8 @@ function Widget({ tag, entity, onEvent, attrs = {} }) {
 }
 createRoot(document.getElementById("app")).render(
   h("div", null,
-    h(Widget, { tag: "nava-my-requests", entity: "loan_application", onEvent: { "nava-open": (d) => record("opened", d) } }),
-    h(Widget, { tag: "nava-raise", entity: "loan_application", onEvent: { "nava-created": (d) => record("created", d) } }),
-    h(Widget, { tag: "nava-request", entity: "loan_application", attrs: { "record-id": requestId }, onEvent: { "nava-commented": (d) => record("commented", d), "nava-transitioned": (d) => record("transitioned", d) } }),
+    h(Widget, { tag: "nava-my-requests", entity, onEvent: { "nava-open": (d) => record("opened", d) } }),
+    h(Widget, { tag: "nava-raise", entity, onEvent: { "nava-created": (d) => record("created", d) } }),
+    h(Widget, { tag: "nava-request", entity, attrs: { "record-id": requestId }, onEvent: { "nava-commented": (d) => record("commented", d), "nava-transitioned": (d) => record("transitioned", d) } }),
     h("pre", { id: "out" })),
 );

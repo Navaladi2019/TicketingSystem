@@ -1,0 +1,15 @@
+/* The S51 sample site's own layout (TICK-1409). Nothing here reaches inside the elements' shadow roots: only the
+   --nava-* custom properties and ::part() rules in theme.css and v1-names.css do. */
+body { margin: 0; font-family: system-ui, sans-serif; color: #1f2937; background: #f6f5f2; }
+header { display: flex; gap: 1rem; align-items: baseline; padding: 1rem 1.5rem; background: #0f3d3e; color: #f6f5f2; }
+header .tag { font-size: .8rem; opacity: .8; }
+#who { margin-left: auto; font-size: .9rem; }
+nav.pages { display: flex; flex-wrap: wrap; gap: 1rem; padding: .5rem 1.5rem; background: #e7e4dc; }
+nav.pages a[aria-current] { font-weight: bold; }
+main { padding: 1rem 1.5rem; max-width: 72rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1.5rem; }
+h2 { font-size: 1.1rem; }
+.hint { color: #6b6457; }
+.switch { display: block; margin-bottom: 1rem; }
+#events { font-family: ui-monospace, monospace; font-size: .85rem; }
+#host-error { padding: .75rem; background: #fde8e8; color: #9b1c1c; }
