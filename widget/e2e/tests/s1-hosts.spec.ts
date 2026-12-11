@@ -30,6 +30,8 @@ for (const fw of ["react", "vue", "svelte", "angular"]) {
       await page.locator('nava-raise [part~="input"][type="number"]').fill("5");
       await page.locator('nava-raise [part~="primary"]').click();
       await expect(page.locator("#out")).toContainText('"created":[{"entity":"loan_application","record_id"');
+      // S51 line 2: on nava-created the host sets the list's entity again, and the new record shows without a page reload.
+      await expect(page.locator('nava-my-requests [part~="row"]')).toHaveCount(3);
       // <nava-request> (TICK-1409): the stub's resolved request shows its status and a "Reopen" action; a comment and a reopen reach the framework.
       await expect(page.locator('nava-request [part~="status"]')).toHaveText("resolved");
       await page.locator('nava-request textarea').fill("Thanks");
