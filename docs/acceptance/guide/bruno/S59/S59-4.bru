@@ -1,0 +1,21 @@
+meta {
+  name: S59.4 Alice's id
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s59_alice', N.json().user_id);
+}

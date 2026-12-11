@@ -1,0 +1,21 @@
+meta {
+  name: S59.25 Step 5: tenant A still reads its own categories
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/category_incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('required is still device_model', () => expect(N.json().categories.items.hardware.required).to.eql(['device_model']));
+}

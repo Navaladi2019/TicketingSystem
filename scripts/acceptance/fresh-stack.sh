@@ -16,6 +16,9 @@
 set -eu
 NAVA_IMAGE_TAG=${NAVA_IMAGE_TAG:-$(sh scripts/acceptance/image-tag.sh)}
 export NAVA_IMAGE_TAG
+# ADR-015 D12 (TICK-1465): the acceptance stack runs with category fields on.
+NAVA_CATEGORIES_ENABLED=${NAVA_CATEGORIES_ENABLED:-true}
+export NAVA_CATEGORIES_ENABLED
 case $NAVA_IMAGE_TAG in
     dev) echo "fresh-stack: NAVA_IMAGE_TAG=dev is shared by every checkout; unset it or use image-tag.sh" >&2; exit 2 ;;
 esac

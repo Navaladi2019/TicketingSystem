@@ -1,0 +1,8 @@
+meta {
+  name: S59 category fields
+  seq: 43
+}
+
+docs {
+  Story S59, TICK-1460 (ADR-015): a tenant admin gives a ticket type categories, each with its own fields, and a ticket carries only its category's fields. The kit makes its own type, `category_incident` (number prefix CIN), and can run twice. Needs `tools/seed.sh` and a stack with `NAVA_CATEGORIES_ENABLED=true` (the acceptance stack). The switch-off half of step 5 is in `scripts/acceptance/s59.sh`, which restarts nava-core; Bruno does not.
+}

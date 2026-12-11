@@ -1671,6 +1671,140 @@ test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
     }
 
 
+# --------------------------------------------------------------------------- S59
+S59_DEF = LOAD_PRE + r"""
+// The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
+const cats = (extra) => ({ format: 1, field: 'category', items: {
+  hardware: { properties: { device_model: { type: 'string', title: 'Device model', 'x-nava-filterable': true }, serial_number: { type: 'string', title: 'Serial number' } }, required: ['device_model'] },
+  software: { properties: { app_name: { type: 'string', title: 'App name' } }, required: ['app_name'] },
+  ...(extra || {}) } });
+const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', additionalProperties: false,
+  required: ['short_description', 'state'], properties: {
+    short_description: { type: 'string', minLength: 1, maxLength: 160 },
+    state: { type: 'string', enum: ['new', 'closed'], default: 'new' },
+    category: { type: 'string', title: 'Category', enum: ['hardware', 'software', 'network'] } } };
+const def = (categories) => ({ schema, fixed_columns: { state: 'state' },
+  states: { initial: 'new', states: ['new', 'closed'], transitions: [{ from: 'new', to: 'closed' }] }, ...(categories ? { categories } : {}) });
+"""
+
+
+def s59():
+    ty = "{{core_url}}/api/v1/entity-types/category_incident"
+    recs = "{{core_url}}/api/v1/records/category_incident"
+    key = lambda k: {"Idempotency-Key": "tick1465-s59-{{s59_run}}-" + k}
+    # One tenant admin, Alice and the admin of tenant B each read through the same ACL shape.
+    acl = lambda who, masks: S59_DEF + f"""
+const tok = bru.getVar('admin_a_token');
+const g = await N.send({{ url: N.url('{{{{core_url}}}}/api/v1/entity-types/category_incident/access'), method: 'GET', headers: {{ Authorization: 'Bearer ' + tok }} }});
+req.setHeader('If-Match', g.status === 200 ? g.headers.etag : 'W/"0"');
+const users = [bru.getVar('s59_admin'), bru.getVar('s59_alice')];
+const rules = [{{ id: 's59-users', ops: ['read', 'write'], who: {{ users }} }}];
+req.setBody({{ rules, masks: {masks} }});"""
+    return {
+        "dir": "S59", "name": "S59 category fields",
+        "desc": "Story S59, TICK-1460 (ADR-015): a tenant admin gives a ticket type categories, each with its own fields, and a ticket carries only its category's fields. The kit makes its own type, `category_incident` (number prefix CIN), and can run twice. Needs `tools/seed.sh` and a stack with `NAVA_CATEGORIES_ENABLED=true` (the acceptance stack). The switch-off half of step 5 is in `scripts/acceptance/s59.sh`, which restarts nava-core; Bruno does not.",
+        "items": [
+            token("S59.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s59_run', Math.random().toString(16).slice(2, 10));"),
+            token("S59.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            token("S59.3 Sign in as admin@tenant-b (tenant B's admins group)", "admin_b_username", "admin_b_password", "admin_b_token"),
+            req("S59.4 Alice's id", "GET", "{{core_url}}/api/v1/me", auth="alice_token",
+                tests="N.status(200);\nbru.setVar('s59_alice', N.json().user_id);"),
+            req("S59.5 The admin's id", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token",
+                tests="N.status(200);\nbru.setVar('s59_admin', N.json().user_id);"),
+            req("S59.6 Step 1: publish the type with Hardware and Software", "POST", "{{core_url}}/api/v1/entity-types", auth="admin_a_token",
+                headers=key("create"), body={"key": "category_incident", "name": "Category incident", "number_prefix": "CIN", "definition": "set by the pre-request script"},
+                pre=S59_DEF + r"""
+const have = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+if (have.status === 200) { // a second run: publish the same definition as a new version
+  req.setUrl(N.url('{{core_url}}/api/v1/entity-types/category_incident/versions'));
+  req.setBody({ definition: def(cats()) });
+} else {
+  req.setBody({ key: 'category_incident', name: 'Category incident', number_prefix: 'CIN', definition: def(cats()) });
+}""",
+                desc="The first run creates the type; a later run publishes the same definition again. `categories` is stored byte for byte.",
+                tests="""N.status(201);
+const b = N.json();
+test('the answer lists the categories', () => expect(Object.keys(b.categories.items).sort()).to.eql(['hardware', 'software']));"""),
+            req("S59.7 Step 1: the type with its ready-made form", "GET", ty, auth="admin_a_token",
+                tests="""N.status(200);
+const b = N.json();
+test('categories are listed', () => expect(b.categories.field).to.eql('category'));
+test('form_schema is there and names a category field', () => expect(JSON.stringify(b.form_schema)).to.include('device_model'));"""),
+            req("S59.8 Step 4 setup: the access rule (no mask yet)", "PUT", ty + "/access", auth="admin_a_token", headers=key("acl0"),
+                body={"rules": [], "masks": []}, pre=acl("users", "[]"),
+                desc="A new type has no access rule and nobody can read it. Alice and the admin read and write it.",
+                tests="N.status(200);"),
+            req("S59.9 Step 2: Hardware without Device model: 422", "POST", recs, auth="admin_a_token", headers=key("hw-bad"),
+                body={"data": {"short_description": "S59 {{s59_run}} hw", "category": "hardware"}},
+                tests="""N.status(422);
+test('the error names device_model', () => expect(JSON.stringify(N.json().errors)).to.include('device_model'));"""),
+            req("S59.10 Step 2: Software carrying Device model: 422", "POST", recs, auth="admin_a_token", headers=key("sw-bad"),
+                body={"data": {"short_description": "S59 {{s59_run}} sw", "category": "software", "app_name": "x", "device_model": "X1"}},
+                tests="""N.status(422);
+test('the error names device_model', () => expect(JSON.stringify(N.json().errors)).to.include('device_model'));"""),
+            req("S59.11 Step 2: a correct Hardware ticket", "POST", recs, auth="admin_a_token", headers=key("hw"),
+                body={"data": {"short_description": "S59 {{s59_run}} hw", "category": "hardware", "device_model": "X1"}},
+                tests="""N.status(201);
+test('numbered CIN-', () => expect(N.json().number).to.match(/^CIN-/));
+bru.setVar('s59_hw', N.json().id);
+bru.setVar('s59_hw_v', String(N.json().version));"""),
+            req("S59.12 Step 2: a correct Software ticket", "POST", recs, auth="admin_a_token", headers=key("sw"),
+                body={"data": {"short_description": "S59 {{s59_run}} sw", "category": "software", "app_name": "Mail"}},
+                tests="""N.status(201);
+test('numbered CIN- too', () => expect(N.json().number).to.match(/^CIN-/));"""),
+            req("S59.13 Step 2: one list holds both", "GET", recs + "?limit=100", auth="admin_a_token",
+                tests="""N.status(200);
+const mine = N.json().items.filter(r => (r.data.short_description || '').startsWith('S59 ' + bru.getVar('s59_run')));
+test('both categories are in the one list', () => expect(mine.map(r => r.data.category).sort()).to.eql(['hardware', 'software']));"""),
+            req("S59.14 Step 3: Hardware to Software", "PATCH", recs + "/{{s59_hw}}", auth="admin_a_token", headers={**key("to-sw"), "Content-Type": "application/merge-patch+json", "If-Match": 'W/"{{s59_hw_v}}"'},
+                body={"data": {"category": "software", "app_name": "Mail"}},
+                tests="""N.status(200);
+test('Device model is gone', () => expect(N.json().data).to.not.have.property('device_model'));
+bru.setVar('s59_hw_v', String(N.json().version));"""),
+            req("S59.15 Step 3: filtering by the device model finds nothing now", "GET", recs + "?filter[device_model]=X1", auth="admin_a_token",
+                tests="""N.status(200);
+test('not found while Software', () => expect(N.json().items.map(r => r.id)).to.not.include(bru.getVar('s59_hw')));"""),
+            req("S59.16 Step 3: back to Hardware: the value returns", "PATCH", recs + "/{{s59_hw}}", auth="admin_a_token", headers={**key("to-hw"), "Content-Type": "application/merge-patch+json", "If-Match": 'W/"{{s59_hw_v}}"'},
+                body={"data": {"category": "hardware"}},
+                tests="""N.status(200);
+test('Device model is back without being sent', () => expect(N.json().data.device_model).to.eql('X1'));
+bru.setVar('s59_hw_v', String(N.json().version));"""),
+            req("S59.17 Step 4: hide Category from Alice", "PUT", ty + "/access", auth="admin_a_token", headers=key("acl1"),
+                body={"rules": [], "masks": []}, pre=acl("users", "[{ field: 'category', read: { users: [bru.getVar('s59_admin')] }, write: { users: [bru.getVar('s59_admin')] } }]"),
+                tests="N.status(200);"),
+            req("S59.18 Step 4: Alice sees neither Category nor its fields", "GET", recs + "/{{s59_hw}}", auth="alice_token",
+                tests="""N.status(200);
+const d = N.json().data;
+test('no category field is visible', () => { for (const f of ['category', 'device_model', 'serial_number', 'app_name']) expect(d).to.not.have.property(f); });"""),
+            problem_req("S59.19 Step 4: filtering by Category: 400", "GET", recs + "?filter[category]=hardware", "masked_field", 400, auth="alice_token"),
+            problem_req("S59.20 Step 4: filtering by a category field: 400", "GET", recs + "?filter[device_model]=X1", "masked_field", 400, auth="alice_token"),
+            req("S59.21 Step 4: setting a category field: 422", "PATCH", recs + "/{{s59_hw}}", auth="alice_token", headers={**key("alice-set"), "Content-Type": "application/merge-patch+json", "If-Match": 'W/"{{s59_hw_v}}"'},
+                body={"data": {"device_model": "Z9"}}, tests="N.status(422);"),
+            req("S59.22 Step 4: Alice's history shows no category field", "GET", recs + "/{{s59_hw}}/history", auth="alice_token",
+                tests="""N.status(200);
+test('no category field in the history', () => { const t = N.text(); for (const f of ['device_model', 'app_name', 'serial_number', '"category"']) expect(t).to.not.include(f); });"""),
+            req("S59.23 Step 4: remove the mask (so the folder can run again)", "PUT", ty + "/access", auth="admin_a_token", headers=key("acl2"),
+                body={"rules": [], "masks": []}, pre=acl("users", "[]"), tests="N.status(200);"),
+            req("S59.24 Step 5: tenant B publishes the same fields with other categories", "POST", "{{core_url}}/api/v1/entity-types", auth="admin_b_token",
+                headers=key("b-create"), body={"key": "category_incident", "name": "Category incident", "number_prefix": "CIN", "definition": "set by the pre-request script"},
+                pre=S59_DEF + r"""
+const have = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_b_token') } });
+// Tenant B: Hardware needs Serial number, not Device model.
+const b = { hardware: { properties: { serial_number: { type: 'string' }, device_model: { type: 'string' } }, required: ['serial_number'] },
+  software: { properties: { app_name: { type: 'string' } } } };
+const cb = { format: 1, field: 'category', items: b };
+if (have.status === 200) { req.setUrl(N.url('{{core_url}}/api/v1/entity-types/category_incident/versions')); req.setBody({ definition: def(cb) }); }
+else req.setBody({ key: 'category_incident', name: 'Category incident', number_prefix: 'CIN', definition: def(cb) });""",
+                tests="""N.status(201);
+test('its own categories', () => expect(N.json().categories.items.hardware.required).to.eql(['serial_number']));"""),
+            req("S59.25 Step 5: tenant A still reads its own categories", "GET", ty, auth="admin_a_token",
+                tests="""N.status(200);
+test('required is still device_model', () => expect(N.json().categories.items.hardware.required).to.eql(['device_model']));"""),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S50
 S50_SETUP = LOAD_PRE + r"""
 // Kit TICK-1406: the admin raises the incidents the steps act on, for the requester (auditor@tenant-a).
@@ -6575,7 +6709,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s50, s54, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s50, s54, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
