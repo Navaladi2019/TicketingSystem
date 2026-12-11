@@ -15,8 +15,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE
 const need = (k: string) => process.env[k] ?? ""
 const ADMIN = { username: env("NAVA_FULFILLER_USER", "admin@tenant-a.test"), password: env("NAVA_FULFILLER_PASSWORD", "dev-only-admin-a") }
 const ALICE = { username: "alice@tenant-a.test", password: "dev-only-alice" }
-// Created by scripts/acceptance/s76.sh: a tenant A user in no group, who has raised one ticket.
-const NOGROUP = { username: "s76-nogroup@tenant-a.test", password: "dev-only-s76-nogroup" }
+const NOGROUP = { username: env("NAVA_REQUESTER_USER", "requester-emea@tenant-a.test"), password: env("NAVA_REQUESTER_PASSWORD", "dev-only-requester-emea") }
 
 async function origins(guard: Parameters<Parameters<typeof test>[2]>[0]["guard"]) {
   const res = await guard.page.request.get("/console/config.json")
