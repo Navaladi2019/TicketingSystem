@@ -8,6 +8,9 @@
 #   isolation  (API, browser) tenant B's bob cannot list, open, edit, comment on or read the history of tenant A's ticket
 #   AC4, AC6   (API, browser) with an incident access policy that masks two fields from the service desk and gives it no
 #              `create`: alice@tenant-a.test is the fulfiller. The original policy is put back when the script ends
+#   AC1        (browser) routing: the admin publishes a workflow that gives a new incident with no group to the service desk; a portal
+#              ticket and a New ticket reach the queue, and a New ticket with a chosen group keeps it. It runs last, so the
+#              workflow's edits do not move the versions the other checks use, and it is retired when the script ends
 #   AC4        the canary walk with the queue, New ticket and ticket screens (console `canary` project; stub stack)
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh) whose nava-core
@@ -21,10 +24,13 @@ KC="${KEYCLOAK_PUBLIC_URL:-http://localhost:18081}"
 RUN=$(date +%s)
 tmp=$(mktemp -d)
 RESTORE=0
+ROUTED=0
+restore_access() {
+	if publish_access "$tmp/access-original.json"; then RESTORE=0; echo "  the original incident access policy is back"; else echo "s48: could not restore the incident access policy; start a fresh stack" >&2; return 1; fi
+}
 cleanup() {
-	if [ "$RESTORE" = 1 ]; then
-		if publish_access "$tmp/access-original.json"; then echo "  the original incident access policy is back"; else echo "s48: could not restore the incident access policy; start a fresh stack" >&2; fi
-	fi
+	[ "$RESTORE" = 0 ] || restore_access || true
+	if [ "$ROUTED" = 1 ]; then publish_workflow "$RETIRED" || echo "s48: could not retire the routing workflow; start a fresh stack" >&2; fi
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -63,6 +69,12 @@ publish_access() { # <file with {rules, masks}>, as tenant A's admin
 	ADMIN=$(token "$ADMIN_USER" "$ADMIN_PASSWORD")
 	[ "$(call "$ADMIN" GET /api/v1/entity-types/incident/access)" = 200 ] || return 1
 	[ "$(call "$ADMIN" PUT /api/v1/entity-types/incident/access "$(cat "$1")" "W/\"$(json "$tmp/body" j.version)\"")" = 200 ] || { cat "$tmp/body" >&2; return 1; }
+}
+# There is no API to delete a workflow: a version with no steps but the end retires it.
+RETIRED='"start":"done","steps":[{"key":"done","type":"end"}]'
+publish_workflow() { # <start and steps>: the next version of the kit's workflow on a created incident, as tenant A's admin
+	ADMIN=$(token "$ADMIN_USER" "$ADMIN_PASSWORD")
+	[ "$(call "$ADMIN" POST /api/v1/workflow-definitions/s48_routing/versions "{\"format\":\"nava.workflow/v1\",\"trigger\":{\"on\":\"record.created\",\"entity\":\"incident\"},$1}")" = 201 ] || { cat "$tmp/body" >&2; return 1; }
 }
 group_id() { json "$tmp/me.json" "(j.group_paths.find((g) => g.path.endsWith('/$1')) || {}).id || ''"; }
 kit() { # <label> <playwright args...>
@@ -157,8 +169,7 @@ export S48_QUEUE_TOTAL="$(json "$tmp/body" 'j.total_state === "exact" ? String(j
 echo "  the API counts $S48_QUEUE_TOTAL open tickets in the fulfiller's groups"
 make --no-print-directory console-browsers CONSOLE_BROWSERS=chromium >/dev/null
 kit "AC1 queue: paging and count" --grep "AC1 queue"
-kit "AC1 portal: a ticket raised in the portal is in the fulfiller's queue" --grep "AC1 portal"
-kit "AC2, AC3, AC5, AC6 and isolation browser" --grep-invert "AC1|@policy"
+kit "AC2, AC3, AC5, AC6 and isolation browser" --grep-invert "AC1 queue|@policy|@routing"
 
 echo "== AC5 (API): the requester's comments hold the public reply and no work note"
 REQ=$(token requester-emea@tenant-a.test dev-only-requester-emea) # the browser part outlives the first token
@@ -198,6 +209,17 @@ absent "the ticket's history" "$INC/$S48_MASKED_ID/history" '"items"'
 S=$(call "$ALICE" POST "$INC" "{\"data\":{\"short_description\":\"S48 no create $RUN\",\"state\":\"new\"}}")
 [ "$S" = 403 ] && pass "AC6 api: alice's create is 403" || fail "AC6 api: alice's create: $S $(cat "$tmp/body")"
 kit "AC4 masked fields and AC6 no New button, browser" --grep "@policy"
+restore_access || fail "the original incident access policy is not back"
+
+echo "== AC1 routing: a workflow gives new incidents with no group to the service desk"
+# A condition cannot test for "no group": a missing field equals nothing, not even null. So the workflow keeps a group
+# that is in this list, the groups the New form offers the fulfiller, and routes everything else.
+publish_workflow "\"start\":\"has_group\",\"steps\":[
+ {\"key\":\"has_group\",\"type\":\"condition\",\"field\":\"/assignment_group\",\"op\":\"in\",\"value\":$(json "$tmp/me.json" j.groups),\"then\":\"done\",\"else\":\"route\"},
+ {\"key\":\"route\",\"type\":\"update_record\",\"set\":{\"assignment_group\":\"$DESK\"},\"next\":\"done\"},
+ {\"key\":\"done\",\"type\":\"end\"}]" || die "could not publish the routing workflow"
+ROUTED=1
+kit "AC1 routing: portal and New tickets reach the fulfiller's queue" --grep "@routing"
 
 echo "== AC4: the canary walk with every workspace screen"
 if (cd console && npx vite build >/dev/null && npx vite build --mode canary >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi

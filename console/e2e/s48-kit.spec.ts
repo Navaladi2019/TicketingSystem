@@ -17,6 +17,8 @@ mkdirSync(EVIDENCE, { recursive: true })
 const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE, `${name}.png`), fullPage: true })
 const FULFILLER = { username: env("NAVA_FULFILLER_USER", "admin@tenant-a.test"), password: env("NAVA_FULFILLER_PASSWORD", "dev-only-admin-a") }
 const REQUESTER = { username: env("NAVA_REQUESTER_USER", "requester-emea@tenant-a.test"), password: env("NAVA_REQUESTER_PASSWORD", "dev-only-requester-emea") }
+/** How long a new ticket may take to be routed and listed: the workflow takes seconds, the queue refetches every 30 s. */
+const ROUTING = 60_000
 const NOTE = process.env.S48_WORKNOTE ?? "S48 work note"
 const REPLY = process.env.S48_REPLY ?? "S48 public reply"
 
@@ -75,7 +77,7 @@ test("AC1 queue: pages forward and back, every ticket once, and the count is the
   await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled()
 })
 
-test("AC1 portal: a ticket raised in the portal is in the fulfiller's queue", async ({ guard, browser }) => {
+test("AC1 portal: a ticket raised in the portal is in the fulfiller's queue @routing", async ({ guard, browser }) => {
   const { page } = guard
   await origins(guard)
   const portal = await browser.newContext({ baseURL: process.env.CONSOLE_URL ?? "http://localhost:18080" })
@@ -94,9 +96,43 @@ test("AC1 portal: a ticket raised in the portal is in the fulfiller's queue", as
   }
   await signInRequester(page, FULFILLER)
   await page.goto("/workspace") // newest first, so a listed ticket is on the first page
-  await expect(page.getByTestId("queue-table")).toBeVisible()
+  await expect(page.getByRole("link", { name: `Open ${number}` })).toBeVisible({ timeout: ROUTING })
   await shot(page, "ac1-portal-ticket")
-  await expect(page.getByRole("link", { name: `Open ${number}` })).toBeVisible()
+  await page.getByRole("link", { name: `Open ${number}` }).click()
+  await expect(page.getByLabel("Group", { exact: true }).locator("option:checked")).toHaveText(/(^|\/)service-desk$/)
+})
+
+test("AC1 New: a ticket with no group is routed to the queue, and one with a chosen group keeps it @routing", async ({ guard }) => {
+  const { page } = guard
+  await origins(guard)
+  await signInRequester(page, FULFILLER)
+  const raise = async (title: string, group?: string) => {
+    await page.goto("/workspace/new")
+    await expect(page.getByTestId("raise-form")).toBeVisible()
+    await page.getByLabel("Short description").fill(title)
+    if (group) await page.getByLabel("Assignment group").selectOption({ label: group })
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect(page.getByTestId("ticket-view")).toBeVisible()
+    return { url: page.url(), number: (await page.getByRole("navigation", { name: "Breadcrumb" }).locator("span").innerText()).trim() }
+  }
+  const groupShown = page.getByLabel("Group", { exact: true }).locator("option:checked")
+  // The chosen one first: once the later one is routed, the workflow has also been started for this one.
+  const chosen = await raise(`S48 New, chosen group ${Date.now()}`, "admins")
+  await expect(groupShown).toHaveText("admins")
+  const none = await raise(`S48 New, no group ${Date.now()}`)
+
+  await page.goto("/workspace")
+  await expect(page.getByRole("link", { name: `Open ${none.number}` })).toBeVisible({ timeout: ROUTING })
+  await expect(page.getByRole("link", { name: `Open ${chosen.number}` })).toBeVisible()
+  await shot(page, "ac1-new-tickets")
+  await page.goto(none.url)
+  await expect(groupShown).toHaveText("service-desk")
+  await page.waitForTimeout(10_000) // longer than a run takes: nothing may still be about to move the chosen one
+  await page.goto(chosen.url)
+  await expect(groupShown).toHaveText("admins")
+  await page.getByRole("tab", { name: "History" }).click()
+  await expect(page.getByTestId("ticket-history")).toContainText("raised this request")
+  await expect(page.getByTestId("ticket-history")).not.toContainText("changed")
 })
 
 test("AC2: assign to me, move group, work note and resolve each save once and show in history with names", async ({ guard }) => {
