@@ -1,9 +1,9 @@
 == setup
 NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
- Container nava-nava-groupsync-run-1ea1c77d129e Creating 
- Container nava-nava-groupsync-run-1ea1c77d129e Created 
+ Container nava-nava-groupsync-run-f35e7665fc33 Creating 
+ Container nava-nava-groupsync-run-f35e7665fc33 Created 
   the fulfiller Admin A is in /admins, /service-desk
-  incidents: 01a263ff-be83-71cc-a7d8-f88a6e9771f5, 01a263ff-c0bc-7552-ac70-bf9e1ec23c72
+  incidents: 01a2643b-9d41-7d16-9bbe-cd33153d2d09, 01a2643b-a06d-7429-aa22-9536f5457899
   30 requester-raised incidents are in the admins group
 == AC3 (API): a stale If-Match is 412 and changes nothing
 PASS AC3 api: the second PATCH with the same If-Match is 412 and the first value stays
@@ -26,20 +26,20 @@ PASS isolation: bob's list by tenant A's group is empty
 
 Running 1 test using 1 worker
 
-  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:43:1 › AC1 queue: pages forward and back, every ticket once, and the count is the API's (11.6s)
+  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:43:1 › AC1 queue: pages forward and back, every ticket once, and the count is the API's (13.5s)
 
-  1 passed (25.0s)
+  1 passed (33.1s)
 PASS AC1 queue: paging and count
 
 Running 5 tests using 1 worker
 
-  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:138:1 › AC2: assign to me, move group, work note and resolve each save once and show in history with names (12.8s)
-  ✓  2 [s48-kit] › e2e\s48-kit.spec.ts:208:1 › AC3: two sessions edit the same ticket; the second save gets the conflict dialog and nothing is overwritten (8.7s)
-  ✓  3 [s48-kit] › e2e\s48-kit.spec.ts:243:1 › AC5: the requester sees the public reply and never the work note (3.3s)
-  ✓  4 [s48-kit] › e2e\s48-kit.spec.ts:255:1 › AC6: New raises a ticket with the fulfiller as requester and opens it (4.0s)
-  ✓  5 [s48-kit] › e2e\s48-kit.spec.ts:330:1 › isolation: tenant B's bob has only tenant B's tickets in the queue, and the not-found page at tenant A's (4.0s)
+  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:138:1 › AC2: assign to me, move group, work note and resolve each save once and show in history with names (13.3s)
+  ✓  2 [s48-kit] › e2e\s48-kit.spec.ts:208:1 › AC3: two sessions edit the same ticket; the second save gets the conflict dialog and nothing is overwritten (13.2s)
+  ✓  3 [s48-kit] › e2e\s48-kit.spec.ts:243:1 › AC5: the requester sees the public reply and never the work note (3.6s)
+  ✓  4 [s48-kit] › e2e\s48-kit.spec.ts:255:1 › AC6: New raises a ticket with the fulfiller as requester and opens it (4.1s)
+  ✓  5 [s48-kit] › e2e\s48-kit.spec.ts:330:1 › isolation: tenant B's bob has only tenant B's tickets in the queue, and the not-found page at tenant A's (5.8s)
 
-  5 passed (38.6s)
+  5 passed (47.7s)
 PASS AC2, AC3, AC5, AC6 and isolation browser
 == AC5 (API): the requester's comments hold the public reply and no work note
 PASS AC5 api: public reply listed, no work note
@@ -55,44 +55,44 @@ PASS AC6 api: alice's create is 403
 
 Running 2 tests using 1 worker
 
-  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:274:1 › AC4: a field masked for the fulfiller is on neither the queue nor the ticket page @policy (16.5s)
-  ✓  2 [s48-kit] › e2e\s48-kit.spec.ts:317:1 › AC6: a fulfiller who may not create sees no New button @policy (15.7s)
+  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:274:1 › AC4: a field masked for the fulfiller is on neither the queue nor the ticket page @policy (5.7s)
+  ✓  2 [s48-kit] › e2e\s48-kit.spec.ts:317:1 › AC6: a fulfiller who may not create sees no New button @policy (3.9s)
 
-  2 passed (1.5m)
+  2 passed (16.7s)
 PASS AC4 masked fields and AC6 no New button, browser
   the original incident access policy is back
 == AC1 routing: a workflow gives new incidents with no group to the service desk
 
 Running 2 tests using 1 worker
 
-  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:80:1 › AC1 portal: a ticket raised in the portal is in the fulfiller's queue @routing (7.8s)
-  ✓  2 [s48-kit] › e2e\s48-kit.spec.ts:105:1 › AC1 New: a ticket with no group is routed to the queue, and one with a chosen group keeps it @routing (17.3s)
+  ✓  1 [s48-kit] › e2e\s48-kit.spec.ts:80:1 › AC1 portal: a ticket raised in the portal is in the fulfiller's queue @routing (10.6s)
+  ✓  2 [s48-kit] › e2e\s48-kit.spec.ts:105:1 › AC1 New: a ticket with no group is routed to the queue, and one with a chosen group keeps it @routing (17.9s)
 
-  2 passed (1.4m)
+  2 passed (34.5s)
 PASS AC1 routing: portal and New tickets reach the fulfiller's queue
 == AC4: the canary walk with every workspace screen
 
 Running 18 tests using 2 workers
 
-  ✓   2 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: direct (1.2s)
-  ✓   3 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: redirect (4.6s)
-  ✓   4 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: reset (1.0s)
-  ✓   1 [canary] › e2e\canary\canary.spec.ts:34:1 › CI-C5 canary: the masked role's walk is green (14.2s)
-  ✓   5 [canary] › e2e\canary\gaps.spec.ts:38:3 › failed /history on portal: request view (S47) (9.4s)
-  ✓   7 [canary] › e2e\canary\gaps.spec.ts:38:3 › failed /comments on portal: request view (S47) (7.7s)
-  ✓   6 [canary] › e2e\canary\canary.spec.ts:39:1 › CI-C5 canary red path: mask removed turns the walk red (18.5s)
-  ✓   8 [canary] › e2e\canary\canary.spec.ts:47:1 › CI-C5 canary red path: mask removed turns each workspace screen red (S48) (17.4s)
-  ✓   9 [canary] › e2e\canary\canary.spec.ts:54:1 › CI-C5 canary red path: record not loaded turns the walk red (42.6s)
-  ✓  10 [canary] › e2e\canary\canary.spec.ts:60:1 › CI-C5 canary red path: a failed record call alone turns the walk red (35.0s)
-  ✓  11 [canary] › e2e\canary\canary.spec.ts:67:1 › CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build (173ms)
-  ✓  12 [canary] › e2e\canary\canary.spec.ts:72:1 › CI-C5 canary: the walk catches every encoding of CANARY-M (12ms)
-  ✓  13 [canary] › e2e\canary\canary.spec.ts:81:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green (17.2s)
-  ✓  14 [canary] › e2e\canary\canary.spec.ts:86:1 › CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset (22ms)
-  ✓  15 [canary] › e2e\canary\canary.spec.ts:98:1 › CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx (12ms)
-  ✓  16 [canary] › e2e\canary\canary.spec.ts:105:1 › CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen (27.1s)
-  ✓  17 [canary] › e2e\canary\canary.spec.ts:110:1 › CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught (20.1s)
-  ✓  18 [canary] › e2e\canary\canary.spec.ts:115:1 › CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read) (17.0s)
+  ✓   1 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: direct (1.3s)
+  ✓   3 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: redirect (982ms)
+  ✓   4 [canary] › e2e\canary\gaps.spec.ts:29:3 › leak: reset (933ms)
+  ✓   5 [canary] › e2e\canary\gaps.spec.ts:38:3 › failed /history on portal: request view (S47) (7.8s)
+  ✓   2 [canary] › e2e\canary\canary.spec.ts:34:1 › CI-C5 canary: the masked role's walk is green (15.9s)
+  ✓   6 [canary] › e2e\canary\gaps.spec.ts:38:3 › failed /comments on portal: request view (S47) (7.8s)
+  ✓   7 [canary] › e2e\canary\canary.spec.ts:39:1 › CI-C5 canary red path: mask removed turns the walk red (17.6s)
+  ✓   8 [canary] › e2e\canary\canary.spec.ts:47:1 › CI-C5 canary red path: mask removed turns each workspace screen red (S48) (15.5s)
+  ✓   9 [canary] › e2e\canary\canary.spec.ts:54:1 › CI-C5 canary red path: record not loaded turns the walk red (42.2s)
+  ✓  10 [canary] › e2e\canary\canary.spec.ts:60:1 › CI-C5 canary red path: a failed record call alone turns the walk red (37.3s)
+  ✓  11 [canary] › e2e\canary\canary.spec.ts:67:1 › CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build (94ms)
+  ✓  12 [canary] › e2e\canary\canary.spec.ts:72:1 › CI-C5 canary: the walk catches every encoding of CANARY-M (11ms)
+  ✓  13 [canary] › e2e\canary\canary.spec.ts:81:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green (14.3s)
+  ✓  14 [canary] › e2e\canary\canary.spec.ts:86:1 › CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset (12ms)
+  ✓  15 [canary] › e2e\canary\canary.spec.ts:98:1 › CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx (7ms)
+  ✓  16 [canary] › e2e\canary\canary.spec.ts:105:1 › CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen (26.9s)
+  ✓  17 [canary] › e2e\canary\canary.spec.ts:110:1 › CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught (22.7s)
+  ✓  18 [canary] › e2e\canary\canary.spec.ts:115:1 › CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read) (17.6s)
 
-  18 passed (3.6m)
+  18 passed (4.3m)
 PASS AC4 canary walk green
 s48: PASS

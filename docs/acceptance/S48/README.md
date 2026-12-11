@@ -2,7 +2,7 @@
 
 Story TICK-1371 · task TICK-1385 (PLAN-014 P14-13) · ADR-013 D5, D6, D8 (workspace ticket), I4 (`If-Match`), CI-C5, CI-C7, CI-C8.
 
-**Result: PREVIEW, PENDING.** The run that counts for acceptance comes after TICK-1520 (PR #1260) is merged into the story branch. Preview run by the Quality, Testing & CI Advisor on a fresh stack at `61f8d5f8a` (13 `nava/*` containers), 2026-12-11: every check passes. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Screenshots: [`evidence/`](evidence/).
+**Result: PASS.** Run by the Quality, Testing & CI Advisor on a fresh stack (13 `nava/*` containers on tag `99fc99e02586`), 2026-12-11. The tested commit, `99fc99e02`, has the same files as the story branch at `7ab2bd0b6`, which includes TICK-1520's fixes (PR #1260) and S50 from `main`. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Screenshots: [`evidence/`](evidence/).
 
 ## What you can now do
 
@@ -46,6 +46,15 @@ The kit's workflow keeps a group that is in a list and routes everything else:
 ```
 
 It needs the list because a workflow condition cannot test for an empty group: a missing field equals nothing, not even `null`. So a group missing from the list (a new one, for example) is overwritten with the service desk until the admin publishes the workflow again.
+
+## With S50 (requester actions)
+
+Checked by hand through the API on the same stack, after the kit; the kit script does not repeat it.
+
+- A ticket the fulfiller resolved leaves the queue's list. When the requester reopens it, it is back; when the requester cancels it, it leaves again.
+- A fulfiller's save with the version from before the reopen is 412.
+- The requester still cannot change a field (403).
+- The S50 kit passes: 43 requests, 100 of 100 checks. It ran after the S48 kit put the incident policy back, so the requester's rules survive that.
 
 ## Known limits
 
