@@ -35,6 +35,7 @@ async function open(guard: Guard, s: Stub, id = ID1) {
 test("CI-C8 fulfiller journey (stub): queue, ticket, assign to me, group, work note, resolve, queue; the requester never sees the work note", async ({ guard }) => {
   test.slow()
   const { s, w } = await begin(guard)
+  w.ctl.records[0]!.state = "in_progress" // the incident model has no way from `new` straight to `resolved`
   const note = "Checked the switch, MAC on the deny list"
   await fulfillerJourney({
     guard,
@@ -56,24 +57,20 @@ test("CI-C8 fulfiller journey (stub): queue, ticket, assign to me, group, work n
   expect(await page.locator("body").innerText()).not.toContain(note)
 })
 
-test("S48 conflict (stub): a second session's save gives the merge dialog, never a silent overwrite or a blind retry", async ({ guard }) => {
+test("S48 conflict (stub): another field changed is saved again once (E6); the same field changed gives the merge dialog", async ({ guard }) => {
   test.slow()
   const { s, w } = await begin(guard)
   const { page } = guard
   const patches = countPatches(page)
   await open(guard, s)
 
-  // Their change to another field: the dialog says the changes do not overlap, and Save puts mine on top of theirs.
+  // ADR-013-E6: their change to another field is no conflict. The refused save is sent again once, with the new version.
   w.ctl.otherSessionSaves(ID1, { priority: 2 })
   await page.getByLabel("Short description").fill("Mine")
   await page.getByLabel("Short description").blur()
-  await expect(page.getByTestId("conflict-dialog")).toBeVisible()
-  expect(patches(), "one PATCH, refused: no blind retry").toBe(1)
-  await ticketA11y(guard, page, "ticket: conflict, no overlap")
-  await page.getByRole("button", { name: "Save", exact: true }).click()
-  await expect(page.getByTestId("conflict-dialog")).toHaveCount(0)
   await expect.poll(() => w.ctl.records[0]!.data).toMatchObject({ short_description: "Mine", priority: 2 })
-  expect(patches()).toBe(2)
+  await expect(page.getByTestId("conflict-dialog")).toHaveCount(0)
+  expect(patches(), "one PATCH refused, one sent again: never a third").toBe(2)
   expect(w.ctl.patches[1]!.ifMatch).toBe(`W/"2"`)
 
   // Their change to the same field: I must choose; "Use theirs" saves nothing, "Keep mine" saves mine.
@@ -94,6 +91,7 @@ test("S48 conflict (stub): a second session's save gives the merge dialog, never
 test("S48 resolve by keyboard alone", async ({ guard }) => {
   test.slow()
   const { s, w } = await begin(guard)
+  w.ctl.records[0]!.state = "in_progress" // the incident model has no way from `new` straight to `resolved`
   const { page } = guard
   await open(guard, s)
   const reach = async (target: Locator) => {
@@ -160,4 +158,43 @@ test("TICK-1520 leave (stub): Back with a failing save, or an unsent reply, asks
   await back.click()
   await page.getByRole("button", { name: "Leave and discard" }).click()
   await expect(page.getByTestId("ticket-view")).toHaveCount(0)
+})
+
+test("ADR-013-E5 blank fields (stub): a blank Description is filled, cleared and refilled; the page checks before saving into it", async ({ guard }) => {
+  test.slow()
+  const { s, w } = await begin(guard)
+  const { page } = guard
+  const patches = countPatches(page)
+  await open(guard, s)
+  const d = page.getByLabel("Description", { exact: true })
+  await expect(d).toHaveValue("") // case 1: an empty box, though the record has no description
+  await d.fill("Smoke")
+  await d.blur()
+  await expect.poll(() => w.ctl.records[0]!.data.description).toBe("Smoke")
+  await d.fill("")
+  await d.blur()
+  await expect.poll(() => w.ctl.records[0]!.data.description).toBeUndefined()
+  await d.fill("Again") // case 2: clear, then refill
+  await d.blur()
+  await expect.poll(() => w.ctl.records[0]!.data.description).toBe("Again")
+  expect(patches()).toBe(3)
+})
+
+test("ADR-013-E5 masked meanwhile (stub): no PATCH for a field or for Assign to me, and the user is told", async ({ guard }) => {
+  test.slow()
+  const { s, w } = await begin(guard)
+  const { page } = guard
+  const patches = countPatches(page)
+  await open(guard, s)
+  await expect(page.getByLabel("Description", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Assign to me" })).toBeVisible()
+  w.ctl.masked = ["description"] // published after the page read its capabilities
+  await page.getByLabel("Description", { exact: true }).fill("Smoke") // case 5
+  await page.getByLabel("Description", { exact: true }).blur()
+  await expect(page.getByTestId("ticket-notice")).toContainText("Description")
+  await expect(page.getByTestId("field-description")).toHaveCount(0)
+  w.ctl.masked = ["description", "assignee"] // the first check refreshed the capabilities; this one is newer again
+  await page.getByRole("button", { name: "Assign to me" }).click() // case 6
+  await expect(page.getByTestId("ticket-notice")).toContainText("Assignee")
+  expect(patches(), "nothing was saved").toBe(0)
 })

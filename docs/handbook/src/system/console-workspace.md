@@ -87,7 +87,7 @@ These only decide what is drawn. The server checks every request again.
 
 ### Saving, and the conflict dialog
 
-Every save is one `PATCH` whose `If-Match` is the version on screen. The server refuses it with `412` if the ticket has changed since. The page never retries by itself.
+Every save is one `PATCH` whose `If-Match` is the version on screen. The server refuses it with `412` if the ticket has changed since. The page saves again by itself at most once, and only when nothing the user is saving was changed by someone else (below).
 
 ```mermaid
 sequenceDiagram
@@ -106,10 +106,12 @@ sequenceDiagram
     C-->>P: 200, version 6
 ```
 
-- **Different fields changed:** the dialog says the changes do not overlap, and **Save** puts yours on top of theirs.
+- **Different fields changed:** no dialog. After the `412` the page runs the check below, and if it passes it sends the same change again with the version it just fetched and a new `Idempotency-Key` ([ADR-013-E6](../../../adr/ADR-013-E6-save-again-after-412.md)). Both changes are kept and History lists both. A second `412` runs the check again but never saves a third time: the dialog opens.
 - **The same field changed:** you choose theirs or yours for each field. Choosing theirs for all of them sends nothing.
 - **Discard my change** sends nothing.
 - If the ticket changes again before you save, you get the dialog again.
+
+**The check** ([ADR-013-E5](../../../adr/ADR-013-E5-blank-fields-on-the-ticket-page.md)) runs before a `PATCH` that sets a field missing from the latest record (a blank field, or one the server masked, or a masked state `""`), and after every `412`. It fetches the capabilities, then the record, both as new requests. The save then uses the fetched version. Order of decisions: a failed fetch saves nothing and keeps the typed text; lost access saves nothing, removes the field and tells the user; a changed value opens the dialog; otherwise the save goes ahead. This covers queued saves, **Undo**, **Keep mine**, **Assign to me** and the group picker.
 
 After a save, a message offers **Undo** for ten seconds. Undo is a `PATCH` like any other, so it can meet the same dialog. A field marked `x-nava-immutable` or `readOnly` gets no Undo.
 
@@ -135,7 +137,7 @@ A field's text stays in the box when its save fails, so you can try again by lea
 
 ### Masked fields
 
-The server leaves a masked field out of the record, the `PATCH` answer and the history. The page draws only what it received and shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
+The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
 
 When a save conflicts, the page looks up people's names by id only. Edited text never goes into a URL.
 
@@ -166,6 +168,9 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 |---|---|
 | Every queue state, masked columns, New ticket | `console/test/component/workspace.test.tsx` |
 | Every ticket state: conflict, Undo, resolve, work notes, history, view only | `console/test/component/ticket.test.tsx` |
+| Blank fields and the check before saving (ADR-013-E5) | `console/test/component/ticket-blank-fields.test.tsx` |
+| Save again after a `412` (ADR-013-E6) | `console/test/component/ticket-save-again.test.tsx` |
+| Resolve hidden once resolved, a failed save with a queued edit, lost write access, a hanging save | `console/test/component/ticket-s48-fixes.test.tsx` |
 | A note never becomes a reply; edited text never reaches a URL | `console/test/component/ticket-security.test.tsx` |
 | The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |
 | The queue and New ticket, in three browsers on the stub | `console/e2e/workspace-stub.spec.ts` |

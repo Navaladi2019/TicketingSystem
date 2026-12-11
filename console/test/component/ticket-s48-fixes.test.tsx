@@ -1,0 +1,85 @@
+// TICK-1528: the S48 acceptance and TICK-1520 review fixes that ride with ADR-013-E5/E6.
+import { afterEach, expect, it, vi } from "vitest"
+import { page } from "vitest/browser"
+import { focusManager } from "@tanstack/react-query"
+import { NavaProblem } from "@nava/sdk"
+
+import { fakeApi, FULFILLER_TYPE, rec, renderApp, type FakeOver } from "./harness"
+import { resolveTarget, type StateModel } from "../../src/workspace/ticket/data"
+
+vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), signIn: vi.fn(), signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn() }))
+afterEach(() => focusManager.setFocused(undefined))
+
+const URL1 = "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001"
+const settle = (ms = 700) => new Promise((r) => setTimeout(r, ms))
+const dialog = () => document.querySelector('[data-testid="conflict-dialog"]')
+const notice = () => document.querySelector('[data-testid="ticket-notice"]')?.textContent ?? ""
+const ticket = (data: Record<string, unknown> = {}, version = 1, state = "new") => ({ ...rec(1, { short_description: "A", description: "Smoke", ...data }), version, state })
+
+it("Resolve is not offered once the ticket is resolved or closed", async () => {
+  const m: StateModel = { states: ["new", "resolved", "closed"], transitions: [{ from: "new", to: "resolved" }, { from: "resolved", to: "closed" }, { from: "closed", to: "resolved" }] }
+  expect(resolveTarget(m, "new")).toBe("resolved")
+  expect(resolveTarget(m, "resolved")).toBeUndefined()
+  expect(resolveTarget(m, "closed")).toBeUndefined()
+  const { api } = fakeApi({ records: [ticket({}, 1, "resolved")] })
+  await renderApp(api, URL1)
+  await expect.element(page.getByRole("heading", { level: 1, name: "A" })).toBeVisible()
+  await expect.element(page.getByRole("button", { name: "Resolve", exact: true })).not.toBeInTheDocument()
+})
+
+it("a failed save with a second edit of the same field queued behind it opens no conflict dialog", async () => {
+  const over: FakeOver = { records: [ticket()] }
+  let release = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  let n = 0
+  over.update = async (patch) => {
+    if (++n === 1) {
+      await gate
+      throw new NavaProblem({ status: 500, code: "internal", title: "boom", detail: "" })
+    }
+    return (over.records![0] = { ...over.records![0]!, version: 2, data: { ...over.records![0]!.data, ...patch } })
+  }
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("B")
+  ;(d.element() as HTMLElement).blur()
+  await expect.poll(() => calls.update.length).toBe(1)
+  await d.fill("C")
+  ;(d.element() as HTMLElement).blur()
+  release()
+  await expect.poll(() => calls.update.length).toBe(2)
+  await settle()
+  expect(dialog()).toBeNull()
+  expect(over.records![0]!.data.description).toBe("C")
+})
+
+it("write access lost while typing: the user is told, not left with vanished text", async () => {
+  const t = { ...FULFILLER_TYPE }
+  const over: FakeOver = { types: [t], records: [ticket()] }
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("typing")
+  t.writable = t.writable!.filter((k) => k !== "description")
+  over.records![0] = ticket({}, 2)
+  const g = calls.get
+  focusManager.setFocused(false)
+  focusManager.setFocused(true)
+  await expect.poll(() => calls.get).toBeGreaterThan(g)
+  await expect.poll(notice).toContain("Description")
+})
+
+it("a save that hangs: leaving says that a save is still running", async () => {
+  const over: FakeOver = { records: [ticket()] }
+  const never = new Promise<never>(() => {})
+  over.update = () => never
+  const { api, calls } = fakeApi(over)
+  await renderApp(api, URL1)
+  const d = page.getByLabelText("Description", { exact: true })
+  await d.fill("B")
+  ;(d.element() as HTMLElement).blur()
+  await expect.poll(() => calls.update.length).toBe(1)
+  await page.getByRole("link", { name: /Back|queue/i }).first().click()
+  await expect.element(page.getByTestId("ticket-still-saving")).toBeVisible()
+})

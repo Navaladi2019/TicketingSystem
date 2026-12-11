@@ -10,6 +10,8 @@ export const GROUP2 = "22222222-2222-4222-8222-222222222222"
 export const at = "2026-12-01T10:00:00Z"
 const PAGE = 25
 const STATES = ["new", "in_progress", "resolved", "closed"]
+// The incident type's real model (internal/metadata/templates/incident.json): no way from `new` straight to `resolved`.
+const MODEL_STATES = [...STATES, "cancelled"]
 export const FULFILLER_OPS = ["read", "create", "write", "internal"]
 export const REQUESTER_OPS = ["read", "create", "write"]
 
@@ -24,6 +26,8 @@ export interface WorkspaceStub {
     records: Rec[]
     patches: { id: string; ifMatch: string; body: unknown }[]
     comments: Comment[]
+    /** Properties the policy masks from the caller: out of the record, out of readable and writable (ADR-013-E5). */
+    masked: string[]
     /** While true every PATCH answers 500 (a save that fails). */
     failPatches: boolean
     /** A second session's save: changes the record and bumps its version. */
@@ -38,6 +42,7 @@ export function workspaceApi(): WorkspaceStub {
     ops: FULFILLER_OPS,
     patches: [],
     failPatches: false,
+    masked: [],
     comments: [],
     records: Array.from({ length: 30 }, (_, i) => ({
       id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
@@ -65,7 +70,7 @@ export function workspaceApi(): WorkspaceStub {
     properties: {
       short_description: { type: "string", title: "Short description" },
       description: { type: "string", title: "Description" },
-      state: { type: "string", title: "State", enum: STATES, default: "new" },
+      state: { type: "string", title: "State", enum: MODEL_STATES, default: "new" },
       priority: { type: "integer", title: "Priority", enum: [1, 2, 3, 4] },
       requester: { type: "string", format: "uuid", title: "Requester" },
       assignee: { type: "string", format: "uuid", title: "Assignee" },
@@ -74,13 +79,14 @@ export function workspaceApi(): WorkspaceStub {
   }
   const states = {
     initial: "new",
-    states: STATES,
+    states: MODEL_STATES,
     transitions: [
       { from: "new", to: "in_progress" },
-      { from: "new", to: "resolved" },
       { from: "in_progress", to: "resolved" },
-      { from: "resolved", to: "in_progress" },
       { from: "resolved", to: "closed" },
+      { from: "resolved", to: "in_progress" },
+      { from: "new", to: "cancelled" },
+      { from: "in_progress", to: "cancelled" },
     ],
   }
   function patch(r: Rec, data: Record<string, unknown>, state: string | undefined, actor: string) {
@@ -106,7 +112,7 @@ export function workspaceApi(): WorkspaceStub {
   }
   const api: WorkspaceStub["api"] = (path, q, req) => {
     const key = String(req.headers["idempotency-key"] ?? "")
-    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ctl.ops, readable: props, writable: ctl.ops.includes("write") ? props : [] } }
+    if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ctl.ops, readable: props.filter((k) => !ctl.masked.includes(k)), writable: ctl.ops.includes("write") ? props.filter((k) => !ctl.masked.includes(k)) : [] } }
     if (path === "/api/v1/entity-types/incident") return { status: 200, body: { key: "incident", name: "Incident", version: 1, current: true, schema, states } }
     if (path === "/api/v1/records/incident" && req.method === "POST") {
       const sent = (req.body as { data: Record<string, unknown> }).data
@@ -159,7 +165,9 @@ export function workspaceApi(): WorkspaceStub {
         patch(r, b.data ?? {}, b.state, ME)
         return { status: 200, body: r }
       }
-      return { status: 200, body: r }
+      // What the caller reads: a masked property is not in the record, and a masked state reads "".
+      const seen = { ...r, data: Object.fromEntries(Object.entries(r.data).filter(([k]) => !ctl.masked.includes(k))), state: ctl.masked.includes("state") ? "" : r.state }
+      return { status: 200, body: seen }
     }
     return undefined
   }

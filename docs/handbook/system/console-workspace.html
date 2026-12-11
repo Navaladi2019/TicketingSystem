@@ -274,7 +274,7 @@
 </table>
 <p>These only decide what is drawn. The server checks every request again.</p>
 <h3 id="saving-and-the-conflict-dialog">Saving, and the conflict dialog</h3>
-<p>Every save is one <code>PATCH</code> whose <code>If-Match</code> is the version on screen. The server refuses it with <code>412</code> if the ticket has changed since. The page never retries by itself.</p>
+<p>Every save is one <code>PATCH</code> whose <code>If-Match</code> is the version on screen. The server refuses it with <code>412</code> if the ticket has changed since. The page saves again by itself at most once, and only when nothing the user is saving was changed by someone else (below).</p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">sequenceDiagram
     participant A as Fulfiller A
     participant P as Ticket page
@@ -291,11 +291,12 @@
     C--&gt;&gt;P: 200, version 6
 </pre></div></figure>
 <ul>
-<li><strong>Different fields changed:</strong> the dialog says the changes do not overlap, and <strong>Save</strong> puts yours on top of theirs.</li>
+<li><strong>Different fields changed:</strong> no dialog. After the <code>412</code> the page runs the check below, and if it passes it sends the same change again with the version it just fetched and a new <code>Idempotency-Key</code> (<a href="../../../docs/adr/ADR-013-E6-save-again-after-412.md">ADR-013-E6</a>). Both changes are kept and History lists both. A second <code>412</code> runs the check again but never saves a third time: the dialog opens.</li>
 <li><strong>The same field changed:</strong> you choose theirs or yours for each field. Choosing theirs for all of them sends nothing.</li>
 <li><strong>Discard my change</strong> sends nothing.</li>
 <li>If the ticket changes again before you save, you get the dialog again.</li>
 </ul>
+<p><strong>The check</strong> (<a href="../../../docs/adr/ADR-013-E5-blank-fields-on-the-ticket-page.md">ADR-013-E5</a>) runs before a <code>PATCH</code> that sets a field missing from the latest record (a blank field, or one the server masked, or a masked state <code>&quot;&quot;</code>), and after every <code>412</code>. It fetches the capabilities, then the record, both as new requests. The save then uses the fetched version. Order of decisions: a failed fetch saves nothing and keeps the typed text; lost access saves nothing, removes the field and tells the user; a changed value opens the dialog; otherwise the save goes ahead. This covers queued saves, <strong>Undo</strong>, <strong>Keep mine</strong>, <strong>Assign to me</strong> and the group picker.</p>
 <p>After a save, a message offers <strong>Undo</strong> for ten seconds. Undo is a <code>PATCH</code> like any other, so it can meet the same dialog. A field marked <code>x-nava-immutable</code> or <code>readOnly</code> gets no Undo.</p>
 <h3 id="resolve">Resolve</h3>
 <p>Resolve asks for a message to the requester, then does two things in this order:</p>
@@ -313,7 +314,7 @@
 <p>The page does not lose your work when you leave. While there is unsaved field text, an unsent reply, work note or Resolve message, a save running or waiting, or an open conflict, both a reload (the browser's own warning) and in-app links such as <strong>Back to the queue</strong> are held. In-app, a prompt asks <strong>Stay on the ticket</strong> or <strong>Leave and discard</strong>; it works from the keyboard (Escape stays). If the only thing pending is a save that then succeeds, the page leaves without asking. No draft is stored.</p>
 <p>A field's text stays in the box when its save fails, so you can try again by leaving the field again. A background refresh never removes a field you have typed into, unless you may no longer read it; then it is removed with a notice and its stored value is not shown.</p>
 <h3 id="masked-fields">Masked fields</h3>
-<p>The server leaves a masked field out of the record, the <code>PATCH</code> answer and the history. The page draws only what it received and shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See <a href="../security/09-acl-masks-read.html">ACL and masks on reads</a>.</p>
+<p>The server leaves a masked field out of the record, the <code>PATCH</code> answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither <code>x-nava-secret</code> nor <code>writeOnly</code> nor hidden by an <code>x-nava-rule</code> (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See <a href="../security/09-acl-masks-read.html">ACL and masks on reads</a>.</p>
 <p>When a save conflicts, the page looks up people's names by id only. Edited text never goes into a URL.</p>
 <h2 id="the-stitch-screens">The Stitch screens</h2>
 <p>The look comes from the Stitch project <code>Nava Platform — Unified UX</code>. It is private: you need to be signed in to an account that has access. Where Stitch holds two versions of a screen, both are linked.</p>
@@ -394,6 +395,18 @@
 <td><code>console/test/component/ticket.test.tsx</code></td>
 </tr>
 <tr>
+<td>Blank fields and the check before saving (ADR-013-E5)</td>
+<td><code>console/test/component/ticket-blank-fields.test.tsx</code></td>
+</tr>
+<tr>
+<td>Save again after a <code>412</code> (ADR-013-E6)</td>
+<td><code>console/test/component/ticket-save-again.test.tsx</code></td>
+</tr>
+<tr>
+<td>Resolve hidden once resolved, a failed save with a queued edit, lost write access, a hanging save</td>
+<td><code>console/test/component/ticket-s48-fixes.test.tsx</code></td>
+</tr>
+<tr>
 <td>A note never becomes a reply; edited text never reaches a URL</td>
 <td><code>console/test/component/ticket-security.test.tsx</code></td>
 </tr>
@@ -447,7 +460,7 @@
 <h3>Invariant I5</h3><ul><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../security/index.html">Security and tenant isolation</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s19.html">S19: A record number can carry a branch or other enum code</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s46.html">S46: Console foundation: sign in, see who you are, sign out</a></li><li><a href="../stories/s47.html">S47: Requester portal: raise and follow a request</a></li><li><a href="../stories/s48.html">S48: Fulfiller workspace: pick up, note and resolve a ticket</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/console-portal.html">The requester portal</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../vision/one-authorization-layer.html">I5: One authorization layer, inside the query</a></li></ul>
 <h3>Invariant I7</h3><ul><li><a href="../security/06-opaque-tokens.html">6. Opaque tokens: cursors and idempotency keys</a></li><li><a href="../stories/go127.html">GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s47.html">S47: Requester portal: raise and follow a request</a></li><li><a href="../stories/s48.html">S48: Fulfiller workspace: pick up, note and resolve a ticket</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../system/console-portal.html">The requester portal</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/tenant-theme.html">The tenant theme</a></li><li><a href="../vision/idempotent-side-effects.html">I7: Every side effect is idempotent</a></li><li><a href="../workflows/audit-seal.html">Audit sealer (audit.seal)</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 407245dba79b (2026-12-11)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 893c9819c2f7 (2026-12-11)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

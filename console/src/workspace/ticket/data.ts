@@ -1,7 +1,7 @@
 // The ticket page's data and its pure rules (S48, ADR-013 D8): the published state model, the legal next states,
 // and how an edit that got a 412 is merged with the record as someone else left it.
 import { useQuery } from "@tanstack/react-query"
-import { isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, type JsonSchema } from "@nava/forms-core"
 import type { components } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
@@ -34,6 +34,7 @@ export function legalNext(m: StateModel, current: string): string[] {
 const RESOLVED = ["resolved", "closed", "cancelled", "canceled"]
 /** The state "Resolve" moves to: `resolved` when it is legal, else the first legal closing state. */
 export function resolveTarget(m: StateModel, current: string): string | undefined {
+  if (RESOLVED.includes(current)) return undefined // already resolved or closed: nothing left to resolve
   const next = legalNext(m, current)
   return RESOLVED.map((s) => next.find((n) => n === s)).find((s) => s !== undefined)
 }
@@ -69,6 +70,26 @@ const mineOf = (c: Change, key: string): unknown => (key === "state" ? c.state :
 /** The keys where someone else changed the field to a value other than the one the user is saving. */
 export function conflictsOf(c: Change, current: NavaRecord): string[] {
   return changeKeys(c).filter((k) => !same(valueOf(current, k), c.base[k]) && !same(valueOf(current, k), mineOf(c, k)))
+}
+
+/**
+ * The keys of a change that the record does not hold: absent (blank or masked: the server sends neither), or, for the
+ * state, `""` (how a masked state arrives). Saving one of them first needs the E5 check (ADR-013-E5-3, E6).
+ */
+export function missingKeys(c: Change, r: NavaRecord): string[] {
+  return changeKeys(c).filter((k) => {
+    const v = valueOf(r, k)
+    return v === undefined || v === null || (v === "" && (k === "state" || k === "assignment_group"))
+  })
+}
+
+const BLANK_EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
+/** E5-1 (the schema half): a property the page has an edit control for, that is no secret and no rule hides. */
+export function blankDrawable(schema: JsonSchema, data: Record<string, unknown>): boolean {
+  if (schema["x-nava-secret"] || schema.writeOnly === true) return false
+  if (!BLANK_EDITABLE.includes(fieldKind(schema))) return false
+  const rule = parseRule(schema)
+  return !rule || ruleVisible(rule, data[rule.when.field])
 }
 
 /** The change left after the user's choices: "theirs" drops that key; the rest is kept, now based on the current record. */
