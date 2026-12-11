@@ -112,6 +112,9 @@ roles:
       # TICK-1451 (ADR-013-A1): a person's own time zone. UPDATE leaves out tenant_id,
       # principal_id and principal_kind, so a row cannot move to another principal. No DELETE.
       principal_preferences: { SELECT: [], INSERT: [], UPDATE: [time_zone, updated_at] }
+      # TICK-1406 (ADR-007-A2 A2-5): a tenant admin's brand theme. UPDATE leaves out tenant_id and
+      # created_at. No DELETE: a theme is cleared by writing an empty one.
+      tenant_theme: { SELECT: [], INSERT: [], UPDATE: [body, version, updated_at] }
       groups: { SELECT: [] }
       group_members: { SELECT: [] }
       org_units: { SELECT: [] }

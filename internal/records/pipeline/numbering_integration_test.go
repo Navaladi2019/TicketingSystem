@@ -241,6 +241,7 @@ func TestIncidentTransitions(t *testing.T) {
 		"in_progress": {"in_progress"},
 		"resolved":    {"in_progress", "resolved"},
 		"closed":      {"in_progress", "resolved", "closed"},
+		"cancelled":   {"cancelled"},
 	}
 	cases := []struct {
 		from, to string
@@ -262,6 +263,15 @@ func TestIncidentTransitions(t *testing.T) {
 		{"in_progress", "in_progress", true},
 		{"resolved", "resolved", true},
 		{"closed", "closed", true},
+		{"new", "cancelled", true},
+		{"in_progress", "cancelled", true},
+		{"resolved", "cancelled", false},
+		{"closed", "cancelled", false},
+		{"cancelled", "new", false},
+		{"cancelled", "in_progress", false},
+		{"cancelled", "resolved", false},
+		{"cancelled", "closed", false},
+		{"cancelled", "cancelled", true},
 	}
 	// The table covers every ordered pair of the template's states.
 	if n := len(tmpl.States.States); len(cases) != n*n {
@@ -300,7 +310,7 @@ func TestIncidentTransitions(t *testing.T) {
 		})
 	}
 
-	for _, s := range []string{"in_progress", "resolved", "closed"} {
+	for _, s := range []string{"in_progress", "resolved", "closed", "cancelled"} {
 		_, err := write(ctx, e, p, f.id, cmd(pipeline.OpCreate, uuid.Nil, 0, map[string]any{"short_description": "x", "state": s}))
 		var ill *pipeline.ErrIllegalTransition
 		if !errors.As(err, &ill) || *ill != (pipeline.ErrIllegalTransition{To: s}) {

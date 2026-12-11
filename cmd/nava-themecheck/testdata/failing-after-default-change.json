@@ -1,0 +1,4 @@
+[
+  {"tenant": "acme", "theme": {"light": {"color-accent": "#0b5cad"}}},
+  {"tenant": "umbrella", "theme": {"light": {"color-bg": "#191c1e"}, "dark": {"color-surface": "#ffffff"}}}
+]

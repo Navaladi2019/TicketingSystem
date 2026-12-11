@@ -64,12 +64,12 @@ func TestInternalOp(t *testing.T) {
 
 func TestValidOp(t *testing.T) {
 	t.Parallel()
-	for _, op := range []string{authz.OpRead, authz.OpWrite, authz.OpInternal} {
+	for _, op := range []string{authz.OpRead, authz.OpWrite, authz.OpInternal, authz.OpTransition} {
 		if !authz.ValidOp(op) {
 			t.Errorf("ValidOp(%q) = false", op)
 		}
 	}
-	for _, op := range []string{"", "internals", "Internal", "READ", "admin"} {
+	for _, op := range []string{"", "internals", "Internal", "READ", "admin", "transitions", "transition:new"} {
 		if authz.ValidOp(op) {
 			t.Errorf("ValidOp(%q) = true", op)
 		}

@@ -69,6 +69,8 @@ The rest of the row is unchanged: `INSERT` on `tenants` and `tenant_identity_bin
 |---|---|---|---|
 | RS8 | `nava_onboard`, bound to tenant A, can read A's `active` row: `id`, `state`, `onboarding_request_hash`, `created_at`. No other row, no other tenant. Severity Info: not an isolation finding (Security, round 1). | Security & Multi-Tenancy Reviewer | `tenants` gains a column `nava_onboard` must not see (narrow the `SELECT` grant to columns); or onboarding stops running inside `InTenantTx(tenant)`; or T21 lets the caller influence `app.tenant_id`. |
 
+> **Amended by [[ADR-018-abandon-failed-onboarding]] D11:** the condition below now has one exception. An operator route may take the tenant id from its request, after the operator token is verified; it parses the id once and uses that value throughout. `POST /tenants` still derives its id on the server. This answers RS8's last revisit trigger, which is now: a route reachable by a tenant lets its caller influence `app.tenant_id`.
+
 **Condition (T21, Security round 1).** "Own row" holds only while the caller cannot choose `app.tenant_id`. The onboarding tenant id is derived on the server, as D-P11 fixes it (`UUIDv5(operator principal + Idempotency-Key)`), and is never taken from the request body, path, query string or a header. T21 carries one adversarial test: operator 2 replays operator 1's Idempotency-Key, gets a different tenant id, and sees 0 rows. The Security & Multi-Tenancy Reviewer holds T21's review to this.
 
 ## Recorded dissent

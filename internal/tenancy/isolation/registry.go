@@ -494,6 +494,14 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("principal_preferences: the worker reads tenant B's preference", "nava_worker", Denied,
 			"SELECT time_zone FROM principal_preferences WHERE tenant_id = $1", TenantB),
+		sql("tenant_theme: read tenant B's theme", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_theme WHERE tenant_id = $1", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("tenant_theme: tenant A changes tenant B's theme", "nava_app", Denied,
+			"UPDATE tenant_theme SET version = version + 1 WHERE tenant_id = $1", TenantB),
+		// refused (0 rows; Denied probe, always rolled back)
+		sql("tenant_theme: the worker reads tenant B's theme", "nava_worker", Denied,
+			"SELECT body FROM tenant_theme WHERE tenant_id = $1", TenantB),
 		sql("tenants: read tenant B", "nava_app", OwnRowsOnly,
 			"SELECT id FROM tenants WHERE id = $1", TenantB),
 		// platform-entry: refused (42501 or 0 rows; Denied probe, always rolled back)

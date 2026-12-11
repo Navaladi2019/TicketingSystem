@@ -131,6 +131,8 @@ type plannedPolicy struct {
 	name string
 	tree pnode
 	err  error
+	// to is the policy's target states, for OpTransition (AllowsTo).
+	to []string
 	// named are the conditions the policy reaches, first reach first, each
 	// once, with its folded tree: the explainer's trace.
 	named []namedTree
@@ -206,19 +208,25 @@ func newPlanner(d Document, p identity.Principal) *planner {
 
 func (pl *planner) policy(np NamedPolicy) plannedPolicy {
 	e := pl.node(np.When)
+	// e may be a memoized condition that other policies share, so this
+	// policy's own problem is never written to it.
+	rule := e.rule
+	if rule == "" {
+		_, rule = toProblem(np.Ops, np.To != nil, len(np.To))
+	}
 	switch {
-	case e.rule != "":
+	case rule != "":
 	case e.depth > MaxDepth:
-		e.rule = RuleDepthExceeded
-	case e.leaves > MaxPolicyLeaves:
-		e.rule = RulePolicyLeavesExceeded
+		rule = RuleDepthExceeded
+	case e.leaves+len(np.To) > MaxPolicyLeaves:
+		rule = RulePolicyLeavesExceeded
 	case underSets(np.When, pl.conds) > MaxUnderSets:
-		e.rule = RuleUnderSetsExceeded
+		rule = RuleUnderSetsExceeded
 	}
-	if e.rule != "" {
-		return plannedPolicy{name: np.Name, err: &PlanError{Policy: np.Name, Rule: e.rule}}
+	if rule != "" {
+		return plannedPolicy{name: np.Name, to: np.To, err: &PlanError{Policy: np.Name, Rule: rule}}
 	}
-	return plannedPolicy{name: np.Name, tree: e.tree, named: e.named}
+	return plannedPolicy{name: np.Name, tree: e.tree, to: np.To, named: e.named}
 }
 
 func invalid(rule string) *expansion { return &expansion{rule: rule} }
