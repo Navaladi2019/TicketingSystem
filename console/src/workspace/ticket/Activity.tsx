@@ -59,6 +59,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
   const items = blocked ? [] : (q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => c.visibility === "public" || (canInternal && c.visibility === "internal"))
   const names = usePrincipalNames(items.map((c) => c.author_id), tenantId)
   React.useEffect(() => onDirty(body.trim() !== ""), [body, onDirty])
+  React.useEffect(() => () => onDirty(false), [onDirty])
   const add = useMutation({
     mutationFn: async (v: { text: string; visibility: "public" | "internal" }) => {
       key.current ??= globalThis.crypto.randomUUID()
