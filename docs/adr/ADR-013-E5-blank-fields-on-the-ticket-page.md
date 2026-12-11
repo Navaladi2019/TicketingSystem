@@ -15,7 +15,7 @@ deciders: "Solution Architect (author). Review requested: Technical Architect; S
 
 # ADR-013 erratum E5: blank fields on the ticket page
 
-> **Status: PROPOSED** on 2026-12-11 by the Solution Architect (TICK-1371).
+> **Status: PROPOSED** on 2026-12-11 by the Solution Architect (TICK-1371, PR #1259).
 >
 > **Invariants source.** The project description lists no invariants, so this is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1.
 
