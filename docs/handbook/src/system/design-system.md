@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
 adrs: [ADR-013, ADR-007-A2, ADR-007-E1]
-stories: [S46, S47]
+stories: [S46, S47, S51]
 ---
 
 Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381).
@@ -21,7 +21,7 @@ One JSON file, `tokens/src/nava.tokens.json`, holds every value. It is the only 
 |---|---|---|
 | `tokens/dist/tokens.css` | `@nava/tokens/tokens.css` | The console: every token as a CSS property |
 | `tokens/dist/tailwind.css` | `@nava/tokens/tailwind.css` | The console: the Tailwind v4 theme, all aliases of the properties |
-| `tokens/dist/fallbacks.ts` | `@nava/tokens/fallbacks` | Made for the widget: the light values, for a host page that sets no token. The v1 widget does not import it yet; widget v2 will ([ADR-007-A2](../adr/adr-007-a2.md)) |
+| `tokens/dist/fallbacks.ts` | `@nava/tokens/fallbacks` | [Widget v2](../operations/requester-widget.md#styling): the light values, for a host page that sets no token. v1's `<nava-records>` does not use it |
 
 The build also writes `dist/names.json` (the list of names) and `defaults.json` (every value, light and dark).
 
