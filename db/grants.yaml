@@ -73,7 +73,7 @@ roles:
         # story that ships a "move ticket to another unit" workflow step adds
         # the grant back (ADR-010 D8).
         UPDATE: [version, schema_version, state, requester_id, assignee_id, assignment_group_id,
-                 updated_at, data, causation_origin_id, causation_depth]
+                 updated_at, data, dormant_data, causation_origin_id, causation_depth]
       # audit_log: as a writer of an audited table, its INSERT on the R10
       # columns and SELECT on the commit-check columns are generated from
       # db/audited-tables.yaml (R12, P5-11). The list below is every column
@@ -141,7 +141,8 @@ roles:
       entity_definition_versions:
         SELECT: []
         INSERT: [tenant_id, id, definition_id, version, schema, schema_sha256, fixed_columns, states, compat,
-                 published_by, published_at, number_format_id, number_format_version, number_compiled, layout]
+                 published_by, published_at, number_format_id, number_format_version, number_compiled, layout,
+                 categories, categories_sha256]
       # ACLs and shares (P3-30, TICK-615): immutable, insert-only.
       # ADR-010-A1 A1-3 (TICK-940): the one role that publishes an ACL.
       acl_versions: { SELECT: [], INSERT: [] }
@@ -304,7 +305,7 @@ roles:
         # alone: nava_app's writes reach them only through the T3 trigger.
         # Derived, not audited (db/audited-tables.yaml).
         UPDATE: [version, schema_version, state, requester_id, assignee_id, assignment_group_id,
-                 updated_at, data, causation_origin_id, causation_depth,
+                 updated_at, data, dormant_data, causation_origin_id, causation_depth,
                  px_num_1, px_num_2, px_text_1, px_text_2, px_ts_1, px_list_at]
       # ADR-004: the sealer. It reads every column but diff and diff_salt
       # (the envelope holds diff_sha256) and updates only the seal columns,

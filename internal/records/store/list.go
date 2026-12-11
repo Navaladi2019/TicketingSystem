@@ -641,8 +641,11 @@ func PageStatement(q ListQuery) (string, []any, error) {
 	}
 	if q.materialize(0) {
 		// C3: the term's rows, then sorted; acl_m keeps the alias r so the
-		// select list and the ORDER BY read as the walked form's.
-		return `WITH acl_m AS MATERIALIZED (SELECT r.* FROM records r
+		// select list and the ORDER BY read as the walked form's. It names the
+		// columns they read, so no other (dormant_data, ADR-015) is carried.
+		return `WITH acl_m AS MATERIALIZED (SELECT r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,
+       r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
+       r.data, r.causation_origin_id, r.causation_depth FROM records r
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + q.Where + keyset + `)
 SELECT r.tenant_id, r.id, r.entity_definition_id, d.key, r.version, r.schema_version, r.number, r.state,
        r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
