@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  addField, buildWhen, checkFieldKey, definitionOf, docOf, draftOf, editField, fieldOfPointer, maskDraftOf, masksOf, parseWhen,
+  addField, buildWhen, checkFieldKey, definitionOf, docOf, draftOf, editField, fieldOfPointer, isUnknownField, maskDraftOf, masksOf, parseWhen,
   policyOf, predictCompat, ruleErrors, startingDefinition, writeOutsideRead, type Doc, type Policy,
 } from "~/admin/model"
 
@@ -105,6 +105,11 @@ describe("masks", () => {
     const k = maskDraftOf(unknown)
     k.read = { groups: [G], users: [U] }
     expect(masksOf([k])[0]).toMatchObject({ extra: 1, field: "ghost", read: { users: [U] } })
+  })
+  it("a mask on an inherited key such as constructor is unknown when the schema lacks it", () => {
+    const schema = { properties: { description: { type: "string" } } }
+    expect(isUnknownField(maskDraftOf({ ...known, field: "constructor" }), schema)).toBe(true)
+    expect(isUnknownField(maskDraftOf(known), schema)).toBe(false)
   })
   it("flags a write list outside read", () => {
     expect(writeOutsideRead({ read: { groups: [], users: [] }, write: { groups: [G], users: [] } })).toBe(true)

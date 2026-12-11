@@ -197,9 +197,10 @@ function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: str
     <li className="flex flex-col gap-2 rounded-md border p-3" data-testid={`mask-${m.field}`}>
       <ErrorList lines={errors} />
       <div className="flex flex-wrap items-center gap-3">
-        {unknown ? (
+        {m.orig !== null ? (
+          // A mask the server returned keeps its field: moving it would unmask the old field. Remove it and add a new one instead.
           <span>
-            <code>{m.field}</code> <span className={tagClass}>{t("admin.mask.unknown")}</span>
+            <code>{m.field}</code> {unknown ? <span className={tagClass}>{t("admin.mask.unknown")}</span> : null}
           </span>
         ) : (
           <label className="flex items-center gap-2 text-sm">

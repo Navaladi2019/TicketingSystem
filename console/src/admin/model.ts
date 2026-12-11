@@ -396,7 +396,8 @@ export function maskDraftOf(m: unknown): MaskDraft {
 }
 
 /** A mask whose field is not a top-level property of the schema. Its field can't change and it is sent back as read. */
-export const isUnknownField = (m: MaskDraft, schema: Obj): boolean => m.orig !== null && !(m.field in properties(schema))
+/** A mask the server returned on a field `schema` doesn't have (own keys only: `constructor` is a valid field key). */
+export const isUnknownField = (m: MaskDraft, schema: Obj): boolean => m.orig !== null && !Object.hasOwn(properties(schema), m.field)
 
 /**
  * The full `masks` list of a save. Every mask is in it, edited or not; only one the admin removed

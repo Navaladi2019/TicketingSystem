@@ -47,6 +47,17 @@ it("sends the unknown mask unchanged after editing another mask", async () => {
   expect(calls.put[0]!.body.masks).toEqual([GHOST_MASK, { ...DESC_MASK, read: { groups: [], users: [] } }])
 })
 
+it("a mask from the server has no field picker; only a newly added mask gets one", async () => {
+  const { api } = adminApi(state())
+  await renderApp(api, ACCESS)
+  const desc = page.getByTestId("mask-description")
+  await expect.element(desc.getByText("description", { exact: true })).toBeVisible()
+  await expect.element(desc.getByRole("combobox", { name: "Field", exact: true })).not.toBeInTheDocument()
+  await expect.element(page.getByTestId("mask-ghost_field").getByRole("combobox", { name: "Field", exact: true })).not.toBeInTheDocument()
+  await page.getByRole("button", { name: "Add a mask" }).click()
+  await expect.element(page.getByTestId("mask-").getByRole("combobox", { name: "Field", exact: true })).toBeVisible()
+})
+
 it("an admin removes the unknown mask explicitly and only then is it left out", async () => {
   const { api, calls } = adminApi(state())
   await renderApp(api, ACCESS)
