@@ -41,7 +41,9 @@ func catDefinition(t *testing.T, extra, categories string) metadata.Definition {
 func catItems(s string) string { return `{"format":1,"field":"category","items":{` + s + `}}` }
 
 // catField is categories with one item, hardware, with one field x.
-func catField(schema string) string { return catItems(`"hardware":{"properties":{"x":` + schema + `}}`) }
+func catField(schema string) string {
+	return catItems(`"hardware":{"properties":{"x":` + schema + `}}`)
+}
 
 // catProps is n string properties <prefix>00 and up, as JSON members, those
 // from..to-1 flagged.
