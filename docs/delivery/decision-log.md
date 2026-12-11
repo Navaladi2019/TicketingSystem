@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-11: PLAN-018: ADR-018 (cancelling a failed customer setup) lands as S75 (TICK-1521), after S67](decisions/2026-12-11-plan-018-adr-018.md)
 - [2026-12-11: PLAN-017: ADR-017 (outside users) lands as S68 to S74 (TICK-1503 to TICK-1509)](decisions/2026-12-11-plan-017-adr-017.md)
 - [2026-12-11: PLAN-016: ADR-016 lands as S63 (list, TICK-1480), S67 (suspend, TICK-1488) and S65 (web screens, TICK-1482), after S53](decisions/2026-12-11-plan-016-adr-016.md)
 - [2026-12-11: PLAN-014-A2: ADR-013-A2 (the No group queue) lands as S76 (TICK-1530)](decisions/2026-12-11-plan-014-a2-adr-013-a2.md)
