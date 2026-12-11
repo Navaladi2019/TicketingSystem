@@ -105,6 +105,9 @@ Exact versions, locked in the root `package-lock.json`. `scripts/ci/check-ui-pin
 | `github.com/oapi-codegen/oapi-codegen/v2` | v2.8.0 | 3.1 codegen with ServeMux patterns; a `tool` directive, so `// indirect` in `go.mod`. `ogen` rejected (no `r.Pattern`, global otel). | TICK-94 item 13, T20 |
 | `github.com/oapi-codegen/runtime` | v1.7.0 | Runtime helpers the generated `api/api.gen.go` imports. Comes with oapi-codegen v2.8.0. | T20 |
 | `github.com/oapi-codegen/nethttp-middleware` | v1.2.0 | Request validation. The default error handler echoes values: always set our own. | TICK-94 item 13, T20 |
+| `golang.org/x/sync` | v0.24.0 | Transitive. Raised from v0.23.0 by goose in T03. | T03 (Security Reviewer, TICK-54) |
+| `golang.org/x/sys` | v0.50.0 | Direct since S62: `nava-operator` turns terminal echo off for hidden input (`unix` termios, `windows` console mode). It was already in the graph; no new module. v0.50.0 is the version `golang.org/x/net` v0.64.0 needs (TICK-1518). | TICK-1477, TICK-1518 |
+| `golang.org/x/text` | v0.43.0 | Transitive. Raised from v0.42.0 by goose in T03. | T03 (Security Reviewer, TICK-54) |
 | `golang.org/x/sync` | v0.25.0 | Transitive. Raised from v0.24.0 by x/net v0.64.0 (TICK-1518); goose raised it earlier in T03. | T03 (Security Reviewer, TICK-54) |
 | `golang.org/x/text` | v0.44.0 | Transitive. Raised from v0.43.0 by x/net v0.64.0 (TICK-1518); goose raised it earlier in T03. | T03 (Security Reviewer, TICK-54) |
 | `github.com/jackc/puddle/v2` | v2.2.3 | Transitive (pgxpool). Raised from v2.2.2 by goose in T03. | T03 (Security Reviewer, TICK-54) |
