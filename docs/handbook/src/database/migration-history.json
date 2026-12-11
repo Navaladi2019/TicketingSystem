@@ -1794,10 +1794,28 @@
     },
     {
       "file": "20261210130000_entity_definition_versions_layout_check.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c9acda9ad",
+      "date": "2026-12-10",
+      "pr": "1224",
+      "story": "",
+      "tickets": [
+        "TICK-1455"
+      ]
     },
     {
       "file": "20261210130100_entity_definition_versions_layout_check_validate.sql",
+      "on_main": true,
+      "commit": "c9acda9ad",
+      "date": "2026-12-10",
+      "pr": "1224",
+      "story": "",
+      "tickets": [
+        "TICK-1455"
+      ]
+    },
+    {
+      "file": "20261210205000_principals_hide_outside_users.sql",
       "on_main": false
     }
   ]
