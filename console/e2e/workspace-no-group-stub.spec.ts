@@ -88,7 +88,9 @@ test("S76 (stub): with the assignment group masked there is no tab, even with vi
   const s = await begin(guard, w, { groups: [GROUP], group_paths: [{ id: GROUP, path: "service-desk" }] })
   const { page } = guard
   const counts = [] as string[]
-  page.on("request", (r) => void (r.url().includes("%5Bempty%5D") || r.url().includes("[empty]")) && counts.push(r.url()))
+  page.on("request", (r) => {
+    if (r.url().includes("%5Bempty%5D") || r.url().includes("[empty]")) counts.push(r.url())
+  })
   await page.goto(s.url + "/workspace?view=none")
   await expect(page.getByTestId("queue-unavailable")).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole("tab")).toHaveCount(0)

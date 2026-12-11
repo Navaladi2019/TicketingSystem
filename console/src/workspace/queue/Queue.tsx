@@ -307,38 +307,38 @@ export function Queue({ search, onSearch }: QueueProps) {
       )}
       {unavailable ? null : (
         <div role="tabpanel" id="queue-panel" aria-labelledby={`queue-tab-${view}`} className="flex flex-col gap-4">
-      {choices.length > 0 ? (
-        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <legend className="sr-only">{t("workspace.queue.states")}</legend>
-          <span aria-hidden="true" className="text-sm text-muted-foreground">
-            {t("workspace.queue.states")}
-          </span>
-          {choices.map((s) => (
-            <label key={s} className="flex items-center gap-1.5 text-sm">
-              <input
-                type="checkbox"
-                className="size-4"
-                checked={states.includes(s)}
-                onChange={(e) => set({ states: choices.filter((c) => (c === s ? e.target.checked : states.includes(c))).join(",") })}
-              />
-              {s}
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-      <QueueTable
-          key={`${type}|${view}|${[...states].sort().join(",")}|${sort}`}
-          type={type}
-          view={view}
-          groupIds={groupIds}
-          states={states}
-          sort={sort}
-          tenantId={me.data.tenant_id}
-          readable={readable}
-          noStates={noStates}
-          onSort={(next) => set({ sort: next })}
-          onClearFilters={() => onSearch({ type, states: choices.join(","), ...(view === "none" ? { view } : {}) })}
-        />
+          {choices.length > 0 ? (
+            <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <legend className="sr-only">{t("workspace.queue.states")}</legend>
+              <span aria-hidden="true" className="text-sm text-muted-foreground">
+                {t("workspace.queue.states")}
+              </span>
+              {choices.map((s) => (
+                <label key={s} className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={states.includes(s)}
+                    onChange={(e) => set({ states: choices.filter((c) => (c === s ? e.target.checked : states.includes(c))).join(",") })}
+                  />
+                  {s}
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+          <QueueTable
+            key={`${type}|${view}|${[...states].sort().join(",")}|${sort}`}
+            type={type}
+            view={view}
+            groupIds={groupIds}
+            states={states}
+            sort={sort}
+            tenantId={me.data.tenant_id}
+            readable={readable}
+            noStates={noStates}
+            onSort={(next) => set({ sort: next })}
+            onClearFilters={() => onSearch({ type, states: choices.join(","), ...(view === "none" ? { view } : {}) })}
+          />
         </div>
       )}
     </section>
