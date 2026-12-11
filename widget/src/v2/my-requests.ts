@@ -5,12 +5,26 @@ import { V2Element, defineOnce, el } from "./base.ts";
 /** States that read as "closed". Tenant states carry no category yet (ADR-007-A2 RR-A2-2), so this is presentation only: colour plus dot plus the word. */
 const CLOSED = new Set(["resolved", "closed", "cancelled", "canceled", "done", "completed", "rejected"]);
 
-/** Substitutes `{record_id}`. Only a relative path or an http(s) URL is accepted: a `javascript:` or `data:` template would run as the host's script. */
+const PROBE = "https://href-probe.invalid";
+
+/**
+ * Substitutes `{record_id}` and accepts the result only if the URL parser agrees it is safe: a relative path on the host's own origin, or an http(s) URL.
+ * Checking the raw string is not enough: the parser drops tabs, CR, LF and leading C0 controls and reads "\\" as "/" (`java<TAB>script:`, `/\\evil.test`).
+ * So control characters and backslashes are refused outright, and the rest is parsed with `new URL()` and its result checked.
+ */
 export function hrefFor(template: string, recordId: string): string | undefined {
   const href = template.replaceAll("{record_id}", encodeURIComponent(recordId));
-  const scheme = /^\s*([a-z][a-z0-9+.-]*):/i.exec(href);
-  if (scheme && !/^https?$/i.test(scheme[1]!)) return undefined;
-  if (href.trimStart().startsWith("//")) return undefined; // protocol-relative: another origin by accident
+  if (/[\u0000-\u0020\u007f-\u009f\\\\]/.test(href)) return undefined;
+  let url: URL;
+  try {
+    url = new URL(href, PROBE);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  // A template with no scheme of its own must stay on the host's origin: "//evil.test/x" would not.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(href);
+  if (!hasScheme && url.origin !== PROBE) return undefined;
   return href;
 }
 

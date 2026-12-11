@@ -69,10 +69,14 @@ One single-file ES module, `nava-widget.<version>.js`, defines `<nava-records>` 
 <script type="module" src="https://api.example.com/embed/v2/nava-widget.<version>.js" integrity="sha384-…" crossorigin="anonymous"></script>
 <nava-my-requests base-url="https://api.example.com" entity="ticket" href-template="/support/{record_id}"></nava-my-requests>
 <nava-raise base-url="https://api.example.com" entity="ticket"></nava-raise>
-<script>
-  for (const el of document.querySelectorAll("nava-my-requests, nava-raise")) el.getToken = () => hostSession.freshAccessToken();
-  document.addEventListener("nava-open", (e) => { e.preventDefault(); router.go(`/support/${e.detail.record_id}`); });
-</script>
+<script type="module" src="/my-page.js"></script> <!-- an external file: the CSP we require blocks inline script -->
+```
+
+`my-page.js`:
+
+```js
+for (const el of document.querySelectorAll("nava-my-requests, nava-raise")) el.getToken = () => hostSession.freshAccessToken();
+document.addEventListener("nava-open", (e) => { e.preventDefault(); router.go(`/support/${e.detail.record_id}`); });
 ```
 
 | Element | Attributes | Behaviour |
