@@ -345,7 +345,7 @@
           - page: adr/adr-013-a1.md
             label: "A1: per-user display time zone; business time uses a calendar zone"
           - page: adr/adr-013-a2.md
-            label: "A2: the No group queue (proposed)"
+            label: "A2: the No group queue"
           - page: adr/adr-013-e1.md
             label: "E1: tenant display name, versioned tenant settings (If-Match)"
           - page: adr/adr-013-e2.md

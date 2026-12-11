@@ -24,11 +24,13 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style>
 </head><body><main>
-<span class="pill">PROPOSED · 2026-12-11</span> <span class="src">ADR-013-A2 · issue TICK-1529 · amends ADR-013 D8 (the screens)</span>
+<span class="pill">ACCEPTED · 2026-12-11</span> <span class="src">ADR-013-A2 · issue TICK-1529 · amends ADR-013 D8 (the screens) · PR #1263</span>
 
 <h1>Make sure someone sees every new ticket</h1>
 
-<blockquote><b>Decision proposed.</b> Give support staff a second view of their queue, called <b>No group</b>, listing tickets that no team has yet. Let administrators pass such a ticket to any team. Don't send tickets to a team automatically until a customer sets that up.</blockquote>
+<blockquote><b>Status: accepted</b> on 2026-12-11 by the Solution Architect. The security reviewer approved. The technical architect asked for one change, to keep the list fast, and it is in.</blockquote>
+
+<blockquote><b>Decision.</b> Give support staff a second view of their queue, called <b>No group</b>, listing tickets that no team has yet. Let administrators pass such a ticket to any team. Don't send tickets to a team automatically until a customer sets that up.</blockquote>
 
 <h2>In plain words</h2>
 <dl>
@@ -77,7 +79,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <ul>
 <li>The <b>No group</b> view, and a way for it to ask the server for tickets with no team.</li>
 <li>For administrators, a list of all the customer's teams on the ticket page. Today they can choose only teams they belong to.</li>
-<li>A small fix: a customer's automatic rule that names a deleted team now fails at once, instead of retrying for about six minutes.</li>
+<li>A small fix: a customer's automatic rule that names a deleted team now fails at once, instead of retrying for about four minutes.</li>
 <li>A setup guide that tells administrators to watch the view, and how to add automatic rules.</li>
 </ul>
 
@@ -92,8 +94,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>Evidence</h2>
 <ul>
 <li>The acceptance test for the support workspace found the problem: a ticket raised in the portal wasn't in the queue.</li>
-<li>Reading the code confirmed the cause and both reasons against automatic sending. Nothing was run for this decision, and no tests are written yet.</li>
-<li>We expect the view to be fast, because an existing database index already keeps these tickets together and in order. A test must confirm that.</li>
+<li>Reading the code confirmed the cause and both reasons against automatic sending. No tests are written yet; the decision record lists what the change must pass.</li>
+<li>The technical architect tried the list on 200,000 made-up tickets. As first written, it could read through nearly all of them to show one page. With a small change to how the list is sorted, it reads only the tickets it needs, so that change is now part of the decision.</li>
 </ul>
 
 <h2>Invariants</h2>
