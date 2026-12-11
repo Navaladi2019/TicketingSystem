@@ -57,7 +57,11 @@ func serve(log *slog.Logger, next http.Handler, w http.ResponseWriter, r *http.R
 				keep[http.CanonicalHeaderKey(k)] = v
 			}
 		}
+		noStore := h.Get("Cache-Control") == "no-store" // a safe-by-default policy, not a response detail
 		clear(h)
+		if noStore {
+			keep.Set("Cache-Control", "no-store")
+		}
 		for k, v := range keep {
 			h[k] = v
 		}

@@ -65,7 +65,20 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 			console.ServeHTTP(w, r)
 		})
 	}
-	return httpobs.Middleware(log, tel, h), nil
+	return httpobs.Middleware(log, tel, noStoreAPI(h)), nil
+}
+
+// noStoreAPI sends Cache-Control: no-store on every response under /api/,
+// errors and routing refusals included, so a browser never keeps ticket data
+// in its disk cache after sign-out. It is the only place this is set for the
+// API; the console and embed bundles keep their own caching.
+func noStoreAPI(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.EscapedPath(), "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // WithConsole serves the browser console (consolebundle.Handler) at every

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -96,3 +97,7 @@ func CallerTimeZoneErr(ctx context.Context, pool *pgxpool.Pool, p identity.Princ
 	_, _, _, _, err = h.callerNames(ctx, p)
 	return errors.Is(err, errTenantTimeZoneMissing), err
 }
+
+// NoStoreAPI exposes the Cache-Control wrapper so a test can drive statuses
+// the real routes reach only with a database (TICK-1527).
+func NoStoreAPI(h http.Handler) http.Handler { return noStoreAPI(h) }
