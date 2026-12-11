@@ -6,7 +6,8 @@ import { styleSheetV2 } from "./styles.ts";
 
 
 export { BaseElement, defineOnce };
-export type GetToken = () => Promise<string>;
+/** `rejected` is the token the API just refused (a 401): the host must not return it again. */
+export type GetToken = (ctx?: { rejected: string }) => Promise<string>;
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, part?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -56,11 +57,13 @@ export abstract class V2Element extends BaseElement {
 
   protected get client(): NavaClient | undefined {
     if (!this.#client && this.getAttribute("base-url")) {
-      // Reads the current getToken on every call, so replacing the function never needs a new client.
-      this.#client = createClient({
+      // Reads the current getToken on every call, so replacing the function never needs a new client. A client is tied to its session: once
+      // cleared it is no longer `this.#client`, so a 401 retry still in flight can never fetch the next user's token and re-send this user's request.
+      const client: NavaClient = createClient({
         baseUrl: this.getAttribute("base-url")!,
-        getToken: () => (this.#getToken ? this.#getToken() : Promise.reject(new Error("getToken was cleared"))),
+        getToken: (ctx) => (this.#client === client && this.#getToken ? this.#getToken(ctx) : Promise.reject(new Error("getToken was cleared"))),
       });
+      this.#client = client;
     }
     return this.#client;
   }
