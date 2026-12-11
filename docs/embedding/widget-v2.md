@@ -10,7 +10,7 @@ One script, served by nava-core next to v1:
 |---|---|
 | Module | `https://<nava-core>/embed/v2/nava-widget.<version>.js` |
 | SRI hashes | `https://<nava-core>/embed/v2/manifest.json` (`{versions: [{version, file, integrity}]}`) |
-| Elements | `<nava-records>` (v1, unchanged), `<nava-my-requests entity [href-template]>`, `<nava-raise entity>` |
+| Elements | `<nava-records>` (v1, unchanged), `<nava-my-requests entity [href-template]>`, `<nava-raise entity>`, `<nava-request entity record-id>` |
 | v1 | `/embed/v1/` is still served, for one major version |
 
 The module is one file with no dynamic `import()`, so the SRI hash covers all of it. It works in any framework, and importing it on a server (Next.js, Nuxt, Angular SSR) does not throw: elements register only where `customElements` exists.

@@ -131,7 +131,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 
 ## Related
 
-- [The console](console.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model)
+- [The console](console.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
 - [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)
