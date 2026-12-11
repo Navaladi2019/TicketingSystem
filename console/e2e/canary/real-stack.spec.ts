@@ -6,10 +6,11 @@ import { expect, test } from "@playwright/test"
 import { signInRequester } from "../portal/stack.ts"
 import { seedCanary, registeredScreens, walk } from "./harness.ts"
 import { realCanaryStack, REAL_TYPE } from "./real-stack.ts"
-import { TEST_ONLY_ROUTE } from "./screens.ts"
+import "./screens.ts"
 
-// The test-only route is not in the production bundle nava-core serves: it is left out of this run, by name.
-const portalScreens = () => registeredScreens().filter((s) => s.name !== TEST_ONLY_ROUTE)
+// This run signs in as a requester, who has no workspace: portal screens only. The workspace and admin screens on the
+// real stack are TICK-1389. The test-only route is not in the bundle nava-core serves.
+const portalScreens = () => registeredScreens().filter((s) => s.name.startsWith("portal:"))
 
 test("CI-C5 canary (real stack): the requester's walk of the portal screens is green", async ({ page }) => {
   test.setTimeout(180_000)

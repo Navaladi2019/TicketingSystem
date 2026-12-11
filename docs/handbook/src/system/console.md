@@ -4,18 +4,18 @@ section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
 adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
-stories: [S46, S47, S57, S58]
+stories: [S46, S47, S48, S57, S58]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
 tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). S48 (workspace) and S49 (admin) follow.
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)), on its story branch. S49 (admin) follows.
 
 ## In plain words
 
-The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal; the workspace and admin areas are still empty. The side menu shows only the areas your role may use.
+The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal and S48 the workspace; the admin area is still empty. The side menu shows only the areas your role may use.
 
 There is no separate web server. `nava-core`, the API service, serves the app from files built into its binary, on the same address as the API. The app talks only to the public API and to Keycloak.
 
@@ -121,6 +121,7 @@ The design source is the private Stitch project [`Nava Platform — Unified UX`]
 | Screens | Where described |
 |---|---|
 | The portal (S47), with its Stitch links | [The requester portal](console-portal.md#the-stitch-screens) |
+| The workspace (S48), with its Stitch links | [The fulfiller workspace](console-workspace.md#the-stitch-screens) |
 | The shell (S46): side menu, header, account menu with sign out and switch tenant | this page |
 | The door states (S46): signed out, session ended, no access, a failed callback, a token bound to several tenants. One centred 440 px card. | [Console sign-in](../security/13-console-sign-in.md) |
 | The shared states (S46): forbidden (403), not found (404), update available, offline or server error, `412` conflict, `field_not_ready` | this page |
@@ -171,7 +172,7 @@ A screen depends only on the interface in `console/src/drafts/<name>/client.ts`.
 
 ## Related
 
-- [The requester portal](console-portal.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
+- [The requester portal](console-portal.md), [The fulfiller workspace](console-workspace.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
 - [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md), [ADR-013-A1](../adr/adr-013-a1.md)
 
 [Back to the system map](index.md)
