@@ -68,6 +68,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's live groups (tenant admin)
+         * @description Every live group of the caller's tenant, for the ticket page's group picker: `{id, path}` with the path relative to the tenant root and a leading `/`, sorted bytewise by path. At most 1,000 items; `truncated` is true when there are more. A removed group is absent, and so is another tenant's. Tenant admins only: anyone else, including a member of a subgroup of `admins` and any caller of a tenant with no `admins` group, gets 403 `forbidden`. There are no parameters. Read-only: it writes no audit or outbox row.
+         */
+        get: operations["listGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operator/tenants": {
         parameters: {
             query?: never;
@@ -640,7 +660,7 @@ export interface paths {
         };
         /**
          * List the records of an entity type the caller may read
-         * @description Returns only the records the entity type's published ACL lets the caller read (no ACL: none), with a `total` counted under the same predicate, so a record the caller cannot read is in neither the page nor `total`. Each item is shaped by the caller's field masks as getRecord's body is. Filters: `filter[<property>]=v` (equal) and `filter[<property>][in]=a,b` on a property mapped to a fixed column or a top-level scalar `data` property. `sort=<property>` or `sort=-<property>` on a property mapped to a fixed column, or on `created_at` or `updated_at`; the default is `-updated_at`; ties break on `id`. There is no sort on `data`. Only sorts on `created_at`, `updated_at` and `state` are index-ordered (answered by an index scan, no `Sort`) and inside the list p95 target. A sort on `assignee`, `requester` or `assignment_group` is allowed but is outside that target and may pay for a `Sort`; filtering on those columns stays index-ordered through the access-path indexes. A filter on a `data` property is checked in this order (ADR-006 D6): masked is 400 `masked_field`; not flagged `x-nava-filterable` in the entity type is 400 `field_not_filterable`; flagged but still being indexed is 422 `field_not_ready`, whose body carries `index_progress` (a whole percentage, 0 to 100) and nothing else about the field; ready is answered from the field's typed side table inside the same statement as the page and `total`. Operators on a ready field: `filter[f]=v` (`eq`) and `filter[f][in]=a,b` (at most 100 values) for every type, and `filter[f][lt]`, `[lte]`, `[gt]`, `[gte]` for number and timestamp fields. A value is parsed as the index stores it (a finite number, `true` or `false`, an RFC 3339 date-time with an offset or a `YYYY-MM-DD` day, a text of at most 2,000 bytes); a value of the wrong type, an operator the type does not take or more than 100 `in` values is 400 `validation_failed`. Text compares bytewise (`COLLATE "C"`). Several filters on one field (a range such as `filter[f][gte]=a&filter[f][lt]=b`) are ANDed inside one `EXISTS`, so on an array field one element must satisfy every bound (`filter[f]=1&filter[f][in]=2,3` matches nothing); the same filter key twice is 400. An unknown property, an unsortable property, a value that does not fit the fixed column's type or an unknown `filter[...]` form answers 400 `validation_failed`. A property the ACL's field masks hide from the caller, in a filter or a sort, answers 400 `masked_field` before any query runs. A `cursor` that is malformed, tampered, from another caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most 1,000 rows under the same predicate as the page. An unknown entity type gives the 404 of getRecord, byte for byte.
+         * @description Returns only the records the entity type's published ACL lets the caller read (no ACL: none), with a `total` counted under the same predicate, so a record the caller cannot read is in neither the page nor `total`. Each item is shaped by the caller's field masks as getRecord's body is. Filters: `filter[<property>]=v` (equal) and `filter[<property>][in]=a,b` on a property mapped to a fixed column or a top-level scalar `data` property. `sort=<property>` or `sort=-<property>` on a property mapped to a fixed column, or on `created_at` or `updated_at`; the default is `-updated_at`; ties break on `id`. There is no sort on `data`. Only sorts on `created_at`, `updated_at` and `state` are index-ordered (answered by an index scan, no `Sort`) and inside the list p95 target. A sort on `assignee`, `requester` or `assignment_group` is allowed but is outside that target and may pay for a `Sort`; filtering on those columns stays index-ordered through the access-path indexes. `filter[<property>][empty]=true` lists the records whose column is empty (`IS NULL`), on a property mapped to the assignment group, the assignee or the requester, and on nothing else (ADR-013-A2): `state`, a `data` property or an unknown property is 400 `validation_failed` (pointer `/filter/<property>`, rule `operator`, or `unknown`), and so is any value but `true` (rule `type`). A masked property is 400 `masked_field` as for any filter, whether or not a record matches. It is ANDed with the ACL and the other filters; with `[eq]` or `[in]` on the same property it matches nothing. The sort order is unchanged. A `cursor` of the unfiltered list is 400 `invalid_cursor`. A filter on a `data` property is checked in this order (ADR-006 D6): masked is 400 `masked_field`; not flagged `x-nava-filterable` in the entity type is 400 `field_not_filterable`; flagged but still being indexed is 422 `field_not_ready`, whose body carries `index_progress` (a whole percentage, 0 to 100) and nothing else about the field; ready is answered from the field's typed side table inside the same statement as the page and `total`. Operators on a ready field: `filter[f]=v` (`eq`) and `filter[f][in]=a,b` (at most 100 values) for every type, and `filter[f][lt]`, `[lte]`, `[gt]`, `[gte]` for number and timestamp fields. A value is parsed as the index stores it (a finite number, `true` or `false`, an RFC 3339 date-time with an offset or a `YYYY-MM-DD` day, a text of at most 2,000 bytes); a value of the wrong type, an operator the type does not take or more than 100 `in` values is 400 `validation_failed`. Text compares bytewise (`COLLATE "C"`). Several filters on one field (a range such as `filter[f][gte]=a&filter[f][lt]=b`) are ANDed inside one `EXISTS`, so on an array field one element must satisfy every bound (`filter[f]=1&filter[f][in]=2,3` matches nothing); the same filter key twice is 400. An unknown property, an unsortable property, a value that does not fit the fixed column's type or an unknown `filter[...]` form answers 400 `validation_failed`. A property the ACL's field masks hide from the caller, in a filter or a sort, answers 400 `masked_field` before any query runs. A `cursor` that is malformed, tampered, from another caller or query, or for another sort answers 400 `invalid_cursor`. `total` counts at most 1,000 rows under the same predicate as the page. An unknown entity type gives the 404 of getRecord, byte for byte.
          */
         get: operations["listRecords"];
         put?: never;
@@ -1098,6 +1118,17 @@ export interface components {
             items: components["schemas"]["EntityTypeSummary"][];
             /** @description Present when more entity types follow; pass it as `cursor`. */
             next_cursor?: string;
+        };
+        GroupList: {
+            items: components["schemas"]["GroupItem"][];
+            /** @description True when the tenant has more than 1,000 live groups; `items` holds the first 1,000 by path. */
+            truncated: boolean;
+        };
+        GroupItem: {
+            /** Format: uuid */
+            id: string;
+            /** @description The group's path relative to the tenant root, with a leading `/`. */
+            path: string;
         };
         MyTimeZone: {
             /** @description The caller's own IANA time zone; `null` when none is set. */
@@ -1691,6 +1722,31 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's live groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];

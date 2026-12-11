@@ -1,0 +1,26 @@
+meta {
+  name: S46.13 Tenant A's admin lists the tenant's groups
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/groups
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('items and truncated', () => expect(N.json()).to.have.all.keys('items', 'truncated'));
+  test('relative paths', () => N.json().items.forEach((g) => expect(g.path.startsWith('/')).to.eql(true)));
+}
+
+docs {
+  Live groups of the tenant only, paths relative to the tenant with a leading `/`, sorted by path; `truncated` is true past 1,000.
+}

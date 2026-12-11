@@ -35,6 +35,14 @@ type ListQuery struct {
 	// (ADR-006-A3 P-1). Only "px_list_at" with the updated_at sort is accepted.
 	OrderColumn string
 	Desc        bool
+	// LeadColumn, when set, is a column the list filters with IS NULL (ADR-013-A2
+	// A2-2): a walked page puts r.<LeadColumn> first in its ORDER BY, in the
+	// sort's direction, so the planner can walk the index that starts with it.
+	// PostgreSQL does not treat IS NULL as fixing the column. It is NULL in every
+	// row the page can return, so the order and the keyset do not change. Only
+	// the three foreign-key columns are accepted, as for SortColumn; the
+	// materialized (C3) forms ignore it.
+	LeadColumn string
 	// Keyset is a predicate over r placed after Where for the page only, with
 	// placeholders numbered after Args; KeysetArgs are its arguments.
 	Keyset     string
@@ -167,6 +175,15 @@ type CountDriver struct {
 // (col, updated_at, id) rather than (col, id): the sort indexes of state and
 // the foreign keys end in updated_at DESC, id DESC.
 func TieBreaksOnUpdatedAt(col string) bool { return col != "created_at" && col != "updated_at" }
+
+// leadable reports whether col may be ListQuery.LeadColumn.
+func leadable(col string) bool {
+	switch col {
+	case "requester_id", "assignee_id", "assignment_group_id":
+		return true
+	}
+	return false
+}
 
 // listable reports whether col is a column a list may order by.
 func listable(col string) bool {
@@ -612,6 +629,9 @@ func PageStatement(q ListQuery) (string, []any, error) {
 	if q.OrderColumn != "" && (q.OrderColumn != OrderPxListAt || q.SortColumn != "updated_at") {
 		return "", nil, fmt.Errorf("records/store: order column %q is not allowed", q.OrderColumn)
 	}
+	if q.LeadColumn != "" && !leadable(q.LeadColumn) {
+		return "", nil, fmt.Errorf("records/store: lead column %q is not allowed", q.LeadColumn)
+	}
 	ob := q.SortColumn
 	if q.OrderColumn != "" {
 		ob = q.OrderColumn
@@ -636,8 +656,13 @@ func PageStatement(q ListQuery) (string, []any, error) {
 		order += ", r.updated_at " + dir
 	}
 	order += ", r.id " + dir
+	// walkedOrder is what a walked (not materialized) page orders by.
+	walkedOrder := "r." + ob + " " + order
+	if q.LeadColumn != "" {
+		walkedOrder = "r." + q.LeadColumn + " " + dir + " " + nulls + ", " + walkedOrder
+	}
 	if branched(q) || q.UnionWhere != "" {
-		return branchedPage(q, args, keyset, order, ob), args, nil
+		return branchedPage(q, args, keyset, order, walkedOrder), args, nil
 	}
 	if q.materialize(0) {
 		// C3: the term's rows, then sorted; acl_m keeps the alias r so the
@@ -659,7 +684,7 @@ ORDER BY r.` + q.SortColumn + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), 
 JOIN entity_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.entity_definition_id
 LEFT JOIN groups g ON g.tenant_id = r.tenant_id AND g.id = r.assignment_group_id
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + q.Where + keyset +
-		` ORDER BY r.` + ob + ` ` + order + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
+		` ORDER BY ` + walkedOrder + ` LIMIT $` + fmt.Sprint(len(args)), args, nil
 }
 
 // branched reports whether q is answered branch by branch.
@@ -775,7 +800,7 @@ func (q ListQuery) materialize(i int) bool { return i < len(q.Materialize) && q.
 // branchedPage is the page statement of a branched q: one arm per branch, each
 // ordered and limited by the index it can use, merged by the outer ORDER BY
 // and LIMIT, then joined to the definition and group of the at most Limit rows.
-func branchedPage(q ListQuery, args []any, keyset, order, ob string) string {
+func branchedPage(q ListQuery, args []any, keyset, order, walkedOrder string) string {
 	limit := `LIMIT $` + fmt.Sprint(len(args))
 	cols := `r.tenant_id, r.id, r.entity_definition_id, r.version, r.schema_version, r.number, r.state,
   r.requester_id, r.assignee_id, r.assignment_group_id, r.org_unit_id, r.created_by, r.created_at, r.updated_at,
@@ -802,11 +827,11 @@ func branchedPage(q ListQuery, args []any, keyset, order, ob string) string {
 WHERE r.tenant_id = $1 AND r.entity_definition_id = $2 AND ` + pred + keyset
 			if q.materialize(i) {
 				// C3: the branch's rows, then sorted, never walked.
-				// It sorts by SortColumn, not ob: a P-1 page's rows all have px_list_at = updated_at.
+				// It sorts by SortColumn, not the walked order: a P-1 page's rows all have px_list_at = updated_at.
 				arms = append(arms, `(WITH acl_m AS MATERIALIZED (`+term+`) SELECT * FROM acl_m r ORDER BY r.`+q.SortColumn+` `+order+` `+limit+`)`)
 				continue
 			}
-			arms = append(arms, `(`+term+` ORDER BY r.`+ob+` `+order+` `+limit+`)`)
+			arms = append(arms, `(`+term+` ORDER BY `+walkedOrder+` `+limit+`)`)
 		}
 	}
 	outer := strings.NewReplacer("r.updated_at", "updated_at", "r.id", "id").Replace(order)
