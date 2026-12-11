@@ -81,6 +81,8 @@
             label: "The console (web app)"
           - page: system/console-portal.md
             label: "The requester portal"
+          - page: system/console-workspace.md
+            label: "The fulfiller workspace"
           - page: system/design-system.md
             label: "Design system"
           - page: system/keycloak.md
@@ -356,6 +358,8 @@
             label: "E4: a refused sign-in stops on an error screen"
           - page: adr/adr-013-e5.md
             label: "E5: blank fields on the ticket page"
+          - page: adr/adr-013-e6.md
+            label: "E6: save again when someone else changed only other fields"
       - page: adr/adr-014.md
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
       - page: adr/adr-015.md
@@ -367,6 +371,8 @@
         children:
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
+          - page: adr/adr-017-e2.md
+            label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
     - page: stories/index.md
@@ -452,6 +458,8 @@
             label: "Console foundation: sign in and out"
           - page: stories/s47.md
             label: "Requester portal"
+          - page: stories/s48.md
+            label: "Fulfiller workspace"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
           - page: stories/s54.md
@@ -460,6 +468,10 @@
             label: "Draft screens on mock data"
           - page: stories/s58.md
             label: "Your own time zone"
+          - page: stories/s62.md
+            label: "Onboard a tenant with one command"
+          - page: stories/s68.md
+            label: "Group sync ignores outside users"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

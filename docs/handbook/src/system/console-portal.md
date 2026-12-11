@@ -2,9 +2,9 @@
 title: "The requester portal"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/portal/SchemaForm.tsx, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
 adrs: [ADR-013, ADR-013-A1, ADR-007]
-stories: [S47, S46, S58]
+stories: [S47, S46, S48, S58]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -71,7 +71,7 @@ sequenceDiagram
 
 ## The form
 
-`@nava/forms-core` ([Design system](design-system.md#the-form-model-navaforms-core)) reads the type's JSON Schema and says which control each field gets and which SHOW/HIDE rules apply. `console/src/portal/SchemaForm.tsx` draws it.
+`@nava/forms-core` ([Design system](design-system.md#the-form-model-navaforms-core)) reads the type's JSON Schema and says which control each field gets and which SHOW/HIDE rules apply. `console/src/shared/raise/SchemaForm.tsx` draws it, here and for the workspace's [New ticket](console-workspace.md#new-ticket).
 
 | Case | What the form does |
 |---|---|
@@ -131,7 +131,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 
 ## Related
 
-- [The console](console.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model)
+- [The console](console.md), [The fulfiller workspace](console-workspace.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model)
 - [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)

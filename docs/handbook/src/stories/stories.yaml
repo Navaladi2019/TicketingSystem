@@ -453,6 +453,16 @@ stories:
     evidence:
       - docs/acceptance/S47/README.md
       - docs/acceptance/S47/fresh-stack-run.txt
+  - id: S48
+    issue: TICK-1371
+    title: "Fulfiller workspace: pick up, note and resolve a ticket"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-11
+    verdict_comment: "TICK-1371 VERDICT: ACCEPTED; story PR #1256 into main"
+    evidence:
+      - docs/acceptance/S48/README.md
+      - docs/acceptance/S48/fresh-stack-run.txt
   - id: S50
     issue: TICK-1399
     title: "A requester reopens or cancels their own request; a tenant saves its brand theme"
@@ -495,6 +505,26 @@ stories:
     evidence:
       - docs/acceptance/S58/README.md
     bruno: [S58]
+  - id: S62
+    issue: TICK-1476
+    title: "Onboard a tenant with one command"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-11
+    verdict_comment: "TICK-1476 VERDICT: ACCEPTED; story PR #1254 into main"
+    evidence:
+      - docs/acceptance/S62/README.md
+      - docs/acceptance/S62/fresh-stack-run.txt
+  - id: S68
+    issue: TICK-1503
+    title: Group sync ignores outside users
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-11
+    verdict_comment: "TICK-1503 VERDICT: ACCEPTED; story PR #1270 into main"
+    evidence:
+      - docs/acceptance/S68/README.md
+      - docs/acceptance/S68/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story
