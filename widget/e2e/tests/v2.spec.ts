@@ -87,7 +87,7 @@ test("v2: <nava-raise> creates a record and fires nava-created with ids only; no
 test("v2: markup in a title renders literally", async ({ page, request }) => {
   const evil = "<img src=x onerror=window.__pwned=1>";
   await page.route("**/api/v1/records/loan_application?*", (route) =>
-    route.fulfill({ json: { items: [{ id: "r1", number: "LA-9", version: 1, schema_version: 1, state: evil, data: { title: evil }, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }], next_cursor: null, total: 1, total_state: "exact" } }),
+    route.fulfill({ json: { items: [{ id: "r1", number: "LA-9", version: 1, schema_version: 1, state: evil, data: { applicant: evil }, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }], next_cursor: null, total: 1, total_state: "exact" } }),
   );
   await page.reload();
   await expect(page.locator('#plain [part~="row-title"]')).toHaveText(evil);
