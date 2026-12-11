@@ -4,7 +4,7 @@ id: PLAN-018
 title: Implementing ADR-018 (operator cancels a customer setup that failed halfway)
 adr: "[[ADR-018-abandon-failed-onboarding]] (ACCEPTED 2026-12-11, TICK-1486; PR #1255)"
 issue: TICK-1519
-status: PROPOSED (waiting for the Solution Architect's PLAN VERDICT on TICK-1519)
+status: APPROVED (2026-12-11, PLAN VERDICT by the Solution Architect on TICK-1519)
 date: 2026-12-11
 owner: Technical Lead
 ---
