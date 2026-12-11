@@ -73,6 +73,7 @@ EMBED_DIR := internal/embedbundle/assets
 
 .PHONY: widget-embed
 widget-embed:
-	@ls $(WIDGET_DIR)/dist/cdn/nava-records.*.js >/dev/null 2>&1 || { echo "widget-embed: no $(WIDGET_DIR)/dist/cdn/nava-records.<version>.js: run make widget-build first" >&2; exit 1; }
-	rm -f $(EMBED_DIR)/nava-records.*.js
+	@ls $(WIDGET_DIR)/dist/cdn/nava-records.*.js $(WIDGET_DIR)/dist/cdn-v2/nava-widget.*.js >/dev/null 2>&1 || { echo "widget-embed: no $(WIDGET_DIR)/dist/cdn/nava-records.<version>.js: run make widget-build first" >&2; exit 1; }
+	rm -f $(EMBED_DIR)/nava-records.*.js $(EMBED_DIR)/nava-widget.*.js
 	cp $(WIDGET_DIR)/dist/cdn/nava-records.*.js $(EMBED_DIR)/
+	cp $(WIDGET_DIR)/dist/cdn-v2/nava-widget.*.js $(EMBED_DIR)/

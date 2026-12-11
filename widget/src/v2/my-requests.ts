@@ -1,0 +1,138 @@
+import { NavaProblem } from "@nava/sdk";
+import type { NavaRecord } from "@nava/sdk";
+import { V2Element, defineOnce, el } from "./base.ts";
+
+/** States that read as "closed". Tenant states carry no category yet (ADR-007-A2 RR-A2-2), so this is presentation only: colour plus dot plus the word. */
+const CLOSED = new Set(["resolved", "closed", "cancelled", "canceled", "done", "completed", "rejected"]);
+
+/** Substitutes `{record_id}`. Only a relative path or an http(s) URL is accepted: a `javascript:` or `data:` template would run as the host's script. */
+export function hrefFor(template: string, recordId: string): string | undefined {
+  const href = template.replaceAll("{record_id}", encodeURIComponent(recordId));
+  const scheme = /^\s*([a-z][a-z0-9+.-]*):/i.exec(href);
+  if (scheme && !/^https?$/i.test(scheme[1]!)) return undefined;
+  if (href.trimStart().startsWith("//")) return undefined; // protocol-relative: another origin by accident
+  return href;
+}
+
+const titleOf = (r: NavaRecord): string => {
+  for (const k of ["title", "subject", "summary", "name"]) {
+    const v = r.data[k];
+    if (typeof v === "string" && v) return v;
+  }
+  return r.number;
+};
+
+/** True for a click that must keep its browser meaning (new tab, new window, download): Ctrl, Cmd, Shift, Alt or a non-primary button. */
+export function isModified(e: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean; button?: number }): boolean {
+  return !!(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.button ?? 0) !== 0);
+}
+
+/**
+ * `<nava-my-requests entity [href-template]>` (ADR-007-A2 A2-3, A2-7). "Mine" is `GET /me` -> `filter[requester]=<user_id>`; the server's ACL still scopes rows.
+ * A plain click or Enter on a row fires the cancelable `nava-open {entity, record_id}`. With `href-template` rows are links, followed unless the host cancels.
+ * Modified clicks never fire `nava-open`. The element never touches `location` or `history`.
+ */
+export class NavaMyRequests extends V2Element {
+  static observedAttributes = ["base-url", "entity", "href-template"];
+  #list: HTMLElement | undefined;
+  #rows = 0;
+
+  protected configProblem(): string | undefined {
+    return this.missing(["entity"]);
+  }
+
+  protected async load(current: () => boolean): Promise<void> {
+    const entity = this.getAttribute("entity")!;
+    const client = this.client!;
+    const skeleton = el("div", "skeleton");
+    skeleton.setAttribute("role", "status");
+    skeleton.setAttribute("aria-label", "Loading");
+    this.root.replaceChildren(skeleton);
+    let page;
+    try {
+      const me = await client.me.get();
+      if (!current()) return;
+      page = await client.records.listPage(entity, { filter: { requester: me.user_id } });
+    } catch (err) {
+      if (!current()) return;
+      this.#problem(err);
+      return;
+    }
+    if (!current()) return;
+    const header = el("div", "header");
+    header.append(el("h2", "title", "My requests"));
+    const list = el("ul", "list");
+    list.setAttribute("role", "list");
+    this.#list = list;
+    this.#rows = 0;
+    this.root.replaceChildren(header);
+    this.#append(entity, page.items);
+    this.root.append(this.#rows === 0 ? el("div", "empty", "You have no requests yet.") : list);
+    this.#more(entity, page.next_cursor ?? undefined, current);
+  }
+
+  #problem(err: unknown): void {
+    const p = this.emitError(err);
+    // Another tenant's entity (or one that does not exist) is the same 404: show the not-found state, with nothing that names it.
+    if (p instanceof NavaProblem && p.status === 404) this.show("empty", "Not found", "status");
+    else this.show("error-summary", p.detail || p.title || p.code, "alert");
+  }
+
+  #more(entity: string, cursor: string | undefined, current: () => boolean): void {
+    if (!cursor || this.#rows === 0) return;
+    const more = el("button", "button ghost", "Load more");
+    more.setAttribute("type", "button");
+    more.addEventListener("click", () => {
+      more.setAttribute("disabled", "");
+      void (async () => {
+        try {
+          const me = await this.client!.me.get();
+          const page = await this.client!.records.listPage(entity, { filter: { requester: me.user_id }, cursor });
+          if (!current()) return;
+          this.#append(entity, page.items);
+          this.root.replaceChildren(...Array.from(this.root.children).filter((c) => c !== more));
+          this.#more(entity, page.next_cursor ?? undefined, current);
+        } catch (err) {
+          if (!current()) return;
+          this.emitError(err);
+          more.removeAttribute("disabled");
+        }
+      })();
+    });
+    this.root.append(more);
+  }
+
+  #append(entity: string, items: readonly NavaRecord[]): void {
+    const template = this.getAttribute("href-template");
+    for (const r of items) {
+      const href = template ? hrefFor(template, r.id) : undefined;
+      const row = href ? el("a", "row") : el("button", "row");
+      if (href) row.setAttribute("href", href);
+      else row.setAttribute("type", "button");
+      const text = el("span");
+      text.append(el("span", "row-title", titleOf(r)));
+      const meta = el("span", "row-meta", ` ${r.number}`);
+      text.append(meta);
+      row.append(text);
+      if (r.state) {
+        const tone = CLOSED.has(r.state.toLowerCase()) ? "status status-closed" : "status status-open";
+        row.append(el("span", tone, r.state));
+      }
+      row.addEventListener("click", (e) => {
+        if (isModified(e as MouseEvent)) return; // the browser's own meaning: new tab, new window
+        const proceed = this.emit("nava-open", { entity, record_id: r.id }, true);
+        // A cancelled nava-open means the host handles navigation itself; a link must not also be followed.
+        if (!proceed) (e as Event).preventDefault();
+      });
+      const li = el("li");
+      li.append(row);
+      this.#list!.append(li);
+      this.#rows++;
+    }
+  }
+}
+
+defineMyRequests();
+export function defineMyRequests(): void {
+  defineOnce("nava-my-requests", NavaMyRequests);
+}

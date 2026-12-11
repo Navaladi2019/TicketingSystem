@@ -1,5 +1,6 @@
 import { createClient, NavaProblem } from "@nava/sdk";
 import type { NavaClient } from "@nava/sdk";
+import { BaseElement } from "./ssr.ts";
 import { styleSheet } from "./styles.ts";
 import { renderCreate, renderList, renderRecord } from "./views.ts";
 
@@ -17,7 +18,7 @@ export interface CreatedDetail {
  * Property: getToken (required). Events: nava-created {id, number}, nava-error {NavaProblem}.
  * The element never logs in and never keeps the token: getToken is handed to the SDK, which calls it per request.
  */
-export class NavaRecords extends HTMLElement {
+export class NavaRecords extends BaseElement {
   static observedAttributes = ["base-url", "entity", "view", "record-id"];
 
   #getToken: (() => Promise<string>) | undefined;
