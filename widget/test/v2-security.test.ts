@@ -1,7 +1,7 @@
 // Adversarial tests for the v2 elements (TICK-1408, Security & Multi-Tenancy Reviewer).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { installDom } from "./fake-dom.ts";
+import { installDom, findAll } from "./fake-dom.ts";
 
 installDom();
 const { NavaMyRequests, NavaRaise, hrefFor } = await import("../src/v2/index.ts");
@@ -48,3 +48,41 @@ for (const t of ["java\tscript:alert(1)", "java\nscript:alert(1)", "\u0001javasc
     assert.ok(u === undefined || u.origin === "https://host.test", `rendered href resolves to ${u?.href}`);
   });
 }
+
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" } });
+
+// The SDK retries a 401 by calling getToken again. After a user switch that must not be the next user's function: the server would
+// accept Alice's form as Bob's own record, in Bob's tenant.
+test("user switch: a submit still in flight is never re-sent with the next user's token", async () => {
+  const posts: string[] = [];
+  let refuse!: () => void;
+  const refused = new Promise<void>((r) => (refuse = r));
+  (globalThis as Any).fetch = async (req: Request) => {
+    if (req.method !== "POST") return reply({ key: "ticket", schema: { type: "object", properties: { title: { type: "string", title: "Title" } } } });
+    posts.push(req.headers.get("Authorization")!);
+    if (posts.length > 1) return reply({ id: "r", number: "T-1", data: {} }, 201);
+    await refused;
+    return reply({ code: "unauthenticated", title: "x", status: 401 }, 401);
+  };
+  const { el } = watchErrors(NavaRaise, async () => "alice");
+  el.connect();
+  await settle();
+  findAll(el.shadowRoot, (n) => n.tag === "input")[0]!.value = "alice's private text";
+  findAll(el.shadowRoot, (n) => n.tag === "form")[0]!.fire("submit");
+  await settle();
+  el.getToken = undefined; // the documented user switch
+  el.getToken = async () => "bob";
+  await settle();
+  refuse(); // Alice's expired token is refused only now
+  await settle();
+  assert.deepEqual(posts, ["Bearer alice"]);
+});
+
+test("after a 401 the host's getToken is told which token was refused (SDK contract)", async () => {
+  const seen: Any[] = [];
+  (globalThis as Any).fetch = async () => reply({ code: "unauthenticated", title: "x", status: 401 }, 401);
+  const { el } = watchErrors(NavaMyRequests, (async (ctx?: Any) => { seen.push(ctx); return "t"; }) as Any);
+  el.connect();
+  await settle();
+  assert.deepEqual(seen, [undefined, { rejected: "t" }]);
+});
