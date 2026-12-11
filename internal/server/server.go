@@ -44,8 +44,8 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 		// redirect /api/v1//me before CORS and authn see it (contract C2).
 		api, bundle := h, o.embedBundle
 		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.EscapedPath(), embedbundle.Prefix) {
-				r.Pattern = embedbundle.Prefix // the access log's route (httpobs)
+			if embedbundle.Owns(r.URL.EscapedPath()) {
+				r.Pattern = embedbundle.Route(r.URL.EscapedPath()) // the access log's route (httpobs): one fixed label per major version
 				bundle.ServeHTTP(w, r)
 				return
 			}

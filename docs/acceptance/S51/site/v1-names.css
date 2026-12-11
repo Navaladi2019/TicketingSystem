@@ -1,0 +1,11 @@
+/* S51 line 4 (TICK-1409): a host that still uses v1's --nava-* names (the S26 sample host's set). v2 reads them as
+   fallbacks for one major version (ADR-007-A2 A2-4): text, muted text, error colour, font, radius and spacing.
+   --nava-color-bg is deliberately not read by v2 (its meaning changed), so it has no effect here. */
+:root {
+  --nava-font-family: Georgia, "Times New Roman", serif;
+  --nava-color-text: #14532d;
+  --nava-color-muted: #7c3aed;
+  --nava-color-error: #be123c;
+  --nava-radius: 0;
+  --nava-spacing: 12px;
+}

@@ -16,7 +16,11 @@ class FakeNode {
   append(...n: FakeElement[]) { this.children.push(...n); }
   addEventListener(t: string, f: (e: unknown) => void) { this.#nodeListeners.set(t, [...(this.#nodeListeners.get(t) ?? []), f]); }
   /** Test helper: fires the listeners a user interaction would. */
-  fire(t: string) { for (const f of this.#nodeListeners.get(t) ?? []) f({ type: t, target: this }); }
+  fire(t: string, extra: Record<string, unknown> = {}): Record<string, any> {
+    const ev: Record<string, any> = { type: t, target: this, defaultPrevented: false, preventDefault() { ev.defaultPrevented = true; }, ...extra };
+    for (const f of this.#nodeListeners.get(t) ?? []) f(ev);
+    return ev;
+  }
   replaceChildren(...n: FakeElement[]) { this.children = n; }
   focus() { (globalThis as any).document.activeElement = this; }
 }
@@ -27,7 +31,18 @@ class FakeShadow extends FakeNode { adoptedStyleSheets: unknown[] = []; }
 class FakeEvent {
   type: string;
   detail: unknown;
-  constructor(type: string, init: { detail?: unknown } = {}) { this.type = type; this.detail = init.detail; }
+  bubbles: boolean;
+  composed: boolean;
+  cancelable: boolean;
+  defaultPrevented = false;
+  constructor(type: string, init: { detail?: unknown; bubbles?: boolean; composed?: boolean; cancelable?: boolean } = {}) {
+    this.type = type;
+    this.detail = init.detail;
+    this.bubbles = init.bubbles ?? false;
+    this.composed = init.composed ?? false;
+    this.cancelable = init.cancelable ?? false;
+  }
+  preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
 }
 
 class FakeHTMLElement extends FakeNode {
@@ -37,7 +52,7 @@ class FakeHTMLElement extends FakeNode {
   #listeners = new Map<string, Array<(e: FakeEvent) => void>>();
   attachShadow() { this.shadowRoot = new FakeShadow(); return this.shadowRoot; }
   override addEventListener(t: string, f: (e: any) => void) { this.#listeners.set(t, [...(this.#listeners.get(t) ?? []), f]); }
-  dispatchEvent(e: FakeEvent) { for (const f of this.#listeners.get(e.type) ?? []) f(e); return true; }
+  dispatchEvent(e: FakeEvent) { for (const f of this.#listeners.get(e.type) ?? []) f(e); return !e.defaultPrevented; }
   setAttribute(k: string, v: string) {
     const old = this.getAttribute(k);
     super.setAttribute(k, v);

@@ -462,6 +462,8 @@
             label: "Fulfiller workspace"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
+          - page: stories/s51.md
+            label: "Requester screens on your own site (in progress)"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md
@@ -492,6 +494,8 @@
       label: "Registering a host backend"
     - page: operations/embedding.md
       label: "Embedding records in your app"
+    - page: operations/requester-widget.md
+      label: "Embedding the requester screens"
     - page: operations/observability.md
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md

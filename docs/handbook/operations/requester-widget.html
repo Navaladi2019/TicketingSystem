@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embedding the requester screens (widget v2) - Nava handbook</title>
+<link rel="stylesheet" href="../assets/handbook.css">
+</head>
+<body data-root="../">
+<aside class="sidebar">
+<a class="brand" href="../index.html">Nava handbook</a>
+<div class="search"><input id="hb-q" type="search" placeholder="Search the handbook" autocomplete="off" aria-label="Search"><ul id="hb-results" hidden></ul></div>
+<nav aria-label="Sections">
+<details class="nav-group"><summary>Start here</summary><ul><li><a href="../index.html">About this handbook</a></li><li><a href="../vision/index.html">What the product is</a></li><li><a href="../vision/goals-and-non-goals.html">Goals and non-goals</a></li></ul></details><details class="nav-group"><summary>Product tour</summary><ul><li><a href="../tour/index.html">Tour at a glance</a></li><li><a href="../tour/01-onboard-a-tenant.html">1. Onboard a tenant</a></li><li><a href="../tour/02-sign-in.html">2. Sign in</a></li><li><a href="../tour/03-create-groups.html">3. Create groups</a></li><li><a href="../tour/04-add-users-to-groups.html">4. Add users to groups</a></li><li><a href="../tour/05-organisation-units.html">5. Organisation units</a></li><li><a href="../tour/06-create-an-entity-type.html">6. Create an entity type</a></li><li><a href="../tour/07-access-rules-and-masks.html">7. Access rules and masks</a></li><li><a href="../tour/08-workflows.html">8. Workflows</a></li><li><a href="../tour/09-create-and-work-with-records.html">9. Create and work with records</a></li><li><a href="../tour/10-audit.html">10. Audit</a></li></ul></details><details class="nav-group"><summary>Concepts</summary><ul><li><a href="../database/tenancy.html">Tenants</a></li><li><a href="../database/identity.html">Users and groups</a></li><li><a href="../database/entity-definitions.html">Entity types</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/comments-links.html">Comments, work notes and links</a></li><li><a href="../database/org-units.html">Org units</a></li><li><a href="../database/acl.html">Access rules and masks</a></li><li><a href="../workflows/index.html">Workflows</a></li><li><a href="../database/audit.html">Audit</a></li><li><a href="../database/embedding.html">Host apps</a></li><li><a href="../database/numbering.html">Record numbers</a></li></ul></details><details class="nav-group"><summary>How it works</summary><ul><li><details><summary><a href="../system/index.html">System map and components</a></summary><ul><li><a href="../system/core-acl.html">Record access rules</a></li><li><a href="../system/access-api.html">Access API: publish, read, explain</a></li><li><a href="../system/core-cascades.html">Cascade bounds</a></li><li><a href="../system/core-masks.html">Field masks</a></li><li><a href="../system/core-metadata.html">Metadata engine</a></li><li><a href="../system/core-numbering.html">Record numbering</a></li><li><a href="../system/core-tenancy.html">Tenant transactions</a></li><li><a href="../system/console.html">The console (web app)</a></li><li><a href="../system/console-portal.html">The requester portal</a></li><li><a href="../system/console-workspace.html">The fulfiller workspace</a></li><li><a href="../system/design-system.html">Design system</a></li><li><a href="../system/keycloak.html">keycloak</a></li><li><a href="../system/nava-core.html">nava-core</a></li><li><a href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot)</a></li><li><a href="../system/nava-groupsync.html">nava-groupsync</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../system/nava-purge.html">nava-purge</a></li><li><a href="../system/nava-relay.html">nava-relay</a></li><li><a href="../system/nava-worker.html">nava-worker</a></li><li><a href="../system/openobserve.html">openobserve</a></li><li><a href="../system/otel-collector.html">otel-collector</a></li><li><a href="../system/pgbouncer.html">pgbouncer</a></li><li><a href="../system/postgres.html">postgres</a></li><li><a href="../system/prometheus.html">prometheus</a></li><li><a href="../system/temporal-server.html">temporal-server</a></li><li><a href="../system/temporal-ui.html">temporal-ui</a></li><li><a href="../system/temporal.html">temporal (gateway)</a></li></ul></details></li><li><a href="../system/core-write-pipeline.html">The write pipeline</a></li><li><a href="../system/tenant-theme.html">The tenant theme</a></li><li><a href="../system/api-errors.html">API errors and strict JSON bodies</a></li><li><a href="../system/id-generation.html">Id generation (UUIDv7)</a></li><li><a href="../workflows/outbox-relay-worker.html">Workflows: outbox, relay, worker</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter</a></li><li><a href="../workflows/audit-seal.html">Audit sealer</a></li><li><a href="../workflows/field-index-backfill.html">Field-index backfill and removal</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill</a></li><li><details><summary><a href="../security/index.html">Security and tenant isolation</a></summary><ul><li><a href="../security/01-token.html">Token validation</a></li><li><a href="../security/02-tenant-resolution.html">Tenant resolution</a></li><li><a href="../security/03-transaction.html">Tenant transaction</a></li><li><a href="../security/04-database.html">Database: RLS, owner and roles</a></li><li><a href="../security/05-temporal.html">Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../security/06-opaque-tokens.html">Opaque tokens: cursors and idempotency keys</a></li><li><a href="../security/07-identity-boundary.html">Identity boundary and deprovisioning</a></li><li><a href="../security/08-exports-erasure.html">Audit export and erasure</a></li><li><a href="../security/09-acl-masks-read.html">ACL and field masks on the read side</a></li><li><a href="../security/10-audit-chain.html">Audit chain and offline verify</a></li><li><a href="../security/11-host-apps.html">Host apps: client gate and origins</a></li><li><a href="../security/12-integration-principals.html">Integration principals</a></li><li><a href="../security/13-console-sign-in.html">Console sign-in</a></li><li><a href="../security/accepted-risks.html">Accepted risks</a></li></ul></details></li><li><details><summary><a href="../vision/invariants.html">The invariants</a></summary><ul><li><a href="../vision/tenant-wall.html">I1 Tenant wall</a></li><li><a href="../vision/tenant-source.html">I2 Tenant source</a></li><li><a href="../vision/least-privilege-roles.html">I3 Least-privilege roles</a></li><li><a href="../vision/one-write-pipeline.html">I4 One write pipeline</a></li><li><a href="../vision/one-authorization-layer.html">I5 One authorization layer</a></li><li><a href="../vision/durable-path-outbox.html">I6 Durable path</a></li><li><a href="../vision/idempotent-side-effects.html">I7 Idempotent side effects</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8 Contracts and configuration</a></li><li><a href="../vision/bounded-cascades.html">I9 Bounded cascades</a></li></ul></details></li></ul></details><details class="nav-group"><summary>Reference</summary><ul><li><details><summary><a href="../database/index.html">Database</a></summary><ul><li><a href="../database/schema.html">Schema snapshot</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../database/migrations.html">Migration history</a></li><li><a href="../database/record-estimates.html">Record estimates</a></li><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../database/outbox.html">Outbox</a></li><li><a href="../database/workflow-state.html">Workflow state</a></li><li><a href="../database/field-index.html">Field index (filterable fields)</a></li><li><a href="../database/schema-backfill.html">Schema backfill tables</a></li></ul></details></li><li><details><summary><a href="../adr/index.html">Decisions (ADRs)</a></summary><ul><li><details><summary><a href="../adr/adr-001.html">ADR-001 Platform blueprint</a></summary><ul><li><a href="../adr/adr-001-a1.html">A1: Temporal server v1.29.7 and the workload allow-list</a></li><li><a href="../adr/adr-001-a2.html">A2: closing system-workflow and task-queue reach (F2)</a></li><li><a href="../adr/adr-001-a5.html">A5: a cascade cycle suppresses the re-start</a></li><li><a href="../adr/adr-001-a6.html">A6: audit roles and start rows not tied to a record</a></li><li><a href="../adr/adr-001-e1.html">E1: command inspection for continue-as-new</a></li><li><a href="../adr/adr-001-e3.html">E3: the onboarding role reads its own tenant row</a></li><li><a href="../adr/adr-001-e4.html">E4: when the vulnerability scan runs, and what a failure blocks</a></li><li><a href="../adr/adr-001-a7.html">A7: the vulnerability scan runs without make</a></li></ul></details></li><li><details><summary><a href="../adr/adr-002.html">ADR-002 /me shows group paths</a></summary><ul><li><a href="../adr/adr-002-e1.html">E1: a line-scoped nolint replaces the api.go exclusion</a></li></ul></details></li><li><a href="../adr/adr-003.html">ADR-003 Retiring interpreter histories</a></li><li><details><summary><a href="../adr/adr-004.html">ADR-004 Audit log and hash chain</a></summary><ul><li><a href="../adr/adr-004-a1.html">A1: only nava_audit_reader reads the raw diff</a></li><li><a href="../adr/adr-004-a3.html">A3: a platform audit log tenants can never read</a></li><li><a href="../adr/adr-004-e1.html">E1: cascade audit entries and diff_truncated</a></li><li><a href="../adr/adr-004-e2.html">E2: verifiability is computed, the trailer must agree</a></li><li><a href="../adr/adr-004-e3.html">E3: the commit-check probe is planned on every call</a></li><li><a href="../adr/adr-004-e4.html">E4: commit-check ceilings are report-only in CI</a></li><li><a href="../adr/adr-004-e5.html">E5: no FK actions on audited tables, no secrets in records</a></li><li><a href="../adr/adr-004-e6.html">E6: the E4-R1 cue is a per-model 1.2x band</a></li><li><a href="../adr/adr-004-e7.html">E7: A1 books the 10 s interval when work is pending</a></li><li><a href="../adr/adr-004-e8.html">E8: the reader also reads the chain columns</a></li><li><a href="../adr/adr-004-e9.html">E9: the audit row for a number_space_exhausted refusal</a></li><li><a href="../adr/adr-004-e10.html">E10: diff_nul_escaped joins the hash envelope</a></li><li><a href="../adr/adr-004-e11.html">E11: PA-6 is 403; the A3-8 lint allows dbtest tests</a></li></ul></details></li><li><details><summary><a href="../adr/adr-005.html">ADR-005 Record numbering</a></summary><ul><li><a href="../adr/adr-005-e1.html">E1: the first create of a type can fail between M2 and M3</a></li><li><a href="../adr/adr-005-e2.html">E2: grow is refused when a digit touches {seq:N}</a></li></ul></details></li><li><details><summary><a href="../adr/adr-006.html">ADR-006 Filterable tenant fields</a></summary><ul><li><a href="../adr/adr-006-e1.html">E1: the D9 barrier also waits on running xids at or above xmax (proposed)</a></li><li><a href="../adr/adr-006-a1.html">A1: the D13 350 ms residual follows the fan-out, not the ACL</a></li><li><a href="../adr/adr-006-a2.html">A2: the capped count runs under a 200 ms budget; total may be unknown</a></li><li><a href="../adr/adr-006-e2.html">E2: count budget 170 ms, serial count, pg_ls_tmpdir() leak check</a></li><li><a href="../adr/adr-006-e3.html">E3: SP-4 delete cost is residual R-g; slot order key adopted; no per-group merge</a></li><li><a href="../adr/adr-006-e4.html">E4: A3 results in one place; T9 bands, U1/U2/U5; R-e final scope</a></li><li><a href="../adr/adr-006-e5.html">E5: (3e) per-cell calibrated gate; band (ii) floor only</a></li><li><a href="../adr/adr-006-e6.html">E6: hidden-value page is a residual; promotion is the remedy</a></li><li><a href="../adr/adr-006-a3.html">A3: a heavy filterable field may be promoted to a typed slot column</a></li><li><a href="../adr/adr-006-a4.html">A4: all-rows callers count a single side-table filter from the value index</a></li><li><a href="../adr/adr-006-e7.html">E7: A4&#x27;s driven-count bound and plan test hold for eq only</a></li><li><a href="../adr/adr-006-a5.html">A5: OFFSET 0 keeps the 1,001-row driven count for range and in</a></li><li><a href="../adr/adr-006-a6.html">A6: the budgeted count runs beside the page, on its own count pool</a></li><li><a href="../adr/adr-006-e8.html">E8: count budget recomputed with the measured page; 170 ms holds on the leg path</a></li></ul></details></li><li><details><summary><a href="../adr/adr-007.html">ADR-007 Embedding widget and SDK</a></summary><ul><li><a href="../adr/adr-007-a1.html">A1: embedding clients always name the organization</a></li><li><a href="../adr/adr-007-a2.html">A2: requester widget v2, design tokens, tenant theme</a></li><li><a href="../adr/adr-007-e1.html">E1: the 3:1 check guards control outlines; border is decorative</a></li></ul></details></li><li><a href="../adr/adr-008.html">ADR-008 Competitive Gate in every ADR</a></li><li><details><summary><a href="../adr/adr-009.html">ADR-009 Records catch up when a default is added</a></summary><ul><li><a href="../adr/adr-009-e1.html">E1: a unique field with a default answers invalid_definition</a></li></ul></details></li><li><details><summary><a href="../adr/adr-010.html">ADR-010 Composable access rules</a></summary><ul><li><a href="../adr/adr-010-a1.html">A1: SP-2 caps, a configurable byte limit, publish as nava_app only</a></li><li><a href="../adr/adr-010-a2.html">A2: region leaf on org_unit_closure, capped count, C3 or the walk at K*</a></li><li><a href="../adr/adr-010-a3.html">A3: a concentrated type under a large subtree reads its own records (R)</a></li><li><a href="../adr/adr-010-a4.html">A4: R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010-a6.html">A6: the transition rule op (allow-only, Go-only)</a></li><li><a href="../adr/adr-010-e1.html">E1: CI-6 SQL text equal up to two named rewrites</a></li><li><a href="../adr/adr-010-e2.html">E2: a stale If-Match on the access PUT is 412, not 409</a></li><li><a href="../adr/adr-010-e3.html">E3: CI-6 rewrite (c), one-group my_groups renders scalar =</a></li><li><a href="../adr/adr-010-e4.html">E4: the region tree is kept current with partial writes</a></li></ul></details></li><li><details><summary><a href="../adr/adr-011.html">ADR-011 Inbound caller identity (webhooks, callbacks, email)</a></summary><ul><li><a href="../adr/adr-011-e1.html">E1: mtls-pinned uses tls.RequestClientCert, pin checked per request</a></li></ul></details></li><li><details><summary><a href="../adr/adr-012.html">ADR-012 AI in durable workflows (agents, A2A, own models, evals)</a></summary><ul><li><a href="../adr/adr-012-a1.html">A1: AI drafts access (never changes it), two-person approval, ACL dry run</a></li></ul></details></li><li><details><summary><a href="../adr/adr-013.html">ADR-013 Platform console frontend stack (D13)</a></summary><ul><li><a href="../adr/adr-013-a1.html">A1: per-user display time zone; business time uses a calendar zone</a></li><li><a href="../adr/adr-013-a2.html">A2: the No group queue</a></li><li><a href="../adr/adr-013-e1.html">E1: tenant display name, versioned tenant settings (If-Match)</a></li><li><a href="../adr/adr-013-e2.html">E2: every role sees the tenant time zone (Me.tenant_time_zone)</a></li><li><a href="../adr/adr-013-e3.html">E3: host-client PKCE refused on adopt, reconciled by realm-upgrade</a></li><li><a href="../adr/adr-013-e4.html">E4: a refused sign-in stops on an error screen</a></li><li><a href="../adr/adr-013-e5.html">E5: blank fields on the ticket page</a></li><li><a href="../adr/adr-013-e6.html">E6: save again when someone else changed only other fields</a></li></ul></details></li><li><a href="../adr/adr-014.html">ADR-014 Form layout in the entity definition (sections, portal steps)</a></li><li><a href="../adr/adr-015.html">ADR-015 Category fields (extra fields per category in one type)</a></li><li><a href="../adr/adr-016.html">ADR-016 Operator: list, suspend and see tenants</a></li><li><details><summary><a href="../adr/adr-017.html">ADR-017 Outside users (customers, citizens and guests raise tickets)</a></summary><ul><li><a href="../adr/adr-017-e1.html">E1: fixes from the product review</a></li><li><a href="../adr/adr-017-e2.html">E2: clean-up, audit and the admin screen</a></li></ul></details></li><li><a href="../adr/adr-018.html">ADR-018 Operator: cancel a failed setup</a></li></ul></details></li><li><details><summary><a href="../stories/index.html">Stories</a></summary><ul><li><a href="../stories/s1.html">Local stack and CI</a></li><li><a href="../stories/s2.html">Tenant isolation in queries</a></li><li><a href="../stories/s3.html">Tenant sign-in</a></li><li><a href="../stories/s4.html">Onboard a tenant</a></li><li><a href="../stories/s5.html">Group changes and deprovisioning</a></li><li><a href="../stories/s6.html">API ground rules</a></li><li><a href="../stories/s7.html">Outbox runs one workflow</a></li><li><a href="../stories/s8.html">Publish an incident type</a></li><li><a href="../stories/s9.html">Log and update an incident</a></li><li><a href="../stories/s10.html">Group-scoped access and masks</a></li><li><a href="../stories/s11a.html">Workflow interpreter on Temporal</a></li><li><a href="../stories/s11b.html">Records start workflows</a></li><li><a href="../stories/s13.html">Verify an audit export offline</a></li><li><a href="../stories/s14.html">One audit log</a></li><li><a href="../stories/s15.html">Audit hash chain</a></li><li><a href="../stories/s16.html">Export and prove the audit log</a></li><li><a href="../stories/s17.html">Record numbers during counter moves</a></li><li><a href="../stories/s18.html">Number formats on ticket types</a></li><li><a href="../stories/s19.html">Branch codes in record numbers (in progress)</a></li><li><a href="../stories/s21.html">Filter on flagged fields</a></li><li><a href="../stories/s21b.html">Watch slow filtered lists (in progress)</a></li><li><a href="../stories/s21c.html">40% filter under a row rule in 350 ms (in progress)</a></li><li><a href="../stories/s22.html">Unflag fields, raise the limit</a></li><li><a href="../stories/s23.html">Host apps call the API</a></li><li><a href="../stories/s24.html">Host backends as integration principals</a></li><li><a href="../stories/s26.html">Records on another company&#x27;s page</a></li><li><a href="../stories/s29.html">Old records get a new default</a></li><li><a href="../stories/s21d.html">Promote a field to a filter slot (in progress)</a></li><li><a href="../stories/s12.html">Comments, work notes and links (in progress)</a></li><li><a href="../stories/hb2.html">Handbook v2: vision and product tour</a></li><li><a href="../stories/s25.html">Install the TypeScript SDK</a></li><li><a href="../stories/s27.html">CI checks the Competitive Gate and the configuration surface</a></li><li><a href="../stories/s30.html">Compose access rules from named conditions</a></li><li><a href="../stories/s31.html">Tickets in my region (org units)</a></li><li><a href="../stories/s32.html">A workflow step checks a named policy</a></li><li><a href="../stories/go127.html">Go 1.27, UUIDv7 ids and strict JSON</a></li><li><a href="../stories/s28.html">Time to the first workflow-routed record (X1a)</a></li><li><a href="../stories/s33.html">Onboarding leaves a platform-only audit record</a></li><li><a href="../stories/s46.html">Console foundation: sign in and out</a></li><li><a href="../stories/s47.html">Requester portal</a></li><li><a href="../stories/s48.html">Fulfiller workspace</a></li><li><a href="../stories/s50.html">Requester actions and brand theme</a></li><li><a href="../stories/s51.html">Requester screens on your own site (in progress)</a></li><li><a href="../stories/s54.html">Form layout of a record type</a></li><li><a href="../stories/s57.html">Draft screens on mock data</a></li><li><a href="../stories/s58.html">Your own time zone</a></li><li><a href="../stories/s62.html">Onboard a tenant with one command</a></li><li><a href="../stories/s68.html">Group sync ignores outside users</a></li></ul></details></li><li><a href="../benchmarks/index.html">Benchmarks and budgets</a></li><li><a href="../glossary/index.html">Glossary</a></li></ul></details><details class="nav-group" open><summary>Operations</summary><ul><li><a href="../operations/index.html">Operations overview</a></li><li><a href="../operations/local-stack.html">Local stack</a></li><li><a href="../operations/go-toolchain.html">Go toolchain and setup</a></li><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../operations/host-apps.html">Registering a host app</a></li><li><a href="../operations/host-backends.html">Registering a host backend</a></li><li><a href="../operations/embedding.html">Embedding records in your app</a></li><li class="current"><a href="../operations/requester-widget.html" aria-current="page">Embedding the requester screens</a></li><li><a href="../operations/observability.html">Traces, logs and metrics</a></li><li><a href="../operations/acl-document-limit.html">Access document size limit</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li><li><a href="../operations/listeners.html">Unpublished listeners</a></li></ul></details>
+</nav>
+</aside>
+<main>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../operations/index.html">operations</a> / <span>Embedding the requester screens (widget v2)</span></nav>
+<p class="badge">In progress: not on main yet</p>
+<article>
+<h1 class="page-title">Embedding the requester screens (widget v2)</h1>
+<p>How a company's own page shows the requester screens: a list of the person's requests, a form to raise one, and one request. From <a href="../stories/s51.html">S51</a>, on its story branch. The guide to hand to an embedding customer is <a href="../../../docs/embedding/widget-v2.md"><code>docs/embedding/widget-v2.md</code></a>.</p>
+<p>Register and switch on the host app first (<a href="../operations/host-apps.html">Registering a host app</a>), and sign users in as <a href="../operations/embedding.html#signing-in-with-the-pair">v1 does</a>. Neither changed.</p>
+<h2 id="the-snippet">The snippet</h2>
+<pre><code class="language-html">&lt;script type=&quot;module&quot;
+        src=&quot;https://&lt;platform&gt;/embed/v2/nava-widget.&lt;version&gt;.js&quot;
+        integrity=&quot;sha384-&lt;hash from /embed/v2/manifest.json&gt;&quot;
+        crossorigin=&quot;anonymous&quot;&gt;&lt;/script&gt;
+&lt;nava-my-requests base-url=&quot;https://&lt;platform&gt;&quot; entity=&quot;incident&quot; href-template=&quot;/support/{record_id}&quot;&gt;&lt;/nava-my-requests&gt;
+&lt;nava-raise base-url=&quot;https://&lt;platform&gt;&quot; entity=&quot;incident&quot;&gt;&lt;/nava-raise&gt;
+&lt;nava-request base-url=&quot;https://&lt;platform&gt;&quot; entity=&quot;incident&quot; record-id=&quot;&lt;record id&gt;&quot;&gt;&lt;/nava-request&gt;
+&lt;script type=&quot;module&quot; src=&quot;/my-page.js&quot;&gt;&lt;/script&gt;
+</code></pre>
+<pre><code class="language-js">// my-page.js: a file of your own, because your CSP forbids inline script
+for (const el of document.querySelectorAll(&quot;nava-my-requests, nava-raise, nava-request&quot;))
+  el.getToken = () =&gt; mySession.freshAccessToken();   // returns a Promise&lt;string&gt;
+</code></pre>
+<h2 id="v1-and-v2">v1 and v2</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>v1</th>
+<th>v2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Script</td>
+<td><code>/embed/v1/nava-records.&lt;version&gt;.js</code></td>
+<td><code>/embed/v2/nava-widget.&lt;version&gt;.js</code></td>
+</tr>
+<tr>
+<td>SRI hashes</td>
+<td><code>/embed/v1/manifest.json</code></td>
+<td><code>/embed/v2/manifest.json</code></td>
+</tr>
+<tr>
+<td>Elements</td>
+<td><code>&lt;nava-records&gt;</code></td>
+<td><code>&lt;nava-records&gt;</code>, unchanged, and the three below</td>
+</tr>
+</tbody>
+</table>
+<p>Both are served the same way (<a href="../operations/embedding.html#the-bundle-and-sri">caching and headers</a>). v1 stays for one major version.</p>
+<h2 id="the-elements">The elements</h2>
+<p>All three need <code>base-url</code>, <code>entity</code> (the record type's key) and the <code>getToken</code> property. <code>getToken</code> is never an attribute. No attribute names a tenant: it comes from the token (I2).</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Other attributes</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;nava-my-requests&gt;</code></td>
+<td><code>href-template</code> (optional)</td>
+<td>The signed-in person's own records of that type, with "Load more"</td>
+</tr>
+<tr>
+<td><code>&lt;nava-raise&gt;</code></td>
+<td>none</td>
+<td>The form for that type, then "Request … created"</td>
+</tr>
+<tr>
+<td><code>&lt;nava-request&gt;</code></td>
+<td><code>record-id</code> (required)</td>
+<td>Status, a timeline of public comments and changes, a box to add a comment, the fields the API returned, and a button for each move the API allows</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The server decides.</strong> A field the API left out is not shown. The buttons are exactly what <code>GET …/transitions</code> returns, with the server's labels in the browser's language. Work notes never appear.</li>
+<li><strong>Not found.</strong> A record the person may not see, or one of another tenant, shows "Not found", the same as one that does not exist.</li>
+<li><strong>Retries are safe.</strong> Sending the same form, comment or action again after a failure keeps its <code>Idempotency-Key</code>, so it happens once (I7).</li>
+</ul>
+<h3 id="clicks-in-the-list">Clicks in the list</h3>
+<p>A plain click or Enter fires <code>nava-open</code>. With <code>href-template</code> each row is a link, followed unless your handler calls <code>preventDefault()</code>. Without it the row is a button, and your handler decides what to show. Ctrl, Cmd, Shift, Alt and middle clicks never fire <code>nava-open</code>, so "open in new tab" works. The elements never change the page's address.</p>
+<h3 id="refreshing-the-list">Refreshing the list</h3>
+<p>The list reads once and does not notice a new request. When <code>&lt;nava-raise&gt;</code> fires <code>nava-created</code>, set the list's <code>entity</code> again, even to the same value; that makes it read afresh:</p>
+<pre><code class="language-js">document.addEventListener(&quot;nava-created&quot;, () =&gt; list.setAttribute(&quot;entity&quot;, &quot;incident&quot;));
+</code></pre>
+<h2 id="events">Events</h2>
+<p>All bubble and cross the shadow root. Apart from <code>nava-error</code>, <code>detail</code> holds only ids and the new state: never a token or a field's value.</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th><code>detail</code></th>
+<th>Cancelable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nava-open</code></td>
+<td><code>{ entity, record_id }</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>nava-created</code></td>
+<td><code>{ entity, record_id }</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>nava-commented</code></td>
+<td><code>{ entity, record_id, comment_id }</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>nava-transitioned</code></td>
+<td><code>{ entity, record_id, state }</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>nava-error</code></td>
+<td>as in <a href="../operations/embedding.html#the-snippet">v1</a></td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>v1's <code>&lt;nava-records&gt;</code> still sends <code>nava-created</code> with <code>{ id, number }</code>. A page that uses both must check which element sent the event.</p>
+<h2 id="gettoken-sign-out-and-switching-user"><code>getToken</code>, sign-out and switching user</h2>
+<ul>
+<li><strong>Return a fresh token each time, and never store it.</strong> The elements call it before every request and once more after a <code>401</code>, passing <code>{ rejected: &lt;the refused token&gt; }</code>; do not return that one again.</li>
+<li><strong>Replacing the function is safe.</strong> A framework may create a new one on every render: nothing reloads and the form keeps what was typed.</li>
+<li><strong>On sign-out, set <code>getToken = undefined</code>.</strong> The element clears at once. Reads still running are dropped, and a comment, form or action waiting for a token is never sent as the next user. Set the next user's function afterwards.</li>
+</ul>
+<h2 id="what-the-page-must-do-for-security">What the page must do for security</h2>
+<p>The elements run inside your page, so <strong>any script on your page can read the user's token</strong>. Use both:</p>
+<table>
+<thead>
+<tr>
+<th>Protection</th>
+<th>What it stops</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A strict CSP: <code>script-src &#x27;self&#x27; https://&lt;platform&gt;; style-src &#x27;self&#x27;; connect-src &#x27;self&#x27; https://&lt;platform&gt;</code></td>
+<td>Other people's scripts running, and a stolen token being sent elsewhere</td>
+</tr>
+<tr>
+<td>SRI: <code>integrity</code> and <code>crossorigin=&quot;anonymous&quot;</code> on our script</td>
+<td>A changed copy of our script</td>
+</tr>
+</tbody>
+</table>
+<p>No <code>&#x27;unsafe-inline&#x27;</code> or <code>&#x27;unsafe-eval&#x27;</code> is needed. Add your sign-in server to <code>connect-src</code>. Do not load chat, analytics or tag-manager scripts you do not trust on the page. Why: <a href="../security/11-host-apps.html#s51-the-requester-screens-on-a-host-page">Host apps</a>.</p>
+<h2 id="styling">Styling</h2>
+<p>Two ways in. All the names are a contract: removing or renaming one needs a new major version.</p>
+<p><strong>1. The shared names, <code>--nava-*</code>.</strong> Set them on your page's <code>:root</code>. They are the <a href="../system/design-system.html#the-tokens-navatokens"><code>@nava/tokens</code></a> names; one you leave out gets our default, and the font defaults to your page's. There is no automatic dark mode: set the dark values yourself.</p>
+<p>v1's names still work for one major version:</p>
+<table>
+<thead>
+<tr>
+<th>v1 name</th>
+<th>v2 name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--nava-color-text</code></td>
+<td>the same</td>
+</tr>
+<tr>
+<td><code>--nava-color-muted</code></td>
+<td><code>--nava-color-text-2</code></td>
+</tr>
+<tr>
+<td><code>--nava-color-error</code></td>
+<td><code>--nava-color-danger</code></td>
+</tr>
+<tr>
+<td><code>--nava-radius</code></td>
+<td><code>--nava-radius-md</code></td>
+</tr>
+<tr>
+<td><code>--nava-spacing</code></td>
+<td><code>--nava-space-8</code></td>
+</tr>
+<tr>
+<td><code>--nava-font-family</code></td>
+<td><code>--nava-font-family-sans</code></td>
+</tr>
+<tr>
+<td><code>--nava-color-bg</code></td>
+<td><strong>none: its meaning changed</strong></td>
+</tr>
+</tbody>
+</table>
+<p>In v1, <code>--nava-color-bg</code> was the widget's own background. In <code>@nava/tokens</code> it is the background of the whole page, so the new elements ignore it. Set <code>--nava-color-surface</code> instead.</p>
+<p><strong>2. Parts, <code>::part()</code>.</strong> To restyle one piece:</p>
+<pre><code class="language-css">:root { --nava-color-accent: #0b6e4f; --nava-color-on-accent: #ffffff; }
+nava-raise::part(primary) { text-transform: uppercase; }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>For</th>
+<th>Part names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Headings, list</td>
+<td><code>header</code>, <code>title</code>, <code>list</code>, <code>row</code>, <code>row-title</code>, <code>row-meta</code></td>
+</tr>
+<tr>
+<td>Status</td>
+<td><code>status</code>, <code>status-open</code>, <code>status-closed</code></td>
+</tr>
+<tr>
+<td>Messages</td>
+<td><code>empty</code>, <code>skeleton</code>, <code>banner</code>, <code>error-summary</code></td>
+</tr>
+<tr>
+<td>Form</td>
+<td><code>field</code>, <code>label</code>, <code>hint</code>, <code>input</code>, <code>invalid</code>, <code>field-error</code></td>
+</tr>
+<tr>
+<td>Buttons</td>
+<td><code>button</code>, <code>primary</code>, <code>secondary</code>, <code>ghost</code>, <code>danger</code></td>
+</tr>
+<tr>
+<td>One request</td>
+<td><code>timeline</code>, <code>entry</code>, <code>comment</code>, <code>change</code>, <code>entry-author</code>, <code>entry-time</code>, <code>composer</code>, <code>details</code>, <code>details-row</code>, <code>actions</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="frameworks">Frameworks</h2>
+<p>No wrapper is needed for React 19, Angular 19, Vue 3 or Svelte 5 (spike S1). Pass <code>getToken</code> as a property and listen for the events. <code>widget/e2e/hosts/</code> has a sample for each.</p>
+<p>Importing the script on a server does not throw (Next.js, Nuxt, Angular SSR): the elements register only in a browser.</p>
+<h2 id="tests">Tests</h2>
+<p>The <a href="../operations/embedding.html#the-widget-ci-job-and-its-tests"><code>widget</code> CI job</a> covers v2 too. On top of the v1 steps it runs:</p>
+<ul>
+<li><code>make widget-hosts</code>: builds the framework samples.</li>
+<li><code>make widget-s1-ssr</code>: imports the script on a server in Next.js, Nuxt and Angular.</li>
+<li><code>make widget-e2e</code>: now also runs the samples and the v2 pages, in three browsers under the strict CSP.</li>
+</ul>
+<p>These use a stub API. <code>widget/src/v2/contract.ts</code> lists every element, event and part, and a unit test checks <code>widget/README.md</code> against it.</p>
+</article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="../operations/embedding.html">&larr; Embedding records in your app</a><a class="next" href="../operations/observability.html">Traces, logs and metrics &rarr;</a></nav>
+<section class="backlinks"><h2>Also named by</h2>
+<h3>Story S26</h3><ul><li><a href="../operations/embedding.html">Embedding records in your app</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../stories/s51.html">S51: Requester widget v2: embed the requester screens in any framework</a></li></ul>
+<h3>Story S50</h3><ul><li><a href="../database/acl.html">Access control and masks</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../security/11-host-apps.html">11. Host apps: client gate and origin check</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../stories/s51.html">S51: Requester widget v2: embed the requester screens in any framework</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/tenant-theme.html">The tenant theme</a></li></ul>
+<h3>Story S51</h3><ul><li><a href="../operations/embedding.html">Embedding records in your app</a></li><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../security/11-host-apps.html">11. Host apps: client gate and origin check</a></li><li><a href="../stories/s51.html">S51: Requester widget v2: embed the requester screens in any framework</a></li><li><a href="../system/design-system.html">Design system: tokens, components and the form model</a></li></ul>
+<h3>ADR ADR-007</h3><ul><li><a href="../adr/adr-004-a3.html">ADR-004-A3: a platform audit log tenants can never read</a></li><li><a href="../adr/adr-007-a1.html">ADR-007-A1: embedding clients always name the organization</a></li><li><a href="../adr/adr-007-a2.html">ADR-007-A2: requester widget v2, design tokens and tenant theme</a></li><li><a href="../adr/adr-007-e1.html">ADR-007-E1: the 3:1 contrast check guards control outlines (`border-strong`), and `border` is decorative only</a></li><li><a href="../adr/adr-007.html">ADR-007: embedding widget and SDK</a></li><li><a href="../adr/adr-011.html">ADR-011: inbound callers prove who they are with an endpoint-unique credential</a></li><li><a href="../adr/adr-013.html">ADR-013: Platform console frontend stack (D13)</a></li><li><a href="../adr/adr-017.html">ADR-017: outside users</a></li><li><a href="../database/embedding.html">Host apps (embedding clients)</a></li><li><a href="../database/identity.html">Identity and directory</a></li><li><a href="../operations/embedding.html">Embedding records in your app</a></li><li><a href="../operations/host-apps.html">Registering a host app</a></li><li><a href="../operations/host-backends.html">Registering a host backend (integration client)</a></li><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../security/02-tenant-resolution.html">2. Tenant resolution</a></li><li><a href="../security/10-audit-chain.html">10. Audit chain and offline verify</a></li><li><a href="../security/11-host-apps.html">11. Host apps: client gate and origin check</a></li><li><a href="../security/12-integration-principals.html">12. Integration principals: a host backend acts as itself in one tenant</a></li><li><a href="../security/13-console-sign-in.html">13. Console sign-in: PKCE, memory-only tokens, logout</a></li><li><a href="../stories/hb2.html">HB2: A first-time reader learns the product from the handbook</a></li><li><a href="../stories/s23.html">S23: A tenant admin lets a registered host app call the API from its own web origin</a></li><li><a href="../stories/s24.html">S24: A host backend reads and writes as its own integration principal</a></li><li><a href="../stories/s25.html">S25: A developer installs the TypeScript SDK and lists, reads and creates records</a></li><li><a href="../stories/s26.html">S26: Another company&#x27;s page shows our records through &lt;nava-records&gt;</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/console-portal.html">The requester portal</a></li><li><a href="../system/console.html">The console: the platform&#x27;s web app</a></li><li><a href="../system/core-tenancy.html">Core: tenant transactions (InTenantTx, batching, allocator pool)</a></li><li><a href="../system/keycloak.html">keycloak</a></li></ul>
+<h3>ADR ADR-007-A2</h3><ul><li><a href="../adr/adr-007-a2.html">ADR-007-A2: requester widget v2, design tokens and tenant theme</a></li><li><a href="../adr/adr-007-e1.html">ADR-007-E1: the 3:1 contrast check guards control outlines (`border-strong`), and `border` is decorative only</a></li><li><a href="../adr/adr-010-a6.html">ADR-010-A6: the transition rule op</a></li><li><a href="../database/tenancy.html">Tenancy</a></li><li><a href="../security/11-host-apps.html">11. Host apps: client gate and origin check</a></li><li><a href="../stories/s47.html">S47: Requester portal: raise and follow a request</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../stories/s51.html">S51: Requester widget v2: embed the requester screens in any framework</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/design-system.html">Design system: tokens, components and the form model</a></li><li><a href="../system/tenant-theme.html">The tenant theme</a></li></ul>
+</section>
+<footer><p class="hb-footer">Content generated against main @ 4b50864fba3f (2026-12-11)</p></footer>
+</main>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/handbook.js"></script>
+</body>
+</html>

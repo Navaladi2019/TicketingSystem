@@ -297,6 +297,28 @@ test("entityTypes.list and capabilities, comments.list and add (one Idempotency-
   assert.deepEqual(await add!.json(), { visibility: "public", body: "hi" });
 });
 
+test("transitions.list sends Accept-Language; take sends If-Match, the given Idempotency-Key and {to} only", async () => {
+  const h = harness([
+    () => json(200, [{ to: "in_progress", label: "Reopen" }]),
+    () => json(200, { record_id: "a", state: "in_progress", version: 4 }),
+  ]);
+  const list = await h.client.records.transitions.list("incident", "a", { acceptLanguage: "fr-CA,en;q=0.9" });
+  assert.deepEqual(list, [{ to: "in_progress", label: "Reopen" }]);
+  assert.equal(h.calls[0]!.method, "GET");
+  assert.equal(h.calls[0]!.headers.get("Accept-Language"), "fr-CA,en;q=0.9");
+  const done = await h.client.records.transitions.take("incident", "a", "in_progress", { version: 3, idempotencyKey: "k1" });
+  assert.equal(done.state, "in_progress");
+  const c = h.calls[1]!;
+  assert.equal(c.headers.get("If-Match"), 'W/"3"');
+  assert.equal(c.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await c.json(), { to: "in_progress" });
+});
+
+test("transitions.take: a 403 is a NavaProblem", async () => {
+  const h = harness([() => json(403, problem(403, "forbidden"))]);
+  await assert.rejects(h.client.records.transitions.take("incident", "a", "x", { version: 1 }), (e: unknown) => e instanceof NavaProblem && e.status === 403);
+});
+
 test("listPage sends sort, and a field_not_ready problem carries index_progress", async () => {
   const h = harness([
     () => json(200, { items: [], next_cursor: null, total: 0, total_state: "exact" }),

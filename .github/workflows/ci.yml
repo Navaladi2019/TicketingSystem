@@ -1275,7 +1275,7 @@ jobs:
     needs: [runner, changes]
     if: needs.changes.outputs.widget == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 30 || 20 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 45 || 35 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -1289,6 +1289,12 @@ jobs:
         run: make widget-test
       - name: Widget build and one-chunk check (CI-E13)
         run: make widget-build
+      # TICK-1408 (ADR-007-A2 spike S1): the React, Vue, Svelte and Angular hosts, and Next.js, Nuxt and Angular SSR.
+      # A missing build fails here: CI is set, so the S1 browser spec does not skip either.
+      - name: Widget S1 hosts build (React, Vue, Svelte, Angular, Next.js, Nuxt)
+        run: make widget-hosts
+      - name: Widget S1 server rendering (Next.js, Nuxt, Angular SSR)
+        run: make widget-s1-ssr
       - name: Widget in three browsers under strict CSP (CI-E9)
         run: make widget-e2e
       # TICK-1378 (CI-C10): the built widget loads nothing from another host, no eval.

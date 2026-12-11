@@ -474,6 +474,12 @@ stories:
     evidence:
       - docs/acceptance/S50/README.md
       - docs/acceptance/S50/fresh-stack-run.txt
+  - id: S51
+    issue: TICK-1400
+    title: "Requester widget v2: embed the requester screens in any framework"
+    status: in-progress
+    evidence:
+      - docs/acceptance/S51/README.md
   - id: S54
     issue: TICK-1424
     title: "Form layout in the ticket type definition"
