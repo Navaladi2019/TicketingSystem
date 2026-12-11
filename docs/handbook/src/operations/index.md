@@ -22,7 +22,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 
 ## Operator tools
 
-- **Tenant onboarding** is `nava-operator tenant create` ([S62](../stories/s62.md), story branch). It calls `nava-onboard`, an internal API that is never published, so open the [tunnel](listeners.md#tunnels) first. Its flags and exit codes, the request, its validation and how to recover a half-provisioned tenant are in [docs/operator/onboarding.md](../../../operator/onboarding.md). The cursor keyring is in [docs/operator/cursor-keyring.md](../../../operator/cursor-keyring.md).
+- **Tenant onboarding** is `nava-operator tenant create` ([S62](../stories/s62.md)). It calls `nava-onboard`, an internal API that is never published, so open the [tunnel](listeners.md#tunnels) first. Its flags and exit codes, the request, its validation and how to recover a half-provisioned tenant are in [docs/operator/onboarding.md](../../../operator/onboarding.md). The cursor keyring is in [docs/operator/cursor-keyring.md](../../../operator/cursor-keyring.md).
 - **`nava audit verify <file>`** checks an audit export (`nava.audit.export/v1`, JSONL or CSV) with no database and no network. `task build` writes it to `bin/nava`. Its exit codes are a contract: 0 every line verified, 1 tampered (the first failing line is reported), 2 usage error, 3 an erasure entry is not sealed yet, 4 unverifiable, 5 nothing sealed in the window. The audit chain itself is on the [ADR-004 page](../adr/adr-004.md).
 
 ## Commands at a glance

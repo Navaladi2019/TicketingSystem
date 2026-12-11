@@ -16,7 +16,7 @@ A new customer organisation is called a **tenant**. A platform operator (someone
 
 ## What you do
 
-Run `nava-operator tenant create` once per customer and answer its questions ([S62](../stories/s62.md), story branch). It signs you in and calls the operator API, a separate service from the tenant API that accepts only a platform operator's token. You can also call that API yourself.
+Run `nava-operator tenant create` once per customer and answer its questions ([S62](../stories/s62.md)). It signs you in and calls the operator API, a separate service from the tenant API that accepts only a platform operator's token. You can also call that API yourself.
 
 ## Try it
 

@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S62: Onboard a tenant with one command</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S62: Onboard a tenant with one command</h1>
-<p>Story TICK-1476 (command and kit: TICK-1477, PR #1237; this page: TICK-1478). Status: <strong>in progress</strong>, on the story branch.</p>
+<p>Story TICK-1476 (command and kit: TICK-1477, PR #1237; this page: TICK-1478). Status: <strong>delivered</strong>, accepted by the Technical Lead on 2026-12-11 (story PR #1254).</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>The user here is our own <strong>operator</strong>, the person who sets up new customers (tenants). Before, they wrote the setup request by hand, with a login token and raw JSON.</p>
 <ul>
@@ -136,7 +135,7 @@ bin/nava-operator tenant create \
 <p>Sign in as <code>operator@nava.test</code>, password <code>dev-only-operator</code> (local stack only). The customer's sign-in URLs must be public <code>https</code> addresses; the <a href="../tour/01-onboard-a-tenant.html#try-it">tour</a> has values that work.</p>
 <p>The kit is <a href="../../../docs/acceptance/S62/README.md"><code>docs/acceptance/S62/README.md</code></a>; <code>scripts/acceptance/s62.sh</code> runs all five story steps on a fresh stack.</p>
 <h2 id="verdict-and-evidence">Verdict and evidence</h2>
-<p>Verdict: pending. The kit passed all five steps on a fresh stack in GitHub Actions (<a href="../../../docs/acceptance/S62/fresh-stack-run.txt">transcript</a>).</p>
+<p>Verdict: <strong>ACCEPTED</strong> (TICK-1476, 2026-12-11). The kit passed all five steps on a fresh stack in GitHub Actions (<a href="../../../docs/acceptance/S62/fresh-stack-run.txt">transcript</a>).</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>No email is sent.</strong> The invitation is a pending record; the customer's admin signs in with their company login, and group sync then lets them in (5 minutes by default).</li>

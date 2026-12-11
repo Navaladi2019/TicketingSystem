@@ -487,7 +487,10 @@ stories:
   - id: S62
     issue: TICK-1476
     title: "Onboard a tenant with one command"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-11
+    verdict_comment: "TICK-1476 VERDICT: ACCEPTED; story PR #1254 into main"
     evidence:
       - docs/acceptance/S62/README.md
       - docs/acceptance/S62/fresh-stack-run.txt

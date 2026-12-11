@@ -2,7 +2,7 @@
 
 Story TICK-1476 · task TICK-1477 · builds on S4 (the onboarding API, `docs/acceptance/operator-onboards-tenant.md`). Operator reference: [`docs/operator/onboarding.md`](../../operator/onboarding.md).
 
-**Result: PASS** on a fresh stack in GitHub Actions ([run 48630192235](https://github.com/Navaladi2019/TicketingSystem/actions/runs/48630192235), workflow `acceptance-s62`, PR #1237 at `36f1df48a`): all five steps, transcript ending in `s62: PASS`. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Changes after that run (TICK-1477 review fixes: no secret in a mistyped-command message, redaction before the cut, no `clientSecret` for SAML) are covered by unit tests; the kit is run again on the story branch before acceptance.
+**Result: PASS** on a fresh stack in GitHub Actions ([run 48630192235](https://github.com/Navaladi2019/TicketingSystem/actions/runs/48630192235), workflow `acceptance-s62`, PR #1237 at `36f1df48a`): all five steps, transcript ending in `s62: PASS`. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). Changes after that run (TICK-1477 review fixes: no secret in a mistyped-command message, redaction before the cut, no `clientSecret` for SAML) are covered by unit tests; the kit runs again on the final story branch before acceptance; that result is on TICK-1476.
 
 ## What you can now do
 

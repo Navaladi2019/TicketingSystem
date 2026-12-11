@@ -58,7 +58,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S54: Form layout in the ticket type definition](s54.md)
 - [S57: Draft screens: five future console screens to try on mock data](s57.md)
 - [S58: Your own time zone in the console](s58.md)
-- [S62: Onboard a tenant with one command](s62.md) (in progress, story branch)
+- [S62: Onboard a tenant with one command](s62.md)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
