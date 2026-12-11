@@ -91,14 +91,21 @@ func TestListGroupsTenantAdminSeesOwnLiveGroups(t *testing.T) {
 			t.Errorf("tenant B's admin saw tenant A's group %s", g.ID)
 		}
 	}
-	// A forged tenant header changes nothing.
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/groups?tenant_id="+e.b.id.String(), nil)
-	req.Header.Set("Authorization", "Bearer admin-a")
-	req.Header.Set("X-Tenant-Id", e.b.id.String())
-	rec := httptest.NewRecorder()
-	e.h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "theirs") {
-		t.Errorf("forged tenant = %d %s", rec.Code, rec.Body)
+	// A forged tenant header changes nothing; a forged tenant_id is refused,
+	// never read as a tenant.
+	for _, path := range []string{"/api/v1/groups", "/api/v1/groups?tenant_id=" + e.b.id.String()} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer admin-a")
+		req.Header.Set("X-Tenant-Id", e.b.id.String())
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		want := http.StatusOK
+		if path != "/api/v1/groups" {
+			want = http.StatusBadRequest
+		}
+		if rec.Code != want || strings.Contains(rec.Body.String(), "theirs") {
+			t.Errorf("forged tenant %s = %d %s, want %d", path, rec.Code, rec.Body, want)
+		}
 	}
 	if after := audits(); after != before {
 		t.Errorf("reads wrote %d audit or outbox rows", after-before)
@@ -109,7 +116,7 @@ func TestListGroupsTenantAdminSeesOwnLiveGroups(t *testing.T) {
 func TestListGroupsTruncatesAt1000(t *testing.T) {
 	e := newETEnv(t)
 	if _, err := e.super.Exec(t.Context(), `INSERT INTO groups (tenant_id, id, keycloak_group_id, path)
-		SELECT $1, gen_random_uuid(), 'kc-bulk-' || n, '/t/' || $1::text || '/bulk/' || lpad(n::text, 5, '0') FROM generate_series(1, 999) n`, e.a.id); err != nil {
+		SELECT $1::uuid, gen_random_uuid(), 'kc-bulk-' || n, '/t/' || $1::uuid::text || '/bulk/' || lpad(n::text, 5, '0') FROM generate_series(1, 999) n`, e.a.id); err != nil {
 		t.Fatal(err)
 	}
 	// 999 + admins + the look-alike = 1,001.
@@ -150,7 +157,7 @@ func TestListGroupsRefusals(t *testing.T) {
 	e.tokens["sub-a"] = member
 	wantProblem(t, e.do(t, http.MethodGet, "/api/v1/groups", "sub-a", "", ""), http.StatusForbidden, problem.Forbidden)
 	// Parameters are refused, not ignored.
-	for _, q := range []string{"q", "limit", "cursor", "name"} {
+	for _, q := range []string{"q", "limit", "cursor", "name", "tenant_id", "anything"} {
 		wantProblem(t, e.do(t, http.MethodGet, "/api/v1/groups?"+q+"=x", "admin-a", "", ""), http.StatusBadRequest, problem.ValidationFailed)
 	}
 	// Tenant B has no admins group: its former admin is refused too.

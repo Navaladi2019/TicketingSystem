@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -36,7 +38,7 @@ func (h *handlers) ListGroups(ctx context.Context, _ api.ListGroupsRequestObject
 	if !ok || p.PrincipalID == uuid.Nil {
 		return nil, errNoPrincipal
 	}
-	if err := refuseQueryParams(ctx, "q", "name", "id", "limit", "cursor", "path", "sort"); err != nil {
+	if err := refuseAnyQueryParam(ctx); err != nil {
 		return nil, err
 	}
 	if h.pool == nil {
@@ -80,4 +82,20 @@ func (h *handlers) ListGroups(ctx context.Context, _ api.ListGroupsRequestObject
 		return nil, fmt.Errorf("server: list groups: %w", err)
 	}
 	return resp, nil
+}
+
+// refuseAnyQueryParam refuses every query parameter: GET /api/v1/groups takes
+// none (ADR-013-A2 A2-3), so a forged tenant_id is a 400, never read. The
+// first name in byte order is reported.
+func refuseAnyQueryParam(ctx context.Context) error {
+	q, _ := ctx.Value(rawQueryKey{}).(url.Values)
+	if len(q) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(q))
+	for name := range q {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return listInvalid("/query/"+names[0], "unknown")
 }
