@@ -194,3 +194,14 @@ it("blank text in a number field never becomes 0", async () => {
   await f.fill(" "); f.element().blur(); await wait(300)
   expect(calls.update).toEqual([])
 })
+
+it("a draft on the hidden Conversation tab still guards leaving", async () => {
+  const { api } = fakeApi({ me, records: base() })
+  await renderApp(api, U)
+  await page.getByLabelText("Write a reply").fill("half a thought")
+  await page.getByRole("tab", { name: "History" }).click()
+  expect(unloadBlocked()).toBe(true)
+  await userEvent.click(back())
+  await expect.poll(() => !!prompt()).toBe(true)
+  expect(onQueue()).toBe(false)
+})

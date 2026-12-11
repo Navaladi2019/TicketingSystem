@@ -524,7 +524,8 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             <TabsTrigger value="conversation">{t("workspace.ticket.conversation")}</TabsTrigger>
             <TabsTrigger value="history">{t("workspace.ticket.history")}</TabsTrigger>
           </TabsList>
-          <TabsContent value="conversation" className="p-4">
+          {/* Kept mounted while History shows: the draft and the Work note / Public reply choice survive, and a draft still guards leaving. */}
+          <TabsContent value="conversation" keepMounted className="p-4">
             <Conversation type={type} id={id} tenantId={tenantId} canInternal={canInternal} onDirty={composerDirty} />
           </TabsContent>
           <TabsContent value="history" className="p-4">
