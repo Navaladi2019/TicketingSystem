@@ -112,7 +112,9 @@ flowchart LR
 | I8 configuration, not code | Holds. Routing stays the tenant's workflow. |
 | I3, I7, I9 | Not engaged. |
 
-**Competitive Gate (ADR-008):** N/A. It closes a gap in a screen and moves no product axis.
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. It closes a gap in a screen and moves no product axis.
 
 ## Residual risks
 
