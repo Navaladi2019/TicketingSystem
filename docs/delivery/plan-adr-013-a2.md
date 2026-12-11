@@ -61,12 +61,13 @@ gantt
 | **D-14A2-3** | **A2-5 goes in the API task**, though it is workflow code: one line in `mapError` and its tests don't justify a separate run. |
 | **D-14A2-4** | **The operator-guide section (A2-4) goes in the handbook task**, not the API task, because S62's open PR #1254 edits `docs/operator/onboarding.md`. |
 | **D-14A2-5** | **No grooming meeting** (as D-14A1-7). The Technical Architect and Security already reviewed every rule and test. |
+| **D-14A2-6** | **TICK-1531 runs alongside S59 and S51, an exception to "no two open stories touch one file"** (CTO, TICK-1531, 2026-12-11). It covers `internal/records/store/list.go` with S59, and the API files, generated SDK and changelog with S59 and S51; any other shared file needs a new decision. Conditions: (1) TICK-1531 leaves the materialized form's SQL in `PageStatement` alone, because S59 owns it. (2) Whichever story reaches `main` second merges `main`, regenerates the API code and SDK, and re-runs full CI before its verdict. (3) That run includes TICK-1531's test 6 (query plan) and `s10MaskOracle`, because TICK-1463 adds masks and `[empty]` must still refuse a masked field. |
 
 ## Files and overlap
 
 | Task | Files | Open work on the same files |
 |---|---|---|
-| TICK-1531 | `internal/server/{records_list,principals,groups}.go`, `internal/records/store/list.go`, `internal/workflow/recordports/`, `internal/tenancy/isolation/`, `api/`, `sdk/ts/src/generated/`, Bruno | S59 and S51 add to the same API files and changelog; additive, so whoever merges second regenerates |
+| TICK-1531 | `internal/server/{records_list,principals,groups}.go`, `internal/records/store/list.go`, `internal/workflow/recordports/`, `internal/tenancy/isolation/`, `api/`, `sdk/ts/src/generated/`, Bruno | S59 (PR #1265) also edits `internal/records/store/list.go`; S59 and S51 add to the same API files, generated SDK and changelog. Allowed by D-14A2-6 |
 | TICK-1532 | `console/src/workspace/{queue,ticket}/`, i18n catalog, `console/{test,e2e}/`, `sdk/ts/src/client.ts`, `docs/acceptance/S76/` | S48, TICK-1528 (both waited for) |
 | TICK-1533 | `docs/handbook/`, `docs/operator/onboarding.md` | S62 (PR #1254), expected to merge first |
 
