@@ -1,0 +1,749 @@
+// The fulfiller's ticket page (S48, ADR-013 D8). Every write is a PATCH with `If-Match`; a 412 reloads the ticket and
+// opens the merge dialog, never a retry. The only assignee changes are "Assign to me" and "Move to one of my groups"
+// (no people picker, D8). A field the API masked is absent from the response and so from the page; nothing here
+// stores a draft (D3: leaving with unsaved text shows the browser's warning).
+import * as React from "react"
+import { Link, useBlocker } from "@tanstack/react-router"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { NavaProblem, VersionConflict } from "@nava/sdk"
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
+import { ChevronRightIcon } from "lucide-react"
+
+import { useApi } from "~/api/context"
+import { signIn } from "~/auth/session"
+import { useCapabilities, useMe } from "~/hooks/useMe"
+import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
+import { usePrincipalNames } from "~/hooks/usePrincipalNames"
+import { TenantDateTime } from "~/i18n/TenantDateTime"
+import { useT } from "~/i18n/i18n"
+import { labelOfProperty } from "~/portal/SchemaForm"
+import { LIVE, summaryOf } from "~/shared/raise/data"
+import { isBlocking } from "~/states/blocking"
+import { ApiErrorState, Spinner } from "~/states/states"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
+import { Conversation, commentsKey, historyKey, History } from "./Activity"
+import { formatValue, PERSON_KEYS, type Formatter } from "./data"
+import {
+  conflictsOf,
+  isImmutable,
+  legalNext,
+  merged,
+  resolveTarget,
+  reverse,
+  useTypeModel,
+  valueOf,
+  type Change,
+  type NavaRecord,
+} from "./data"
+
+const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
+const FOCUS = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
+const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 ${FOCUS}`
+const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
+
+const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
+
+type SubmitOpts = { toast?: (saved: NavaRecord) => ToastState; report?: boolean }
+type Saved = { status: "ok"; record: NavaRecord } | { status: "conflict" } | { status: "error"; error: unknown }
+
+interface FieldProps {
+  name: string
+  schema: JsonSchema
+  value: unknown
+  required: boolean
+  editable: boolean
+  onCommit: (key: string, value: unknown, base?: unknown) => Promise<Saved>
+  onDirty: (key: string, dirty: boolean) => void
+  /** Told when the field leaves the page while it still holds unsaved text. */
+  onDropped: (key: string, label: string) => void
+  /** True when no conflict is open and no save is running or waiting. */
+  quiet: boolean
+  /** True while the last save of this field failed. */
+  failed: boolean
+  /** The field's value as it will stand once the saves already running or queued have finished. */
+  baseOf: (key: string) => unknown
+}
+
+/** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
+function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf }: FieldProps) {
+  const t = useT()
+  const kind = fieldKind(schema)
+  const label = labelOfProperty(name, schema)
+  const [draft, setDraft] = React.useState<string | undefined>(undefined)
+  const [error, setError] = React.useState<string | null>(null)
+  // The value on screen when typing started: the save is checked against it, not against a later refetch.
+  const started = React.useRef<{ value: unknown } | null>(null)
+  const draftNow = React.useRef(draft)
+  draftNow.current = draft
+  // The text of a save running now: typing meanwhile builds on it, and only text no newer than it is cleared when it lands.
+  const inflight = React.useRef<string | null>(null)
+  React.useEffect(() => onDirty(name, draft !== undefined), [draft, name, onDirty])
+  // A 412 on this field's save: its text stays until the user has settled the conflict. If the save they chose then
+  // failed, the text stays; if they took the other value or it saved, the text goes (unless newer text was typed).
+  const awaiting = React.useRef<string | null>(null)
+  const [settle, setSettle] = React.useState(0)
+  React.useEffect(() => {
+    if (awaiting.current === null || !quiet) return
+    const text = awaiting.current
+    awaiting.current = null
+    if (failed) return
+    if (draftNow.current === text) {
+      started.current = null
+      setDraft(undefined)
+    } else if (shown === text) {
+      // The save the user chose landed while they typed more: their own text is the base, never "theirs".
+      started.current = { value }
+    }
+  }, [quiet, failed, settle])
+  React.useEffect(
+    () => () => {
+      onDirty(name, false)
+      if (draftNow.current !== undefined) onDropped(name, label)
+    },
+    [name, onDirty, onDropped],
+  )
+  const opts = optionsOf(schema)
+  const shown = typeof value === "string" || typeof value === "number" ? String(value) : value === undefined || value === null ? "" : JSON.stringify(value)
+  const id = `field-${name}`
+  const control = (() => {
+    if (!editable || !EDITABLE.includes(kind)) return null
+    if (kind === "boolean") {
+      return <input id={id} type="checkbox" className={`size-4 ${FOCUS}`} checked={value === true} onChange={(e) => onCommit(name, e.target.checked)} />
+    }
+    if (kind === "select" && opts) {
+      return (
+        <select id={id} className={CONTROL} value={shown} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
+          {value === undefined || value === null ? <option value="" /> : null}
+          {opts.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    }
+    // The text stays in the field until the save has landed: a failed save loses nothing and can be tried again.
+    // After a 412 it stays until the conflict is settled (see the effect below).
+    const save = (text: string, v: unknown, base: unknown) => {
+      inflight.current = text
+      void onCommit(name, v, base).then((res) => {
+        if (inflight.current === text) inflight.current = null
+        const newer = draftNow.current !== text
+        if (res.status === "error") {
+          started.current = { value: base }
+        } else if (res.status === "conflict") {
+          // Newer text is checked against what this save was checked against, so a colleague's value asks again.
+          started.current = { value: base }
+          awaiting.current = text
+          setSettle((n) => n + 1)
+        } else if (newer) {
+          started.current = { value: v }
+        } else {
+          started.current = null
+          setDraft(undefined)
+        }
+      })
+    }
+    const commit = () => {
+      if (draft === undefined || inflight.current === draft) return
+      const text = draft
+      const base = started.current ? started.current.value : value
+      if (text === shown) {
+        started.current = null
+        return setDraft(undefined)
+      }
+      if (text === "") {
+        if (required) return setError(t("workspace.ticket.field.required"))
+        return save(text, null, base)
+      }
+      // Blank text is not a number: `Number(" ")` is 0.
+      const n = kind === "integer" || kind === "number" ? (text.trim() === "" ? NaN : Number(text)) : undefined
+      if (n !== undefined && (!Number.isFinite(n) || (kind === "integer" && !Number.isInteger(n)))) return setError(t("workspace.ticket.field.number"))
+      setError(null)
+      save(text, n ?? text, base)
+    }
+    const common = {
+      id,
+      value: draft ?? shown,
+      "aria-invalid": error ? true : undefined,
+      "aria-describedby": error ? `${id}-error` : undefined,
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        if (!started.current || inflight.current !== null) started.current = { value: baseOf(name) }
+        setDraft(e.target.value)
+        setError(null)
+      },
+      onBlur: commit,
+    }
+    return kind === "textarea" ? <Textarea {...common} /> : <input {...common} type={kind === "date" ? "date" : kind === "email" ? "email" : "text"} inputMode={kind === "integer" ? "numeric" : undefined} className={CONTROL} />
+  })()
+  return (
+    <div className="flex flex-col gap-1 py-2" data-testid={`field-${name}`}>
+      <label htmlFor={control ? id : undefined} className="text-sm text-muted-foreground">
+        {label}
+      </label>
+      {control ?? (
+        <p className="whitespace-pre-wrap break-words">
+          {typeof value === "boolean" ? (value ? t("portal.request.yes") : t("portal.request.no")) : fieldKind(schema) === "date-time" && typeof value === "string" ? <TenantDateTime value={value} /> : (opts?.find((o) => o.value === value)?.label ?? shown)}
+        </p>
+      )}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function ConflictDialog({ change, current, schema, fmt, onDone, onCancel }: { change: Change; current: NavaRecord; schema: JsonSchema | undefined; fmt: Formatter; onDone: (c: Change | undefined) => void; onCancel: () => void }) {
+  const t = useT()
+  const conflicts = conflictsOf(change, current)
+  const [choices, setChoices] = React.useState<Record<string, "mine" | "theirs">>({})
+  const props = isRecord(schema?.properties) ? schema.properties : {}
+  const label = (k: string) => (k === "state" ? t("workspace.queue.col.state") : labelOfProperty(k, (props[k] as JsonSchema | undefined) ?? {}))
+  const text = (k: string, v: unknown) => formatValue(fmt, k, v)
+  const ready = conflicts.every((k) => choices[k] !== undefined)
+  return (
+    <Dialog open onOpenChange={(o) => (o ? undefined : onCancel())}>
+      <DialogContent data-testid="conflict-dialog" className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("workspace.ticket.conflict.title")}</DialogTitle>
+          <DialogDescription>
+            <span className="mb-1 block font-medium tabular-nums">{t("workspace.ticket.conflict.version", { version: current.version })}</span>
+            {conflicts.length > 0 ? t("workspace.ticket.conflict.body") : t("workspace.ticket.conflict.noOverlap")}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          {conflicts.map((k) => (
+            <fieldset key={k} className="flex flex-col gap-1 rounded-lg border bg-card p-2">
+              <legend className="px-1 text-sm font-medium">{label(k)}</legend>
+              {(["theirs", "mine"] as const).map((c) => (
+                <label key={c} className="flex items-center gap-2 text-sm">
+                  <input type="radio" name={`conflict-${k}`} checked={choices[k] === c} onChange={() => setChoices((p) => ({ ...p, [k]: c }))} />
+                  {c === "theirs" ? t("workspace.ticket.conflict.theirs", { value: text(k, valueOf(current, k)) }) : t("workspace.ticket.conflict.mine", { value: text(k, k === "state" ? change.state : change.patch[k]) })}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            {t("workspace.ticket.conflict.discard")}
+          </Button>
+          <Button disabled={!ready} onClick={() => onDone(merged(change, current, choices))}>
+            {t("workspace.ticket.conflict.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface ToastState {
+  text: string
+  undo?: Change
+}
+
+/** One ticket. Refetches on focus and every 30 s; unsaved edits and an unsent reply keep the browser's leave warning. */
+export function Ticket({ type, id }: { type: string; id: string }) {
+  const t = useT()
+  const api = useApi()
+  const qc = useQueryClient()
+  const me = useMe()
+  const tenantId = me.data?.tenant_id
+  const model = useTypeModel(type)
+  const { zone } = useDisplayTimeZone()
+  const caps = useCapabilities(tenantId).types.find((x) => x.key === type)?.caps
+  const recordKey = React.useMemo(() => ["ticket", tenantId, type, id] as const, [tenantId, type, id])
+  const record = useQuery({ queryKey: recordKey, enabled: tenantId !== undefined, queryFn: () => api.records.get(type, id), ...LIVE })
+
+  const [banner, setBanner] = React.useState<string | null>(null)
+  const [toast, setToast] = React.useState<ToastState | null>(null)
+  const [conflict, setConflict] = React.useState<{ change: Change; current: NavaRecord } | null>(null)
+  const [saving, setSaving] = React.useState(false)
+  const [inflightCount, setInflight] = React.useState(0)
+  const busy = React.useRef(false)
+  const latest = React.useRef<NavaRecord | undefined>(undefined)
+  latest.current = record.data?.record
+
+  // Unsaved text anywhere on the page: the browser's own warning on leave or reload.
+  const dirty = React.useRef(new Set<string>())
+  const [dirtyCount, setDirtyCount] = React.useState(0)
+  const setDirty = React.useCallback((key: string, on: boolean) => {
+    if (on === dirty.current.has(key)) return
+    if (on) dirty.current.add(key)
+    else dirty.current.delete(key)
+    setDirtyCount(dirty.current.size)
+  }, [])
+  const composerDirty = React.useCallback((on: boolean) => setDirty("composer", on), [setDirty])
+  const [notice, setNotice] = React.useState<string | null>(null)
+  const dropped = React.useCallback(
+    (_key: string, label: string) => {
+      setNotice(t("workspace.ticket.fieldGone", { field: label }))
+    },
+    [t],
+  )
+  React.useEffect(() => {
+    if (!toast) return
+    const h = window.setTimeout(() => setToast(null), 10_000)
+    return () => window.clearTimeout(h)
+  }, [toast])
+
+  const [resolveOpen, setResolveOpen] = React.useState(false)
+  const [resolveText, setResolveText] = React.useState("")
+  const [replySent, setReplySent] = React.useState(false)
+  const [resolveError, setResolveError] = React.useState<string | null>(null)
+  const replyKey = React.useRef<string | null>(null)
+  React.useEffect(() => setDirty("resolve", resolveOpen && resolveText.trim() !== ""), [resolveOpen, resolveText, setDirty])
+
+  const r = record.data?.record
+  const schema = model.data?.schema
+  const states = model.data?.states
+  // Only the person fields, and only UUID-shaped values, are looked up: edited text never goes into a /principals URL.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const conflictIds = conflict ? PERSON_KEYS.flatMap((k) => [conflict.change.patch[k], conflict.change.base[k], conflict.current.data[k]]) : []
+  const names = usePrincipalNames(
+    [idOf(r?.data.requester), idOf(r?.data.assignee), ...conflictIds.map(idOf).filter((x) => x === undefined || UUID.test(x))].filter((x): x is string => x !== undefined),
+    tenantId ?? "",
+  )
+  const fmt: Formatter = { schema, t, nameOf: names.nameOf, groups: me.data?.group_paths ?? [] }
+
+  /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
+  // Saves run one at a time, in the order made: a second edit waits for the first instead of being refused.
+  const chain = React.useRef<Promise<unknown>>(Promise.resolve())
+  // Fields whose save failed: the error stays until each of them saves, so a later save never hides it.
+  const failed = React.useRef(new Set<string>())
+  const fail = (keys: string[], text: string) => {
+    for (const k of keys) failed.current.add(k)
+    setBanner(text)
+  }
+  // Discarding a change ends its earlier failure: the field no longer holds anything to retry.
+  const forgetFailed = (c: Change) => {
+    for (const k of [...Object.keys(c.patch), ...(c.state !== undefined ? ["state"] : [])]) failed.current.delete(k)
+    if (failed.current.size === 0) setBanner(null)
+  }
+  const openConflict = React.useRef(false)
+  const deferred = React.useRef<Array<{ change: Change; o: SubmitOpts }>>([])
+  const showConflict = (c: { change: Change; current: NavaRecord } | null) => {
+    openConflict.current = c !== null
+    setConflict(c)
+    if (c === null) {
+      const next = deferred.current
+      deferred.current = []
+      for (const d of next) void submit(d.change, d.o)
+    }
+  }
+  // Values of saves still waiting or running: an edit made meanwhile builds on them, so the user's own earlier save is no conflict.
+  const pending = React.useRef({ count: 0, values: {} as Record<string, unknown> })
+  const baseOf = (key: string): unknown => (pending.current.count > 0 && key in pending.current.values ? pending.current.values[key] : latest.current ? valueOf(latest.current, key) : undefined)
+  // Anything not yet safe on the server: unsaved text, a save running or waiting, an open conflict.
+  // A ticket that cannot be shown (404, 403) has no page to hold: its drafts are gone with it.
+  const unavailable = React.useRef(false)
+  const unsaved = () => !unavailable.current && (dirty.current.size > 0 || pending.current.count > 0 || openConflict.current)
+  const unsavedNow = React.useRef(unsaved)
+  unsavedNow.current = unsaved
+  const isUnsaved = React.useCallback(() => unsavedNow.current(), [])
+  const blocker = useBlocker({ shouldBlockFn: isUnsaved, enableBeforeUnload: false, withResolver: true })
+  // Reload or closing the tab: the browser's own warning, asked at the moment it happens.
+  React.useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!isUnsaved()) return
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [isUnsaved])
+  const blocked = blocker.status === "blocked"
+  // A leave waits while a save runs; once nothing is unsaved it goes ahead, else the user is asked.
+  const settled = !unsaved()
+  React.useEffect(() => {
+    if (blocker.status === "blocked" && settled) blocker.proceed()
+  })
+  // Never together with the conflict dialog: one Escape would close both and discard the edit. A leave waits for the conflict.
+  React.useEffect(() => {
+    if (blocker.status === "blocked" && conflict) blocker.reset()
+  })
+  // Shown only if it stays: the moment a save lands, the field text has not been cleared yet.
+  const wantLeave = blocked && !settled && pending.current.count === 0 && conflict === null
+  const [askLeave, setAskLeave] = React.useState(false)
+  React.useEffect(() => {
+    if (!wantLeave) return setAskLeave(false)
+    const h = window.setTimeout(() => setAskLeave(true), 60)
+    return () => window.clearTimeout(h)
+  }, [wantLeave])
+  // A field kept for its unsaved text may have been masked: ask for the capabilities again, not after their minute.
+  React.useEffect(() => {
+    const data = record.data?.record.data
+    if (!data) return
+    for (const k of dirty.current) if (k !== "composer" && k !== "resolve" && !(k in data)) void qc.invalidateQueries({ queryKey: ["capabilities", tenantId, type] })
+  }, [record.data, qc, tenantId, type])
+  React.useEffect(() => {
+    if (!notice) return
+    const h = window.setTimeout(() => setNotice(null), 15_000)
+    return () => window.clearTimeout(h)
+  }, [notice])
+
+  function submit(change: Change, o: SubmitOpts = {}): Promise<Saved> {
+    const p = pending.current
+    const base = { ...change.base }
+    if (p.count > 0) for (const k of Object.keys(base)) if (k in p.values) base[k] = p.values[k]
+    const queued: Change = { ...change, base }
+    p.count++
+    setInflight(p.count)
+    Object.assign(p.values, change.patch, change.state !== undefined ? { state: change.state } : {})
+    const run = chain.current.then(() => send(queued, o))
+    chain.current = run
+      .catch(() => undefined)
+      .then(() => {
+        if (--p.count === 0) p.values = {}
+        setInflight(p.count)
+      })
+    return run
+  }
+  async function send(change: Change, o: SubmitOpts): Promise<Saved> {
+    if (!latest.current) return { status: "error", error: new Error("not loaded") }
+    if (openConflict.current) {
+      deferred.current.push({ change, o })
+      return { status: "conflict" }
+    }
+    // Someone else changed a field since this edit began (a refetch brought it in): ask, never overwrite.
+    if (conflictsOf(change, latest.current).length > 0) {
+      showConflict({ change, current: latest.current })
+      return { status: "conflict" }
+    }
+    busy.current = true
+    setSaving(true)
+    const keys = [...Object.keys(change.patch), ...(change.state !== undefined ? ["state"] : [])]
+    try {
+      const saved = await api.records.update(type, id, change.patch, { version: latest.current.version, ...(change.state !== undefined ? { state: change.state } : {}) })
+      latest.current = saved
+      for (const k of keys) failed.current.delete(k)
+      if (failed.current.size === 0) setBanner(null)
+      qc.setQueryData(recordKey, { record: saved, version: saved.version })
+      void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
+      setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
+      return { status: "ok", record: saved }
+    } catch (e) {
+      if (e instanceof VersionConflict) {
+        try {
+          const fresh = await api.records.get(type, id)
+          latest.current = fresh.record
+          qc.setQueryData(recordKey, fresh)
+          showConflict({ change, current: fresh.record })
+          return { status: "conflict" }
+        } catch (e2) {
+          if (o.report !== false) fail(keys, t("workspace.ticket.saveFailed"))
+          return { status: "error", error: e2 }
+        }
+      }
+      if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
+      return { status: "error", error: e }
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
+  }
+
+  unavailable.current = record.isPending || !tenantId || model.isPending || !r ? !!record.error && isBlocking(record.error, false) : isBlocking(record.error, true)
+  if (record.isPending || !tenantId || model.isPending || !r) {
+    if (record.error && isBlocking(record.error, false)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
+    return <Spinner />
+  }
+  if (isBlocking(record.error, true)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
+
+  // No conflict open and no save running or waiting: a field that met a 412 can now settle.
+  const quiet = conflict === null && inflightCount === 0 && deferred.current.length === 0
+  const canWrite = caps?.ops.includes("write") === true
+  const canInternal = caps?.ops.includes("internal") === true
+  const writable = new Set(canWrite ? (caps?.writable ?? []) : [])
+  const readable = new Set(caps?.readable ?? [])
+  const meId = me.data?.user_id ?? ""
+  const stateModel = states ?? { states: [], transitions: [] }
+  const stateKnown = r.state !== "" // a masked state reads "": no state of the model
+  const next = legalNext(stateModel, r.state)
+  const target = canWrite && writable.has("state") ? resolveTarget(stateModel, r.state) : undefined
+  const props = isRecord(schema?.properties) ? schema.properties : {}
+  const required = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : [])
+  const title = summaryOf(schema, r.data) || r.number
+  const assignee = idOf(r.data.assignee)
+  const requester = idOf(r.data.requester)
+  const groups = me.data?.group_paths ?? []
+  const currentGroup = r.assignment_group?.id ?? idOf(r.data.assignment_group)
+  // A field with unsaved text stays while the caller may still read it, so its save reaches the conflict check (ADR-013 D5).
+  // Once it is unreadable it goes, and its stored value is never shown.
+  const keep = (k: string) => dirty.current.has(k) && readable.has(k)
+  const fieldKeys = Object.keys(props).filter((k) => (k in r.data || keep(k)) && !PEOPLE.includes(k))
+  const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
+
+  const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)) =>
+    submit({ patch: { [key]: value }, base: { [key]: base }, undoable: !isImmutable(schema, key) })
+  const changeState = (to: string) => void submit({ patch: {}, state: to, base: { state: r.state }, undoable: !isImmutable(schema, "state") })
+  const assignToMe = () => void edit("assignee", meId)
+
+  const closeResolve = () => {
+    setResolveOpen(false)
+    setResolveText("")
+    setReplySent(false)
+    setResolveError(null)
+    replyKey.current = null
+  }
+  const confirmResolve = async () => {
+    if (!target || resolveText.trim() === "" || busy.current) return
+    setResolveError(null)
+    if (!replySent) {
+      replyKey.current ??= globalThis.crypto.randomUUID()
+      busy.current = true
+      setSaving(true)
+      try {
+        await api.records.comments.add(type, id, resolveText, { visibility: "public", idempotencyKey: replyKey.current })
+        setReplySent(true)
+        void qc.invalidateQueries({ queryKey: commentsKey(tenantId, type, id) })
+      } catch {
+        setResolveError(t("workspace.ticket.resolve.replyFailed"))
+        return
+      } finally {
+        busy.current = false
+        setSaving(false)
+      }
+    }
+    const prev = r.state
+    const back = stateModel.transitions.some((x) => x.from === target && x.to === prev)
+    const res = await submit(
+      { patch: {}, state: target, base: { state: prev }, undoable: false },
+      { report: false, toast: (saved) => ({ text: t("workspace.ticket.resolved", { number: saved.number }), ...(back ? { undo: { patch: {}, state: prev, base: { state: target }, undoable: false } } : {}) }) },
+    )
+    if (res.status === "error") setResolveError(t("workspace.ticket.resolve.notResolved"))
+    else closeResolve()
+  }
+
+  return (
+    <article className="flex flex-col gap-4" data-testid="ticket-view" data-ticket-type={type} data-ticket-id={id}>
+      <nav aria-label={t("workspace.ticket.breadcrumb")} className="flex items-center gap-1 text-sm text-muted-foreground">
+        <Link to="/workspace" className="underline">
+          {t("workspace.ticket.back")}
+        </Link>
+        <ChevronRightIcon className="size-3.5" aria-hidden="true" />
+        <span className="font-mono">{r.number}</span>
+      </nav>
+      <header className="flex flex-wrap items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {stateKnown ? `${r.state} · ` : ""}
+            {t("portal.request.raised")} <TenantDateTime value={r.created_at} /> · {t("portal.request.updated")} <TenantDateTime value={r.updated_at} /> · {t("time.zoneCaption", { zone })}
+          </p>
+        </div>
+        {canWrite && readable.has("assignee") && writable.has("assignee") && assignee !== meId ? (
+          <Button variant="outline" disabled={saving} onClick={assignToMe}>
+            {t("workspace.ticket.assignToMe")}
+          </Button>
+        ) : null}
+        {target ? (
+          <Button onClick={() => setResolveOpen(true)}>
+            {t("workspace.ticket.resolve")}
+          </Button>
+        ) : null}
+      </header>
+      {!canWrite ? (
+        <p data-testid="ticket-view-only" className="rounded-md border p-2 text-sm">
+          {t("workspace.ticket.viewOnly")}
+        </p>
+      ) : null}
+      {banner ? (
+        <p role="alert" className="rounded-md border border-destructive p-2 text-sm text-destructive">
+          {banner}
+        </p>
+      ) : null}
+      {notice ? (
+        <p role="status" data-testid="ticket-notice" className="rounded-md border p-2 text-sm">
+          {notice}
+        </p>
+      ) : null}
+      {toast ? (
+        <div role="status" data-testid="ticket-toast" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-lg">
+          <span>{toast.text}</span>
+          {toast.undo ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                const u = toast.undo!
+                setToast(null)
+                void submit(u, { toast: () => ({ text: t("workspace.ticket.undone") }) })
+              }}
+            >
+              {t("workspace.ticket.undo")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <Tabs defaultValue="conversation" className="self-start rounded-xl border bg-card">
+          <TabsList variant="line" className="w-full justify-start border-b px-3">
+            <TabsTrigger value="conversation">{t("workspace.ticket.conversation")}</TabsTrigger>
+            <TabsTrigger value="history">{t("workspace.ticket.history")}</TabsTrigger>
+          </TabsList>
+          {/* Kept mounted while History shows: the draft and the Work note / Public reply choice survive, and a draft still guards leaving. */}
+          <TabsContent value="conversation" keepMounted className="p-4">
+            <Conversation type={type} id={id} tenantId={tenantId} canInternal={canInternal} onDirty={composerDirty} />
+          </TabsContent>
+          <TabsContent value="history" className="p-4">
+            <History type={type} id={id} tenantId={tenantId} schema={schema} groups={groups} />
+          </TabsContent>
+        </Tabs>
+        <aside aria-label={t("workspace.ticket.details")} className="flex flex-col divide-y self-start rounded-xl border bg-card p-4" data-testid="ticket-details">
+          <h2 className="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.details")}</h2>
+          {stateKnown ? (
+            <div className="flex flex-col gap-1 py-2" data-testid="field-state">
+              <label htmlFor="ticket-state" className="text-sm text-muted-foreground">
+                {t("workspace.queue.col.state")}
+              </label>
+              {canWrite && writable.has("state") && next.length > 0 ? (
+                <select id="ticket-state" className={CONTROL} value={r.state} disabled={saving} onChange={(e) => changeState(e.target.value)}>
+                  <option value={r.state}>{r.state}</option>
+                  {next.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p>{r.state}</p>
+              )}
+            </div>
+          ) : null}
+          {fieldKeys.map((k) => (
+            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
+          ))}
+          {extraKeys.map((k) => (
+            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
+          ))}
+          {requester || readable.has("assignee") || readable.has("assignment_group") ? (
+            <div className="flex flex-col py-2" data-testid="ticket-people">
+              <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.people")}</h2>
+              {requester ? (
+                <p className="py-1">
+                  <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.requester")}</span>
+                  <span>{names.nameOf(requester)}</span>
+                </p>
+              ) : null}
+              {readable.has("assignment_group") ? (
+                <div className="flex flex-col gap-1 py-1">
+                  <label htmlFor="ticket-group" className="text-sm text-muted-foreground">
+                    {t("workspace.ticket.group")}
+                  </label>
+                  {canWrite && writable.has("assignment_group") && groups.length > 0 ? (
+                    <select
+                      id="ticket-group"
+                      className={CONTROL}
+                      value={currentGroup ?? ""}
+                      disabled={saving}
+                      onChange={(e) => {
+                        if (e.target.value && e.target.value !== currentGroup) void edit("assignment_group", e.target.value)
+                      }}
+                    >
+                      {!currentGroup || !groups.some((g) => g.id === currentGroup) ? (
+                        <option value={currentGroup ?? ""} disabled>
+                          {currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none")}
+                        </option>
+                      ) : null}
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.path.replace(/^\/+/, "")}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p>{groups.find((g) => g.id === currentGroup)?.path.replace(/^\/+/, "") ?? (currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none"))}</p>
+                  )}
+                </div>
+              ) : null}
+              {readable.has("assignee") ? (
+                <p className="py-1">
+                  <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.assignee")}</span>
+                  {assignee ? <span>{names.nameOf(assignee)}</span> : <span className="italic text-muted-foreground">{t("workspace.queue.unassigned")}</span>}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex flex-col py-2 tabular-nums" data-testid="ticket-dates">
+            <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.dates")}</h2>
+            <p className="py-1">
+              <span className="block text-sm text-muted-foreground">{t("portal.request.raised")}</span>
+              <TenantDateTime value={r.created_at} />
+            </p>
+            <p className="py-1">
+              <span className="block text-sm text-muted-foreground">{t("portal.request.updated")}</span>
+              <TenantDateTime value={r.updated_at} />
+            </p>
+          </div>
+        </aside>
+      </div>
+      <Dialog open={askLeave} onOpenChange={(o) => (o ? undefined : blocker.reset?.())}>
+        <DialogContent data-testid="leave-dialog" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("workspace.ticket.leave.title")}</DialogTitle>
+            <DialogDescription>{t("workspace.ticket.leave.body")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => blocker.proceed?.()}>
+              {t("workspace.ticket.leave.leave")}
+            </Button>
+            <Button onClick={() => blocker.reset?.()}>{t("workspace.ticket.leave.stay")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {conflict ? (
+        <ConflictDialog
+          key={conflict.current.version}
+          fmt={fmt}
+          change={conflict.change}
+          current={conflict.current}
+          schema={schema}
+          onCancel={() => {
+            forgetFailed(conflict.change)
+            showConflict(null)
+          }}
+          onDone={(c) => {
+            if (c) void submit(c)
+            else forgetFailed(conflict.change)
+            showConflict(null)
+          }}
+        />
+      ) : null}
+      <Dialog open={resolveOpen} onOpenChange={(o) => (o ? undefined : closeResolve())}>
+        <DialogContent data-testid="resolve-dialog" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("workspace.ticket.resolve.title", { number: r.number })}</DialogTitle>
+            <DialogDescription>{t("workspace.ticket.resolve.body")}</DialogDescription>
+          </DialogHeader>
+          <label htmlFor="resolve-message" className="text-sm font-medium">
+            {t("workspace.ticket.resolve.message")}
+          </label>
+          <Textarea id="resolve-message" value={resolveText} readOnly={replySent || saving} aria-invalid={resolveText.length > 65536 || undefined} aria-describedby={resolveText.length > 65536 ? "resolve-too-long" : undefined} onChange={(e) => setResolveText(e.target.value)} />
+          {resolveText.length > 65536 ? (
+            <p id="resolve-too-long" className="text-sm text-destructive">
+              {t("portal.request.comments.tooLong")}
+            </p>
+          ) : null}
+          {resolveError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {resolveError}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={closeResolve}>
+              {t("workspace.ticket.resolve.cancel")}
+            </Button>
+            <Button disabled={saving || resolveText.trim() === "" || resolveText.length > 65536} onClick={() => void confirmResolve()}>
+              {replySent ? t("workspace.ticket.resolve.retry") : t("workspace.ticket.resolve.confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </article>
+  )
+}
