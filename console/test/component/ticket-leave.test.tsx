@@ -211,7 +211,7 @@ const V = () => new VersionConflict({ status: 412, code: "version_conflict", tit
 const leaveOpen = () => !!prompt()
 const conflictOpen = () => !!document.querySelector('[data-testid="conflict-dialog"]')
 
-it("Back with a 412: only the conflict dialog shows, and Escape neither discards the edit nor leaves", async () => {
+it("Back with a 412: only the conflict dialog shows, and Escape closes the conflict as a discard, and the page stays", async () => {
   const over: FakeOver = { me, records: base(), update: async () => { await wait(300); over.records![0] = { ...base()[0]!, version: 5, data: { short_description: "A", description: "COLLEAGUE" } }; throw V() } }
   const { api } = fakeApi(over)
   await renderApp(api, U)

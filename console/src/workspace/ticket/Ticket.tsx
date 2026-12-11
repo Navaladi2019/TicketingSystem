@@ -87,9 +87,13 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
     if (awaiting.current === null || !quiet) return
     const text = awaiting.current
     awaiting.current = null
-    if (!failed && draftNow.current === text) {
+    if (failed) return
+    if (draftNow.current === text) {
       started.current = null
       setDraft(undefined)
+    } else if (shown === text) {
+      // The save the user chose landed while they typed more: their own text is the base, never "theirs".
+      started.current = { value: text }
     }
   }, [quiet, failed, settle])
   React.useEffect(
@@ -313,6 +317,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const fail = (keys: string[], text: string) => {
     for (const k of keys) failed.current.add(k)
     setBanner(text)
+  }
+  // Discarding a change ends its earlier failure: the field no longer holds anything to retry.
+  const forgetFailed = (c: Change) => {
+    for (const k of [...Object.keys(c.patch), ...(c.state !== undefined ? ["state"] : [])]) failed.current.delete(k)
+    if (failed.current.size === 0) setBanner(null)
   }
   const openConflict = React.useRef(false)
   const deferred = React.useRef<Array<{ change: Change; o: SubmitOpts }>>([])
@@ -694,9 +703,13 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           change={conflict.change}
           current={conflict.current}
           schema={schema}
-          onCancel={() => showConflict(null)}
+          onCancel={() => {
+            forgetFailed(conflict.change)
+            showConflict(null)
+          }}
           onDone={(c) => {
             if (c) void submit(c)
+            else forgetFailed(conflict.change)
             showConflict(null)
           }}
         />
