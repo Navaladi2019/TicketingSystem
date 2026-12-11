@@ -10,6 +10,7 @@ export interface ProblemInit {
   title: string;
   detail: string;
   fields?: FieldError[];
+  indexProgress?: number;
 }
 
 /** An RFC 9457 problem answered by the API. `code` is registered in api/errors.yaml. */
@@ -19,6 +20,8 @@ export class NavaProblem extends Error {
   readonly title: string;
   readonly detail: string;
   readonly fields?: FieldError[];
+  /** `field_not_ready` (422): how far the filtered field's index is, a whole percentage 0 to 100. */
+  readonly indexProgress?: number;
 
   constructor(init: ProblemInit) {
     super(init.detail || init.title || init.code);
@@ -28,6 +31,7 @@ export class NavaProblem extends Error {
     this.title = init.title;
     this.detail = init.detail;
     if (init.fields) this.fields = init.fields;
+    if (init.indexProgress !== undefined) this.indexProgress = init.indexProgress;
   }
 }
 
@@ -68,6 +72,7 @@ export async function problemFromResponse(res: Response): Promise<NavaProblem> {
     title: str(body.title, res.statusText),
     detail: str(body.detail, ""),
   };
+  if (typeof body.index_progress === "number" && Number.isFinite(body.index_progress)) init.indexProgress = Math.min(100, Math.max(0, Math.round(body.index_progress)));
   if (Array.isArray(body.errors)) init.fields = body.errors as FieldError[];
   if (res.status === 412) return new VersionConflict(init);
   if (res.status === 429) return new RateLimited(init, parseRetryAfter(res.headers.get("Retry-After")));

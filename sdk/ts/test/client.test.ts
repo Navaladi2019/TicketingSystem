@@ -107,6 +107,14 @@ test("update sends If-Match from the version and a merge-patch body", async () =
   assert.deepEqual(await c.json(), { data: { x: null } });
 });
 
+test("update sends a state change on its own, or with a data patch", async () => {
+  const h = harness([() => json(200, rec("a", 6)), () => json(200, rec("a", 7))]);
+  await h.client.records.update("incident", "a", {}, { version: 5, state: "resolved" });
+  await h.client.records.update("incident", "a", { x: 1 }, { version: 6, state: "new" });
+  assert.deepEqual(await h.calls[0]!.json(), { state: "resolved" });
+  assert.deepEqual(await h.calls[1]!.json(), { data: { x: 1 }, state: "new" });
+});
+
 test("412 becomes VersionConflict", async () => {
   const h = harness([() => json(412, problem(412, "version_conflict"), { ETag: 'W/"9"' })]);
   await assert.rejects(h.client.records.update("incident", "a", {}, { version: 1 }), (e: unknown) => {
@@ -287,4 +295,19 @@ test("entityTypes.list and capabilities, comments.list and add (one Idempotency-
   assert.match(comments!.url, /\/records\/incident\/r1\/comments$/);
   assert.equal(add!.headers.get("Idempotency-Key"), "k1");
   assert.deepEqual(await add!.json(), { visibility: "public", body: "hi" });
+});
+
+test("listPage sends sort, and a field_not_ready problem carries index_progress", async () => {
+  const h = harness([
+    () => json(200, { items: [], next_cursor: null, total: 0, total_state: "exact" }),
+    () => json(422, problem(422, "field_not_ready", { index_progress: 42 })),
+  ]);
+  await h.client.records.listPage("loan", { sort: "-state" });
+  assert.equal(new URL(h.calls[0]!.url).searchParams.get("sort"), "-state");
+  await assert.rejects(h.client.records.listPage("loan", { filter: { amount: 1 } }), (e: unknown) => {
+    assert.ok(e instanceof NavaProblem);
+    assert.equal(e.code, "field_not_ready");
+    assert.equal(e.indexProgress, 42);
+    return true;
+  });
 });
