@@ -98,17 +98,20 @@ test("a second tab drops its token when the first signs out (BroadcastChannel)",
   await expect(page.getByTestId("account-menu")).toBeVisible()
   const other = await context.newPage()
   await guard.watch(other)
-  await other.goto(s.url + "/")
+  // Not "load": WebKit can leave it pending on a held subresource, and the next line waits for the shell anyway.
+  await other.goto(s.url + "/", { waitUntil: "domcontentloaded" })
   await expect(other.getByTestId("account-menu")).toBeVisible()
   // The portal home loads its types and requests after /me: let both tabs finish, or those calls land after the sign-out time.
   await page.waitForLoadState("networkidle")
   await other.waitForLoadState("networkidle")
   const held = new Set(s.stats.calls.map((c) => c.token))
 
-  const signedOutAt = Date.now()
   await openMenu(page)
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   expect(await secondTabDropped(other)).toEqual([])
+  // From here both tabs have dropped their tokens. A background refetch that the tabs sent just before (opening the
+  // menu moves focus, which refetches) reaches the stub after the click; it was legitimate, so it is not counted.
+  const signedOutAt = Date.now()
   await guard.storage(other, "second tab after the first signed out")
   await guard.a11y(other, "signed out by another tab")
   // The first tab signs straight back in (stub SSO); the second never calls with what it held.
