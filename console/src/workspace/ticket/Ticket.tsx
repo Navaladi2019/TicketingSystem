@@ -94,7 +94,10 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty }: F
       if (draft === undefined) return
       const text = draft
       const base = started.current ? started.current.value : value
-      if (text === shown) return setDraft(undefined)
+      if (text === shown) {
+        started.current = null
+        return setDraft(undefined)
+      }
       if (text === "") {
         if (required) return setError(t("workspace.ticket.field.required"))
         setDraft(undefined)
@@ -259,6 +262,12 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   /** The one write path: PATCH with the version on screen. A 412 never retries: it opens the merge dialog. */
   // Saves run one at a time, in the order made: a second edit waits for the first instead of being refused.
   const chain = React.useRef<Promise<unknown>>(Promise.resolve())
+  // Fields whose save failed: the error stays until each of them saves, so a later save never hides it.
+  const failed = React.useRef(new Set<string>())
+  const fail = (keys: string[], text: string) => {
+    for (const k of keys) failed.current.add(k)
+    setBanner(text)
+  }
   const openConflict = React.useRef(false)
   const deferred = React.useRef<Array<{ change: Change; o: SubmitOpts }>>([])
   const showConflict = (c: { change: Change; current: NavaRecord } | null) => {
@@ -300,10 +309,14 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     }
     busy.current = true
     setSaving(true)
-    if (o.report !== false) setBanner(null)
+    const keys = [...Object.keys(change.patch), ...(change.state !== undefined ? ["state"] : [])]
     try {
       const saved = await api.records.update(type, id, change.patch, { version: latest.current.version, ...(change.state !== undefined ? { state: change.state } : {}) })
       latest.current = saved
+      if (o.report !== false) {
+        for (const k of keys) failed.current.delete(k)
+        if (failed.current.size === 0) setBanner(null)
+      }
       qc.setQueryData(recordKey, { record: saved, version: saved.version })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
       setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
@@ -317,11 +330,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           showConflict({ change, current: fresh.record })
           return { status: "conflict" }
         } catch (e2) {
-          if (o.report !== false) setBanner(t("workspace.ticket.saveFailed"))
+          if (o.report !== false) fail(keys, t("workspace.ticket.saveFailed"))
           return { status: "error", error: e2 }
         }
       }
-      if (o.report !== false) setBanner(e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
+      if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
       return { status: "error", error: e }
     } finally {
       busy.current = false
