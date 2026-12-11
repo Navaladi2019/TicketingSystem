@@ -1,0 +1,22 @@
+meta {
+  name: S50.5 AC1: the requester lists the moves on a resolved incident: Reopen
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}/transitions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('Reopen to in_progress is offered', () => expect(N.json().some((t) => t.to === 'in_progress' && /reopen/i.test(t.label))).to.eql(true));
+  test('Cancel is not offered on a resolved incident', () => expect(N.json().some((t) => t.to === 'cancelled')).to.eql(false));
+}

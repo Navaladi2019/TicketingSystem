@@ -189,7 +189,21 @@ func (c *Compiled) InitialState() string { return c.states.Initial }
 // one state to another. Staying in the same state is not a transition, and
 // this reports it only if the model lists it.
 func (c *Compiled) AllowsTransition(from, to string) bool {
-	return slices.Contains(c.states.Transitions, Transition{From: from, To: to})
+	return slices.ContainsFunc(c.states.Transitions, func(t Transition) bool { return t.From == from && t.To == to })
+}
+
+// TransitionsFrom returns the state model's edges out of from, in declared
+// order, with copies of their labels. The caller decides which of them a
+// principal may take.
+func (c *Compiled) TransitionsFrom(from string) []Transition {
+	var out []Transition
+	for _, t := range c.states.Transitions {
+		if t.From == from {
+			t.Label = maps.Clone(t.Label)
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // States returns a copy of the state model's states.

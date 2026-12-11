@@ -21,3 +21,13 @@ On a fresh stack (`docs/acceptance/S46/README.md`, "Try it"), as `alice@tenant-a
 6. Every state of a screen added in this release, as its task lists them (later P14 tasks add rows here).
 
 **Passes when** every step is announced with a clear name and role, the focus is never lost or trapped, and nothing is announced twice. **Record** the reader and browser versions, the date, and each step's result in the release's acceptance notes. A failed step becomes a fix task before the release ships.
+
+## `@nava/tokens` release: stored tenant themes (ADR-007-A2 TA-C6, PLAN-008-A2 D-8A2-10)
+
+A new default colour can leave a theme that a tenant saved while it passed below a contrast pair. CI re-runs the check over the release fixtures (`tokens/test/theme-fixtures.json`, the `tokens` job). CI has no production data, so once per `@nava/tokens` release a person also runs it over a dump of production themes:
+
+1. Dump every stored theme as an operator (`tenant_theme`, one row per tenant that set one) into a JSON array of `{"tenant": "<tenant id>", "theme": <body>}`, where `<body>` is the row's `body`. Keep the file off the repository and delete it afterwards.
+2. From the release commit, run `go run ./cmd/nava-themecheck --themes <dump.json>`.
+
+**Passes when** it prints `nava-themecheck: N theme(s) pass` and exits 0. Exit 1 names each failing tenant and pair (never a colour value): the release is blocked and the defaults are fixed, because there is no tenant notification channel. Exit 2 means the dump could not be read. **Record** the date, the release and the result in the release's acceptance notes.
+
