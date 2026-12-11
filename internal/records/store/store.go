@@ -155,24 +155,77 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15, $
 
 // Update writes r's mutable columns if the stored version is expected, bumps
 // the version by one, and returns the new version. It returns ErrStale when no
-// row matched. This UPDATE is the only statement that bumps a pipeline
-// record's version (D-3-6). The set-once columns (entity_definition_id,
+// row matched. This UPDATE and UpdateCategory's are the only statements that
+// bump a pipeline record's version (D-3-6). The set-once columns (entity_definition_id,
 // number, created_by, created_at) are not in it; nava_app has no grant on
 // them.
 func Update(ctx context.Context, tx pgx.Tx, r *Record, expected int64) (int64, error) {
+	return update(ctx, tx, r, expected, updateSet+updateWhere)
+}
+
+// Dormant is a record's dormant_data: the values it set aside on leaving a
+// category, by category, then field (ADR-015 D5). It is not part of Record.
+type Dormant map[string]map[string]any
+
+// UpdateCategory is Update for a write that changes the record's category: it
+// also replaces dormant_data. An empty d is stored as NULL.
+func UpdateCategory(ctx context.Context, tx pgx.Tx, r *Record, expected int64, d Dormant) (int64, error) {
+	var b []byte
+	if len(d) > 0 {
+		var err error
+		if b, err = json.Marshal(d); err != nil {
+			return 0, fmt.Errorf("records/store: encode dormant data: %w", err)
+		}
+	}
+	return update(ctx, tx, r, expected, updateSet+", dormant_data = $13"+updateWhere, jsonParam(b))
+}
+
+// LockDormant locks the record at version until the transaction ends and
+// returns its dormant_data, never nil. It returns ErrStale when the record is
+// not at version.
+func LockDormant(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID, version int64) (Dormant, error) {
+	var raw []byte
+	err := tx.QueryRow(ctx, `SELECT dormant_data FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3 FOR NO KEY UPDATE`,
+		tenantID, id, version).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrStale
+	}
+	if err != nil {
+		return nil, fmt.Errorf("records/store: read dormant data: %w", err)
+	}
+	d := Dormant{}
+	if raw == nil {
+		return d, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&d); err != nil {
+		return nil, fmt.Errorf("records/store: decode dormant data: %w", err)
+	}
+	return d, nil
+}
+
+const (
+	updateSet = `
+UPDATE records SET schema_version = $3, state = $4, requester_id = $5, assignee_id = $6,
+    assignment_group_id = $7, updated_at = $8, data = $9, causation_origin_id = $10,
+    causation_depth = $11, version = version + 1`
+	updateWhere = `
+WHERE tenant_id = $1 AND id = $2 AND version = $12
+RETURNING version`
+)
+
+// update runs sql, one of the updates above, with r, expected and extra, the
+// parameters from $13 on.
+func update(ctx context.Context, tx pgx.Tx, r *Record, expected int64, sql string, extra ...any) (int64, error) {
 	data, err := json.Marshal(r.Data)
 	if err != nil {
 		return 0, fmt.Errorf("records/store: encode data: %w", err)
 	}
 	var v int64
-	err = tx.QueryRow(ctx, `
-UPDATE records SET schema_version = $3, state = $4, requester_id = $5, assignee_id = $6,
-    assignment_group_id = $7, updated_at = $8, data = $9, causation_origin_id = $10,
-    causation_depth = $11, version = version + 1
-WHERE tenant_id = $1 AND id = $2 AND version = $12
-RETURNING version`,
+	err = tx.QueryRow(ctx, sql, append([]any{
 		r.TenantID, r.ID, r.SchemaVersion, r.State, r.RequesterID, r.AssigneeID,
-		r.AssignmentGroupID, r.UpdatedAt, jsonParam(data), r.CausationOriginID, r.CausationDepth, expected).Scan(&v)
+		r.AssignmentGroupID, r.UpdatedAt, jsonParam(data), r.CausationOriginID, r.CausationDepth, expected}, extra...)...).Scan(&v)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrStale
 	}
