@@ -23,14 +23,14 @@ figure svg{width:100%;min-width:640px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
-<span class="pill">PROPOSED · 2026-12-11</span> <span class="src">ADR-013-E5 · issue TICK-1371 · corrects ADR-013 D5 (hidden fields) · PR #1259</span>
+<span class="pill">ACCEPTED · 2026-12-11</span> <span class="src">ADR-013-E5 · issue TICK-1371 · corrects ADR-013 D5 (hidden fields) · PR #1259</span>
 
 <h1>Let support staff fill in empty fields, without overwriting anything hidden from them</h1>
 
-<blockquote><b>Status: proposed</b> on 2026-12-11 by the Solution Architect. Waiting for the technical architect and the security reviewer.</blockquote>
+<blockquote><b>Status: accepted</b> on 2026-12-11 by the Solution Architect. The security reviewer approved. The technical architect asked for two changes to the text, and both are in.</blockquote>
 
 <h2>The problem, in plain words</h2>
-<p>On the new ticket page, support staff can't fill in an empty field. If a ticket arrives with no Description, the Description box isn't there. If they clear it by mistake, it disappears.</p>
+<p>On the page where support staff work a ticket, they can't fill in an empty field. If a ticket arrives with no Description, the Description box isn't there. If they clear it by mistake, it disappears.</p>
 <p>This comes from a safety rule in our design (ADR-013, decision <b>D5</b>). An administrator can <b>hide</b> a field from some staff. The server then leaves the field out of what it sends, so the page shows only what arrives. But the server leaves out empty fields too, and the page can't tell the two apart.</p>
 
 <blockquote><b>Decision.</b> Show an empty box when the server says this person may both see and change the field. Before saving into an empty box, ask the server again.</blockquote>
@@ -48,11 +48,12 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <line x1="410" y1="125" x2="498" y2="125" stroke="#59636e" marker-end="url(#a)"/>
 <line x1="410" y1="135" x2="498" y2="208" stroke="#59636e" marker-end="url(#a)"/>
 </svg>
-<figcaption>The extra check happens only when someone saves into an empty box.</figcaption>
+<figcaption>The extra check happens only when a save fills in something that was missing.</figcaption>
 </figure>
 
 <h2>Why ask again before saving?</h2>
-<p>The page keeps the server's list of permitted fields for a while. Suppose an administrator hides a field while a ticket is open. The page could show an empty box where there is really a hidden value. Typing there would replace that value, and nobody would be told.</p>
+<p>The page keeps the server's list of permitted fields for a while, so the list can be out of date. Suppose an administrator hides a field while a ticket is open. The page could show an empty box where there is really a hidden value. Typing there would replace that value, and nobody would be told.</p>
+<p>Two controls already have this problem today: the <b>Assign to me</b> button, and the one that moves a ticket to another group. So the same check covers them.</p>
 <p>The page already warns when a colleague has changed the same ticket. That doesn't help here, because changing who may see a field doesn't change the ticket.</p>
 
 <h2>Options considered</h2>
@@ -68,13 +69,14 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>The fix</h2>
 <ul>
 <li>Only the ticket page for support staff changes. Nothing needs migrating.</li>
+<li>Fields meant for passwords and other secrets never get an empty box. The server refuses to store secrets on a ticket.</li>
 <li>An empty yes/no question looks unanswered, rather than looking like "No".</li>
 </ul>
 
 <h2>What we accept (residual risks)</h2>
 <table>
 <tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
-<tr><td>If an administrator changes the rules in the moment between the check and the save, a value could still be replaced.</td><td>Low</td><td>The gap is one or two server requests long, and the audit log keeps the old value.</td></tr>
+<tr><td>If an administrator changes the rules in the moment between the check and the save, a hidden value could still be replaced.</td><td>Low</td><td>The gap is about three server requests long. The person is allowed to change that field, so nothing leaks. An earlier audit entry may still hold the old value.</td></tr>
 <tr><td>A field that has just been hidden may show as an empty box until the user saves.</td><td>Low</td><td>It shows the field's name, never its value. Names are already visible to all of the customer's users.</td></tr>
 </table>
 
@@ -82,7 +84,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <ul>
 <li>The code review of this feature (PR #1256) found the problem, and reading the code confirmed the cause.</li>
 <li>The overwrite risk also comes from reading the code. It has not been reproduced, because the empty boxes don't exist yet.</li>
-<li>No tests have been written yet. The decision record lists eight that the change must pass.</li>
+<li>No tests have been written yet. The decision record lists eleven that the change must pass.</li>
 </ul>
 
 <h2>Invariants</h2>
