@@ -1620,6 +1620,7 @@ test('items and truncated', () => expect(N.json()).to.have.all.keys('items', 'tr
 test('relative paths', () => N.json().items.forEach((g) => expect(g.path.startsWith('/')).to.eql(true)));"""),
             problem_req("S46.14 Alice, not an admin, lists groups: 403", "GET", groups, "forbidden", 403, auth="alice_token"),
             problem_req("S46.15 Groups with no token: 401", "GET", groups, "invalid_token", 401),
+            problem_req("S46.16 Groups with a query parameter: 400", "GET", groups + "?q=x", "validation_failed", 400, auth="admin_a_token"),
         ],
     }
 
