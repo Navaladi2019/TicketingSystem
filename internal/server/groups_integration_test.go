@@ -133,6 +133,7 @@ func TestListGroupsTruncatesAt1000(t *testing.T) {
 	}
 }
 
+// covers: listGroups 400
 // covers: listGroups 401
 // covers: listGroups 403
 // covers: listGroups 429

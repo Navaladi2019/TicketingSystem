@@ -188,6 +188,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GroupList"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
