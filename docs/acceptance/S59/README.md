@@ -2,7 +2,7 @@
 
 Story TICK-1460 · task TICK-1465 (P15-05) · ADR-015 D1–D12.
 
-**Result: not run yet.** The kit was written without a stack, on the branch `TICK-1465/categories-api`. It has to be run on a fresh stack before the story's verdict; record the run in `fresh-stack-run.txt` next to this file.
+**Result: PASS** on a fresh stack (images `58f539b1ac8b`, 2026-12-12), twice in a row; the first run is in `fresh-stack-run.txt`. The Bruno folder `S59` passes too (25 requests, 50 tests).
 
 ## What you can now do
 
@@ -35,5 +35,6 @@ The kit makes its own type, `category_incident` with number prefix `CIN`: S54's 
 
 ## Known limits
 
+- Tenant B's admin is added with `docs/acceptance/S18/tools/kit.mjs admin-b` and one group sync (the realm has none).
 - The access rule the kit publishes names the admin and Alice by user id; it replaces any rule an earlier run left on `category_incident`.
-- The audit-log half of AC4 is not in the kit.
+- The audit log and export checks of AC4 read as `auditor@tenant-a` (Alice is no auditor); a positive control as the admin shows the field is there to hide.

@@ -18,6 +18,8 @@ import (
 )
 
 // apiCatSchema is etSchema with the selector "category".
+//
+//nolint:gochecknoglobals // read-only fixture
 var apiCatSchema = strings.Replace(etSchema, `"note": {`, `"category": {"type": "string", "enum": ["hardware", "software"]}, "note": {`, 1)
 
 const apiCats = `{"format":1,"field":"category","items":{
@@ -121,38 +123,39 @@ func TestCategoriesPublishKeepsClearsAndRefuses(t *testing.T) {
 	}
 	// A new category is Compatible.
 	more := strings.Replace(apiCats, `"software":`, `"network":{"properties":{"vlan":{"type":"integer"}}},"software":`, 1)
-	more = strings.Replace(more, `["hardware", "software"]`, `["hardware", "software"]`, 1)
 	schema := strings.Replace(apiCatSchema, `["hardware", "software"]`, `["hardware", "software", "network"]`, 1)
 	if rec := e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-more", apiCatPublish(schema, more)); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"compat":"compatible"`) {
 		t.Fatalf("publish with a new category = %d: %s", rec.Code, rec.Body)
 	}
 
+	// From here every refused publish starts from what is stored, with one defect:
+	// otherwise removing "network" is the breach that answers.
 	before := e.etWrites(t)
 	// null on a type that has categories is Breaking.
-	p := wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-null", apiCatPublish("", "null")), http.StatusUnprocessableEntity, problem.SchemaBreakingChange)
+	p := wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-null", apiCatPublish(schema, "null")), http.StatusUnprocessableEntity, problem.SchemaBreakingChange)
 	if len(p.Errors) == 0 {
 		t.Error("the breaking refusal names no place")
 	}
 	// D3: the selector names a property the schema does not have.
-	bad := strings.Replace(apiCats, `"field":"category"`, `"field":"nope"`, 1)
-	p = wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-d3", apiCatPublish("", bad)), http.StatusUnprocessableEntity, problem.InvalidDefinition)
+	bad := strings.Replace(more, `"field":"category"`, `"field":"nope"`, 1)
+	p = wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-d3", apiCatPublish(schema, bad)), http.StatusUnprocessableEntity, problem.InvalidDefinition)
 	for _, f := range p.Errors {
 		if !strings.HasPrefix(f.Pointer, "/definition/categories") {
 			t.Errorf("pointer %q is not under /definition/categories", f.Pointer)
 		}
 	}
 	// D2: a category field that is also a shared one.
-	clash := strings.Replace(apiCats, `"device_model":{"type":"string"}`, `"note":{"type":"integer"}`, 1)
+	clash := strings.Replace(more, `"device_model":{"type":"string"}`, `"note":{"type":"integer"}`, 1)
 	clash = strings.Replace(clash, `"required":["device_model"]`, `"required":[]`, 1)
-	p = wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-d2", apiCatPublish("", clash)), http.StatusUnprocessableEntity, problem.InvalidDefinition)
+	p = wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-d2", apiCatPublish(schema, clash)), http.StatusUnprocessableEntity, problem.InvalidDefinition)
 	wantCatPointer(t, p, "/definition/categories/items/hardware/properties/note", "category_field_conflict")
 	// A remote $ref is refused.
-	ref := strings.Replace(apiCats, `"device_model":{"type":"string"}`, `"device_model":{"$ref":"https://example.com/x.json"}`, 1)
-	wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-ref", apiCatPublish("", ref)), http.StatusUnprocessableEntity, problem.InvalidDefinition)
+	ref := strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":{"$ref":"https://example.com/x.json"}`, 1)
+	wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-ref", apiCatPublish(schema, ref)), http.StatusUnprocessableEntity, problem.InvalidDefinition)
 	// A secret-shaped string with no marker: 422, never 500.
 	token := "ghp_" + strings.Repeat("A1b2C3", 6)
-	leak := strings.Replace(apiCats, `"device_model":{"type":"string"}`, `"device_model":{"type":"string","title":"`+token+`"}`, 1)
-	rec = e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-leak", apiCatPublish("", leak))
+	leak := strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":{"type":"string","title":"`+token+`"}`, 1)
+	rec = e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-leak", apiCatPublish(schema, leak))
 	p = wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ConfigSecretInContent)
 	if strings.Contains(rec.Body.String(), token) {
 		t.Error("the refusal echoes the secret")
@@ -161,12 +164,12 @@ func TestCategoriesPublishKeepsClearsAndRefuses(t *testing.T) {
 		t.Errorf("secret pointer: %+v", p.Errors)
 	}
 	// A required secret field in a category.
-	sec := strings.Replace(apiCats, `"device_model":{"type":"string"}`, `"device_model":{"type":"string","x-nava-secret":true}`, 1)
-	p = wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-sec", apiCatPublish("", sec)), http.StatusUnprocessableEntity, problem.DefinitionSecretRequired)
+	sec := strings.Replace(more, `"device_model":{"type":"string"}`, `"device_model":{"type":"string","x-nava-secret":true}`, 1)
+	p = wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "admin-a", "k-sec", apiCatPublish(schema, sec)), http.StatusUnprocessableEntity, problem.DefinitionSecretRequired)
 	wantCatPointer(t, p, "/definition/categories/items/hardware/required/0", "secret_required")
 	// A non-admin is refused; a stale If-Match is 412.
-	wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "user-a", "k-user", apiCatPublish("", apiCats)), http.StatusForbidden, problem.Forbidden)
-	if rec := e.doIfMatch(t, http.MethodPost, etVersionsPath, "admin-a", "k-stale", `W/"1"`, apiCatPublish("", apiCats)); rec.Code != http.StatusPreconditionFailed {
+	wantProblem(t, e.do(t, http.MethodPost, etVersionsPath, "user-a", "k-user", apiCatPublish(schema, more)), http.StatusForbidden, problem.Forbidden)
+	if rec := e.doIfMatch(t, http.MethodPost, etVersionsPath, "admin-a", "k-stale", `W/"1"`, apiCatPublish(schema, more)); rec.Code != http.StatusPreconditionFailed {
 		t.Errorf("stale If-Match = %d, want 412", rec.Code)
 	}
 	if after := e.etWrites(t); after != before {

@@ -29,5 +29,5 @@ body:json {
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(201);
-  test('numbered CIN- too', () => expect(N.json().number).to.match(/^CIN-/));
+  test('numbered CIN too', () => expect(N.json().number).to.match(/^CIN\d+$/));
 }

@@ -59,21 +59,30 @@ publish() {
 		call "$1" POST /api/v1/entity-types "" $J "{\"key\":\"category_incident\",\"name\":\"Category incident\",\"number_prefix\":\"CIN\",\"definition\":$(DEF "$2")}"
 	fi
 }
-# acl <admin token> <masks json>: Alice and the admin read and write the type; masks as given.
+# acl <admin token> <masks json> [users json]: the users (Alice and the admin) read and write the type; masks as given.
 acl() {
 	s=$(call "$1" GET "$T/access" "" "" ""); e='W/"0"'; [ "$s" != 200 ] || e=$(hdr_etag)
-	call "$1" PUT "$T/access" "$e" $J "{\"rules\":[{\"id\":\"s59-users\",\"ops\":[\"read\",\"write\"],\"who\":{\"users\":[\"$ADMIN_ID\",\"$ALICE_ID\"]}}],\"masks\":$2}"
+	call "$1" PUT "$T/access" "$e" $J "{\"rules\":[{\"id\":\"s59-users\",\"ops\":[\"read\",\"write\"],\"who\":{\"users\":${3:-[\"$ADMIN_ID\",\"$ALICE_ID\"]}}}],\"masks\":$2}"
 }
 wait_ready() { n=0; until curl -fsS -o /dev/null "$CORE/health/ready" 2>/dev/null; do n=$((n + 1)); [ "$n" -lt 60 ] || die "nava-core is not ready after the restart"; sleep 2; done; }
 
 echo "== setup"
 curl -fsS -o /dev/null "$CORE/health/ready" || die "nava-core is not ready at $CORE: start a fresh stack first"
+# The restarts below must recreate nava-core on the image that is running, not on a rebuilt nava/*:dev.
+running=$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q nava-core)") || die "nava-core is not a running compose service"
+NAVA_IMAGE_TAG=${running##*:}
+export NAVA_IMAGE_TAG
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
+# The realm has no tenant B admin: S18's kit adds one (idempotent), and one group sync makes it known.
+node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
+MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "the group sync failed"
 ADMIN=$(token admin@tenant-a.test dev-only-admin-a)
 ALICE=$(token alice@tenant-a.test dev-only-alice)
+AUDITOR=$(token auditor@tenant-a.test dev-only-auditor-a)
 ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
 call "$ADMIN" GET /api/v1/me "" "" "" >/dev/null; ADMIN_ID=$(json "$tmp/body" j.user_id)
 call "$ALICE" GET /api/v1/me "" "" "" >/dev/null; ALICE_ID=$(json "$tmp/body" j.user_id)
+call "$ADMIN_B" GET /api/v1/me "" "" "" >/dev/null; ADMIN_B_ID=$(json "$tmp/body" j.user_id)
 
 echo "== AC1: publish with Hardware and Software"
 eq "AC1 publish" "$(publish "$ADMIN" "$CATS_A")" 201
@@ -90,11 +99,13 @@ eq "AC2 Hardware" "$(call "$ADMIN" POST "$R" "" $J "{\"data\":{\"short_descripti
 HW=$(json "$tmp/body" j.id); V=$(json "$tmp/body" j.version); N1=$(json "$tmp/body" j.number)
 eq "AC2 Software" "$(call "$ADMIN" POST "$R" "" $J "{\"data\":{\"short_description\":\"S59 $RUN sw\",\"category\":\"software\",\"app_name\":\"Mail\"}}")" 201
 N2=$(json "$tmp/body" j.number)
-case "$N1 $N2" in CIN-*" "CIN-*) pass "AC2 one number series: $N1, $N2" ;; *) fail "AC2 numbers: $N1, $N2" ;; esac
+case "$N1 $N2" in CIN0*" "CIN0*) pass "AC2 one number series: $N1, $N2" ;; *) fail "AC2 numbers: $N1, $N2" ;; esac
 eq "AC2 one list" "$(call "$ADMIN" GET "$R?limit=100" "" "" "")" 200
 eq "AC2 both in it" "$(json "$tmp/body" 'j.items.filter(r=>(r.data.short_description||"").startsWith("S59 '"$RUN"'")).map(r=>r.data.category).sort().join(",")')" "hardware,software"
 
 echo "== AC3: change category and back"
+eq "AC3 filter while Hardware" "$(call "$ADMIN" GET "$R?filter%5Bdevice_model%5D=X1" "" "" "")" 200
+eq "AC3 it is found" "$(json "$tmp/body" 'j.items.some(r=>r.id==="'"$HW"'")')" true
 eq "AC3 to Software" "$(call "$ADMIN" PATCH "$R/$HW" "W/\"$V\"" $M '{"data":{"category":"software","app_name":"Mail"}}')" 200
 eq "AC3 Device model is gone" "$(json "$tmp/body" '"device_model" in j.data')" false
 V=$(json "$tmp/body" j.version)
@@ -105,6 +116,7 @@ eq "AC3 Device model returns, unsent" "$(json "$tmp/body" j.data.device_model)" 
 V=$(json "$tmp/body" j.version)
 
 echo "== AC4: hide Category from Alice"
+HIDDEN='device_model\|app_name\|serial_number\|"category"\|/category'
 eq "AC4 mask" "$(acl "$ADMIN" "[{\"field\":\"category\",\"read\":{\"users\":[\"$ADMIN_ID\"]},\"write\":{\"users\":[\"$ADMIN_ID\"]}}]")" 200
 eq "AC4 Alice reads the ticket" "$(call "$ALICE" GET "$R/$HW" "" "" "")" 200
 eq "AC4 no category field" "$(json "$tmp/body" '["category","device_model","serial_number","app_name"].filter(f=>f in j.data).length')" 0
@@ -114,13 +126,33 @@ eq "AC4 filter by Category" "$(call "$ALICE" GET "$R?filter%5Bcategory%5D=hardwa
 eq "AC4 filter by a category field" "$(call "$ALICE" GET "$R?filter%5Bdevice_model%5D=X1" "" "" "")" 400
 eq "AC4 set a category field" "$(call "$ALICE" PATCH "$R/$HW" "W/\"$V\"" $M '{"data":{"device_model":"Z9"}}')" 422
 eq "AC4 Alice's history" "$(call "$ALICE" GET "$R/$HW/history" "" "" "")" 200
-if grep -q 'device_model\|app_name\|serial_number' "$tmp/body"; then fail "AC4 history shows a category field"; else pass "AC4 history shows no category field"; fi
+if grep -q "$HIDDEN" "$tmp/body"; then fail "AC4 history shows a category field"; else pass "AC4 history shows no category field"; fi
+AUD="subject_type=record&subject_id=$HW"
+eq "AC4 the admin's audit log" "$(call "$ADMIN" GET "/api/v1/audit/entries?$AUD" "" "" "")" 200
+if grep -q device_model "$tmp/body"; then pass "AC4 the admin still sees the category fields in it"; else fail "AC4 the admin's audit log has no category field, so the next checks prove nothing"; fi
+eq "AC4 the auditor's audit log" "$(call "$AUDITOR" GET "/api/v1/audit/entries?$AUD" "" "" "")" 200
+eq "AC4 its diffs that touch a category field are redacted" "$(json "$tmp/body" 'j.items.length>0&&j.items.filter(i=>i.diff_redacted).length>=3')" true
+if grep -q "$HIDDEN" "$tmp/body"; then fail "AC4 audit log shows a category field"; else pass "AC4 audit log shows no category field"; fi
+eq "AC4 the admin's audit export" "$(call "$ADMIN" GET "/api/v1/audit/entries:export?$AUD" "" "" "")" 200
+if grep -q device_model "$tmp/body"; then pass "AC4 the admin still sees the category fields in it"; else fail "AC4 the admin's audit export has no category field, so the next check proves nothing"; fi
+eq "AC4 the auditor's audit export" "$(call "$AUDITOR" GET "/api/v1/audit/entries:export?$AUD" "" "" "")" 200
+if grep -q "$HIDDEN" "$tmp/body"; then fail "AC4 audit export shows a category field"; else pass "AC4 audit export shows no category field"; fi
 eq "AC4 remove the mask" "$(acl "$ADMIN" '[]')" 200
 
 echo "== AC5: two tenants"
 eq "AC5 tenant B publishes other categories" "$(publish "$ADMIN_B" "$CATS_B")" 201
 eq "AC5 tenant A keeps its own" "$(call "$ADMIN" GET "$T" "" "" "")" 200
 eq "AC5 A still requires device_model" "$(json "$tmp/body" 'j.categories.items.hardware.required.join()')" device_model
+
+eq "AC5 tenant B's access rule" "$(acl "$ADMIN_B" '[]' "[\"$ADMIN_B_ID\"]")" 200
+SERIAL_ONLY="{\"data\":{\"short_description\":\"S59 $RUN iso\",\"category\":\"hardware\",\"serial_number\":\"S1\"}}"
+MODEL_ONLY="{\"data\":{\"short_description\":\"S59 $RUN iso\",\"category\":\"hardware\",\"device_model\":\"X1\"}}"
+eq "AC5 B: Hardware without Serial number" "$(call "$ADMIN_B" POST "$R" "" $J "$MODEL_ONLY")" 422
+eq "AC5 B: the error names it" "$(json "$tmp/body" 'JSON.stringify(j.errors).includes("serial_number")')" true
+eq "AC5 B: Hardware with Serial number only" "$(call "$ADMIN_B" POST "$R" "" $J "$SERIAL_ONLY")" 201
+eq "AC5 A: the same ticket is refused" "$(call "$ADMIN" POST "$R" "" $J "$SERIAL_ONLY")" 422
+eq "AC5 A: the error names Device model" "$(json "$tmp/body" 'JSON.stringify(j.errors).includes("device_model")')" true
+eq "AC5 B cannot read A's ticket" "$(call "$ADMIN_B" GET "$R/$HW" "" "" "")" 404
 
 echo "== AC5: switch off, then on again (restarts nava-core)"
 restart() { NAVA_CATEGORIES_ENABLED=$1 MSYS_NO_PATHCONV=1 docker compose up -d --no-deps --force-recreate nava-core >/dev/null || die "docker compose could not restart nava-core"; wait_ready; }

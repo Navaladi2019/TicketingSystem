@@ -29,7 +29,7 @@ body:json {
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(201);
-  test('numbered CIN-', () => expect(N.json().number).to.match(/^CIN-/));
+  test('numbered CIN', () => expect(N.json().number).to.match(/^CIN\d+$/));
   bru.setVar('s59_hw', N.json().id);
   bru.setVar('s59_hw_v', String(N.json().version));
 }

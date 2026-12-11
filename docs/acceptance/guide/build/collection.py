@@ -1702,7 +1702,7 @@ const rules = [{{ id: 's59-users', ops: ['read', 'write'], who: {{ users }} }}];
 req.setBody({{ rules, masks: {masks} }});"""
     return {
         "dir": "S59", "name": "S59 category fields",
-        "desc": "Story S59, TICK-1460 (ADR-015): a tenant admin gives a ticket type categories, each with its own fields, and a ticket carries only its category's fields. The kit makes its own type, `category_incident` (number prefix CIN), and can run twice. Needs `tools/seed.sh` and a stack with `NAVA_CATEGORIES_ENABLED=true` (the acceptance stack). The switch-off half of step 5 is in `scripts/acceptance/s59.sh`, which restarts nava-core; Bruno does not.",
+        "desc": "Story S59, TICK-1460 (ADR-015): a tenant admin gives a ticket type categories, each with its own fields, and a ticket carries only its category's fields. The kit makes its own type, `category_incident` (number prefix CIN), and can run twice. Needs `tools/seed.sh`, tenant B's admin (`node docs/acceptance/S18/tools/kit.mjs admin-b`, then `docker compose run --rm --no-deps nava-groupsync --once`; `scripts/acceptance/s59.sh` does both) and a stack with `NAVA_CATEGORIES_ENABLED=true` (the acceptance stack). The switch-off half of step 5 is in `scripts/acceptance/s59.sh`, which restarts nava-core; Bruno does not.",
         "items": [
             token("S59.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token",
                   extra="bru.setVar('s59_run', Math.random().toString(16).slice(2, 10));"),
@@ -1746,13 +1746,13 @@ test('the error names device_model', () => expect(JSON.stringify(N.json().errors
             req("S59.11 Step 2: a correct Hardware ticket", "POST", recs, auth="admin_a_token", headers=key("hw"),
                 body={"data": {"short_description": "S59 {{s59_run}} hw", "category": "hardware", "device_model": "X1"}},
                 tests="""N.status(201);
-test('numbered CIN-', () => expect(N.json().number).to.match(/^CIN-/));
+test('numbered CIN', () => expect(N.json().number).to.match(/^CIN\\d+$/));
 bru.setVar('s59_hw', N.json().id);
 bru.setVar('s59_hw_v', String(N.json().version));"""),
             req("S59.12 Step 2: a correct Software ticket", "POST", recs, auth="admin_a_token", headers=key("sw"),
                 body={"data": {"short_description": "S59 {{s59_run}} sw", "category": "software", "app_name": "Mail"}},
                 tests="""N.status(201);
-test('numbered CIN- too', () => expect(N.json().number).to.match(/^CIN-/));"""),
+test('numbered CIN too', () => expect(N.json().number).to.match(/^CIN\\d+$/));"""),
             req("S59.13 Step 2: one list holds both", "GET", recs + "?limit=100", auth="admin_a_token",
                 tests="""N.status(200);
 const mine = N.json().items.filter(r => (r.data.short_description || '').startsWith('S59 ' + bru.getVar('s59_run')));
