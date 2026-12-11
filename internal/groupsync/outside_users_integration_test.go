@@ -74,7 +74,7 @@ func outsideUsersSync(t *testing.T, super *pgx.Conn, dir *fakeDir, a, b uuid.UUI
 	outside := rowsText(t, super, "principals", "x.kind = 'external'")
 	staffB := rowsText(t, super, "principals", "x.kind <> 'external' AND x.tenant_id = $1", b)
 
-	dir.set(a, staff(a, "stays"))
+	dir.set(a, staff(a, "stays", "joins"))
 	must("sync with outside users")
 	if n := count(t, super, `SELECT count(*) FROM principals WHERE tenant_id = $1 AND keycloak_user_id = 'leaves'
 		AND NOT enabled AND deleted_at IS NOT NULL`, a); n != 1 {
@@ -87,6 +87,10 @@ func outsideUsersSync(t *testing.T, super *pgx.Conn, dir *fakeDir, a, b uuid.UUI
 	if n := count(t, super, `SELECT count(*) FROM group_members m JOIN principals p ON p.tenant_id = m.tenant_id AND p.id = m.principal_id
 		WHERE m.tenant_id = $1 AND p.keycloak_user_id = 'stays' AND p.enabled`, a); n != 1 {
 		t.Errorf("the member of staff who stays has %d memberships, want 1", n)
+	}
+	if n := count(t, super, `SELECT count(*) FROM group_members m JOIN principals p ON p.tenant_id = m.tenant_id AND p.id = m.principal_id
+		WHERE m.tenant_id = $1 AND p.keycloak_user_id = 'joins' AND p.kind = 'user' AND p.enabled`, a); n != 1 {
+		t.Errorf("the joiner has %d memberships as enabled staff, want 1", n)
 	}
 	if got := rowsText(t, super, "principals", "x.kind = 'external'"); got != outside {
 		t.Errorf("the sync changed outside users:\n before %s\n after  %s", outside, got)
