@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017 explained: outside users</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-10</span> <span class="src">ADR-017 · issue TICK-176 · RFC-039 rev 1 (called ADR-016 and RFC-038 on the issue)</span>
+<h1>Letting customers and the public raise tickets</h1>
+<blockquote><strong>The decision.</strong> People outside an organisation sign in through a new, separate service instead of the staff sign-in. Each one belongs to a single organisation and sees only the tickets they raised.</blockquote>
+
+<p class="src">Some details were corrected later: see <a href="ADR-017-E1-explained.html">erratum E1</a>.</p>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>An organisation using our product can let its customers, partners or the public raise a ticket and follow it.</td></tr>
+<tr><td><strong>Today</strong></td><td>Only the organisation's own staff can sign in. A customer who wants help cannot use the product at all.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Each organisation gets a support page, switched off until an administrator turns it on. A customer proves who they are with a code sent by email, or through their own company's sign-in, and raises a ticket at once. If the organisation allows it, someone with no email gets a secret code that opens the one ticket they raised.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators choose who may come in. Outside people get a way in. Staff sign in exactly as before.</td></tr>
+<tr><td><strong>Risks</strong></td><td>We take on writing and protecting a sign-in system of our own. If a customer's employee leaves and only that customer's own sign-in knows, the person can keep looking at their tickets for up to eight hours. In a huge rush, some new people must wait until the next day.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Midway: tests show one customer can never see another's ticket, and staff sign-in still works. At the end: with a mail server and web address set up, turn the support page on, sign in with an emailed code, raise a ticket and see only that ticket. Turn the page off, and the next click is refused.</td></tr>
+</table>
+<h2>2. How it fits together</h2>
+<figure><svg viewBox="0 0 720 200" role="img" aria-label="Staff sign in through Keycloak and outside users through the new sign-in service; both reach the ticket service; outside users see only their own tickets"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="70.0" y="54.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Staff</text><rect x="10" y="120" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="70.0" y="154.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Outside user</text><rect x="200" y="20" width="170" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="285.0" y="45.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Keycloak</text><text x="285.0" y="63.0" font-size="12" text-anchor="middle" fill="#59636e">unchanged</text><rect x="200" y="120" width="170" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="285.0" y="145.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">New sign-in service</text><text x="285.0" y="163.0" font-size="12" text-anchor="middle" fill="#59636e">cannot read tickets</text><rect x="450" y="20" width="150" height="160" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="525.0" y="77.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Ticket service</text><text x="525.0" y="95.0" font-size="12" text-anchor="middle" fill="#59636e">staff: access rules</text><text x="525.0" y="113.0" font-size="12" text-anchor="middle" fill="#59636e">outside users: access</text><text x="525.0" y="131.0" font-size="12" text-anchor="middle" fill="#59636e">rules, own tickets only</text><line x1="130" y1="50" x2="198" y2="50" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="130" y1="150" x2="198" y2="150" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="370" y1="50" x2="448" y2="50" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="370" y1="150" x2="448" y2="150" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/></svg><figcaption>Two front doors, one ticket service. Green is new.</figcaption></figure>
+<figure><svg viewBox="0 0 720 110" role="img" aria-label="Customer opens the support page, types an email address, gets a code by mail, types it, and raises a ticket"><defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs><rect x="10" y="25" width="122" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="71.0" y="59.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Open support page</text><rect x="153" y="25" width="122" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="214.0" y="50.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Type email</text><text x="214.0" y="68.0" font-size="12" text-anchor="middle" fill="#59636e">address</text><rect x="296" y="25" width="122" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="357.0" y="50.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Get a code</text><text x="357.0" y="68.0" font-size="12" text-anchor="middle" fill="#59636e">by email</text><rect x="439" y="25" width="122" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="500.0" y="50.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Type the code</text><text x="500.0" y="68.0" font-size="12" text-anchor="middle" fill="#59636e">within 10 minutes</text><rect x="582" y="25" width="122" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="643.0" y="50.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Raise a ticket</text><text x="643.0" y="68.0" font-size="12" text-anchor="middle" fill="#59636e">at once</text><line x1="132" y1="55" x2="151" y2="55" stroke="#59636e" stroke-width="1.5" marker-end="url(#b)"/><line x1="275" y1="55" x2="294" y2="55" stroke="#59636e" stroke-width="1.5" marker-end="url(#b)"/><line x1="418" y1="55" x2="437" y2="55" stroke="#59636e" stroke-width="1.5" marker-end="url(#b)"/><line x1="561" y1="55" x2="580" y2="55" stroke="#59636e" stroke-width="1.5" marker-end="url(#b)"/></svg><figcaption>A customer's first ticket, using an emailed code.</figcaption></figure>
+<figure><svg viewBox="0 0 720 170" role="img" aria-label="A Priya who is a customer of Tenant A and Tenant B is two separate people in the system"><rect x="10" y="55" width="150" height="60" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="85.0" y="80.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">One real person</text><text x="85.0" y="98.0" font-size="12" text-anchor="middle" fill="#59636e">one email address</text><rect x="300" y="15" width="180" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="390.0" y="35.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Person row at Acme Bank</text><text x="390.0" y="53.0" font-size="12" text-anchor="middle" fill="#59636e">sees Acme tickets only</text><rect x="300" y="105" width="180" height="50" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="390.0" y="125.0" font-size="12" text-anchor="middle" fill="#1f2328" font-weight="700">Person row at City Water</text><text x="390.0" y="143.0" font-size="12" text-anchor="middle" fill="#59636e">sees City tickets only</text><line x1="160" y1="75" x2="300" y2="40" stroke="#59636e"/><line x1="160" y1="95" x2="300" y2="130" stroke="#59636e"/><line x1="500" y1="85" x2="700" y2="85" stroke="#cf222e" stroke-dasharray="6 4"/><text x="600" y="75" font-size="12" text-anchor="middle" fill="#cf222e">never joined by email</text></svg><figcaption>The same person at two organisations is two unrelated users.</figcaption></figure>
+<p><em>Keycloak</em> is the product our staff sign-in runs on.</p>
+
+<h2>3. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><strong>A. Our own small sign-in service</strong></td><td><span class="good">Chosen</span></td><td>Customers never mix with staff accounts, can raise a ticket at once, and no new supplier is needed.</td></tr>
+<tr><td>B. Put customers in the staff Keycloak</td><td><span class="bad">Rejected</span></td><td>A job copies the whole staff list every five minutes; a million customers would break it. And one email address could not be staff at one organisation and a customer of another.</td></tr>
+<tr><td>C. A separate Keycloak area per organisation</td><td><span class="bad">Rejected</span></td><td>Same copying problem, plus a custom plug-in for emailed codes. We would still have to build the no-email guests ourselves. This is our fallback if we ever need passwords.</td></tr>
+<tr><td>D. One extra Keycloak area that only passes people through</td><td><span class="bad">Rejected</span></td><td>We tried it. A customer of two organisations could end up with an account stuck in every browser.</td></tr>
+</table>
+<h2>4. The decision in detail</h2>
+<ul>
+<li><strong>Own tickets only, whatever the administrator sets.</strong> Access rules can narrow what an outside person sees, never widen it past the tickets they raised. A mistake in a rule cannot show one customer another's tickets.</li>
+<li><strong>Two short lists.</strong> Outside people can use only the product features on one list, and see only the ticket fields on another. Anything new is hidden until someone adds it. Staff names appear as the organisation's support name.</li>
+<li><strong>Cut-off is immediate.</strong> Every click is rechecked, so an administrator who disables a person, a customer company or the whole page is obeyed on the next click.</li>
+<li><strong>Emailed codes.</strong> Eight letters and digits, good for ten minutes and five tries, in the browser that asked. The answer on screen is the same whether or not we know the address, so nobody can use the page to find out who is a customer.</li>
+<li><strong>Limits against abuse.</strong> At most 2,000 codes a day go to addresses we do not know, per organisation. Known customers still get theirs, unless an attacker has used up that person's ten for the day. Staff are never slowed by these limits.</li>
+<li><strong>Emails carry no ticket text.</strong> They say a ticket changed and link to it.</li>
+</ul>
+
+<h2>5. How it ships</h2>
+<p>First, we fix the job that copies staff, so it can never touch an outside person. Then the own-tickets-only limit and its tests. Only after that does anything become public: emailed codes, then company sign-in, guests, and email notices. The database changes while the product keeps running. <strong>Once the first outside person exists we cannot go back</strong> to the older version.</p>
+<p>The people who run an installation must provide a mail server, a web address with a certificate, and a front-end server set up to report visitors' real network addresses.</p>
+<p><strong>Later:</strong> signing in from a customer's own application, an embedded help widget, social sign-in, shared tickets and phone codes.</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>A customer's former employee keeps access up to 8 hours</td><td>Their own sign-in system does not tell us. The organisation can cut them off at once.</td><td>A customer needs less</td></tr>
+<tr><td>Whoever inherits a mailbox sees the previous owner's tickets</td><td>Control of the mailbox is the proof we ask for.</td><td>An organisation with sensitive tickets</td></tr>
+<tr><td>Someone can use up another person's ten codes for the day</td><td>Without a limit, they could flood that mailbox.</td><td>First report</td></tr>
+<tr><td>Typing an address can reveal that its company is a customer</td><td>The page must send people to their own company's sign-in.</td><td>An organisation objects</td></tr>
+<tr><td>A break-in at the new service could impersonate any outside person</td><td>It can never become staff, and cannot read tickets itself.</td><td>A customer with regulated data</td></tr>
+<tr><td>We maintain sign-in code</td><td>The alternatives are worse (section 3).</td><td>Passwords are requested</td></tr>
+<tr><td>Guests leave a small permanent record</td><td>Other records point to it.</td><td>A million in one organisation</td></tr>
+<tr><td>Limits count per server, and an office shares one</td><td>Simple, and errs towards letting people in.</td><td>A report of trouble</td></tr>
+<tr><td>The limits are estimates</td><td>We have no outside traffic to measure yet.</td><td>The first pilot</td></tr>
+</table>
+<h2>7. Evidence</h2>
+<ul>
+<li>Keycloak 26.8.1 tried for real: it has no emailed codes, and option D produced the stuck account (<code>docs/adr/ADR-017/spikes/keycloak/</code>).</li>
+<li>Three reviews, by the Technical Architect, the security reviewer and the database specialist. All asked for changes, then all approved. Security found no way for one organisation to see another's data.</li>
+<li>Nothing is built yet, so no feature tests have run. The ADR lists the tests required.</li>
+</ul>
+
+<h2>8. Still the owner's choice</h2>
+<p>These change what comes first, not the design. Until the owner answers, we assume business customers first, no text messages, hard limits, invitation only, no social sign-in, and each installation's own mail server.</p>
+</main></body></html>

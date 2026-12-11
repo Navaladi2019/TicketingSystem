@@ -383,7 +383,7 @@ func (s *Service) org(ctx context.Context, tenantID uuid.UUID, alias string, dom
 		// (e.g. a deleted tenant's).
 		return "", ErrDomainClaimed
 	case errors.Is(err, identity.ErrInvalidInput):
-		return "", &FieldError{Pointer: "/identity_provider"}
+		return "", &FieldError{Pointer: "/identity_provider/config"}
 	case err != nil:
 		return "", fmt.Errorf("onboard: create org: %w", err)
 	}
