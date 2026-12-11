@@ -1,0 +1,21 @@
+meta {
+  name: S50.15b Isolation: control, Bob's own incident offers Cancel
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_bob}}/transitions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('Cancel request is offered', () => expect(N.json().some((t) => t.to === 'cancelled')).to.eql(true));
+}

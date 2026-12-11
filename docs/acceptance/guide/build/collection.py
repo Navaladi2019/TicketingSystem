@@ -1700,22 +1700,34 @@ bru.setVar('s50_open', await make('open', rq, ['in_progress']));
 bru.setVar('s50_other', await make('other', null, []));
 """
 
+# The one 404 of a record the caller cannot see: no `instance`, so it reads the
+# same as an unknown id (api/openapi.yaml).
+S50_404 = """test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});"""
+# The same answer, to the byte, as the unknown id gave (saved by S50.15d/S50.15e).
+S50_SAME = "\ntest('byte for byte the answer for an unknown id', () => expect(N.text()).to.eql(bru.getVar('%s')));"
+
 
 def s50():
     rec = "{{core_url}}/api/v1/records/incident/"
     theme = "{{core_url}}/api/v1/tenant/settings/theme"
+    unknown = "00000000-0000-4000-8000-00000000dead"
     key = lambda k: {"Idempotency-Key": "tick1406-s50-{{s50_run}}-" + k}
     tr = lambda v, path=None: LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/records/incident/' + bru.getVar('%s'), 'auditor_token');" % v
     ifm_admin = LOAD_PRE + "\nawait N.ifMatch(req, '/api/v1/tenant/settings/theme', 'admin_a_token');"
     good = {"light": {"color-accent": "#0b5cad", "color-on-accent": "#ffffff", "radius-md": "10px", "font-family-sans": "system-sans"}}
     return {
         "dir": "S50", "name": "S50 requester actions and tenant theme",
-        "desc": "Story S50, TICK-1399 (ADR-007-A2, ADR-010-A6; kit TICK-1406): the seeded requester (`auditor@tenant-a.test`) reopens and cancels their own incident and nothing more; tenant A's admin saves a brand theme, reads it back and is refused a low-contrast one; tenant B never sees it. Needs `tools/seed.sh` and a freshly onboarded tenant A. The folder raises its own incidents and ends by clearing the theme, so it can run again.",
+        "desc": "Story S50, TICK-1399 (ADR-007-A2, ADR-010-A6; kit TICK-1406): the seeded requester (`auditor@tenant-a.test`) reopens and cancels their own incident and nothing more; tenant A's admin saves a brand theme, reads it back and is refused a low-contrast one; tenant B never sees it and cannot list or make a move on tenant A's incidents. Needs `tools/seed.sh` and a freshly onboarded tenant A. The folder raises its own incidents and ends by clearing the theme, so it can run again.",
         "items": [
             token("S50.1 Sign in as the requester (auditor@tenant-a)", "auditor_a_username", "auditor_a_password", "auditor_token",
                   extra="bru.setVar('s50_run', Math.random().toString(16).slice(2, 10));"),
             token("S50.2 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
-            token("S50.3 Sign in as tenant B's admin", "admin_b_username", "admin_b_password", "admin_b_token"),
+            token("S50.3 Sign in as a tenant B user (bob@tenant-b)", "bob_username", "bob_password", "bob_token"),
             req("S50.4 The admin raises four incidents for the run", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token", pre=S50_SETUP,
                 desc="Two resolved incidents and one `in_progress` one, all the requester's, and one with no requester. The pre-request script creates them as tenant A's admin.",
                 tests="N.status(200);"),
@@ -1742,9 +1754,13 @@ test('in_progress at the version the move returned', () => { expect(N.json().dat
             req("S50.10 AC2: version and state are unchanged", "GET", rec + "{{s50_resolved}}", auth="auditor_token",
                 tests="""N.status(200);
 test('unchanged', () => { expect(N.json().data.state).to.eql('in_progress'); expect(N.json().version).to.eql(bru.getVar('s50_v')); });"""),
-            problem_req("S50.11 AC2: an incident the requester cannot see: 404", "POST", rec + "{{s50_other}}/transitions", "not_found", 404, auth="auditor_token",
-                        headers={**key("other"), "If-Match": 'W/"1"'}, body={"to": "cancelled"},
-                        desc="The same answer as an unknown incident."),
+            req("S50.10a AC2: the audit trail is unchanged", "GET", rec + "{{s50_resolved}}/history", auth="auditor_token",
+                desc="Create, start, resolve and reopen: four entries. The refused moves of S50.8 and S50.9 wrote none.",
+                tests="""N.status(200);
+test('four entries, the newest the reopen', () => { const h = N.json().items; expect(h.length).to.eql(4); expect(h[0].after.state).to.eql('in_progress'); });"""),
+            req("S50.11 AC2: an incident the requester cannot see: 404", "POST", rec + "{{s50_other}}/transitions", auth="auditor_token",
+                headers={**key("other"), "If-Match": 'W/"1"'}, body={"to": "cancelled"},
+                desc="The same answer as an unknown incident.", tests=S50_404),
             # AC3
             req("S50.12 AC3: Cancel request is offered on an open incident", "GET", rec + "{{s50_open}}/transitions", auth="auditor_token",
                 tests="""N.status(200);
@@ -1757,6 +1773,42 @@ test('Cancel request to cancelled', () => expect(N.json().some((t) => t.to === '
 test('no cancel', () => expect(N.json().some((t) => t.to === 'cancelled')).to.eql(false));"""),
             problem_req("S50.15 AC3: and it is refused: 403", "POST", rec + "{{s50_resolved2}}/transitions", "forbidden", 403, auth="auditor_token",
                         headers=key("cancel2"), body={"to": "cancelled"}, pre=tr("s50_resolved2")),
+            # Isolation: tenant B against tenant A's incidents
+            req("S50.15a Isolation: Bob (tenant B) raises his own incident", "POST", "{{core_url}}/api/v1/records/incident", auth="bob_token",
+                headers=key("bob"), body={"data": {"short_description": "S50 {{s50_run}} bob"}},
+                desc="The control: Bob may cancel his own incident, so the refusals below come from the tenant boundary, not from a missing rule.",
+                tests="N.status(201);\nbru.setVar('s50_bob', N.json().id);"),
+            req("S50.15b Isolation: control, Bob's own incident offers Cancel", "GET", rec + "{{s50_bob}}/transitions", auth="bob_token",
+                tests="""N.status(200);
+test('Cancel request is offered', () => expect(N.json().some((t) => t.to === 'cancelled')).to.eql(true));"""),
+            req("S50.15c Isolation: control, Bob cancels his own incident", "POST", rec + "{{s50_bob}}/transitions", auth="bob_token",
+                headers=key("bob-cancel"), body={"to": "cancelled"}, pre=tr("s50_bob").replace("auditor_token", "bob_token"),
+                tests="N.status(200);\ntest('cancelled', () => expect(N.json().state).to.eql('cancelled'));"),
+            req("S50.15d Isolation: Bob lists the moves of an unknown id: 404", "GET", rec + unknown + "/transitions", auth="bob_token",
+                tests=S50_404 + "\nbru.setVar('s50_404_list', N.text());"),
+            req("S50.15e Isolation: Bob moves an unknown id: 404", "POST", rec + unknown + "/transitions", auth="bob_token",
+                headers={**key("bob-unknown"), "If-Match": 'W/"3"'}, body={"to": "in_progress", "comment": "S50 cross-tenant probe"},
+                tests=S50_404 + "\nbru.setVar('s50_404_move', N.text());"),
+            req("S50.15f Isolation: Bob lists the moves on tenant A's resolved incident: 404", "GET", rec + "{{s50_resolved2}}/transitions", auth="bob_token",
+                tests=S50_404 + S50_SAME % "s50_404_list"),
+            req("S50.15g Isolation: Bob reopens tenant A's resolved incident: 404", "POST", rec + "{{s50_resolved2}}/transitions", auth="bob_token",
+                headers=key("bob-reopen-a"), body={"to": "in_progress", "comment": "S50 cross-tenant probe"},
+                pre=tr("s50_resolved2"), desc="With the incident's real `ETag`, so only the tenant boundary can refuse it.",
+                tests=S50_404 + S50_SAME % "s50_404_move"),
+            req("S50.15h Isolation: Bob lists the moves on tenant A's open incident: 404", "GET", rec + "{{s50_resolved}}/transitions", auth="bob_token",
+                tests=S50_404 + S50_SAME % "s50_404_list"),
+            req("S50.15i Isolation: Bob cancels tenant A's open incident: 404", "POST", rec + "{{s50_resolved}}/transitions", auth="bob_token",
+                headers=key("bob-cancel-a"), body={"to": "cancelled", "comment": "S50 cross-tenant probe"},
+                pre=tr("s50_resolved"), desc="With the incident's real `ETag`.",
+                tests=S50_404 + S50_SAME % "s50_404_move"),
+            req("S50.15j Isolation: tenant A's resolved incident is unchanged", "GET", rec + "{{s50_resolved2}}", auth="admin_a_token",
+                tests="N.status(200);\ntest('still resolved at version 3', () => { expect(N.json().state).to.eql('resolved'); expect(N.json().version).to.eql(3); });"),
+            req("S50.15k Isolation: and so is its audit trail", "GET", rec + "{{s50_resolved2}}/history", auth="admin_a_token",
+                tests="N.status(200);\ntest('create, start, resolve and no more', () => expect(N.json().items.length).to.eql(3));"),
+            req("S50.15l Isolation: tenant A's open incident is unchanged", "GET", rec + "{{s50_resolved}}", auth="admin_a_token",
+                tests="N.status(200);\ntest('still in_progress at the same version', () => { expect(N.json().state).to.eql('in_progress'); expect(N.json().version).to.eql(bru.getVar('s50_v')); });"),
+            req("S50.15m Isolation: and so is its audit trail", "GET", rec + "{{s50_resolved}}/history", auth="admin_a_token",
+                tests="N.status(200);\ntest('the same four entries', () => expect(N.json().items.length).to.eql(4));"),
             # AC4
             req("S50.16 AC4: the admin reads the theme (none yet or from an earlier run)", "GET", theme, auth="admin_a_token",
                 tests="""N.status(200);
@@ -1791,9 +1843,9 @@ test('the saved theme is served', () => expect(N.json().light['color-accent']).t
             problem_req("S50.21c Set with no token: 401", "PUT", theme, "invalid_token", 401, headers=key("anon"), body=good),
             problem_req("S50.21d Set without an Idempotency-Key: 400", "PUT", theme, "validation_failed", 400, auth="admin_a_token", body=good, pre=ifm_admin),
             # AC5
-            req("S50.24 AC5: tenant B's admin reads its theme: not tenant A's", "GET", theme, auth="admin_b_token",
+            req("S50.24 AC5: a tenant B user reads tenant B's theme: not tenant A's", "GET", theme, auth="bob_token",
                 tests="""N.status(200);
-test('tenant A\\'s accent is not served', () => expect(N.text()).to.not.include('#0b5cad'));"""),
+test('tenant B has no theme', () => expect(N.json()).to.eql({ light: {} }));"""),
             req("S50.25 The admin clears the theme", "PUT", theme, auth="admin_a_token", headers=key("clear"), body={"light": {}}, pre=ifm_admin,
                 desc="So the folder runs again.",
                 tests="N.status(200);\ntest('empty', () => expect(N.json()).to.eql({ light: {} }));"),

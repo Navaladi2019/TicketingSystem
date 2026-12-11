@@ -1,0 +1,25 @@
+meta {
+  name: S50.10a AC2: the audit trail is unchanged
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('four entries, the newest the reopen', () => { const h = N.json().items; expect(h.length).to.eql(4); expect(h[0].after.state).to.eql('in_progress'); });
+}
+
+docs {
+  Create, start, resolve and reopen: four entries. The refused moves of S50.8 and S50.9 wrote none.
+}

@@ -1,0 +1,422 @@
+S50 acceptance kit, fresh-stack run, 2026-12-11, by the Quality, Testing & CI Advisor.
+Code under test: 0793133d256b (story branch, main merged in). The kit changes
+committed with this file touch docs/acceptance only.
+Host ports 28780 (core) and 28781 (Keycloak); the defaults were in use.
+
+== images and fresh stack (empty volumes, 0 tenants before the seed)
+check-images: 13 nava/* container(s) on tag 0793133d256b
+== seed.sh
+seed: done. alice@tenant-a.test, admin@tenant-a.test and bob@tenant-b.test now resolve in GET /api/v1/me;
+seed: admin@tenant-a.test is tenant A's admin; both tenants have incident, request and change.
+seed: the incident type of each tenant has the default ACL; request and change have none (fail closed) until an admin publishes one.
+== run 1: api-test.sh S50
+S50-1 (200 OK) - 180 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S50-2 (200 OK) - 99 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S50-3 (200 OK) - 116 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S50-4 (200 OK) - 24 ms
+Tests
+   ✓ HTTP 200
+S50-5 (200 OK) - 32 ms
+Tests
+   ✓ HTTP 200
+   ✓ Reopen to in_progress is offered
+   ✓ Cancel is not offered on a resolved incident
+S50-6 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200
+   ✓ state and version only
+S50-7 (200 OK) - 21 ms
+Tests
+   ✓ HTTP 200
+   ✓ in_progress at the version the move returned
+S50-8 (403 Forbidden) - 28 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S50-9 (400 Bad Request) - 24 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code unknown_field
+   ✓ problem instance is this response's X-Request-Id
+S50-10 (200 OK) - 17 ms
+Tests
+   ✓ HTTP 200
+   ✓ unchanged
+S50-10a (200 OK) - 47 ms
+Tests
+   ✓ HTTP 200
+   ✓ four entries, the newest the reopen
+S50-11 (404 Not Found) - 22 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S50-12 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200
+   ✓ Cancel request to cancelled
+S50-13 (200 OK) - 33 ms
+Tests
+   ✓ HTTP 200
+   ✓ cancelled
+S50-14 (200 OK) - 30 ms
+Tests
+   ✓ HTTP 200
+   ✓ no cancel
+S50-15 (403 Forbidden) - 34 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S50-15a (201 Created) - 25 ms
+Tests
+   ✓ HTTP 201
+S50-15b (200 OK) - 24 ms
+Tests
+   ✓ HTTP 200
+   ✓ Cancel request is offered
+S50-15c (200 OK) - 29 ms
+Tests
+   ✓ HTTP 200
+   ✓ cancelled
+S50-15d (404 Not Found) - 13 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S50-15e (404 Not Found) - 19 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S50-15f (404 Not Found) - 17 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15g (404 Not Found) - 21 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15h (404 Not Found) - 53 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15i (404 Not Found) - 18 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15j (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ still resolved at version 3
+S50-15k (200 OK) - 28 ms
+Tests
+   ✓ HTTP 200
+   ✓ create, start, resolve and no more
+S50-15l (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ still in_progress at the same version
+S50-15m (200 OK) - 25 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same four entries
+S50-16 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ light is an object
+   ✓ an ETag is sent
+S50-17 (200 OK) - 30 ms
+Tests
+   ✓ HTTP 200
+   ✓ the stored body
+   ✓ a new ETag
+S50-18 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same theme
+S50-19 (422 Unprocessable Entity) - 25 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code theme_contrast
+   ✓ problem instance is this response's X-Request-Id
+   ✓ names mode, pair, ratio and required
+S50-20 (422 Unprocessable Entity) - 27 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code theme_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ token and reason, no value
+S50-21 (403 Forbidden) - 24 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S50-22 (428 Precondition Required) - 28 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S50-23 (412 Precondition Failed) - 36 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+S50-21a (200 OK) - 28 ms
+Tests
+   ✓ HTTP 200
+   ✓ the saved theme is served
+S50-21b (401 Unauthorized) - 9 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S50-21c (401 Unauthorized) - 11 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S50-21d (400 Bad Request) - 45 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S50-24 (200 OK) - 31 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant B has no theme
+S50-25 (200 OK) - 47 ms
+Tests
+   ✓ HTTP 200
+   ✓ empty
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 43 (43 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    100/100     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      3225      │
+└───────────────┴────────────────┘
+== run 2: api-test.sh S50
+S50-1 (200 OK) - 148 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S50-2 (200 OK) - 91 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S50-3 (200 OK) - 92 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S50-4 (200 OK) - 24 ms
+Tests
+   ✓ HTTP 200
+S50-5 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200
+   ✓ Reopen to in_progress is offered
+   ✓ Cancel is not offered on a resolved incident
+S50-6 (200 OK) - 46 ms
+Tests
+   ✓ HTTP 200
+   ✓ state and version only
+S50-7 (200 OK) - 22 ms
+Tests
+   ✓ HTTP 200
+   ✓ in_progress at the version the move returned
+S50-8 (403 Forbidden) - 42 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S50-9 (400 Bad Request) - 30 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code unknown_field
+   ✓ problem instance is this response's X-Request-Id
+S50-10 (200 OK) - 21 ms
+Tests
+   ✓ HTTP 200
+   ✓ unchanged
+S50-10a (200 OK) - 40 ms
+Tests
+   ✓ HTTP 200
+   ✓ four entries, the newest the reopen
+S50-11 (404 Not Found) - 26 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S50-12 (200 OK) - 35 ms
+Tests
+   ✓ HTTP 200
+   ✓ Cancel request to cancelled
+S50-13 (200 OK) - 49 ms
+Tests
+   ✓ HTTP 200
+   ✓ cancelled
+S50-14 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200
+   ✓ no cancel
+S50-15 (403 Forbidden) - 33 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S50-15a (201 Created) - 32 ms
+Tests
+   ✓ HTTP 201
+S50-15b (200 OK) - 35 ms
+Tests
+   ✓ HTTP 200
+   ✓ Cancel request is offered
+S50-15c (200 OK) - 64 ms
+Tests
+   ✓ HTTP 200
+   ✓ cancelled
+S50-15d (404 Not Found) - 28 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S50-15e (404 Not Found) - 31 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S50-15f (404 Not Found) - 24 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15g (404 Not Found) - 24 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15h (404 Not Found) - 17 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15i (404 Not Found) - 19 ms
+Tests
+   ✓ HTTP 404 problem+json, code not_found, no instance
+   ✓ byte for byte the answer for an unknown id
+S50-15j (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ still resolved at version 3
+S50-15k (200 OK) - 35 ms
+Tests
+   ✓ HTTP 200
+   ✓ create, start, resolve and no more
+S50-15l (200 OK) - 21 ms
+Tests
+   ✓ HTTP 200
+   ✓ still in_progress at the same version
+S50-15m (200 OK) - 34 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same four entries
+S50-16 (200 OK) - 19 ms
+Tests
+   ✓ HTTP 200
+   ✓ light is an object
+   ✓ an ETag is sent
+S50-17 (200 OK) - 29 ms
+Tests
+   ✓ HTTP 200
+   ✓ the stored body
+   ✓ a new ETag
+S50-18 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same theme
+S50-19 (422 Unprocessable Entity) - 21 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code theme_contrast
+   ✓ problem instance is this response's X-Request-Id
+   ✓ names mode, pair, ratio and required
+S50-20 (422 Unprocessable Entity) - 21 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code theme_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ token and reason, no value
+S50-21 (403 Forbidden) - 17 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S50-22 (428 Precondition Required) - 17 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S50-23 (412 Precondition Failed) - 22 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+S50-21a (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ the saved theme is served
+S50-21b (401 Unauthorized) - 7 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S50-21c (401 Unauthorized) - 8 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S50-21d (400 Bad Request) - 15 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S50-24 (200 OK) - 20 ms
+Tests
+   ✓ HTTP 200
+   ✓ tenant B has no theme
+S50-25 (200 OK) - 32 ms
+Tests
+   ✓ HTTP 200
+   ✓ empty
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 43 (43 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    100/100     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      3381      │
+└───────────────┴────────────────┘
+== audit_log after both runs (tenant, subject, action, rows), read as superuser
+tenant A  record          create        8   4 incidents per run
+tenant A  record          state_change 14   per run: 5 by the admin, 1 reopen, 1 cancel
+tenant A  tenant_setting  update        4   per run: theme saved, theme cleared
+tenant B  record          create        2   Bob's own incident
+tenant B  record          state_change  2   Bob cancels it
+No comment rows: the comment in Bob's refused moves was not written.

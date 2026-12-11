@@ -1,7 +1,7 @@
 meta {
-  name: S50.24 AC5: tenant B's admin reads its theme: not tenant A's
+  name: S50.24 AC5: a tenant B user reads tenant B's theme: not tenant A's
   type: http
-  seq: 28
+  seq: 42
 }
 
 get {
@@ -11,11 +11,11 @@ get {
 }
 
 headers {
-  Authorization: Bearer {{admin_b_token}}
+  Authorization: Bearer {{bob_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  test('tenant A\'s accent is not served', () => expect(N.text()).to.not.include('#0b5cad'));
+  test('tenant B has no theme', () => expect(N.json()).to.eql({ light: {} }));
 }

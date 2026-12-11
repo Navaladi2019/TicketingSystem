@@ -1,0 +1,21 @@
+meta {
+  name: S50.15j Isolation: tenant A's resolved incident is unchanged
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved2}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('still resolved at version 3', () => { expect(N.json().state).to.eql('resolved'); expect(N.json().version).to.eql(3); });
+}

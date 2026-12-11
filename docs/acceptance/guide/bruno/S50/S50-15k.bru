@@ -1,0 +1,21 @@
+meta {
+  name: S50.15k Isolation: and so is its audit trail
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s50_resolved2}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('create, start, resolve and no more', () => expect(N.json().items.length).to.eql(3));
+}
