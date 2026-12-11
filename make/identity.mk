@@ -46,7 +46,7 @@ identity-attacks-fixture:
 # the always-on nava-worker (TICK-453). Needs the stack up (make stack-up).
 # Under suiteran (TICK-628): onboard_invite_test.go holds cross-tenant cases,
 # and this is the only place they run.
-ONBOARD_TESTS := ^(TestOnboard(edAdminSignsInAndMeShowsTenant|edTenantIsSealed|DeploymentSeparation|KillBeforeBindThenRetryLiveStack|DomainClaimedIsConflict)|TestInvitedToTenantANotLinkedThroughTenantBIdP|TestSquattedInviteeIsNotPlacedInTheOtherTenant|TestUninvitedLocalUserNotLinked|TestInviteIsSingleUse|TestExpiredInviteNotLinked|TestInvitedUserInTwoTenantsNotLinked|TestInvitedUserHasNoLocalLogin|TestDisabledInviteeNotLinked|TestUnverifiedUpstreamEmailNotPlaced|TestIdPEmailVerifiedAttributeNotUserEditable|TestUserCannotRenameEmailToPendingInvite|TestAccountAPIClosedToPlainBrokeredUser|TestRealmFileEmailVerifiedMapper)$$
+ONBOARD_TESTS := ^(TestOnboard(edAdminSignsInAndMeShowsTenant|edTenantIsSealed|DeploymentSeparation|WithoutUseJwksUrlIs201|KillBeforeBindThenRetryLiveStack|DomainClaimedIsConflict)|TestInvitedToTenantANotLinkedThroughTenantBIdP|TestSquattedInviteeIsNotPlacedInTheOtherTenant|TestUninvitedLocalUserNotLinked|TestInviteIsSingleUse|TestExpiredInviteNotLinked|TestInvitedUserInTwoTenantsNotLinked|TestInvitedUserHasNoLocalLogin|TestDisabledInviteeNotLinked|TestUnverifiedUpstreamEmailNotPlaced|TestIdPEmailVerifiedAttributeNotUserEditable|TestUserCannotRenameEmailToPendingInvite|TestAccountAPIClosedToPlainBrokeredUser|TestRealmFileEmailVerifiedMapper)$$
 stack-test-onboard:
 	go run ./tools/ci/suiteran -tags identitystack -run '$(ONBOARD_TESTS)' -- go test -tags identitystack -count=1 -run '$(ONBOARD_TESTS)' -json ./internal/identitystack
 
