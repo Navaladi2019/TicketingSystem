@@ -262,7 +262,7 @@ Code: `internal/records/pipeline/category.go`.
 ```mermaid
 flowchart TD
     M[mask check on the caller's own data] --> P{does the patch change<br/>the category?}
-    P -- yes --> L["LockDormant: lock the row at its version,<br/>read dormant_data"]
+    P -- yes --> L["ReadDormant: read dormant_data<br/>at the row's version, no lock"]
     L --> V["set aside what the new category lacks,<br/>bring back what it set aside"]
     V --> D[defaults, immutable check]
     P -- no --> D

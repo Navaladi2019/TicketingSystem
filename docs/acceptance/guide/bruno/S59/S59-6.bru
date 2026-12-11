@@ -1,0 +1,61 @@
+meta {
+  name: S59.6 Step 1: publish the type with Hardware and Software
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1465-s59-{{s59_run}}-create
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "category_incident",
+    "name": "Category incident",
+    "number_prefix": "CIN",
+    "definition": "set by the pre-request script"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
+  const cats = (extra) => ({ format: 1, field: 'category', items: {
+    hardware: { properties: { device_model: { type: 'string', title: 'Device model', 'x-nava-filterable': true }, serial_number: { type: 'string', title: 'Serial number' } }, required: ['device_model'] },
+    software: { properties: { app_name: { type: 'string', title: 'App name' } }, required: ['app_name'] },
+    ...(extra || {}) } });
+  const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', additionalProperties: false,
+    required: ['short_description', 'state'], properties: {
+      short_description: { type: 'string', minLength: 1, maxLength: 160 },
+      state: { type: 'string', enum: ['new', 'closed'], default: 'new' },
+      category: { type: 'string', title: 'Category', enum: ['hardware', 'software', 'network'] } } };
+  const def = (categories) => ({ schema, fixed_columns: { state: 'state' },
+    states: { initial: 'new', states: ['new', 'closed'], transitions: [{ from: 'new', to: 'closed' }] }, ...(categories ? { categories } : {}) });
+
+  const have = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+  if (have.status === 200) { // a second run: publish the same definition as a new version
+    req.setUrl(N.url('{{core_url}}/api/v1/entity-types/category_incident/versions'));
+    req.setBody({ definition: def(cats()) });
+  } else {
+    req.setBody({ key: 'category_incident', name: 'Category incident', number_prefix: 'CIN', definition: def(cats()) });
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  const b = N.json();
+  test('the answer lists the categories', () => expect(Object.keys(b.categories.items).sort()).to.eql(['hardware', 'software']));
+}
+
+docs {
+  The first run creates the type; a later run publishes the same definition again. `categories` is stored byte for byte.
+}

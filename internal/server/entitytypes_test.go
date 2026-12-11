@@ -48,7 +48,7 @@ func TestParseCreateAcceptsAValidBodyAndKeepsTheSchemaBytes(t *testing.T) {
 	t.Parallel()
 	raw := []byte(`{"key":"incident","name":"Incident","number_prefix":"INC","definition":{"schema": ` + utSchema + `,
 		"fixed_columns":{"state":"state"},"states":{"initial":"new","states":["new","closed"],"transitions":[{"from":"new","to":"closed"}]}}}`)
-	cr, perr := parseCreate(raw)
+	cr, perr := parseCreate(raw, true)
 	if perr != nil {
 		t.Fatalf("parseCreate: %v %v", perr, perr.fields)
 	}
@@ -88,7 +88,7 @@ func TestParseCreateRejectsWithPointers(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, perr := parseCreate(tc.raw)
+			_, perr := parseCreate(tc.raw, true)
 			if perr == nil || perr.code != problem.InvalidDefinition {
 				t.Fatalf("parseCreate = %v, want invalid_definition", perr)
 			}
@@ -116,7 +116,7 @@ func TestParseCreateRejectsWithPointers(t *testing.T) {
 
 func TestParseCreateErrorsNeverEchoInput(t *testing.T) {
 	t.Parallel()
-	_, perr := parseCreate(utBody(func(m map[string]any) { m["key"] = "SECRET-VALUE" }))
+	_, perr := parseCreate(utBody(func(m map[string]any) { m["key"] = "SECRET-VALUE" }), true)
 	if perr == nil {
 		t.Fatal("accepted")
 	}
@@ -274,7 +274,7 @@ func TestPublishWithANilPrincipalIDIsErrNoPrincipal(t *testing.T) {
 func TestParseCreateReportsFieldAndDefinitionErrorsTogether(t *testing.T) {
 	t.Parallel()
 	raw := `{"key": "x1", "name": "", "number_prefix": "AB", "definition": {"schema": {"type": "array"}, "fixed_columns": {}, "states": {}}}`
-	_, perr := parseCreate(json.RawMessage(raw))
+	_, perr := parseCreate(json.RawMessage(raw), true)
 	if perr == nil {
 		t.Fatal("accepted")
 	}
@@ -291,7 +291,7 @@ func TestParseCreateReportsFieldAndDefinitionErrorsTogether(t *testing.T) {
 		}
 	}
 	// A bad key is listed once even though Compile reports it too.
-	_, perr = parseCreate(utBody(func(m map[string]any) { m["key"] = "Bad" }))
+	_, perr = parseCreate(utBody(func(m map[string]any) { m["key"] = "Bad" }), true)
 	n := 0
 	for _, f := range perr.fields {
 		if f.Pointer == "/key" {
@@ -336,7 +336,7 @@ func TestParsePublish(t *testing.T) {
 func TestParseCreateSecretUnwrapsToSecretInContent(t *testing.T) {
 	body := `{"key":"incident","name":"T","number_prefix":"INC","definition":{"schema":` +
 		`{"type":"object","additionalProperties":false,"properties":{"pw":{"type":"string","x-nava-secret":true,"default":"v"}}}}}`
-	_, perr := parseCreate(json.RawMessage(body))
+	_, perr := parseCreate(json.RawMessage(body), true)
 	if perr == nil {
 		t.Fatal("want a refusal")
 	}

@@ -1,0 +1,21 @@
+meta {
+  name: S59.22 Step 4: Alice's history shows no category field
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{core_url}}/api/v1/records/category_incident/{{s59_hw}}/history
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('no category field in the history', () => { const t = N.text(); for (const f of ['device_model', 'app_name', 'serial_number', '"category"']) expect(t).to.not.include(f); });
+}

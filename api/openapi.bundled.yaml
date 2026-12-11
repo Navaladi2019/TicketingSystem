@@ -491,7 +491,7 @@ paths:
       operationId: createEntityType
       summary: Create an entity type (tenant admin)
       description: >
-        Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing. A `definition.layout` answers 422 `invalid_layout` and writes nothing: a new type has no layout, and the next publish sets one.
+        Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing. A `definition.layout` answers 422 `invalid_layout` and writes nothing: a new type has no layout, and the next publish sets one. A `definition.categories` (ADR-015) is optional; `null` is the same as absent on a create. It is stored byte for byte. A breach of the categories rules answers 422 `invalid_definition` with pointers under `/definition/categories`; a field two categories define differently, or that a category shares with the type's schema, answers 422 `invalid_definition` with rule `category_field_conflict`. A secret-shaped value in `categories` answers 422 `config_secret_in_content`. While the deployment has categories switched off, a non-null `categories` answers 422 `categories_not_enabled` at `/definition/categories`, after the admin check, and writes nothing.
 
       parameters:
         - name: Idempotency-Key
@@ -535,7 +535,7 @@ paths:
       operationId: getEntityType
       summary: The current version of an entity type
       description: >
-        Any user of the tenant. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. When the type has a schema backfill job (ADR-009 D10), the body carries `backfill`, read from the type's newest job (the highest `target_version`); a type that never had a job has no `backfill` member.
+        Any user of the tenant. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. When the type has categories (ADR-015), the body also carries `categories` and `form_schema`, the schema a form renders (the shared schema, with every category's fields marked for the form); both are absent, not null, on a type without categories. When the type has a schema backfill job (ADR-009 D10), the body carries `backfill`, read from the type's newest job (the highest `target_version`); a type that never had a job has no `backfill` member.
 
       parameters:
         - $ref: "#/components/parameters/Key"
@@ -612,6 +612,8 @@ paths:
         `number_format` (ADR-005 §3.2, §3.3) pins a number-format version to the new definition version: `{id, version}`, or `null` for the default numbering. It needs `definition`. **A publish without the field keeps the pinned version**; only an explicit value changes it. The publish takes or reuses the type's numbering epoch in its own transaction: a format already used by the type reuses its epoch; a new one is checked against every earlier epoch of the type, epoch 0 included, and answers 422 `number_format_overlap` (`errors[].rule` is `overlap:<the clashing template>`) when it could render a number the type already issued. A format that is not in the tenant, and another tenant's, give the same 422 `number_format_not_found`.
 
         `definition.layout` (ADR-014) is optional and arranges the type's form, see `EntityTypeLayout`. **A publish without it keeps the current version's layout**; `null` removes it. A change to the layout alone publishes a `compatible` version and changes no record. A layout that breaks a rule answers 422 `invalid_layout` and writes nothing; `errors[].pointer` names each offending place.
+
+        `definition.categories` (ADR-015) is optional. **A publish without it keeps the stored categories**; `null` removes them, which is a `schema_breaking_change` (422) on a type that has categories, and the same as absent otherwise. Refusals are as for create. Nothing is written on any refusal.
 
         `If-Match`, when sent, carries the `ETag` of the type's current version (`W/"<current version>"`); a stale one answers 412 `version_conflict` and writes nothing. It also applies to a mode-only call (`numbering_mode` without `definition`): a stale one answers 412 and leaves the numbering mode unchanged.
 
@@ -2742,7 +2744,7 @@ components:
           type: boolean
           description: True when the previous value this diff was built from had each NUL character escaped to the text `\u0000` first, because the database cannot store NUL (ADR-004-E10). Sealed into the entry's hash.
         diff:
-          description: The RFC 6902 patch as this reader may see it. Absent when the entry has none or it was erased.
+          description: The RFC 6902 patch as this reader may see it. Absent when the entry has none or it was erased. In an update to a ticket, a change at a category field means the server also set aside and restored category fields (ADR-015 D5), so some changes in this diff are the server's.
           x-go-type: json.RawMessage
         diff_redacted:
           type: boolean
@@ -2951,7 +2953,7 @@ components:
         numbering_mode:
           description: "`gaps` or `gapless`. Alone, it changes the mode and publishes no version."
         definition:
-          description: "`{schema, fixed_columns, states, layout}`, see the metadata engine and `EntityTypeLayout`. `layout` is optional: absent keeps the current one, `null` removes it."
+          description: "`{schema, fixed_columns, states, layout, categories}`, see the metadata engine and `EntityTypeLayout`. `layout` and `categories` are optional: absent keeps the current one, `null` removes it."
         number_format:
           description: >
             `{id, version}` pins a number-format version, `null` returns to the default numbering; absent keeps the pinned version. Needs `definition`.
@@ -3056,6 +3058,12 @@ components:
           oneOf:
             - $ref: "#/components/schemas/EntityTypeLayout"
             - type: "null"
+        categories:
+          description: The categories as published (ADR-015), the stored bytes. Absent, not null, on a type without categories.
+          x-go-type: json.RawMessage
+        form_schema:
+          description: Only on `getEntityType`. The schema a form renders (ADR-015 D11). Absent on a type without categories.
+          x-go-type: json.RawMessage
         published_at:
           type: string
           format: date-time

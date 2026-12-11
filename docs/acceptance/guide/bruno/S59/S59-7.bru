@@ -1,0 +1,23 @@
+meta {
+  name: S59.7 Step 1: the type with its ready-made form
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/category_incident
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('categories are listed', () => expect(b.categories.field).to.eql('category'));
+  test('form_schema is there and names a category field', () => expect(JSON.stringify(b.form_schema)).to.include('device_model'));
+}

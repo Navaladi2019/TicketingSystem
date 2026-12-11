@@ -16,7 +16,7 @@ func TestParsersRefuseNonStrictJSON(t *testing.T) {
 		code  problem.Code
 		parse func([]byte) *problemError
 	}{
-		"create entity type": {problem.InvalidDefinition, func(b []byte) *problemError { _, pe := parseCreate(b); return pe }},
+		"create entity type": {problem.InvalidDefinition, func(b []byte) *problemError { _, pe := parseCreate(b, true); return pe }},
 		"publish version":    {problem.InvalidDefinition, func(b []byte) *problemError { _, pe := parsePublish(b); return pe }},
 		"create record":      {problem.RecordInvalid, func(b []byte) *problemError { _, pe := parseRecordBody(b); return pe }},
 		"patch record":       {problem.RecordInvalid, func(b []byte) *problemError { _, pe := parsePatchBody(b, "state"); return pe }},

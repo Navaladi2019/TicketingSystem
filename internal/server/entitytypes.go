@@ -214,6 +214,7 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 	var (
 		v  *entitytypes.Version
 		bf *entitytypes.BackfillStatus
+		fs json.RawMessage
 	)
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) (err error) {
 		if version == 0 {
@@ -221,7 +222,16 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 				return err
 			}
 			// ADR-009 D10: the current version's read carries the newest job.
-			bf, err = h.store.NewestBackfill(ctx, tx, p.TenantID, key)
+			if bf, err = h.store.NewestBackfill(ctx, tx, p.TenantID, key); err != nil {
+				return err
+			}
+			// ADR-015 D11: the schema a form renders, only for a type with categories.
+			if v.Categories != nil {
+				var c *metadata.Compiled
+				if c, err = h.store.Version(ctx, tx, key, v.Version); err == nil {
+					fs, err = c.FormSchema()
+				}
+			}
 		} else {
 			v, err = h.store.GetVersion(ctx, tx, key, version)
 		}
@@ -233,7 +243,7 @@ func (h *handlers) readVersion(ctx context.Context, key string, version int) (ve
 	case err != nil:
 		return nil, err
 	}
-	return &entityTypeResponse{status: http.StatusOK, v: v, backfill: bf}, nil
+	return &entityTypeResponse{status: http.StatusOK, v: v, backfill: bf, formSchema: fs}, nil
 }
 
 // createRequest is the body of POST /api/v1/entity-types, field by field.
@@ -262,7 +272,7 @@ func (h *handlers) CreateEntityType(ctx context.Context, req api.CreateEntityTyp
 		if err := authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
 			return err
 		}
-		cr, perr := parseCreate(raw)
+		cr, perr := parseCreate(raw, h.categoriesEnabled)
 		if perr != nil { // a secret reaches secretProblem below through problemError.Unwrap
 			return perr
 		}
@@ -278,10 +288,13 @@ func (h *handlers) CreateEntityType(ctx context.Context, req api.CreateEntityTyp
 		required *entitytypes.SecretRequiredError
 		quota    *entitytypes.IndexQuotaError
 		invalidD *metadata.ErrInvalidDefinition
+		conflict *metadata.CategoryFieldConflictError
 	)
 	switch {
 	case errors.Is(err, authz.ErrForbidden):
 		return nil, &problemError{problem.Forbidden, nil, err}
+	case errors.As(err, &conflict):
+		return nil, categoryConflictProblem(conflict, err)
 	case errors.As(err, &invalidD): // the store's own CheckStorable; parseCreate ran it first
 		fields := make([]problem.FieldError, len(invalidD.Paths))
 		for i, path := range invalidD.Paths {
@@ -342,6 +355,9 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 			return perr
 		}
 		modeOnly = pr.def == nil
+		if pr.def != nil && hasCategories(pr.def.Categories) && !h.categoriesEnabled {
+			return categoriesOff()
+		}
 		// If-Match is optional here (the contract only adds to /api/v1): sent,
 		// it must name the current version, checked under the row lock.
 		var expected []int
@@ -359,7 +375,7 @@ func (h *handlers) PublishEntityTypeVersion(ctx context.Context, req api.Publish
 		}
 		if pr.def != nil {
 			v, err = h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
-				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *pr.def, ClearLayout: pr.clearLayout,
+				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *pr.def, ClearLayout: pr.clearLayout, ClearCategories: pr.clearCategories,
 				NumberFormat: pr.format, ExpectedVersion: expected,
 			})
 		} else { // a mode-only change publishes no version: the reply is the current one
@@ -415,7 +431,10 @@ func (h *handlers) definitionProblem(ctx context.Context, err error) *problemErr
 		quota    *entitytypes.IndexQuotaError
 		busy     *entitytypes.FieldIndexBusyError
 	)
+	var conflict *metadata.CategoryFieldConflictError
 	switch {
+	case errors.As(err, &conflict):
+		return categoryConflictProblem(conflict, err)
 	case errors.As(err, &refused):
 		return refusalProblem(refused, "/definition", err)
 	case errors.As(err, &quota):
@@ -477,6 +496,7 @@ func parsePublish(raw json.RawMessage) (publishRequest, *problemError) {
 		FixedColumns map[string]string   `json:"fixed_columns"`
 		States       metadata.StateModel `json:"states"`
 		Layout       json.RawMessage     `json:"layout"`
+		Categories   json.RawMessage     `json:"categories"`
 	}
 	defRaw, present := fields["definition"]
 	switch {
@@ -490,6 +510,13 @@ func parsePublish(raw json.RawMessage) (publishRequest, *problemError) {
 		bad = append(bad, invalid("/definition", "type"))
 	default:
 		out.def = &metadata.Definition{Schema: def.Schema, FixedColumns: def.FixedColumns, States: def.States}
+		switch {
+		case def.Categories == nil: // absent: the publish keeps the stored categories
+		case string(def.Categories) == "null":
+			out.clearCategories = true
+		default:
+			out.def.Categories = def.Categories
+		}
 	}
 	if len(bad) > 0 {
 		return publishRequest{}, unprocessable(bad...)
@@ -521,6 +548,29 @@ type publishRequest struct {
 	// clearLayout: the definition's layout is null. An absent one keeps the
 	// stored layout.
 	clearLayout bool
+	// clearCategories: the definition's categories are null (ADR-015 D6). An
+	// absent member keeps the stored ones.
+	clearCategories bool
+}
+
+// categoriesOff is the 422 of ADR-015 D12 for a request that sets categories
+// while the switch is off.
+func categoriesOff() *problemError {
+	return &problemError{problem.CategoriesNotEnabled, []problem.FieldError{invalid("/definition/categories", "not_enabled")}, errors.New("server: categories are not enabled")}
+}
+
+// hasCategories reports whether a definition's categories member is present
+// and not null.
+func hasCategories(raw json.RawMessage) bool { return raw != nil && string(raw) != "null" }
+
+// categoryConflictProblem is the 422 category_field_conflict of ADR-015 D2:
+// one error per clash, the store's pointers under /definition.
+func categoryConflictProblem(e *metadata.CategoryFieldConflictError, err error) *problemError {
+	fields := make([]problem.FieldError, len(e.Paths))
+	for i, path := range e.Paths {
+		fields[i] = invalid("/definition"+path, "category_field_conflict")
+	}
+	return &problemError{problem.InvalidDefinition, fields, err}
 }
 
 // layoutProblem is the 422 invalid_layout of a definition's layout (ADR-014
@@ -612,7 +662,7 @@ var errLayoutOnCreate = errors.New("server: a new entity type takes no layout")
 
 // parseCreate validates the body and compiles the definition. Every failure
 // is a 422 invalid_definition naming JSON pointers into the request.
-func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
+func parseCreate(raw json.RawMessage, categoriesOn bool) (createRequest, *problemError) {
 	var cr createRequest
 	fields, fe := decodeBody(raw)
 	if fe != nil {
@@ -659,6 +709,7 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 		FixedColumns map[string]string   `json:"fixed_columns"`
 		States       metadata.StateModel `json:"states"`
 		Layout       json.RawMessage     `json:"layout"`
+		Categories   json.RawMessage     `json:"categories"`
 	}
 	defRaw, present := fields["definition"]
 	defOK := false
@@ -670,7 +721,15 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 	default:
 		defOK = true
 	}
+	// ADR-015 D12: the switch, before the definition is compiled. A create's
+	// null is the same as absent.
+	if defOK && hasCategories(def.Categories) && !categoriesOn {
+		return cr, categoriesOff()
+	}
 	cr.def = metadata.Definition{Key: cr.key, Schema: def.Schema, NumberPrefix: cr.prefix, NumberingMode: mode, FixedColumns: def.FixedColumns, States: def.States}
+	if hasCategories(def.Categories) {
+		cr.def.Categories = def.Categories
+	}
 	// A value at a marked property is config_secret_in_content, ahead of the
 	// generic compile errors (ADR-004 R6).
 	if defOK {
@@ -691,6 +750,10 @@ func parseCreate(raw json.RawMessage) (createRequest, *problemError) {
 			var refused *metadata.RefusalError
 			if errors.As(err, &refused) {
 				return cr, refusalProblem(refused, "/definition", err)
+			}
+			var conflict *metadata.CategoryFieldConflictError
+			if errors.As(err, &conflict) {
+				return cr, categoryConflictProblem(conflict, err)
 			}
 			var ie *metadata.ErrInvalidDefinition
 			if !errors.As(err, &ie) {
@@ -764,6 +827,9 @@ type entityTypeResponse struct {
 	// backfill is the type's newest schema backfill job (ADR-009 D10); nil
 	// leaves the member out. Only the current-version read sets it.
 	backfill *entitytypes.BackfillStatus
+	// formSchema is Compiled.FormSchema() of a type with categories (ADR-015
+	// D11); nil leaves the member out. Only the current-version read sets it.
+	formSchema json.RawMessage
 }
 
 func (r *entityTypeResponse) write(w http.ResponseWriter) error {
@@ -808,6 +874,15 @@ func (r *entityTypeResponse) write(w http.ResponseWriter) error {
 		if err := put(f.name, f.val); err != nil {
 			return err
 		}
+	}
+	// Verbatim, like schema. Both are absent, not null, on a type without categories.
+	if v.Categories != nil {
+		b.WriteString(`,"categories":`)
+		b.Write(v.Categories)
+	}
+	if r.formSchema != nil {
+		b.WriteString(`,"form_schema":`)
+		b.Write(r.formSchema)
 	}
 	if r.backfill != nil {
 		if err := put("backfill", backfillJSON(r.backfill)); err != nil {

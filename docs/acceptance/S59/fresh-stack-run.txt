@@ -1,0 +1,78 @@
+== setup
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-nava-groupsync-run-04b70ad35dc1 Creating 
+ Container nava-nava-groupsync-run-04b70ad35dc1 Created 
+== AC1: publish with Hardware and Software
+PASS AC1 publish: 201
+PASS AC1 the answer lists the categories: hardware,software
+PASS AC1 the read: 200
+PASS AC1 form_schema names Device model: true
+PASS AC1 access rule: 200
+== AC2: create
+PASS AC2 Hardware without Device model: 422
+PASS AC2 the error names it: true
+PASS AC2 Software with Device model: 422
+PASS AC2 Hardware: 201
+PASS AC2 Software: 201
+PASS AC2 one number series: CIN0000007, CIN0000008
+PASS AC2 one list: 200
+PASS AC2 both in it: hardware,software
+== AC3: change category and back
+PASS AC3 filter while Hardware: 200
+PASS AC3 it is found: true
+PASS AC3 to Software: 200
+PASS AC3 Device model is gone: false
+PASS AC3 filter while Software: 200
+PASS AC3 it is not found: false
+PASS AC3 back to Hardware: 200
+PASS AC3 Device model returns, unsent: X1
+== AC4: hide Category from Alice
+PASS AC4 mask: 200
+PASS AC4 Alice reads the ticket: 200
+PASS AC4 no category field: 0
+PASS AC4 Alice's list: 200
+PASS AC4 no category field in it: 0
+PASS AC4 filter by Category: 400
+PASS AC4 filter by a category field: 400
+PASS AC4 set a category field: 422
+PASS AC4 Alice's history: 200
+PASS AC4 history shows no category field
+PASS AC4 the admin's audit log: 200
+PASS AC4 the admin still sees the category fields in it
+PASS AC4 the auditor's audit log: 200
+PASS AC4 its diffs that touch a category field are redacted: true
+PASS AC4 audit log shows no category field
+PASS AC4 the admin's audit export: 200
+PASS AC4 the admin still sees the category fields in it
+PASS AC4 the auditor's audit export: 200
+PASS AC4 audit export shows no category field
+PASS AC4 remove the mask: 200
+== AC5: two tenants
+PASS AC5 tenant B publishes other categories: 201
+PASS AC5 tenant A keeps its own: 200
+PASS AC5 A still requires device_model: device_model
+PASS AC5 tenant B's access rule: 200
+PASS AC5 B: Hardware without Serial number: 422
+PASS AC5 B: the error names it: true
+PASS AC5 B: Hardware with Serial number only: 201
+PASS AC5 A: the same ticket is refused: 422
+PASS AC5 A: the error names Device model: true
+PASS AC5 B cannot read A's ticket: 404
+== AC5: switch off, then on again (restarts nava-core)
+ Container nava-nava-core-1 Recreate 
+ Container nava-nava-core-1 Recreated 
+ Container nava-nava-core-1 Starting 
+ Container nava-nava-core-1 Started 
+PASS AC5 off: publish with categories: 422
+PASS AC5 off: its code: categories_not_enabled
+PASS AC5 off: its pointer: /definition/categories
+PASS AC5 off: reads work: 200
+PASS AC5 off: saves work: 200
+PASS AC5 off: a publish that omits categories keeps them: 201
+PASS AC5 off: they are kept: hardware,software
+ Container nava-nava-core-1 Recreate 
+ Container nava-nava-core-1 Recreated 
+ Container nava-nava-core-1 Starting 
+ Container nava-nava-core-1 Started 
+PASS AC5 on again: publish with categories: 201
+s59: PASS

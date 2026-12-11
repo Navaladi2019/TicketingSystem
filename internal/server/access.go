@@ -253,6 +253,10 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if err := authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
 			return err
 		}
+		// ADR-015 D12: after the admin check, before anything is compiled.
+		if coupled != nil && coupled.def != nil && hasCategories(coupled.def.Categories) && !h.categoriesEnabled {
+			return categoriesOff()
+		}
 		if impossibleKey(req.Key) {
 			return authz.ErrNoEntityType
 		}
@@ -317,7 +321,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if coupled != nil {
 			var err error
 			if coupledV, err = h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
-				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, ClearLayout: coupled.clearLayout, NumberFormat: coupled.format,
+				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, ClearLayout: coupled.clearLayout, ClearCategories: coupled.clearCategories, NumberFormat: coupled.format,
 			}); err != nil {
 				return err
 			}
@@ -515,7 +519,9 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 type coupledPublish struct {
 	def         *metadata.Definition
 	clearLayout bool
-	format      entitytypes.NumberFormatChange
+	// clearCategories: the definition's categories are null (ADR-015 D6).
+	clearCategories bool
+	format          entitytypes.NumberFormatChange
 }
 
 // splitCoupled takes `definition` and `number_format` out of the body and
@@ -549,7 +555,7 @@ func splitCoupled(raw json.RawMessage) (json.RawMessage, *coupledPublish, error)
 	if perr != nil {
 		return raw, nil, perr
 	}
-	return rest, &coupledPublish{def: pr.def, clearLayout: pr.clearLayout, format: pr.format}, nil
+	return rest, &coupledPublish{def: pr.def, clearLayout: pr.clearLayout, clearCategories: pr.clearCategories, format: pr.format}, nil
 }
 
 // coupledBody is the body of the equivalent POST .../versions.

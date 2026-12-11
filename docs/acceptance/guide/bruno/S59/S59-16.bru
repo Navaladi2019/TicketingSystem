@@ -1,0 +1,33 @@
+meta {
+  name: S59.16 Step 3: back to Hardware: the value returns
+  type: http
+  seq: 16
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/category_incident/{{s59_hw}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1465-s59-{{s59_run}}-to-hw
+  Content-Type: application/merge-patch+json
+  If-Match: W/"{{s59_hw_v}}"
+}
+
+body:json {
+  {
+    "data": {
+      "category": "hardware"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('Device model is back without being sent', () => expect(N.json().data.device_model).to.eql('X1'));
+  bru.setVar('s59_hw_v', String(N.json().version));
+}
