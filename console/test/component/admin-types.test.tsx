@@ -177,3 +177,23 @@ it("a publish retried after a network error reuses its idempotency key; an edit 
   await expect.poll(() => calls.publish.length).toBe(3)
   expect(calls.publish[2]!.idem).not.toBe(calls.publish[0]!.idem)
 })
+
+it("a background refetch that brings a newer version keeps the edits, publishes with the version it loaded and shows the conflict", async () => {
+  const s = state({ version: { version: 4 } })
+  const { api, calls } = adminApi(s)
+  await renderApp(api, "/admin/types/incident/edit")
+  await edited()
+  // Someone else publishes; the window regains focus and the query refetches version 5.
+  s.version = { ...s.version, version: 5 }
+  s.publishError = conflict()
+  const before = calls.typeGets
+  window.dispatchEvent(new Event("visibilitychange"))
+  await expect.poll(() => calls.typeGets).toBeGreaterThan(before)
+  await new Promise((r) => setTimeout(r, 200))
+  await expect.element(page.getByLabelText("Title")).toHaveValue("Details")
+  await page.getByRole("button", { name: "Publish new version" }).click()
+  await expect.poll(() => calls.publish.length).toBe(1)
+  expect(calls.publish[0]!.version).toBe(4)
+  await expect.element(page.getByTestId("conflict")).toBeVisible()
+  await expect.element(page.getByLabelText("Title")).toHaveValue("Details")
+})

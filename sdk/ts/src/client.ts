@@ -47,13 +47,8 @@ export type BackfillFailureList = components["schemas"]["BackfillFailureList"];
 export type BackfillStatus = components["schemas"]["BackfillStatus"];
 export type AccessPolicy = components["schemas"]["AccessPolicy"];
 export type AccessExplanation = components["schemas"]["AccessExplanation"];
-/** What a create sends: `{key, name, number_prefix, definition}`; the server checks every member. */
-export interface CreateEntityTypeBody {
-  key: string;
-  name: string;
-  number_prefix: string;
-  definition: unknown;
-}
+/** What a create sends (the generated request body; the server checks every member). */
+export type CreateEntityTypeBody = components["schemas"]["CreateEntityTypeRequest"];
 
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
@@ -116,7 +111,7 @@ export interface NavaClient {
     /** Creates the type and its version 1 (tenant admin). One `Idempotency-Key` per submit: pass the same one on a retry. */
     create(body: CreateEntityTypeBody, opts?: { idempotencyKey?: string }): Promise<EntityTypeVersion>;
     /** Publishes the next version (tenant admin). `version` is the current one and goes in `If-Match`; a stale one is a 412 VersionConflict. */
-    publish(key: string, body: { definition: unknown }, opts: { version: number; idempotencyKey?: string }): Promise<EntityTypeVersion>;
+    publish(key: string, body: components["schemas"]["PublishEntityTypeVersionRequest"], opts: { version: number; idempotencyKey?: string }): Promise<EntityTypeVersion>;
     /** One published version, read as stored. */
     version(key: string, n: number): Promise<EntityTypeVersion>;
     /** The records the newest backfill job could not rewrite (entity-type admin). */
@@ -129,7 +124,7 @@ export interface NavaClient {
      * Publishes the next policy. `masks` is sent as given: omitting it removes every mask, so callers
      * pass the full list. `version` is the one read (`0` when `get` was a 404) and goes in `If-Match`.
      */
-    put(key: string, body: { rules: unknown; masks: unknown }, opts: { version: number; idempotencyKey?: string }): Promise<AccessPolicy>;
+    put(key: string, body: components["schemas"]["PutAccessPolicyRequest"], opts: { version: number; idempotencyKey?: string }): Promise<AccessPolicy>;
     /** Why a user can or cannot read a record, by the published policy (tenant admin). */
     explain(q: { entity: string; record: string; user: string }): Promise<AccessExplanation>;
   };

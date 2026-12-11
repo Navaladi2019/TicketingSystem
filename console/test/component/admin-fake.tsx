@@ -43,6 +43,7 @@ export function adminApi(state: AdminState, types: FakeType[] = [{ key: "inciden
     versionReads: [] as number[],
     failuresReads: [] as (string | undefined)[],
     accessGets: 0,
+    typeGets: 0,
   }
   const full = (): EntityTypeVersion => ({
     key: "incident", name: "Incident", number_prefix: "INC", numbering_mode: "gaps", current: true, schema_sha256: "x", compat: "initial", layout: null,
@@ -52,7 +53,7 @@ export function adminApi(state: AdminState, types: FakeType[] = [{ key: "inciden
     ...base.api,
     entityTypes: {
       ...base.api.entityTypes,
-      get: async () => full(),
+      get: async () => (calls.typeGets++, full()),
       version: async (_k: string, n: number) => {
         calls.versionReads.push(n)
         return { ...full(), ...(state.versions?.[n] ?? {}), version: n }

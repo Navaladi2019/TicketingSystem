@@ -165,3 +165,34 @@ it("the explainer shows the answer in a polite live region, says it reads publis
   await page.getByLabelText("Rule name").fill("odd_rule2")
   await expect.element(page.getByText("The explainer reads the published rules only, not your unsaved edits.")).toBeVisible()
 })
+
+it("a background refetch that brings a newer version keeps the edits and the save sends the version it loaded; a 412 shows the conflict", async () => {
+  const s = state()
+  const { api, calls } = adminApi(s)
+  await renderApp(api, ACCESS)
+  await page.getByRole("button", { name: "Edit rule requester_read" }).click()
+  await page.getByLabelText("Rule name").fill("requester_read2")
+  s.access = { ...s.access!, version: 4 }
+  s.putError = conflict()
+  const before = calls.accessGets
+  window.dispatchEvent(new Event("visibilitychange"))
+  await expect.poll(() => calls.accessGets).toBeGreaterThan(before)
+  await new Promise((r) => setTimeout(r, 200))
+  await expect.element(page.getByLabelText("Rule name")).toHaveValue("requester_read2")
+  await save().click()
+  await expect.poll(() => calls.put.length).toBe(1)
+  expect(calls.put[0]!.version).toBe(3)
+  await expect.element(page.getByTestId("conflict")).toBeVisible()
+  await expect.element(page.getByLabelText("Rule name")).toHaveValue("requester_read2")
+})
+
+it("a published rule with no who does not disable Save; a mask edit saves and the rule goes back unchanged", async () => {
+  const noWho = { name: "by_state", ops: ["read"], when: { all: [{ cmp: { column: "state", op: "eq", values: ["new"] } }] } }
+  const { api, calls } = adminApi(state({ access: { version: 3, rules: { format: 2, conditions: [], policies: [noWho] }, masks: [structuredClone(DESC_MASK)] } }))
+  await renderApp(api, ACCESS)
+  await page.getByTestId("mask-description").getByRole("button", { name: "Remove admins" }).click()
+  await expect.element(save()).toBeEnabled()
+  await save().click()
+  await expect.poll(() => calls.put.length).toBe(1)
+  expect(calls.put[0]!.body.rules.policies).toEqual([noWho])
+})

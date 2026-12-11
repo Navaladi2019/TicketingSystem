@@ -229,6 +229,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   const api = useApi()
   const qc = useQueryClient()
   const type = useType(typeKey)
+  const tenant = useTenantId()
   const idem = useIdempotencyKey()
   const [version, setVersion] = React.useState(loaded.version)
   const [base, setBase] = React.useState(loaded.doc)
@@ -258,7 +259,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
     if (condText === null) return false
     try { return !Array.isArray(JSON.parse(condText)) } catch { return true }
   })()
-  const invalid = condBad || rules.some((r) => ruleErrors(r, rules).length > 0) || live.some((m) => m.field === "" || writeOutsideRead(m))
+  const invalid = condBad || rules.some((r) => r.touched && ruleErrors(r, rules).length > 0) || live.some((m) => m.field === "" || writeOutsideRead(m))
 
   // Server errors and warnings by the rule or mask their pointer names.
   const forRule = (i: number, list: { pointer?: string }[]) => list.filter((e) => new RegExp(`/policies/${i}(/|$)`).test(e.pointer ?? ""))
@@ -287,6 +288,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       setDirty(false)
       setSaved(true)
       setOpen(null)
+      qc.setQueryData(["admin", "access", tenant, typeKey], out)
       await qc.invalidateQueries({ queryKey: ["admin", "access-masks"] })
     } catch (e) {
       const p = problemOf(e)
@@ -406,7 +408,7 @@ export function Access({ typeKey }: { typeKey: string }) {
           {t("admin.access.back")}
         </Link>
       </div>
-      <Editor key={`${q.data?.version ?? 0}-${loads}`} typeKey={typeKey} loaded={fromPolicy(q.data)} onReload={() => void q.refetch().then(() => setLoads((n) => n + 1))} />
+      <Editor key={loads} typeKey={typeKey} loaded={fromPolicy(q.data)} onReload={() => void q.refetch().then(() => setLoads((n) => n + 1))} />
     </div>
   )
 }
