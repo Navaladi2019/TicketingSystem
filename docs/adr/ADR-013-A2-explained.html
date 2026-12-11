@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-013 amendment A2 explained: the "No group" queue</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style>
+</head><body><main>
+<span class="pill">ACCEPTED · 2026-12-11</span> <span class="src">ADR-013-A2 · issue TICK-1529 · amends ADR-013 D8 (the screens) · PR #1263</span>
+
+<h1>Make sure someone sees every new ticket</h1>
+
+<blockquote><b>Status: accepted</b> on 2026-12-11 by the Solution Architect. The security reviewer approved. The technical architect asked for one change, to keep the list fast, and it is in.</blockquote>
+
+<blockquote><b>Decision.</b> Give support staff a second view of their queue, called <b>No group</b>, listing tickets that no team has yet. Let administrators pass such a ticket to any team. Don't send tickets to a team automatically until a customer sets that up.</blockquote>
+
+<h2>In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>When someone asks for help, the people who can help must be able to find the request.</dd>
+<dt>Today</dt><dd>A support person's queue shows only tickets given to their teams. A ticket raised in the portal isn't given to any team. So on a new customer's system it's in nobody's queue, and staff can open it only if they have its web address. A customer can fix this with an automatic rule, but setting one up is a technical job and nobody tells them it's needed.</dd>
+<dt>What's new</dt><dd>The queue gets a <b>No group</b> view with a count of waiting tickets. Administrators may already read these tickets. They just have no list of them, so showing the list is enough. An administrator can then pass a ticket to any team.</dd>
+<dt>Who is affected</dt><dd>Every customer, including those already set up, and tickets raised before the change. Nothing needs migrating. Administrators get a small new job: sorting new tickets.</dd>
+<dt>Risks</dt><dd>Nobody is alerted, so a ticket waits until an administrator looks. A ticket given to a team that was later deleted is still not listed.</dd>
+<dt>How we'll know it worked</dt><dd>During the build, automatic tests check that the view lists the right tickets and only those each person may read. At the end, on a freshly set-up customer, we raise a ticket in the portal, see it under <b>No group</b>, pass it to a team, and see it in that team's queue.</dd>
+</dl>
+
+<figure>
+<svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI,Arial,sans-serif" font-size="13" role="img" aria-label="A portal ticket goes to the No group view, then an administrator passes it to a team's queue. A customer's own rule can send it straight to the team.">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="10" y="35" width="160" height="54" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="90" y="58" text-anchor="middle">Ticket raised</text><text x="90" y="75" text-anchor="middle">in the portal</text>
+<rect x="260" y="35" width="200" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="360" y="58" text-anchor="middle" font-weight="700">No group view (new)</text><text x="360" y="75" text-anchor="middle">administrators</text>
+<rect x="590" y="35" width="160" height="54" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="670" y="66" text-anchor="middle">A team's queue</text>
+<line x1="170" y1="62" x2="258" y2="62" stroke="#59636e" marker-end="url(#a)"/>
+<line x1="460" y1="62" x2="588" y2="62" stroke="#59636e" marker-end="url(#a)"/><text x="524" y="52" text-anchor="middle">passes it on</text>
+<path d="M90,89 L90,150 L670,150 L670,91" fill="none" stroke="#59636e" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="380" y="172" text-anchor="middle">only if the customer has set up its own automatic rule</text>
+</svg>
+<figcaption>How a new ticket reaches a team.</figcaption>
+</figure>
+
+<h2>Why not send new tickets to the service desk automatically?</h2>
+<p>That was the first suggestion. Two things in the product today stop it working:</p>
+<ul>
+<li><b>A new customer has no service desk.</b> Setup creates only two teams, administrators and auditors, so there's nowhere to send the ticket.</li>
+<li><b>The automatic rules can't check for "no team".</b> Such a rule would also move tickets that someone had already given to a team. For existing customers it could clash with rules of their own.</li>
+</ul>
+<p>Even with both fixed, a ticket would still vanish whenever the rule failed. The list is the safety net either way, so it comes first.</p>
+
+<h2>Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><b>C. A "No group" view</b></td><td class="good">Chosen</td><td>Works for every customer at once. No change to who may read what.</td></tr>
+<tr><td>A. Setup adds an automatic rule</td><td class="bad">Rejected for now</td><td>The two reasons above.</td></tr>
+<tr><td>B. A default team built into the ticket form</td><td class="bad">Rejected</td><td>If that team is deleted, nobody can raise a ticket. Old tickets would show a team they don't have.</td></tr>
+<tr><td>D. A "default team" setting</td><td>Later</td><td>The best way to automate this, but it needs its own setting and screen. We'd build it when a customer asks, or when sorting by hand is too slow.</td></tr>
+<tr><td>E. Let the service desk read tickets with no team</td><td>Later</td><td>It changes the access-rule language, which is security-critical. No customer needs it yet.</td></tr>
+<tr><td>F. Give them all to the administrators' team</td><td class="bad">Rejected</td><td>You couldn't tell "not sorted yet" from "a job for an administrator".</td></tr>
+</table>
+
+<h2>What gets built</h2>
+<ul>
+<li>The <b>No group</b> view, and a way for it to ask the server for tickets with no team.</li>
+<li>For administrators, a list of all the customer's teams on the ticket page. Today they can choose only teams they belong to.</li>
+<li>A small fix: a customer's automatic rule that names a deleted team now fails at once, instead of retrying for about four minutes.</li>
+<li>A setup guide that tells administrators to watch the view, and how to add automatic rules.</li>
+</ul>
+
+<h2>What we accept (residual risks)</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Why acceptable</th></tr>
+<tr><td>Nobody is alerted to a new ticket.</td><td>Low</td><td>The count is on the queue page. Alerts can follow when a customer asks.</td></tr>
+<tr><td>A ticket whose team was deleted or is empty isn't listed, nor are tickets of custom types that don't use teams.</td><td>Low</td><td>Rarer than the problem fixed here, and no customer has reported one.</td></tr>
+<tr><td>A customer can write access rules that let nobody read tickets with no team. The view is then empty.</td><td>Low</td><td>The customer chose that. The standard rules let administrators read every incident.</td></tr>
+</table>
+
+<h2>Evidence</h2>
+<ul>
+<li>The acceptance test for the support workspace found the problem: a ticket raised in the portal wasn't in the queue.</li>
+<li>Reading the code confirmed the cause and both reasons against automatic sending. No tests are written yet; the decision record lists what the change must pass.</li>
+<li>The technical architect tried the list on 200,000 made-up tickets. As first written, it could read through nearly all of them to show one page. With a small change to how the list is sorted, it reads only the tickets it needs, so that change is now part of the decision.</li>
+</ul>
+
+<h2>Invariants</h2>
+<p>Invariants are the platform's nine fixed rules (ADR-001 §1). The project description doesn't list them, so we checked against that document. All hold: customers stay separate, and the server still decides what each person can read or change.</p>
+</main></body></html>
