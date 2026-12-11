@@ -103,6 +103,8 @@
           - page: system/temporal.md
     - page: system/core-write-pipeline.md
       label: "The write pipeline"
+    - page: system/tenant-theme.md
+      label: "The tenant theme"
     - page: system/api-errors.md
       label: "API errors and strict JSON bodies"
     - page: system/id-generation.md
@@ -344,6 +346,8 @@
         children:
           - page: adr/adr-013-a1.md
             label: "A1: per-user display time zone; business time uses a calendar zone"
+          - page: adr/adr-013-a2.md
+            label: "A2: the No group queue"
           - page: adr/adr-013-e1.md
             label: "E1: tenant display name, versioned tenant settings (If-Match)"
           - page: adr/adr-013-e2.md
@@ -352,6 +356,8 @@
             label: "E3: host-client PKCE refused on adopt, reconciled by realm-upgrade"
           - page: adr/adr-013-e4.md
             label: "E4: a refused sign-in stops on an error screen"
+          - page: adr/adr-013-e5.md
+            label: "E5: blank fields on the ticket page"
       - page: adr/adr-014.md
         label: "ADR-014 Form layout in the entity definition (sections, portal steps)"
       - page: adr/adr-015.md
@@ -363,6 +369,8 @@
         children:
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
+      - page: adr/adr-018.md
+        label: "ADR-018 Operator: cancel a failed setup"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -448,6 +456,8 @@
             label: "Requester portal"
           - page: stories/s48.md
             label: "Fulfiller workspace"
+          - page: stories/s50.md
+            label: "Requester actions and brand theme"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md

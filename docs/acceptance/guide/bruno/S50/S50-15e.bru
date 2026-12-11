@@ -1,0 +1,36 @@
+meta {
+  name: S50.15e Isolation: Bob moves an unknown id: 404
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/00000000-0000-4000-8000-00000000dead/transitions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{bob_token}}
+  Idempotency-Key: tick1406-s50-{{s50_run}}-bob-unknown
+  If-Match: W/"3"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "to": "in_progress",
+    "comment": "S50 cross-tenant probe"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 404 problem+json, code not_found, no instance', () => {
+    expect(res.getStatus()).to.eql(404);
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+  bru.setVar('s50_404_move', N.text());
+}

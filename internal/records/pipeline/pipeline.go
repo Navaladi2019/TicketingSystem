@@ -169,6 +169,12 @@ type Command struct {
 	// tenant. A user write names a principal; a system writer may not.
 	Actor  identity.Principal
 	Source Source
+	// Transition makes an update the state-only write of POST
+	// .../transitions (ADR-007-A2, TA-C3): Data holds exactly the state
+	// property, and the write checks of an ordinary update (the mask check
+	// and the write check on both rows) are replaced by DecideTransition.
+	// Every other stage is unchanged. Only a user update may set it.
+	Transition bool
 	// Causation is the cascade the write belongs to. Leave it empty for a
 	// depth-0 write (a person or an API client): Write mints a new origin.
 	// A deeper write names its origin and depth, taken from the delivery
@@ -690,6 +696,9 @@ func (c *Command) check() error {
 		if c.RecordID == uuid.Nil || c.ExpectedVersion < 1 {
 			return bad("an update names a record and an expected version of 1 or more")
 		}
+		if c.Transition && (c.Source != SourceUser || len(c.Data) != 1) {
+			return bad("a transition is a user update of the state property alone")
+		}
 	case OpMaterialize:
 		// ADR-009 D3, CI-3 (4): only the schema backfill, only defaults.
 		switch {
@@ -706,6 +715,9 @@ func (c *Command) check() error {
 		}
 	default:
 		return bad("unknown op %d", c.Op)
+	}
+	if c.Transition && c.Op != OpUpdate {
+		return bad("only an update is a transition")
 	}
 	if c.EntityKey == "" {
 		return bad("no entity key")
@@ -1005,6 +1017,16 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	if rec.Version != w.cmd.ExpectedVersion {
 		return Result{}, ErrVersionConflict
 	}
+	if w.cmd.Transition {
+		to, _ := patch[w.def.StateProperty()].(string)
+		ok, err := DecideTransition(ctx, w.tx, w.p.authz, w.cmd.Actor, w.cmd.EntityKey, w.def, *beforeRow, to)
+		if err != nil {
+			return Result{}, err
+		}
+		if !ok {
+			return Result{}, authz.ErrForbidden
+		}
+	}
 	// The row was split under its own version's mapping.
 	stored := w.def
 	if rec.SchemaVersion != w.defVersion {
@@ -1020,8 +1042,10 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	// no other answer can depend on a masked field's stored value (P3-33,
 	// TICK-633 B1). ApplyDefaults returns a new map.
 	merged := mergePatch(deepCopy(before), patch)
-	if err := w.canWriteFields(ctx, before, merged, patch); err != nil {
-		return Result{}, err
+	if !w.cmd.Transition {
+		if err := w.canWriteFields(ctx, before, merged, patch); err != nil {
+			return Result{}, err
+		}
 	}
 	after := w.def.ApplyDefaults(merged)
 	// An immutable property keeps its stored value (P6-13). After the mask
@@ -1045,7 +1069,7 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	// The after row is the record as this write leaves it: before and after
 	// must both be in the caller's write scope, so a write cannot move a
 	// record out of it. Checked before the unique and group lookups.
-	if !w.cmd.Source.system() {
+	if !w.cmd.Source.system() && !w.cmd.Transition {
 		next := *rec
 		if err := next.Split(after, fixed); err != nil {
 			return Result{}, fmt.Errorf("pipeline: %w", err)

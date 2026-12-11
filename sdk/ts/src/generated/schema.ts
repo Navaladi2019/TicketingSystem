@@ -312,7 +312,9 @@ export interface paths {
          * @description **Number formats (ADR-005 §3.4, TICK-681).** The publish is re-checked against the type's current number format: if, after it, some policy grants `read` and a mask names a property the format puts in the number (`{field:<key>}`), it answers 422 `mask_conflicts_number_format` (`errors[].pointer` `/masks`, rule `field:<key>`, the format and the fix in the detail) and writes nothing. The body may carry `definition` and `number_format` (as in `POST .../versions`) to publish, in the same transaction, a new definition version whose format drops the field: both are written and the type takes a new epoch. A refusal of that definition is its own 422 (`number_format_invalid`, `schema_breaking_change`, ...) and writes nothing. The coupled publish takes no `ExpectedVersion` (`If-Match` here is the ACL version): it is based on the type's current definition version, as `POST .../versions` is without `If-Match`. Numbers already issued are not changed.
          *     Publishes immutable ACL version N+1 from the body `{rules, masks}` (`masks` optional). Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. A body that is not a JSON object is 400 `validation_failed` (the validator); 422 is for an object that breaks the policy rules. Check order: authentication, admin (403), entity type (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422 `invalid_access_policy` with `errors[].pointer` and `rule`). The body is refused when a column, op or `caller` is unknown, a shape rule of the database is broken, a rule id repeats, a mask field is not a top-level schema property, a mask subject sets `requester`, `assignee` or `shared`, a mask's `write` names a group or user its `read` does not, or any group or user id (in a subject or a condition) is not in the tenant (`not_in_tenant`, the same for an unknown id and another tenant's). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
          *
-         *     `rules` is either a format-1 array (`[{id, ops, who, where?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`). `ops` holds `read`, `write` and `internal`; `internal` lets the rule's subject read and add work notes (internal comments) on the records it matches, and no rule grants it unless it names it.
+         *     `rules` is either a format-1 array (`[{id, ops, who, where?}]`) or a format-2 object (`{format: 2, conditions, policies}`, see `AccessDocument`). Either is stored as format 2, and every response returns format 2. A format-1 rule with an empty `who` is refused (`child_count` at its `who`). `ops` holds `read`, `write` and `internal`, or `transition` alone; `internal` lets the rule's subject read and add work notes (internal comments) on the records it matches, and no rule grants it unless it names it.
+         *
+         *     `transition` (ADR-010-A6) lets the rule's subject move the records it matches into one of the states of the rule's `to` list, and nothing else. It needs a non-empty `to` (`required`, `empty`), no other op may be beside it (`value` at `ops`) or have a `to` (`value` at `to`), and every entry must be a state of the entity type (`unknown_state` at the entry). `to` entries count as leaves in the limits below.
          *
          *     The platform's limits on a format-2 document, checked on save, each a 422 with `errors[].pointer` and `rule`: a reference to a condition that does not exist (`unresolved_ref`); a reference cycle (`ref_cycle`); 1 to 16 children in an `all` or `any` (`child_count`); depth at most 8 after references expand (`depth_exceeded`); at most 128 leaves in a policy (`policy_leaves_exceeded`); at most 64 policies (`policies_exceeded`); at most 128 leaves in all policies of a document (`document_leaves_exceeded`); every group and user id belongs to the tenant, and every org unit an `under` lists is a live unit of the tenant (`foreign_id` at the id's pointer, for format 1 `not_in_tenant`); at most 4 distinct `under` start sets in a policy after references expand, where `{"of": "caller"}` is one and the same ids in any order are one (`under_sets_exceeded` at the policy's pointer); no `under` that lists a unit and one of its ancestors (`under_nested` at that `under`'s `of`); no `under` that lists the same unit twice (`under_duplicate_id` at the second occurrence); an unknown node kind (`unknown_key`); a name that is not `^[a-z][a-z0-9_]{0,62}$` or repeats (`invalid_name`, `duplicate_name`). `rules` and `masks` are each limited to the platform's configured limit, 32 KiB by default, measured on the stored form; above it the 422 is `document_too_large` at `/rules` or `/masks`, and the limit is in that error's `detail`. The accepted publish may carry `warnings` (`{pointer, code}`), for example `not_over_caller_leaf` on a `not` over a leaf that depends on the caller; a warning does not refuse the document.
          *     A reused key is 409: `idempotency_key_reuse` (same key, different body) or `idempotency_in_flight` (same key while the first request is still running; `Retry-After: 60`).
@@ -478,6 +480,30 @@ export interface paths {
          * @description Tenant admins only. The body is `{display_name}`: a string sets or changes the name, `null` clears it. A missing key, `{}`, an empty string or any other type is 422 on `/display_name`, never a clear. A value is NFC-normalised and trimmed; it must be 1 to 128 code points, hold no control, format, private-use or line-separator character and no `@` (also in its NFKC form). A refusal never echoes the value. Other fields are ignored. `If-Match` is required (ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag`; nothing is written or audited. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412). Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction and no outbox row. `Idempotency-Key` is required.
          */
         put: operations["putTenantDisplayName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/settings/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant's brand theme (any signed-in user)
+         * @description Any signed-in user of the tenant may read it (the hosted portal applies it for a requester); only `PUT` is for tenant admins. The tenant is the token's; nothing in the request names another one. A tenant that set no theme gets `{"light": {}}`; `dark` is present only when the tenant set dark values (dark mode is then on the `@nava/tokens` defaults). The `ETag` is the one `PUT` takes in `If-Match`.
+         */
+        get: operations["getTenantTheme"];
+        /**
+         * Set or change the tenant's brand theme (tenant admin)
+         * @description Tenant admins only (ADR-007-A2 A2-5). The body is `{light?: {token: value}, dark?: {token: value}}` and replaces the stored theme. Only the allow-listed brand tokens are accepted (`color-accent`, `color-accent-hover`, `color-accent-subtle`, `color-accent-text`, `color-on-accent`, `color-focus`, `color-bg`, `color-surface`, `color-text`, `color-border`, `radius-sm`, `radius-md`, `radius-lg`, `font-family-sans`). A colour is `#rgb` or `#rrggbb`; a radius is `px` within 0 to 32 or `rem` within 0 to 2; a font is one of `inter`, `system-sans`, `system-serif`, `system-mono`. Values are ASCII only and may hold none of `(`, `\`, `;`, `{`, `}`, `@` or `/*`. Colours are stored in lower case. A missing `dark` leaves dark mode on the defaults; light values never fill dark. A refusal is 422 `theme_invalid` with `errors[]` naming the `mode`, `token` and `reason`, never the value. After the grammar, the final values (the tenant's over the defaults) of each mode are checked against every contrast pair of ADR-007-A2 § Theme; the first failing pair is 422 `theme_contrast` with `mode`, `pair`, `ratio` and `required`. Check order: authentication, tenant admin (403), `If-Match` (428), body grammar and contrast (422), then the row is locked and the ETag compared (412). Nothing is written on any refusal. Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction. `Idempotency-Key` is required.
+         */
+        put: operations["putTenantTheme"];
         post?: never;
         delete?: never;
         options?: never;
@@ -697,6 +723,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{entity}/{id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The state changes the caller may make on a record
+         * @description The target states the caller may move the record to now, each with a label, in the order of the entity type's state model. Check order: authentication, entity type, record, read authorization (an unknown entity type, a missing record, another tenant's record and a record the caller cannot read are the one 404 of getRecord, byte for byte, with no `instance`). A target is listed when `POST` would take it: the same function decides both (ADR-007-A2), so the list never offers a move that answers 403. The answer holds target states and labels only: no rule id, group id or `who`. `label` is the transition's label in the locale of `Accept-Language`: the exact locale, then its language only (`fr-CA` gives `fr`), then `en`, then the target state's name. It is returned as JSON text and never as markup; a client renders it as text.
+         */
+        get: operations["listRecordTransitions"];
+        put?: never;
+        /**
+         * Move a record to another state
+         * @description Body `{to, comment?}` and nothing else: any other member is 400 `unknown_field` and nothing is written. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404 of getRecord), `If-Match` missing (428), stale (412), the body (400 `unknown_field`, 422 `record_invalid`), then the decision (403 `forbidden`): the edge from the record's state to `to` must be published in the state model, and the caller must hold `write` on the record before and after, or a `transition` rule that lets them move it to `to` (ADR-010-A6). `requester` in a rule is the record's stored requester. `patchRecord` is unchanged: changing `state` there still needs `write`. The write is the record write pipeline's update with the patch `{state}`: version bump, audit entry, `on_updated` through the outbox and cycle suppression are those of a `PATCH`. The optional `comment` is added as a public comment in the same transaction; it is never a work note, and a failure of either leaves neither. The 200 body is `{record_id, state, version}` and never the record: the caller may no longer read the record in its new state. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included.
+         */
+        post: operations["transitionRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/{entity}/{id}/links": {
         parameters: {
             query?: never;
@@ -754,6 +804,21 @@ export interface components {
             rule?: string;
             /** @description Present on a `document_too_large` error only. States the limit in bytes. */
             detail?: string;
+            /** @description Present on `theme_invalid`. The refused token name (an allow-list miss names the token as sent); never the value. */
+            token?: string;
+            /** @description Present on `theme_invalid`. Why the token was refused (`unknown_token`, `unknown_member`, `type`, `non_ascii`, `forbidden_character`, `grammar`, `range`, `unknown_font`); the same text as `rule`. */
+            reason?: string;
+            /**
+             * @description Present on `theme_invalid` (when the refusal is inside a mode) and `theme_contrast`.
+             * @enum {string}
+             */
+            mode?: "light" | "dark";
+            /** @description Present on `theme_contrast`. The failing pair as `foreground/background`, for example `text/surface`. */
+            pair?: string;
+            /** @description Present on `theme_contrast`. The contrast ratio of the final values, rounded to two decimals. */
+            ratio?: number;
+            /** @description Present on `theme_contrast`. The ratio the pair needs, 4.5 or 3. */
+            required?: number;
         };
         AccessExplanation: {
             /** @enum {string} */
@@ -911,7 +976,9 @@ export interface components {
             }[];
             policies: {
                 name: string;
-                ops: ("read" | "write" | "internal")[];
+                ops: ("read" | "write" | "internal" | "transition")[];
+                /** @description The states a `transition` policy lets its subject move a record into. Only a policy whose one op is `transition` has it. */
+                to?: string[];
                 when: Record<string, never>;
             }[];
         };
@@ -1296,6 +1363,26 @@ export interface components {
             /** @description The new value of the state property, a string. */
             state?: unknown;
         };
+        /** @description Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers 400 `unknown_field` for any other member and 422 `record_invalid` for a bad `to` or `comment`. */
+        TransitionRecordRequest: {
+            /** @description The target state, a string. */
+            to?: unknown;
+            /** @description An optional public comment, 1 to 65,536 characters. */
+            comment?: unknown;
+        };
+        RecordTransition: {
+            /** @description The target state. */
+            to: string;
+            /** @description The verb phrase for the move in the caller's locale. Text, never markup. */
+            label: string;
+        };
+        RecordTransitioned: {
+            /** Format: uuid */
+            record_id: string;
+            state: string;
+            /** Format: int64 */
+            version: number;
+        };
         RecordHistory: {
             items: components["schemas"]["RecordChange"][];
             next_cursor?: string;
@@ -1395,6 +1482,25 @@ export interface components {
         TenantDisplayName: {
             /** @description The tenant's display name; `null` when none is set. */
             display_name: string | null;
+        };
+        /** @description Deliberately unconstrained here: the server checks the body after the admin check and `If-Match` and answers 422 with `errors[]`. Kept as the request bytes (`json.RawMessage`). */
+        PutTenantThemeRequest: {
+            light?: {
+                [key: string]: string;
+            };
+            dark?: {
+                [key: string]: string;
+            };
+        };
+        TenantTheme: {
+            /** @description Allow-listed brand tokens for light mode; `{}` when none is set. */
+            light: {
+                [key: string]: string;
+            };
+            /** @description Brand tokens for dark mode. Absent when the tenant set none (dark stays on the defaults). */
+            dark?: {
+                [key: string]: string;
+            };
         };
         /** @description A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte. */
         PublishWorkflowDefinitionRequest: Record<string, never>;
@@ -2564,6 +2670,82 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getTenantTheme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's theme. */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the setting: the quoted hex SHA-256 of `{"tenant_theme": <the body>}`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantTheme"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putTenantTheme: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                /** @description The `ETag` the update is based on, from a prior GET or PUT. Optional in the contract only so that its absence is the registered 428 and not a generic 400. `*` counts as missing. */
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTenantThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description The theme now in force. */
+            200: {
+                headers: {
+                    /** @description ETag of the stored theme. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantTheme"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The setting is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description ETag of the current value. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getWorkflowDefinition: {
         parameters: {
             query?: never;
@@ -3091,6 +3273,107 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             /** @description retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRecordTransitions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The locale of the labels, a BCP-47 tag or a list of them; the first listed locale that has a label wins. */
+                "Accept-Language"?: string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The moves the caller may make, possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordTransition"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    transitionRecord: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` the update is based on. Optional in the contract only so that its absence is the registered 428 and not a generic 400. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description The record is in the new state. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordTransitioned"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The record is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description Weak ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The write changed nothing; retry after the Retry-After interval. */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying. */
