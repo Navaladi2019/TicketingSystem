@@ -4,7 +4,7 @@ id: PLAN-011-A7
 title: Implementing ADR-010 amendment A7 (a `fields` allow-list on write policies; the requester stops choosing assignee, team and priority)
 adr: "[[ADR-010-A7-write-field-allow-list]] (ACCEPTED 2026-12-12, TICK-1546; docs PR #1290)"
 issue: TICK-1549 (plan), TICK-1546 (bug and design record)
-status: DRAFT (awaiting the Solution Architect's PLAN VERDICT on TICK-1549)
+status: APPROVED (Solution Architect PLAN VERDICT on TICK-1549, 2026-12-12, two notes folded in)
 date: 2026-12-12
 owner: Technical Lead
 ---
@@ -35,7 +35,7 @@ ADR-010's plan is PLAN-011, so this amendment's plan is PLAN-011-A7.
 | **D-11A7-2** | **Backend owner is the Principal Software Engineer (`core-dev`).** `internal/authz` and `CanWrite` are the core authorization layer (I5), as for ADR-010-A6's `transition` op (PLAN-008-A2). Reviewers: Technical Lead (code, `change-review`), Security & Multi-Tenancy Reviewer (S1-S3, placement, reconcile ownership), Postgres & Data Modeling Specialist (CHECK migration, the audit join in A7-8). |
 | **D-11A7-3** | **Isolation and ordering tests are not cut or split off.** S1 (403 before 422), S2 (never 422 on another requester's incident), S3 (cross-tenant group id gives the same 422 as a random UUID; cross-tenant PATCH 404) and the TA-1 regression guard ship in TICK-1550's PR. TICK-1550 is not done without them. |
 | **D-11A7-4** | **Reconcile idempotency is an acceptance criterion:** second run, `acltest`-published, admin-published and `ConflictError` all count `Unchanged`; the run exits 0. |
-| **D-11A7-5** | **ADR-007-A2 Reopen and Cancel** get an explicit unchanged-behaviour test in TICK-1550 (A7-7 says transitions never pass the field check). |
+| **D-11A7-5** | **ADR-007-A2 Reopen and Cancel** get an explicit unchanged-behaviour test in TICK-1550 (A7-7 says transitions never pass the field check). TICK-1550 also tests that an onboarding publish (`PublishIfNone`) with an invalid `fields` list is refused, not only the route (Solution Architect note). |
 | **D-11A7-6** | **TICK-1551 runs in parallel with TICK-1550, not after it.** A7-6 adds no response key: `/capabilities.writable` keeps its shape, so the forms are built and unit-tested against it now. The console and portal raise already filter by `writable` (`console/src/shared/raise/SchemaForm.tsx:47`); only the widget (`widget/src/v2/raise.ts`) ignores it. If TICK-1551 merges first, nothing changes for users until TICK-1550 lands. Its one live assertion (the seeded requester's widget form shows two fields) is added once TICK-1550 is merged and does not hold its PR. Contract written in TICK-1551. |
 | **D-11A7-7** | **The ACL change classifier.** A7-9's rule (adding or shrinking `fields` = narrowing; removing or growing = widening) applies to the console access screen's mock in TICK-1551. The server classifier (`access:evaluate`, ADR-012-A1) is not on `main`; whoever builds it carries this rule. Owner of passing it on: Technical Lead, when that task is planned. |
 | **D-11A7-8** | **Handbook is its own last task (TICK-1552, Technical Lead)**, as the plan issue asks, because two PRs change handbook subjects (core ACL, onboarding, capabilities, widget). It depends on both. |
