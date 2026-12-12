@@ -210,8 +210,13 @@ func s10Publish(ctx context.Context, e *etIso, rules []authz.Rule) error {
 
 // s10PublishChecked publishes as s10Publish does, with every database check.
 func s10PublishChecked(ctx context.Context, e *etIso, rules []authz.Rule) error {
+	return s10PublishMasks(ctx, e, rules, s10Masks())
+}
+
+// s10PublishMasks publishes rules with the given masks.
+func s10PublishMasks(ctx context.Context, e *etIso, rules []authz.Rule, masks []authz.Mask) error {
 	return tenancy.InTenantTx(ctx, e.pool, uuid.MustParse(TenantA), func(tx pgx.Tx) error {
-		_, err := acltest.PublishPolicy(ctx, tx, s10Key, rules, s10Masks())
+		_, err := acltest.PublishPolicy(ctx, tx, s10Key, rules, masks)
 		return err
 	})
 }
@@ -499,6 +504,10 @@ func s10MaskOracle(ctx context.Context, e *etIso, fx *s10Fixture) error {
 		{"filter[note]=d1&filter[cost]=600", "filter[note]=d1&filter[cost]=1"},
 		{"sort=assignee", "sort=-assignee"},
 		{"sort=assignee&filter[note]=d1", "sort=assignee&filter[note]=zz"},
+		// ADR-013-A2 A2-2: [empty] on a masked column is refused like any other
+		// filter on it, a match or not (assignee is masked from the desk).
+		{"filter[assignee][empty]=true&filter[note]=d1", "filter[assignee][empty]=true&filter[note]=zz"},
+		{"filter[assignee][empty]=true", "filter[assignee][empty]=true&filter[cost]=1"},
 	} {
 		var bodies [2]string
 		for i, q := range pair {
@@ -518,6 +527,50 @@ func s10MaskOracle(ctx context.Context, e *etIso, fx *s10Fixture) error {
 		}
 		if bodies[0] != bodies[1] {
 			return fmt.Errorf("the desk's 400 differs between ?%s (a match) and ?%s (none):\n%s\n%s", pair[0], pair[1], bodies[0], bodies[1])
+		}
+	}
+	return s10EmptyMaskOracle(ctx, e, fx)
+}
+
+// s10EmptyMaskOracle: [empty] on the assignment group and the requester when
+// they are masked from the desk too (ADR-013-A2 A2-2). The oracle's policy
+// masks assignee only, so this publishes a second version that also masks the
+// group and the requester from everyone but the admins, and restores the first.
+func s10EmptyMaskOracle(ctx context.Context, e *etIso, fx *s10Fixture) (err error) {
+	admins := authz.Subject{Groups: s10UUIDs(adminGroupA)}
+	masks := append(s10Masks(), authz.Mask{Field: "group", Read: admins, Write: admins}, authz.Mask{Field: "requester", Read: admins, Write: admins})
+	if err := legacyACLInsert(ctx, e.super, func() error { return s10PublishMasks(ctx, e, s10Rules(), masks) }); err != nil {
+		return fmt.Errorf("control: publishing the group and requester masks: %w", err)
+	}
+	defer func() {
+		if rerr := legacyACLInsert(context.WithoutCancel(ctx), e.super, func() error { return s10PublishMasks(context.WithoutCancel(ctx), e, s10Rules(), s10Masks()) }); rerr != nil && err == nil {
+			err = fmt.Errorf("restoring the policy: %w", rerr)
+		}
+	}()
+	// Controls: the admin reads both columns, so [empty] works for it.
+	if err := s10ListHas(ctx, e, s10Admin, "filter[assignee][empty]=true", fx.admin); err != nil {
+		return fmt.Errorf("control: %w", err)
+	}
+	if err := s10ListHas(ctx, e, s10Admin, "filter[group][empty]=true"); err != nil {
+		return fmt.Errorf("control: %w", err)
+	}
+	for _, col := range []string{"group", "requester"} {
+		var bodies [2]string
+		for i, q := range []string{"filter[" + col + "][empty]=true&filter[note]=d1", "filter[" + col + "][empty]=true&filter[note]=zz"} {
+			r := e.ci8Do(ctx, e.h, http.MethodGet, s10Records+"?"+q, s10Desk, "", nil)
+			body, code, perr := s10Problem(r)
+			switch {
+			case perr != nil:
+				return fmt.Errorf("the desk's ?%s = %d: %w", q, r.code, perr)
+			case r.code != http.StatusBadRequest || code != "masked_field":
+				return fmt.Errorf("the desk's ?%s = %d %s, want 400 masked_field", q, r.code, r.body)
+			case strings.Contains(body, `"total"`) || strings.Contains(body, `"items"`):
+				return fmt.Errorf("the desk's ?%s: the 400 carries a page or a total: %s", q, r.body)
+			}
+			bodies[i] = body
+		}
+		if bodies[0] != bodies[1] {
+			return fmt.Errorf("the desk's 400 on %s[empty] differs between a match and none:\n%s\n%s", col, bodies[0], bodies[1])
 		}
 	}
 	return nil

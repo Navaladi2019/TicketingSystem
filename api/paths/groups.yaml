@@ -1,0 +1,58 @@
+# Path group /api/v1/groups (ADR-013-A2 A2-3). Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/groups:
+    get:
+      operationId: listGroups
+      summary: List the tenant's live groups (tenant admin)
+      description: >
+        Every live group of the caller's tenant, for the ticket page's group
+        picker: `{id, path}` with the path relative to the tenant root and a
+        leading `/`, sorted bytewise by path. At most 1,000 items; `truncated`
+        is true when there are more. A removed group is absent, and so is
+        another tenant's. Tenant admins only: anyone else, including a member
+        of a subgroup of `admins` and any caller of a tenant with no `admins`
+        group, gets 403 `forbidden`. There are no parameters. Read-only: it
+        writes no audit or outbox row.
+      responses:
+        "200":
+          description: The tenant's live groups.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  schemas:
+    GroupList:
+      type: object
+      required: [items, truncated]
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/GroupItem"
+        truncated:
+          type: boolean
+          description: True when the tenant has more than 1,000 live groups; `items` holds the first 1,000 by path.
+    GroupItem:
+      type: object
+      required: [id, path]
+      properties:
+        id:
+          type: string
+          format: uuid
+        path:
+          type: string
+          description: The group's path relative to the tenant root, with a leading `/`.

@@ -474,6 +474,8 @@
             label: "Onboard a tenant with one command"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
+          - page: stories/s76.md
+            label: "The No group queue"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md

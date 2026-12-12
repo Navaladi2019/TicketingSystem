@@ -9,13 +9,15 @@ vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/aut
 const GROUP = "11111111-1111-4111-8111-111111111111"
 const fulfiller = { me: { groups: [GROUP], group_paths: [{ id: GROUP, path: "/service-desk" }] } }
 const rows = (n: number) => Array.from({ length: n }, (_, i) => rec(i + 1, { short_description: `Ticket ${i + 1}`, requester: ME.user_id }))
+/** The first list call made for My groups: the No group tab's count asks too (S76). */
+const mineCall = (list: { filter: unknown; sort: string | undefined; type: string }[]) => list.find((c) => Array.isArray((c.filter as { assignment_group?: unknown } | undefined)?.assignment_group))
 
 describe("workspace queue", () => {
   it("lists the tickets of the caller's groups in the open states, with the count", async () => {
     const { api, calls } = fakeApi({ ...fulfiller, records: rows(3), principals: [{ id: ME.user_id, kind: "user", display_name: "Ada Lovelace" }] })
     await renderApp(api, "/workspace")
     await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
-    expect(calls.list[0]).toMatchObject({ type: "incident", sort: "-updated_at", filter: { assignment_group: [GROUP], state: ["new", "in_progress"] } })
+    expect(mineCall(calls.list)).toMatchObject({ type: "incident", sort: "-updated_at", filter: { assignment_group: [GROUP], state: ["new", "in_progress"] } })
     await expect.element(page.getByText("3 tickets")).toBeVisible()
     await expect.element(page.getByText("Times are shown in Europe/Berlin")).toBeVisible()
     await expect.element(page.getByRole("cell", { name: "Ada Lovelace" }).first()).toBeVisible()
@@ -136,14 +138,14 @@ describe("workspace queue", () => {
       await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
       expect(page.getByRole("columnheader", { name: "State" }).elements()).toHaveLength(0)
       expect(page.getByLabelText("new", { exact: true }).elements()).toHaveLength(0)
-      expect(calls.list[0]!.filter).toEqual({ assignment_group: [GROUP] })
+      expect(mineCall(calls.list)!.filter).toEqual({ assignment_group: [GROUP] })
     })
 
     it("state: a sort on it in the URL is dropped", async () => {
       const { api, calls } = fakeApi({ ...fulfiller, types: [typeWithout("state")], list: refuse("state") })
       await renderApp(api, "/workspace?sort=-state")
       await expect.element(page.getByRole("link", { name: "Open INC0001" })).toBeVisible()
-      expect(calls.list[0]!.sort).toBe("-updated_at")
+      expect(mineCall(calls.list)!.sort).toBe("-updated_at")
     })
 
     it("assignee: no column, so no Unassigned", async () => {

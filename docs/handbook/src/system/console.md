@@ -2,13 +2,13 @@
 title: "The console: the platform's web app"
 section: system
 status: in-progress
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
-stories: [S46, S47, S48, S57, S58]
-operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
+stories: [S46, S47, S48, S57, S58, S76]
+operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
-tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal]
+tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal, TestListGroupsTenantAdminSeesOwnLiveGroups, TestListGroupsTruncatesAt1000, TestListGroupsRefusals, TestListGroupsNeedsAnEnabledClient]
 ---
 
 Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). S49 (admin) follows.
@@ -86,6 +86,18 @@ S46 added three reads and a few `Me` fields. All run as `nava_app` in the caller
 - **`PUT /api/v1/tenant/settings/time-zone`** now requires `If-Match` as well (**breaking** for callers that did not send it), with the `ETag` from `GET`.
 
 - **`Me.tenant_time_zone`** ([ADR-013-E2](../adr/adr-013-e2.md), delivered in S46 by TICK-1440): the tenant's IANA zone, required and never null, so every role can see times in it. The console reads it from `useMe()` and never calls `GET /api/v1/tenant/settings/time-zone`, which stays tenant-admin only (`403` for everyone else). [S58](#your-own-time-zone-s58) puts the person's own zone before it.
+
+## Tenant groups (S76)
+
+[ADR-013-A2](../adr/adr-013-a2.md) A2-3, built by [S76](../stories/s76.md) (TICK-1531). The ticket page's group picker uses it so a tenant admin can hand a ticket to any group ([the workspace](console-workspace.md#the-admins-group-picker-s76)).
+
+<!-- gen:operations ids=listGroups -->
+
+- **`GET /api/v1/groups`** (`listGroups`) answers `200 {items: [{id, path}], truncated}`: every live group of the caller's tenant, the path relative to the tenant with a leading `/`, sorted bytewise by path (`COLLATE "C"`). At most 1,000 items; `truncated` is true when there are more. A removed group (`deleted_at` set) is absent, and so is every other tenant's.
+- **Tenant admins only.** `authz.RequireTenantAdminTx` is the first statement of the one tenant transaction; anyone else, a member of a subgroup of `admins` and any caller in a tenant with no admins group included, gets `403 forbidden`.
+- **No parameters.** Any query parameter is `400 validation_failed` (pointer `/query/<name>`, rule `unknown`), so a forged `tenant_id` is refused, never read. The `/records` client gate (`403 client_not_enabled`) and the rate limit apply as on every tenant route. With no database handle it is `501`, as `listPrincipals`.
+- **Paths.** A path outside the tenant's prefix is dropped and logged without the path, with the code `listPrincipals` uses.
+- **Writes nothing:** no audit, no outbox row. `nava_app` already had `SELECT` on `groups`; no grant or migration. It has an isolation-registry entry: tenant A's admin never sees B's groups.
 
 ## Your own time zone (S58)
 

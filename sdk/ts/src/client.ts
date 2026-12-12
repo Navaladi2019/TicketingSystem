@@ -19,10 +19,12 @@ export interface ClientOptions {
 type Scalar = string | number | boolean;
 /** Range bounds for a number or date field (ADR-006 D6): `{ gte: 1, lt: 10 }` becomes `filter[f][gte]=1&filter[f][lt]=10`. */
 export type RangeFilter = Partial<Record<"lt" | "lte" | "gt" | "gte", Scalar>>;
+/** `{ empty: true }` becomes `filter[<property>][empty]=true`: the records whose person or group property is blank. */
+export type EmptyFilter = { empty: true };
 
 export interface ListOptions {
   /** `filter[<property>]=value`; an array becomes `filter[<property>][in]=a,b`; an object of bounds becomes `filter[<property>][gte]=...`. */
-  filter?: Record<string, Scalar | Scalar[] | RangeFilter>;
+  filter?: Record<string, Scalar | Scalar[] | RangeFilter | EmptyFilter>;
   pageSize?: number;
   /** `sort=<property>` or `sort=-<property>` (descending); the default is `-updated_at`. */
   sort?: string;
@@ -48,6 +50,7 @@ export type RecordTransitioned = components["schemas"]["RecordTransitioned"];
 
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
+export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
 /** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
 export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
@@ -75,6 +78,10 @@ export interface NavaClient {
   tenantSettings: {
     /** The tenant's time zone (tenant admins only: others get a 403 NavaProblem). */
     getTimeZone(): Promise<TenantTimeZone>;
+  };
+  groups: {
+    /** Every live group of the tenant, as `{id, path}` (tenant admins only: others get a 403 NavaProblem). */
+    list(): Promise<GroupList>;
   };
   records: {
     list(type: string, opts?: ListOptions): AsyncIterable<NavaRecord>;
@@ -196,6 +203,11 @@ export function createClient(opts: ClientOptions): NavaClient {
     tenantSettings: {
       async getTimeZone() {
         return check(await api.GET("/api/v1/tenant/settings/time-zone")).data;
+      },
+    },
+    groups: {
+      async list() {
+        return check(await api.GET("/api/v1/groups")).data;
       },
     },
     records: {
