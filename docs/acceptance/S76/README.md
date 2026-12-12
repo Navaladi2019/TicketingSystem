@@ -2,7 +2,7 @@
 
 Story TICK-1530 · task TICK-1532 · [[ADR-013-A2-no-group-queue]] rules A2-1 and A2-3, tests 1, 2, 3 and 8.
 
-**Result: PASS on a fresh stack, 2026-12-11** (Quality, Testing & CI Advisor). Images `nava/*:98d2b1932b74` (story head `98d2b1932`, PR #1279 merged), kit from the TICK-1532 kit-fix PR. Every line passes, isolation included; AC5 is covered by TICK-1531's Go tests. Log: `fresh-stack-run.txt`. Screenshots: `evidence/`.
+**Result: PASS on a fresh stack, 2026-12-12** (Quality, Testing & CI Advisor). Images `nava/*:a765478dd1d6` (story head `a765478dd`: every S76 task merged, PR #1284 included, and `main` with S51 merged in), kit from that head. 18 of 18 lines pass, isolation included; AC5 is covered by TICK-1531's Go tests. Log: `fresh-stack-run.txt`. Screenshots: `evidence/`. (The earlier pass on 2026-12-11 used `98d2b1932`, before #1284 and S51.)
 
 ## What you can now do
 
@@ -55,4 +55,4 @@ The canary walk covers the No group view (`workspace: queue, No group view (S76)
 ## Known limits
 
 - One run per stack: the kit checks "exactly the tickets this user raised", so tickets left by an earlier run on the same stack fail AC3. Start a fresh stack (`fresh-stack.sh`) before each run.
-- The run used a second stack on ports 28080/28081 (`COMPOSE_PROJECT_NAME`, `NAVA_CORE_PORT`, `KEYCLOAK_PORT`, `KEYCLOAK_PUBLIC_URL` in `.env`) because another stack held the default ports. Keycloak's `nava-web` client lists only `http://localhost:18080` as a web origin, so on any other port the browser sign-in fails with "Sign-in could not be completed" until that origin is added (done by hand in this stack's Keycloak; not a repo change). On the default ports nothing extra is needed.
+- The 2026-12-11 run used a second stack on ports 28080/28081 (`COMPOSE_PROJECT_NAME`, `NAVA_CORE_PORT`, `KEYCLOAK_PORT`, `KEYCLOAK_PUBLIC_URL` in `.env`) because another stack held the default ports. Keycloak's `nava-web` client lists only `http://localhost:18080` as a web origin, so on any other port the browser sign-in fails with "Sign-in could not be completed" until that origin is added (done by hand in this stack's Keycloak; not a repo change). On the default ports nothing extra is needed: the 2026-12-12 run used them (`COMPOSE_PROJECT_NAME=nava-s76`, default ports).

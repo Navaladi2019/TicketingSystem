@@ -1,38 +1,70 @@
-# S76 kit, fresh stack 2026-12-11T19:50Z, images nava/*:98d2b1932b74 (story head 98d2b1932), kit from TICK-1532/s76-kit-fix
+# S76 kit, fresh stack 2026-12-12T02:58Z, images nava/*:a765478dd1d6 (story head a765478dd, main with S51 merged in), kit from that head
 == setup: a fresh tenant with no routing workflow
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s76-nava-groupsync-run-0bf0cfdbe2cb Creating 
+ Container nava-s76-nava-groupsync-run-0bf0cfdbe2cb Created 
 PASS setup: tenant A has no workflow definition (no routing workflow)
 PASS setup: agent-emea@tenant-a.test is in no group
-  the admin is 01a266a8-1ae8-7777-a23f-c6a0f81cfa5f; the picker's other group is service-desk; the no-group user is 01a266a8-1ae8-778a-bd0b-e6777039aaf2
+  the admin is 01a26830-5e48-7e84-bc8e-df700273011f; the picker's other group is service-desk; the no-group user is 01a26830-5e48-7e63-9f4f-f6a3dfc919c1
 == AC1 (API): the portal ticket has no group; /groups is for tenant admins only
 PASS AC1 api: the portal ticket has no group
 PASS AC3 api: GET /groups is 403 forbidden for a non-admin
 == isolation (API): tenant B's bob and tenant A's portal ticket
 PASS isolation: bob cannot open the portal ticket (404)
 PASS isolation: bob's No group list has none of tenant A's tickets
-PASS isolation: bob's /groups (403) names none of tenant A's groups
+PASS isolation: bob (not a tenant admin) gets 403 forbidden from /groups
 == AC3 and AC4 policy: alice reads what she raised and what is in her groups; agent-emea@tenant-a.test reads what they raised
 PASS AC3 api: alice's No group list is the one ticket she raised, not the portal ticket
 PASS AC4 api: the no-group user's No group list is the ticket they raised
   the API counts 3 tickets with no group in the open states
-  ✓  1 [s76-kit] › e2e\s76-kit.spec.ts:28:1 › AC1 @ac1: a portal ticket is under No group, counted, and not under My groups (17.2s)
+
+Running 1 test using 1 worker
+
+  ok 1 [s76-kit] › e2e\s76-kit.spec.ts:28:1 › AC1 @ac1: a portal ticket is under No group, counted, and not under My groups (7.3s)
+
+  1 passed (11.5s)
 PASS AC1 browser
-  ✓  1 [s76-kit] › e2e\s76-kit.spec.ts:83:1 › AC3 @ac3: a service-desk member who is not an admin sees only what the policy lets them, and picks only their own groups (8.8s)
+
+Running 1 test using 1 worker
+
+  ok 1 [s76-kit] › e2e\s76-kit.spec.ts:83:1 › AC3 @ac3: a service-desk member who is not an admin sees only what the policy lets them, and picks only their own groups (3.3s)
+
+  1 passed (5.9s)
 PASS AC3 browser
-  ✓  1 [s76-kit] › e2e\s76-kit.spec.ts:101:1 › AC4 @ac4: a user in no group opens No group; with the assignment group masked there is no tab (6.8s)
+
+Running 1 test using 1 worker
+
+  ok 1 [s76-kit] › e2e\s76-kit.spec.ts:101:1 › AC4 @ac4: a user in no group opens No group; with the assignment group masked there is no tab (2.7s)
+
+  1 passed (5.2s)
 PASS AC4 browser: a user in no group
 == AC4 masked: a policy that masks the assignment group from everyone but the admins
 PASS AC4 api: the empty filter on the masked group is 400 masked_field
-  ✓  1 [s76-kit] › e2e\s76-kit.spec.ts:112:1 › AC4 masked @masked: no tab and no count request, with or without view=none (7.4s)
+
+Running 1 test using 1 worker
+
+  ok 1 [s76-kit] › e2e\s76-kit.spec.ts:112:1 › AC4 masked @masked: no tab and no count request, with or without view=none (3.4s)
+
+  1 passed (5.7s)
 PASS AC4 browser: masked, no tab
 == AC2: the admin gives the portal ticket to service-desk, a group they are not in
-  ✓  1 [s76-kit] › e2e\s76-kit.spec.ts:51:1 › AC2 @ac2: the admin gives it to a group they are not in: one save, out of No group, in a member's queue (9.8s)
+
+Running 1 test using 1 worker
+
+  ok 1 [s76-kit] › e2e\s76-kit.spec.ts:51:1 › AC2 @ac2: the admin gives it to a group they are not in: one save, out of No group, in a member's queue (4.3s)
+
+  1 passed (6.5s)
 PASS AC2 browser
 PASS AC2 api: the ticket is in service-desk after one save (version 2)
 PASS AC2 api: alice, a member of service-desk, reads it
-  ✓  1 [s76-kit] › e2e\s76-kit.spec.ts:73:1 › AC2 @member: the handed-over ticket is in alice's My groups queue (8.1s)
+
+Running 1 test using 1 worker
+
+  ok 1 [s76-kit] › e2e\s76-kit.spec.ts:73:1 › AC2 @member: the handed-over ticket is in alice's My groups queue (3.0s)
+
+  1 passed (5.5s)
 PASS AC2 browser: in a member's queue
   the original incident access policy is back
 == AC5 (API): a workflow that sets a removed group fails after one attempt, and the ticket is unchanged
   not in this kit: covered by the Go tests TICK-1531 added for ErrAssignmentGroupRemoved; see docs/acceptance/S76/README.md.
 s76: PASS
-exit=0
