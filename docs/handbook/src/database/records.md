@@ -3,10 +3,10 @@ title: "Records"
 section: database
 status: delivered
 tables: [records, record_write_keys]
-adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4]
-stories: [S31, S21b, S21, S29, S21d]
-sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go]
-tests: [TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4, ADR-013-A2]
+stories: [S31, S21b, S21, S29, S21d, S76]
+sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go, internal/records/store/list.go]
+tests: [TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue, TestListRecordsEmptyFilter, TestListRecordsEmptyFilterPaging, TestListRecordsEmptyGroupPlans]
 ---
 
 `records` holds every tenant's tickets and other entities in one table.
@@ -88,6 +88,24 @@ audited.
 ## Tables
 
 <!-- gen:tables area=records -->
+
+## The empty filter (S76)
+
+[ADR-013-A2](../adr/adr-013-a2.md) A2-2, built by [S76](../stories/s76.md) (TICK-1531). It serves the workspace's **No group** tab.
+
+- **What it does.** `filter[<property>][empty]=true` on `GET /api/v1/records/{entity}` adds `r.<column> IS NULL`, ANDed with the policy predicate and the other filters. It works only on a property mapped to `assignment_group_id`, `assignee_id` or `requester_id` (`def.FixedColumns()`). With `[eq]` or `[in]` on the same property it matches nothing.
+- **Refusals,** all `400` and all before any record is read. Parsing comes first, then the mask check, so a bad value on a masked property is `validation_failed`:
+
+| Case | Code | `errors[0]` |
+|---|---|---|
+| `state`, a `data` property, or any other property that is not one of the three | `validation_failed` | pointer `/filter/<property>`, rule `operator` |
+| Unknown or secret property | `validation_failed` | rule `unknown` |
+| Any value but `true` | `validation_failed` | rule `type` |
+| Key repeated | `validation_failed` | rule `repeated` |
+| Masked property | `masked_field` | the same answer whether or not a record matches, and no total (`s10MaskOracle`) |
+
+- **Sort order.** `IS NULL` does not fix a column for sorting the way `= value` does, so without help PostgreSQL walks `records_list_updated` and discards every row that has a group. When the list has no data-field filter, each walked arm's `ORDER BY` therefore starts with `r.<column>`, in the sort's direction (`DESC NULLS FIRST` / `ASC NULLS LAST`): for a page sorted by `updated_at`, on the first filtered of assignment group, assignee, requester; for a page sorted by `state`, on the assignment group only. The column is `NULL` in every row, so the order, the `sort_key` and the cursor do not change; a cursor from the unfiltered list is `400 invalid_cursor`. The page and the count then use `records_list_group` or `records_list_group_state` with no `Sort` node (`TestListRecordsEmptyGroupPlans`, 20,000 rows, no timing). In the ADR's spike one page read 7 buffers instead of 16,049.
+- Any other sort is unchanged.
 
 ## Filters on data fields
 
