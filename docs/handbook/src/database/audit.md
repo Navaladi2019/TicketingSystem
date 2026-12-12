@@ -3,8 +3,8 @@ title: "Audit log and seal chain"
 section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3]
-stories: [S18, S21d, S12, S23, S33]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015]
+stories: [S18, S21d, S12, S23, S33, S59]
 sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql]
 tests: [TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes]
 ---
@@ -154,6 +154,7 @@ read from the stored row:
 | `states` | The states and the moves allowed between them |
 | `layout` | The form layout, `null` when unset |
 | `number_format` | The pinned number format, `{id, version, compiled}`, `null` when unset |
+| `categories` | S59: the categories as stored. The member is there only when the version has them, so the hash of every version without categories is unchanged |
 
 - **The diff** goes from the previous version's document to this one, so its
   paths start with the member: `/schema/properties/note`, `/layout/pinned`.
@@ -169,6 +170,8 @@ SELECT v.version, encode(a.content_sha256, 'hex') AS logged,
          'fixed_columns', v.fixed_columns, 'states', v.states, 'layout', v.layout,
          'number_format', CASE WHEN v.number_format_id IS NOT NULL THEN jsonb_build_object(
            'id', v.number_format_id, 'version', v.number_format_version, 'compiled', v.number_compiled) END
+       ) || CASE WHEN v.categories IS NULL THEN '{}'::jsonb
+               ELSE jsonb_build_object('categories', v.categories::jsonb) END
        )::text, 'UTF8')), 'hex') AS recomputed
 FROM entity_definition_versions v
 JOIN audit_log a ON a.tenant_id = v.tenant_id AND a.subject_id = v.definition_id
@@ -184,6 +187,17 @@ WHERE v.tenant_id = :'tenant' ORDER BY v.definition_id, v.version;
 - **Older entries stay as they are**, because the log is sealed. One whose
   `content_sha256` equals the version's `schema_sha256` proves the schema only,
   and its diff paths start at the schema (`/properties/note`).
+
+## A category change in a record entry (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D5, D7; TICK-1463, TICK-1464).
+
+**What the diff shows.** When a ticket changes category, the server also moves category fields in the same write: it [sets aside](records.md#set-aside-values-dormantdata-s59) the fields the new category lacks and brings back the ones it set aside before. The record's `update` entry is one diff of `data`, before to after. So **a change at the selector (`/category`) in a ticket entry's diff means the server also moved category fields**: the `remove` and `add` ops of category fields in that entry may be the server's, not the user's. The entry does not say which values the server moved and which the user sent; it carries no marker and names no field for the move.
+
+- **`dormant_data` is not in the diff.** It is audited (`records.audited_columns` in `db/audited-tables.yaml`, and the commit check's `UPDATE OF` list), so a write to it without an entry fails at commit, but it is not a payload column: the entry's `content_sha256` and diff cover `data` only. A set-aside value can be found in the history entry that last wrote it into `data`.
+- **The API says so.** The `diff` description of an audit entry in `api/paths/audit.yaml` notes that the server's set-aside moves can appear in it.
+
+**Hidden category: the whole diff is redacted (amends ADR-004 R7).** For a reader who may not read a type's selector, an entry whose diff has any op with a `path` or `from` at or under the selector or any category field, or on the whole document, has its whole diff redacted: `{"redacted":"diff"}`, `diff_redacted` true, no salt. Redacting only the category-field ops would still hint at the category through their number. This applies to the audit list and the audit export (`read.FieldMasks.Whole`, `read.TouchesFields`; `ACL.ReadMasks` returns a `Category` list per type). See [Field masks](../system/core-masks.md#hidden-category-s59). Proving tests: `TestMaskRedactsAWholeDiffTouchingAHiddenCategory`, `TestHiddenCategoryRedactsWholeAuditDiffs`, `TestCategoryChangeAudit`.
 
 ## Platform audit log
 

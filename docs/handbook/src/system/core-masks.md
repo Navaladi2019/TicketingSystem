@@ -3,10 +3,10 @@ title: "Core: field masks on read and write"
 section: system
 status: delivered
 normative: docs/architecture/record-field-masks.md
-sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go]
+sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/category.go, internal/audit/read/mask.go]
 packages: [internal/authz, internal/records/pipeline, internal/server]
-adrs: [ADR-001, ADR-004, ADR-010]
-stories: [S10, S31, S19]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-015]
+stories: [S10, S31, S19, S59]
 invariants: [I5]
 operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries]
 tables: [acl_versions, entity_definition_versions]
@@ -72,6 +72,40 @@ and the [access API](access-api.md).
 
 A caller who may read the requester still sees `org_unit_id` in the diffs of the
 audit list (permission `audit.read`) and the audit export (`audit.export`).
+
+## Hidden category (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D7; TICK-1463). A user who may not read a type's category selector may not read or write any category field, nor write the selector. Otherwise a field such as "Device model" would tell them the category.
+
+No stored mask says so. The masks are **computed on read** from the type's current definition and added to a copy of the published policy (`internal/authz/category.go`): for each mask on the selector, one mask per category field and one on the selector, each with `read` and `write` both set to the selector mask's `read` subject. Masks on one field AND, so a real mask on a category field still counts.
+
+```mermaid
+flowchart LR
+  P[PolicyStore.Current<br/>published masks] --> C{reads every field?}
+  C -- yes --> U[policy as published]
+  C -- no --> D[entitytypes.Store.Current<br/>selector + category fields]
+  D -- read fails --> E[500, no data]
+  D --> M[copy + computed masks]
+  M --> R[reads, filters, CanWriteFields,<br/>UnreadableFields]
+  P2[ReadMasks] --> A[audit list and export:<br/>whole diff redacted]
+  P3[ExplainAccess] --> CM[authz.CategoryMasks]
+```
+
+| Where | What the user gets |
+|---|---|
+| Ticket body, 201, PATCH 200, list items, history | no selector, no category field |
+| `filter[<category field>]` or on the selector | `400 masked_field` |
+| A create or PATCH that sends the selector or a category field | `422 field_not_writable`, nothing written |
+| Audit list and export | an entry whose diff touches the selector or any category field has its **whole diff** redacted: `{"redacted":"diff"}`, `diff_redacted` true. This amends ADR-004 R7, see [Audit log](../database/audit.md#a-category-change-in-a-record-entry-s59) |
+| `explainAccess` | lists the computed masks (`authz.CategoryMasks`) |
+| `capabilities` | no category field |
+
+- **Fails closed.** If the definition cannot be read, the request fails with 500 and returns no data (`TestHiddenCategoryFailsClosedWithoutTheDefinition`).
+- **Never stored.** `PolicyStore.Current` and `PolicyStore.Newest` leave the computed masks out, so an admin who reads the access rules and PUTs them back stores none (`TestHiddenCategoryInExplainAndAccessRoundTrip`).
+- **Sort.** A list sorts on fixed columns only, and neither the selector nor a category field can be one.
+- **The type's shape is not hidden.** `getEntityType` still returns `categories` and `form_schema` to this user: field names and definitions, never values ([core-metadata](core-metadata.md#categories-s59)).
+
+Proving tests: `TestUnreadableFieldsHidesTheCategoryOfAHiddenSelector`, `TestComputedMasksAddToRealOnes`, `TestCanWriteFieldsRefusesTheHiddenCategory`, `TestMaskRedactsAWholeDiffTouchingAHiddenCategory`, `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten`, `TestHiddenCategoryRedactsWholeAuditDiffs`, `TestHiddenCategoryIsOnNoRecordRead`.
 
 ## Errors
 

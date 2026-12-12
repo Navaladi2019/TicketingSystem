@@ -3,9 +3,9 @@ title: "Entity definitions"
 section: database
 status: delivered
 tables: [entity_definitions, entity_definition_versions]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010, ADR-014]
-stories: [S22, S31, S54]
-sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, db/migrations/20261210130000_entity_definition_versions_layout_check.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010, ADR-014, ADR-015]
+stories: [S22, S31, S54, S59]
+sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, db/migrations/20261210130000_entity_definition_versions_layout_check.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql, docs/data/category-fields.md, db/migrations/20261211070000_entity_definition_versions_categories.sql, db/migrations/20261211070100_entity_definition_versions_categories_validate.sql]
 tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs, TestTICK1425GrantsApplyBeforeAndAfterLayout, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestTICK1455LayoutMustBeAnObject]
 ---
 
@@ -83,6 +83,23 @@ The database checks only that a layout is a JSON object or NULL
 [the metadata engine](../system/core-metadata.md#form-layout-s54) for the shape
 and the rules. Decision:
 [entity-definition-versions-layout.md](../../../data/entity-definition-versions-layout.md).
+
+## Categories: `categories` (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D1; TICK-1461). Two nullable columns hold a version's [categories](../system/core-metadata.md#categories-s59): the fields each category adds. NULL in both means the type has no categories, and is what every version stored before S59 has.
+
+| Point | How |
+|---|---|
+| `categories json` | Stored byte for byte, as `schema` is, so its hash is of the exact bytes the admin sent |
+| `categories_sha256 bytea` | SHA-256 of `convert_to(categories::text, 'UTF8')` |
+| Checks | a JSON object; both columns NULL or both set; the checksum matches; at most 65,536 bytes. Added `NOT VALID` (`20261211070000`) and validated in a second file (`20261211070100`), so the scan blocks neither reads nor publishes |
+| Who writes it | `nava_app`, on INSERT (column-listed grant). `nava_onboard` could through its whole-table INSERT, but seeding refuses categories. No role updates a version |
+| Who reads it | `nava_app` and `nava_worker`. Every query that loads a definition selects it (D10) |
+| Tenant isolation | The table's forced row-level security covers the columns |
+| Audit | The version's [audit entry](audit.md#what-an-entity-type-versions-entry-covers) hashes and diffs `categories` with the rest of the version |
+| Down | Drops both columns: every category definition is lost for good |
+
+Decision and figures: [category-fields.md](../../../data/category-fields.md). Tests: `TestTICK1461MigrationUpDownUp`, `TestTICK1461CategoriesChecks`, `TestTICK1461Grants`.
 
 ## Diagram
 

@@ -1666,6 +1666,18 @@
           "type": "jsonb",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "categories",
+          "type": "json",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "categories_sha256",
+          "type": "bytea",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -5077,6 +5089,12 @@
         {
           "name": "px_list_at",
           "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "dormant_data",
+          "type": "jsonb",
           "nullable": true,
           "default": ""
         }
