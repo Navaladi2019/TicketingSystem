@@ -1,0 +1,10 @@
+{
+  "name": "nava-s1-next-ssr",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  }
+}

@@ -11,3 +11,4 @@ console/dist
 console/.vitest
 sdk/ts/dist
 internal/embedbundle/assets/nava-records.*.js
+internal/embedbundle/assets/nava-widget.*.js

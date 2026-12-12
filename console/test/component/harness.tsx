@@ -206,6 +206,7 @@ export function fakeApi(over: FakeOver = {}) {
         over.records = all.map((r, i) => (i === at ? made : r))
         return made
       },
+      transitions: { list: async () => [], take: async () => { throw new Error("not used") } },
       history: async () => {
         calls.history++
         if (over.historyError) throw over.historyError

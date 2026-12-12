@@ -1,0 +1,15 @@
+/* S51 line 4 (TICK-1409): the host's brand, applied while <html> has the class "brand" (the checkbox on the page).
+   --nava-color-accent recolours the main buttons; ::part(primary) restyles them. v2 names from @nava/tokens. */
+html.brand {
+  --nava-color-accent: #c2410c;
+  --nava-color-accent-hover: #9a3412;
+  --nava-color-on-accent: #ffffff;
+  --nava-color-focus: #c2410c;
+}
+html.brand nava-my-requests::part(primary),
+html.brand nava-raise::part(primary),
+html.brand nava-request::part(primary) {
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-radius: 999px;
+}

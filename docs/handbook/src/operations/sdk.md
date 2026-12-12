@@ -4,8 +4,8 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S76]
-operations: [listRecords, getRecord, createRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listEntityTypes, getEntityTypeCapabilities, listGroups]
+stories: [S25, S21, S47, S48, S51, S76]
+operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups]
 packages: [sdk/ts]
 ---
 
@@ -44,13 +44,15 @@ const client = createClient({ baseUrl: "http://127.0.0.1:18080", getToken: async
 | `records.history(type, id, { cursor, limit })` | `GET /api/v1/records/{entity}/{id}/history` | one page of changes, newest first, without the fields masked for the caller |
 | `records.comments.list(type, id, { cursor, limit })` | `GET /api/v1/records/{entity}/{id}/comments` | one page, oldest first; a caller without the `internal` right gets public comments only (S47) |
 | `records.comments.add(type, id, body, { visibility, idempotencyKey })` | `POST /api/v1/records/{entity}/{id}/comments` | `public` unless you say `internal` (S47) |
+| `records.transitions.list(type, id, { acceptLanguage })` | `GET /api/v1/records/{entity}/{id}/transitions` | the moves the caller may make now, as `[{ to, label }]`; maybe empty (S51) |
+| `records.transitions.take(type, id, to, { version, comment, idempotencyKey })` | `POST /api/v1/records/{entity}/{id}/transitions` | moves the record to `to`; an optional `comment` is added as a public comment in the same transaction, before the move (if either fails, neither happens); returns `{ record_id, state, version }` only (S51) |
 | `entityTypes.list({ cursor, limit })` | `GET /api/v1/entity-types` | one page, ordered by key (S47) |
 | `entityTypes.capabilities(key)` | `GET /api/v1/entity-types/{key}/capabilities` | what the caller may do with the type; a hint for a screen (S47) |
 | `groups.list()` | `GET /api/v1/groups` | every live group of the tenant as `{ items: [{ id, path }], truncated }`; tenant admins only, anyone else gets a 403 `NavaProblem` (S76) |
 
-<!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord,listRecordComments,addRecordComment,getRecordHistory,listEntityTypes,getEntityTypeCapabilities,listGroups -->
+<!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord,getRecordHistory,listRecordComments,addRecordComment,listRecordTransitions,transitionRecord,listEntityTypes,getEntityTypeCapabilities,listGroups -->
 
-`entityTypes.get(key)` (the published version) and `audit.listPage()` are there too. Attachments and the other admin calls are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
+`principals.list(ids)` returns display names for up to 100 ids (ids outside the caller's tenant are absent). `entityTypes.get(key)` (the published version) and `audit.listPage()` are there too. Attachments and the other admin calls are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
 
 ## List totals: `describeTotal`
 

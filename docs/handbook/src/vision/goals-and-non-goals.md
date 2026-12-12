@@ -14,7 +14,7 @@ The goals and non-goals come from [the product vision](../../../product/vision.m
 - **Keep tenants apart.** One tenant can never read or change another tenant's data. The [nine invariants](invariants.md) are the rules that guarantee it.
 - **Audit every change.** An auditor can prove the export is complete and untampered. Delivered: see [audit](../database/audit.md).
 - **Start a workflow exactly once.** A saved change starts its workflow once, even after retries and failures, through a transactional outbox and a relay. Delivered: creating or updating a record starts the workflow its type's published definition names ([S11b](../stories/s11b.md)).
-- **Be embeddable.** Other applications embed the platform through a widget or an API and SDK. Not built yet.
+- **Be embeddable.** Other applications embed the platform through a [widget](../operations/embedding.md) or the API and [SDK](../operations/sdk.md).
 
 ## Non-goals
 

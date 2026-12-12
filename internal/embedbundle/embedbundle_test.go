@@ -161,3 +161,55 @@ func TestHandlerReportsUnreadableBundle(t *testing.T) {
 		t.Error("ReadFile failure: no error")
 	}
 }
+
+func TestV2ServedNextToV1(t *testing.T) {
+	t.Parallel()
+	const js2 = "export const v=2;"
+	h, err := embedbundle.Handler(fstest.MapFS{
+		"nava-records.1.0.0.js":        {Data: []byte(js100)},
+		"nava-widget.2.0.0-alpha.1.js": {Data: []byte(js2)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(h, http.MethodGet, "/embed/v1/nava-records.1.0.0.js"); rec.Code != 200 || rec.Body.String() != js100 {
+		t.Fatalf("v1 changed: %d %q", rec.Code, rec.Body.String())
+	}
+	rec := do(h, http.MethodGet, "/embed/v2/nava-widget.2.0.0-alpha.1.js")
+	if rec.Code != 200 || rec.Body.String() != js2 || rec.Header().Get("Access-Control-Allow-Origin") != "*" || rec.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Fatalf("v2 file: %d %q %v", rec.Code, rec.Body.String(), rec.Header())
+	}
+	var m struct {
+		Versions []embedbundle.Version `json:"versions"`
+	}
+	if err := json.Unmarshal(do(h, http.MethodGet, "/embed/v2/manifest.json").Body.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha512.Sum384([]byte(js2))
+	if len(m.Versions) != 1 || m.Versions[0].Integrity != "sha384-"+base64.StdEncoding.EncodeToString(sum[:]) {
+		t.Fatalf("v2 manifest = %+v", m.Versions)
+	}
+	// A file never answers under the other major's path.
+	for _, p := range []string{"/embed/v1/nava-widget.2.0.0-alpha.1.js", "/embed/v2/nava-records.1.0.0.js", "/embed/v2/../v1/nava-records.1.0.0.js"} {
+		if rec := do(h, http.MethodGet, p); rec.Code != 404 {
+			t.Errorf("GET %s = %d, want 404", p, rec.Code)
+		}
+	}
+	if !embedbundle.Owns("/embed/v2/x") || !embedbundle.Owns("/embed/v1/x") || embedbundle.Owns("/embed/v3/x") {
+		t.Error("Owns")
+	}
+}
+
+func TestRouteIsOneFixedLabelPerMajor(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		"/embed/v1/nava-records.1.0.0.js": embedbundle.Prefix,
+		"/embed/v1/anything/else":         embedbundle.Prefix,
+		"/embed/v2/nava-widget.2.0.0.js":  embedbundle.PrefixV2,
+		"/embed/v2/x/y/z":                 embedbundle.PrefixV2,
+	} {
+		if got := embedbundle.Route(path); got != want {
+			t.Errorf("Route(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
