@@ -499,7 +499,7 @@ before and after (<a href="../database/audit.html#what-an-entity-type-versions-e
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart LR
   L[&quot;Compile: every read&quot;] --&gt; P[&quot;parseCategories:&lt;br/&gt;shape, selector, names&quot;]
   N[&quot;CompileNew: create, publish, seed&quot;] --&gt; P
-  P -- &quot;a name defined twice differently&quot; --&gt; X[&quot;422 invalid_definition,&lt;br/&gt;rule category_field_conflict&quot;]
+  P -- &quot;a name defined twice differently,&lt;br/&gt;or a shared name reused&quot; --&gt; X[&quot;422 invalid_definition,&lt;br/&gt;rule category_field_conflict&quot;]
   P --&gt; C[&quot;*Compiled&quot;]
   N --&gt; M[&quot;checkMerged: every Compile check,&lt;br/&gt;once per category&quot;]
   C -- &quot;first record of a category&quot; --&gt; S[&quot;that category&#x27;s merged schema,&lt;br/&gt;compiled once and cached&quot;]

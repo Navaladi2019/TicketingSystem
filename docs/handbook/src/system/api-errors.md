@@ -159,7 +159,7 @@ On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-01
 
 | Code | Status | When | `errors[].rule` |
 |---|---|---|---|
-| `categories_not_enabled` | 422 | a create or publish sets `categories` while `NAVA_CATEGORIES_ENABLED` is off ([Turn on categories](../operations/categories.md)). Nothing written | none |
+| `categories_not_enabled` | 422 | a create or publish sets `categories` while `NAVA_CATEGORIES_ENABLED` is off ([Turn on categories](../operations/categories.md)). Nothing written | `not_enabled`, one error at `/definition/categories` |
 | `invalid_definition` | 422 | `categories` breaks D1 to D3: shape, selector, size, a forbidden keyword on a category field | `category_field_conflict` when two categories define one name differently, or a category reuses a shared name; otherwise the usual rules |
 | `record_invalid` | 422 | a ticket carries another category's field | `not_in_category` |
 | `record_invalid` | 422 | a required category field is missing on create, on a category change, or removed by a save; or, on a category change, the caller may not read it and did not send it (D8) | `required` |

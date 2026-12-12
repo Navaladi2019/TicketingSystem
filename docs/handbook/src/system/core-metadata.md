@@ -276,7 +276,7 @@ On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-01
 flowchart LR
   L["Compile: every read"] --> P["parseCategories:<br/>shape, selector, names"]
   N["CompileNew: create, publish, seed"] --> P
-  P -- "a name defined twice differently" --> X["422 invalid_definition,<br/>rule category_field_conflict"]
+  P -- "a name defined twice differently,<br/>or a shared name reused" --> X["422 invalid_definition,<br/>rule category_field_conflict"]
   P --> C["*Compiled"]
   N --> M["checkMerged: every Compile check,<br/>once per category"]
   C -- "first record of a category" --> S["that category's merged schema,<br/>compiled once and cached"]

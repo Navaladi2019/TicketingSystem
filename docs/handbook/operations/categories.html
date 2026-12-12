@@ -53,13 +53,13 @@
 </code></pre>
 <p>Both images must carry the new build's tag (<code>NAVA_IMAGE_TAG</code>). Do not go on while any instance, in any replica set or region, still runs an older one.</p></li>
 <li><p><strong>Set the variable on <code>nava-core</code>.</strong> In <code>.env</code> or the deployment's environment: <code>NAVA_CATEGORIES_ENABLED=true</code>. <code>compose.yaml</code> passes it through, default <code>false</code>.</p></li>
-<li><p><strong>Restart <code>nava-core</code></strong>, every instance:</p>
-<pre><code class="language-sh">docker compose up -d nava-core
+<li><p><strong>Restart <code>nava-core</code></strong>, every instance, <strong>on the image step 1 confirmed</strong>. In <code>compose.yaml</code> the image is <code>nava/nava-core:${NAVA_IMAGE_TAG:-dev}</code> and the service has a <code>build:</code> section: without the tag, the restart recreates <code>nava-core</code> on <code>:dev</code>, which may be another (older) build. Pin the tag, or set <code>NAVA_IMAGE_TAG</code> in <code>.env</code>, and leave the other services alone with <code>--no-deps</code>:</p>
+<pre><code class="language-sh">NAVA_IMAGE_TAG=&lt;tag from step 1&gt; docker compose up -d --no-deps nava-core
 </code></pre></li>
-<li><p><strong>Check it.</strong> A publish with <code>categories</code> now answers 201 instead of <code>422 categories_not_enabled</code>. The S59 kit does this check: <code>sh scripts/acceptance/s59.sh</code> (step AC5 also turns the switch off and on again).</p></li>
+<li><p><strong>Check it</strong> with one publish: a create or publish of a type whose <code>definition</code> sets <code>categories</code> now answers 201 instead of <code>422 categories_not_enabled</code>. Use a test type, or a type the tenant admin meant to give categories anyway. Do <strong>not</strong> run the S59 kit (<code>scripts/acceptance/s59.sh</code>) on a stack with real tenants: it needs a fresh acceptance stack, seeds demo data, publishes test types and restarts <code>nava-core</code> twice.</p></li>
 </ol>
 <h2 id="turn-it-off">Turn it off</h2>
-<p>Set <code>NAVA_CATEGORIES_ENABLED=false</code> and restart <code>nava-core</code>. Types that already have categories keep them: their tickets are still checked by category, values are still set aside and returned. Only new categories cannot be published. This is safe at any time.</p>
+<p>Set <code>NAVA_CATEGORIES_ENABLED=false</code> and restart <code>nava-core</code> the same way (pinned tag, <code>--no-deps</code>). Types that already have categories keep them: their tickets are still checked by category, values are still set aside and returned. Only new categories cannot be published. This is safe at any time.</p>
 <h2 id="going-back">Going back</h2>
 <p><strong>Going back to a build from before S59 is unsafe once any type has categories.</strong> The old build would:</p>
 <ul>

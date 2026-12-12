@@ -32,17 +32,17 @@ A build from before S59 does not know the `categories` column. If it publishes a
 
    Both images must carry the new build's tag (`NAVA_IMAGE_TAG`). Do not go on while any instance, in any replica set or region, still runs an older one.
 2. **Set the variable on `nava-core`.** In `.env` or the deployment's environment: `NAVA_CATEGORIES_ENABLED=true`. `compose.yaml` passes it through, default `false`.
-3. **Restart `nava-core`**, every instance:
+3. **Restart `nava-core`**, every instance, **on the image step 1 confirmed**. In `compose.yaml` the image is `nava/nava-core:${NAVA_IMAGE_TAG:-dev}` and the service has a `build:` section: without the tag, the restart recreates `nava-core` on `:dev`, which may be another (older) build. Pin the tag, or set `NAVA_IMAGE_TAG` in `.env`, and leave the other services alone with `--no-deps`:
 
    ```sh
-   docker compose up -d nava-core
+   NAVA_IMAGE_TAG=<tag from step 1> docker compose up -d --no-deps nava-core
    ```
 
-4. **Check it.** A publish with `categories` now answers 201 instead of `422 categories_not_enabled`. The S59 kit does this check: `sh scripts/acceptance/s59.sh` (step AC5 also turns the switch off and on again).
+4. **Check it** with one publish: a create or publish of a type whose `definition` sets `categories` now answers 201 instead of `422 categories_not_enabled`. Use a test type, or a type the tenant admin meant to give categories anyway. Do **not** run the S59 kit (`scripts/acceptance/s59.sh`) on a stack with real tenants: it needs a fresh acceptance stack, seeds demo data, publishes test types and restarts `nava-core` twice.
 
 ## Turn it off
 
-Set `NAVA_CATEGORIES_ENABLED=false` and restart `nava-core`. Types that already have categories keep them: their tickets are still checked by category, values are still set aside and returned. Only new categories cannot be published. This is safe at any time.
+Set `NAVA_CATEGORIES_ENABLED=false` and restart `nava-core` the same way (pinned tag, `--no-deps`). Types that already have categories keep them: their tickets are still checked by category, values are still set aside and returned. Only new categories cannot be published. This is safe at any time.
 
 ## Going back
 
