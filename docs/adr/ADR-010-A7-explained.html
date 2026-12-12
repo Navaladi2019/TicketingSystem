@@ -23,7 +23,7 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
 
-<span class="pill" id="status">PROPOSED · 2026-12-12</span> <span class="src">ADR-010-A7 · issue TICK-1546 · RFC-041 rev 0 · found during S51 (TICK-1400)</span>
+<span class="pill" id="status">PROPOSED · rev 1 · 2026-12-12</span> <span class="src">ADR-010-A7 · issue TICK-1546 · RFC-041 rev 1 · found during S51 (TICK-1400)</span>
 
 <h1>A requester describes the problem; the service desk decides who handles it</h1>
 
@@ -59,8 +59,8 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <text x="290" y="121" font-size="12" text-anchor="middle" fill="#1f2328">2. a write rule matches the</text>
 <text x="290" y="138" font-size="12" text-anchor="middle" fill="#1f2328">record before and after?</text>
 <rect x="190" y="180" width="200" height="50" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
-<text x="290" y="201" font-size="12" text-anchor="middle" fill="#1f2328">3. NEW: each sent field is listed</text>
-<text x="290" y="218" font-size="12" text-anchor="middle" fill="#1f2328">by a matching rule (or no list)?</text>
+<text x="290" y="201" font-size="12" text-anchor="middle" fill="#1f2328">3. NEW: each changed field is listed</text>
+<text x="290" y="218" font-size="12" text-anchor="middle" fill="#1f2328">on both sides (or no list)?</text>
 <line x1="150" y1="125" x2="190" y2="45" stroke="#59636e"/><line x1="150" y1="125" x2="190" y2="125" stroke="#59636e"/><line x1="150" y1="125" x2="190" y2="205" stroke="#59636e"/>
 <rect x="430" y="20" width="270" height="50" rx="8" fill="#fff8c5" stroke="#9a6700"/>
 <text x="565" y="50" font-size="12" text-anchor="middle" fill="#1f2328">no → 422, names the field</text>
@@ -83,23 +83,26 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>requester, state</td><td class="bad">refused (403 or 422)</td><td class="good">may write</td></tr>
 </table>
 <ul>
-<li><strong>Several rules add up.</strong> A field is allowed when <em>any</em> rule that matches the record allows it, so adding a rule never takes a right away.</li>
+<li><strong>Several rules add up, on each side.</strong> Today a change is allowed when some rule lets you write the record as it was, and some rule (maybe another one) lets you write it as it will be. The new check follows the same pairing: each changed field must be allowed by a rule that matches the record as it was, and by a rule that matches it as it will be. Rules without a list allow every field, so every company's existing rules behave exactly as before, and adding a rule never takes a right away.</li>
+<li><strong>Defaults are not your writes.</strong> When you create an incident, the server fills in its starting state and you as requester; only the fields you actually sent are checked.</li>
+<li><strong>Checked early.</strong> The check runs before the server looks up any team or person id you sent, so a refused requester cannot use it to probe which ids exist.</li>
 <li><strong>The screens follow.</strong> The endpoint that tells a screen which fields the caller may fill (<code>/capabilities</code>) now applies the lists, so the "Raise request" form and the embeddable widget show only the title and description to a requester.</li>
 <li><strong>Reopen and Cancel</strong> are status moves through their own route and are not affected.</li>
 <li><strong>Not used to filter lists.</strong> The list only decides writes; reading and searching are unchanged.</li>
 </ul>
 
 <h2>4. The fix for existing companies</h2>
-<p>New companies get the corrected rules at onboarding. For existing ones, the command <code>nava-onboard reconcile-default-acl</code> gains one step: if a company's current incident rules were published by onboarding itself (no person published them), it publishes a new version that is identical except for the requester's field list. If an admin, or an approved AI draft, published the current rules, nothing is touched: that company's rules are its own configuration. A second run changes nothing. If an admin publishes at the same moment, the admin's version wins.</p>
+<p>New companies get the corrected rules at onboarding. For existing ones, the command <code>nava-onboard reconcile-default-acl</code> gains one step: if a company's current incident rules were published by onboarding itself (no person published them), it publishes a new version that is identical except for the requester's field list. "Published by onboarding" is read from the exact history entry of that version, not just from "no person is named", because test tooling also publishes without a person. If a company's incident type is an older model without one of the listed fields, that field is left out; if none is left, the company is skipped rather than failing the run. If an admin, or an approved AI draft, published the current rules, nothing is touched: that company's rules are its own configuration. A second run changes nothing. If an admin publishes at the same moment, the admin's version wins, and that counts as "unchanged", not as an error.</p>
 
 <h2>5. Evidence</h2>
-<p>Reproduced on the local stack during S51 acceptance (incident INC0000015 on TICK-1400). The required tests, written to fail first on today's code: a requester creating or editing an incident with a handler, team or priority is refused and nothing is saved; <code>/capabilities</code> lists only title and description for a requester and every field for the service desk; Reopen and Cancel still work; the reconcile step upgrades an onboarding-owned company once and leaves an admin-edited one alone; and the database-query form of the rules is byte-for-byte unchanged.</p>
+<p>Reproduced on the local stack during S51 acceptance (incident INC0000015 on TICK-1400). Reviewed in one round: Security approved and added three tests (a request that is wrong in two ways gets the 403, not the 422; one requester editing another's incident learns nothing new; a team id from another company is refused exactly like a made-up one). The Technical Architect found one blocking gap, now fixed: the first draft required one rule to match the record both before and after, which would have refused some edits today's rules allow even with no field lists anywhere. The required tests, written to fail first on today's code: a requester creating or editing an incident with a handler, team or priority is refused and nothing is saved; <code>/capabilities</code> lists only title and description for a requester and every field for the service desk; Reopen and Cancel still work; the reconcile step upgrades an onboarding-owned company once and leaves an admin-edited one alone; and the database-query form of the rules is byte-for-byte unchanged.</p>
 
 <h2>6. What we accept</h2>
 <ul>
 <li><strong>Old incidents</strong> may already carry a handler, team or priority their requester picked. No repair; an admin can re-triage them (AR-TICK-1546-01, low).</li>
 <li><strong>One list for create and edit.</strong> With unusual custom rules a form could offer a field that the server then refuses. The server still decides; the default rules never hit this.</li>
+<li><strong>"No person published it" is ambiguous on its own</strong> (AR-TICK-1546-02, info). We read the exact history entry instead; a later change could store the publishing system on the version itself.</li>
 <li><strong>Companies with their own rules</strong> keep the old behaviour until their admin adds a field list.</li>
 </ul>
-<p class="src">Normative text: <code>docs/adr/ADR-010-A7-write-field-allow-list.md</code>. Framing: <code>docs/adr/ADR-010/A7/rfc/RFC-041-write-field-allow-list.md</code>.</p>
+<p class="src">Normative text: <code>docs/adr/ADR-010-A7-write-field-allow-list.md</code>. Framing: <code>docs/adr/ADR-010/A7/rfc/RFC-041-write-field-allow-list.md</code> (rev 1; rev 0 in <code>rfc/rev-0/</code>). Reviews: <code>docs/adr/ADR-010/A7/critique/</code>.</p>
 </main></body></html>

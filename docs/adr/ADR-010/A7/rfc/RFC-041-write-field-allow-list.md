@@ -2,7 +2,7 @@
 type: rfc
 id: RFC-041
 title: "A field allow-list on write policies (ADR-010-A7)"
-status: rev 0 (framing)
+status: rev 1 (final, after round-1 critique)
 date: 2026-12-12
 issue: TICK-1546
 author: Solution Architect
@@ -10,7 +10,7 @@ author: Solution Architect
 
 # RFC-041: a field allow-list on write policies
 
-Rev 0. The normative decision table is the amendment itself,
+Rev 1. The normative decision table is the amendment itself,
 `docs/adr/ADR-010-A7-write-field-allow-list.md`; this RFC records the framing
 and the questions put to the critique, so the amendment stays short.
 
@@ -38,15 +38,19 @@ The ACL format cannot say "this subject may write only these fields":
 | C | Deny rule | Rejected: breaks D1 |
 | D | Hard-code requester fields in the pipeline | Rejected: I8 |
 
-## Questions for the critique
+## Round-1 answers (rev 1)
 
-1. **Union vs per-policy coverage** (A7-2). I chose union. Is there a case
-   where union widens beyond what each policy alone intends?
-2. **Placement** (A7-3). The field check runs with the row check, after the
-   mask check and the create's illegal-transition check. Any answer that now
-   depends on a stored value the caller cannot read?
-3. **Reconcile ownership test** (A7-8): `published_by IS NULL` plus an audit
-   entry with source `onboarding`. Is there another system publisher that
-   leaves `published_by` NULL (AI drafting, ADR-012-A1, records an approver)?
-4. **`priority`**: requester may not write it (service desk only), as the
-   Security reviewer recommended.
+1. **Union vs per-policy:** union kept (TA confirmed). But coverage is now
+   checked **per side**, pairing with the row check (TA-1, blocking): the
+   after row's admitting policies must cover each written field, and on an
+   update so must the before row's.
+2. **Placement:** confirmed. Pinned before `checkCreate` and reference
+   resolution (Security Q1). The create check uses the caller's map before
+   `ApplyDefaults` (TA-4).
+3. **Reconcile ownership:** `published_by IS NULL` is not enough (`acltest`
+   leaves it NULL). Ownership is the exact `acl_policy` publish audit entry
+   with source and actor system `onboarding` (Security Q2). Guards TA-6a-c
+   added.
+4. **`priority`:** service desk and admins only. No objection.
+
+Rev 0 is kept under `rev-0/`; the critiques under `../critique/`.
