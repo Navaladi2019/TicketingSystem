@@ -2,19 +2,20 @@
 type: adr-amendment
 id: ADR-010-A7
 title: "Amendment A7 to ADR-010: a `fields` allow-list on write policies, checked on the row in Go, reported by /capabilities; default incident ACL gains it for the requester"
-status: PROPOSED (rev 1)
+status: ACCEPTED
 date: 2026-12-12
+accepted: 2026-12-12 (Solution Architect verdict, TICK-1546)
 issue: TICK-1546
 rfc: "docs/adr/ADR-010/A7/rfc/RFC-041-write-field-allow-list.md (rev 1; rev 0 under rfc/rev-0/); TICK-1546 thread 01a26723-8a00-7576-9036-8750043a583b"
 supersedes: none
 amends: "[[ADR-010-composable-access-rules]] D1 (what a write grant covers), D2 (policy keys), the policy checker, CanWrite, the capabilities answer; the default incident ACL of PLAN-003 S10 (internal/onboard/acl.go) and `nava-onboard reconcile-default-acl`"
 evidence: "docs/adr/ADR-010/A7/critique/security-round1.md (APPROVE, tests S1-S3, exact audit join), technical-architect-round1.md (TA-1 blocking, TA-4, TA-6a-c); TICK-1546 reproduction (INC0000015 on TICK-1400); code read of internal/authz/mask.go:14-26, aclstore.go:220-227, pipeline.go:838-890 and 1040-1077, server/capabilities.go:41-70"
-deciders: "Solution Architect (author); Technical Architect (critique); Security & Multi-Tenancy Reviewer (critique; raised the bug); CTO (tie-break if needed)"
+deciders: "Solution Architect (author; verdict); Security & Multi-Tenancy Reviewer (raised the bug; round 1 APPROVE with S1-S3); Technical Architect (round 1 TA-1 blocking, resolved in rev 1 with the reviewer's own text; no further objections); CTO (no tie-break needed)"
 ---
 
 # ADR-010 amendment A7: a field allow-list on write policies
 
-> **Status: PROPOSED, rev 1 (2026-12-12)** on TICK-1546. Rev 1 folds in the round-1 critique: Security APPROVE (tests S1-S3, the exact audit join in A7-8) and the Technical Architect's blocking TA-1 (coverage is checked per side, A7-2) plus guards TA-4 and TA-6a-c. Changelog at the end.
+> **Status: ACCEPTED (2026-12-12)** by the Solution Architect on TICK-1546, at rev 1. Security approved in round 1 (tests S1-S3 and the exact audit join are folded in). The Technical Architect's one blocking finding (TA-1) is resolved with the reviewer's proposed text, and guards TA-4 and TA-6a-c are folded in; the reviewer stated no further objections with those changes. No dissent is outstanding, so no CTO tie-break. Changelog at the end.
 >
 > **Invariants source.** The Ticket Management System project description does not list the eight invariants, so the invariant check is **incomplete** against the project. Checked against ADR-001 I1–I9: A7 touches I1 (the tenant wall: unchanged, no new id is resolved), I5 (one authorization layer: the check lives in `CanWrite`, beside the row check) and I8 (configuration over code: the limit is ACL data an admin can edit).
 
