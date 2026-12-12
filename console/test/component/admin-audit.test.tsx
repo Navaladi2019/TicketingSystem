@@ -3,9 +3,19 @@ import { page, userEvent } from "vitest/browser"
 import { NavaProblem, type AuditEntryList } from "@nava/sdk"
 
 import { adminApi } from "./admin-fake"
-import { axeViolations, fakeApi, renderApp } from "./harness"
+import { axeViolations as axeNow, fakeApi, renderApp } from "./harness"
 
 vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), signIn: vi.fn(), signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn() }))
+
+/** axe on the final frame: a dialog's open animation leaves partly transparent text that fails color-contrast mid-way. */
+async function axeViolations(): Promise<string[]> {
+  for (let i = 0; i < 3; i++) {
+    const running = document.getAnimations()
+    if (running.length === 0) break
+    await Promise.all(running.map((a) => a.finished.catch(() => undefined)))
+  }
+  return axeNow()
+}
 
 type Entry = AuditEntryList["items"][number]
 const ADA = "0b9f1c2e-aaaa-4bbb-8ccc-ddddeeeeffff"
