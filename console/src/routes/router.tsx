@@ -15,12 +15,13 @@ import { NewTicket, type NewSearch } from "~/workspace/new/NewTicket"
 import { parseQueueSearch, Queue, type QueueSearch } from "~/workspace/queue/Queue"
 import { Ticket } from "~/workspace/ticket/Ticket"
 import { Access } from "~/admin/Access"
+import { AuditLog } from "~/admin/AuditLog"
 import { EditType } from "~/admin/EditType"
 import { NewType } from "~/admin/NewType"
 import { TypesList } from "~/admin/TypesList"
 import { TypeView } from "~/admin/TypeView"
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@nava/ui"
-import { ShapesIcon } from "lucide-react"
+import { ScrollTextIcon, ShapesIcon } from "lucide-react"
 
 /** The nav hides areas the caller lacks; opening one anyway is a 403 state. */
 function AreaGate({ area, children }: { area: Area; children: React.ReactNode }) {
@@ -47,6 +48,12 @@ function AdminNav() {
           <SidebarMenuButton render={<Link to="/admin" />}>
             <ShapesIcon />
             <span>{t("admin.nav.types")}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton render={<Link to="/admin/audit" />}>
+            <ScrollTextIcon />
+            <span>{t("admin.nav.audit")}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
@@ -166,7 +173,8 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
       return <AreaGate area="admin"><Access key={key} typeKey={key} /></AreaGate>
     },
   })
-  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess]
+  const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin"><AuditLog /></AreaGate> })
+  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminAudit]
   // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
   if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
   if (extras.routes) children.push(...(extras.routes(root) as never[]))

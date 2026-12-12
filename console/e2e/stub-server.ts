@@ -20,7 +20,7 @@ export interface StubOptions {
   /** Every /api/v1 call answers 401, as for a user the platform does not know (TICK-1453). */
   refuseApi?: boolean
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
-  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** Drop the connection without answering. */ destroy?: boolean } | undefined
+  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** A body sent as is, with this media type (a file download); `body` is then ignored. */ raw?: { contentType: string; text: string }; /** Drop the connection without answering. */ destroy?: boolean } | undefined
 }
 
 export interface Stub {
@@ -171,6 +171,10 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
       }
       const extra = opts.api?.(u.pathname, u.searchParams, { method: req.method ?? "GET", body: parsed, headers: req.headers })
       if (extra?.destroy) return void req.socket.destroy()
+      if (extra?.raw) {
+        res.writeHead(extra.status, { "content-type": extra.raw.contentType, "cache-control": "no-store", ...extra.headers })
+        return void res.end(extra.raw.text)
+      }
       if (extra) return void json(res, extra.status, extra.body, extra.headers)
       if (u.pathname === "/api/v1/entity-types") {
         return void json(res, 200, { items: [{ key: "incident", name: "Incident", number_prefix: "INC", numbering_mode: "gaps", current_version: 1, updated_at: "2026-12-01T10:00:00Z" }] })

@@ -220,6 +220,9 @@ export function fakeApi(over: FakeOver = {}) {
       listPage: async () => {
         throw new Error("not used")
       },
+      export: async () => {
+        throw new Error("not used")
+      },
     },
     entityTypes: {
       get: async (key) => {

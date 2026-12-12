@@ -39,6 +39,8 @@ export default defineConfig({
     { name: "s47-kit", testMatch: "s47-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S48 acceptance kit (scripts/acceptance/s48.sh): the fulfiller workspace on a fresh stack.
     { name: "s48-kit", testMatch: "s48-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
+    // The S49 acceptance kit (scripts/acceptance/s49.sh): the admin console on a fresh stack.
+    { name: "s49-kit", testMatch: "s49-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.
     { name: "s58-kit", testMatch: "s58-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S57 acceptance kit (docs/acceptance/S57/README.md): `npm run dev:drafts` against a fresh stack.

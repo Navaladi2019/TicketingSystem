@@ -111,6 +111,21 @@ registerScreen(
     await expect(page.getByRole("list", { name: "Fields" })).toContainText(c.visible, { timeout: 5_000 })
   },
 )
+// S49 audit log and export (TICK-1388). The log shows CANARY-V in an expanded entry's diff; the export downloads the same lines; the walk's harness reads every download itself, so a CANARY-M in the file turns it red.
+registerScreen(
+  "admin: audit log and export (S49)",
+  () => "/admin/audit",
+  async (page, c) => {
+    await page.getByRole("button", { name: /^Entry / }).first().click({ timeout: 5_000 })
+    await expect(page.getByTestId("audit-diff"), "the expanded entry shows CANARY-V").toContainText(c.visible, { timeout: 5_000 })
+    // The export: a download of the stream, through the SDK (the harness reads the file).
+    await page.getByRole("button", { name: "Export", exact: true }).click()
+    const download = page.waitForEvent("download")
+    await page.getByRole("button", { name: "Download export" }).click()
+    await download
+    await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 5_000 })
+  },
+)
 // Left out on purpose, each shows no record data, so it cannot show CANARY-V and the walk's positive control would fail it:
 // - /admin (entity types list): type names, keys and prefixes only.
 // - /admin/types/new: a form of typed-in values and the starting definition.

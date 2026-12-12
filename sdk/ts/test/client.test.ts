@@ -367,3 +367,30 @@ test("access.put 412 is a VersionConflict", async () => {
   const h = harness([() => json(412, problem(412, "version_conflict"))]);
   await assert.rejects(h.client.access.put("inc", { rules: {}, masks: [] }, { version: 1 }), VersionConflict);
 });
+
+test("audit.export streams into a Blob with the token in a header, never the URL, and reports progress", async () => {
+  const enc = new TextEncoder();
+  const h = harness([
+    () =>
+      new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode("abc")); c.enqueue(enc.encode("de")); c.close(); } }), {
+        status: 200,
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  ]);
+  const seen: number[] = [];
+  const out = await h.client.audit.export({ from: "2026-12-01T00:00:00Z", to: "2026-12-08T00:00:00Z", format: "jsonl" }, { onProgress: (n) => seen.push(n) });
+  assert.equal(await out.blob.text(), "abcde");
+  assert.equal(out.contentType, "application/x-ndjson");
+  assert.deepEqual(seen, [3, 5]);
+  const req = h.calls[0]!;
+  const u = new URL(req.url);
+  assert.equal(u.pathname, "/api/v1/audit/entries:export");
+  assert.equal(u.searchParams.get("format"), "jsonl");
+  assert.equal(req.headers.get("Authorization"), "Bearer tok1");
+  assert.ok(!req.url.includes("tok1"), "no token in the URL");
+});
+
+test("audit.export 409 is a NavaProblem the screen reads as already running", async () => {
+  const h = harness([() => json(409, problem(409, "export_in_progress"))]);
+  await assert.rejects(h.client.audit.export(), (e: unknown) => e instanceof NavaProblem && e.status === 409 && e.code === "export_in_progress");
+});
