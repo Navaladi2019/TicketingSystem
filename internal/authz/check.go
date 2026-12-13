@@ -159,19 +159,39 @@ func Prepare(body []byte, maxBytes int) (*Prepared, []Problem) {
 // the states of the entity type's published state model (ADR-010-A6 A6-3). The
 // pointers are into the body.
 func (p *Prepared) CheckTargets(states []string) []Problem {
-	at := "/rules/policies"
-	if p.Format == 1 {
-		at = "/rules" // a format-1 rule converts to the policy at its index
-	}
 	var out []Problem
 	for i, np := range p.Document.Policies {
 		for j, to := range np.To {
 			if !slices.Contains(states, to) {
-				out = append(out, Problem{fmt.Sprintf("%s/%d/to/%d", at, i, j), RuleUnknownState})
+				out = append(out, Problem{fmt.Sprintf("%s/%d/to/%d", p.policiesAt(), i, j), RuleUnknownState})
 			}
 		}
 	}
 	return out
+}
+
+// CheckFields returns a problem for every name in a policy's fields that is
+// not one of properties, the top-level properties of the entity type's current
+// schema (ADR-010-A7 A7-5). The pointers are into the body.
+func (p *Prepared) CheckFields(properties []string) []Problem {
+	var out []Problem
+	for i, np := range p.Document.Policies {
+		for j, f := range np.Fields {
+			if !slices.Contains(properties, f) {
+				out = append(out, Problem{fmt.Sprintf("%s/%d/fields/%d", p.policiesAt(), i, j), RuleField})
+			}
+		}
+	}
+	return out
+}
+
+// policiesAt is the pointer of the policy list in the body. A format-1 rule
+// converts to the policy at its index.
+func (p *Prepared) policiesAt() string {
+	if p.Format == 1 {
+		return "/rules"
+	}
+	return "/rules/policies"
 }
 
 // sortProblems orders problems the way the database's foreign_id is ordered:

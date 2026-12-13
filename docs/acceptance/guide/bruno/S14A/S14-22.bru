@@ -60,11 +60,11 @@ tests {
     expect(cr).to.not.have.property('version_before');
     expect(cr.diff).to.be.an('array').and.not.empty;
   });
-  test('the update: version 1 to 2, a diff replacing the priority 2 with 1', () => {
+  test('the update: version 1 to 2, a diff replacing the short description', () => {
     expect(up.version_before).to.eql(1);
     expect(up.version_after).to.eql(2);
-    const op = up.diff.find(o => /priority$/.test(o.path));
-    expect(op, JSON.stringify(up.diff)).to.include({ op: 'replace', value: 1 });
+    const op = up.diff.find(o => /short_description$/.test(o.path));
+    expect(op, JSON.stringify(up.diff)).to.include({ op: 'replace', value: 'S14 ' + bru.getVar('s14_run') + ' audit timeline, updated' });
   });
   test('no diff is masked for these entries (the incident type has no secret property)', () => [pub, cr, up].forEach(e => {
     expect(e.diff_redacted, e.action).to.eql(false);

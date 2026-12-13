@@ -30,7 +30,7 @@ flowchart TB
     subgraph Write["pipeline.Write (user / ai sources)"]
         M[merge patch] --> FW["CanWriteFields(stored payload, caller's data, patch)<br/>422 field_not_writable"]
         FW --> V[defaults, validate, state model]
-        V --> RW["CanWrite(before row, after row)<br/>403 forbidden"]
+        V --> RW["CanWrite(before row, after row, written fields)<br/>403 forbidden, or 422 for a field no write policy lists"]
         RW --> U[unique and group checks, then INSERT/UPDATE, audit, outbox]
     end
     subgraph Read["one shaping layer"]

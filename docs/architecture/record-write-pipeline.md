@@ -24,7 +24,7 @@ flowchart TD
     G --> H[Validate against current version]
     H --> S[state model: create in Initial,<br/>update only along a listed transition]
     S --> I[split fixed columns out of data]
-    I --> F[Authorizer.CanWrite before row, after row<br/>skipped for rule, workflow, function, system]
+    I --> F[Authorizer.CanWrite before row, after row,<br/>fields the caller wrote<br/>skipped for rule, workflow, function, system]
     F --> U[each unique property set or changed:<br/>advisory xact lock, then SELECT]
     U --> GR{assignment_group_id<br/>set or changed?}
     GR -- yes: not a live group of the tenant --> GX[ErrAssignmentGroupRemoved<br/>422, nothing written]
@@ -58,6 +58,11 @@ flowchart TD
   `store.Record.Payload` merges it back on read. The state column is never
   NULL: a create with no state gets the initial state, and an update that
   removes it is a `required` field error.
+- **Only the caller's writes are checked for fields (ADR-010-A7).**
+  `callerWrites` reads the caller's data (create, before `ApplyDefaults`) or
+  patch (update), never the merged payload, so a default, the requester filled
+  in for the caller and any later server-made change are not the caller's. See
+  [record-acl.md](record-acl.md#write-fields-adr-010-a7).
 - **Audit.** One row per write: `action` is `create` or `update`, `before`
   (NULL on a create) and `after` are snapshots
   `{"number", "version", "schema_version", "data"}` with `data` the merged

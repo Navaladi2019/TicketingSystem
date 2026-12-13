@@ -20,7 +20,7 @@ headers {
 body:json {
   {
     "data": {
-      "priority": 2
+      "short_description": "S10 {{s10_run}} edited by its requester"
     }
   }
 }
@@ -32,5 +32,5 @@ tests {
 }
 
 docs {
-  `default_requester_new`: read and write while `state` is `new`.
+  `default_requester_new`: read and write while `state` is `new`, of `short_description` and `description` only (ADR-010-A7).
 }

@@ -202,7 +202,7 @@ func (c *policyCheck) object(ptr string, v any, keys ...string) (map[string]any,
 }
 
 func (c *policyCheck) rule(ptr string, v any, seen map[string]bool) {
-	obj, ok := c.object(ptr, v, "id", "ops", "to", "who", "where")
+	obj, ok := c.object(ptr, v, "id", "ops", "to", "fields", "who", "where")
 	if !ok {
 		return
 	}
@@ -243,6 +243,7 @@ func (c *policyCheck) rule(ptr string, v any, seen map[string]bool) {
 		}
 	}
 	c.to(obj, ptr)
+	c.fields(obj, ptr)
 	if who, present := obj["who"]; !present {
 		c.bad(child(ptr, "who"), RuleRequired)
 	} else {
@@ -270,14 +271,7 @@ func (c *policyCheck) to(obj map[string]any, ptr string) []string {
 		c.bad(child(ptr, "to"), RuleType)
 		return nil
 	}
-	var ops []string
-	if os, ok := obj["ops"].([]any); ok {
-		for _, o := range os {
-			s, _ := o.(string)
-			ops = append(ops, s)
-		}
-	}
-	if key, rule := toProblem(ops, present, len(arr)); rule != "" {
+	if key, rule := toProblem(opTexts(obj), present, len(arr)); rule != "" {
 		c.bad(child(ptr, key), rule)
 		return nil
 	}
@@ -291,6 +285,73 @@ func (c *policyCheck) to(obj map[string]any, ptr string) []string {
 		out = append(out, s)
 	}
 	return out
+}
+
+// opTexts is obj["ops"] as strings, an entry that is not one as "": the ops
+// themselves are checked elsewhere.
+func opTexts(obj map[string]any) []string {
+	arr, _ := obj["ops"].([]any)
+	out := make([]string, len(arr))
+	for i, o := range arr {
+		out[i], _ = o.(string)
+	}
+	return out
+}
+
+// fields checks obj["fields"] against obj["ops"] (ADR-010-A7 A7-5) and returns
+// it, nil when it is absent. Which names the entity type's schema has is
+// checked by Prepared.CheckFields.
+func (c *policyCheck) fields(obj map[string]any, ptr string) []string {
+	v, present := obj["fields"]
+	if !present {
+		return nil
+	}
+	ptr = child(ptr, "fields")
+	arr, isArr := v.([]any)
+	if !isArr {
+		c.bad(ptr, RuleType)
+		return nil
+	}
+	out := make([]string, len(arr))
+	for i, e := range arr {
+		s, isStr := e.(string)
+		if !isStr {
+			c.bad(child(ptr, i), RuleType)
+			return nil
+		}
+		out[i] = s
+	}
+	if at, rule := fieldsProblem(opTexts(obj), out); rule != "" {
+		if at >= 0 {
+			ptr = child(ptr, at)
+		}
+		c.bad(ptr, rule)
+	}
+	return out
+}
+
+// fieldsProblem is the rule of ADR-010-A7 A7-5 for a policy's fields: only a
+// policy that grants write has one, it is not empty and repeats no name. nil
+// is no fields and no problem. It returns the index of the offending name, -1
+// when it is the list, and the problem code, "" when there is none. The
+// publish check refuses with it and the planner voids with it.
+func fieldsProblem(ops, fields []string) (at int, rule string) {
+	switch {
+	case fields == nil:
+		return -1, ""
+	case !slices.Contains(ops, OpWrite):
+		return -1, RuleValue
+	case len(fields) == 0:
+		return -1, RuleEmpty
+	}
+	seen := make(map[string]bool, len(fields))
+	for i, f := range fields {
+		if seen[f] {
+			return i, RuleDuplicate
+		}
+		seen[f] = true
+	}
+	return -1, ""
 }
 
 // toProblem is the pairing rule of ADR-010-A6 A6-3: transition is a rule's

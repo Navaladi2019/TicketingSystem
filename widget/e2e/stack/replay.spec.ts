@@ -1,12 +1,15 @@
 // CI-E8 for the widget against the CI stack (TICK-836; RFC-017 CI-E8, I7). Run by the widget_e2e
 // stack case through make widget-e2e-stack: e2e/server.mjs proxies /api/ to nava-core and hands
-// the page a token for tenant A's Alice (dev-only seed password). The first create reaches
+// the page a token; this test hands it tenant A's requester-none's instead (requester.ts). The first create reaches
 // nava-core but the browser loses the answer; the widget's retry of the same data sends the same
 // Idempotency-Key. The case then counts records and audit_log rows in Postgres: one each.
 import { writeFileSync } from "node:fs";
 import { test, expect, armed, part } from "../fixtures.ts";
+import { signInAsRequester } from "./requester.ts";
 
-test("widget create replayed with one Idempotency-Key gives one record (CI-E8)", async ({ page }) => {
+test("widget create replayed with one Idempotency-Key gives one record (CI-E8)", async ({ page, request }) => {
+  // As the pure requester: her form sends only what she may write (ADR-010-A7; see requester.ts).
+  await signInAsRequester(page, request);
   const marker = process.env.WIDGET_IT_MARKER || `widget-it ${Date.now()}`;
   const keys: string[] = [];
   const statuses: number[] = [];

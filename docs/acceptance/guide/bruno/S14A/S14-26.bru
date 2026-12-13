@@ -20,7 +20,7 @@ tests {
   const items = N.json().items;
   test('update, create', () => expect(items.map(i => i.action)).to.eql(['update', 'create']));
   test('each by Alice, source user', () => items.forEach(i => { expect(i.actor_id).to.eql(bru.getVar('s14_alice')); expect(i.source).to.eql('user'); }));
-  test('the update changed the priority 2 to 1', () => { expect(items[0].before.priority).to.eql(2); expect(items[0].after.priority).to.eql(1); });
+  test('the update changed the short description', () => { expect(items[0].before.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline'); expect(items[0].after.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline, updated'); });
 }
 
 docs {

@@ -1232,7 +1232,7 @@ def s9():
     one = inc + "/{{s9_id}}"
     mp = {"Content-Type": "application/merge-patch+json"}
     key = lambda k: {"Idempotency-Key": "tick359-s9-{{s9_run}}-" + k}
-    create = {"data": {"short_description": "S9 {{s9_run}} printer on fire", "priority": 2}}
+    create = {"data": {"short_description": "S9 {{s9_run}} printer on fire"}}
     num = r"/^INC\d{7}$/"
     no404 = """
 test('HTTP 404 problem+json, code not_found, no instance', () => {
@@ -1261,7 +1261,7 @@ N.status(404);"""
                 tests=f"N.me('{A}');\nbru.setVar('s9_alice', N.json().user_id);"),
             req("S9.4 AC1: Alice creates an incident: 201, INC number, ETag", "POST", inc, auth="alice_token",
                 headers=key("create"), body=create,
-                desc="201 with `number` `INC` and seven digits (`INC0000001` on a fresh stack), version 1, state `new` (the default), `ETag: W/\"1\"` and a `Location`.",
+                desc="201 with `number` `INC` and seven digits (`INC0000001` on a fresh stack), version 1, state `new` and priority 3 (the defaults: a requester writes only `short_description` and `description`, ADR-010-A7), `ETag: W/\"1\"` and a `Location`.",
                 tests=f"""N.status(201);
 const b = N.json();
 test('number is INC and 7 digits', () => expect(b.number).to.match({num}));
@@ -1270,7 +1270,7 @@ test('version 1, state new, the data sent', () => {{
   expect(b.version).to.eql(1);
   expect(b.state).to.eql('new');
   expect(b.data.short_description).to.eql('S9 ' + bru.getVar('s9_run') + ' printer on fire');
-  expect(b.data.priority).to.eql(2);
+  expect(b.data.priority).to.eql(3);
 }});
 test('ETag W/"1" and Location', () => {{
   expect(N.header('ETag')).to.eql('W/"1"');
@@ -1369,7 +1369,7 @@ test('the update names the admin, the create names Alice, both source user', () 
 });
 test('the update changed priority and state', () => expect(items[0].changed).to.have.members(['/data/priority', '/data/state']));
 test('the update has before and after', () => {
-  expect(items[0].before.priority).to.eql(2);
+  expect(items[0].before.priority).to.eql(3);
   expect(items[0].after.priority).to.eql(1);
 });
 test('the create has no before', () => expect(items[1]).to.not.have.property('before'));
@@ -2427,8 +2427,8 @@ test('its in_progress incident is listed (read in every state)', () => {
   expect(r.state).to.eql('in_progress');
 });"""),
         req("S10.43 A3: the requester edits its own new incident: 200", "PATCH", inc + "/{{s10_req_rec}}", auth="req_a_token",
-            headers={**key("req-edit"), **mp, "If-Match": 'W/"1"'}, body={"data": {"priority": 2}},
-            desc="`default_requester_new`: read and write while `state` is `new`.",
+            headers={**key("req-edit"), **mp, "If-Match": 'W/"1"'}, body={"data": {"short_description": "S10 {{s10_run}} edited by its requester"}},
+            desc="`default_requester_new`: read and write while `state` is `new`, of `short_description` and `description` only (ADR-010-A7).",
             tests="N.status(200);\ntest('version 2', () => expect(N.json().version).to.eql(2));"),
         req("S10.44 A3: the requester edits its in_progress incident: 403, it can still read it", "PATCH", inc + "/{{s10_req2_rec}}",
             auth="req_a_token", headers={**key("req2-edit"), **mp, "If-Match": 'W/"2"'}, body={"data": {"priority": 2}},
@@ -3181,7 +3181,7 @@ test('the next version, current', () => {
 bru.setVar('s14_new', String(b.version));
 bru.setVar('s14_new_sha', b.schema_sha256);"""),
         req("S14.19 AC1: Alice creates an incident on the new version: 201", "POST", recs, auth="alice_token",
-            headers=key("create"), body={"data": {"short_description": "S14 {{s14_run}} audit timeline", "priority": 2}},
+            headers=key("create"), body={"data": {"short_description": "S14 {{s14_run}} audit timeline"}},
             desc="An incident written after the publish, so it is validated against the new version.",
             tests="""N.status(201);
 const b = N.json();
@@ -3191,10 +3191,10 @@ test('version 1 on the new schema version', () => {
 });
 bru.setVar('s14_rec', b.id);"""),
         req("S14.20 AC1: Alice updates it with its ETag: 200", "PATCH", one, auth="alice_token",
-            headers={**key("update"), **mp, "If-Match": 'W/"1"'}, body={"data": {"priority": 1}},
-            desc="Priority 2 to 1, based on version 1.",
+            headers={**key("update"), **mp, "If-Match": 'W/"1"'}, body={"data": {"short_description": "S14 {{s14_run}} audit timeline, updated"}},
+            desc="The short description, based on version 1. Alice is the requester here: under the default ACL she writes only `short_description` and `description` (ADR-010-A7).",
             tests="""N.status(200);
-test('version 2, priority 1', () => { expect(N.json().version).to.eql(2); expect(N.json().data.priority).to.eql(1); });"""),
+test('version 2, the new short description', () => { expect(N.json().version).to.eql(2); expect(N.json().data.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline, updated'); });"""),
         req("S14.21 Isolation: Bob creates an incident in tenant B", "POST", recs, auth="bob_token",
             headers=key("create-b"), body={"data": {"short_description": "S14 {{s14_run}} tenant B only"}},
             desc="Tenant B's own write in the same window. S14.22 shows it is not on tenant A's timeline.",
@@ -3247,11 +3247,11 @@ test('the create: version 1, a diff that adds the data', () => {
   expect(cr).to.not.have.property('version_before');
   expect(cr.diff).to.be.an('array').and.not.empty;
 });
-test('the update: version 1 to 2, a diff replacing the priority 2 with 1', () => {
+test('the update: version 1 to 2, a diff replacing the short description', () => {
   expect(up.version_before).to.eql(1);
   expect(up.version_after).to.eql(2);
-  const op = up.diff.find(o => /priority$/.test(o.path));
-  expect(op, JSON.stringify(up.diff)).to.include({ op: 'replace', value: 1 });
+  const op = up.diff.find(o => /short_description$/.test(o.path));
+  expect(op, JSON.stringify(up.diff)).to.include({ op: 'replace', value: 'S14 ' + bru.getVar('s14_run') + ' audit timeline, updated' });
 });
 test('no diff is masked for these entries (the incident type has no secret property)', () => [pub, cr, up].forEach(e => {
   expect(e.diff_redacted, e.action).to.eql(false);
@@ -3312,7 +3312,7 @@ console.log('S14.24 backfilled:', back.map(e => `${e.action} v${e.version_after}
 const items = N.json().items;
 test('update, create', () => expect(items.map(i => i.action)).to.eql(['update', 'create']));
 test('each by Alice, source user', () => items.forEach(i => { expect(i.actor_id).to.eql(bru.getVar('s14_alice')); expect(i.source).to.eql('user'); }));
-test('the update changed the priority 2 to 1', () => { expect(items[0].before.priority).to.eql(2); expect(items[0].after.priority).to.eql(1); });"""),
+test('the update changed the short description', () => { expect(items[0].before.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline'); expect(items[0].after.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline, updated'); });"""),
         problem_req("S14.27 AC3: agent@tenant-b (Bob) reads the timeline: 403", "GET", audit, "forbidden", 403, auth="bob_token",
                     desc="Bob holds no `audit.read` in tenant B, and the timeline is only ever his own tenant's.",
                     extra="N.noLeak(bru.getVar('s14_rec'), bru.getVar('s14_inc_def'));"),
@@ -3459,8 +3459,7 @@ Onboarding writes the tenant's chain head and its first `audit.seal` start row i
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} rec1",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} rec1"
   }
 }
 """,
@@ -3521,8 +3520,7 @@ The auditor reads the entry of S15.6 until it has a `seq`. Tenant A may have bee
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} rec2",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} rec2"
   }
 }
 """,
@@ -3584,8 +3582,7 @@ ADR-004-E7: the second write after idle is sealed by the run that S15.7's run bo
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} rec3",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} rec3"
   }
 }
 """,
@@ -3647,8 +3644,7 @@ The story's "within about 10 s": the sealer runs every 10 s after a run that sea
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} recb",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} recb"
   }
 }
 """,
@@ -3797,8 +3793,7 @@ Story S15, TICK-420, AC3 (kit TICK-443). Run by docs/acceptance/S15/tools/run-ki
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} idle",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} idle"
   }
 }
 """,
@@ -3948,8 +3943,7 @@ def s16():
                 body=r"""
 {
   "data": {
-    "short_description": "S16 {{s16_run}} incident",
-    "priority": 2
+    "short_description": "S16 {{s16_run}} incident"
   }
 }
 """,
@@ -4313,11 +4307,11 @@ bru.setVar('s11b_demo_v1', String(b.version));
 bru.setVar('s11b_demo_v1_id', b.version_id);
 console.log('S11b.18 demo version', b.version, b.version_id);"""),
         req("S11b.19 AC2: Alice creates an incident: 201, state new", "POST", inc, auth="alice_token",
-            headers=key("i1"), body={"data": {"short_description": "S11b {{s11b_run}} one", "priority": 3}},
+            headers=key("i1"), body={"data": {"short_description": "S11b {{s11b_run}} one"}},
             desc="The pipeline's event sink starts the demo's current version (S11b.18) for it. The clock of AC2 starts here.",
             tests=created + "\nbru.setVar('s11b_i1', b.id);\nbru.setVar('s11b_i1_at', String(Date.now()));\nconsole.log('S11b.19 created', b.number, b.id);"),
         req("S11b.20 AC4: Bob creates an incident in tenant B: 201, state new", "POST", inc, auth="bob_token",
-            headers=key("b1"), body={"data": {"short_description": "S11b {{s11b_run}} tenant B", "priority": 3}},
+            headers=key("b1"), body={"data": {"short_description": "S11b {{s11b_run}} tenant B"}},
             desc="Tenant B has no workflow definition. S11b.28 and S11b.29 read it after tenant A's run has written.",
             tests=created + "\nbru.setVar('s11b_b1', b.id);\nconsole.log('S11b.20 created', b.number, b.id);"),
         req("S11b.21 AC3: the admin publishes v2 while the first run waits: 201", "POST", pub, auth="admin_a_token",
@@ -4339,7 +4333,7 @@ test('state new, version 1', () => {
 });
 test('read within the minute', () => expect(Date.now() - Number(bru.getVar('s11b_i1_at'))).to.be.below(55 * 1000));"""),
         req("S11b.23 AC3: Alice creates a second incident, which starts on v2: 201", "POST", inc, auth="alice_token",
-            headers=key("i2"), body={"data": {"short_description": "S11b {{s11b_run}} two", "priority": 3}},
+            headers=key("i2"), body={"data": {"short_description": "S11b {{s11b_run}} two"}},
             desc="The positive control for AC3: a run that starts after S11b.21 runs version 2 and sets priority 1.",
             tests=created + "\nbru.setVar('s11b_i2', b.id);\nbru.setVar('s11b_i2_at', String(Date.now()));"),
         req("S11b.24 AC2: about a minute later the first incident is in_progress", "GET", inc + "/{{s11b_i1}}", auth="alice_token",

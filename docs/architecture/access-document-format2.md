@@ -30,6 +30,25 @@ grants nothing else:
   There is no SQL form: `CompileOp(transition)` is `false`, and `Allows` denies
   the op because it has no target.
 
+A policy that grants `write` may list the fields it lets its subject write
+(ADR-010-A7, TICK-1550). With no `fields` it grants every field:
+
+```json
+{"name": "own_new", "ops": ["read", "write"], "fields": ["short_description", "description"],
+ "when": {"all": [{"ref": "is_requester"}, {"cmp": {"column": "state", "op": "eq", "values": ["new"]}}]}}
+```
+
+- Only a policy with `write` has it; it is not empty and repeats no name. The
+  publish check, `acl_versions_rules_check` and the planner (which voids the
+  policy) all refuse a malformed list. The route and onboarding also refuse a
+  name that is not a top-level schema property (`field`).
+- `fields` is never part of the row check, of a read or of SQL: `Allows` and
+  `CompileOp` answer the same with and without it. What it does to a write is in
+  [record-acl.md](record-acl.md#write-fields-adr-010-a7).
+- A binary from before TICK-1550 cannot read a stored document that has
+  `fields` and fails closed on it, so upgrade every `nava-core` before running
+  `reconcile-default-acl`.
+
 Masks are not part of the document. They stay in their own column, unchanged.
 
 ```mermaid

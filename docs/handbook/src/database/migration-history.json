@@ -1852,6 +1852,10 @@
     {
       "file": "20261211070200_records_dormant_data.sql",
       "on_main": false
+    },
+    {
+      "file": "20261213080000_acl_policy_fields.sql",
+      "on_main": false
     }
   ]
 }

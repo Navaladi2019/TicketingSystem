@@ -293,6 +293,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 			states = coupled.def.States.States
 		}
 		fieldProblems := authz.CheckMaskFields(prep.MaskList, props)
+		fieldProblems = append(fieldProblems, prep.CheckFields(props)...)
 		fieldProblems = append(fieldProblems, prep.CheckTargets(states)...)
 		scope, err := authz.NotInTenant(ctx, tx, prep.Refs)
 		if err != nil {

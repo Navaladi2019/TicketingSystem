@@ -152,7 +152,7 @@ func (p *Pipeline) AddLink(ctx context.Context, tx pgx.Tx, cmd LinkCommand) (Lin
 	if err != nil {
 		return Link{}, err
 	}
-	if err := p.authz.CanWrite(ctx, tx, cmd.Actor, src.EntityKey, &srcRow, &srcRow); err != nil {
+	if err := p.authz.CanWrite(ctx, tx, cmd.Actor, src.EntityKey, &srcRow, &srcRow, nil); err != nil {
 		return Link{}, err
 	}
 	var fields []metadata.FieldError
