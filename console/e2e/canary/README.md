@@ -112,9 +112,11 @@ turns the walk red until `downloadText` learns to read it.
 run by the `console_e2e` stack case through `make console-e2e-stack`) walks every registered screen on the real stack.
 `real-stack.ts` is its `CanaryStack`. Through the public API, as tenant A's admin, it publishes the engine's canary
 type (`portal_canary`, `portal_canary_firefox` or `portal_canary_webkit`, a new version each run, titled with the run's
-canary). It then puts an access policy on the type whose mask hides `secret` from every reader, the admin included;
-only the admin may write it. It creates a record whose requester is `requester-emea@tenant-a.test`, routed to one of
-the admin's groups, and changes `visible` and `secret` (history and audit). It adds a public comment with CANARY-V,
+canary). It then puts an access policy on the type whose mask hides `secret` from everyone but a separate writer
+(`alice@tenant-a.test`), the admin included. The writer is the mask's only reader and writer: the API refuses a mask
+writer who cannot read the field (R3) and an id from outside the tenant. As the writer, it creates a record whose
+requester is `requester-emea@tenant-a.test`, routed to one of the admin's groups, and changes `visible` and `secret`
+(history and audit). It adds a public comment with CANARY-V,
 and creates a second record with no group for the No group view. The portal screens are walked as the requester. The
 workspace and admin screens, the audit diff and both export bodies are walked as the admin, each signed in through
 Keycloak.

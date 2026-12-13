@@ -1,7 +1,8 @@
 // The canary stack on the real stack (TICK-1470, TICK-1389, ADR-013 D5, CI-C5): nava-core and Keycloak at CONSOLE_URL.
 // Through the public API, as tenant A's seeded admin, it publishes a canary type of its own whose access policy
-// masks `secret` from every reader, the admin included (the admin may still write it, so the seed can put CANARY-M
-// there), then creates a record the requester can open (CANARY-M in `secret`, CANARY-V in `visible`) routed to the
+// masks `secret` from everyone but a separate writer (alice), the admin included: the writer is the mask's only
+// reader and writer (the API refuses a writer who cannot read, rule R3, and an id outside the tenant). As the writer
+// it then creates a record the requester can open (CANARY-M in `secret`, CANARY-V in `visible`) routed to the
 // admin's group, so it is in the admin's queue, changes both fields so they are in the history and the audit log,
 // and adds a public comment with CANARY-V. A second record with no group carries the same values for the No group
 // view. Re-running it works: the type is published again, a new version, and the records are new.
@@ -20,12 +21,12 @@ export const REAL_TYPE = "portal_canary"
  */
 export const realType = (engine: string) => (engine === "chromium" ? REAL_TYPE : `${REAL_TYPE}_${engine}`)
 
-/** A principal id no user has: the mask's only reader, so every real user is masked. */
-const NO_READER = "00000000-0000-4000-8000-00000000c0de"
 
 const env = (k: string, d: string) => process.env[k] ?? d
 const ADMIN = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), password: env("NAVA_ADMIN_PASSWORD", "dev-only-admin-a") }
 const REQUESTER = { username: env("NAVA_REQUESTER_USER", "requester-emea@tenant-a.test"), password: env("NAVA_REQUESTER_PASSWORD", "dev-only-requester-emea") }
+/** The mask's only reader and writer: it writes CANARY-M; neither user who walks the screens is it. */
+const WRITER = { username: env("NAVA_CANARY_WRITER_USER", "alice@tenant-a.test"), password: env("NAVA_CANARY_WRITER_PASSWORD", "dev-only-alice") }
 
 interface Reply {
   status: number
@@ -47,7 +48,8 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
   let adminId = ""
   let adminGroup = ""
   let requesterId = ""
-  let tokens: { admin: string; requester: string } | undefined
+  let writerId = ""
+  let tokens: { admin: string; requester: string; writer: string } | undefined
 
   let ctx: APIRequestContext | undefined
   const http = async () => (ctx ??= await request.newContext())
@@ -70,7 +72,7 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
     return { status: res.status(), text, json: () => JSON.parse(text), etag: res.headers()["etag"] ?? null }
   }
   const must = (r: Reply, want: number[], what: string) => {
-    if (!want.includes(r.status)) throw new Error(`canary seed: ${what} = ${r.status} ${r.text.slice(0, 300)}`)
+    if (!want.includes(r.status)) throw new Error(`canary seed: ${what} = ${r.status} ${r.text.slice(0, 1200)}`)
     return r
   }
 
@@ -101,16 +103,18 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
     const user = (id: string) => ({ users: [id] })
     const policies = [
       { name: "canary_admin", ops: ["read", "write", "internal"], when: { member_of: { users: [adminId] } } },
+      { name: "canary_writer", ops: ["read", "write"], when: { member_of: { users: [writerId] } } },
       { name: "canary_requester", ops: ["read", "write"], when: { cmp: { column: "requester_id", op: "eq", caller: "self" } } },
     ]
-    const body = { rules: { format: 2, conditions: [], policies }, masks: masked ? [{ field: c.maskedKey, read: user(NO_READER), write: user(adminId) }] : [] }
+    const body = { rules: { format: 2, conditions: [], policies }, masks: masked ? [{ field: c.maskedKey, read: user(writerId), write: user(writerId) }] : [] }
     must(await call(tokens!.admin, "PUT", `/api/v1/entity-types/${c.type}/access`, body, { "if-match": cur.status === 200 ? (cur.etag ?? 'W/"0"') : 'W/"0"' }), [200], "PUT access")
   }
 
   return {
     async seed(c) {
       canary = c
-      tokens = { admin: await token(ADMIN), requester: await token(REQUESTER) }
+      tokens = { admin: await token(ADMIN), requester: await token(REQUESTER), writer: await token(WRITER) }
+      writerId = (must(await call(tokens.writer, "GET", "/api/v1/me"), [200], "GET me writer").json() as { user_id: string }).user_id
       const me = must(await call(tokens.admin, "GET", "/api/v1/me"), [200], "GET me admin").json() as { user_id: string; groups?: string[]; group_paths?: { id: string; path: string }[] }
       adminId = me.user_id
       // The record is routed to one of the admin's groups, so the admin's queue (My groups) lists it.
@@ -128,12 +132,13 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
       }
       await putAccess(true)
 
-      // Created with "before", then changed, so both fields are in the history and the audit diff.
+      // Created with "before", then changed, so both fields are in the history and the audit diff. The writer does both:
+      // it is the only one the mask lets write `secret`.
       const make = async (group: string | undefined) => {
-        const rec = must(await call(tokens!.admin, "POST", `/api/v1/records/${c.type}`, { data: { title: c.visible, [c.visibleKey]: "before", [c.maskedKey]: "before", requester: requesterId, ...(group ? { assignment_group: group } : {}) } }), [201], "create record")
+        const rec = must(await call(tokens!.writer, "POST", `/api/v1/records/${c.type}`, { data: { title: c.visible, [c.visibleKey]: "before", [c.maskedKey]: "before", requester: requesterId, ...(group ? { assignment_group: group } : {}) } }), [201], "create record")
         const id = (rec.json() as { id: string }).id
-        const upd = must(await call(tokens!.admin, "GET", `/api/v1/records/${c.type}/${id}`), [200], "GET record")
-        must(await call(tokens!.admin, "PATCH", `/api/v1/records/${c.type}/${id}`, { data: { [c.visibleKey]: c.visible, [c.maskedKey]: c.masked } }, { "if-match": upd.etag ?? "" }), [200], "change the record")
+        const upd = must(await call(tokens!.writer, "GET", `/api/v1/records/${c.type}/${id}`), [200], "GET record")
+        must(await call(tokens!.writer, "PATCH", `/api/v1/records/${c.type}/${id}`, { data: { [c.visibleKey]: c.visible, [c.maskedKey]: c.masked } }, { "if-match": upd.etag ?? "" }), [200], "change the record")
         return id
       }
       // The route's own id is the record's: the walk opens /portal/requests/<type>/<id> and /workspace/tickets/<type>/<id>.
