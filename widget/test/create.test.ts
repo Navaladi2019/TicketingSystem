@@ -178,7 +178,8 @@ test("create: a network failure shows the error, keeps the data and the key on r
   control(el, "Applicant").value = "Ada";
   submit(el);
   await settle();
-  assert.equal(parts(el.shadowRoot, "error")[0]!.textContent, "network down");
+  // Fixed text, never the engine message (it can quote the host's token).
+  assert.equal(parts(el.shadowRoot, "error")[0]!.textContent, "The request could not be completed.");
   submit(el);
   await settle();
   assert.equal(key(posts[0]!), key(posts[1]!));

@@ -4,13 +4,15 @@ section: operations
 status: delivered
 sources: [widget/README.md, widget/package.json, widget/src, widget/scripts/build.mjs, forms-core/src/index.ts, make/widget.mk, scripts/ci/widget-changed.sh, internal/embedbundle/embedbundle.go, examples/host-app/README.md, examples/host-app/pkce.js, examples/host-app/server.mjs, tools/ci/cisteps/required.yaml, .github/workflows/ci.yml, deploy/compose/test/cases/widget_e2e.sh, docs/quality/widget-browser-tests.md, docs/acceptance/S26/README.md]
 adrs: [ADR-007, ADR-007-A1]
-stories: [S26, S23, S25, S47]
+stories: [S26, S23, S25, S47, S51]
 operations: [getEmbeddingClient, putEmbeddingClient, listRecords, getRecord, createRecord]
 packages: [widget, examples/host-app, internal/embedbundle]
 evidence: [docs/acceptance/S26/README.md, docs/acceptance/S26/evidence/result.txt]
 ---
 
 How a **host app** (your own web page on your own origin) shows a tenant's records with the `<nava-records>` web component. The host app must already be registered by the operator and switched on by the tenant admin: see [Registering a host app](host-apps.md). Delivered by [S26](../stories/s26.md).
+
+This page is widget v1 (`/embed/v1/`). The requester's own screens are widget v2 (`/embed/v2/`): see [Embedding the requester screens](requester-widget.md). `<nava-records>` is in both.
 
 ## The snippet
 
@@ -133,7 +135,7 @@ Anything else is not shown on create. If such a field is **required**, the form 
 
 ## The `widget` CI job and its tests
 
-The `widget` job in `.github/workflows/ci.yml` (TICK-832, TICK-836) runs on the Node in `widget/.nvmrc`. Its four steps are pinned in `tools/ci/cisteps/required.yaml`, so none can be dropped quietly:
+The `widget` job in `.github/workflows/ci.yml` (TICK-832, TICK-836) runs on the Node in `widget/.nvmrc`. Its four v1 steps are pinned in `tools/ci/cisteps/required.yaml`, so none can be dropped quietly ([S51](requester-widget.md#tests) adds two more, not pinned):
 
 1. `make widget-lint`: type-check (the browser tests included) and the no-eval lint (D8).
 2. `make widget-test`: unit tests on a fake DOM, and the `forms-core` tests.

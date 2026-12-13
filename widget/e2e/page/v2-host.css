@@ -1,0 +1,2 @@
+:root { --nava-color-accent: rgb(255, 0, 0); --nava-color-on-accent: rgb(255, 255, 255); }
+nava-raise::part(primary) { font-style: italic; }

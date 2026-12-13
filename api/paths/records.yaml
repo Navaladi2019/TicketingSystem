@@ -20,6 +20,16 @@ paths:
         A sort on `assignee`, `requester` or `assignment_group` is allowed but
         is outside that target and may pay for a `Sort`; filtering on those
         columns stays index-ordered through the access-path indexes.
+        `filter[<property>][empty]=true` lists the records whose column is
+        empty (`IS NULL`), on a property mapped to the assignment group, the
+        assignee or the requester, and on nothing else (ADR-013-A2): `state`, a
+        `data` property or an unknown property is 400 `validation_failed`
+        (pointer `/filter/<property>`, rule `operator`, or `unknown`), and so is
+        any value but `true` (rule `type`). A masked property is 400
+        `masked_field` as for any filter, whether or not a record matches. It is
+        ANDed with the ACL and the other filters; with `[eq]` or `[in]` on the
+        same property it matches nothing. The sort order is unchanged. A
+        `cursor` of the unfiltered list is 400 `invalid_cursor`.
         A filter on a `data` property is checked in this order (ADR-006 D6):
         masked is 400 `masked_field`; not flagged `x-nava-filterable` in the
         entity type is 400 `field_not_filterable`; flagged but still being

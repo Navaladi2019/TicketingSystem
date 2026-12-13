@@ -27,7 +27,7 @@ This table is the intent. What is built is in the next section. The three record
 
 ## Intent and delivered
 
-Checked against `main` on 2026-11-13. "Delivered" means it works on `main`. Nothing is described as working unless it is in the "Delivered on `main`" column.
+Checked against `main` on 2026-12-11. "Delivered" means it works on `main`. Nothing is described as working unless it is in the "Delivered on `main`" column.
 
 | Capability | Delivered on `main` | Not built yet |
 |---|---|---|
@@ -39,12 +39,12 @@ Checked against `main` on 2026-11-13. "Delivered" means it works on `main`. Noth
 | Tenants, groups and users | An operator onboards a tenant with one command, `nava-operator tenant create` ([S62](../stories/s62.md)), or one API call ([S4](../stories/s4.md), [tour step 1](../tour/01-onboard-a-tenant.md)). Groups, users and organisation units arrive as a sync from the identity provider and apply within 10 minutes ([S5](../stories/s5.md), tour steps [3](../tour/03-create-groups.md), [4](../tour/04-add-users-to-groups.md) and [5](../tour/05-organisation-units.md)). | A platform API to manage groups and users. |
 | Tenant isolation | A query without the right tenant returns nothing ([S2](../stories/s2.md)). | |
 | Audit log and export | One audit log, hash-chained per tenant, and a filtered export an auditor can verify offline ([S13](../stories/s13.md), [S16](../stories/s16.md), [tour step 10](../tour/10-audit.md), [audit](../database/audit.md)). | |
-| User interface | | The platform is API only, at `/api/v1`. The embeddable UI widget is not built. |
-| Embedding SDK | | A headless API and SDK. The embedding RFC (TICK-786) comes first. |
+| User interface | A web [console](../system/console.md) with a [requester portal](../system/console-portal.md), a [widget](../operations/embedding.md) that shows records on another company's page, and the [requester's screens on another company's page](../operations/requester-widget.md) ([S51](../stories/s51.md)). | The console's workspace (S48) and admin (S49) areas. |
+| Embedding SDK | A [TypeScript SDK](../operations/sdk.md) over the API. | |
 
 ## Embedding
 
-Other applications will embed the platform in two ways, and both are decided: a ready-made UI widget the host application drops into its own pages, and a headless API and SDK the host builds its own screens on. Neither exists yet. How a host authenticates, themes the widget and scopes it to a tenant is for the embedding RFC (TICK-786).
+Other applications embed the platform in two ways: a ready-made [UI widget](../operations/embedding.md) the host application drops into its own pages, and the API and [SDK](../operations/sdk.md), on which the host builds its own screens. How a host signs users in, styles the widget and stays within its tenant is decided in [ADR-007](../adr/adr-007.md) and [ADR-007-A2](../adr/adr-007-a2.md).
 
 ## Who uses it
 
@@ -52,7 +52,7 @@ Other applications will embed the platform in two ways, and both are decided: a 
 |---|---|
 | Tenant end users | Create, update and view the history of records: agents, underwriters, case officers, applicants. |
 | Tenant administrators | Define record types, fields, access rules and workflows for their tenant. |
-| Host applications | Will embed the platform through the widget or the API and SDK (not built yet). |
+| Host applications | Embed the platform through the widget, or the API and SDK. |
 | Platform operators | Onboard tenants, run the platform, answer audits. |
 
 ## Read next

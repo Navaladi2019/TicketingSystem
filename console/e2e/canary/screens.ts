@@ -132,3 +132,12 @@ registerScreen(
 // - /admin/types/$key/edit: the type's definition, not a record.
 // - /admin/types/$key/access: the policy's rules, mask field names and group ids, and an explainer that reads no record's data.
 // - the States and Versions tabs of the type page: the state model and version numbers.
+// S76 (ADR-013-A2): the No group view lists the canary record by its summary (CANARY-V), and never the masked key.
+registerScreen(
+  "workspace: queue, No group view (S76)",
+  () => "/workspace?view=none",
+  async (page, c) => {
+    await expect(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true", { timeout: 5_000 })
+    await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)

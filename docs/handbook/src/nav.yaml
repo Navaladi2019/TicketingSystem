@@ -323,6 +323,8 @@
             label: "A5: a selective text filter drives the region count (driver F)"
           - page: adr/adr-010-a6.md
             label: "A6: the transition rule op (allow-only, Go-only)"
+          - page: adr/adr-010-a7.md
+            label: "A7: a field allow-list on write rules"
           - page: adr/adr-010-e1.md
             label: "E1: CI-6 SQL text equal up to two named rewrites"
           - page: adr/adr-010-e2.md
@@ -462,6 +464,8 @@
             label: "Fulfiller workspace"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
+          - page: stories/s51.md
+            label: "Requester screens on your own site (in progress)"
           - page: stories/s54.md
             label: "Form layout of a record type"
           - page: stories/s57.md
@@ -472,6 +476,8 @@
             label: "Onboard a tenant with one command"
           - page: stories/s68.md
             label: "Group sync ignores outside users"
+          - page: stories/s76.md
+            label: "The No group queue"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md
@@ -492,6 +498,8 @@
       label: "Registering a host backend"
     - page: operations/embedding.md
       label: "Embedding records in your app"
+    - page: operations/requester-widget.md
+      label: "Embedding the requester screens"
     - page: operations/observability.md
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md

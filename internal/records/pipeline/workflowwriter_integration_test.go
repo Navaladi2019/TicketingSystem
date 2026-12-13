@@ -27,6 +27,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline/eventsink"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
@@ -566,5 +567,49 @@ func TestWaitTracker_WaitCommitsFirstThenAWriteSignalsTheRun(t *testing.T) {
 	}
 	if got := signalsTo(t, e, f.id, run); len(got) != 1 {
 		t.Fatalf("%d signals to the waiting run after the write, want 1", len(got))
+	}
+}
+
+// ADR-013-A2 test 7 (A2-5): a workflow that sets a removed group, or another
+// tenant's group, is refused the same way: a validation rejection the
+// interpreter does not retry (one attempt), and the ticket is unchanged.
+func TestWorkflowWriter_RemovedOrForeignGroupIsValidation(t *testing.T) {
+	e := migrated(t)
+	f := seedTenantWith(t, e, aclDefinition())
+	other := seedTenantWith(t, e, aclDefinition())
+	w := newWorker(t, e)
+	removed, foreign := uuid.New(), uuid.New()
+	mustExec(t, e.super, `INSERT INTO groups (tenant_id, id, keycloak_group_id, path, deleted_at) VALUES ($1, $2, $3, $4, now())`,
+		f.id, removed, "kc-"+removed.String(), "/t/"+f.id.String()+"/gone")
+	mustExec(t, e.super, `INSERT INTO groups (tenant_id, id, keycloak_group_id, path) VALUES ($1, $2, $3, $4)`,
+		other.id, foreign, "kc-"+foreign.String(), "/t/"+other.id.String()+"/theirs")
+	res, err := write(context.Background(), e, newPipeline(e, nil), f.id, pipeline.Command{
+		Op: pipeline.OpCreate, EntityKey: aclKey, Data: map[string]any{"title": "printer"}, Actor: f.principal, Source: pipeline.SourceUser})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	run, _ := openRun(t, e, f, res.RecordID, false)
+	cause := seedCauseRow(t, e, f.id, run, uuid.New(), 0, time.Now())
+	before := len(historyOf(t, e, f.id, res.RecordID))
+	for name, group := range map[string]uuid.UUID{"removed group": removed, "another tenant's group": foreign} {
+		t.Run(name, func(t *testing.T) {
+			attempts := 0
+			err := asRun(t, f.id, run, func(ctx context.Context) error {
+				attempts++
+				return w.writer.Write(ctx, f.id, res.RecordID, uuid.New(), cause, "k-"+name, map[string]any{"group": group.String()})
+			})
+			if !errors.Is(err, interp.ErrValidation) {
+				t.Fatalf("Write = %v, want interp.ErrValidation (not retried)", err)
+			}
+			if attempts != 1 {
+				t.Errorf("attempts = %d, want 1", attempts)
+			}
+		})
+	}
+	if got := versionOf(t, e, res.RecordID); got != res.Version {
+		t.Errorf("record at version %d, want %d: the ticket must be unchanged", got, res.Version)
+	}
+	if got := len(historyOf(t, e, f.id, res.RecordID)); got != before {
+		t.Errorf("%d history entries, want %d", got, before)
 	}
 }
