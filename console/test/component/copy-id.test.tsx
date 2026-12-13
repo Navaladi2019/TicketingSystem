@@ -151,4 +151,28 @@ describe("Copy id", () => {
     await expect.poll(() => said(target.element())).toBe("Clipboard is not available")
     expect(document.body.textContent).not.toContain("Copied")
   })
+
+  it("two quick clicks with the writes finishing out of order: the last click's result shows", async () => {
+    const finish: Array<(ok: boolean) => void> = []
+    clipboard().mockImplementation(() => new Promise<void>((resolve, reject) => finish.push((ok) => (ok ? resolve() : reject(new Error("late"))))))
+    await portal()
+    const target = button("request-comments", "Grace Hopper")
+    await target.click()
+    await target.click()
+    await expect.poll(() => finish.length).toBe(2)
+    finish[1]!(true) // the second write succeeds first
+    await expect.poll(() => said(target.element())).toBe("Copied")
+    finish[0]!(false) // the first, slower write fails afterwards: it must not replace the result
+    await new Promise((r) => setTimeout(r, 100))
+    expect(said(target.element())).toBe("Copied")
+  })
+
+  it("history: the button follows the actor's name, before the rest of the sentence", async () => {
+    await portal()
+    await expect.element(button("request-history", "Ada Lovelace")).toBeVisible()
+    const first = rows("request-history")[1]!
+    expect(first.textContent).toMatch(/^Ada Lovelace.*changed Assignee/)
+    expect(first.firstElementChild!.tagName).toBe("SPAN")
+    expect(first.children[1]!.querySelector("button")).not.toBeNull()
+  })
 })

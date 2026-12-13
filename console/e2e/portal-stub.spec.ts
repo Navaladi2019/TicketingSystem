@@ -104,7 +104,11 @@ test("CI-C8 portal journey (stub): raise, my requests, open, comment; double cli
 test("CI-C7 portal: raise by keyboard alone", async ({ guard }) => {
   test.slow()
   const s = await begin(guard)
+  // Wait for the capabilities answer before leaving: WebKit reports a request cut short by the next navigation as a
+  // page error ("due to access control checks").
+  const capabilities = guard.page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/entity-types/incident/capabilities")
   await guard.page.goto(s.url + "/portal")
   await expect(guard.page.getByTestId("account-menu")).toBeVisible()
+  await capabilities
   await keyboardRaise(guard, s.url, "From the keyboard")
 })
