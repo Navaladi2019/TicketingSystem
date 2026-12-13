@@ -4,9 +4,9 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3]
+adrs: [ADR-001, ADR-001-E3, ADR-017]
 invariants: [I1, I3]
-stories: [S2]
+stories: [S2, S68]
 tables: [records, outbox, tenants, tenant_identity_binding]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
 tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant]
@@ -61,7 +61,9 @@ roles):
   So `nava_purge` selects and deletes expired rows of every tenant.
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the
   onboarding and group-sync policies (for example the tenant is `provisioning`,
-  or its group is tombstoned).
+  or its group is tombstoned). For group sync on `principals` it adds
+  `kind <> 'external'`, which hides outside users
+  ([S68](../stories/s68.md)).
   The policy gate also checks each policy's mode. Every platform policy must
   be PERMISSIVE unless it is listed in `catalog.RestrictivePolicies()` (empty
   today; CTO sign-off to change). A RESTRICTIVE policy that turns PERMISSIVE

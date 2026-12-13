@@ -1,0 +1,20 @@
+meta {
+  name: S46.16 Groups with a query parameter: 400
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{core_url}}/api/v1/groups?q=x
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

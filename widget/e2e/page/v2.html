@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- The v2 host page (TICK-1408): same strict CSP as index.html. The host themes the widget from :root and ::part() in /v2-host.css. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>nava v2 e2e host</title>
+  <script src="/csp-watch.js"></script>
+  <link rel="stylesheet" href="/v2-host.css">
+  <script type="module" src="/nava-widget.js"></script>
+</head>
+<body>
+  <nava-my-requests id="mine" base-url="" entity="loan_application" href-template="/support/{record_id}"></nava-my-requests>
+  <nava-my-requests id="plain" base-url="" entity="loan_application"></nava-my-requests>
+  <nava-my-requests id="foreign" base-url="" entity="other-tenant"></nava-my-requests>
+  <nava-raise id="raise" base-url="" entity="loan_application"></nava-raise>
+  <script src="/v2-host.js"></script>
+</body>
+</html>

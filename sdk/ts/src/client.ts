@@ -19,11 +19,15 @@ export interface ClientOptions {
 type Scalar = string | number | boolean;
 /** Range bounds for a number or date field (ADR-006 D6): `{ gte: 1, lt: 10 }` becomes `filter[f][gte]=1&filter[f][lt]=10`. */
 export type RangeFilter = Partial<Record<"lt" | "lte" | "gt" | "gte", Scalar>>;
+/** `{ empty: true }` becomes `filter[<property>][empty]=true`: the records whose person or group property is blank. */
+export type EmptyFilter = { empty: true };
 
 export interface ListOptions {
   /** `filter[<property>]=value`; an array becomes `filter[<property>][in]=a,b`; an object of bounds becomes `filter[<property>][gte]=...`. */
-  filter?: Record<string, Scalar | Scalar[] | RangeFilter>;
+  filter?: Record<string, Scalar | Scalar[] | RangeFilter | EmptyFilter>;
   pageSize?: number;
+  /** `sort=<property>` or `sort=-<property>` (descending); the default is `-updated_at`. */
+  sort?: string;
   /** Start after this cursor (`listPage` only; `list` follows cursors itself). */
   cursor?: string;
 }
@@ -40,9 +44,13 @@ export type EntityTypeList = components["schemas"]["EntityTypeList"];
 export type Capabilities = components["schemas"]["Capabilities"];
 export type Comment = components["schemas"]["Comment"];
 export type CommentList = components["schemas"]["CommentList"];
+export type RecordChange = components["schemas"]["RecordChange"];
+export type RecordTransition = components["schemas"]["RecordTransition"];
+export type RecordTransitioned = components["schemas"]["RecordTransitioned"];
 
 export type Me = components["schemas"]["Me"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
+export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
 /** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
 export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
@@ -71,13 +79,18 @@ export interface NavaClient {
     /** The tenant's time zone (tenant admins only: others get a 403 NavaProblem). */
     getTimeZone(): Promise<TenantTimeZone>;
   };
+  groups: {
+    /** Every live group of the tenant, as `{id, path}` (tenant admins only: others get a 403 NavaProblem). */
+    list(): Promise<GroupList>;
+  };
   records: {
     list(type: string, opts?: ListOptions): AsyncIterable<NavaRecord>;
     /** One page, with `next_cursor` and the total: for a UI that pages on demand. */
     listPage(type: string, opts?: ListOptions): Promise<RecordPage>;
     get(type: string, id: string): Promise<{ record: NavaRecord; version: number }>;
     create(type: string, data: Record<string, unknown>, opts?: { idempotencyKey?: string }): Promise<NavaRecord>;
-    update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number }): Promise<NavaRecord>;
+    /** A merge patch on `data` and/or the new `state` (a state change alone sends no `data`). `version` goes in `If-Match`. */
+    update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number; state?: string }): Promise<NavaRecord>;
     /** One page of a record's change history, newest first, shaped by the caller's field masks. */
     history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
     /** A record's comments, oldest first. A caller without the ACL op `internal` gets public comments only. */
@@ -85,6 +98,12 @@ export interface NavaClient {
       list(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<CommentList>;
       /** One `Idempotency-Key` per submission: pass the same key when retrying it. */
       add(type: string, id: string, body: string, opts?: { visibility?: "public" | "internal"; idempotencyKey?: string }): Promise<Comment>;
+    };
+    transitions: {
+      /** The moves the caller may make now, labels in the locale of `acceptLanguage` (text, never markup). Possibly empty. */
+      list(type: string, id: string, opts?: { acceptLanguage?: string }): Promise<RecordTransition[]>;
+      /** Moves the record to `to`. `version` is the one last read; one `Idempotency-Key` per submission (pass the same on a retry). The answer is `{record_id, state, version}` only. */
+      take(type: string, id: string, to: string, opts: { version: number; comment?: string; idempotencyKey?: string }): Promise<RecordTransitioned>;
     };
   };
   audit: {
@@ -101,10 +120,11 @@ export interface NavaClient {
   };
 }
 
-function serializeQuery(q: { limit?: number; cursor?: string; filter?: ListOptions["filter"] }): string {
+function serializeQuery(q: { limit?: number; cursor?: string; sort?: string; filter?: ListOptions["filter"] }): string {
   const p = new URLSearchParams();
   if (q.limit !== undefined) p.append("limit", String(q.limit));
   if (q.cursor !== undefined) p.append("cursor", q.cursor);
+  if (q.sort !== undefined) p.append("sort", q.sort);
   for (const [prop, val] of Object.entries(q.filter ?? {})) {
     if (Array.isArray(val)) p.append(`filter[${prop}][in]`, val.join(","));
     else if (val === null || val === undefined) continue;
@@ -144,7 +164,7 @@ export function createClient(opts: ClientOptions): NavaClient {
   }
 
   async function listPage(type: string, o: ListOptions = {}): Promise<RecordPage> {
-    const q = { limit: o.pageSize, cursor: o.cursor, filter: o.filter };
+    const q = { limit: o.pageSize, cursor: o.cursor, sort: o.sort, filter: o.filter };
     const r = await api.GET("/api/v1/records/{entity}", {
       params: { path: { entity: type } },
       querySerializer: () => serializeQuery(q),
@@ -185,6 +205,11 @@ export function createClient(opts: ClientOptions): NavaClient {
         return check(await api.GET("/api/v1/tenant/settings/time-zone")).data;
       },
     },
+    groups: {
+      async list() {
+        return check(await api.GET("/api/v1/groups")).data;
+      },
+    },
     records: {
       listPage,
 
@@ -217,7 +242,7 @@ export function createClient(opts: ClientOptions): NavaClient {
             path: { entity: type, id },
             header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": globalThis.crypto.randomUUID() },
           },
-          body: { data: patch },
+          body: { ...(o.state !== undefined && Object.keys(patch).length === 0 ? {} : { data: patch }), ...(o.state !== undefined ? { state: o.state } : {}) },
           headers: { "Content-Type": "application/merge-patch+json" },
         });
         return check(r).data;
@@ -241,6 +266,21 @@ export function createClient(opts: ClientOptions): NavaClient {
           const r = await api.POST("/api/v1/records/{entity}/{id}/comments", {
             params: { path: { entity: type, id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
             body: { visibility: o.visibility ?? "public", body },
+          });
+          return check(r).data;
+        },
+      },
+      transitions: {
+        async list(type, id, o = {}) {
+          const r = await api.GET("/api/v1/records/{entity}/{id}/transitions", {
+            params: { path: { entity: type, id }, header: o.acceptLanguage ? { "Accept-Language": o.acceptLanguage } : {} },
+          });
+          return check(r).data;
+        },
+        async take(type, id, to, o) {
+          const r = await api.POST("/api/v1/records/{entity}/{id}/transitions", {
+            params: { path: { entity: type, id }, header: { "If-Match": `W/"${o.version}"`, "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+            body: o.comment === undefined ? { to } : { to, comment: o.comment },
           });
           return check(r).data;
         },

@@ -1838,6 +1838,10 @@
       ]
     },
     {
+      "file": "20261210205000_principals_hide_outside_users.sql",
+      "on_main": false
+    },
+    {
       "file": "20261211070000_entity_definition_versions_categories.sql",
       "on_main": false
     },

@@ -244,7 +244,7 @@ func mapError(err error) error {
 	case errors.As(err, &transition):
 		return fmt.Errorf("%w: transition", interp.ErrIllegalTransition)
 	case errors.As(err, &validation), errors.As(err, &immutable), errors.As(err, &unique), errors.As(err, &idempotency),
-		errors.Is(err, pipeline.ErrInvalidCommand):
+		errors.Is(err, pipeline.ErrInvalidCommand), errors.Is(err, pipeline.ErrAssignmentGroupRemoved):
 		return fmt.Errorf("%w: invalid", interp.ErrValidation)
 	}
 	return fmt.Errorf("recordports: write record: %w", err)

@@ -2,14 +2,14 @@
 title: "11. Host apps: client gate and origin check"
 section: security
 status: delivered
-sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md, docs/adr/ADR-007-A2-requester-widget-v2.md, internal/server/records_transitions.go, internal/tenantsettings/theme/theme.go]
+sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007-A1-org-alias-mandatory.md, internal/platform/clientgate/clientgate.go, internal/platform/cors/cors.go, internal/platform/embedding/embedding.go, internal/platform/ratelimit/ratelimit.go, internal/server/api.go, internal/server/embeddingclients.go, docs/reviews/tick-818-embedding-isolation-tests.md, docs/security/accepted-risks.md, docs/adr/ADR-007-A2-requester-widget-v2.md, internal/server/records_transitions.go, internal/tenantsettings/theme/theme.go, docs/embedding/widget-v2.md, widget/src/v2/base.ts, widget/src/v2/request.ts, widget/src/v2/my-requests.ts, widget/test/v2-security.test.ts, widget/test/v2-request-security.test.ts, internal/embedbundle/embedbundle.go]
 evidence: [docs/acceptance/S23/README.md, docs/reviews/tick-818-embedding-isolation-tests.md]
 adrs: [ADR-007, ADR-007-A1, ADR-007-A2, ADR-001]
 invariants: [I1, I2]
-stories: [S23, S50]
+stories: [S23, S50, S51]
 tables: [embedding_client, embedding_client_registry, tenant_theme]
 packages: [internal/platform/clientgate, internal/platform/cors, internal/platform/embedding, internal/tenancy/isolation]
-tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState]
+tests: [TestFirstPartyPassesWithNoLookupAndNoClient, TestEmptyClientIDIsRefusedNotFirstParty, TestUnknownClientFailsClosed, TestRefusedStates, TestOriginNotListedIsRefused, TestOnlyTheGateSetsTheClient, TestEnabledClientCarriesClientAndShareAndKeepsTenant, TestClientIDComesFromVerifiedAzp, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestCIE2aHostEnabledOnlyInARefusesBEverywhere, TestCIE2bForeignAliasResolvesNoTenant, TestCIE3OriginTricksAreRefusedUnlessExactlyListed, TestCIE3FirstPartyIsNotOriginChecked, TestCIE4RunnerSendsForgedHeadersOnEveryPath, TestTick818AdminACannotReachBsEmbeddingClient, TestCIE16SignInPairIsTheCallersOwn, TestCIE16PutBodyCarryingAnotherTenantsPair, TestCIE16IdPHintReadsNoBindingTable, TestE14, TestClientGateFrontsTheTransitionsRoutes, TestClientGateFrontsTheThemeRead, TestTenantThemeIsolation, TestTenantThemeCorpusRefused, TestTransitionsOfAnotherTenantsRecordAreNotFound, TestTransitionsHonourAMaskOnState, TestEmbedV2CannotTunnelPastAuthn]
 ---
 
 Delivered by [S23](../stories/s23.md).
@@ -80,11 +80,36 @@ Delivered by [S50](../stories/s50.md). The new routes sit behind the same reques
 | Read or write another tenant's theme | `TestTenantThemeIsolation` |
 | Save CSS as a theme value | `TestTenantThemeCorpusRefused`, over the S3 corpus |
 
+## S51: the requester screens on a host page
+
+[S51](../stories/s51.md) (story branch) puts three more of our elements on a host app's page ([how to embed them](../operations/requester-widget.md)). They use the same API, gate and origin list, so the server's boundary did not move. The risk is in the browser: the elements run in the host's page, where any script can read the user's token (RR1, `AR-TICK-792-01`).
+
+**What the host page must do:**
+
+- **A strict CSP and SRI.** The CSP keeps other scripts out, and its `connect-src` limits where a stolen token could go. SRI refuses a changed copy of our script, but does nothing about other scripts, so ADR-007-A2's minimum of one or the other is best read as both.
+- **`getToken` returns a fresh token on each call and never stores one**: not in `localStorage`, `sessionStorage` or a cookie. A token lives 5 minutes or less.
+- **On sign-out or a user switch, set `getToken = undefined`**, then the next user's function.
+
+**What the elements do:**
+
+| Attack or mistake | What happens | Test |
+|---|---|---|
+| Another user signs in while a comment, action or new request waits for a token | It is refused, never sent as the next user, also during the retry after a `401` | `widget/test/v2-request-security.test.ts`, `v2-security.test.ts` |
+| Sign-out while a read is running | The element is already empty; the answer is dropped | `v2-behaviour.test.ts` |
+| HTML in a title, comment, field, label or button name | Shown as text; no element is created | `v2-request-security.test.ts` |
+| A token quoted in an error | `nava-error` and the page get fixed text instead | `v2-security.test.ts` and the browser test of the same name |
+| An `href-template` that runs script, or leaves the site by accident | No link is made | `v2-security.test.ts` and the browser test of the same name |
+| An agent opens the page, so the API sends them work notes | They are not drawn. Comments are always posted as public | `v2-request-security.test.ts` |
+| A commenter passes for staff | Nobody is labelled as staff: "You", the author's name, or "User". A chosen name can still mislead (`AR-TICK-1409-01`) | `v2-request-security.test.ts` |
+| A path under `/embed/v2/` used to reach the API without a token | Refused | `TestEmbedV2CannotTunnelPastAuthn` |
+
+One event outlives a sign-out: `nava-created` still fires if the record was saved, with its ids only.
+
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-792-01,AR-TICK-792-02,AR-TICK-792-03,AR-S23-01,AR-TICK-843-01,AR-TICK-843-02,AR-TICK-843-03,AR-TICK-843-04,AR-TICK-843-05,AR-TICK-1397-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-792-01,AR-TICK-792-02,AR-TICK-792-03,AR-S23-01,AR-TICK-843-01,AR-TICK-843-02,AR-TICK-843-03,AR-TICK-843-04,AR-TICK-843-05,AR-TICK-1397-01,AR-TICK-1409-01 -->
 
-In short: the host page can read the embedded user's token (RR1); the theme's value format is the only control against CSS injection (`AR-TICK-1397-01`); a request with no `Origin` skips the origin check; sub-buckets are per replica (RR4); and the ADR-007-A1 sign-in residuals RR-A1-1 to RR-A1-4 and RR-A1-6 are UX costs (a prompt, a 401 on a first brokered sign-in), never a token for a tenant the user is not in.
+In short: the host page can read the embedded user's token (RR1); the theme's value format is the only control against CSS injection (`AR-TICK-1397-01`); a user who can edit their own name can choose a misleading one, such as "Support", on their comments (`AR-TICK-1409-01`); a request with no `Origin` skips the origin check; sub-buckets are per replica (RR4); and the ADR-007-A1 sign-in residuals RR-A1-1 to RR-A1-4 and RR-A1-6 are UX costs (a prompt, a 401 on a first brokered sign-in), never a token for a tenant the user is not in.
 
 ## Related
 

@@ -18,6 +18,8 @@ deciders: "Solution Architect (author, verdict); Technical Architect (round 1 CH
 
 > **Status: ACCEPTED** on 2026-12-11 by the Solution Architect (TICK-1371, PR #1259). The Technical Architect asked for two blocking text changes and the Security & Multi-Tenancy Reviewer approved. Every point from both is applied, neither asked to re-review, and nothing was contested.
 >
+> **Corrected by [[ADR-013-E6-save-again-after-412]]** (ACCEPTED 2026-12-11): after a `412`, the page saves again once if no field is in conflict (E5-5, test 9). A state of `""` counts as a missing field (E5-3).
+>
 > **Invariants source.** The project description lists no invariants, so this is checked against I1–I9 in [[ADR-001-platform-blueprint]] §1.
 
 ## In plain words

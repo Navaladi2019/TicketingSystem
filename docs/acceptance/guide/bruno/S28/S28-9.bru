@@ -31,7 +31,8 @@ body:json {
           "new",
           "in_progress",
           "resolved",
-          "closed"
+          "closed",
+          "cancelled"
         ],
         "transitions": [
           {
@@ -48,7 +49,24 @@ body:json {
           },
           {
             "from": "resolved",
-            "to": "in_progress"
+            "to": "in_progress",
+            "label": {
+              "en": "Reopen"
+            }
+          },
+          {
+            "from": "new",
+            "to": "cancelled",
+            "label": {
+              "en": "Cancel request"
+            }
+          },
+          {
+            "from": "in_progress",
+            "to": "cancelled",
+            "label": {
+              "en": "Cancel request"
+            }
           }
         ]
       },
@@ -80,7 +98,8 @@ body:json {
               "new",
               "in_progress",
               "resolved",
-              "closed"
+              "closed",
+              "cancelled"
             ],
             "default": "new"
           },

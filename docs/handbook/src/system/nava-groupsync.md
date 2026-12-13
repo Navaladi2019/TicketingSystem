@@ -2,13 +2,13 @@
 title: "nava-groupsync"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-groupsync/main.go, db/grants.yaml, internal/groupsync/apply.go, internal/groupsync/closure.go, internal/groupsync/groupsync.go, internal/identity/keycloak/directory.go, deploy/compose/prometheus/rules/groupsync.yml, docs/data/org-units.md, docs/data/org-unit-closure.md]
-adrs: [ADR-001, ADR-002, ADR-010, ADR-010-A2, ADR-010-E4]
-stories: [S31]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, compose.yaml, cmd/nava-groupsync/main.go, db/grants.yaml, internal/groupsync/apply.go, internal/groupsync/closure.go, internal/groupsync/groupsync.go, internal/identity/keycloak/directory.go, deploy/compose/prometheus/rules/groupsync.yml, docs/data/org-units.md, docs/data/org-unit-closure.md]
+adrs: [ADR-001, ADR-002, ADR-010, ADR-010-A2, ADR-010-E4, ADR-017]
+stories: [S31, S68]
 tables: [org_units, org_unit_members, org_unit_closure]
 packages: [cmd/nava-groupsync, internal/groupsync]
 invariants: [I3]
-tests: [TestE5GroupsyncCannotRekeyGroups, TestTwoSyncersNeverSyncOneTenantConcurrently, TestGroupsyncAccountFloor, TestOrgMembersAndPrimaryWritten, TestOrgUnitWithMembersRemovedAndRevived, TestOrgSubtreeMaxReported, TestClosureFollowsTheTree, TestClosureDriftCheckComparesSetsNotCounts, TestClosureUnrootedUnitIsReported, TestUnderClosureAgreementNestedMovedAndTombstoned, TestChangesSince]
+tests: [TestTICK1510SyncWithOutsideUsers, TestE5GroupsyncCannotRekeyGroups, TestTwoSyncersNeverSyncOneTenantConcurrently, TestGroupsyncAccountFloor, TestOrgMembersAndPrimaryWritten, TestOrgUnitWithMembersRemovedAndRevived, TestOrgSubtreeMaxReported, TestClosureFollowsTheTree, TestClosureDriftCheckComparesSetsNotCounts, TestClosureUnrootedUnitIsReported, TestUnderClosureAgreementNestedMovedAndTombstoned, TestChangesSince]
 ---
 
 Mirrors each tenant's users, groups, memberships and org units under `/t/<tenant_id>/` from Keycloak into the identity tables, every `NAVA_GROUPSYNC_INTERVAL` (default 5m, at most 5m). A principal resolves (`GET /api/v1/me`) only after a cycle has synced it. `--once` runs one cycle and exits.
@@ -38,6 +38,15 @@ signs are the WARN line `group sync: the tenant's admins group was deleted in
 the directory; the tenant has no admin until one is recorded`, or a
 `principals_tombstoned` close to the tenant's number of users in `group sync
 applied`.
+
+## Outside users (S68)
+
+Group sync deals only with people who are in Keycloak: staff and integration
+principals. Row-level security hides `principals` rows of kind `external`
+(outside users, [ADR-017](../adr/adr-017.md)) from `nava_groupsync`, and
+`applyPrincipals` skips any row with no Keycloak id. So an outside user never
+stops a tenant's sync and is never tombstoned by it. No such row can exist yet.
+Policies: [Identity and directory](../database/identity.md#outside-users-and-group-sync-s68).
 
 ## Org units (S31)
 

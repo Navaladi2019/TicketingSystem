@@ -92,6 +92,9 @@ func AllowList() map[string]Policy {
 // schema_backfills_insert_app_pending (PLAN-010 D-10-11, TICK-916) lets the
 // publish transaction insert its tenant's schema backfill job only as a fresh
 // pending row: no counts, never started or finished.
+// principals_groupsync_select, principals_insert and principals_update
+// (ADR-017 D2, TICK-1510) keep outside users (kind external) out of group
+// sync's reach.
 func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
@@ -120,6 +123,8 @@ func pinnedTenantPolicies() map[string]Policy {
 	// tenant that has none, and only that group (migration 20261104191200).
 	active := " AND (tenant_id IN ( SELECT t.id\n   FROM tenants t\n  WHERE (t.state = 'active'::text)))"
 	auditorsPath := " AND (path = (('/t/'::text || (tenant_id)::text) || '/auditors'::text))"
+	// ADR-017 D2 (TICK-1510): a tenant's principals but its outside users.
+	notExternal := "(" + TenantPred("tenant_id") + " AND (kind <> 'external'::text))"
 	auditorsActive := TenantPred("tenant_id") + auditorsPath + active
 	return map[string]Policy{
 		"public.groups.groups_insert_onboard_auditors": {"INSERT", "nava_onboard", "", "(" + auditorsActive +
@@ -133,6 +138,9 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (subject_type = 'tenant_limits'::text))"},
 		"public.audit_log.audit_log_limits_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
 			" AND (subject_type = 'tenant_limits'::text))", ""},
+		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", notExternal, ""},
+		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", notExternal},
+		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", notExternal, notExternal},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +

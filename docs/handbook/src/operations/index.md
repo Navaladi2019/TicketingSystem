@@ -10,7 +10,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | Page | What it covers |
 |---|---|
 | [Local stack](local-stack.md) | Start, stop, reset and seed the stack; what each service is and which ports reach the host |
-| [Go toolchain and setup](go-toolchain.md) | The Go version every module builds with (1.27.4 on the Go 1.27 story branch), what to install to build, test and lint without the stack |
+| [Go toolchain and setup](go-toolchain.md) | The Go version every module builds with (1.27.5), what to install to build, test and lint without the stack |
 | [Unpublished listeners](listeners.md) | Admin endpoints, the onboarding API and the Temporal UI publish no port. How to reach them through a tunnel or `docker compose exec` |
 | [Traces, logs and metrics](observability.md) | OpenObserve and Prometheus: finding a slow or failed request, alert rules, health endpoints |
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
@@ -19,11 +19,12 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
 | [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |
 | [Registering a host backend](host-backends.md) | Register a server-side host backend for one tenant, its one-time secret, switching it on, rotating the secret, retiring it |
+| [Embedding the requester screens](requester-widget.md) | Widget v2: `<nava-my-requests>`, `<nava-raise>` and `<nava-request>` on a company's own page: events, `getToken`, styling, security, frameworks (S51 story branch) |
 | [Embedding records in your app](embedding.md) | The `<nava-records>` snippet, `getToken`, signing in with the pair, the CSP the host needs, SRI, theming, field kinds, and the `widget` CI job (S26 story branch) |
 
 ## Operator tools
 
-- **Tenant onboarding** goes through `nava-onboard`, an internal API that is never published. The request, its validation and how to recover a half-provisioned tenant are in [docs/operator/onboarding.md](../../../operator/onboarding.md). The cursor keyring is in [docs/operator/cursor-keyring.md](../../../operator/cursor-keyring.md).
+- **Tenant onboarding** is `nava-operator tenant create` ([S62](../stories/s62.md)). It calls `nava-onboard`, an internal API that is never published, so open the [tunnel](listeners.md#tunnels) first. Its flags and exit codes, the request, its validation and how to recover a half-provisioned tenant are in [docs/operator/onboarding.md](../../../operator/onboarding.md). The cursor keyring is in [docs/operator/cursor-keyring.md](../../../operator/cursor-keyring.md).
 - **`nava audit verify <file>`** checks an audit export (`nava.audit.export/v1`, JSONL or CSV) with no database and no network. `task build` writes it to `bin/nava`. Its exit codes are a contract: 0 every line verified, 1 tampered (the first failing line is reported), 2 usage error, 3 an erasure entry is not sealed yet, 4 unverifiable, 5 nothing sealed in the window. The audit chain itself is on the [ADR-004 page](../adr/adr-004.md).
 
 ## Commands at a glance

@@ -1,5 +1,6 @@
 import { createClient, NavaProblem } from "@nava/sdk";
 import type { NavaClient } from "@nava/sdk";
+import { BaseElement } from "./ssr.ts";
 import { styleSheet } from "./styles.ts";
 import { renderCreate, renderList, renderRecord } from "./views.ts";
 
@@ -17,7 +18,7 @@ export interface CreatedDetail {
  * Property: getToken (required). Events: nava-created {id, number}, nava-error {NavaProblem}.
  * The element never logs in and never keeps the token: getToken is handed to the SDK, which calls it per request.
  */
-export class NavaRecords extends HTMLElement {
+export class NavaRecords extends BaseElement {
   static observedAttributes = ["base-url", "entity", "view", "record-id"];
 
   #getToken: (() => Promise<string>) | undefined;
@@ -90,7 +91,8 @@ export class NavaRecords extends HTMLElement {
     const problem =
       err instanceof NavaProblem
         ? err
-        : new NavaProblem({ status: 0, code: "client_error", title: "request failed", detail: err instanceof Error ? err.message : String(err) });
+        : // Fixed text: an engine error can quote the host's getToken value (a malformed token in Headers.set), and the host's own message can hold a secret.
+          new NavaProblem({ status: 0, code: "client_error", title: "request failed", detail: "The request could not be completed." });
     this.dispatchEvent(new CustomEvent("nava-error", { detail: problem, bubbles: true, composed: true }));
     return problem;
   }

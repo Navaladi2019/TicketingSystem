@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "target": "ES2022", "module": "ES2022", "moduleResolution": "bundler", "experimentalDecorators": true, "allowJs": true, "outDir": "build/angular", "skipLibCheck": true, "strict": false, "lib": ["ES2022", "DOM"] },
+  "files": ["src/angular/main.ts"],
+  "angularCompilerOptions": { "strictTemplates": false }
+}

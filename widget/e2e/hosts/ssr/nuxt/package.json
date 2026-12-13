@@ -1,0 +1,8 @@
+{
+  "name": "nava-s1-nuxt-ssr",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "nuxt": "3.21.11"
+  }
+}

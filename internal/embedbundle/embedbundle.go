@@ -1,7 +1,9 @@
-// Package embedbundle serves the <nava-records> widget's CDN build from
-// nava-core (ADR-007 D7, plan D-8-8, TICK-837): GET /embed/v1/nava-records.<version>.js
-// and GET /embed/v1/manifest.json with each version's sha384 SRI hash. It is a
-// public static file: no authentication, no tenant, CORS "*" without credentials.
+// Package embedbundle serves the widget's CDN builds from nava-core (ADR-007 D7,
+// plan D-8-8, TICK-837): GET /embed/v1/nava-records.<version>.js and GET
+// /embed/v1/manifest.json with each version's sha384 SRI hash, and next to it the v2
+// single-file module at /embed/v2/nava-widget.<version>.js with /embed/v2/manifest.json
+// (ADR-007-A2 A2-10; v1 stays served for one major version). Both are public static
+// files: no authentication, no tenant, CORS "*" without credentials.
 package embedbundle
 
 import (
@@ -17,8 +19,24 @@ import (
 	"strings"
 )
 
-// Prefix is the URL path the bundle is served under.
-const Prefix = "/embed/v1/"
+// Prefix is the URL path the v1 bundle is served under; PrefixV2 is the v2 module's.
+const (
+	Prefix   = "/embed/v1/"
+	PrefixV2 = "/embed/v2/"
+)
+
+// Route is the fixed access-log route for an owned path: one label per major version, so v1 usage stays visible and cardinality stays fixed.
+func Route(path string) string {
+	if strings.HasPrefix(path, PrefixV2) {
+		return PrefixV2
+	}
+	return Prefix
+}
+
+// Owns reports whether path belongs to the embed bundle (either major version).
+func Owns(path string) bool {
+	return strings.HasPrefix(path, Prefix) || strings.HasPrefix(path, PrefixV2)
+}
 
 //go:embed all:assets
 var assets embed.FS
@@ -30,7 +48,10 @@ func Embedded() fs.FS {
 	return sub
 }
 
-var fileName = regexp.MustCompile(`^nava-records\.([0-9A-Za-z][0-9A-Za-z.+_-]*)\.js$`)
+var (
+	fileName   = regexp.MustCompile(`^nava-records\.([0-9A-Za-z][0-9A-Za-z.+_-]*)\.js$`)
+	fileNameV2 = regexp.MustCompile(`^nava-widget\.([0-9A-Za-z][0-9A-Za-z.+_-]*)\.js$`)
+)
 
 // Version is one manifest entry.
 type Version struct {
@@ -43,23 +64,23 @@ type bundle struct {
 	body []byte
 }
 
-// Handler serves every nava-records.<version>.js at the root of fsys. The
-// hashes are computed once, from the bytes the handler serves.
-func Handler(fsys fs.FS) (http.Handler, error) {
-	entries, err := fs.ReadDir(fsys, ".")
-	if err != nil {
-		return nil, fmt.Errorf("embedbundle: read bundle dir: %w", err)
-	}
+// set is one major version's files and manifest.
+type set struct {
+	files    map[string]bundle
+	manifest []byte
+}
+
+func load(fsys fs.FS, entries []fs.DirEntry, name *regexp.Regexp) (set, error) {
 	files := map[string]bundle{}
 	versions := []Version{}
 	for _, e := range entries {
-		m := fileName.FindStringSubmatch(e.Name())
+		m := name.FindStringSubmatch(e.Name())
 		if e.IsDir() || m == nil {
 			continue
 		}
 		body, err := fs.ReadFile(fsys, e.Name())
 		if err != nil {
-			return nil, fmt.Errorf("embedbundle: read %s: %w", e.Name(), err)
+			return set{}, fmt.Errorf("embedbundle: read %s: %w", e.Name(), err)
 		}
 		sum := sha512.Sum384(body)
 		files[e.Name()] = bundle{body: body}
@@ -70,8 +91,32 @@ func Handler(fsys fs.FS) (http.Handler, error) {
 	manifest, _ := json.Marshal(struct {
 		Versions []Version `json:"versions"`
 	}{versions})
+	return set{files: files, manifest: manifest}, nil
+}
+
+// Handler serves every nava-records.<version>.js at the root of fsys under /embed/v1/
+// and every nava-widget.<version>.js under /embed/v2/. The hashes are computed once,
+// from the bytes the handler serves.
+func Handler(fsys fs.FS) (http.Handler, error) {
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return nil, fmt.Errorf("embedbundle: read bundle dir: %w", err)
+	}
+	v1, err := load(fsys, entries, fileName)
+	if err != nil {
+		return nil, err
+	}
+	v2, err := load(fsys, entries, fileNameV2)
+	if err != nil {
+		return nil, err
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cur := v1
 		name, ok := strings.CutPrefix(r.URL.Path, Prefix)
+		if !ok {
+			cur = v2
+			name, ok = strings.CutPrefix(r.URL.Path, PrefixV2)
+		}
 		var body []byte
 		header := w.Header()
 		switch {
@@ -79,11 +124,11 @@ func Handler(fsys fs.FS) (http.Handler, error) {
 			http.NotFound(w, r)
 			return
 		case name == "manifest.json":
-			body = manifest
+			body = cur.manifest
 			header.Set("Content-Type", "application/json")
 			header.Set("Cache-Control", "public, max-age=300")
 		default:
-			b, found := files[name] // exact names only: "..", "%2e%2e" and subpaths never match
+			b, found := cur.files[name] // exact names only: "..", "%2e%2e" and subpaths never match
 			if !found {
 				http.NotFound(w, r)
 				return

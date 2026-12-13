@@ -107,6 +107,14 @@ test("update sends If-Match from the version and a merge-patch body", async () =
   assert.deepEqual(await c.json(), { data: { x: null } });
 });
 
+test("update sends a state change on its own, or with a data patch", async () => {
+  const h = harness([() => json(200, rec("a", 6)), () => json(200, rec("a", 7))]);
+  await h.client.records.update("incident", "a", {}, { version: 5, state: "resolved" });
+  await h.client.records.update("incident", "a", { x: 1 }, { version: 6, state: "new" });
+  assert.deepEqual(await h.calls[0]!.json(), { state: "resolved" });
+  assert.deepEqual(await h.calls[1]!.json(), { data: { x: 1 }, state: "new" });
+});
+
 test("412 becomes VersionConflict", async () => {
   const h = harness([() => json(412, problem(412, "version_conflict"), { ETag: 'W/"9"' })]);
   await assert.rejects(h.client.records.update("incident", "a", {}, { version: 1 }), (e: unknown) => {
@@ -287,4 +295,56 @@ test("entityTypes.list and capabilities, comments.list and add (one Idempotency-
   assert.match(comments!.url, /\/records\/incident\/r1\/comments$/);
   assert.equal(add!.headers.get("Idempotency-Key"), "k1");
   assert.deepEqual(await add!.json(), { visibility: "public", body: "hi" });
+});
+
+test("transitions.list sends Accept-Language; take sends If-Match, the given Idempotency-Key and {to} only", async () => {
+  const h = harness([
+    () => json(200, [{ to: "in_progress", label: "Reopen" }]),
+    () => json(200, { record_id: "a", state: "in_progress", version: 4 }),
+  ]);
+  const list = await h.client.records.transitions.list("incident", "a", { acceptLanguage: "fr-CA,en;q=0.9" });
+  assert.deepEqual(list, [{ to: "in_progress", label: "Reopen" }]);
+  assert.equal(h.calls[0]!.method, "GET");
+  assert.equal(h.calls[0]!.headers.get("Accept-Language"), "fr-CA,en;q=0.9");
+  const done = await h.client.records.transitions.take("incident", "a", "in_progress", { version: 3, idempotencyKey: "k1" });
+  assert.equal(done.state, "in_progress");
+  const c = h.calls[1]!;
+  assert.equal(c.headers.get("If-Match"), 'W/"3"');
+  assert.equal(c.headers.get("Idempotency-Key"), "k1");
+  assert.deepEqual(await c.json(), { to: "in_progress" });
+});
+
+test("transitions.take: a 403 is a NavaProblem", async () => {
+  const h = harness([() => json(403, problem(403, "forbidden"))]);
+  await assert.rejects(h.client.records.transitions.take("incident", "a", "x", { version: 1 }), (e: unknown) => e instanceof NavaProblem && e.status === 403);
+});
+
+test("listPage sends sort, and a field_not_ready problem carries index_progress", async () => {
+  const h = harness([
+    () => json(200, { items: [], next_cursor: null, total: 0, total_state: "exact" }),
+    () => json(422, problem(422, "field_not_ready", { index_progress: 42 })),
+  ]);
+  await h.client.records.listPage("loan", { sort: "-state" });
+  assert.equal(new URL(h.calls[0]!.url).searchParams.get("sort"), "-state");
+  await assert.rejects(h.client.records.listPage("loan", { filter: { amount: 1 } }), (e: unknown) => {
+    assert.ok(e instanceof NavaProblem);
+    assert.equal(e.code, "field_not_ready");
+    assert.equal(e.indexProgress, 42);
+    return true;
+  });
+});
+
+test("an empty filter sends filter[<prop>][empty]=true", async () => {
+  const h = harness([() => json(200, { items: [], total: 0 })]);
+  await h.client.records.listPage("incident", { filter: { assignment_group: { empty: true }, state: ["new"] } });
+  const u = new URL(h.calls[0]!.url);
+  assert.equal(u.searchParams.get("filter[assignment_group][empty]"), "true");
+  assert.equal(u.searchParams.get("filter[state][in]"), "new");
+});
+
+test("groups.list reads GET /groups and returns items and truncated", async () => {
+  const h = harness([() => json(200, { items: [{ id: "g1", path: "/a" }], truncated: true }), () => json(403, problem(403, "forbidden"))]);
+  assert.deepEqual(await h.client.groups.list(), { items: [{ id: "g1", path: "/a" }], truncated: true });
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/groups");
+  await assert.rejects(h.client.groups.list(), (e) => e instanceof NavaProblem && e.status === 403);
 });

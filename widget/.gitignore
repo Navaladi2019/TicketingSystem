@@ -3,3 +3,9 @@ dist/
 *.tgz
 test-results/
 playwright-report/
+.next/
+.nuxt/
+.output/
+*.tsbuildinfo
+next-env.d.ts
+build/

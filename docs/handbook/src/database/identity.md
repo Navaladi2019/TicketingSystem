@@ -3,9 +3,9 @@ title: "Identity and directory"
 section: database
 status: delivered
 tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group]
-adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1]
-stories: [S24, S46, S58]
-sources: [db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
+adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017]
+stories: [S24, S46, S58, S68]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -71,6 +71,34 @@ only from these rows.
   to the tenant while it is `provisioning`. The two group tables point at the
   tenant's admins and auditors groups. Group sync may delete a pointer only
   once the group it names is tombstoned.
+
+## Outside users and group sync (S68)
+
+[ADR-017](../adr/adr-017.md) will add a third `kind`, `external`: an outside
+user, such as a tenant's customer, who has no Keycloak id. The schema still
+refuses that kind (S69 allows it), but its protection is already in place:
+**group sync cannot see, change or create an outside user.** A row with no
+Keycloak id would stop its tenant's sync, and staff who leave would keep
+their access.
+
+Migration `20261210205000` (TICK-1510) splits the policies on `principals`.
+`T` is the [tenant predicate](rls.md).
+
+| Policy | Command, role | Predicate |
+|---|---|---|
+| `principals_select` | SELECT, `nava_app`, `nava_worker` | `T` |
+| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
+| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
+| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
+
+- The last three are pinned in `internal/db/catalog`, so the migrator fails if
+  one of them changes. `principals_select` is an ordinary tenant policy; a
+  test checks its two roles.
+- The check on UPDATE also refuses turning a member of staff into an outside
+  user. `nava_groupsync` has no UPDATE grant on `kind` either.
+- The API and the workers see every row of their own tenant, as before.
+- Group sync's own query also skips rows with no Keycloak id, so the new
+  program works before the migration runs, and the old one works after it.
 
 ## Diagram
 

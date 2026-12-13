@@ -5,6 +5,8 @@ import { useApi } from "~/api/context"
 import { useT, type Translate } from "~/i18n/i18n"
 import { safeLabel, shortId } from "./names"
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export function chunk<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = []
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
@@ -23,7 +25,8 @@ export function nameOrFallback(t: Translate, id: string, name: string | null | u
 export function usePrincipalNames(ids: readonly string[], tenantId: string) {
   const api = useApi()
   const t = useT()
-  const unique = [...new Set(ids)].sort()
+  // Only UUIDs are looked up: a tenant's free text in a person-named property never goes into the URL.
+  const unique = [...new Set(ids.filter((i) => UUID.test(i)))].sort()
   const results = useQueries({
     queries: chunk(unique, PRINCIPALS_MAX_IDS).map((batch) => ({
       // The tenant is part of the key: a switch also clears the cache, but never rely on one guard.

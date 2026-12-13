@@ -28,11 +28,18 @@ const (
 //
 // It also adds bindingLookupWorkerMigration (TICK-1070) when fsys lacks it:
 // the gate pins binding_lookup's roles, nava_worker included, and the
-// migration is one ALTER POLICY on a table 00002 creates.
+// migration is one ALTER POLICY on a table 00002 creates. And
+// outsideUsersMigration (TICK-1510), for the pinned principals policies, with
+// the migration that adds the column they test.
 func withCounterPurge(t *testing.T, fsys fs.FS) fs.FS {
 	t.Helper()
 	if _, err := fs.Stat(fsys, bindingLookupWorkerMigration); err != nil {
 		fsys = withMigrationFrom(t, fsys, bindingLookupWorkerMigration)
+	}
+	for _, name := range []string{principalKindMigration, outsideUsersMigration} {
+		if _, err := fs.Stat(fsys, name); err != nil {
+			fsys = withMigrationFrom(t, fsys, name)
+		}
 	}
 	if _, err := fs.Stat(fsys, counterPurgeMigration); err == nil {
 		return fsys

@@ -24,27 +24,31 @@ func TestScannedToolchainIsTheShippedToolchain(t *testing.T) {
 	t.Run("repository", func(t *testing.T) {
 		mustSameGo(t, repoRoot, "")
 	})
+	// The pins under test are the repository's own, so a toolchain bump needs no
+	// edit here (TICK-1518).
+	goVer := pinnedToolchain(t, "go.mod")
+	temporalVer := pinnedToolchain(t, "temporal-server/go.mod")
 	t.Run("copy is green", func(t *testing.T) {
 		mustSameGo(t, goCopy(t), "")
 	})
 	t.Run("nava-relay lowered", func(t *testing.T) {
 		dir := goCopy(t)
 		lower(t, dir, "deploy/compose/nava-relay/Dockerfile", "golang:1.27.3-alpine")
-		mustSameGo(t, dir, "deploy/compose/nava-relay/Dockerfile:2: builds with Go 1.27.3, but go.mod is scanned with toolchain go1.27.4")
+		mustSameGo(t, dir, "deploy/compose/nava-relay/Dockerfile:2: builds with Go 1.27.3, but go.mod is scanned with toolchain go"+goVer)
 	})
 	t.Run("temporal-server lowered", func(t *testing.T) {
 		dir := goCopy(t)
 		lower(t, dir, "temporal-server/Dockerfile", "golang:1.27.3-bookworm")
-		mustSameGo(t, dir, "temporal-server/Dockerfile:3: builds with Go 1.27.3, but temporal-server/go.mod is scanned with toolchain go1.27.4")
+		mustSameGo(t, dir, "temporal-server/Dockerfile:3: builds with Go 1.27.3, but temporal-server/go.mod is scanned with toolchain go"+temporalVer)
 	})
 	t.Run("toolchain raised without the images", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "go.mod", "toolchain go1.27.4", "toolchain go1.27.5")
-		mustSameGo(t, dir, "builds with Go 1.27.4, but go.mod is scanned with toolchain go1.27.5")
+		replaceIn(t, dir, "go.mod", "toolchain go"+goVer, "toolchain go1.99.0")
+		mustSameGo(t, dir, "builds with Go "+goVer+", but go.mod is scanned with toolchain go1.99.0")
 	})
 	t.Run("toolchain line removed", func(t *testing.T) {
 		dir := goCopy(t)
-		replaceIn(t, dir, "temporal-server/go.mod", "toolchain go1.27.4", "")
+		replaceIn(t, dir, "temporal-server/go.mod", "toolchain go"+temporalVer, "")
 		mustSameGo(t, dir, "temporal-server/go.mod: no toolchain line")
 	})
 	t.Run("a later build stage lowered", func(t *testing.T) {
@@ -203,6 +207,19 @@ func TestCLISameGo(t *testing.T) {
 		!strings.Contains(stderr.String(), "git ls-files") {
 		t.Fatalf("exit %d, want 2 (cannot check) outside a git work tree\nstderr:\n%s", code, stderr.String())
 	}
+}
+
+// pinnedToolchain returns the toolchain version of a go.mod of the repository.
+func pinnedToolchain(t *testing.T, goMod string) string {
+	t.Helper()
+	v, err := toolchainOf(filepath.Join(repoRoot, filepath.FromSlash(goMod)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v == "" {
+		t.Fatalf("%s has no toolchain line", goMod)
+	}
+	return v
 }
 
 // mustSameGo runs checkSameGo on dir. With want "" it must find nothing;

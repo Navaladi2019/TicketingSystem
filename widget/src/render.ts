@@ -58,9 +58,18 @@ interface Group {
   fields: Field[];
 }
 
+/** Part-name overrides for one renderCreateForm call (v2 renames `control` to `input`). A name mapped to null gets no part. */
+export type PartMap = Partial<Record<string, string | null>>;
+let partMap: PartMap = {};
+const partOf = (part: string): string | undefined => {
+  const m = partMap[part];
+  return m === undefined ? part : (m ?? undefined);
+};
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, part?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
-  if (part) e.setAttribute("part", part);
+  const p = part === undefined ? undefined : partOf(part);
+  if (p) e.setAttribute("part", p);
   if (text !== undefined) e.textContent = text;
   return e;
 }
@@ -212,7 +221,16 @@ function buildField(name: string, schema: JsonSchema, kind: Kind, required: bool
 }
 
 /** Renders the create form for a published entity-type schema, or refuses with a message when a required field is of a kind v1 cannot show. */
-export function renderCreateForm(schema: JsonSchema): RenderResult {
+export function renderCreateForm(schema: JsonSchema, parts: PartMap = {}): RenderResult {
+  partMap = parts;
+  try {
+    return buildCreateForm(schema, parts);
+  } finally {
+    partMap = {};
+  }
+}
+
+function buildCreateForm(schema: JsonSchema, parts: PartMap): RenderResult {
   if (!isRecord(schema) || typeOf(schema) !== "object" || !isRecord(schema.properties)) {
     return { ok: false, message: "This form cannot be shown: the entity type schema is not an object with properties.", fields: [] };
   }
@@ -253,6 +271,7 @@ export function renderCreateForm(schema: JsonSchema): RenderResult {
           f.errorEl.textContent = "";
           f.errorEl.hidden = true;
           f.control.removeAttribute("aria-invalid");
+          setInvalidPart(f.control, false, parts.invalid ?? undefined);
         }
         const unmatched: FieldError[] = [];
         for (const fe of fields ?? []) {
@@ -264,11 +283,20 @@ export function renderCreateForm(schema: JsonSchema): RenderResult {
           f.errorEl.textContent = fe.rule ?? "Invalid value";
           f.errorEl.hidden = false;
           f.control.setAttribute("aria-invalid", "true");
+          setInvalidPart(f.control, true, parts.invalid ?? undefined);
         }
         return unmatched;
       },
     },
   };
+}
+
+/** v2 only: the `invalid` part is added to an invalid control (parts cannot see attributes). */
+function setInvalidPart(control: HTMLElement, on: boolean, inv: string | undefined): void {
+  if (!inv) return;
+  const names = (control.getAttribute("part") ?? "").split(/\s+/).filter((n) => n && n !== inv);
+  if (on) names.push(inv);
+  control.setAttribute("part", names.join(" "));
 }
 
 function refreshAll(g: Group): void {

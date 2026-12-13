@@ -18,7 +18,7 @@ COPY forms-core ./forms-core
 COPY tokens ./tokens
 COPY console ./console
 RUN cd sdk/ts && npm run build && cd /src/widget && npm run build && npm run check:chunks && cd /src/console && npm run build
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -26,9 +26,11 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY api ./api
 COPY --from=widget /src/widget/dist/cdn/ ./internal/embedbundle/assets/
+COPY --from=widget /src/widget/dist/cdn-v2/ ./internal/embedbundle/assets/
 COPY --from=widget /src/console/dist/ ./internal/consolebundle/assets/
 RUN grep -q 'property="csp-nonce"' internal/consolebundle/assets/index.html
 RUN ls internal/embedbundle/assets/nava-records.*.js
+RUN ls internal/embedbundle/assets/nava-widget.*.js
 RUN CGO_ENABLED=0 go build -trimpath -o /out/nava-core ./cmd/nava-core
 
 FROM alpine:3.22.1
