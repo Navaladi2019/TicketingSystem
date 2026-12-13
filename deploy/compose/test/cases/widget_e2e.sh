@@ -3,8 +3,8 @@
 # The <nava-records> widget against the running stack (TICK-836, PLAN-008 P8-31; ADR-007 D9, I7,
 # RFC-017 CI-E8 for the widget; D-8-14: same-origin through the dev proxy widget/e2e/server.mjs).
 #   1. tools/seed.sh: tenants A and B (idempotent; run alone, the case needs no earlier case).
-#   2. make widget-e2e-stack: Playwright in Chromium, as tenant A's Alice (dev-only seed
-#      password, password-grant token). The view="create" form for incident is submitted; the
+#   2. make widget-e2e-stack: Playwright in Chromium, as tenant A's requester-none (dev-only seed
+#      password, password-grant token; widget/e2e/stack/requester.ts, TICK-1550). The view="create" form for incident is submitted; the
 #      first POST reaches nava-core but the browser loses the answer; the widget's retry of the
 #      same data sends the same Idempotency-Key. The page runs under the CI-E9 CSP.
 #      Also e2e/stack/writable.spec.ts (ADR-010-A7, TICK-1550): as requester-none@tenant-a.test, a

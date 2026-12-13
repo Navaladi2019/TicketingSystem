@@ -7,19 +7,10 @@
 // fields and nothing else. The answer must be a real 200: the widget's fallback, when /capabilities
 // fails, draws every field, so a refused or broken call cannot pass this test.
 import { test, expect, armed, part } from "../fixtures.ts";
-
-const REQUESTER = { username: "requester-none@tenant-a.test", password: "dev-only-requester-none" };
+import { signInAsRequester } from "./requester.ts";
 
 test("a requester's create form shows only Short description and Description (ADR-010-A7)", async ({ page, request }) => {
-  const kc = process.env.KEYCLOAK_URL;
-  expect(kc, "KEYCLOAK_URL is not set (make widget-e2e-stack sets it)").toBeTruthy();
-  const tok = await request.post(`${kc}/realms/${process.env.NAVA_REALM || "nava"}/protocol/openid-connect/token`, {
-    form: { grant_type: "password", client_id: "nava-test", scope: "openid", ...REQUESTER },
-  });
-  expect(tok.status(), "the requester's password-grant token").toBe(200);
-  const token = ((await tok.json()) as { access_token: string }).access_token;
-  // The page's getToken reads /__token: hand it the requester's token instead of Alice's.
-  await page.route("**/__token", (route) => route.fulfill({ status: 200, contentType: "text/plain", body: token }));
+  await signInAsRequester(page, request);
 
   const capabilities: Array<{ status: number; writable: unknown }> = [];
   page.on("response", async (r) => {
@@ -43,7 +34,9 @@ test("a requester's create form shows only Short description and Description (AD
 
   // Top-level fields only: each field wrapper of the form, by its label.
   const labels = page.locator('nava-records [part~="form"] [part~="field"] > [part~="label"]');
-  expect((await labels.allTextContents()).map((t) => t.trim()).sort()).toEqual(["Description", "Short description"]);
+  // A required field's label ends with the "(required)" hint (TICK-1551); the name is before it.
+  const names = (await labels.allTextContents()).map((t) => t.replace(/\s*\(required\)\s*$/, "").trim());
+  expect(names.sort()).toEqual(["Description", "Short description"]);
   for (const hidden of ["Priority", "Assignee", "Assignment group", "Requester", "State"]) {
     await expect(page.getByLabel(hidden, { exact: true }), `${hidden} must not be offered`).toHaveCount(0);
   }
