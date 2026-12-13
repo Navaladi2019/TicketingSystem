@@ -42,7 +42,7 @@ Parts (`::part()`): `root`, `status`, `error`, `form`, `field`, `label`, `contro
 
 ## Create view (ADR-007 D8, D9, I7)
 
-- `view="create"` fetches the published schema through the SDK (`entityTypes.get`), renders it with `renderCreateForm`, and posts through `client.records.create`.
+- `view="create"` fetches the published schema through the SDK (`entityTypes.get`), renders the `writable` fields of `entityTypes.capabilities` with `renderCreateForm`, and posts through `client.records.create`.
 - One `Idempotency-Key` per submission: kept when the same data is sent again after a failure (network error, 5xx, 4xx), new when the data changed or after a record was created. Submit is disabled while a request is in flight, so a double-click sends one request.
 - A 422 puts each error on its field; any other problem (for example 403 `client_not_enabled`) is a page-level alert above the form. The form keeps what the user typed. Every failure also fires `nava-error`; success fires `nava-created` and shows the new number.
 
@@ -83,7 +83,7 @@ document.addEventListener("nava-open", (e) => { e.preventDefault(); router.go(`/
 | Element | Attributes | Behaviour |
 |---|---|---|
 | `<nava-my-requests>` | `base-url`, `entity`, `href-template` (optional, e.g. `/support/{record_id}`) | The caller's own records: `GET /me` then `filter[requester]=<user_id>`. A plain click or Enter on a row fires the cancelable `nava-open`. With `href-template` rows are links, followed unless the host cancels `nava-open`. Ctrl, Cmd, Shift, Alt and middle clicks never fire `nava-open`. The element never touches `location` or `history`. |
-| `<nava-raise>` | `base-url`, `entity` | The create form for one entity type (the host picks the type). Uses `form_schema` when the API sends it, otherwise `schema`. |
+| `<nava-raise>` | `base-url`, `entity` | The create form for one entity type (the host picks the type). Uses `form_schema` when the API sends it, otherwise `schema`, and shows only the fields `GET …/capabilities` lists as `writable` (every field if that call fails; the server still refuses). |
 | `<nava-request>` | `base-url`, `entity`, `record-id` | One request: status, the public timeline (comments and public changes), a comment composer, Details (only the fields the API returned, titled from `form_schema ?? schema`) and the actions from `GET …/transitions`, shown with the server's labels (sent with `Accept-Language` from the browser locale). Fires `nava-commented` and `nava-transitioned`. 403/412 show an inline status message and re-read; 404 shows the not-found state. One column below 640px. No attachments. |
 
 `getToken` is a JS property, never an attribute. Setting a new function while one is set only replaces it (no reload, a form keeps its input), so an inline function re-created on every host render is fine. Set `getToken = undefined` on sign-out or a user switch: the element clears at once and drops late responses; the next function loads it fresh. Before every request the SDK calls it for a fresh token; it must return a fresh token on each call and never store one. **The embedding page needs a strict CSP or SRI on the script** (ADR-007-A2 RR1): the host page can read the token.

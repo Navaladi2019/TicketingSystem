@@ -252,6 +252,19 @@ describe("workspace new ticket", () => {
     expect(page.getByLabelText("Assignment group").elements()).toHaveLength(0)
   })
 
+  // ADR-010-A7 rule A7-9: "New ticket" offers what `/capabilities` lists as writable.
+  it.each([
+    ["a requester", ["short_description", "description"], ["Short description", "Description"]],
+    // Requester and Assignee are never typed as ids; the assignment group is a choice of the caller's own groups.
+    ["the service desk", ["short_description", "description", "state", "priority", "requester", "assignee", "assignment_group"], ["Short description", "Description", "State", "Priority", "Assignment group"]],
+    ["a caller with no writable list", undefined, ["Short description", "Description", "State", "Priority"]],
+  ])("shows %s the writable fields only", async (_who, writable, labels) => {
+    const { api } = fakeApi({ ...fulfiller, types: [{ ...FULFILLER_TYPE, writable }] })
+    await renderApp(api, "/workspace/new")
+    await expect.element(page.getByTestId("raise-form")).toBeVisible()
+    expect([...document.querySelectorAll('[data-testid="raise-form"] label')].map((l) => l.textContent!.replace(/\s*\(.*\)$/, ""))).toEqual(labels)
+  })
+
   it("returns to the queue with its filters on cancel", async () => {
     const { api, calls } = fakeApi({ ...fulfiller, records: rows(1) })
     await renderApp(api, "/workspace?states=resolved")
