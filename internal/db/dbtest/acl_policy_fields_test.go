@@ -56,7 +56,7 @@ func TestTick1550ACLPolicyFields(t *testing.T) {
 	}
 }
 
-const policyFieldsBefore = 20261210205000 // the migration before 20261213080000_acl_policy_fields.sql
+const policyFieldsBefore = 20261211070200 // the migration before 20261213080000_acl_policy_fields.sql
 
 // Down makes fields an unknown key again and keeps every other rule; up
 // accepts it again. The CHECK stays validated throughout.
