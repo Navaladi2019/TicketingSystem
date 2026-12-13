@@ -137,6 +137,7 @@ function buildField(name: string, schema: JsonSchema, kind: Kind, required: bool
 
   const label = el("label", "label", title);
   label.setAttribute("for", id);
+  if (required) label.append(el("span", "hint", " (required)"));
 
   if (kind === "object") {
     // One nested level: a fieldset whose fields obey the same kinds and rules.

@@ -105,4 +105,12 @@ for (const [name, form] of Object.entries(FORMS)) {
     assert.equal(findAll(el.shadowRoot, (n) => n.tag === "button").length, 0);
     assert.deepEqual(posts, []);
   });
+
+  // Stitch `Widget / Raise / Requester`: a required field's label carries a visible "(required)" in the muted text colour.
+  test(`${name}: a required field's label shows "(required)", an optional one does not`, async () => {
+    const { el } = await mount(form, { capabilities: caps(REQUESTER) });
+    const labels = findAll(el.shadowRoot, (n) => n.tag === "label");
+    const marks = labels.map((l) => l.children.filter((c: Any) => c.getAttribute("part") === "hint").map((c: Any) => c.textContent));
+    assert.deepEqual(marks, [[" (required)"], []]);
+  });
 }

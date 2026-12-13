@@ -27,6 +27,7 @@ export const CSS_V2 = `
 fieldset[part~="field"] { border: ${tok("border-width-default")} solid ${tok("color-border")}; border-radius: ${tok("radius-md")}; padding: ${tok("space-12")}; }
 [part~="label"] { font-weight: ${tok("font-weight-medium")}; }
 [part~="hint"] { color: ${tok("color-text-2")}; font-size: ${tok("font-size-callout")}; }
+[part~="label"] [part~="hint"] { font-size: inherit; font-weight: normal; }
 [part~="input"] { min-height: 44px; padding: ${tok("space-8")} ${tok("space-12")}; background: ${tok("color-surface")}; color: inherit; font: inherit; border: ${tok("border-width-default")} solid ${tok("color-border-strong")}; border-radius: ${tok("radius-md")}; }
 [part~="input"][type="checkbox"] { min-height: 24px; width: 24px; }
 [part~="invalid"] { border-color: ${tok("color-danger")}; }
