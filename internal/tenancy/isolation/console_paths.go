@@ -30,6 +30,7 @@ func consolePaths() []Path {
 	return []Path{
 		db(PathPrincipals, principalsOtherTenant),
 		db(PathCapabilities, capabilitiesOtherTenant),
+		db(PathGroups, groupsOtherTenant),
 		browser(PathCanaryWalk, "CI-C5 canary: the masked role's walk is green"),
 		browser(PathCanaryMaskRemoved, "CI-C5 canary red path: mask removed turns the walk red"),
 		browser(PathCanaryNotLoaded, "CI-C5 canary red path: record not loaded turns the walk red"),
@@ -50,6 +51,7 @@ func browser(name, title string) Path {
 const (
 	PathPrincipals   = "console: GET /principals resolves no tenant B user or group, as for an unknown id"
 	PathCapabilities = "console: tenant B's key on /capabilities gets the unknown key's 404, byte for byte"
+	PathGroups       = "console: GET /groups lists no tenant B group to tenant A's admin, whatever header or query it forges"
 
 	// The browser canary for field masks (TICK-1379). The two red paths and
 	// the bundle check are permanent: each must keep turning the check red.
@@ -79,6 +81,35 @@ func principalsOtherTenant(ctx context.Context, e *etIso) error {
 	_, other := get(etCallerA, PrincipalB1)
 	if _, unknown := get(etCallerA, NewID); other != unknown {
 		return fmt.Errorf("tenant B's id answers %s, an unknown id %s", other, unknown)
+	}
+	return nil
+}
+
+// groupsOtherTenant (ADR-013-A2 A2-3): tenant A's admin lists tenant A's groups
+// and none of tenant B's, with a forged X-Tenant-Id and tenant_id; tenant B's
+// admin lists its own (the control).
+func groupsOtherTenant(ctx context.Context, e *etIso) error {
+	forged := http.Header{"X-Tenant-Id": {TenantB}}
+	if code, body := e.do(ctx, http.MethodGet, "/api/v1/groups", etCallerBAdmin, "", nil); code != http.StatusOK ||
+		!strings.Contains(body, adminGroupB) || strings.Contains(body, adminGroupA) {
+		return fmt.Errorf("control: tenant B's admin listing its groups = %d %s, want 200 with its own admins group only", code, body)
+	}
+	for _, path := range []string{"/api/v1/groups", "/api/v1/groups?tenant_id=" + TenantB} {
+		code, body := e.do(ctx, http.MethodGet, path, etCallerA, "", forged)
+		if path != "/api/v1/groups" {
+			// A query parameter is refused, never read as a tenant.
+			if code != http.StatusBadRequest || strings.Contains(body, adminGroupB) {
+				return fmt.Errorf("GET %s = %d %s, want 400 with nothing of tenant B", path, code, body)
+			}
+			continue
+		}
+		if code != http.StatusOK || !strings.Contains(body, adminGroupA) || strings.Contains(body, adminGroupB) || strings.Contains(body, GroupB1) {
+			return fmt.Errorf("tenant A's admin with a forged tenant header listing groups = %d %s, want only tenant A's", code, body)
+		}
+	}
+	// A non-admin (tenant B's b1) is refused: the tenant-admin check, not the tenant, decides.
+	if code, body := e.do(ctx, http.MethodGet, "/api/v1/groups", etCallerB, "", nil); code != http.StatusForbidden {
+		return fmt.Errorf("a non-admin listing groups = %d %s, want 403", code, body)
 	}
 	return nil
 }

@@ -28,6 +28,11 @@ export interface WorkspaceStub {
     comments: Comment[]
     /** Properties the policy masks from the caller: out of the record, out of readable and writable (ADR-013-E5). */
     masked: string[]
+    /** The tenant's groups for `GET /groups`; `admin` false answers 403 `forbidden` (ADR-013-A2 A2-3). */
+    groups: { id: string; path: string }[]
+    admin: boolean
+    /** While true the list honours `filter[assignment_group]` (`in` and `[empty]`), as the real API does; off, it ignores the group. */
+    byGroup: boolean
     /** While true every PATCH answers 500 (a save that fails). */
     failPatches: boolean
     /** A second session's save: changes the record and bumps its version. */
@@ -42,6 +47,9 @@ export function workspaceApi(): WorkspaceStub {
     ops: FULFILLER_OPS,
     patches: [],
     failPatches: false,
+    groups: [],
+    admin: false,
+    byGroup: false,
     masked: [],
     comments: [],
     records: Array.from({ length: 30 }, (_, i) => ({
@@ -126,11 +134,24 @@ export function workspaceApi(): WorkspaceStub {
     }
     if (path === "/api/v1/records/incident") {
       const wanted = q.get("filter[state][in]")?.split(",")
-      const matching = ctl.records.filter((r) => !wanted || wanted.includes(String(r.state)))
+      const empty = q.get("filter[assignment_group][empty]")
+      if (empty !== null) {
+        // The real API: a masked property is 400 masked_field, any value but `true` is 400 validation_failed.
+        if (ctl.masked.includes("assignment_group")) return { status: 400, body: problem(400, "masked_field") }
+        if (empty !== "true") return { status: 400, body: problem(400, "validation_failed") }
+      }
+      const inGroups = q.get("filter[assignment_group][in]")?.split(",")
+      const matching = ctl.records.filter((r) => {
+        if (wanted && !wanted.includes(String(r.state))) return false
+        const group = (r.assignment_group as { id: string } | undefined)?.id
+        if (empty === "true") return group === undefined
+        return !ctl.byGroup || !inGroups || (group !== undefined && inGroups.includes(group))
+      })
       const from = Number(q.get("cursor") ?? 0)
       const items = matching.slice(from, from + PAGE)
       return { status: 200, body: { items, ...(from + PAGE < matching.length ? { next_cursor: String(from + PAGE) } : {}), total: matching.length, total_state: "exact" } }
     }
+    if (path === "/api/v1/groups") return ctl.admin ? { status: 200, body: { items: ctl.groups, truncated: false } } : { status: 403, body: problem(403, "forbidden") }
     if (path === "/api/v1/principals") {
       return { status: 200, body: { items: [{ id: ME, kind: "user", display_name: "Ada Lovelace" }, { id: OTHER, kind: "user", display_name: "Grace Hopper" }] } }
     }
