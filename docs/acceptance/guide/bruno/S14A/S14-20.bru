@@ -20,7 +20,7 @@ headers {
 body:json {
   {
     "data": {
-      "priority": 1
+      "short_description": "S14 {{s14_run}} audit timeline, updated"
     }
   }
 }
@@ -28,9 +28,9 @@ body:json {
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  test('version 2, priority 1', () => { expect(N.json().version).to.eql(2); expect(N.json().data.priority).to.eql(1); });
+  test('version 2, the new short description', () => { expect(N.json().version).to.eql(2); expect(N.json().data.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline, updated'); });
 }
 
 docs {
-  Priority 2 to 1, based on version 1.
+  The short description, based on version 1. Alice is the requester here: under the default ACL she writes only `short_description` and `description` (ADR-010-A7).
 }

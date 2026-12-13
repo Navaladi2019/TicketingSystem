@@ -981,7 +981,7 @@ func s10WriteFields(ctx context.Context, e *etIso, fx *s10Fixture) error {
 			return e.ci8Do(ctx, e.h, c.method, c.path, s10Plain, fmt.Sprintf(`{"data": {"note": "x", "group": %q}}`, group), c.hdr)
 		}
 		random := send(s10UnknownID)
-		if code, _, err := s10Problem(random); err != nil || random.code != http.StatusUnprocessableEntity || code != "field_not_writable" || !strings.Contains(random.body, "/data/group") {
+		if _, code, err := s10Problem(random); err != nil || random.code != http.StatusUnprocessableEntity || code != "field_not_writable" || !strings.Contains(random.body, "/data/group") {
 			return fmt.Errorf("%s with a random group = %d %s, want 422 field_not_writable at /data/group", c.method, random.code, random.body)
 		}
 		for _, group := range []string{GroupB1, adminGroupB} {

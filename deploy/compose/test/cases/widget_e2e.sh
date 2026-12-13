@@ -7,9 +7,9 @@
 #      password, password-grant token). The view="create" form for incident is submitted; the
 #      first POST reaches nava-core but the browser loses the answer; the widget's retry of the
 #      same data sends the same Idempotency-Key. The page runs under the CI-E9 CSP.
-#      Also e2e/stack/writable.spec.ts (ADR-010-A7, TICK-1550): Alice is a requester under the
-#      default incident ACL, so the create form, from /capabilities, shows only Short description
-#      and Description.
+#      Also e2e/stack/writable.spec.ts (ADR-010-A7, TICK-1550): as requester-none@tenant-a.test, a
+#      requester and nothing else under the default incident ACL, the create form, from
+#      /capabilities, shows only Short description and Description.
 #   3. In Postgres: exactly one incident with this run's marker, and that record has exactly one
 #      audit_log row (CI-E8).
 # Serial: it writes a record. Full tier, like sdk_ts: the daily run on main, ci:full and a manual
