@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-010 erratum E5 explained: create forms send only what the user set</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--badbg:#ffebe9;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--badbg:#2d1214;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">PROPOSED · 2026-12-14</span> <span class="src">ADR-010-E5 · issue TICK-1557 · RFC-042 rev 1 · amends ADR-010-A7 rule A7-9 and its residuals · source: TICK-1550 widget e2e run</span>
+
+<h1>Create forms send only the fields the user actually set</h1>
+
+<blockquote><strong>In plain words.</strong>
+(1) Since the last access change (ADR-010-A7), a service-desk agent who raises a ticket with no team chosen gets an error, because the form quietly sends two values the agent never touched: the state "new" and priority 3.
+(2) The server is right to refuse them: on a ticket with no team, the agent is only its requester, and a requester may set only the short description and description.
+(3) We fix the forms, not the server: they leave out untouched values, the server fills in the same values itself, and when the server does refuse a field the form says so on that field.</blockquote>
+
+<h2>1. The problem in plain words</h2>
+<p>Every ticket type has a <em>schema</em>: the list of its fields. A field may have a <em>default</em>, a value used when nobody gives one. The incident type's defaults are <code>state = "new"</code> and <code>priority = 3</code>. The create forms (the console's <strong>portal Raise</strong> and <strong>workspace New ticket</strong> screens, and the embeddable <strong>widget</strong>) show those defaults preselected, and until now they also <em>sent</em> them.</p>
+<p>ADR-010-A7 added a <em>field allow-list</em> to access rules: a rule can say which fields its user may write. Sending a value counts as writing it, even if it equals the default. Under the default rules, the service desk may write tickets assigned to one of its own teams (its <em>assignment group</em>). A ticket with no team is triaged by admins, so a desk agent raising one is just its <em>requester</em>, and the requester rule allows only the short description and description. The server answers <strong>422 <code>field_not_writable</code></strong> (HTTP 422 means "understood, but refused") naming <code>priority</code> and <code>state</code>.</p>
+<p>Result: a service-desk agent could not raise a ticket for themselves in the portal or the widget at all, and neither form explained why. The widget showed the raw word "mask"; the console showed a generic "not valid" or "check your connection".</p>
+
+<figure><svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13">
+<rect x="10" y="10" width="210" height="60" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="115" y="34" text-anchor="middle">Desk agent fills the form,</text><text x="115" y="54" text-anchor="middle">no team chosen</text>
+<rect x="245" y="10" width="210" height="60" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="350" y="34" text-anchor="middle" font-weight="700">Before: form sends</text><text x="350" y="54" text-anchor="middle">description, state, priority</text>
+<rect x="480" y="10" width="210" height="60" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="585" y="34" text-anchor="middle" font-weight="700">422 field_not_writable</text><text x="585" y="54" text-anchor="middle">priority, state</text>
+<rect x="245" y="110" width="210" height="60" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="350" y="134" text-anchor="middle" font-weight="700">After: form sends</text><text x="350" y="154" text-anchor="middle">only description</text>
+<rect x="480" y="110" width="210" height="60" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="585" y="134" text-anchor="middle" font-weight="700">201 created</text><text x="585" y="154" text-anchor="middle">server fills state new, priority 3</text>
+<line x1="220" y1="40" x2="245" y2="40" stroke="#59636e"/><line x1="455" y1="40" x2="480" y2="40" stroke="#59636e"/>
+<line x1="115" y1="70" x2="115" y2="140" stroke="#59636e"/><line x1="115" y1="140" x2="245" y2="140" stroke="#59636e"/><line x1="455" y1="140" x2="480" y2="140" stroke="#59636e"/>
+<rect x="10" y="195" width="680" height="45" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="24" y="215">If the agent deliberately changes the priority with no team chosen, the answer is still 422,</text>
+<text x="24" y="233">and the form now shows "You cannot set this field ..." under Priority.</text>
+</svg><figcaption>The same ticket is stored either way; only the claim of a write the user never made goes away.</figcaption></figure>
+
+<h2>2. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>2. Forms send only the fields the user set, and show a refusal on the field</strong></td><td class="good">Chosen: smallest change; no server, rule or data change; every request refused today is still refused.</td></tr>
+<tr><td>1. Give the forms a separate "creatable fields" list</td><td class="bad">Rejected: a desk agent <em>can</em> set priority on a ticket for their own team, so priority would stay on the list and still be sent. Needs new server work.</td></tr>
+<tr><td>3. Let desk agents write any new ticket with no team</td><td class="bad">Rejected: gives back the triage right A7 just restricted, and every customer's rules would need rewriting.</td></tr>
+<tr><td>4. Server ignores a value equal to the default</td><td class="bad">Rejected: it would leak hidden data. For a field the user is not allowed to read (a <em>masked</em> field), "created" versus "refused" would tell them whether their guess equals the default. It would also make the same request pass or fail depending on a default an admin can edit.</td></tr>
+</tbody></table>
+
+<h2>3. The decision</h2>
+<dl>
+<dt>E5-1: send only changed defaulted fields</dt><dd>For a field with a default, the form compares the current value with the value it started with (captured once when the form opens) and sends the field only if they differ. Fields with no default are sent exactly as before (an unticked checkbox still sends "false").</dd>
+<dt>E5-2: a required field still on its default counts as filled</dt><dd>The server fills it in. <code>state</code> is the case today.</dd>
+<dt>E5-3: show the refusal where it belongs</dt><dd>The form reads the error <em>code</em> <code>field_not_writable</code>, never the internal word "mask"; marks only the fields the server named; shows a banner at the top of the form if the named field is not on screen; uses second-person words ("request" in portal and widget, "ticket" in the workspace); and offers "choose one of your groups" only when the team box is on screen, empty, and the user has a team.</dd>
+<dt>E5-4: correct A7's text</dt><dd>A7 said this create-versus-edit mismatch could not happen under the default rules. It can, for desk agents raising a ticket with no team.</dd>
+</dl>
+
+<table><thead><tr><th>Case</th><th>Portal / widget</th><th>Workspace</th></tr></thead><tbody>
+<tr><td>Optional field</td><td>You cannot set this field on this request.</td><td>You cannot set this field on this ticket.</td></tr>
+<tr><td>Required field with a default</td><td>You cannot change this field on a new request. Reset it to its default value.</td><td>You cannot change this field on a new ticket. Reset it to its default value.</td></tr>
+<tr><td>Optional, team box empty</td><td>n/a</td><td>You cannot set this field without an assignment group. Choose one of your groups, or leave this field unset for admins to triage.</td></tr>
+<tr><td>Required with default, team box empty</td><td>n/a</td><td>You cannot change this field without an assignment group. Choose one of your groups, or reset this field to its default value for admins to triage.</td></tr>
+<tr><td>Field not on screen (banner)</td><td>You cannot set one or more fields on this request.</td><td>You cannot set one or more fields on this ticket.</td></tr>
+</tbody></table>
+
+<h2>4. The fix</h2>
+<p>One task and one pull request, after the Stitch screen designs for these error states (Stitch first, as TICK-1551 requires): the widget (<code>render.ts</code>, both entry points <code>view="create"</code> and <code>&lt;nava-raise&gt;</code>) and the console (<code>SchemaForm.tsx</code>, <code>RaiseSubmission.tsx</code>), their wording, and tests. No server, database or access-rule change; no migration.</p>
+<p>Conditions the plan must carry: a server test with a desk agent (only a description gives 201; sending <code>priority: 3</code> explicitly still gives 422); the existing A7 test row for that 422 stays; errors only for fields the server named; date-time and number comparisons done on the form's own values; tests for an untouched required checkbox, a number changed and changed back, a time zone change after the form opens, and both widget entry points; the console moves focus to the error summary on every refusal.</p>
+
+<h2>5. What we are accepting</h2>
+<ul>
+<li>Scripts and integrations that send defaults still get 422. That is correct: forms are not a security boundary, and the answer names the field.</li>
+<li>If an admin changes a default while a form is open, an untouched field gets the <em>new</em> default. That is intended: the user did not choose a value.</li>
+</ul>
+<p>No new accepted risk; tenant isolation is untouched.</p>
+
+<h2>6. Evidence</h2>
+<ul>
+<li>Reproduced on the first live widget end-to-end run of PR #1298 (TICK-1550).</li>
+<li>Code: <code>widget/src/render.ts:168-201</code> and <code>console/src/shared/raise/SchemaForm.tsx:91,108</code> seed and send defaults; <code>internal/metadata/validate.go:94</code> (<code>ApplyDefaults</code>) fills every missing top-level default and never overwrites a sent one; <code>internal/onboard/acl.go:51-70</code> default rules; <code>internal/server/records.go:55,479</code> sends <code>rule: "mask"</code>.</li>
+<li>Existing tests on <code>main</code>: <code>records_write_fields_integration_test.go:108-111</code> (defaults the server adds are not the caller's writes, 201) and <code>:96</code> (<code>priority: 3</code> sent explicitly, 422).</li>
+<li>Reviews: Security approve (round 1); Technical Architect and UX Design Lead approve on re-check. Archived under <code>docs/adr/ADR-010/E5/</code>.</li>
+</ul>
+</main></body></html>
