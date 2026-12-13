@@ -4,6 +4,7 @@
 import { fileURLToPath } from "node:url"
 
 import { expect, test } from "./guards/fixture.ts"
+import { copyIdCheck, stubClipboard } from "./copy-id.ts"
 import { keyboardRaise, portalJourney } from "./portal/journey.ts"
 import { startStub, TENANTS, type Stub } from "./stub-server.ts"
 
@@ -82,6 +83,7 @@ async function begin(guard: import("./guards/fixture.ts").Guard) {
 test("CI-C8 portal journey (stub): raise, my requests, open, comment; double click creates one record; axe at every state", async ({ guard }) => {
   test.slow()
   const s = await begin(guard)
+  await stubClipboard(guard.page)
   const { number } = await portalJourney({
     guard,
     base: s.url,
@@ -92,12 +94,21 @@ test("CI-C8 portal journey (stub): raise, my requests, open, comment; double cli
     },
   })
   expect(number).toBe("INC0001")
+  // TICK-1387: Copy id on the comment author and the history actor.
+  await guard.page.goto(`${s.url}/portal/requests/incident/00000000-0000-4000-8000-000000000001`)
+  await expect(guard.page.getByTestId("request-view")).toBeVisible({ timeout: 15_000 })
+  await copyIdCheck(guard, guard.page, "request-history", "Ada Lovelace", ME, "portal: copy id (history)")
+  await copyIdCheck(guard, guard.page, "request-comments", "Ada Lovelace", ME, "portal: copy id (comments)")
 })
 
 test("CI-C7 portal: raise by keyboard alone", async ({ guard }) => {
   test.slow()
   const s = await begin(guard)
+  // Wait for the capabilities answer before leaving: WebKit reports a request cut short by the next navigation as a
+  // page error ("due to access control checks").
+  const capabilities = guard.page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/entity-types/incident/capabilities")
   await guard.page.goto(s.url + "/portal")
   await expect(guard.page.getByTestId("account-menu")).toBeVisible()
+  await capabilities
   await keyboardRaise(guard, s.url, "From the keyboard")
 })
