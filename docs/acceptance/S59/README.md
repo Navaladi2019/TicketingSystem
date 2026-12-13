@@ -2,7 +2,7 @@
 
 Story TICK-1460 · task TICK-1465 (P15-05) · ADR-015 D1–D12.
 
-**Result: PASS** on a fresh stack (images `58f539b1ac8b`, 2026-12-12), twice in a row; the first run is in `fresh-stack-run.txt`. The Bruno folder `S59` passes too (25 requests, 50 tests).
+**Result: PASS** on a fresh stack (images `572d6e6fa77f` (story head after the `main` merge with S76), 2026-12-13), twice in a row; the first run is in `fresh-stack-run.txt`. The Bruno folder `S59` passes too (25 requests, 50 tests).
 
 ## What you can now do
 

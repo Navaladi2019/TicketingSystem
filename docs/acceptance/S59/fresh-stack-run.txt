@@ -1,7 +1,7 @@
 == setup
-NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
- Container nava-nava-groupsync-run-04b70ad35dc1 Creating 
- Container nava-nava-groupsync-run-04b70ad35dc1 Created 
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-nava-groupsync-run-fef6470a1448 Creating 
+ Container nava-nava-groupsync-run-fef6470a1448 Created 
 == AC1: publish with Hardware and Software
 PASS AC1 publish: 201
 PASS AC1 the answer lists the categories: hardware,software
@@ -14,7 +14,7 @@ PASS AC2 the error names it: true
 PASS AC2 Software with Device model: 422
 PASS AC2 Hardware: 201
 PASS AC2 Software: 201
-PASS AC2 one number series: CIN0000007, CIN0000008
+PASS AC2 one number series: CIN0000001, CIN0000002
 PASS AC2 one list: 200
 PASS AC2 both in it: hardware,software
 == AC3: change category and back
