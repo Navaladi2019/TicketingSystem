@@ -148,7 +148,7 @@ none and fail closed until an admin publishes one. The rules
 
 So the admins and the service desk set the assignee, team and priority; a
 requester cannot route their own incident. Fields the tenant's incident schema
-does not have are left out of the list (`WithoutUnknownFields`).
+does not have are left out of the list (`WithoutUnknownFields`). When none is left the rule itself is dropped: such a tenant gets no `default-requester-new`, so its requesters cannot raise incidents until an admin publishes a rule, and a reconcile leaves it `unchanged`.
 
 **Existing tenants.** `nava-onboard reconcile-default-acl <tenant-id>...`
 ([operator guide](../../../operator/onboarding.md)) runs one tenant at a time,

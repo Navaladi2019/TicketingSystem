@@ -235,7 +235,7 @@ none and fail closed until an admin publishes one. The rules
 </table>
 <p>So the admins and the service desk set the assignee, team and priority; a
 requester cannot route their own incident. Fields the tenant's incident schema
-does not have are left out of the list (<code>WithoutUnknownFields</code>).</p>
+does not have are left out of the list (<code>WithoutUnknownFields</code>). When none is left the rule itself is dropped: such a tenant gets no <code>default-requester-new</code>, so its requesters cannot raise incidents until an admin publishes a rule, and a reconcile leaves it <code>unchanged</code>.</p>
 <p><strong>Existing tenants.</strong> <code>nava-onboard reconcile-default-acl &lt;tenant-id&gt;...</code>
 (<a href="../../../docs/operator/onboarding.md">operator guide</a>) runs one tenant at a time,
 each in its own tenant transaction, and is safe to repeat:</p>

@@ -440,7 +440,7 @@ flowchart TD
 - **403 before 422 (A7-3).** The row check runs first. A caller with no write
   on the record gets `403 forbidden` and learns nothing from the field check;
   an uncovered field is `422 field_not_writable` naming it.
-- **Placed before any lookup.** `CanWrite` decides before the unique checks,
+- **Placed before the unique and group lookups.** `CanWrite` decides before the unique checks,
   the group lookup and every write, so the 422 is the same for a real group id
   of another tenant and a random UUID. A refusal writes no record, audit or
   outbox row.
