@@ -24,7 +24,7 @@ function mount(post: Handler, type: unknown = entityType) {
   const posts: Request[] = [];
   let schemaFetches = 0;
   (globalThis as any).fetch = async (req: Request) => {
-    if (req.method === "GET") { schemaFetches++; return json(200, type); }
+    if (req.method === "GET") { if (!req.url.endsWith("/capabilities")) schemaFetches++; return json(200, type); }
     posts.push(req.clone());
     return post(req, posts.length);
   };

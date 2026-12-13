@@ -1,12 +1,13 @@
 import { NavaProblem } from "@nava/sdk";
 import { V2Element, defineOnce, el } from "./base.ts";
 import { FORM_PARTS } from "./contract.ts";
-import { renderCreateForm } from "../render.ts";
+import { renderCreateForm, writableFields } from "../render.ts";
 import type { JsonSchema } from "../render.ts";
 
 /**
  * `<nava-raise entity>` (ADR-007-A2 A2-3): the create form for one entity type; choosing the type stays with the host.
- * Form code: `form_schema ?? schema` from `GET /entity-types/{key}` (TICK-1457). Fires `nava-created {entity, record_id}`.
+ * Form code: `form_schema ?? schema` from `GET /entity-types/{key}` (TICK-1457), limited to `/capabilities` `writable` (ADR-010-A7).
+ * Fires `nava-created {entity, record_id}`.
  */
 export class NavaRaise extends V2Element {
   static observedAttributes = ["base-url", "entity"];
@@ -22,8 +23,9 @@ export class NavaRaise extends V2Element {
     skeleton.setAttribute("aria-label", "Loading");
     this.root.replaceChildren(skeleton);
     let type;
+    let writable;
     try {
-      type = await this.client!.entityTypes.get(entity);
+      [type, writable] = await Promise.all([this.client!.entityTypes.get(entity), writableFields(this.client!, entity)]);
     } catch (err) {
       if (!current()) return;
       const p = this.emitError(err);
@@ -34,7 +36,7 @@ export class NavaRaise extends V2Element {
     if (!current()) return;
     // `form_schema` is the portal's form (S59); until the API sends it, the type's own schema is the form.
     const schema = ((type as { form_schema?: unknown }).form_schema ?? type.schema) as JsonSchema;
-    const rendered = renderCreateForm(schema, FORM_PARTS);
+    const rendered = renderCreateForm(schema, FORM_PARTS, writable);
     if (!rendered.ok) {
       this.fail(new NavaProblem({ status: 0, code: "client_unsupported", title: "form cannot be shown", detail: rendered.message }));
       return;

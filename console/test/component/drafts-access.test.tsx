@@ -4,7 +4,8 @@ import { page, userEvent } from "vitest/browser"
 
 import { AccessDraftPage } from "~/drafts/access/AccessDraftPage"
 import { AccessApiError, type AccessClient } from "~/drafts/access/client"
-import { createMockAccessClient, type MockAccessOptions } from "~/drafts/access/mock"
+import type { AccessDocument, AccessPolicy } from "~/drafts/access/types"
+import { classifyFields, createMockAccessClient, type MockAccessOptions } from "~/drafts/access/mock"
 import { SAM } from "~/drafts/access/fixtures"
 import { axeViolations, fakeApi, renderState } from "./harness"
 
@@ -293,5 +294,76 @@ describe("draft: access policy AI draft and dry run", () => {
     page.getByRole("button", { name: "Request 2nd admin approval" }).element().focus()
     await userEvent.keyboard("{Enter}")
     await expect.element(page.getByText("Waiting for second admin")).toBeVisible()
+  })
+})
+
+// ADR-010-A7 rule A7-9: a policy's `fields` list is shown, survives load and save unchanged, and is classified.
+describe("draft: access policy write fields", () => {
+  const rule = (name: string, fields?: string[]): AccessPolicy => ({ name, ops: ["read", "write"], when: { member_of: ["g-support"] }, ...(fields ? { fields } : {}) })
+  const doc = (...policies: AccessPolicy[]): AccessDocument => ({ format: 1, policies })
+  const LOADED = doc(rule("requester_new", ["short_description", "description"]), rule("desk"))
+
+  /** The page on a client whose draft is `LOADED`, with what it sends back on save. */
+  async function renderFields(published: AccessDocument, loaded: AccessDocument = LOADED) {
+    const base = createMockAccessClient({ published: { document: published, masks: [] } })
+    const sent: string[] = []
+    const client: AccessClient = {
+      ...base,
+      draft: async (req) => ({ ...(await base.draft(req)), document: structuredClone(loaded), masks: [], evaluate: await base.evaluate({ document: loaded, masks: [] }) }),
+      publish: async (req) => (sent.push(JSON.stringify(req.document)), base.publish(req)),
+      createRequest: async (req) => (sent.push(JSON.stringify(req.document)), base.createRequest(req)),
+    }
+    await renderState(fakeApi().api, <AccessDraftPage client={client} />)
+    await expect.element(page.getByRole("heading", { name: "Loan application" })).toBeVisible()
+    await generate(NARROW)
+    return { base, sent }
+  }
+
+  it("shows 'may write' on a rule with a list, and nothing on a rule without one", async () => {
+    await renderFields(doc(rule("requester_new"), rule("desk")))
+    await expect.element(page.getByText("may write: short_description, description")).toBeVisible()
+    expect(page.getByText(/may write:/).elements()).toHaveLength(1)
+    expect(await axe()).toEqual([])
+  })
+
+  it("shows 'may write: none' for an empty list rather than a blank", async () => {
+    await renderFields(doc(rule("requester_new"), rule("desk")), doc(rule("requester_new", []), rule("desk")))
+    await expect.element(page.getByText("may write: none")).toBeVisible()
+    expect(page.getByText(/may write:/).elements()).toHaveLength(1)
+  })
+
+  it("publishes a narrowing change with the lists byte for byte", async () => {
+    const { sent } = await renderFields(doc(rule("requester_new"), rule("desk")))
+    await page.getByRole("button", { name: "Publish" }).click()
+    await expect.element(page.getByTestId("access-published")).toBeVisible()
+    expect(sent).toEqual([JSON.stringify(LOADED)])
+    expect(sent[0]).not.toContain('"fields":null')
+    expect(Object.keys((JSON.parse(sent[0]!) as AccessDocument).policies[1]!)).toEqual(["name", "ops", "when"])
+  })
+
+  it("a widening change goes to a change request, which reads back byte for byte", async () => {
+    const { base, sent } = await renderFields(doc(rule("requester_new", ["short_description"]), rule("desk")))
+    await page.getByRole("button", { name: "Request 2nd admin approval" }).click()
+    await expect.element(page.getByText("Waiting for second admin")).toBeVisible()
+    expect(sent).toEqual([JSON.stringify(LOADED)])
+    expect(JSON.stringify((await base.getRequest("cr-1")).rules)).toBe(JSON.stringify(LOADED))
+  })
+
+  it.each([
+    ["adding a list", rule("r"), rule("r", ["a"]), "narrowing"],
+    ["shrinking a list", rule("r", ["a", "b"]), rule("r", ["a"]), "narrowing"],
+    ["removing a list", rule("r", ["a"]), rule("r"), "widening"],
+    ["growing a list", rule("r", ["a"]), rule("r", ["a", "b"]), "widening"],
+    ["swapping a field", rule("r", ["a"]), rule("r", ["b"]), "widening"],
+    ["keeping a list", rule("r", ["a", "b"]), rule("r", ["b", "a"]), "narrowing"],
+  ])("classifies %s", async (_what, before, after, expected) => {
+    expect(classifyFields(doc(before), doc(after))).toBe(expected)
+    const client = createMockAccessClient({ published: { document: doc(before), masks: [] } })
+    expect((await client.evaluate({ document: doc(after), masks: [] })).classification).toBe(expected)
+  })
+
+  it("does not classify a change that is more than the lists, so the mock fails closed", () => {
+    expect(classifyFields(doc(rule("r")), doc(rule("other", ["a"])))).toBeUndefined()
+    expect(classifyFields(doc(rule("r")), doc(rule("r"), rule("s")))).toBeUndefined()
   })
 })
