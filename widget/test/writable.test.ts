@@ -95,4 +95,14 @@ for (const [name, form] of Object.entries(FORMS)) {
     assert.ok(findAll(el.shadowRoot, (n) => /cannot be shown/.test(n.textContent)).length > 0);
     assert.equal(findPart(el.shadowRoot, "form"), undefined);
   });
+
+  test(`${name}: writable [] draws no form and no submit, shows why and sends nothing`, async () => {
+    const { el, labels, posts } = await mount(form, { capabilities: caps([]) });
+    assert.deepEqual(labels(), []);
+    assert.ok(findAll(el.shadowRoot, (n) => n.textContent === "This form cannot be shown: no fields are writable for your role.").length > 0 || findAll(el.shadowRoot, (n) => n.textContent.includes("no fields are writable for your role")).length > 0);
+    assert.equal(findPart(el.shadowRoot, "form"), undefined);
+    assert.equal(findAll(el.shadowRoot, (n) => n.tag === "form").length, 0);
+    assert.equal(findAll(el.shadowRoot, (n) => n.tag === "button").length, 0);
+    assert.deepEqual(posts, []);
+  });
 }

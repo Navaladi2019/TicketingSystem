@@ -253,6 +253,9 @@ function buildCreateForm(schema: JsonSchema, parts: PartMap, writable: readonly 
   if (!isRecord(schema) || typeOf(schema) !== "object" || !isRecord(schema.properties)) {
     return { ok: false, message: "This form cannot be shown: the entity type schema is not an object with properties.", fields: [] };
   }
+  if (writable && writable.length === 0) {
+    return { ok: false, message: "This form cannot be shown: no fields are writable for your role.", fields: [] };
+  }
   const bad = unsupportedRequired(schema, 0, "");
   if (bad.length > 0) {
     return {

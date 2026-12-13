@@ -304,12 +304,12 @@ describe("draft: access policy write fields", () => {
   const LOADED = doc(rule("requester_new", ["short_description", "description"]), rule("desk"))
 
   /** The page on a client whose draft is `LOADED`, with what it sends back on save. */
-  async function renderFields(published: AccessDocument) {
+  async function renderFields(published: AccessDocument, loaded: AccessDocument = LOADED) {
     const base = createMockAccessClient({ published: { document: published, masks: [] } })
     const sent: string[] = []
     const client: AccessClient = {
       ...base,
-      draft: async (req) => ({ ...(await base.draft(req)), document: structuredClone(LOADED), masks: [], evaluate: await base.evaluate({ document: LOADED, masks: [] }) }),
+      draft: async (req) => ({ ...(await base.draft(req)), document: structuredClone(loaded), masks: [], evaluate: await base.evaluate({ document: loaded, masks: [] }) }),
       publish: async (req) => (sent.push(JSON.stringify(req.document)), base.publish(req)),
       createRequest: async (req) => (sent.push(JSON.stringify(req.document)), base.createRequest(req)),
     }
@@ -324,6 +324,12 @@ describe("draft: access policy write fields", () => {
     await expect.element(page.getByText("may write: short_description, description")).toBeVisible()
     expect(page.getByText(/may write:/).elements()).toHaveLength(1)
     expect(await axe()).toEqual([])
+  })
+
+  it("shows 'may write: none' for an empty list rather than a blank", async () => {
+    await renderFields(doc(rule("requester_new"), rule("desk")), doc(rule("requester_new", []), rule("desk")))
+    await expect.element(page.getByText("may write: none")).toBeVisible()
+    expect(page.getByText(/may write:/).elements()).toHaveLength(1)
   })
 
   it("publishes a narrowing change with the lists byte for byte", async () => {
