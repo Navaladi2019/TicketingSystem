@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -154,9 +155,12 @@ type PolicyPrefetcher interface {
 }
 
 // ACL is the S10 Authorizer: it reads the entity type's current policy with
-// Policies, in the caller's transaction, and decides with Allows.
+// Policies, in the caller's transaction, and decides with Allows. Definitions
+// reads the entity type's current definition, for the computed category
+// masks (ADR-015 D7, category.go); without it a check that needs them fails.
 type ACL struct {
-	Policies PolicyReader
+	Policies    PolicyReader
+	Definitions DefinitionReader
 }
 
 var _ Authorizer = ACL{}
@@ -231,8 +235,25 @@ func (a ACL) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, enti
 var errOtherTenant = errors.New("authz: principal of another tenant")
 
 // policy reads the policy after checking that p belongs to the transaction's
-// tenant: p's groups and id are only meaningful there.
+// tenant: p's groups and id are only meaningful there. When p may not read a
+// field, the policy comes back with the computed category masks (ADR-015 D7):
+// a copy, the published one is not changed. A principal who reads every field
+// reads the selector, and then the computed masks admit it, so its policy
+// needs no definition read. A definition that cannot be read is an error.
 func (a ACL) policy(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string) (*Policy, error) {
+	pol, err := a.published(ctx, tx, p, entity)
+	if err != nil || len(MaskedFields(pol, p)) == 0 {
+		return pol, err
+	}
+	selector, fields, err := categoryOf(ctx, tx, a.Definitions, entity)
+	if err != nil {
+		return nil, err
+	}
+	return withCategoryMasks(pol, selector, fields), nil
+}
+
+// published is policy without the computed masks.
+func (a ACL) published(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string) (*Policy, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
 		return nil, fmt.Errorf("authz: %w", err)
@@ -265,6 +286,28 @@ func (a ACL) CanWriteFields(ctx context.Context, tx pgx.Tx, p identity.Principal
 	return CheckWriteFields(pol, p, before, after, patch)
 }
 
+// UnreadableFields returns, sorted, those of fields that p may not read
+// under entity's current policy, computed category masks included (ADR-015
+// D7). Another tenant's principal: ErrForbidden. A nil policy: all of them.
+// A name with no mask is readable.
+func (a ACL) UnreadableFields(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, fields []string) ([]string, error) {
+	pol, err := a.policy(ctx, tx, p, entity)
+	if errors.Is(err, errOtherTenant) {
+		return nil, ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, f := range fields {
+		if pol == nil || !Readable(pol, p, f) {
+			out = append(out, f)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // MaskSource gives the read side the policy the shaping layer applies: the
 // records handlers Shape every body with it, and the audit timeline masks
 // each record entry's diff with ReadMasks.
@@ -273,9 +316,22 @@ type MaskSource interface {
 	// none is published. A principal of another tenant is ErrNotVisible.
 	Policy(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string) (*Policy, error)
 	// ReadMasks maps each entity definition of the transaction's tenant whose
-	// current policy masks a field from p to those fields, sorted. A
-	// principal of another tenant is ErrNotVisible.
-	ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (map[uuid.UUID][]string, error)
+	// current policy masks a field from p to what the audit log hides from
+	// p. A principal of another tenant is ErrNotVisible.
+	ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (map[uuid.UUID]ReadMask, error)
+}
+
+// ReadMask is what one entity type's current policy hides from a reader of
+// the audit log.
+type ReadMask struct {
+	// Fields are the top-level properties p may not read, computed category
+	// masks included, sorted.
+	Fields []string
+	// Category is set only when p may not read the type's category selector
+	// (ADR-015 D7): the selector and every category field, sorted. A record
+	// entry whose diff touches one of them is redacted whole (amends ADR-004
+	// R7).
+	Category []string
 }
 
 var _ MaskSource = ACL{}
@@ -290,17 +346,21 @@ func (a ACL) Policy(ctx context.Context, tx pgx.Tx, p identity.Principal, entity
 }
 
 // currentMasksSQL is the masks of every entity type's newest ACL version in
-// the tenant: one backward walk of acl_versions_pkey per definition.
+// the tenant, with the type's key: one backward walk of acl_versions_pkey per
+// definition.
 const currentMasksSQL = `
-SELECT DISTINCT ON (entity_definition_id) entity_definition_id, version, masks
-FROM acl_versions
-WHERE tenant_id = $1
-ORDER BY entity_definition_id, version DESC`
+SELECT DISTINCT ON (a.entity_definition_id) a.entity_definition_id, d.key, a.version, a.masks
+FROM acl_versions a
+JOIN entity_definitions d ON d.tenant_id = a.tenant_id AND d.id = a.entity_definition_id
+WHERE a.tenant_id = $1
+ORDER BY a.entity_definition_id, a.version DESC`
 
 // ReadMasks implements MaskSource. It reads under the transaction's tenant,
-// never one a caller names. A stored mask list that does not decode is an
-// error, never "no masks".
-func (ACL) ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (map[uuid.UUID][]string, error) {
+// never one a caller names. A stored mask list that does not decode, or a
+// definition that cannot be read for the computed category masks, is an
+// error, never "no masks". The definitions are read on tx (nava_app), so the
+// audit reader's pool needs no grant on them.
+func (a ACL) ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (map[uuid.UUID]ReadMask, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
 		return nil, fmt.Errorf("authz: %w", err)
@@ -308,29 +368,55 @@ func (ACL) ReadMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (map[
 	if p.TenantID == uuid.Nil || p.TenantID != tenant {
 		return nil, ErrNotVisible
 	}
-	rows, err := tx.Query(ctx, currentMasksSQL, tenant)
+	type typeMasks struct {
+		key string
+		pol Policy
+	}
+	var masked []typeMasks
+	err = func() error {
+		rows, err := tx.Query(ctx, currentMasksSQL, tenant)
+		if err != nil {
+			return fmt.Errorf("authz: read acl masks: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				t     typeMasks
+				masks []byte
+			)
+			if err := rows.Scan(&t.pol.EntityDefinitionID, &t.key, &t.pol.Version, &masks); err != nil {
+				return fmt.Errorf("authz: scan acl masks: %w", err)
+			}
+			if err := decodeStrict(masks, &t.pol.Masks); err != nil {
+				return fmt.Errorf("authz: decode acl %d masks: %w", t.pol.Version, err)
+			}
+			if len(MaskedFields(&t.pol, p)) > 0 {
+				masked = append(masked, t)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("authz: read acl masks: %w", err)
+		}
+		return nil
+	}()
 	if err != nil {
-		return nil, fmt.Errorf("authz: read acl masks: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	out := map[uuid.UUID][]string{}
-	for rows.Next() {
-		var (
-			pol   Policy
-			masks []byte
-		)
-		if err := rows.Scan(&pol.EntityDefinitionID, &pol.Version, &masks); err != nil {
-			return nil, fmt.Errorf("authz: scan acl masks: %w", err)
+	// The definitions are read after the rows are closed: tx has one
+	// connection.
+	out := make(map[uuid.UUID]ReadMask, len(masked))
+	for _, t := range masked {
+		selector, fields, err := categoryOf(ctx, tx, a.Definitions, t.key)
+		if err != nil {
+			return nil, err
 		}
-		if err := decodeStrict(masks, &pol.Masks); err != nil {
-			return nil, fmt.Errorf("authz: decode acl %d masks: %w", pol.Version, err)
+		pol := withCategoryMasks(&t.pol, selector, fields)
+		rm := ReadMask{Fields: MaskedFields(pol, p)}
+		if selector != "" && !Readable(pol, p, selector) {
+			rm.Category = append([]string{selector}, fields...)
+			slices.Sort(rm.Category)
 		}
-		if fields := MaskedFields(&pol, p); len(fields) > 0 {
-			out[pol.EntityDefinitionID] = fields
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("authz: read acl masks: %w", err)
+		out[t.pol.EntityDefinitionID] = rm
 	}
 	return out, nil
 }

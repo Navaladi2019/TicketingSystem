@@ -511,6 +511,14 @@ stories:
     evidence:
       - docs/acceptance/S58/README.md
     bruno: [S58]
+  - id: S59
+    issue: TICK-1460
+    title: "A ticket type's categories each add their own fields"
+    status: in-progress
+    bruno: [S59]
+    evidence:
+      - docs/acceptance/S59/README.md
+      - docs/acceptance/S59/fresh-stack-run.txt
   - id: S62
     issue: TICK-1476
     title: "Onboard a tenant with one command"

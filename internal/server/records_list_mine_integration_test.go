@@ -339,7 +339,7 @@ func TestListRecordsMineTotalIsCappedAtTheCap(t *testing.T) {
 	e := newRecEnv(t)
 	e.mineACL(t)
 	user := e.a.user.PrincipalID
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
 	const rows = totalCap + 5
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
 		for i := range rows + 3 {

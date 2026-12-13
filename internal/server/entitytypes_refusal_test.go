@@ -40,7 +40,7 @@ func TestParseCreateRefusesSearchable(t *testing.T) {
 	body := `{"key":"incident","name":"T","number_prefix":"INC","definition":{"schema":` +
 		`{"type":"object","additionalProperties":false,"properties":{"state":{"type":"string","enum":["new"],"x-nava-searchable":true}}},` +
 		`"fixed_columns":{"state":"state"},"states":{"initial":"new","states":["new"],"transitions":[]}}}`
-	_, perr := parseCreate(json.RawMessage(body))
+	_, perr := parseCreate(json.RawMessage(body), true)
 	if perr == nil || perr.code != problem.SearchableNotAvailable {
 		t.Fatalf("err = %v, want searchable_not_available", perr)
 	}

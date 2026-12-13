@@ -22,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -390,7 +391,7 @@ func TestPolicyTest_UnderResolvesAsARecordReadDoes(t *testing.T) {
 				return err
 			}
 			p := identity.Principal{TenantID: w.f.id, PrincipalID: w.u1}
-			err = authz.ACL{Policies: authz.PolicyStore{}}.CanRead(context.Background(), tx, p, aclKey, row)
+			err = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}.CanRead(context.Background(), tx, p, aclKey, row)
 			ok = err == nil
 			if err != nil && !errors.Is(err, authz.ErrNotVisible) {
 				return err

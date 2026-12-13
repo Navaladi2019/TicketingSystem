@@ -190,7 +190,7 @@ type noInternalAuthorizer struct{ authz.Authorizer }
 func TestAnAuthorizerWithoutTheInternalCheckRefusesWorkNotes(t *testing.T) {
 	e := migrated(t)
 	w := seedCommentWorld(t, e)
-	w.p = pipeline.New(noInternalAuthorizer{authz.ACL{Policies: authz.PolicyStore{}}}, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
+	w.p = pipeline.New(noInternalAuthorizer{authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}}, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
 	if _, err := w.addComment(e, w.agent, w.a, pipeline.VisibilityInternal, "note"); !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("work note: err = %v, want ErrForbidden", err)
 	}
@@ -238,7 +238,7 @@ func TestCanInternalOfAnotherTenantsPrincipalIsForbidden(t *testing.T) {
 	w := seedCommentWorld(t, e)
 	other := seedCommentWorld(t, e)
 	err := tenancy.InTenantTx(context.Background(), e.app, w.f.id, func(tx pgx.Tx) error {
-		return authz.ACL{Policies: authz.PolicyStore{}}.CanInternal(context.Background(), tx, other.agent, entityKey, authz.Row{ID: w.a})
+		return authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}.CanInternal(context.Background(), tx, other.agent, entityKey, authz.Row{ID: w.a})
 	})
 	if !errors.Is(err, authz.ErrForbidden) {
 		t.Errorf("CanInternal = %v, want ErrForbidden", err)
@@ -285,7 +285,7 @@ func TestAnAuthorizerThatCannotDecideFailsTheCommentAndLink(t *testing.T) {
 	e := migrated(t)
 	w := seedCommentWorld(t, e)
 	with := func(a failingAuthorizer) *pipeline.Pipeline {
-		a.ACL = authz.ACL{Policies: authz.PolicyStore{}}
+		a.ACL = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
 		a.reads = new(int)
 		return pipeline.New(a, entitytypes.Store{}, pipeline.NoopSink{}, e.runner(), pipeline.SystemClock{})
 	}

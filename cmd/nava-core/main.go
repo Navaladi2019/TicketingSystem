@@ -126,7 +126,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		opts = append(opts, server.WithConsole(console))
 	}
 	public, err := server.NewHandler(log, tel, resolver, paths, append(opts, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
-		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithDevOrigins(cfg.Dev),
+		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithDevOrigins(cfg.Dev), server.WithCategoriesEnabled(cfg.CategoriesEnabled),
 		server.WithFirstPartyClients(cfg.FirstPartyClients))...)
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))

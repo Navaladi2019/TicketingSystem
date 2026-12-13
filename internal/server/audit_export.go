@@ -54,6 +54,7 @@ func (h *handlers) ExportAuditEntries(ctx context.Context, req api.ExportAuditEn
 	var (
 		s     export.Session
 		masks map[uuid.UUID][]string
+		whole map[uuid.UUID][]string
 	)
 	err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		// The gate is first, so a caller without audit.export learns nothing,
@@ -67,10 +68,7 @@ func (h *handlers) ExportAuditEntries(ctx context.Context, req api.ExportAuditEn
 		// The caller's field masks (ADR-004 R7, CI-A12), read before Begin so
 		// a failure leaves no lease and no audit/export entry.
 		var err error
-		if masks, err = h.acl.ReadMasks(ctx, tx, p); err != nil {
-			return err
-		}
-		if err := addOrgUnitMasks(ctx, tx, p.TenantID, masks); err != nil {
+		if masks, whole, err = h.auditMasks(ctx, tx, p); err != nil {
 			return err
 		}
 		s, err = export.Begin(ctx, tx, p.TenantID, p.PrincipalID, r, h.exporter.Deadline())
@@ -89,7 +87,7 @@ func (h *handlers) ExportAuditEntries(ctx context.Context, req api.ExportAuditEn
 	}
 	// This request's own exporter: h.exporter is shared by concurrent requests.
 	ex := *h.exporter
-	ex.Source = h.audit.WithFieldMasks(masks)
+	ex.Source = h.audit.WithFieldMasks(masks, whole)
 	return &exportResponse{ctx: ctx, h: h, ex: &ex, s: s}, nil
 }
 

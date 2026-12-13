@@ -68,6 +68,16 @@ paths:
         `errors[].pointer` naming the properties, and writes nothing.
         A `definition.layout` answers 422 `invalid_layout` and writes nothing:
         a new type has no layout, and the next publish sets one.
+        A `definition.categories` (ADR-015) is optional; `null` is the same as
+        absent on a create. It is stored byte for byte. A breach of the
+        categories rules answers 422 `invalid_definition` with pointers under
+        `/definition/categories`; a field two categories define differently, or
+        that a category shares with the type's schema, answers 422
+        `invalid_definition` with rule `category_field_conflict`. A secret-shaped
+        value in `categories` answers 422 `config_secret_in_content`. While the
+        deployment has categories switched off, a non-null `categories` answers
+        422 `categories_not_enabled` at `/definition/categories`, after the admin
+        check, and writes nothing.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -111,7 +121,11 @@ paths:
       summary: The current version of an entity type
       description: >
         Any user of the tenant. An unknown key and another tenant's key give
-        the same 404, byte for byte, with no `instance`. When the type has a
+        the same 404, byte for byte, with no `instance`. When the type has
+        categories (ADR-015), the body also carries `categories` and
+        `form_schema`, the schema a form renders (the shared schema, with every
+        category's fields marked for the form); both are absent, not null, on a
+        type without categories. When the type has a
         schema backfill job (ADR-009 D10), the body carries `backfill`, read
         from the type's newest job (the highest `target_version`); a type that
         never had a job has no `backfill` member.
@@ -242,6 +256,12 @@ paths:
         publishes a `compatible` version and changes no record. A layout that
         breaks a rule answers 422 `invalid_layout` and writes nothing;
         `errors[].pointer` names each offending place.
+
+        `definition.categories` (ADR-015) is optional. **A publish without it
+        keeps the stored categories**; `null` removes them, which is a
+        `schema_breaking_change` (422) on a type that has categories, and the
+        same as absent otherwise. Refusals are as for create. Nothing is written
+        on any refusal.
 
         `If-Match`, when sent, carries the `ETag` of the type's current
         version (`W/"<current version>"`); a stale one answers 412
@@ -733,7 +753,7 @@ components:
         numbering_mode:
           description: "`gaps` or `gapless`. Alone, it changes the mode and publishes no version."
         definition:
-          description: "`{schema, fixed_columns, states, layout}`, see the metadata engine and `EntityTypeLayout`. `layout` is optional: absent keeps the current one, `null` removes it."
+          description: "`{schema, fixed_columns, states, layout, categories}`, see the metadata engine and `EntityTypeLayout`. `layout` and `categories` are optional: absent keeps the current one, `null` removes it."
         number_format:
           description: >
             `{id, version}` pins a number-format version, `null` returns to the
@@ -839,6 +859,12 @@ components:
           oneOf:
             - $ref: "#/components/schemas/EntityTypeLayout"
             - type: "null"
+        categories:
+          description: The categories as published (ADR-015), the stored bytes. Absent, not null, on a type without categories.
+          x-go-type: json.RawMessage
+        form_schema:
+          description: Only on `getEntityType`. The schema a form renders (ADR-015 D11). Absent on a type without categories.
+          x-go-type: json.RawMessage
         published_at:
           type: string
           format: date-time

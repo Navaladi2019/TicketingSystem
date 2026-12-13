@@ -2,8 +2,8 @@
 title: "Field index: registry, side tables and the records trigger"
 section: database
 status: in-progress
-adrs: [ADR-006, ADR-006-E1, ADR-006-A2, ADR-006-E2, ADR-006-A3, ADR-006-E3, ADR-006-E4]
-stories: [S21, S22, S29, S21d]
+adrs: [ADR-006, ADR-006-E1, ADR-006-A2, ADR-006-E2, ADR-006-A3, ADR-006-E3, ADR-006-E4, ADR-015]
+stories: [S21, S22, S29, S21d, S59]
 tables: [record_index_fields, rfv_text, rfv_num, rfv_ts, rfv_bool]
 invariants: [I1, I3, I8]
 packages: [internal/fieldindex, internal/fieldindex/promote, internal/records/pipeline, internal/records/store]
@@ -369,6 +369,17 @@ field_index_busy` while the field is `promoting` or `demoting`
 (`entitytypes.refuseTransitioning`). Otherwise it flips to `removing` as in
 S22, and the removal empties the slot before freeing it; see [Field-index
 workflows: removal](../workflows/field-index-backfill.md#removal).
+
+## Categories and the quota (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` (ADR-015 D9, amends ADR-006 D12; TICK-1462). A category field may be `x-nava-filterable` like a shared one, and uses the same registry row and side table: two categories that share a field name share its definition, so one name never has two value types.
+
+- **Per type:** the shared flagged fields plus the largest category's, counted in the new version, stay within 5, or the tenant's raised limit up to 10. A ticket has only one category's fields, so the quota counts what one ticket can carry.
+- **Registry rows per type:** at most 15, those being removed included, so a type cannot pile up side-table work across categories.
+- **Per tenant:** 50, unchanged.
+- Over any of them: `422 index_quota_exceeded`, nothing written (`TestCategoriesSearchQuota`). A category field's pointer is `/definition/categories/items/<category>/properties/<field>`.
+- **Set-aside values are not indexed.** The trigger copies only `data`, so a filter on a field a ticket has set aside does not find it.
+- **Cost:** saves at 15 registry rows are unmeasured (ADR-015 R5); existing runs cover up to 10 rows.
 
 ## Generated: diagram and tables
 

@@ -310,6 +310,10 @@ func (a fakeAuthz) CanWriteFields(_ context.Context, _ pgx.Tx, _ identity.Princi
 	return a.fieldsErr
 }
 
+func (fakeAuthz) UnreadableFields(context.Context, pgx.Tx, identity.Principal, string, []string) ([]string, error) {
+	return []string{}, nil
+}
+
 // runnerFunc is a TxRunner.
 type runnerFunc func(ctx context.Context, tenant uuid.UUID, fn func(pgx.Tx) error) error
 
