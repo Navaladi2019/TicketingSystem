@@ -2,7 +2,6 @@ package authz
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -103,7 +102,7 @@ func withFields(cur *Published, at int, fields []string) (*Prepared, error) {
 	if err != nil {
 		return nil, fmt.Errorf("authz: encode policy: %w", err)
 	}
-	prep, problems := Prepare(json.RawMessage(body), DefaultMaxDocumentBytes)
+	prep, problems := Prepare(body, DefaultMaxDocumentBytes)
 	if len(problems) > 0 {
 		return nil, &InvalidPolicyError{Problems: problems}
 	}
