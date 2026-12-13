@@ -2,12 +2,12 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go]
-adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7]
 stories: [S62]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish]
 ---
 
 The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It is the only process that holds the onboarding service account's secret and the `nava_onboard` database URL.
@@ -130,6 +130,48 @@ embedding_client_exists`). The value must be **identical** on `nava-core` and
 `nava-onboard`'s list could be registered as a host app and would then pass
 `nava-core`'s first-party gate with no tenant opt-in. See
 [Host apps](../security/11-host-apps.md).
+
+## Default access rules and `reconcile-default-acl`
+
+Onboarding publishes a default access policy for the `incident` type only
+(`onboard.DefaultIncidentRules`, `PublishIfNone`); `request` and `change` get
+none and fail closed until an admin publishes one. The rules
+([Core: ACL](core-acl.md)):
+
+| Rule | Who | Grants |
+|---|---|---|
+| `default-admins` | the tenant's admins group | read, write and work notes on every incident |
+| `default-service-desk` | the `service-desk` group, when the tenant has one | read, write and work notes on incidents assigned to one of the caller's groups |
+| `default-requester` | the requester | read of their own incidents in every state |
+| `default-requester-new` | the requester | write of their own incident while `state` is `new`, and only `fields: ["short_description", "description"]` (ADR-010-A7) |
+| `default-requester-reopen`, `default-requester-cancel` | the requester | `transition` rules: Reopen and Cancel ([ADR-010-A6](../adr/adr-010-a6.md)) |
+
+So the admins and the service desk set the assignee, team and priority; a
+requester cannot route their own incident. Fields the tenant's incident schema
+does not have are left out of the list (`WithoutUnknownFields`).
+
+**Existing tenants.** `nava-onboard reconcile-default-acl <tenant-id>...`
+([operator guide](../../../operator/onboarding.md)) runs one tenant at a time,
+each in its own tenant transaction, and is safe to repeat:
+
+| Tenant state | What it does | Counted as |
+|---|---|---|
+| No incident ACL | Publishes the default | `published` |
+| The current version is onboarding's own default and nobody replaced it | Publishes the next version with `fields` added to `default-requester-new`, nothing else changed (`PolicyStore.LimitWriteFields`) | `upgraded` |
+| An admin published the current version, or already limited | Left alone | `unchanged` |
+| Incident schema has neither field | Left alone, with a warning | `unchanged` |
+| Any error (no admins group, ...) | Logged with the tenant id; the others still run; exit non-zero | `failed` |
+
+**Ownership is proved by the audit entry** (A7-8). `acl_versions` stores no
+publisher system, and a NULL `published_by` does not prove onboarding published
+a version (AR-TICK-1546-02), so the upgrade reads the exact `config` / `publish`
+audit entry for that version and upgrades only when onboarding wrote it. An
+admin who publishes in between wins: the stale publish is a `ConflictError`,
+counted as `unchanged`.
+
+**Upgrade every `nava-core` first.** An older binary cannot read a document
+with `fields` and refuses every incident request. Incidents whose requester
+already chose the routing are not repaired (AR-TICK-1546-01).
 
 ## Boundary it enforces
 

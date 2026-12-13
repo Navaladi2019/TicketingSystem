@@ -3,14 +3,14 @@ title: "Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/Can
 section: system
 status: delivered
 normative: docs/architecture/record-acl.md
-sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md]
+sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md, internal/authz/writefields.go, internal/authz/upgrade.go, internal/server/capabilities.go, docs/adr/ADR-010-A7-write-field-allow-list.md]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7]
 stories: [S10, S30, S31, S21, S12, S50]
 invariants: [I5, I1, I8]
-operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord]
+operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord, createRecord, getEntityTypeCapabilities]
 tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates]
-tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant, TestAllowsTo, TestAllowsToUnder, TestMalformedTransitionRulesAreVoided, TestPlanOfOtherOpsIgnoresTransitionRules, TestI5TransitionRulesChangeNoOtherOp, TestPublishCheckOfTransitionRules, TestCheckTargets, TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly]
+tests: [TestDecodeFormat2RoundTrips, TestDecodeInvalidFixturesYieldExactlyTheirProblems, TestFormat1ConvertsToGoldenTree, TestPrepareRefusesTheFixture, TestPrepareFormat1IsStoredAsFormat2, TestCheckMaskFields, TestP335ACLPublishWithoutAnAuditEntryIsRefused, TestPolicyStoreReadsTheNewestVersionOfItsTenant, TestAllows, TestACLCanRead, TestACLCanWrite, TestPlanInvalidVoidsThePolicy, TestReadPredicateCountsVoidedOnce, TestCompileReadAgreesWithAllows, TestReadBranchesThreshold, TestReadBranchesFormat1Golden, TestReadBranchBound, TestRegistryKindsAreRendered, TestSharesMatchOnKindAndID, TestWriteScopeIsEnforcedBeforeAndAfter, TestNoPublishedACLRefusesUserWrites, TestI5Agreement, TestI5Format2Agreement, TestI5Format1ConvertedMatchesS10, TestI5SharedWithIsPairMatched, TestExplainMatchesTheEnforcementOnState, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainPolicyTraceAndInvalid, TestExplainWithNoPolicyDeniesAtVersionZero, TestInternalOp, TestValidOp, TestInternalOpValidation, TestExplainReportsInternal, TestChooseListShapes, TestUnderListChoosesRecords, TestUnderListRecordsShapeAgrees, TestUnderListRecordsPlans, TestUnderListRecordsCountCovered, TestListRecordsChosenByTheSelector, TestUnderListShapesStayInTheTenant, TestAllowsTo, TestAllowsToUnder, TestMalformedTransitionRulesAreVoided, TestPlanOfOtherOpsIgnoresTransitionRules, TestI5TransitionRulesChangeNoOtherOp, TestPublishCheckOfTransitionRules, TestCheckTargets, TestDefaultIncidentRulesLetARequesterReopenAndCancelOnly, TestCheckWrite, TestWriteFieldsAreAllowOnly, TestWriteFieldsNeverReachCompileRead, TestMalformedWriteFieldsVoidThePolicy, TestPublishCheckOfWriteFields, TestWritableOf, TestCallerWrites, TestPutAccessStoresWriteFields, TestPutAccessRefusesMalformedWriteFields, TestRequesterCreateWritesOnlyTheListedFields, TestRequesterPatchWritesOnlyTheListedFields, TestTransitionThroughAWriteGrantNeedsTheStateField, TestDefaultIncidentRulesAreTheContractsDefault]
 ---
 
 ## Purpose
@@ -70,7 +70,7 @@ flowchart LR
 | 3 | Load the newest policy of the type in the caller's transaction; refuse a principal of another tenant first | `PolicyStore.Current`, `PolicyStore.QueuePolicy`, `ACL.policy` | No published version fails closed | `TestPolicyStoreReadsTheNewestVersionOfItsTenant`, `TestNoPublishedACLRefusesUserWrites` |
 | 3a | Plan once per request: for each policy granting the op, expand refs, check caps, fold the caller's leaves (`member_of`, `self`, `my_groups`; `under` after `ResolveUnder` binds U). A policy that fails is **voided**: it grants nothing and adds one to `authz_policy_invalid_total{entity_type}` | `plan()` (`plan.go`) | D5: invalid grants nothing; NULL makes a leaf false | `TestPlanInvalidVoidsThePolicy`, `TestReadPredicateCountsVoidedOnce` |
 | 3b | Read one record: `ACL.CanRead` -> `Allows(pol, p, read, row)`; shares loaded pair-matched by `SharesFor` | `aclstore.go`, `acl.go` | Unreadable is the same 404 as missing | `TestAllows`, `TestACLCanRead`, `TestSharesMatchOnKindAndID` |
-| 3c | Write: `ACL.CanWrite(before, after)`; both rows must be in write scope | `aclstore.go` | A write cannot move a record out of scope | `TestACLCanWrite`, `TestWriteScopeIsEnforcedBeforeAndAfter` |
+| 3c | Write: `ACL.CanWrite(before, after, written fields)`; both rows must be in write scope, then each field the caller wrote must be covered on each side ([write fields](#write-fields-adr-010-a7)) | `aclstore.go`, `writefields.go` | A write cannot move a record out of scope; 403 before 422 | `TestACLCanWrite`, `TestWriteScopeIsEnforcedBeforeAndAfter`, `TestCheckWrite` |
 | 3d | List: `ReadPredicate` renders the same plan as SQL inside the query, as branches (one index each) up to the SP-2 threshold, else as one `CompileRead` predicate | `acl.go` | I5: ACL inside the query, Go and SQL agree | `TestCompileReadAgreesWithAllows`, `TestReadBranchesThreshold`, `TestReadBranchesFormat1Golden`, `TestI5Agreement`, `TestI5Format2Agreement`, `TestI5Format1ConvertedMatchesS10`, `TestI5SharedWithIsPairMatched` |
 | 4 | Explain: the target user's decision with the same plan: the granting `policy`, a `trace` of each named condition reached, voided policies as `invalid`, and only the masked fields the asking admin may read | `authz.Explain`, `authz.PrincipalOf` (`explain.go`) | The explainer cannot disagree with enforcement | `TestExplainMatchesTheEnforcementOnState`, `TestExplainPolicyTraceAndInvalid`, `TestExplainNeverListsAFieldTheAdminCannotRead`, `TestExplainWithNoPolicyDeniesAtVersionZero` |
 
@@ -407,6 +407,76 @@ incident type with no `cancelled` state the Cancel rule is left out, because
 an unknown target would make the whole default refused
 (`WithoutUnreachableTransitions`).
 
+## Write fields (ADR-010-A7)
+
+Delivered by TICK-1550 ([ADR-010-A7](../adr/adr-010-a7.md)). A policy that
+grants `write` may carry `fields`, the top-level properties it lets its subject
+write. With no `fields` it covers every property, as before. It exists because
+`write` on the requester's own `new` incident let them set the assignee, team
+and priority and skip triage, and a mask cannot stop that: a mask never matches
+"the requester", and it would also hide the field from them.
+
+```json
+{"name": "own_new", "ops": ["read", "write"], "fields": ["short_description", "description"],
+ "when": {"all": [{"ref": "is_requester"}, {"cmp": {"column": "state", "op": "eq", "values": ["new"]}}]}}
+```
+
+```mermaid
+flowchart TD
+    A["CanWrite(before row, after row, written fields)"] --> B{"each row admitted<br/>by some write policy?"}
+    B -- no --> F["ErrForbidden, 403"]
+    B -- yes --> C{"each written field: on each row,<br/>some policy admitting that row<br/>lists it or has no fields?"}
+    C -- no --> N["*ErrFieldNotWritable, 422<br/>names the uncovered fields"]
+    C -- yes --> OK[allowed]
+```
+
+- **Write only.** `fields` limits `write` and nothing else. It is never part of
+  the row check, of a read or of SQL: `Allows`, `CompileRead` and `CompileOp`
+  answer byte for byte the same with and without it (A7-4). No list query sees it.
+- **Per-side union coverage (A7-2).** Every written field must be covered by
+  some write policy that admits the after row and, on an update, by some write
+  policy that admits the before row. Each side is a union, so adding a policy
+  never turns an allowed write into a refusal: the rule stays allow-only.
+- **403 before 422 (A7-3).** The row check runs first. A caller with no write
+  on the record gets `403 forbidden` and learns nothing from the field check;
+  an uncovered field is `422 field_not_writable` naming it.
+- **Placed before any lookup.** `CanWrite` decides before the unique checks,
+  the group lookup and every write, so the 422 is the same for a real group id
+  of another tenant and a random UUID. A refusal writes no record, audit or
+  outbox row.
+- **Written fields are the caller's.** `callerWrites` (pipeline) takes every
+  key sent on a create, before the defaults, and on an update every key of the
+  patch whose value differs from the stored one. A default, the requester
+  filled in for the caller, or any other server-made change is not a written
+  field.
+- **Transitions.** Moving a record through `write` writes the state property,
+  so a policy whose `fields` omits `state` does not move it. A `transition`
+  rule has no `fields` and is unaffected.
+- **Masks stay separate.** The mask check (`CanWriteFields`) runs earlier, and
+  both must pass. See [core-masks](core-masks.md).
+
+| Where | What |
+|---|---|
+| `checkWrite` (`writefields.go`) | The one decision: rows first, then per-side coverage; returns `ErrForbidden` or `*ErrFieldNotWritable{Fields}` |
+| `fieldsProblem` (`policycheck.go`) | The publish check refuses, and the planner **voids**, `fields` on a policy without `write` (`value`), an empty list (`empty`) or a repeated name (`duplicate`). The route and onboarding also refuse a name that is not a top-level schema property (`field`) |
+| `authz.WritableFields` | What `GET .../capabilities` reports as `writable`: the masks' answer cut to what the caller's `write` policies list (A7-6). A hint for a screen, not a check |
+| `PolicyStore.LimitWriteFields` (`upgrade.go`) | Publishes the next version with `fields` added to one named policy; used only by `reconcile-default-acl` ([nava-onboard](nava-onboard.md#default-access-rules-and-reconcile-default-acl)) |
+| `acl_versions_rules_check` | The database repeats the grammar checks ([database](../database/acl.md#write-fields-adr-010-a7)) |
+
+**The default incident rules** (`onboard.DefaultIncidentRules`, A7-7):
+`default-requester-new` now has `fields: ["short_description", "description"]`.
+Only the admins and the service desk write the other incident fields; Reopen
+and Cancel are unchanged. A tenant whose admin published their own incident
+rules keeps the old behaviour until the admin adds `fields`.
+
+**One list for create and update.** `writable` does not say which side it is
+for, so a custom rule set may offer a field the server then refuses. The
+default rules never do.
+
+**Upgrade order.** A `nava-core` from before TICK-1550 cannot read a stored
+document with `fields` and fails closed on it, so upgrade every `nava-core`
+before running `reconcile-default-acl`.
+
 ## The node registry (ADR-010 D11)
 
 `authz.Kinds()` lists every node kind with `SQLSafe` and `Available`.
@@ -427,6 +497,7 @@ rendering, SQL rendering or I5 generator coverage. Since S31 every kind,
 | `Decode` / `Prepare` / `CheckMaskFields` / `NotInTenant` problems, or a 23514 from `acl_versions` | `422 invalid_access_policy` with pointers ([codes](access-api.md#problem-codes)) |
 | `authz.ErrNotVisible` on a record read | `404 not_found` |
 | `authz.ErrForbidden` on a write | `403 forbidden` |
+| `*authz.ErrFieldNotWritable` from `CanWrite` (a written field no matching `write` policy lists) | `422 field_not_writable`, one pointer per field |
 
 ## Notes
 
