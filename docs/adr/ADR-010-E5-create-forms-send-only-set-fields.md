@@ -2,20 +2,21 @@
 type: adr-erratum
 id: ADR-010-E5
 title: "Erratum E5 to ADR-010-A7: create forms send only the fields the user set, and show 422 field_not_writable on the named field; server and default ACL unchanged"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-14
+accepted: "2026-12-14 (Solution Architect verdict, TICK-1557 thread 01a27188-af70-7e1c-953a-53b1a4e42e13; PR #1300)"
 issue: TICK-1557
 rfc: "docs/adr/ADR-010/E5/rfc/RFC-042-create-forms-send-only-set-fields.md (rev 1; rev 0 under rfc/rev-0/); TICK-1557 threads 01a270e7-662b-764f-9bb4-cb3a8426d52a and 01a27188-af70-7e1c-953a-53b1a4e42e13"
 supersedes: none
 amends: "[[ADR-010-A7-write-field-allow-list]] A7-9 (create screens: what they send and how they show a 422), Residuals bullet 2 (corrected)"
 source: "TICK-1550 (first live widget e2e run on PR #1298), reported by the Principal Software Engineer"
 evidence: "docs/adr/ADR-010/E5/critique/ (Security round 1 APPROVE; Technical Architect round 1 CHANGES, re-check APPROVE; UX Design Lead round 1 CHANGES, re-check APPROVE); code read of widget/src/render.ts:168-201, console/src/shared/raise/SchemaForm.tsx:91,108, internal/metadata/validate.go:94, internal/onboard/acl.go:51-70, internal/server/records.go:55,479, records_write_fields_integration_test.go:96,108-111"
-deciders: "Solution Architect (author; verdict pending); Technical Architect (TA-42-1 blocking, taken verbatim in rev 1; re-check APPROVE); UX Design Lead (two blockers and three majors on E5-3, taken in rev 1; re-check APPROVE); Security & Multi-Tenancy Reviewer (round 1 APPROVE with S-1 to S-3); CTO (no tie-break needed)"
+deciders: "Solution Architect (author; verdict ACCEPTED); Technical Architect (TA-42-1 blocking, taken verbatim in rev 1; re-check APPROVE); UX Design Lead (two blockers and three majors on E5-3, taken in rev 1; re-check APPROVE); Security & Multi-Tenancy Reviewer (round 1 APPROVE with S-1 to S-3); CTO (no tie-break needed)"
 ---
 
 # ADR-010 erratum E5: create forms send only what the user set
 
-> **Status: PROPOSED (2026-12-14)** on TICK-1557, from RFC-042 rev 1. All three reviewers approve: Security in round 1, the Technical Architect and the UX Design Lead on re-check of rev 1. No dissent is outstanding.
+> **Status: ACCEPTED (2026-12-14)** by the Solution Architect on TICK-1557 (PR #1300), from RFC-042 rev 1, under the merge policy set by vknavaladi. All three reviewers approve: Security in round 1, the Technical Architect and the UX Design Lead on re-check of rev 1. No dissent is outstanding.
 >
 > **Invariants source.** The Ticket Management System project description is empty, so the invariant check is **incomplete** against the project. Checked against ADR-001 I1–I9: E5 touches I5 (one authorization layer: `CanWrite` still decides; clients only send less and show only what the server named) and I8 (configuration over code: the ACL stays admin data). I1 (tenant wall) is untouched: no server path changes.
 >
@@ -84,4 +85,5 @@ Unchanged: A7-1 to A7-8, the A7 decision table, including the row "`priority` se
 
 ## Changelog
 
+- **2026-12-14** ACCEPTED (Solution Architect verdict; no CTO tie-break).
 - **2026-12-14** PROPOSED from RFC-042 rev 1.
