@@ -30,7 +30,7 @@ export const WIDENING: Canned = {
   document: {
     format: 1,
     policies: [
-      { name: "underwriter_read", ops: ["read", "write", "internal"], when: { member_of: ["g-underwriting"] } },
+      { name: "underwriter_read", ops: ["read", "write", "internal"], when: { member_of: ["g-underwriting"] }, fields: ["amount", "status"] },
       { name: "senior_approve_high", ops: ["transition"], to: ["approved"], when: { all: [{ member_of: ["g-underwriting"] }, { cmp: { field: "amount", op: "gt", value: 50000 } }] } },
     ],
   },

@@ -14,6 +14,8 @@ export interface AccessPolicy {
   when: AccessWhen
   /** For `transition` rules (ADR-010-A6): the states the rule allows moving to. */
   to?: string[]
+  /** The only top-level fields the `write` op covers (ADR-010-A7). Absent: every field. Round-tripped as loaded. */
+  fields?: string[]
 }
 
 export interface AccessDocument {

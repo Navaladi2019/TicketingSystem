@@ -25,6 +25,8 @@
   "drafts.access.rules.draftId": "Draft {id}",
   "drafts.access.rules.changes": "{n, plural, one {# change} other {# changes}}",
   "drafts.access.rules.policy": "Policy rule {n}",
+  "drafts.access.rules.mayWrite": "may write:",
+  "drafts.access.rules.mayWriteNone": "none",
   "drafts.access.rules.mask": "Field mask",
   "drafts.access.rules.kind.role_policy": "role_policy",
   "drafts.access.rules.kind.transition_guard": "transition_guard",
