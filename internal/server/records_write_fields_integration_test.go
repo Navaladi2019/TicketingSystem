@@ -210,3 +210,68 @@ func TestCapabilitiesWritableFollowsTheWriteFields(t *testing.T) {
 		}
 	}
 }
+
+// A keyed PATCH retried after it succeeded writes once, though the retry's
+// If-Match is stale by then.
+// covers: patchRecord 200
+func TestRequesterPatchReplayWritesOnce(t *testing.T) {
+	e := newWriteFieldsEnv(t)
+	id, v := e.incidentAt(t, "user-a", "new")
+	send := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/v1/records/incident/"+id, strings.NewReader(`{"data": {"description": "more"}}`))
+		req.Header.Set("Authorization", "Bearer user-a")
+		req.Header.Set("Content-Type", "application/merge-patch+json")
+		req.Header.Set("Idempotency-Key", "wf-replay")
+		req.Header.Set("If-Match", etag1(v))
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec
+	}
+	first := send()
+	after := e.writtenRows(t)
+	second := send()
+	if first.Code != http.StatusOK || second.Code != http.StatusOK || first.Body.String() != second.Body.String() {
+		t.Fatalf("PATCH = %d %s, replay = %d %s, want the same 200", first.Code, first.Body, second.Code, second.Body)
+	}
+	if got, _ := e.recordVersionAndAudit(t, id); got != v+1 {
+		t.Errorf("version = %d, want %d", got, v+1)
+	}
+	if got := e.writtenRows(t); !slices.Equal(got, after) {
+		t.Errorf("the replay wrote: %v -> %v", after, got)
+	}
+}
+
+// Moving a record through a write grant writes its state, so the transitions
+// route refuses what PATCH refuses when the grant does not list the state. A
+// grant that lists it, and a transition rule, still move the record.
+// covers: transitionRecord 200 403
+// covers: listRecordTransitions 200
+func TestTransitionThroughAWriteGrantNeedsTheStateField(t *testing.T) {
+	e := newTransitionEnv(t)
+	grant := func(fields ...string) authz.Rule {
+		return authz.Rule{ID: "agent", Ops: []string{authz.OpRead, authz.OpWrite}, Fields: fields, Who: authz.Subject{Users: []uuid.UUID{e.a.lookalike.PrincipalID}}}
+	}
+	publish := func(rules ...authz.Rule) {
+		e.publishACL(t, e.a.id, "incident", append(onboard.DefaultIncidentRules(e.a.adminGroup, nil), rules...)...)
+	}
+	publish(grant("description"))
+	id, v := e.incidentAt(t, "user-a", "new")
+	if got := e.listTransitions(t, "lookalike-a", id, ""); len(got) != 0 {
+		t.Errorf("GET offers %v through a grant without the state field", got)
+	}
+	e.refusedWrite(t, "POST transitions", http.StatusForbidden, "forbidden", nil, func() *httptest.ResponseRecorder {
+		return e.transition(t, "lookalike-a", id, etag1(v), `{"to": "in_progress"}`)
+	})
+	e.refusedWrite(t, "PATCH state", http.StatusUnprocessableEntity, "field_not_writable", []string{"state"}, func() *httptest.ResponseRecorder {
+		return e.patch(t, "lookalike-a", "incident", id, etag1(v), `{"data": {"state": "in_progress"}}`)
+	})
+
+	publish(grant("description", "state"))
+	if rec := e.transition(t, "lookalike-a", id, etag1(v), `{"to": "in_progress"}`); rec.Code != http.StatusOK {
+		t.Errorf("through a grant that lists the state = %d: %s", rec.Code, rec.Body)
+	}
+	publish(grant("description"), authz.Rule{ID: "resolve", Ops: []string{authz.OpTransition}, To: []string{"resolved"}, Who: authz.Subject{Users: []uuid.UUID{e.a.lookalike.PrincipalID}}})
+	if rec := e.transition(t, "lookalike-a", id, etag1(v+1), `{"to": "resolved"}`); rec.Code != http.StatusOK {
+		t.Errorf("through a transition rule = %d: %s", rec.Code, rec.Body)
+	}
+}

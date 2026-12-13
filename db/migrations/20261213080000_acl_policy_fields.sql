@@ -271,10 +271,10 @@ BEGIN
             END LOOP;
             IF NOT (p -> 'ops') ? 'write' THEN RETURN public.acl2_bad('value', ptr || '/fields'); END IF;
             IF fs = '[]'::jsonb THEN RETURN public.acl2_bad('empty', ptr || '/fields'); END IF;
-            SELECT min(o) INTO dup FROM (
-                SELECT o, row_number() OVER (PARTITION BY f ORDER BY o) rn
-                FROM jsonb_array_elements_text(fs) WITH ORDINALITY AS t(f, o)) s
-            WHERE rn = 2;
+            SELECT min(s.o) INTO dup FROM (
+                SELECT t.o, row_number() OVER (PARTITION BY t.v ORDER BY t.o) rn
+                FROM jsonb_array_elements_text(fs) WITH ORDINALITY AS t(v, o)) s
+            WHERE s.rn = 2;
             IF dup IS NOT NULL THEN
                 RETURN public.acl2_bad('duplicate', ptr || '/fields/' || (dup - 1));
             END IF;

@@ -615,8 +615,10 @@ type AccessDocument struct {
 	} `json:"conditions"`
 	Format   AccessDocumentFormat `json:"format"`
 	Policies []struct {
-		Name string                      `json:"name"`
-		Ops  []AccessDocumentPoliciesOps `json:"ops"`
+		// Fields The top-level schema properties a policy with `write` lets its subject write. Absent means every property.
+		Fields *[]string                   `json:"fields,omitempty"`
+		Name   string                      `json:"name"`
+		Ops    []AccessDocumentPoliciesOps `json:"ops"`
 
 		// To The states a `transition` policy lets its subject move a record into. Only a policy whose one op is `transition` has it.
 		To   *[]string              `json:"to,omitempty"`

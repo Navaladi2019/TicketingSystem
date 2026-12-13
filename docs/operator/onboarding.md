@@ -512,13 +512,19 @@ the tenants, from the `nava-onboard` container:
 docker compose exec -T nava-onboard nava-onboard reconcile-default-acl <tenant-id> [<tenant-id>...]
 ```
 
-Each tenant is handled alone, in its own tenant transaction, and a tenant
-whose `incident` type already has an ACL version is left as it is, so the
-command is safe to repeat. The default names the tenant's admins group and,
+Each tenant is handled alone, in its own tenant transaction, and the command is
+safe to repeat. A tenant whose `incident` type already has an ACL version keeps
+it, with one exception (ADR-010-A7): when onboarding itself published the
+current version and no admin replaced it, the command publishes the next
+version with the requester's write rule limited to `short_description` and
+`description`. It changes nothing else in the document. A tenant whose admin
+published their own version is never changed, and one whose incident schema has
+neither field is left as it is with a warning. Upgrade every `nava-core` first:
+an older one cannot read the new version and refuses every incident request. The default names the tenant's admins group and,
 when the tenant has one, its `service-desk` group; it writes the audit entry
 with the version. A tenant with no admins group row is a failure: it gets nothing and stays
 fail-closed (a default is never published without the admins rule). A failure
 for one tenant is logged with its id and reason, the others still run, the
-summary counts published, already-present and failed tenants, and the command
+summary counts `published`, `upgraded`, `unchanged` and `failed` tenants, and the command
 exits non-zero. `request` and `change` get no ACL:
 an admin publishes one with `PUT /api/v1/entity-types/{key}/access`.

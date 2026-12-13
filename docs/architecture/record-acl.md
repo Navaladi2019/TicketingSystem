@@ -76,6 +76,35 @@ flowchart LR
     C -- yes --> F["no branch: CompileRead OR form<br/>+1 authz_read_branches_fallback_total"]
 ```
 
+## Write fields (ADR-010-A7)
+
+A policy with `write` may carry `fields`, the top-level properties it lets its
+subject write; with none it grants every property. It only ever grants:
+adding a policy never turns an allowed write into a refusal. Code:
+`internal/authz/writefields.go`.
+
+```mermaid
+flowchart TD
+    A["CanWrite(before row, after row, written fields)"] --> B{"each row admitted<br/>by some write policy?"}
+    B -- no --> F["ErrForbidden, 403"]
+    B -- yes --> C{"each written field: on each row,<br/>some policy admitting that row<br/>lists it or has no fields?"}
+    C -- no --> N["*ErrFieldNotWritable, 422<br/>names the uncovered fields"]
+    C -- yes --> OK[allowed]
+```
+
+- **Written fields are the caller's.** The pipeline takes them from the
+  caller's data: every key sent on a create, before the defaults, and on an
+  update every key of the patch whose value differs from the stored one. A
+  default or any other server-made change is not a written field.
+- **Rows first.** The 403 comes before the 422, so a caller with no write on a
+  record learns nothing from the field check.
+- **Transitions.** Moving a record through `write` (`CanTransition`'s write arm)
+  writes the state property, so a policy whose `fields` omits it does not move
+  a record. A `transition` rule has no `fields` and is unaffected.
+- **Screens.** `GET .../capabilities` `writable` is `authz.WritableFields`: the
+  masks' answer, cut to what the caller's `write` policies that can hold list.
+- Field masks stay a separate, earlier check, and both must pass.
+
 ## Shares are pair-matched (AR-S10-01)
 
 A share matches on `(principal_kind, principal_id)`, never the id alone: a
@@ -97,7 +126,7 @@ sequenceDiagram
     H->>W: Write(cmd)
     W->>A: update: CanRead again (unreadable = ErrNotFound)
     W->>W: patch, defaults, validate, state model, split
-    W->>A: CanWrite(tx, p, entity, before row, after row)
+    W->>A: CanWrite(tx, p, entity, before row, after row, written fields)
     A-->>W: ErrForbidden = 403 forbidden, nothing written
 ```
 
@@ -182,7 +211,9 @@ read are withheld.
 admins group reads and writes everything; the `service-desk` group reads and
 writes the incidents whose `assignment_group_id` is one of the caller's
 groups; a requester reads its own incidents in every state and reads and
-writes them while `state` is `new` (`default-requester-new`, A3). An
+writes them while `state` is `new` (`default-requester-new`, A3), and then only
+`short_description` and `description` (ADR-010-A7): the admins and the service
+desk set the assignee, team and priority. An
 unassigned incident is triaged by the admins group: M1 has no null condition.
 No masks. On a create by a user or an AI that leaves the requester out, the
 pipeline sets `requester_id` to the caller before the write check (A4), so a
@@ -195,7 +226,10 @@ service-desk rule (a rule naming no group matches no one) until an admin
 publishes a newer version. `request` and `change` get no ACL and fail closed
 until an admin publishes one. The backfill for tenants that already exist is
 `nava-onboard reconcile-default-acl <tenant-id>...` (idempotent; the stack seed
-runs it); see [the operator guide](../operator/onboarding.md).
+runs it). It also adds `fields` to `default-requester-new` in a default that
+onboarding itself published and nobody replaced (`PolicyStore.LimitWriteFields`,
+proved by the exact `config`/`publish` audit entry, as a NULL `published_by` is
+ambiguous); any other version is left alone. See [the operator guide](../operator/onboarding.md).
 
 **Tenant scope of the explainer and the compiler.** The compiler never emits
 an id it did not get from the tenant's own policy row, and the publish route
