@@ -92,6 +92,8 @@ export interface FakeOver {
   /** Replaces the PATCH: throw a VersionConflict to simulate a second session's save. */
   update?: (patch: Record<string, unknown>, o: { version: number; state?: string }) => Promise<NavaRecord> | NavaRecord
   historyError?: Error
+  /** `GET /groups`: the tenant's groups, or an error (a 403 for a non-admin). */
+  groups?: components["schemas"]["GroupList"] | Error
   /** Replaces the list answer (a page with another total_state, an error, a delay). */
   list?: (type: string, o: { filter?: unknown; cursor?: string; sort?: string } | undefined) => Promise<unknown> | unknown
 }
@@ -119,6 +121,7 @@ export function fakeApi(over: FakeOver = {}) {
     get: 0,
     update: [] as { patch: Record<string, unknown>; version: number; state: string | undefined }[],
     history: 0,
+    groups: 0,
     capabilities: 0,
   }
   let etagN = 0
@@ -144,6 +147,13 @@ export function fakeApi(over: FakeOver = {}) {
       list: async (ids) => {
         calls.principals.push([...ids])
         return (over.principals ?? []).filter((p) => ids.includes(p.id))
+      },
+    },
+    groups: {
+      list: async () => {
+        calls.groups++
+        if (over.groups instanceof Error) throw over.groups
+        return over.groups ?? { items: [], truncated: false }
       },
     },
     tenantSettings: {

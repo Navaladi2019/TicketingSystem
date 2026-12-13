@@ -52,7 +52,7 @@ func withRawQuery(next http.Handler) http.Handler {
 }
 
 var (
-	filterKeyRE = regexp.MustCompile(`^filter\[([^\[\]]+)\](?:\[(in|eq|lt|lte|gt|gte)\])?$`)
+	filterKeyRE = regexp.MustCompile(`^filter\[([^\[\]]+)\](?:\[(in|eq|lt|lte|gt|gte|empty)\])?$`)
 	numberRE    = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 )
 
@@ -62,7 +62,8 @@ type listFilter struct {
 	prop   string
 	col    string
 	values []any
-	// op is eq, in, lt, lte, gt or gte. A fixed column takes eq and in only.
+	// op is eq, in, lt, lte, gt, gte or empty. A fixed column takes eq and in
+	// only, and empty (r.<col> IS NULL) on a foreign-key column only.
 	op string
 	// raws are the unparsed values of a data filter: how they parse depends on
 	// the registry row of the field, so resolve parses them (ADR-006 D6).
@@ -158,6 +159,20 @@ func planList(def *metadata.Compiled, q url.Values, sort *string, limit *int) (*
 		if !known || slices.Contains(secret, prop) {
 			return nil, listInvalid(ptr, "unknown")
 		}
+		if op == "empty" {
+			// ADR-013-A2 A2-2: checked before the data-filter branch below, so a
+			// data field never reaches it. The masked-field gate (checkPlan)
+			// sees the property because the filter joins pl.filters.
+			col := fixed[prop]
+			if !emptyFilterColumn(col) {
+				return nil, listInvalid(ptr, "operator")
+			}
+			if q[k][0] != "true" {
+				return nil, listInvalid(ptr, "type")
+			}
+			pl.filters = append(pl.filters, listFilter{prop: prop, col: col, op: op})
+			continue
+		}
 		raws := []string{q[k][0]}
 		if isIn {
 			raws = strings.Split(q[k][0], ",")
@@ -198,6 +213,46 @@ func planList(def *metadata.Compiled, q url.Values, sort *string, limit *int) (*
 		pl.desc = desc
 	}
 	return pl, nil
+}
+
+// emptyFilterColumn reports whether filter[<property>][empty]=true is
+// supported on the column: the three nullable foreign keys, nothing else.
+func emptyFilterColumn(col string) bool {
+	switch col {
+	case metadata.ColumnAssignmentGroupID, metadata.ColumnAssigneeID, metadata.ColumnRequesterID:
+		return true
+	}
+	return false
+}
+
+// leadColumn is the column a walked page puts first in its ORDER BY because the
+// list filters it empty (ADR-013-A2 A2-2), or "". With a data-field filter it
+// is "". Sorted by updated_at it is the first of the assignment group, the
+// assignee and the requester that has the filter; sorted by state, the
+// assignment group only; any other sort, none.
+func (pl *listPlan) leadColumn() string {
+	empty := map[string]bool{}
+	for _, f := range pl.filters {
+		if f.col == "" {
+			return ""
+		}
+		if f.op == "empty" {
+			empty[f.col] = true
+		}
+	}
+	switch pl.sortCol {
+	case "updated_at":
+		for _, c := range []string{metadata.ColumnAssignmentGroupID, metadata.ColumnAssigneeID, metadata.ColumnRequesterID} {
+			if empty[c] {
+				return c
+			}
+		}
+	case metadata.ColumnState:
+		if empty[metadata.ColumnAssignmentGroupID] {
+			return metadata.ColumnAssignmentGroupID
+		}
+	}
+	return ""
 }
 
 // filterValue converts one raw filter value for a fixed column.
@@ -244,6 +299,11 @@ func (pl *listPlan) render(base int, second bool) (string, []any) {
 	}
 	done := map[uuid.UUID]bool{}
 	for _, f := range pl.filters {
+		if f.op == "empty" {
+			// Only a fixed column gets here (planList); the column name is ours.
+			terms = append(terms, "r."+f.col+" IS NULL")
+			continue
+		}
 		switch f.col {
 		case "":
 			if f.idx != nil {
@@ -536,7 +596,7 @@ func (h *handlers) ListRecords(ctx context.Context, req api.ListRecordsRequestOb
 			TenantID: p.TenantID, DefinitionID: defID,
 			Where: filt, Args: append(slices.Clone(read.Args), filtArgs...), Branches: read.Branches,
 			CountBranches: read.CountBranches, Materialize: read.Materialize,
-			SortColumn: pl.sortCol, OrderColumn: pl.orderColumn(), Desc: pl.desc, Limit: pl.limit + 1,
+			SortColumn: pl.sortCol, OrderColumn: pl.orderColumn(), LeadColumn: pl.leadColumn(), Desc: pl.desc, Limit: pl.limit + 1,
 		}
 		if read.Branches == nil {
 			lq.Where = read.Where + " AND " + filt

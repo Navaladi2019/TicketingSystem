@@ -1,0 +1,20 @@
+meta {
+  name: S46.14 Alice, not an admin, lists groups: 403
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{core_url}}/api/v1/groups
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
