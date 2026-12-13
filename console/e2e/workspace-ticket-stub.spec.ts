@@ -4,10 +4,11 @@
 import { fileURLToPath } from "node:url"
 import type { Locator } from "@playwright/test"
 
+import { copyIdCheck, stubClipboard } from "./copy-id.ts"
 import { expect, test, type Guard } from "./guards/fixture.ts"
 import { startStub, TENANTS, type Stub } from "./stub-server.ts"
 import { fulfillerJourney, ticketA11y } from "./workspace/journey.ts"
-import { GROUP, GROUP2, REQUESTER_OPS, workspaceApi } from "./workspace/api.ts"
+import { GROUP, GROUP2, ME, REQUESTER_OPS, workspaceApi } from "./workspace/api.ts"
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url))
 const ID1 = "00000000-0000-4000-8000-000000000001"
@@ -194,4 +195,13 @@ test("ADR-013-E5 masked meanwhile (stub): no PATCH for a field or for Assign to 
   await page.getByRole("button", { name: "Assign to me" }).click() // case 6
   await expect(page.getByTestId("ticket-notice")).toContainText("Assignee")
   expect(w.ctl.patches, "nothing was saved").toHaveLength(0)
+})
+
+test("TICK-1387 Copy id (stub): the history actor's full id is copied by mouse and keyboard, and axe passes", async ({ guard }) => {
+  test.slow()
+  const { s } = await begin(guard)
+  await stubClipboard(guard.page)
+  await open(guard, s)
+  await guard.page.getByRole("tab", { name: "History" }).click()
+  await copyIdCheck(guard, guard.page, "ticket-history", "Ada Lovelace", ME, "ticket: copy id (history)")
 })

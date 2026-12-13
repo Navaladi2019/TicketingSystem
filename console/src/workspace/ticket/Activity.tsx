@@ -15,6 +15,7 @@ import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
 import { labelOfProperty } from "~/portal/SchemaForm"
+import { CopyIdButton } from "~/shared/CopyIdButton"
 import { LIVE } from "~/shared/raise/data"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
@@ -96,6 +97,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
           <li key={c.id} data-visibility={c.visibility} className={c.visibility === "internal" ? `rounded-lg border p-3 ${NOTE_BOX}` : "rounded-lg border bg-card p-3"}>
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{names.nameOf(c.author_id)}</span>
+              <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} surface={c.visibility === "internal" ? "warning" : "default"} />
               {c.visibility === "internal" ? (
                 <span className="flex items-center gap-1 rounded bg-[var(--nava-color-warning-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--nava-color-warning)]">
                   <LockIcon className="size-3.5" aria-hidden="true" />
@@ -225,6 +227,7 @@ export function History({ type, id, tenantId, schema, groups }: Scope & { schema
               <TimelineTitle>{title}</TimelineTitle>
               <TimelineDescription>
                 <TenantDateTime value={c.at} />
+                {c.actor_id ? <> <CopyIdButton id={c.actor_id} name={name} /></> : null}
               </TimelineDescription>
             </TimelineItem>
           )

@@ -11,6 +11,7 @@ import { useMe } from "~/hooks/useMe"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT, type Translate } from "~/i18n/i18n"
+import { CopyIdButton } from "~/shared/CopyIdButton"
 import { ApiErrorState, Spinner } from "~/states/states"
 import { LIVE, useTypeSchema } from "./data"
 import { labelOfProperty } from "./SchemaForm"
@@ -120,7 +121,7 @@ function Comments({ type, id, tenantId }: { type: string; id: string; tenantId: 
         {items.map((c) => (
           <li key={c.id} className="rounded-lg border p-3">
             <p className="text-sm text-muted-foreground">
-              {names.nameOf(c.author_id)} · <TenantDateTime value={c.created_at} />
+              {names.nameOf(c.author_id)} <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} /> · <TenantDateTime value={c.created_at} />
             </p>
             <p className="whitespace-pre-wrap break-words">{c.body}</p>
           </li>
@@ -199,6 +200,7 @@ function History({ type, id, tenantId, schema }: { type: string; id: string; ten
               {c.action === "create" ? t("portal.request.history.created", { name }) : fields ? t("portal.request.history.updated", { name, fields }) : t("portal.request.history.changedNothing", { name })}
               {" · "}
               <TenantDateTime value={c.at} />
+              {c.actor_id ? <> <CopyIdButton id={c.actor_id} name={name} /></> : null}
             </li>
           )
         })}
