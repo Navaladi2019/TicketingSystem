@@ -133,6 +133,13 @@ recorded as unreadable, and so is a response to a request Playwright does not ro
 redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
 spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
 
+Each screen starts from `about:blank`, so a previous page's requests still in flight (a sign-in landing's prefetches)
+are not answered under the screen's watch. The identity provider's own requests (`/realms/...`, the silent sign-in
+on each page load) are passed to the browser as they are: a request the harness re-sends lacks the browser's
+Keycloak session cookie in WebKit. Their bodies are still read and checked through the `response` event. The wait
+for network idle is bounded at 15 s: a polling page must not hang the walk, and `stop()` still waits for every routed
+request.
+
 ## Running it
 
 ```sh

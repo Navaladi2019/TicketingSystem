@@ -2,8 +2,8 @@
 // read from the router's source (src/routes/router.tsx), so a route added there without a registerScreen call, and
 // without an entry below, turns `CI-C5 canary: every console route has a canary screen or a reason` red.
 //
-// The drafts routes (src/drafts, `vite build --mode drafts`) are not read: that build is not one nava-core serves,
-// and `npm run check:drafts` keeps them out of dist.
+// `extras.routes` (router.tsx) is not audited: only the drafts build passes it (src/drafts, `vite build --mode drafts`),
+// which nava-core never serves, and `npm run check:drafts` keeps those routes out of dist.
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 

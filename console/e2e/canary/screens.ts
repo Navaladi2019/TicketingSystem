@@ -60,7 +60,8 @@ registerScreen(
 
 registerScreen(
   "workspace: new ticket (S48)",
-  (c) => `/workspace/new?type=${c.type}`,
+  // `create` opens the type's form: with more than one type (the real stack), the screen otherwise shows a type picker.
+  (c) => `/workspace/new?type=${c.type}&create=${c.type}`,
   async (page, c) => {
     await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
     // The masked field is not in capabilities.writable, so the form must not offer it.
@@ -71,6 +72,11 @@ registerScreen(
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect(page.getByTestId("ticket-view")).toBeVisible({ timeout: 5_000 })
     await page.getByRole("link", { name: "Back to the queue" }).click()
+    // With more than one type (the real stack) the queue opens on the first: pick the canary type.
+    // The queue renders its table (one type, the stub) or its type picker first (more than one, the real stack): wait for either.
+    const picker = page.locator("select").filter({ has: page.locator(`option[value="${c.type}"]`) })
+    await page.getByTestId("queue-table").or(picker).first().waitFor({ timeout: 5_000 })
+    if (await picker.count()) await picker.first().selectOption(c.type, { timeout: 5_000 })
     await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
   },
 )
@@ -114,7 +120,7 @@ registerScreen(
 async function openCanaryEntry(page: Page, c: Canary) {
   const deadline = Date.now() + 30_000
   for (;;) {
-    await page.getByRole("group", { name: "Filters" }).getByLabel("Subject").selectOption("record")
+    await page.getByRole("group", { name: "Filters" }).getByLabel("Subject").selectOption("record", { timeout: 5_000 })
     const entries = page.getByRole("button", { name: /^Entry / })
     await entries.first().waitFor({ timeout: 5_000 }).catch(() => {})
     const n = Math.min(await entries.count(), 25)

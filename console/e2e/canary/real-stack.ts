@@ -21,6 +21,9 @@ export const REAL_TYPE = "portal_canary"
  */
 export const realType = (engine: string) => (engine === "chromium" ? REAL_TYPE : `${REAL_TYPE}_${engine}`)
 
+/** The type's number prefix, one per engine as the key is: two types may not share one (409 number_prefix_taken). */
+export const realPrefix = (type: string) => (type === REAL_TYPE ? "CNP" : `CN${type.slice(REAL_TYPE.length + 1, REAL_TYPE.length + 2).toUpperCase()}`)
+
 
 const env = (k: string, d: string) => process.env[k] ?? d
 const ADMIN = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), password: env("NAVA_ADMIN_PASSWORD", "dev-only-admin-a") }
@@ -49,6 +52,7 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
   let adminGroup = ""
   let requesterId = ""
   let writerId = ""
+  let published = false
   let tokens: { admin: string; requester: string; writer: string } | undefined
 
   let ctx: APIRequestContext | undefined
@@ -72,7 +76,8 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
     return { status: res.status(), text, json: () => JSON.parse(text), etag: res.headers()["etag"] ?? null }
   }
   const must = (r: Reply, want: number[], what: string) => {
-    if (!want.includes(r.status)) throw new Error(`canary seed: ${what} = ${r.status} ${r.text.slice(0, 1200)}`)
+    // The whole body: a 422's `errors` array names the failing field, and a cut one hides it.
+    if (!want.includes(r.status)) throw new Error(`canary seed: ${what} = ${r.status} ${r.text}`)
     return r
   }
 
@@ -125,12 +130,13 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
       // The type: created the first time, a new version (the title carries this run's canary) after that.
       const have = await call(tokens.admin, "GET", `/api/v1/entity-types/${c.type}`)
       if (have.status === 404) {
-        must(await call(tokens.admin, "POST", "/api/v1/entity-types", { key: c.type, name: "Canary portal", number_prefix: "CNP", definition: definition(c) }), [201], "create type")
+        must(await call(tokens.admin, "POST", "/api/v1/entity-types", { key: c.type, name: "Canary portal", number_prefix: realPrefix(c.type), definition: definition(c) }), [201], "create type")
       } else {
         must(have, [200], "GET type")
         must(await call(tokens.admin, "POST", `/api/v1/entity-types/${c.type}/versions`, { definition: definition(c) }), [200, 201], "publish type version")
       }
       await putAccess(true)
+      published = true
 
       // Created with "before", then changed, so both fields are in the history and the audit diff. The writer does both:
       // it is the only one the mask lets write `secret`.
@@ -147,6 +153,9 @@ export function realCanaryStack(base = env("CONSOLE_URL", "http://localhost:1808
       await make(undefined) // the No group view's record
     },
     removeMask: () => putAccess(false),
-    putMask: () => putAccess(true),
+    // A seed that failed before the access policy was published has no mask to put back: the call would add a 404 to the seed's own error.
+    putMask: async () => {
+      if (published) await putAccess(true)
+    },
   }
 }

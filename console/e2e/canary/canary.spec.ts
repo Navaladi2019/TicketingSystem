@@ -135,6 +135,9 @@ test("CI-C5 canary: a download is unpacked (gzip, zip, xlsx) before the leak che
   const xlsx = zip({ "[Content_Types].xml": "<Types/>", "xl/sharedStrings.xml": `<sst><si><t>${m}</t></si></sst>` })
   expect(downloadText(xlsx)).toContain(m)
   expect(downloadText(gzipSync(zip({ "a.csv": m })))).toContain(m)
+  // An xlsx's pictures and thumbnail are binary: skipped, so they do not turn a text-only leak check into "unread".
+  const png = String.fromCharCode(0x89) + "PNG\r\n"
+  expect(downloadText(zip({ "xl/media/image1.png": png, "docProps/thumbnail.jpeg": png, "xl/sharedStrings.xml": m }))).toContain(m)
   expect(() => downloadText(Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x00]))).toThrow(/binary/)
   expect(() => downloadText(xlsx.subarray(0, xlsx.length - 30))).toThrow(/zip/)
 })

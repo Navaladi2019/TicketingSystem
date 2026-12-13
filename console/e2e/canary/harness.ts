@@ -193,6 +193,9 @@ export function unzip(buf: Buffer): { name: string; data: Buffer }[] {
   return out
 }
 
+/** Images inside an Office archive (an xlsx's pictures, its thumbnail): binary by nature, so not decoded. A field value is never stored as one. */
+const MEDIA_ENTRY = /^(xl|word|ppt)\/media\/|^docProps\/thumbnail\./
+
 /**
  * The text of a downloaded file, for the CANARY-M check. A gzip file is gunzipped and a zip archive (xlsx included)
  * is unpacked, each entry in turn, so a canary inside a compressed export is still seen. A file that is neither
@@ -201,7 +204,11 @@ export function unzip(buf: Buffer): { name: string; data: Buffer }[] {
 export function downloadText(buf: Buffer, depth = 0): string {
   if (depth > 3) throw new Error("archive nested more than 3 deep")
   if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) return downloadText(gunzipSync(buf), depth + 1)
-  if (buf.length >= 4 && buf.readUInt32LE(0) === ZIP_LOCAL) return unzip(buf).map((e) => `${e.name}\n${downloadText(e.data, depth + 1)}`).join("\n")
+  if (buf.length >= 4 && buf.readUInt32LE(0) === ZIP_LOCAL) {
+    return unzip(buf)
+      .map((e) => (MEDIA_ENTRY.test(e.name) ? `${e.name} (image, not read)` : `${e.name}\n${downloadText(e.data, depth + 1)}`))
+      .join("\n")
+  }
   if (buf.length >= 4 && buf.readUInt32LE(0) === ZIP_END) return "" // an empty zip archive
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buf)
@@ -221,6 +228,9 @@ export function downloadText(buf: Buffer, depth = 0): string {
  * 1.65.2), is read from its `response` event instead and recorded unreadable when that fails; and `stop()`
  * waits for every handler that is still running.
  */
+/** Keycloak's realm paths: authorize, token, login actions, the logout and check-session endpoints. */
+const IDP_PATH = /^\/realms\//
+
 async function watch(page: Page) {
   const seen: Seen = { responses: [], requests: [], downloads: [] }
   const pending: Promise<unknown>[] = []
@@ -245,6 +255,11 @@ async function watch(page: Page) {
     )
   }
   const handler = (route: Route): Promise<void> => {
+    // The identity provider's own requests (the silent sign-in on each page load) go to the browser as they are: a
+    // re-sent request lacks the browser's IdP session cookie in WebKit, so the sign-in failed and no screen loaded.
+    // They are not added to `routed`, so onResponse still reads and checks each body (an unreadable one, other
+    // than a 3xx, is still a violation). Record data never comes from the IdP.
+    if (IDP_PATH.test(new URL(route.request().url()).pathname)) return route.continue().catch(() => {})
     const run = (async () => {
       routed.add(route.request())
       const url = route.request().url()
@@ -373,6 +388,9 @@ export async function eachShows(page: Page, c: Canary, parts: string[], timeout 
 /** The violations on one screen; an empty list is a pass. */
 export async function checkScreen(page: Page, screen: Screen, c: Canary): Promise<string[]> {
   await installClipboard(page)
+  // Leave the previous page first: its requests still in flight (a sign-in landing's prefetches) would otherwise be
+  // answered under this screen's watch, after a navigation that made their bodies unreadable.
+  await page.goto("about:blank")
   const w = await watch(page)
   const path = typeof screen.path === "function" ? screen.path(c) : screen.path
   await page.goto(path)
@@ -384,7 +402,9 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
     // A screen's own assertions (each part shows CANARY-V) fail the walk; they never abort it unseen.
     v.push(`${where}: steps failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`)
   }
-  await page.waitForLoadState("networkidle")
+  // Bounded: a page that polls (WebKit's real-stack run never reached network idle) must not hang the walk. Nothing
+  // goes unchecked by it: stop() still waits for every request the route handler took, and reads each body.
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {})
   const state = await browserState(page)
   await w.stop()
   for (const r of w.seen.responses) {
