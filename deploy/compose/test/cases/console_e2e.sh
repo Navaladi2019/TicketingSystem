@@ -33,4 +33,4 @@ pass "tenant A's display name is set"
 
 CONSOLE_URL="http://localhost:${NAVA_CORE_PORT:-18080}" \
     make --no-print-directory console-e2e-stack || fail "console Playwright tests against the stack failed; see the output above"
-pass "console sign-in, reload, sign-out and the guards against the real stack in three engines"
+pass "console sign-in, reload, sign-out, the guards and the CI-C5 canary walk of every screen against the real stack in three engines"

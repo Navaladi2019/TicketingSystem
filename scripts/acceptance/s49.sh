@@ -68,6 +68,6 @@ echo "== AC2 explainer"
 echo "SKIP AC2 explainer yes/no: PLACEHOLDER, needs TICK-1387's second PR (the copy-id button)"
 
 echo "== AC4: the canary walk with every console screen and the export download"
-if (cd console && npx vite build >/dev/null && npx vite build --mode canary >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
+if (cd console && npx vite build >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
 
 [ "$bad" = 0 ] && echo "s49: PASS (explainer placeholder skipped)" || { echo "s49: FAIL"; exit 1; }

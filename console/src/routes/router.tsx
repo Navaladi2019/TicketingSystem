@@ -3,7 +3,6 @@ import type * as React from "react"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
-import { canaryRoute } from "~/canary/route"
 import { useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT } from "~/i18n/i18n"
 import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
@@ -175,8 +174,6 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   })
   const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin"><AuditLog /></AreaGate> })
   const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminAudit]
-  // The e2e canary build only (ADR-013 D5): every other build compiles this to `if (false)` and drops the route.
-  if (__NAVA_CANARY__) (children as unknown[]).push(canaryRoute(root))
   if (extras.routes) children.push(...(extras.routes(root) as never[]))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }

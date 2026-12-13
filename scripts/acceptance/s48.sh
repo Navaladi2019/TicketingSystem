@@ -222,6 +222,6 @@ ROUTED=1
 kit "AC1 routing: portal and New tickets reach the fulfiller's queue" --grep "@routing"
 
 echo "== AC4: the canary walk with every workspace screen"
-if (cd console && npx vite build >/dev/null && npx vite build --mode canary >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
+if (cd console && npx vite build >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
 
 [ "$bad" = 0 ] && echo "s48: PASS" || { echo "s48: FAIL"; exit 1; }

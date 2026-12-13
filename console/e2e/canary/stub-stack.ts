@@ -113,7 +113,14 @@ export function stubCanaryStack(fixture: Fixture = "masked"): StubCanaryStack {
       }
       // The export (S49): the audit lines as the API sends them, one JSON object per line.
       if (path === "/api/v1/audit/entries:export") {
-        const lines = [{ type: "header", format: "nava.audit.export/v1" }, ...(fixture === "record not loaded" ? [] : audit().items), { type: "trailer" }]
+        const items = fixture === "record not loaded" ? [] : audit().items
+        // CSV: one row per entry, the diff as a JSON cell (quotes doubled), as the API writes it.
+        if (query.get("format") === "csv") {
+          const cell = (v: unknown) => `"${(typeof v === "string" ? v : JSON.stringify(v)).replace(/"/g, '""')}"`
+          const rows = ["id,occurred_at,action,subject_type,subject_id,diff", ...items.map((e) => [e.id, e.occurred_at, e.action, e.subject_type, e.subject_id, e.diff].map(cell).join(","))]
+          return { status: 200, body: null, raw: { contentType: "text/csv", text: rows.join("\r\n") + "\r\n" } }
+        }
+        const lines = [{ type: "header", format: "nava.audit.export/v1" }, ...items, { type: "trailer" }]
         return { status: 200, body: null, raw: { contentType: "application/x-ndjson", text: lines.map((l) => JSON.stringify(l)).join("\n") + "\n" } }
       }
       return undefined
