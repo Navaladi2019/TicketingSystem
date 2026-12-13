@@ -290,7 +290,7 @@ write used.
 | `*ErrValidation` (incl. rule `audit_secret_in_diff`) | 422 | `record_invalid` |
 | `*ErrFieldImmutable` (S19) | 422 | `field_immutable`: one entry per property, pointer `/data/<key>`, rule `immutable`, never a value |
 | `*ErrIllegalTransition` | 422 | `illegal_transition` |
-| `ErrAssignmentGroupRemoved` | 422 | `assignment_group_removed` |
+| `ErrAssignmentGroupRemoved` (a removed group, or another tenant's) | 422 | `assignment_group_removed`. The workflow writer (`recordports`) maps it to a validation rejection, so the run fails at once without a retry (ADR-013-A2 A2-5, S76) |
 | `*ErrUniqueViolation` | 409 | `unique_violation` (names the property only) |
 | `ErrVersionConflict` | 412 | `version_conflict` (current `ETag` re-read) |
 | `ErrRetryable` (deadlock, serialization failure, allocation timeout) | 503 | `retry_later` |

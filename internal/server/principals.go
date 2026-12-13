@@ -43,6 +43,20 @@ func refuseQueryParams(ctx context.Context, names ...string) error {
 	return nil
 }
 
+// tenantRelativeGroupPath is a group's path relative to its tenant, with a
+// leading "/". A path outside the tenant's prefix is dropped (ok false) and
+// logged without the path, as GetMe does. GET /principals and GET /groups share
+// it.
+func (h *handlers) tenantRelativeGroupPath(ctx context.Context, tenant uuid.UUID, prefix string, groupID uuid.UUID, full string) (string, bool) {
+	rest, ok := strings.CutPrefix(full, prefix)
+	if !ok {
+		h.log.ErrorContext(ctx, "group path outside tenant prefix",
+			slog.String("tenant_id", tenant.String()), slog.String("group_id", groupID.String()))
+		return "", false
+	}
+	return "/" + rest, true
+}
+
 // ListPrincipals serves GET /api/v1/principals (ADR-013 D8). It reads
 // principals and groups only, as nava_app in the caller's tenant transaction,
 // never the identity provider, and writes nothing. Any tenant user may resolve
@@ -91,18 +105,14 @@ func (h *handlers) ListPrincipals(ctx context.Context, req api.ListPrincipalsReq
 			}
 			switch {
 			case item.Kind == api.Group:
-				// As GetMe: a path outside the tenant's prefix is dropped
-				// and logged without the path.
-				rest, ok := "", false
+				full := ""
 				if item.DisplayName != nil {
-					rest, ok = strings.CutPrefix(*item.DisplayName, prefix)
+					full = *item.DisplayName
 				}
+				path, ok := h.tenantRelativeGroupPath(ctx, p.TenantID, prefix, item.Id, full)
 				if !ok {
-					h.log.ErrorContext(ctx, "group path outside tenant prefix",
-						slog.String("tenant_id", p.TenantID.String()), slog.String("group_id", item.Id.String()))
 					continue
 				}
-				path := "/" + rest
 				item.DisplayName = &path
 			case item.DisplayName != nil && *item.DisplayName == "":
 				item.DisplayName = nil

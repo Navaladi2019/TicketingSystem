@@ -5,7 +5,7 @@ status: delivered
 build: production
 workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, nava.workflow_ref.Close]
-adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010]
+adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-013-A2]
 invariants: [I2, I6, I7, I9]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, records, acl_versions, audit_log]
 packages: [internal/workflow/interp, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
@@ -188,6 +188,7 @@ If the audit write fails, the attempt fails and is retried. The test commits its
 |---|---|---|
 | Start input or carried refs malformed | non-retryable `RejectInput`, run fails | `TestStartInputRefused`, `TestRunRefsRefused` |
 | Business rejection (validation, illegal transition, forbidden) or missing version, record or step | non-retryable `workerguard.Rejected` with fixed text, run fails | `TestBusinessRejectionFailsTheRun` |
+| A `set` of an assignment group that was removed, or that belongs to another tenant (`pipeline.ErrAssignmentGroupRemoved`) | a validation rejection (`recordports.mapError`, ADR-013-A2 A2-5, S76): one attempt, run fails, record unchanged. Before S76 it was retried for about four minutes | `TestMapError`, `TestWorkflowWriter_RemovedOrForeignGroupIsValidation` |
 | Directive of an unknown kind or with a missing edge | non-retryable `RejectDirective`, never a panic (AR-042) | `TestKindDefaultFailsWithoutPanic` |
 | Any other activity error | retried by the policy above; the guard withholds its text as `nava.Opaque` | `TestNextStepFailureWithheld` |
 | Cancelled during a wait | the wait ends with the cancellation | `TestCancelDuringWait` |

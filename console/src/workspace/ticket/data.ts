@@ -2,10 +2,10 @@
 // and how an edit that got a 412 is merged with the record as someone else left it.
 import { useQuery } from "@tanstack/react-query"
 import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, type JsonSchema } from "@nava/forms-core"
-import type { components } from "@nava/sdk"
+import type { components, Me } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
-import { useMe } from "~/hooks/useMe"
+import { areasFor, useMe } from "~/hooks/useMe"
 import type { Translate } from "~/i18n/i18n"
 
 export type NavaRecord = components["schemas"]["Record"]
@@ -156,4 +156,18 @@ export function formatValue(f: Formatter, key: string, value: unknown): string {
   const opt = isRecord(p) ? optionsOf(p)?.find((o) => o.value === value) : undefined
   if (opt) return opt.label
   return typeof value === "string" || typeof value === "number" ? String(value) : JSON.stringify(value)
+}
+
+/**
+ * The groups the ticket page's group picker offers and names. A tenant admin (`admins` in their own group paths, as `areasFor`
+ * decides) reads the tenant's groups from `GET /groups`; while that loads, or if it fails (403 included), and for everyone
+ * else, the caller's own groups are used and a non-admin sends no request (ADR-013-A2 A2-3).
+ */
+export function useTenantGroups(me: Me | undefined, tenantId: string) {
+  const api = useApi()
+  const own = me?.group_paths ?? []
+  const admin = me !== undefined && areasFor(me, false).includes("admin")
+  const q = useQuery({ queryKey: ["tenant-groups", tenantId], enabled: admin, staleTime: 60_000, retry: false, queryFn: () => api.groups.list() })
+  const listed = admin && q.data ? q.data : undefined
+  return { groups: listed?.items ?? own, truncated: listed?.truncated === true }
 }

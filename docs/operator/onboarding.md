@@ -138,6 +138,15 @@ A failure before step 6, including a failed invite, leaves the tenant `provision
 the same key completes it. The tenant is never `active` without its binding, its
 domains and an invited admin.
 
+## No default routing (ADR-013-A2, S76)
+
+Onboarding sets up no ticket routing. It publishes no routing workflow and sets no default group, so a new ticket, such as one a requester raises in the portal, has no assignment group until someone gives it one.
+
+- **No `service-desk` group either.** Onboarding creates only `/t/<tenant>/admins` and `/t/<tenant>/auditors`. The default incident policy is published at onboarding, when there is no service-desk group, so it has no service-desk rule, and onboarding never republishes it. To give a service desk access, the tenant creates the group in Keycloak (group sync copies it within five minutes), then a tenant admin publishes an incident policy that names it with `PUT /api/v1/entity-types/incident/access`.
+- **Routing is the tenant's choice.** A tenant that wants new tickets given to a group publishes a workflow that sets `assignment_group`, as before. If that group is later removed, the run fails at once and the ticket stays as it was.
+- **Tenant admins must watch No group.** Tickets with no group are listed under **No group** in the workspace queue. Nobody is notified of a new ticket (`AR-TICK-1529-01`): a ticket waits there until an admin opens the queue and hands it to a group. Tell the tenant's admins this when you hand the tenant over.
+- **Tenants whose incident policy predates 2026-12-01.** That policy may not give the admins the `internal` right. Without it they see no incidents in the workspace and no **No group** tab, until a tenant admin publishes a policy that grants admins `internal` (for example `read`, `write` and `internal` for the admins group, as the current default does).
+
 ## Admin invite lifecycle (TICK-252)
 
 `InviteUser` creates no Keycloak user for an email that has none. It writes a

@@ -333,3 +333,18 @@ test("listPage sends sort, and a field_not_ready problem carries index_progress"
     return true;
   });
 });
+
+test("an empty filter sends filter[<prop>][empty]=true", async () => {
+  const h = harness([() => json(200, { items: [], total: 0 })]);
+  await h.client.records.listPage("incident", { filter: { assignment_group: { empty: true }, state: ["new"] } });
+  const u = new URL(h.calls[0]!.url);
+  assert.equal(u.searchParams.get("filter[assignment_group][empty]"), "true");
+  assert.equal(u.searchParams.get("filter[state][in]"), "new");
+});
+
+test("groups.list reads GET /groups and returns items and truncated", async () => {
+  const h = harness([() => json(200, { items: [{ id: "g1", path: "/a" }], truncated: true }), () => json(403, problem(403, "forbidden"))]);
+  assert.deepEqual(await h.client.groups.list(), { items: [{ id: "g1", path: "/a" }], truncated: true });
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/groups");
+  await assert.rejects(h.client.groups.list(), (e) => e instanceof NavaProblem && e.status === 403);
+});

@@ -1585,6 +1585,7 @@ def s46():
     me = "{{core_url}}/api/v1/me"
     names = "{{core_url}}/api/v1/principals"
     caps = "{{core_url}}/api/v1/entity-types/incident/capabilities"
+    groups = "{{core_url}}/api/v1/groups"
     return {
         "dir": "S46", "name": "S46 console reads",
         "desc": "Story S46, TICK-1375: the names and capabilities the console reads. Needs `tools/seed.sh`. Reads only.",
@@ -1610,6 +1611,16 @@ test('ops, readable, writable', () => expect(N.json()).to.have.all.keys('ops', '
             problem_req("S46.10 Capabilities of an unknown type: 404", "GET",
                         "{{core_url}}/api/v1/entity-types/no_such_type/capabilities", "not_found", 404, auth="alice_token"),
             problem_req("S46.11 Capabilities with no token: 401", "GET", caps, "invalid_token", 401),
+            # TICK-1531 (ADR-013-A2): the tenant admin's group list. Reads only.
+            token("S46.12 Sign in as tenant A's admin", "admin_a_username", "admin_a_password", "admin_a_token"),
+            req("S46.13 Tenant A's admin lists the tenant's groups", "GET", groups, auth="admin_a_token",
+                desc="Live groups of the tenant only, paths relative to the tenant with a leading `/`, sorted by path; `truncated` is true past 1,000.",
+                tests="""N.status(200);
+test('items and truncated', () => expect(N.json()).to.have.all.keys('items', 'truncated'));
+test('relative paths', () => N.json().items.forEach((g) => expect(g.path.startsWith('/')).to.eql(true)));"""),
+            problem_req("S46.14 Alice, not an admin, lists groups: 403", "GET", groups, "forbidden", 403, auth="alice_token"),
+            problem_req("S46.15 Groups with no token: 401", "GET", groups, "invalid_token", 401),
+            problem_req("S46.16 Groups with a query parameter: 400", "GET", groups + "?q=x", "validation_failed", 400, auth="admin_a_token"),
         ],
     }
 
