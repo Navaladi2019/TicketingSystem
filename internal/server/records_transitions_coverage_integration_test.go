@@ -175,8 +175,8 @@ func TestTransitionChecksFailClosed(t *testing.T) {
 		if !errors.Is(err, authz.ErrForbidden) {
 			return fmt.Errorf("CanTransition of another tenant's principal: %w", err)
 		}
-		if _, err := (authz.PolicyStore{}).CurrentStates(t.Context(), tx, "incident"); !errors.Is(err, authz.ErrNoEntityType) {
-			return fmt.Errorf("CurrentStates with no incident type: %w", err)
+		if _, _, err := (authz.PolicyStore{}).CurrentNames(t.Context(), tx, "incident"); !errors.Is(err, authz.ErrNoEntityType) {
+			return fmt.Errorf("CurrentNames with no incident type: %w", err)
 		}
 		return nil
 	})

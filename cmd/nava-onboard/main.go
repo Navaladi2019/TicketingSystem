@@ -286,9 +286,10 @@ func reconcileAuditors(ctx context.Context, lookup config.LookupFunc, stdout io.
 // reconcileDefaultACL is the backfill job `nava-onboard reconcile-default-acl
 // <tenant-id>...` (P3-35): each named tenant whose incident type has no ACL
 // version gets the default incident ACL, as onboarding gives it to a new
-// tenant, with its audit entry. One tenant at a time, in its own tenant
-// transaction; a type that already has a version is left alone, so it is safe
-// to run again. It needs only the database: no Keycloak call.
+// tenant, with its audit entry. A type whose current version onboarding itself
+// published gets the requester's write fields (ADR-010-A7) as its next version,
+// once; a version anyone else published is left alone. One tenant at a time, in
+// its own tenant transactions, so it is safe to run again. It needs only the database: no Keycloak call.
 func reconcileDefaultACL(ctx context.Context, lookup config.LookupFunc, stdout io.Writer, args []string) error {
 	tenants, err := parseTenantIDs(args)
 	if err != nil {
@@ -315,7 +316,7 @@ func reconcileDefaultACL(ctx context.Context, lookup config.LookupFunc, stdout i
 	defer pool.Close()
 	sum, err := onboard.ReconcileDefaultACLs(ctx, onboard.ACLStore{Pool: pool}, log, tenants)
 	log.InfoContext(ctx, "default acl reconcile done",
-		slog.Int("published", sum.Published), slog.Int("unchanged", sum.Unchanged), slog.Int("failed", sum.Failed))
+		slog.Int("published", sum.Published), slog.Int("upgraded", sum.Upgraded), slog.Int("unchanged", sum.Unchanged), slog.Int("failed", sum.Failed))
 	return err
 }
 

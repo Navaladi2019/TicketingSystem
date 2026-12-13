@@ -199,7 +199,7 @@ func (a ACL) CanRead(ctx context.Context, tx pgx.Tx, p identity.Principal, entit
 }
 
 // CanWrite implements Authorizer.
-func (a ACL) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *Row) error {
+func (a ACL) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *Row, written []string) error {
 	if after == nil {
 		return fmt.Errorf("authz: CanWrite needs the after row")
 	}
@@ -217,15 +217,7 @@ func (a ACL) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, enti
 	if pol, err = ResolveUnder(ctx, tx, pol, p, rows...); err != nil {
 		return err
 	}
-	if before != nil {
-		if _, _, ok := Allows(pol, p, OpWrite, *before); !ok {
-			return ErrForbidden
-		}
-	}
-	if _, _, ok := Allows(pol, p, OpWrite, *after); !ok {
-		return ErrForbidden
-	}
-	return nil
+	return checkWrite(pol, p, rows, written)
 }
 
 var errOtherTenant = errors.New("authz: principal of another tenant")

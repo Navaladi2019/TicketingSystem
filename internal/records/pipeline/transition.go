@@ -28,7 +28,9 @@ type policyReader interface {
 //	the caller may read and write the state property under the field masks
 //
 // after is before with its state set to to: the state is the only column a
-// transition changes. The edge is always checked against def, so a stored
+// transition changes, so a write grant that lists its fields (ADR-010-A7)
+// grants the move only when it lists the state property; a transition rule
+// has no fields and is not asked. The edge is always checked against def, so a stored
 // rule whose target is a state the model no longer reaches grants nothing. A
 // refusal is false with a nil error; an error means it could not decide, and
 // an authorizer that cannot check transition rules grants only through write
@@ -51,16 +53,18 @@ func DecideTransition(ctx context.Context, tx pgx.Tx, a authz.Authorizer, actor 
 	case err != nil:
 		return false, fmt.Errorf("pipeline: %w", err)
 	}
-	if prop := def.StateProperty(); !authz.Readable(pol, actor, prop) || !authz.Writable(pol, actor, prop) {
+	prop := def.StateProperty()
+	if !authz.Readable(pol, actor, prop) || !authz.Writable(pol, actor, prop) {
 		return false, nil
 	}
 	after := before
 	after.State = to
-	err = a.CanWrite(ctx, tx, actor, entity, &before, &after)
+	err = a.CanWrite(ctx, tx, actor, entity, &before, &after, []string{prop})
+	var nw *authz.ErrFieldNotWritable
 	switch {
 	case err == nil:
 		return true, nil
-	case !errors.Is(err, authz.ErrForbidden):
+	case !errors.Is(err, authz.ErrForbidden) && !errors.As(err, &nw):
 		return false, fmt.Errorf("pipeline: %w", err)
 	}
 	tc, ok := a.(authz.TransitionChecker)

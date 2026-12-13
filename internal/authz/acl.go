@@ -108,13 +108,17 @@ type Cond struct {
 
 // Rule is one allow rule: Who may perform Ops on the records where every
 // condition in Where holds (an empty Where is every record). To is the target
-// states of a transition rule, and is set on no other (ADR-010-A6).
+// states of a transition rule, and is set on no other (ADR-010-A6). Fields
+// limits the rule's write op to the top-level properties it lists
+// (ADR-010-A7); nil is every field. An empty list that is not nil is invalid,
+// so it is encoded, never dropped: dropping it would widen the rule.
 type Rule struct {
-	ID    string   `json:"id"`
-	Ops   []string `json:"ops"`
-	To    []string `json:"to,omitempty"`
-	Who   Subject  `json:"who"`
-	Where []Cond   `json:"where,omitempty"`
+	ID     string   `json:"id"`
+	Ops    []string `json:"ops"`
+	To     []string `json:"to,omitempty"`
+	Fields []string `json:"fields,omitzero"`
+	Who    Subject  `json:"who"`
+	Where  []Cond   `json:"where,omitempty"`
 }
 
 // Mask is a field mask (P3-33, mask.go): a top-level schema property hidden
@@ -913,8 +917,12 @@ type Authorizer interface {
 	// CanWrite returns nil when p may write both before (nil on a create) and
 	// after, ErrForbidden when it may not, and a wrapped error when it could
 	// not decide. Requiring both stops a write from moving a record out of
-	// the caller's write scope.
-	CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *Row) error
+	// the caller's write scope. written is the top-level properties the
+	// caller itself writes (WrittenFields on the caller's data, so no server
+	// default), nil for a check that writes no field. When both rows pass, a
+	// written field that no write policy admitting a row covers is
+	// *ErrFieldNotWritable (ADR-010-A7).
+	CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *Row, written []string) error
 	// CanWriteFields is the field-mask write check (P3-33), a separate
 	// method so the A1 row check keeps its shape. before is the stored
 	// payload (nil on a create), after the caller's data without defaults,

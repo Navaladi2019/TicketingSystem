@@ -265,11 +265,11 @@ func (a failingAuthorizer) CanRead(ctx context.Context, tx pgx.Tx, p identity.Pr
 	return a.ACL.CanRead(ctx, tx, p, entity, r)
 }
 
-func (a failingAuthorizer) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *authz.Row) error {
+func (a failingAuthorizer) CanWrite(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, before, after *authz.Row, written []string) error {
 	if a.failWrite {
 		return errCannotDecide
 	}
-	return a.ACL.CanWrite(ctx, tx, p, entity, before, after)
+	return a.ACL.CanWrite(ctx, tx, p, entity, before, after, written)
 }
 
 func (a failingAuthorizer) CanInternal(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string, r authz.Row) error {

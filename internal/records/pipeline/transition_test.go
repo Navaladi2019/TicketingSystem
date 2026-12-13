@@ -21,7 +21,7 @@ type transitionAuthz struct {
 	transitionCalls         *int
 }
 
-func (a transitionAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (a transitionAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return a.writeErr
 }
 
@@ -50,7 +50,7 @@ type plainAuthz struct {
 	writeErr error
 }
 
-func (a plainAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (a plainAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return a.writeErr
 }
 
@@ -130,7 +130,7 @@ type writeSpy struct {
 	seen *[]string
 }
 
-func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row) error {
+func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row, written []string) error {
 	*w.seen = append(*w.seen, before.State, after.State)
 	if before.State == "new" && after.State == "new" {
 		return nil
@@ -141,7 +141,7 @@ func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ 
 // noReaderAuthz can write but cannot give the policy the mask check needs.
 type noReaderAuthz struct{ authz.Authorizer }
 
-func (noReaderAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (noReaderAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return nil
 }
 
@@ -151,7 +151,7 @@ type policyErrAuthz struct {
 	err error
 }
 
-func (policyErrAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (policyErrAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return nil
 }
 

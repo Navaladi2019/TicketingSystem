@@ -296,7 +296,7 @@ func (a fakeAuthz) CanRead(_ context.Context, _ pgx.Tx, _ identity.Principal, _ 
 	return a.readErr
 }
 
-func (a fakeAuthz) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row) error {
+func (a fakeAuthz) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row, written []string) error {
 	if a.calls != nil {
 		*a.calls = append(*a.calls, authzCall{op: authz.OpWrite, before: before, after: after})
 	}
