@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -168,7 +169,7 @@ func TestTransitionLosingARaceIsStaleAndLeavesNoComment(t *testing.T) {
 // states.
 func TestTransitionChecksFailClosed(t *testing.T) {
 	e := newETEnv(t)
-	acl := authz.ACL{Policies: authz.PolicyStore{}}
+	acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
 	err := tenancy.InTenantTx(t.Context(), e.pool, e.b.id, func(tx pgx.Tx) error {
 		// Tenant A's principal in tenant B's transaction.
 		err := acl.CanTransition(t.Context(), tx, e.a.user, "incident", authz.Row{State: "resolved"}, "in_progress")

@@ -5,7 +5,7 @@
 // Replaced by the real client (S55 TICK-1429, S56 TICK-1434); delete this file then.
 import { AccessApiError, type AccessClient } from "./client"
 import { FIXTURE_NAMES, GROUPS, HR_QUESTION, NARROWING, PRIYA, SAM, WIDENING, hrDocument, type Canned, type FixtureName } from "./fixtures"
-import type { AccessDocument, Admin, ChangeRequest, DraftResponse } from "./types"
+import type { AccessDocument, Admin, ChangeRequest, Classification, DraftResponse, EvaluateRequest } from "./types"
 
 export { FIXTURE_NAMES, type FixtureName }
 
@@ -18,6 +18,8 @@ export interface MockAccessOptions {
   aclVersion?: number
   /** Who is signed in (default Priya). */
   signedInAs?: Admin
+  /** The access document the type is on. A change to it that only edits `fields` lists is classified (ADR-010-A7). */
+  published?: EvaluateRequest
   /** The clock, so a request can expire (default Date.now). */
   now?: () => number
 }
@@ -38,6 +40,20 @@ function pick(prompt: string): FixtureName {
   if (/invalid/i.test(prompt)) return "ai_output_invalid"
   if (/\b(only|restrict|hide|remove)\b/i.test(prompt) && !/\bapprove\b/i.test(prompt)) return "narrowing"
   return "widening"
+}
+
+/**
+ * ADR-010-A7 rule A7-9: adding or shrinking a `fields` list is narrowing, removing or growing one is widening.
+ * Undefined when the two documents differ in anything else.
+ */
+export function classifyFields(before: AccessDocument, after: AccessDocument): Classification | undefined {
+  const rest = (d: AccessDocument) => JSON.stringify(d.policies.map((p) => ({ ...p, fields: undefined })))
+  if (rest(before) !== rest(after)) return undefined
+  const wider = before.policies.some((p, i) => {
+    const next = after.policies[i]?.fields
+    return p.fields !== undefined && (next === undefined || next.some((f) => !p.fields?.includes(f)))
+  })
+  return wider ? "widening" : "narrowing"
 }
 
 export function createMockAccessClient(opts: MockAccessOptions = {}): MockAccessClient {
@@ -81,7 +97,10 @@ export function createMockAccessClient(opts: MockAccessOptions = {}): MockAccess
   }
   // Fail closed (A1-6): only the mock's own narrowing document is narrowing. The second_approval_required fixture
   // is a draft the AI called narrowing that the server then finds widening.
-  const isWidening = (document: AccessDocument) => opts.fixture === "second_approval_required" || JSON.stringify(document) !== JSON.stringify(NARROWING.document)
+  let published = structuredClone(opts.published)
+  const fieldsOnly = ({ document, masks }: EvaluateRequest) => (published && JSON.stringify(masks) === JSON.stringify(published.masks) ? classifyFields(published.document, document) : undefined)
+  const isWidening = (req: EvaluateRequest) =>
+    opts.fixture === "second_approval_required" || (fieldsOnly(req) ?? (JSON.stringify(req.document) === JSON.stringify(NARROWING.document) ? "narrowing" : "widening")) === "widening"
   const known = () => [WIDENING, NARROWING, ...GROUPS.filter((g) => g.name === "HR").map((g) => hrDocument(g.id))]
   const respond = (c: Canned): DraftResponse => ({ ai_run_id: `da:${String(++runs).padStart(4, "0")}`, ...structuredClone(c), questions: [] })
 
@@ -115,21 +134,23 @@ export function createMockAccessClient(opts: MockAccessOptions = {}): MockAccess
     },
     async evaluate({ document, masks }) {
       await wait()
+      const classification = fieldsOnly({ document, masks })
+      if (classification) return { problems: [], classification, impact: { principals: 1840, approximate: false, ops: [], masks: [] } }
       // The mock does not fold the planner: it recognises its own documents. Anything else fails closed as widening (A1-6).
       const canned = known().find((c) => JSON.stringify(c.document) === JSON.stringify(document) && JSON.stringify(c.masks) === JSON.stringify(masks))
       return structuredClone(canned ? canned.evaluate : { ...NARROWING.evaluate, classification: "widening" as const })
     },
     async publish({ document, masks }) {
       await wait()
-      void masks
-      if (isWidening(document)) throw new AccessApiError(409, "second_approval_required", ["Read reach goes up for at least one group"])
+      if (isWidening({ document, masks })) throw new AccessApiError(409, "second_approval_required", ["Read reach goes up for at least one group"])
       acl += 1
+      published = structuredClone({ document, masks })
       return { version: acl }
     },
     async createRequest({ document, masks, ai_run_id, base_acl_version }) {
       await wait()
       if (base_acl_version !== acl) throw new AccessApiError(412, "precondition_failed")
-      if (!isWidening(document)) throw new AccessApiError(409, "not_widening")
+      if (!isWidening({ document, masks })) throw new AccessApiError(409, "not_widening")
       const r: ChangeRequest = {
         id: `cr-${++ids}`,
         kind: "acl",

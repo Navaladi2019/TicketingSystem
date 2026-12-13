@@ -1,0 +1,20 @@
+meta {
+  name: S59.20 Step 4: filtering by a category field: 400
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{core_url}}/api/v1/records/category_incident?filter[device_model]=X1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('masked_field', 400);
+}

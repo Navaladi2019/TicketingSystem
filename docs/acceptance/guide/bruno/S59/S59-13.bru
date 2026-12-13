@@ -1,0 +1,22 @@
+meta {
+  name: S59.13 Step 2: one list holds both
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/records/category_incident?limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const mine = N.json().items.filter(r => (r.data.short_description || '').startsWith('S59 ' + bru.getVar('s59_run')));
+  test('both categories are in the one list', () => expect(mine.map(r => r.data.category).sort()).to.eql(['hardware', 'software']));
+}

@@ -4,9 +4,9 @@ section: security
 status: delivered
 sources: [docs/security/audit-erasure-export-isolation.md, internal/server/audit_erasure_isolation_integration_test.go, internal/server/audit_export.go, internal/server/audit_export_fieldmask_integration_test.go, internal/audit, docs/api/audit-export-v1.md, docs/adr/ADR-004-audit-log.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/security/accepted-risks.md]
 evidence: [docs/security/audit-erasure-export-isolation.md]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E10]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E10, ADR-015]
 invariants: [I1, I3]
-stories: [S13, S16, S31]
+stories: [S13, S16, S31, S59]
 operations: [exportAuditEntries]
 tables: [audit_log, audit_chain_head]
 packages: [internal/audit, internal/server]
@@ -114,9 +114,18 @@ and with the R11 trigger disabled a second erase moves `erasure_ref`. Each
 test pins its own layer: the masker failing closed, or the read-time mask,
 is not counted as the guard.
 
+## Set-aside category values (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` (ADR-015 R2). When a ticket changes category, the values of fields the new category lacks are kept in `records.dormant_data`, the [set-aside column](../database/records.md#set-aside-values-dormantdata-s59), until the ticket returns. No API returns or deletes them, yet they may be personal data.
+
+- **Erasure** of a person's data (Epic 30) must clear their values in `dormant_data` as well as in `data`, or a value they asked to have erased survives, set aside, and comes back when the ticket returns to that category.
+- **A person's data export** (Epic 30) must include `dormant_data`, marked as set aside.
+- **The audit export** is not affected: `dormant_data` is in no entry's diff. The value is in the diff of the entry that last wrote it into `data`, which the audit erasure already covers.
+- **A hidden category** redacts the whole diff of an entry that touches it, in the export too ([Audit log](../database/audit.md#a-category-change-in-a-record-entry-s59)).
+
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-409-06,AR-TICK-549-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-409-06,AR-TICK-549-01,AR-TICK-1457-02 -->
 
 ## Related
 

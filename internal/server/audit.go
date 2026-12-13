@@ -90,16 +90,14 @@ func (h *handlers) ListAuditEntries(ctx context.Context, req api.ListAuditEntrie
 	var (
 		after *read.Position
 		masks map[uuid.UUID][]string
+		whole map[uuid.UUID][]string
 	)
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		if err := authz.RequireAuditPermission(ctx, tx, p, authz.PermAuditRead); err != nil {
 			return err
 		}
 		var err error
-		if masks, err = h.acl.ReadMasks(ctx, tx, p); err != nil {
-			return err
-		}
-		if err := addOrgUnitMasks(ctx, tx, p.TenantID, masks); err != nil {
+		if masks, whole, err = h.auditMasks(ctx, tx, p); err != nil {
 			return err
 		}
 		if prm.PageToken != nil {
@@ -124,7 +122,7 @@ func (h *handlers) ListAuditEntries(ctx context.Context, req api.ListAuditEntrie
 	case err != nil:
 		return nil, err
 	}
-	entries, err := h.audit.WithFieldMasks(masks).List(ctx, p.TenantID, f, after, limit+1)
+	entries, err := h.audit.WithFieldMasks(masks, whole).List(ctx, p.TenantID, f, after, limit+1)
 	switch {
 	case errors.Is(err, read.ErrNoDefinitionVersions):
 		return nil, h.maskerFailed(ctx, err)
@@ -180,6 +178,30 @@ func hexOf(b []byte) *string {
 // the salt.
 func (h *handlers) maskerFailed(_ context.Context, err error) error {
 	return &problemError{problem.InternalError, nil, err}
+}
+
+// auditMasks is what the audit log hides from p (ADR-004 R7): fields maps a
+// definition to the properties masked in its record entries' diffs, the org
+// unit column included (addOrgUnitMasks), and whole maps a definition whose
+// category p may not read to the selector and category fields, whose touch
+// redacts a diff whole (ADR-015 D7). Both are read on tx, nava_app.
+func (h *handlers) auditMasks(ctx context.Context, tx pgx.Tx, p identity.Principal) (fields, whole map[uuid.UUID][]string, err error) {
+	rm, err := h.acl.ReadMasks(ctx, tx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	fields = make(map[uuid.UUID][]string, len(rm))
+	whole = map[uuid.UUID][]string{}
+	for id, m := range rm {
+		fields[id] = m.Fields
+		if len(m.Category) > 0 {
+			whole[id] = m.Category
+		}
+	}
+	if err := addOrgUnitMasks(ctx, tx, p.TenantID, fields); err != nil {
+		return nil, nil, err
+	}
+	return fields, whole, nil
 }
 
 const fixedColumnsSQL = `

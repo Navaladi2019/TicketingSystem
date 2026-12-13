@@ -5,8 +5,8 @@ package fieldindex
 // A promoted field (slot set, ADR-006-A3) is still a flagged field: it has
 // its registry row, so it counts against DefaultPerTypeLimit and TenantLimit
 // like any other (A3-3), and PromotedTenantLimit bounds it on top. Publish
-// counts registry rows, whatever their storage (internal/entitytypes,
-// registerFilterable); TestPublishSixthFlagCountsPromotedFields pins it.
+// counts the new version's flags per type (ADR-015 D9) and registry rows per
+// tenant, whatever their storage (internal/entitytypes, registerFilterable); TestPublishSixthFlagCountsPromotedFields pins it.
 const (
 	// DefaultPerTypeLimit is the most flagged fields one entity type may have
 	// when the tenant has no tenant_limits row. An operator may raise a

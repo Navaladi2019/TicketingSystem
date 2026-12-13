@@ -184,6 +184,10 @@ codes:
     status: 422
     title: Index quota exceeded
     detail: The new version marks more properties x-nava-filterable than the quota allows, 5 on one entity type or 50 in the tenant, or a promotion needs a slot the quota does not allow, 2 num, 2 text and 1 ts on one entity type or 10 promoted fields in the tenant. Nothing was written. See errors for the properties that were newly marked, if any.
+  - code: categories_not_enabled
+    status: 422
+    title: Categories not enabled
+    detail: The definition sets categories, and categories are not switched on for this deployment. Nothing was written. A publish that leaves categories out still works and keeps the stored ones.
   - code: field_index_busy
     status: 409
     title: Field index busy

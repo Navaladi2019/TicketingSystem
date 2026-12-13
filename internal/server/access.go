@@ -253,6 +253,10 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if err := authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
 			return err
 		}
+		// ADR-015 D12: after the admin check, before anything is compiled.
+		if coupled != nil && coupled.def != nil && hasCategories(coupled.def.Categories) && !h.categoriesEnabled {
+			return categoriesOff()
+		}
 		if impossibleKey(req.Key) {
 			return authz.ErrNoEntityType
 		}
@@ -318,7 +322,7 @@ func (h *handlers) PutEntityTypeAccess(ctx context.Context, req api.PutEntityTyp
 		if coupled != nil {
 			var err error
 			if coupledV, err = h.store.Publish(ctx, tx, p.TenantID, entitytypes.PublishInput{
-				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, ClearLayout: coupled.clearLayout, NumberFormat: coupled.format,
+				Key: req.Key, PublishedBy: p.PrincipalID, Definition: *coupled.def, ClearLayout: coupled.clearLayout, ClearCategories: coupled.clearCategories, NumberFormat: coupled.format,
 			}); err != nil {
 				return err
 			}
@@ -382,8 +386,9 @@ func contains(vs []int, v int) bool {
 }
 
 // definitionNames lists what a publish body may name of the entity type's
-// current definition: the top-level properties of its schema (the mask field
-// check) and its states (the transition target check).
+// current definition: the top-level properties of its schema and its
+// category fields, so an admin can mask one (ADR-015 D7) (the mask field
+// check), and its states (the transition target check).
 func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (properties, states []string, err error) {
 	v, err := h.store.GetCurrent(ctx, tx, key)
 	if err != nil {
@@ -398,6 +403,23 @@ func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (
 	out := make([]string, 0, len(doc.Properties))
 	for k := range doc.Properties {
 		out = append(out, k)
+	}
+	if v.Categories != nil {
+		var cats struct {
+			Items map[string]struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(v.Categories, &cats); err != nil {
+			return nil, nil, fmt.Errorf("server: read category fields: %w", err)
+		}
+		for _, item := range cats.Items {
+			for k := range item.Properties {
+				if !slices.Contains(out, k) {
+					out = append(out, k)
+				}
+			}
+		}
 	}
 	return out, v.States.States, nil
 }
@@ -437,6 +459,12 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 		}
 		pol, err := (authz.PolicyStore{}).Current(ctx, tx, req.Params.Entity)
 		if err != nil {
+			return err
+		}
+		// The computed category masks (ADR-015 D7), as the target's own
+		// read applies them; the admin's own read of them decides what is
+		// listed.
+		if pol, err = authz.CategoryMasks(ctx, tx, h.store, pol, req.Params.Entity); err != nil {
 			return err
 		}
 		row, err := pipeline.RowOf(ctx, tx, target, rec)
@@ -492,7 +520,9 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 type coupledPublish struct {
 	def         *metadata.Definition
 	clearLayout bool
-	format      entitytypes.NumberFormatChange
+	// clearCategories: the definition's categories are null (ADR-015 D6).
+	clearCategories bool
+	format          entitytypes.NumberFormatChange
 }
 
 // splitCoupled takes `definition` and `number_format` out of the body and
@@ -526,7 +556,7 @@ func splitCoupled(raw json.RawMessage) (json.RawMessage, *coupledPublish, error)
 	if perr != nil {
 		return raw, nil, perr
 	}
-	return rest, &coupledPublish{def: pr.def, clearLayout: pr.clearLayout, format: pr.format}, nil
+	return rest, &coupledPublish{def: pr.def, clearLayout: pr.clearLayout, clearCategories: pr.clearCategories, format: pr.format}, nil
 }
 
 // coupledBody is the body of the equivalent POST .../versions.

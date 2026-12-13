@@ -43,7 +43,9 @@ provably Compatible. A local `$ref` must target a subschema the walker checks
 | Constant | Value | Meaning |
 | --- | --- | --- |
 | `MaxSchemaBytes` | 64 KiB | Largest `Definition.Schema` |
-| `MaxSchemaDepth` | 32 | Deepest object/array nesting; the root is depth 1 |
+| `MaxSchemaDepth` | 32 | Deepest object/array nesting, in `Schema` and in `Categories`; the root is depth 1 |
+| `MaxCategoriesBytes` | 64 KiB | Largest `Definition.Categories` |
+| `MaxCategories` | 50 | Most categories in one definition |
 
 ## Secret-marked properties (`writeOnly`)
 
@@ -91,13 +93,41 @@ first. Adding or removing the flag is Compatible; any other change to the
 property keeps its usual class (`integer` → `number` stays Breaking on the
 `type` keyword but keeps `num`, so it is not a type-change refusal).
 
+## Categories
+
+`Definition.Categories` gives each category of a type its own fields, on top
+of the shared ones (ADR-015 D1 to D3, TICK-1462). The rules are the ADR's; this
+is where they run.
+
+```mermaid
+flowchart LR
+  L["Compile: every read"] --> P["parseCategories:<br/>shape, selector, names"]
+  N["CompileNew: create, publish, seed"] --> P
+  P -- "a name defined twice, nothing else wrong" --> X["CategoryFieldConflictError"]
+  P --> C["*Compiled"]
+  N --> M["checkMerged: all of Compile's schema<br/>checks, once per category"]
+  C -- "first record of a category" --> S["that category's merged schema"]
+```
+
+- **Cache.** `entitytypes.compileKey` hashes `Categories`. All tenants share
+  the cache, so an input left out would let one tenant's definition check
+  another's records.
+- **`Validate`** takes the fields of other categories out of the record,
+  reports each as `not_in_category`, and checks the rest. It never reports a
+  missing category-required field: the write pipeline does (D4).
+- **Publish** keeps the stored categories when the request has none
+  (`PublishInput.ClearCategories` says the request sent `null`).
+- **Search quota (D9).** Shared plus the largest category's flagged fields, in
+  the new version, stay within the type's limit; at most 15 registry rows, those
+  being removed included.
+
 ## Compatibility classes
 
 | Class | Changes |
 | --- | --- |
-| Compatible | add an optional property (with or without a default); widen an `enum`; add a state or transition; change `title`, `description`, `$comment`, `examples`; add or remove `x-nava-filterable`; add, change or remove the form layout (ADR-014 L3) |
+| Compatible | add an optional property (with or without a default); widen an `enum`; add a state or transition; change `title`, `description`, `$comment`, `examples`; add or remove `x-nava-filterable`; add, change or remove the form layout (ADR-014 L3); add categories, a category or a category field; change what a category requires; retire a category or undo it (ADR-015 D6) |
 | NeedsBackfill | add a required property that has a default; add a default to an existing property; make an existing property required when the next version has a default for it (ADR-009 D14) |
-| Breaking | everything else: change a `type`, narrow or add an `enum`, add a required property with no default, remove a property, change `FixedColumns` or `NumberPrefix`, change or remove a default, add or remove `x-nava-unique`, make a property required without a default, make a property optional, remove a state or transition, change the initial state, any other keyword change |
+| Breaking | everything else: change a `type`, narrow or add an `enum`, add a required property with no default, remove a property, change `FixedColumns` or `NumberPrefix`, change or remove a default, add or remove `x-nava-unique`, make a property required without a default, make a property optional, remove a state or transition, change the initial state, remove categories, a category or a category field, change the selector, any other keyword change |
 
 A NeedsBackfill version, and any version that adds a top-level default,
 queues a schema backfill in the publish transaction (ADR-009 D1). Compile

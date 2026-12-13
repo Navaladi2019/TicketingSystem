@@ -86,7 +86,7 @@ func TestUncoercedValueIsCountedNotRaised(t *testing.T) {
 	}
 	runner := e.runner()
 	runner.FieldIndex = m
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, runner, pipeline.SystemClock{})
 	sideRows := func(id uuid.UUID) int {
 		return count(t, e.super, `SELECT count(*) FROM rfv_text WHERE record_id = $1`, id)
 	}

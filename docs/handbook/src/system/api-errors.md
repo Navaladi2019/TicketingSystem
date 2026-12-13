@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go]
 adrs: [ADR-001, ADR-007, ADR-007-A1]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
 tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders]
@@ -152,3 +152,19 @@ from `putTenantTheme` only, and nothing is written.
 
 The rules are on [The tenant theme](tenant-theme.md). `transitionRecord` adds no
 code; its answers are on [the write pipeline](core-write-pipeline.md#transitions-the-state-only-update-s50).
+
+## Category codes (S59)
+
+On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
+
+| Code | Status | When | `errors[].rule` |
+|---|---|---|---|
+| `categories_not_enabled` | 422 | a create or publish sets `categories` while `NAVA_CATEGORIES_ENABLED` is off ([Turn on categories](../operations/categories.md)). Nothing written | `not_enabled`, one error at `/definition/categories` |
+| `invalid_definition` | 422 | `categories` breaks D1 to D3: shape, selector, size, a forbidden keyword on a category field | `category_field_conflict` when two categories define one name differently, or a category reuses a shared name; otherwise the usual rules |
+| `record_invalid` | 422 | a ticket carries another category's field | `not_in_category` |
+| `record_invalid` | 422 | a required category field is missing on create, on a category change, or removed by a save; or, on a category change, the caller may not read it and did not send it (D8) | `required` |
+| `record_invalid` | 422 | the ticket enters a retired category | `category_retired`, at the selector |
+| `field_not_writable` | 422 | the caller may not read the selector and sends it or a category field (D7) | `mask` |
+| `masked_field` | 400 | the same caller filters on one | none |
+
+A record error's pointer is `/data/<field>`; a definition error's is under `/definition/categories`.

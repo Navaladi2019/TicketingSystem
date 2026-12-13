@@ -30,7 +30,7 @@ var _ schemabackfill.Materializer = Materializer{}
 // runs on pipePool, a pool of its own, never on the pool the job's
 // transactions hold (docs/budgets.md, "Worker pipeline pool").
 func NewMaterializer(pipePool *pgxpool.Pool) Materializer {
-	return Materializer{Pipeline: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{},
+	return Materializer{Pipeline: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{},
 		pipeline.NoopSink{}, pipeline.PoolRunner{Pool: pipePool}, pipeline.SystemClock{})}
 }
 
