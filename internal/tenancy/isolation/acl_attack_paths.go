@@ -981,12 +981,17 @@ func s10WriteFields(ctx context.Context, e *etIso, fx *s10Fixture) error {
 			return e.ci8Do(ctx, e.h, c.method, c.path, s10Plain, fmt.Sprintf(`{"data": {"note": "x", "group": %q}}`, group), c.hdr)
 		}
 		random := send(s10UnknownID)
-		if _, code, err := s10Problem(random); err != nil || random.code != http.StatusUnprocessableEntity || code != "field_not_writable" || !strings.Contains(random.body, "/data/group") {
+		want, code, err := s10Problem(random)
+		if err != nil || random.code != http.StatusUnprocessableEntity || code != "field_not_writable" || !strings.Contains(random.body, "/data/group") {
 			return fmt.Errorf("%s with a random group = %d %s, want 422 field_not_writable at /data/group", c.method, random.code, random.body)
 		}
+		// Tenant B's groups get the random id's answer byte for byte (the
+		// instance aside): the field check answers before any group lookup.
 		for _, group := range []string{GroupB1, adminGroupB} {
-			if err := ci8Same(c.method+" with tenant B's group "+group, send(group), random); err != nil {
-				return err
+			r := send(group)
+			got, _, err := s10Problem(r)
+			if err != nil || r.code != random.code || got != want {
+				return fmt.Errorf("%s with tenant B's group %s = %d %s, want the random group's %d %s: %w", c.method, group, r.code, r.body, random.code, random.body, errCI8Oracle)
 			}
 		}
 	}
