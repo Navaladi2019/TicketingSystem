@@ -3,10 +3,10 @@ title: "Access control and masks"
 section: database
 status: delivered
 tables: [acl_versions, record_shares]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-010-A7]
 stories: [S10, S30, S31, S12, S50]
-sources: [docs/data/acl-tables.md, docs/data/acl-versions-shape-check.md, db/migrations/20261119100000_acl_rules_valid_format2.sql, db/migrations/20261119100100_acl_versions_bytes_validate.sql, db/migrations/20261121000100_acl_tenant_ids_org_units.sql, db/migrations/20261121161036_acl2_under_sets_cap.sql, db/migrations/20261201120300_acl_op_internal.sql, db/migrations/20261210130200_acl_op_transition.sql, internal/onboard/acl.go, db/grants.yaml]
-tests: [TestTICK940Format2Fixtures, TestTICK940Caps, TestTICK940ForeignIDs, TestTICK940ByteCeilings, TestTICK940WorkerCannotPublish, TestTICK940MigrationOverFormat1Rows, TestTICK1059UnderSetsCap, TestTick902ACLOpInternal, TestInternalOpValidation, TestTick1404ACLOpTransition]
+sources: [docs/data/acl-tables.md, docs/data/acl-versions-shape-check.md, db/migrations/20261119100000_acl_rules_valid_format2.sql, db/migrations/20261119100100_acl_versions_bytes_validate.sql, db/migrations/20261121000100_acl_tenant_ids_org_units.sql, db/migrations/20261121161036_acl2_under_sets_cap.sql, db/migrations/20261201120300_acl_op_internal.sql, db/migrations/20261210130200_acl_op_transition.sql, internal/onboard/acl.go, db/grants.yaml, db/migrations/20261213080000_acl_policy_fields.sql, docs/data/acl-format2-checks.md]
+tests: [TestTICK940Format2Fixtures, TestTICK940Caps, TestTICK940ForeignIDs, TestTICK940ByteCeilings, TestTICK940WorkerCannotPublish, TestTICK940MigrationOverFormat1Rows, TestTICK1059UnderSetsCap, TestTick902ACLOpInternal, TestInternalOpValidation, TestTick1404ACLOpTransition, TestTick1550ACLPolicyFields, TestTick1550ACLPolicyFieldsDownAndUp]
 ---
 
 Authorization runs inside the query (ADR-001 I5), from two insert-only
@@ -95,6 +95,26 @@ so the `CHECK` stays validated.
 
 Whether a `to` state exists is checked by the route and by onboarding, not here:
 a `CHECK` cannot read the type's definition.
+
+## Write fields (ADR-010-A7)
+
+Migration `20261213080000_acl_policy_fields` (TICK-1550) changes the same two
+check functions, `acl_rules_valid` (format 1) and `acl2_problem` (format 2), to
+accept a [`fields`](../system/core-acl.md#write-fields-adr-010-a7) list beside
+`write`. They refuse, with the code and pointer the route uses:
+
+| Problem | Code | Pointer |
+|---|---|---|
+| `fields` on a policy without `write` | `value` | `.../fields` |
+| An empty list | `empty` | `.../fields` |
+| A repeated name | `duplicate` | the second entry, `.../fields/<i>` |
+| Not an array of strings | `type` | `.../fields` or the entry |
+
+Only the function bodies change. No stored row could hold the key before, so
+the `CHECK` stays validated. Whether a name is a top-level schema property is
+checked by the route and by onboarding (`field`), not here: a `CHECK` cannot
+read the type's definition. Run the down migration only while no stored ACL
+has `fields`.
 
 ## Diagram
 
