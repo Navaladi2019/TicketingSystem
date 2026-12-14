@@ -1,10 +1,13 @@
-# Two-person access change requests (TICK-1419)
+# Two-person access change requests (TICK-1419, TICK-1420)
 
 Design: ADR-012-A1 A1-8, A1-12, Consequences, A6
 (`docs/adr/ADR-012-A1-ai-drafted-access-two-person.md`). Plan: PLAN-013-A1
 (`docs/delivery/plan-adr-012-a1.md`, D-13A1-6, D-13A1-7). Schema:
 `db/migrations/20261214103000_access_change_request.sql` and its validate
-step `20261214103100`. Tests: `internal/db/dbtest/access_change_request_test.go`,
+step `20261214103100`; the guard is
+`db/migrations/20261214160000_two_person_guard.sql`. Tests:
+`internal/db/dbtest/access_change_request_test.go`,
+`internal/db/dbtest/two_person_guard_test.go`,
 `internal/groupsync/added_at_integration_test.go`, isolation registry entries
 in `internal/tenancy/isolation/registry.go`.
 
@@ -56,6 +59,8 @@ erDiagram
 | `access_change_request_applied_check` | `applied_version` is set exactly when `state = 'approved' AND kind = 'acl'`. |
 | `access_change_request_applied_key` (unique, partial) | `(tenant_id, definition_id, applied_version) WHERE applied_version IS NOT NULL`: a published version comes from at most one request. |
 | `access_change_request_decision_check` | `decided_by` and `decided_at` are set together, exactly when `state <> 'pending'`. |
+| `access_change_request_approver_check` | An `approved` request has `decided_by <> requested_by`. |
+| `access_change_request_withdrawer_check` | A `withdrawn` request has `decided_by = requested_by`. |
 | `access_change_request_expires_check` | `expires_at > created_at`. Bounds (1 h to 30 d, default 7 d) are the writer's platform config. |
 | `access_change_request_reasons_check` | `reasons` is a JSON array. |
 | `kind_check`, `state_check`, `base_version_check` | Closed vocabularies; `base_acl_version >= 0`. |
@@ -65,7 +70,9 @@ from database `now()` and the current ACL version (A1-8).
 
 ## Access
 
-- `nava_app`: SELECT, INSERT, and UPDATE of `state`, `decided_by`,
+- `nava_app`: SELECT; INSERT of every column except `state`, `created_at`,
+  `decided_by`, `decided_at` and `applied_version`, so a request is always
+  filed pending, at `now()` and undecided; UPDATE of `state`, `decided_by`,
   `decided_at`, `applied_version` only. No DELETE (a request is withdrawn).
   The keys and the stored content cannot change after filing. No other role
   has any privilege. RLS is enabled and forced, one policy per command,
@@ -78,6 +85,52 @@ from database `now()` and the current ACL version (A1-8).
   get and lock by id, `access_change_request_list (tenant_id, state,
   created_at)` serves the list, and the single-use key serves lookups by
   definition.
+
+## Guard (TICK-1420)
+
+A column grant cannot say "only with an approval", so the database checks it.
+Every check below applies to `nava_app` only.
+
+```mermaid
+flowchart TD
+    A["nava_app updates tenants.access_two_person"] --> B{"true to false?"}
+    B -- yes --> C{"setting request of this tenant, for false,<br/>approved with decided_at = now()?"}
+    C -- no --> D["42501, at the statement"]
+    C -- yes --> E{"tenant_setting audit entry<br/>in this transaction?"}
+    B -- "no, false to true" --> E
+    E -- no --> F["23514, at COMMIT"]
+    E -- yes --> G["committed"]
+```
+
+| Trigger | Refuses |
+|---|---|
+| `tenants_access_two_person_guard` (BEFORE UPDATE on `tenants`) | Turning the setting off without a setting request approved in the same transaction: 42501. |
+| `tenants_access_two_person_audit_commit_check` (deferred, on `tenants`) | Any change of the setting without a `tenant_setting` entry (subject id the tenant id) in the same transaction: 23514 at COMMIT. |
+| `access_change_request_decide_once` (BEFORE UPDATE on `access_change_request`) | Changing a request that is already decided, or a `decided_at` other than the database's `now()`: 42501. Without it, an old approval could be stamped again and pass the guard. |
+
+What the writer must do:
+
+- Set `decided_at = now()` in SQL, never from the Go clock, for every
+  decision (approve, reject, withdraw).
+- For a setting request, mark the request approved first, then update
+  `tenants`.
+- The operator command (`nava-onboard two-person-off`, TICK-1422) runs as
+  `nava_onboard`, which none of these triggers checks. TICK-1422 adds its
+  column grant, an UPDATE policy (`tenants_activate` covers only a
+  `provisioning` tenant) and its platform-audit check.
+
+The guard does not check who the approver is. That they are a tenant admin, a
+user, and separate from the requester beyond `decided_by <> requested_by` is
+checked in `authz.ApproveChangeRequest`, and so are expiry and staleness.
+
+## Known limitation
+
+`acl_versions.change_request_id` may cite a request that was never approved:
+the foreign key only proves that the request exists in the same tenant. The
+effect is a misleading history entry, with no effect on access, so there is
+no trigger for it. `authz.ApproveChangeRequest` is meant to be the only code
+that sets the column. For an `acl` request, the request's own
+`applied_version` says which version it produced.
 
 ## Audit
 
@@ -117,9 +170,19 @@ read path changes: the new columns on `acl_versions`, `group_members` and
 `tenants` have no index. The approval reads `added_at` through the existing
 primary key `(tenant_id, group_id, principal_id)`.
 
+The guard adds no index. It runs only when the setting is turned off, and
+reads one tenant's approved requests through `access_change_request_list`.
+The decide-once trigger makes no query. The setting's commit check is one
+probe of `audit_log` for each change of the setting, the same probe as
+`audit_commit_check`.
+
 ## Down
 
-Down drops the table and the three columns, and restores the old subject
-list as a NOT VALID CHECK. It is safe only while no audit entry has subject
-type `access_change_request`. Such a row would stay, but a later VALIDATE (a
+`20261214160000` down drops its three triggers, their functions and the two
+CHECKs; no data changes. `db/grants.yaml` is not part of the migration, so
+the narrowed INSERT grant stays until an older `nava-db migrate` runs.
+
+`20261214103000` down drops the table and the three columns, and restores
+the old subject list as a NOT VALID CHECK. It is safe only while no audit
+entry has subject type `access_change_request`. Such a row would stay, but a later VALIDATE (a
 dump and restore) would refuse it.
