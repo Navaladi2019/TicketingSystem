@@ -1,3 +1,8 @@
+# adr019-record-links-live-output
+
+Archived spike file for ADR-019 (TICK-1558). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~text
 NOTICE:  schema "public" already exists, skipping
  existing_links |                                                       version                                                        
 ----------------+----------------------------------------------------------------------------------------------------------------------
@@ -221,3 +226,5 @@ CONTEXT:  while updating tuple (0,6) in relation "record_link_types"
 -- after the link commits:
 ERROR:  update or delete on table "record_link_types" violates foreign key constraint "record_links_type_fkey" on table "record_links"
 DETAIL:  Key (tenant_id, key, single_source, single_target)=(00000000-0000-0000-0000-00000000000a, race, f, f) is still referenced from table "record_links".
+
+~~~~

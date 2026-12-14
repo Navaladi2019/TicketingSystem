@@ -48,7 +48,7 @@ The owner gave two new directions on 2026-12-14:
 
 ## Spikes
 
-[Script](../spikes/postgres/rfc043-rev2.sql.txt) and [output](../spikes/postgres/rfc043-rev2-output.md), PostgreSQL 16.10, simplified tables without RLS. They check logic, not speed.
+[Script](../spikes/postgres/rfc043-rev2.sql.md) and [output](../spikes/postgres/rfc043-rev2-output.md), PostgreSQL 16.10, simplified tables without RLS. They check logic, not speed.
 
 | Spike | Question | Result |
 |---|---|---|

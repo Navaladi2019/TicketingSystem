@@ -1,4 +1,4 @@
-<!-- Output of rfc043-rev2.sql.txt on a throwaway postgres:16.10 container, 1 CPU, 2026-12-14. Simplified tables (integer ids, no RLS): it checks logic, not speed. -->
+<!-- Output of rfc043-rev2.sql.md on a throwaway postgres:16.10 container, 1 CPU, 2026-12-14. Simplified tables (integer ids, no RLS): it checks logic, not speed. -->
 ```text
 \set ON_ERROR_STOP off
 \pset pager off

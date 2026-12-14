@@ -1,3 +1,8 @@
+# rfc043-rev2.sql
+
+Archived spike file for ADR-019 (TICK-1558). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sql
 \set ON_ERROR_STOP off
 \pset pager off
 SELECT version();
@@ -46,3 +51,5 @@ SELECT sweep('2027-01-31','2027-01-31');
 \echo -- without the overlap (swept_through + 0) it would be missed: expect 0 rows selected
 SELECT count(*) FROM rfv_ts WHERE tenant_id=1 AND record_id=5 AND value > ('2027-01-31'::date+30)::timestamp AT TIME ZONE 'UTC' AND value <= ('2027-01-31'::date+30)::timestamp AT TIME ZONE 'UTC';
 TABLE outbox ORDER BY 1,2;
+
+~~~~

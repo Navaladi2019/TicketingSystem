@@ -1,3 +1,8 @@
+# adr019-postgres-check.sql
+
+Archived spike file for ADR-019 (TICK-1558). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sql
 \set ON_ERROR_STOP off
 \pset pager off
 SET max_parallel_workers_per_gather=0;
@@ -82,3 +87,5 @@ TRUNCATE fired;
 INSERT INTO fired SELECT :T::uuid,gen_random_uuid(),:D::uuid,'2027-01-01',gen_random_uuid() FROM generate_series(1,100000);
 VACUUM ANALYZE fired;
 SELECT pg_relation_size('fired')/100000.0 heap_b,pg_relation_size('fired_pkey')/100000.0 pk_b;
+
+~~~~

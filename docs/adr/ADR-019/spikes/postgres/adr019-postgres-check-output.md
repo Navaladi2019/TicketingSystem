@@ -1,3 +1,8 @@
+# adr019-postgres-check-output
+
+Archived spike file for ADR-019 (TICK-1558). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~text
                                                        version                                                        
 ----------------------------------------------------------------------------------------------------------------------
  PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
@@ -207,3 +212,5 @@ DETAIL:  Key (tenant_id, key, single_from, single_to)=(00000000-0000-0000-0000-0
  109.2812800000000000 | 98.7955200000000000
 (1 row)
 
+
+~~~~

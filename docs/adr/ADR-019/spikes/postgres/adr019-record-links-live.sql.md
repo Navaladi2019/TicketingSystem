@@ -1,3 +1,8 @@
+# adr019-record-links-live.sql
+
+Archived spike file for ADR-019 (TICK-1558). Kept as Markdown so the docs-only CI rule applies.
+
+~~~~sql
 \set ON_ERROR_STOP off
 \set VERBOSITY terse
 \pset pager off
@@ -122,3 +127,5 @@ EXPLAIN (ANALYZE,BUFFERS,COSTS OFF,TIMING OFF,SUMMARY OFF) SELECT source_record_
 EXPLAIN (ANALYZE,BUFFERS,COSTS OFF,TIMING OFF,SUMMARY OFF) SELECT id FROM record_links WHERE tenant_id=:T AND link_type='relates_to' AND ((source_record_id=md5('777')::uuid AND target_record_id=md5('782')::uuid) OR (source_record_id=md5('782')::uuid AND target_record_id=md5('777')::uuid));
 RESET ROLE;
 SELECT relname,pg_relation_size(oid)/(SELECT count(*) FROM record_links) bytes_per_link FROM pg_class WHERE relname LIKE 'record_links%' ORDER BY 1;
+
+~~~~
