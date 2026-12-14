@@ -9,6 +9,23 @@
 import { test, expect, armed, part } from "../fixtures.ts";
 import { signInAsRequester } from "./requester.ts";
 
+// ADR-010-E5 (TICK-1561): Alice, the proxy's default user, is a seeded service-desk member. With no assignment group she
+// writes only as the requester, so the form must not send the state and priority defaults she never touched.
+test("a service-desk member raises an incident with no assignment group (ADR-010-E5)", async ({ page }) => {
+  await page.goto("/?view=create&entity=incident");
+  await page.getByLabel(/^Short description/).fill("VPN disconnects");
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/api/v1/records/incident")),
+    page.getByRole("button", { name: "Create" }).click(),
+  ]);
+  expect(response.status()).toBe(201);
+  // The server filled what the form left out.
+  const record = (await response.json()) as { state: string; data: Record<string, unknown> };
+  expect(record.state).toBe("new");
+  expect(record.data.priority).toBe(3);
+  await armed(page);
+});
+
 test("a requester's create form shows only Short description and Description (ADR-010-A7)", async ({ page, request }) => {
   await signInAsRequester(page, request);
 
