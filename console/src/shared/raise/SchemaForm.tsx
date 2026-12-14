@@ -310,7 +310,7 @@ export function SchemaForm({ schema, writable, groups, submitting, serverErrors 
   // Focus follows every submission (client errors) and every 422 (server errors), not a change in `count`.
   React.useEffect(() => {
     if (count > 0 || banner) summary.current?.focus()
-  }, [attempts, rejections]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [attempts, rejections])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
