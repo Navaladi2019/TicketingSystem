@@ -51,7 +51,7 @@ export async function portalJourney({ guard, signIn, base = "", title }: Journey
   const creates = countCreates(page, "incident")
 
   await page.goto(`${base}/portal/raise`)
-  await page.getByRole("link", { name: "Incident" }).click()
+  await page.getByRole("link", { name: "Incident", exact: true }).click()
   await expect(page.getByTestId("raise-form")).toBeVisible()
   await guard.a11y(page, "portal: raise form")
   await page.getByRole("button", { name: "Submit request" }).click()
@@ -95,7 +95,7 @@ async function tabTo(page: Page, target: Locator, max = 40) {
 export async function keyboardRaise(guard: Guard, base: string, title: string) {
   const { page } = guard
   await page.goto(`${base}/portal/raise`)
-  const link = page.getByRole("link", { name: "Incident" })
+  const link = page.getByRole("link", { name: "Incident", exact: true })
   await expect(link).toBeVisible()
   await tabTo(page, link)
   await page.keyboard.press("Enter")

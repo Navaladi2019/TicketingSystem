@@ -6,7 +6,7 @@ import { defineConfig, devices } from "@playwright/test"
 //   negative each guard turning red (guards-negative.spec.ts); one engine is enough to prove a checker.
 //   canary   CI-C5, the field-mask canary on the canary build (TICK-1379, e2e/canary/README.md).
 //   canary-stack  the same walk on the real stack, Chromium (TICK-1470; the console_e2e stack case).
-//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case).
+//   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case), the S60 journey included.
 //   s46-kit  the S46 acceptance kit's browser part (scripts/acceptance/s46.sh).
 //   s47-kit  the S47 acceptance kit's browser part (scripts/acceptance/s47.sh).
 //   s48-kit  the S48 acceptance kit's browser part (scripts/acceptance/s48.sh).
@@ -32,7 +32,7 @@ export default defineConfig({
     { name: "canary", testMatch: /canary\/(?!real-stack)[^/]*\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // TICK-1470: the same walk on the real stack, as the seeded requester; Chromium only (TICK-1389 adds the other engines).
     { name: "canary-stack", testMatch: "canary/real-stack.spec.ts", timeout: 180_000, use: { ...devices["Desktop Chrome"] } },
-    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: /(session|portal-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
+    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: /(session|portal-stack|category-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
     // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.
