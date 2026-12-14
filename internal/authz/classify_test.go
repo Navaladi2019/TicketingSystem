@@ -127,6 +127,11 @@ func TestClassifyTransition(t *testing.T) {
 	})
 }
 
+// clRef is a body whose one read policy reaches cond through a ref.
+func clRef(cond string) string {
+	return `{"rules":{"format":2,"conditions":[{"name":"c","expr":` + cond + `}],"policies":[` + clPol("p", `["read"]`, clAll(clG(cg1), `{"ref":"c"}`)) + `]},"masks":[]}`
+}
+
 // TestClassifyClauses covers every A1-6 clause.
 func TestClassifyClauses(t *testing.T) {
 	read := func(when string) string { return clDoc(clList(clPol("p", `["read"]`, when)), `[]`) }
@@ -148,12 +153,16 @@ func TestClassifyClauses(t *testing.T) {
 		{"shared added", read(clG(cg1)), read(clAny(clG(cg1), `{"shared":true}`)), ChangeWidening, ReasonSubjectAdded, ""},
 		{"shared removed", read(clAny(clG(cg1), `{"shared":true}`)), read(clG(cg1)), ChangeNarrowing, "", ""},
 		{"state value added", read(clOpen), read(clOpenN), ChangeWidening, ReasonConditionRelaxed, ""},
-		{"state value removed", read(clOpenN), read(clOpen), ChangeNarrowing, "", ""},
+		// Narrowing in fact, but not a change A1-6 compares: fails closed (R2).
+		{"state value removed", read(clOpenN), read(clOpen), ChangeWidening, ReasonUndecidable, "/rules/policies/0/when"},
+		{"state values reordered", read(clOpenN), read(`{"cmp":{"column":"state","op":"in","values":["new","open"]}}`), ChangeNarrowing, "", ""},
 		{"renamed policy, same content", read(clG(cg1)), clDoc(clList(clPol("renamed", `["read"]`, clG(cg1))), `[]`), ChangeNarrowing, "", ""},
 		{"policies reordered", clDoc(clList(clPol("a", `["read"]`, clG(cg1)), clPol("b", `["write"]`, clG(cg2))), `[]`),
 			clDoc(clList(clPol("b", `["write"]`, clG(cg2)), clPol("a", `["read"]`, clG(cg1))), `[]`), ChangeNarrowing, "", ""},
 		{"two policies merged into one any", clDoc(clList(clPol("a", `["read"]`, clG(cg1)), clPol("b", `["read"]`, clReq)), `[]`),
-			read(clAny(clG(cg1), clReq)), ChangeNarrowing, "", ""},
+			read(clAny(clG(cg1), clReq)), ChangeWidening, ReasonPolicyAdded, "/rules/policies/0"},
+		{"two policies of one op each merged into one", clDoc(clList(clPol("a", `["read"]`, clG(cg1)), clPol("b", `["write"]`, clG(cg1))), `[]`),
+			clDoc(clList(clPol("p", `["read","write"]`, clG(cg1))), `[]`), ChangeWidening, ReasonOpAdded, "/rules/policies/0/ops/1"},
 		{"one any split into two policies", read(clAny(clG(cg1), clReq)),
 			clDoc(clList(clPol("a", `["read"]`, clG(cg1)), clPol("b", `["read"]`, clReq)), `[]`), ChangeNarrowing, "", ""},
 		{"merged any with a member no old policy grants", clDoc(clList(clPol("a", `["read"]`, clG(cg1)), clPol("b", `["read"]`, clReq)), `[]`),
@@ -167,10 +176,16 @@ func TestClassifyClauses(t *testing.T) {
 			`{"rules":{"format":2,"conditions":[{"name":"open","expr":` + clOpen + `}],"policies":[` + clPol("p", `["read"]`, clAll(clG(cg1), `{"ref":"open"}`)) + `]},"masks":[]}`,
 			read(clAll(clG(cg1), clOpen)),
 			ChangeNarrowing, "", ""},
-		{"not over a narrower condition widens", read(clAll(clG(cg1), `{"not":`+clOpenN+`}`)), read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), ChangeWidening, ReasonConditionRelaxed, ""},
-		{"not over a wider condition narrows", read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), read(clAll(clG(cg1), `{"not":`+clOpenN+`}`)), ChangeNarrowing, "", ""},
-		{"under units shrunk", read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), read(`{"under":{"of":["` + cg1 + `"]}}`), ChangeNarrowing, "", ""},
-		{"under caller to listed", read(`{"under":{"of":"caller"}}`), read(`{"under":{"of":["` + cg1 + `"]}}`), ChangeWidening, ReasonConditionRelaxed, ""},
+		{"not over a narrower condition widens", read(clAll(clG(cg1), `{"not":`+clOpenN+`}`)), read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), ChangeWidening, ReasonUndecidable, ""},
+		{"same not, conjunct added", read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), read(clAll(clG(cg1), `{"not":`+clOpen+`}`, clMyGroups)), ChangeNarrowing, "", ""},
+		{"not added as a conjunct", read(clG(cg1)), read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), ChangeNarrowing, "", ""},
+		{"not around the subject set", read(clAll(clMyGroups, `{"not":`+clG(cg1, cg2)+`}`)), read(clAll(clMyGroups, `{"not":`+clG(cg1)+`}`)), ChangeWidening, ReasonUndecidable, ""},
+		{"not over a wider condition", read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), read(clAll(clG(cg1), `{"not":`+clOpenN+`}`)), ChangeWidening, ReasonUndecidable, ""},
+		{"condition edited behind an unchanged ref", clRef(clOpen), clRef(clOpenN), ChangeWidening, ReasonConditionRelaxed, "/rules/policies/0/when"},
+		{"under units shrunk", read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), read(`{"under":{"of":["` + cg1 + `"]}}`), ChangeWidening, ReasonUndecidable, ""},
+		{"under units reordered", read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), read(`{"under":{"of":["` + cg2 + `","` + cg1 + `"]}}`), ChangeNarrowing, "", ""},
+		{"under units grown", read(`{"under":{"of":["` + cg1 + `"]}}`), read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), ChangeWidening, ReasonConditionRelaxed, ""},
+		{"under caller to listed", read(`{"under":{"of":"caller"}}`), read(`{"under":{"of":["` + cg1 + `"]}}`), ChangeWidening, ReasonUndecidable, ""},
 		{"write fields shrunk", clDoc(clList(`{"name":"p","ops":["write"],"fields":["a","b"],"when":`+clG(cg1)+`}`), `[]`),
 			clDoc(clList(`{"name":"p","ops":["write"],"fields":["a"],"when":`+clG(cg1)+`}`), `[]`), ChangeNarrowing, "", ""},
 		{"write fields grown", clDoc(clList(`{"name":"p","ops":["write"],"fields":["a"],"when":`+clG(cg1)+`}`), `[]`),

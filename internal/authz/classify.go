@@ -22,29 +22,26 @@ import (
 // applies.
 //
 // Policies are allow-only and OR per op, and masks on a field combine by AND
-// (mask.go). So new is narrowing when every grant of new is implied by some
-// grant of old, and every old mask is covered by a new mask that admits no
-// one the old one did not. The proof is per grant:
+// (mask.go). So new is narrowing when every new policy matches one old policy
+// that grants at least as much, and every old mask is covered by a new mask
+// that admits no one the old one did not. New policy P matches old policy Q
+// when:
 //
-//   - for every op o of every new policy P, P's when implies the any of the
-//     whens of the old policies granting o (P.when ⇒ any[Q.when…]): a match
-//     with one old policy Q, as A6 states it, is the case of one, and since
-//     grants OR per op, P may also be covered by several together;
-//   - for transition, the same holds for each state of P.to over the old
-//     policies whose to names it (A6: new to ⊆ old to);
-//   - for write, the same holds for each field P lets its subject write
-//     (nil: all) over the old policies whose fields cover it (A7, the fields
-//     of the write policies union).
+//   - P's ops are a subset of Q's;
+//   - P's when is Q's, or all[Q.when, extra...]: every top-level conjunct of Q
+//     is a conjunct of P, or, for a conjunct that is a set of subjects
+//     (groups, users, requester, assignee, shared), P has a subset of it;
+//   - for transition, P's to is a subset of Q's (ADR-010-A6);
+//   - for write, P's fields are a subset of Q's, where none means every field
+//     (ADR-010-A7 A7-9).
 //
-// P.when ⇒ Q.when is proved structurally, after expanding every ref, on a
-// normal form where member_of, a cmp's value list and an under's unit list
-// are the any of their single members (exactly their meaning: two-valued
-// leaves, NULL false). So an id list compares as a set, requester, assignee
-// and shared are members of the subject any, a policy's name is never read,
-// a ref and its inlined condition are the same, and all[Q.when, extra…]
-// implies Q.when. There is no hierarchy expansion: a group never implies
-// another, a unit never implies its parent. The proof is sound, never
-// complete: an equivalent rewrite it cannot see through is widening (R2).
+// The comparison is on a normal form with every ref expanded and member_of, a
+// cmp's values and an under's units written as the any of their single
+// members, so id lists compare as sets, a ref equals its inlined condition,
+// and a policy's name is never read. There is no hierarchy expansion: a group
+// never implies another. The match is sound, never complete, and is kept to
+// what A1-6 accepts: other changes that are narrowing in fact (a shorter list
+// of states, two old policies merged into one) are called widening (R2).
 //
 // An old policy the save-time checks void (a stored version older than a
 // lowered cap, an unresolved ref) grants nothing, so it never matches.
@@ -66,22 +63,22 @@ const (
 
 // The reason codes of a widening change (contract C1).
 const (
-	// ReasonPolicyAdded: a new policy grants an op and no old policy is its
-	// counterpart (none has its name or an equal when).
+	// ReasonPolicyAdded: a new policy has no old counterpart (see
+	// counterpart).
 	ReasonPolicyAdded = "policy_added"
 	// ReasonOpAdded: the counterpart of a new policy does not grant the op,
-	// or (Op write, Field set) a new write policy covers a field no old
-	// write policy with an implied when covers.
+	// or (Op write) the policy writes a field, Field, or every field, the
+	// counterpart does not.
 	ReasonOpAdded = "op_added"
-	// ReasonConditionRelaxed: the counterpart grants the op, but a non-
-	// subject conjunct of its when is no longer implied (dropped, relaxed).
+	// ReasonConditionRelaxed: a non-subject conjunct of the counterpart's when
+	// was dropped, or gained alternatives.
 	ReasonConditionRelaxed = "condition_relaxed"
-	// ReasonTransitionToAdded: a transition policy lets its subject move to a
-	// state no old transition policy with an implied when names.
+	// ReasonTransitionToAdded: a transition policy names a target state its
+	// counterpart does not.
 	ReasonTransitionToAdded = "transition_to_added"
-	// ReasonSubjectAdded: the counterpart grants the op and every non-subject
-	// conjunct still holds, so the subject set grew (a group, a user, or a
-	// requester, assignee or shared member).
+	// ReasonSubjectAdded: every non-subject conjunct of the counterpart still
+	// holds, so the subject set grew (a group, a user, or a requester,
+	// assignee or shared member).
 	ReasonSubjectAdded = "subject_added"
 	// ReasonMaskRemoved: a field keeps some mask, but fewer than before, and
 	// an old mask on it is no longer covered.
@@ -91,8 +88,9 @@ const (
 	ReasonMaskRelaxed = "mask_relaxed"
 	// ReasonMaskPropertyDropped: a field that was masked has no mask at all.
 	ReasonMaskPropertyDropped = "mask_property_dropped"
-	// ReasonUndecidable: the classifier cannot prove the part narrowing (a
-	// document it cannot normalize, or a proof above its budget).
+	// ReasonUndecidable: the classifier cannot prove the part narrowing: a
+	// condition changed in a way A1-6 does not compare, or a document it
+	// cannot normalize.
 	ReasonUndecidable = "undecidable"
 )
 
@@ -115,8 +113,8 @@ type Change struct {
 	Reasons []ChangeReason
 }
 
-// classifyBudget bounds the work of one classification (normal-form nodes
-// built plus implication steps). Above it, the part being proved is
+// classifyBudget bounds the normal-form nodes one classification builds (refs
+// to refs expand exponentially). Above it, the policy being expanded is
 // undecidable: the classifier answers in bounded time and fails closed.
 const classifyBudget = 1 << 20
 
@@ -235,20 +233,12 @@ func (c *classifier) policies(old, new Document) []ChangeReason {
 		out = append(out, ChangeReason{Code: ReasonUndecidable, Pointer: c.ptr(i)})
 	}
 	for i, p := range news {
-		if p.when == nil {
+		if p.when == nil || slices.ContainsFunc(olds, func(q cpol) bool { return covers(q, p) }) {
 			continue
 		}
-		for _, op := range uniqueStrings(p.ops) {
-			out = append(out, c.grant(olds, p, i, op)...)
-		}
+		out = append(out, c.why(olds, p, i)...)
 	}
 	return out
-}
-
-func uniqueStrings(s []string) []string {
-	out := slices.Clone(s)
-	slices.Sort(out)
-	return slices.Compact(out)
 }
 
 func (c *classifier) ptr(i int, rest ...any) string {
@@ -259,105 +249,121 @@ func (c *classifier) ptr(i int, rest ...any) string {
 	return p
 }
 
-// grant returns the reasons op of new policy p (index i) is not covered.
-func (c *classifier) grant(olds []cpol, p cpol, i int, op string) []ChangeReason {
-	undecidable := []ChangeReason{{Code: ReasonUndecidable, Pointer: c.ptr(i), Op: op}}
-	// covered proves p's when implies the any of the whens of the old
-	// policies that grant op and pass keep: grants OR per op, so p may be
-	// covered by several old policies together.
-	covered := func(keep func(q cpol) bool) (bool, error) {
-		var ws []*cnode
-		for _, q := range olds {
-			if q.when != nil && slices.Contains(q.ops, op) && keep(q) {
-				ws = append(ws, q.when)
-			}
-		}
-		if len(ws) == 0 {
-			return false, nil
-		}
-		return c.implies(p.when, group(cAny, ws))
-	}
-	ok, err := covered(func(cpol) bool { return true })
-	if err != nil {
-		return undecidable
-	}
-	if !ok {
-		return []ChangeReason{c.why(olds, p, i, op)}
-	}
-	var out []ChangeReason
-	check := func(keep func(q cpol) bool, r ChangeReason) bool {
-		ok, err := covered(keep)
-		if err != nil {
-			out = undecidable
-			return false
-		}
-		if !ok {
-			out = append(out, r)
-		}
-		return true
-	}
-	switch op {
-	case OpTransition:
-		for k, s := range p.to {
-			if !check(func(q cpol) bool { return slices.Contains(q.to, s) },
-				ChangeReason{Code: ReasonTransitionToAdded, Pointer: c.ptr(i, "to", k), Op: op}) {
-				return out
-			}
-		}
-	case OpWrite:
-		if p.fields == nil {
-			check(func(q cpol) bool { return q.fields == nil }, ChangeReason{Code: ReasonOpAdded, Pointer: c.ptr(i), Op: op})
-			break
-		}
-		for k, f := range p.fields {
-			if !check(func(q cpol) bool { return q.fields == nil || slices.Contains(q.fields, f) },
-				ChangeReason{Code: ReasonOpAdded, Pointer: c.ptr(i, "fields", k), Op: op, Field: f}) {
-				return out
-			}
+// covers reports whether old policy q grants everything new policy p does
+// (A1-6): the one test that decides narrowing.
+func covers(q, p cpol) bool {
+	return q.when != nil && within(p.ops, q.ops) && len(unmatched(q.when, p.when)) == 0 &&
+		within(p.to, q.to) && (q.fields == nil || p.fields != nil && within(p.fields, q.fields))
+}
+
+// within reports whether every member of a is a member of b.
+func within[T comparable](a, b []T) bool {
+	return !slices.ContainsFunc(a, func(x T) bool { return !slices.Contains(b, x) })
+}
+
+// unmatched is the top-level conjuncts of old that no conjunct of new matches:
+// none when new is old, or all[old, extra...].
+func unmatched(old, new *cnode) []*cnode {
+	var out []*cnode
+	for _, k := range conjuncts(old) {
+		if !slices.ContainsFunc(conjuncts(new), func(n *cnode) bool { return matches(k, n) }) {
+			out = append(out, k)
 		}
 	}
 	return out
 }
 
-// why names the reason op of p is matched by no old policy. It only picks the
-// code: the decision (widening) is already made, by content alone. The
-// counterpart is the old policy of the same name, else the first whose when
-// is equal to p's.
-func (c *classifier) why(olds []cpol, p cpol, i int, op string) ChangeReason {
-	var cp *cpol
-	for k := range olds {
-		if olds[k].when != nil && olds[k].name == p.name {
-			cp = &olds[k]
-			break
+// matches reports whether new conjunct n is old conjunct k, or a subset of it
+// when both are sets of subjects.
+func matches(k, n *cnode) bool {
+	return n.key == k.key || isSubject(k) && isSubject(n) && within(members(n), members(k))
+}
+
+// counterpart is the old policy new policy p is explained against: one whose
+// when covers p's and shares an op, else the one of p's name, else one with
+// the same when; nil when there is none. It only picks reasons: the decision
+// is already made, and never by name.
+func counterpart(olds []cpol, p cpol) *cpol {
+	for _, ok := range []func(q cpol) bool{
+		func(q cpol) bool {
+			return len(unmatched(q.when, p.when)) == 0 &&
+				slices.ContainsFunc(p.ops, func(op string) bool { return slices.Contains(q.ops, op) })
+		},
+		func(q cpol) bool { return q.name == p.name },
+		func(q cpol) bool { return q.when.key == p.when.key },
+	} {
+		if k := slices.IndexFunc(olds, func(q cpol) bool { return q.when != nil && ok(q) }); k >= 0 {
+			return &olds[k]
 		}
 	}
-	if cp == nil {
-		for k := range olds {
-			if olds[k].when != nil && olds[k].when.key == p.when.key {
-				cp = &olds[k]
-				break
+	return nil
+}
+
+// why names the reasons new policy p (index i) is covered by no old policy. It
+// always returns at least one.
+func (c *classifier) why(olds []cpol, p cpol, i int) []ChangeReason {
+	var out []ChangeReason
+	q := counterpart(olds, p)
+	if q == nil {
+		for _, op := range p.ops {
+			out = append(out, ChangeReason{Code: ReasonPolicyAdded, Pointer: c.ptr(i), Op: op})
+		}
+		return out
+	}
+	relaxed := whyWhen(q.when, p.when)
+	for k, op := range p.ops {
+		switch {
+		case !slices.Contains(q.ops, op):
+			out = append(out, ChangeReason{Code: ReasonOpAdded, Pointer: c.ptr(i, "ops", k), Op: op})
+			continue
+		case relaxed != "":
+			out = append(out, ChangeReason{Code: relaxed, Pointer: c.ptr(i, "when"), Op: op})
+		}
+		switch op {
+		case OpTransition:
+			for k, s := range p.to {
+				if !slices.Contains(q.to, s) {
+					out = append(out, ChangeReason{Code: ReasonTransitionToAdded, Pointer: c.ptr(i, "to", k), Op: op})
+				}
+			}
+		case OpWrite:
+			if q.fields != nil && p.fields == nil {
+				out = append(out, ChangeReason{Code: ReasonOpAdded, Pointer: c.ptr(i), Op: op})
+			}
+			for k, f := range p.fields {
+				if q.fields != nil && !slices.Contains(q.fields, f) {
+					out = append(out, ChangeReason{Code: ReasonOpAdded, Pointer: c.ptr(i, "fields", k), Op: op, Field: f})
+				}
 			}
 		}
 	}
-	if cp == nil {
-		return ChangeReason{Code: ReasonPolicyAdded, Pointer: c.ptr(i), Op: op}
+	if len(out) == 0 {
+		out = append(out, ChangeReason{Code: ReasonUndecidable, Pointer: c.ptr(i)})
 	}
-	if !slices.Contains(cp.ops, op) {
-		k := slices.Index(p.ops, op)
-		return ChangeReason{Code: ReasonOpAdded, Pointer: c.ptr(i, "ops", k), Op: op}
+	return out
+}
+
+// whyWhen is the reason code for a new when that old does not cover, "" when
+// it does.
+func whyWhen(old, new *cnode) string {
+	missing := unmatched(old, new)
+	if len(missing) == 0 {
+		return ""
 	}
-	// The counterpart grants op, so its when is not implied. If every one of
-	// its non-subject conjuncts still is, the subject set grew.
-	for _, k := range conjuncts(cp.when) {
+	// What new has in place of the missing conjuncts.
+	added := unmatched(new, old)
+	code := ReasonSubjectAdded
+	for _, k := range missing {
 		if isSubject(k) {
 			continue
 		}
-		ok, err := c.implies(p.when, k)
-		if err != nil || !ok {
-			return ChangeReason{Code: ReasonConditionRelaxed, Pointer: c.ptr(i, "when"), Op: op}
+		grown := slices.ContainsFunc(added, func(n *cnode) bool { return within(members(k), members(n)) })
+		if grown || !slices.ContainsFunc(added, func(n *cnode) bool { return !isSubject(n) }) {
+			return ReasonConditionRelaxed
 		}
+		code = ReasonUndecidable
 	}
-	return ChangeReason{Code: ReasonSubjectAdded, Pointer: c.ptr(i, "when"), Op: op}
+	return code
 }
 
 // masks returns the reasons new's masks do not cover old's: each old mask
@@ -398,17 +404,8 @@ func (c *classifier) masks(old, new []Mask) []ChangeReason {
 // subjectWithin reports whether every member of a is a member of b: ids as
 // sets, and the requester, assignee and shared flags as members.
 func subjectWithin(a, b Subject) bool {
-	return idsWithin(a.Groups, b.Groups) && idsWithin(a.Users, b.Users) &&
+	return within(a.Groups, b.Groups) && within(a.Users, b.Users) &&
 		(!a.Requester || b.Requester) && (!a.Assignee || b.Assignee) && (!a.Shared || b.Shared)
-}
-
-func idsWithin(a, b []uuid.UUID) bool {
-	for _, id := range a {
-		if !slices.Contains(b, id) {
-			return false
-		}
-	}
-	return true
 }
 
 // cnode is an expression in the classifier's normal form: refs expanded,
@@ -559,51 +556,6 @@ func (c *classifier) normalize(n Node, conds map[string]Node, stack map[string]b
 	return nil, errUndecidable
 }
 
-// implies reports whether a ⇒ b is proved: on every row and for every caller
-// where a holds, b holds. false means not proved, never "proved false".
-func (c *classifier) implies(a, b *cnode) (bool, error) {
-	if !c.spend() {
-		return false, errUndecidable
-	}
-	if a.key == b.key {
-		return true, nil
-	}
-	if b.op == cAll {
-		for _, k := range b.kids {
-			if ok, err := c.implies(a, k); err != nil || !ok {
-				return false, err
-			}
-		}
-		return true, nil
-	}
-	if a.op == cAny {
-		for _, k := range a.kids {
-			if ok, err := c.implies(k, b); err != nil || !ok {
-				return false, err
-			}
-		}
-		return true, nil
-	}
-	if b.op == cAny {
-		for _, k := range b.kids {
-			if ok, err := c.implies(a, k); err != nil || ok {
-				return ok, err
-			}
-		}
-	}
-	if a.op == cAll {
-		for _, k := range a.kids {
-			if ok, err := c.implies(k, b); err != nil || ok {
-				return ok, err
-			}
-		}
-	}
-	if a.op == cNot && b.op == cNot {
-		return c.implies(b.kids[0], a.kids[0])
-	}
-	return false, nil
-}
-
 // conjuncts is n's top-level conjuncts: its children for an all, n otherwise.
 func conjuncts(n *cnode) []*cnode {
 	if n.op == cAll {
@@ -612,27 +564,26 @@ func conjuncts(n *cnode) []*cnode {
 	return []*cnode{n}
 }
 
-// isSubjectLeaf reports whether key is a leaf that names who the caller is, not what the row
-// holds beyond the caller: member_of members, shared, and the caller-self
-// comparisons a format-1 who converts to.
-func isSubjectLeaf(key string) bool {
-	return strings.HasPrefix(key, "g:") || strings.HasPrefix(key, "u:") || key == "s" ||
-		key == "c:"+metadata.ColumnRequesterID+":@"+CallerSelf ||
-		key == "c:"+metadata.ColumnAssigneeID+":@"+CallerSelf
+// members is the keys of n's alternatives: its children for an any, n itself
+// otherwise.
+func members(n *cnode) []string {
+	if n.op != cAny {
+		return []string{n.key}
+	}
+	out := make([]string, len(n.kids))
+	for i, k := range n.kids {
+		out[i] = k.key
+	}
+	return out
 }
 
-// isSubject reports whether n is built of subject leaves alone, with no not.
+// isSubject reports whether n is a set of subjects: every alternative names
+// who the caller is (a group, a user, shared, or the caller-self comparisons
+// a format-1 who converts to), not what the record holds.
 func isSubject(n *cnode) bool {
-	switch n.op {
-	case cLeaf:
-		return isSubjectLeaf(n.key)
-	case cAll, cAny:
-		for _, k := range n.kids {
-			if !isSubject(k) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
+	return !slices.ContainsFunc(members(n), func(key string) bool {
+		return !strings.HasPrefix(key, "g:") && !strings.HasPrefix(key, "u:") && key != "s" &&
+			key != "c:"+metadata.ColumnRequesterID+":@"+CallerSelf &&
+			key != "c:"+metadata.ColumnAssigneeID+":@"+CallerSelf
+	})
 }
