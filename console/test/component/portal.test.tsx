@@ -199,6 +199,38 @@ describe("raise a request", () => {
   })
 })
 
+// ADR-010-A7 rule A7-9: the create form shows only what `/capabilities` lists as writable.
+describe("the raise form and writable fields", () => {
+  const drawn = () => [...document.querySelectorAll('[data-testid="raise-form"] label')].map((l) => l.textContent!.replace(/\s*\(.*\)$/, ""))
+  const open = async (writable: string[] | undefined) => {
+    const r = fakeApi({ ...requester, types: [{ ...REQUESTER_TYPE, writable }] })
+    await renderApp(r.api, "/portal/raise/incident")
+    await expect.element(page.getByTestId("raise-form")).toBeVisible()
+    return r
+  }
+
+  it("shows a requester exactly short description and description, and sends nothing else", async () => {
+    const { calls } = await open(["description", "short_description"])
+    expect(drawn()).toEqual(["Short description", "Description"])
+    expect(document.querySelectorAll('[data-testid="raise-form"] :is(input, select, textarea)')).toHaveLength(2)
+    await page.getByLabelText(/Short description/).fill("Printer on fire")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create.length).toBe(1)
+    expect(calls.create[0]!.data).toEqual({ short_description: "Printer on fire" })
+  })
+
+  // The optional person and group references are never typed as ids, so the portal draws four of the seven.
+  it("shows every field it can draw when all seven are writable", async () => {
+    await open(Object.keys(INCIDENT_SCHEMA.properties))
+    expect(drawn()).toEqual(["Short description", "Description", "State", "Priority"])
+  })
+
+  it("shows every field when writable is absent", async () => {
+    await open(undefined)
+    expect(drawn()).toEqual(["Short description", "Description", "State", "Priority"])
+  })
+})
+
 describe("a failed refresh on the raise form", () => {
   it("keeps a half-filled form when the capabilities refresh fails", async () => {
     const { api } = fakeApi({ ...requester })

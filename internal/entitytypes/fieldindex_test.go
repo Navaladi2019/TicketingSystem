@@ -57,7 +57,7 @@ func TestRemovedAndAddedFilterable(t *testing.T) {
 
 func TestFieldPointerEscapes(t *testing.T) {
 	t.Parallel()
-	if got := fieldPointer("a/b~c"); got != "/schema/properties/a~1b~0c" {
+	if got := fieldPointer(compileFlagged(t, `"a/b~c": {}`), "a/b~c"); got != "/schema/properties/a~1b~0c" {
 		t.Fatalf("fieldPointer = %q", got)
 	}
 }

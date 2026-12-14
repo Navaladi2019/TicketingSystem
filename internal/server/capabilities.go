@@ -57,15 +57,14 @@ func (h *handlers) GetEntityTypeCapabilities(ctx context.Context, req api.GetEnt
 		if err != nil {
 			return err
 		}
-		for _, field := range slices.Sorted(maps.Keys(def.PropertyTypes())) {
+		fields := slices.Sorted(maps.Keys(def.PropertyTypes()))
+		for _, field := range fields {
 			if authz.Readable(pol, p, field) {
 				resp.Readable = append(resp.Readable, field)
 			}
-			if authz.Writable(pol, p, field) {
-				resp.Writable = append(resp.Writable, field)
-			}
 		}
-		return nil
+		resp.Writable, err = authz.WritableFields(ctx, tx, pol, p, fields)
+		return err
 	})
 	if errors.Is(err, entitytypes.ErrNotFound) {
 		return h.notFound(ctx), nil

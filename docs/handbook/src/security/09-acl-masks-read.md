@@ -2,14 +2,14 @@
 title: "9. ACL and field masks on the read side"
 section: security
 status: delivered
-sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md]
+sources: [console/e2e/canary/README.md, console/e2e/canary/canary.spec.ts, console/e2e/canary/harness.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, console/e2e/canary/real-stack.ts, internal/tenancy/isolation/console_paths.go, internal/server/capabilities.go, internal/authz/capabilities.go, docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, internal/authz, internal/tenancy/isolation/acl_attack_paths.go, internal/records/pipeline/acl_under_filter_isolation_integration_test.go, internal/tenancy/isolation/s12_attack_paths.go, docs/reviews/tick-906-s12-isolation-attacks.md, docs/security/accepted-risks.md, internal/authz/writefields.go, internal/server/records_write_fields_integration_test.go, docs/adr/ADR-010-A7-write-field-allow-list.md]
 evidence: [docs/security/s10-acl-attacks.md, docs/security/s30-composable-access-rules.md, docs/security/s31-org-unit-isolation.md, docs/reviews/tick-906-s12-isolation-attacks.md]
-adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4]
+adrs: [ADR-013, ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A5, ADR-010-E4, ADR-010-A7]
 invariants: [I5, I1]
-stories: [S31, S10, S30, S12, S46, S48]
+stories: [S31, S10, S30, S12, S46, S47, S48, S49, S76]
 tables: [records, record_shares, acl_versions, org_units, org_unit_members, org_unit_closure, entity_record_estimates, tenant_identity_binding]
 packages: [internal/authz, internal/tenancy/isolation]
-tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation]
+tests: [TestRegisteredPaths, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckMaskFields, TestEveryMaskOnAFieldMustAdmit, TestRowDependentMaskSubjectsNeverMatch, TestExplainNeverListsAFieldTheAdminCannotRead, TestExplainMatchesTheEnforcementOnState, TestExplainAccessNamesTheRuleAndHidesWhatTheAdminCannotRead, TestRequireTenantAdminTxNeverReadsGroupsOrPaths, TestMaskedFieldInFilterIsRefusedBeforeSQL, TestMaskedFieldInSortIsRefusedBeforeSQL, TestMaskedFieldInDefaultSortIsRefusedBeforeSQL, TestListRecordsMaskedSortKeyInCursor, TestListRecordsItemsAreShaped, TestHistoryOfAMaskedOnlyChange, TestPatchIsNoOracleForAMaskedField, TestUnreadableRecordIsTheMissingRecord, TestListRecordsHidesUnreadableFromPageAndTotal, TestUniqueViolationDoesNotIdentifyAnUnreadableRecord, TestNotFoundBodyIsIdenticalAndHasNoInstance, TestListRecordsCrossTenant, TestListRecordsFilterOnAnotherTenantsGroup, TestAuditEntriesMaskFieldsHiddenFromTheReader, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestTICK1120NoRoleUpdatesRecordOrgUnit, TestOrgUnitFKRefused, TestPolicyTest_UnderResolvesAsARecordReadDoes, TestPutAccessFormat2ForeignIDsAreForeignID, TestTICK940ForeignIDs, TestS30RefNeverResolvesAcrossTenantsOrVersions, TestS30VoidedPolicyGrantsNothingAnywhere, TestS30Format2DenyTraceHasAFalseStep, TestS30ExplainerStaysInItsTenantUnderFormat2, TestS30AnotherTenantsKeyIsTheUnknownKeyForGetAndPut, TestS30MasksBehaveTheSameUnderEitherFormat, TestS31UnderChecksUnitsAtTheRouteAndGrantsBySubtree, TestRuntimeRolesCannotSkipTheTenantIDTrigger, TestTICK940WorkerCannotPublish, TestRecordNeverGetsAnotherTenantsOrgUnit, TestCreateRefusesOrgUnitInBody, TestTICK947RecordOrgUnitIsTenantScoped, TestUnderSetIgnoresForgedCrossTenantAndTombstonedRows, TestTICK947MembershipConstraints, TestUnderSetBoundInOneTenantGrantsNothingToAnother, TestDirectoryPayloadNeverUntombstonesAnotherTenantsUnit, TestTICK947GroupsyncCannotDeleteOrgUnits, TestPrimaryOrgUnitPathOnlyInAnotherTenantSetsNoPrimary, TestCreateAfterSyncWithForeignPrimaryPathLeavesOrgUnitNull, TestUnderListShapesStayInTheTenant, TestListResponseNamesNoShapeEstimateOrProbe, TestTICK1070EstimatesRegistered, TestTICK1070WorkerReadsBindingTenantOnly, TestListCommentsHidesWorkNotesFromTheRequester, TestHistoryHidesWorkNoteEntriesFromTheRequester, TestAnUnreadableTargetInTheCallersOwnTenantIsTheMissingTarget, TestTick902TenantIsolation, TestRequesterCreateWritesOnlyTheListedFields, TestWriteFieldsSayNothingAboutAnotherRequestersIncident, TestCapabilitiesWritableFollowsTheWriteFields, TestWriteFieldsNeverReachCompileRead]
 ---
 
 ## Boundary
@@ -251,19 +251,37 @@ role. A screen fails when:
 - `CANARY-V` is **not** on the screen: the positive control, so a screen
   that never loaded the record cannot pass.
 
-Every M1 screen is registered (TICK-1389). The portal (S47): My requests, the
-raise form (which is submitted) and the request
-([The requester portal](../system/console-portal.md)). The workspace (S48,
-S76): the queue, its No group view, New ticket (submitted) and the ticket
-([The fulfiller workspace](../system/console-workspace.md)). The admin area
-(S49): the type's Fields page, and the audit log with its export, downloaded
-as JSON Lines and as CSV, each file holding `CANARY-V`. On the request and the
-ticket, each part (details, history, comments) must show `CANARY-V` on its
-own, and every copy-id button in the history and comment rows must copy a
-principal id. `console/e2e/canary/routes.ts` reads the route table: a route
-with no registered screen, and no one-line reason it loads no record data,
-turns the spec red. Every screen task registers its screens in
-`console/e2e/canary/screens.ts` ([README](../../../../console/e2e/canary/README.md)).
+**The full walk (S49, TICK-1389).** Every console screen that loads ticket
+data is in it:
+
+| Area | Screens walked | What the walk does there |
+|---|---|---|
+| [Portal](../system/console-portal.md) (S47) | My requests, the raise form, the request | Submits the form. Checks the details, history and comments one by one, and clicks every **Copy id** button |
+| [Workspace](../system/console-workspace.md) (S48, S76) | The queue, its No group view, New ticket, the ticket | Submits the form. Checks the details, conversation and history one by one, and clicks every **Copy id** button |
+| [Admin](../system/console-admin.md) (S49) | A type's Fields page, the audit log, the export | Opens the record's audit entry. Downloads the export as JSON Lines and as CSV, and needs `CANARY-V` in each file |
+
+Each part must show `CANARY-V` on its own, so one failed call cannot hide
+behind another. Each **Copy id** button must copy a principal id.
+
+### Adding a console route
+
+**A new route turns the `console` job red until it is covered.**
+`console/e2e/canary/routes.ts` reads the route table in
+`console/src/routes/router.tsx`. Each route needs one of these, in the same
+change:
+
+1. A `registerScreen` call in `console/e2e/canary/screens.ts`, when the screen
+   loads ticket data. It opens each tab and panel, starts each download, and
+   checks `CANARY-V` in each part.
+2. A one-line reason in `NO_RECORD_ROUTES` (`routes.ts`), when it loads none.
+   Today: `/`, the type picker, the types list, new type, edit type and the
+   access rules page.
+
+A reason for a route that is gone, or that has a screen, is red too. A
+download in a format the walk cannot read fails as well. The steps are in the
+canary's [README](../../../../console/e2e/canary/README.md).
+
+### The walk runs on the production bundle
 
 S46 had no record screen, so it used a test-only route in a separate canary
 build. TICK-1389 retired both, because the real screens now make every check
@@ -273,7 +291,8 @@ start-up.
 
 The capabilities endpoint (`GET /api/v1/entity-types/{key}/capabilities`)
 lists `readable` and `writable` from the same mask code the record routes
-use; `TestCapabilitiesEqualAuthzForEveryMaskFixtureField` checks them
+use (since ADR-010-A7, `writable` is also cut to what the caller's `write`
+policies list); `TestCapabilitiesEqualAuthzForEveryMaskFixtureField` checks them
 field by field against `authz` for every mask fixture.
 
 **Red paths (permanent).** The walk runs in `console/e2e/canary/canary.spec.ts`
@@ -289,6 +308,35 @@ bundle holding the canary route's marker. A response the browser cannot
 read is a failure too, unless it is a redirect. These
 are `Browser` paths in the isolation registry (`console_paths.go`);
 `TestBrowserPathsExist` fails if one is renamed, removed or skipped.
+
+## Write fields and masks (ADR-010-A7)
+
+A mask and a write rule's `fields` list both stop a field being written, but
+they are different tools:
+
+| | Field mask | `fields` on a `write` policy |
+|---|---|---|
+| What it limits | read and write of the field, for the subjects it names | write only; the field stays readable |
+| Who it can name | groups, users, org units; never "the requester" (a row-dependent subject never matches) | anyone the policy's condition admits, the requester included |
+| Where it is checked | `CanWriteFields`, first in the pipeline | `CanWrite`, after the row check, before any lookup ([Core: ACL](../system/core-acl.md#write-fields-adr-010-a7)) |
+| Effect on reads and lists | hides the value everywhere | none: Go only, never in `CompileRead` or a list query |
+
+Both must pass. `fields` never widens what a reader sees: `CompileRead` is
+byte-identical with and without it (`TestWriteFieldsNeverReachCompileRead`).
+
+The field check must not become an oracle. The security review asked for three
+tests, all delivered by TICK-1550:
+
+| # | Attack | Expected | Proving test |
+|---|---|---|---|
+| S1 | A requester creates an incident naming another user as requester **and** setting `assignee` | `403 forbidden`, not 422: the row check answers first | `TestRequesterCreateWritesOnlyTheListedFields` |
+| S2 | Requester A patches requester B's `new` incident in the same tenant, sending `assignee` | What it answers without `assignee` (404 when unreadable, else 403), never 422 | `TestWriteFieldsSayNothingAboutAnotherRequestersIncident` |
+| S3 | A tenant-A requester sends a real tenant-B group id, and a random UUID, in the group field; then patches a tenant-B incident | The same `422 field_not_writable` both times, with no group lookup and nothing written; the tenant-B record is the same 404 as a random id | attack 9 in `internal/tenancy/isolation/acl_attack_paths.go` (`s10WriteFields`) |
+
+`GET .../capabilities` `writable` now also follows the write policies
+(`TestCapabilitiesWritableFollowsTheWriteFields`). It is still a hint: every
+write is checked on its own row. Residuals AR-TICK-1546-01 and
+AR-TICK-1546-02 are on the [ADR-010-A7 page](../adr/adr-010-a7.md#residuals).
 
 ## Fixture that turns it red
 
@@ -310,7 +358,7 @@ at the default byte limit, about 340 ms at the 128 KiB ceiling), on the
 [ADR-010-A1 page](../adr/adr-010-a1.md#residuals) and in
 [accepted-risks.md](../../../security/accepted-risks.md).
 
-<!-- gen:accepted-risks ids=AR-006,AR-010,AR-TICK-653-01,AR-TICK-653-02,AR-TICK-1040-01,AR-TICK-1143-01,AR-TICK-1118-01,AR-S31-01,AR-S31-04,AR-S31-05 -->
+<!-- gen:accepted-risks ids=AR-006,AR-010,AR-TICK-653-01,AR-TICK-653-02,AR-TICK-1040-01,AR-TICK-1143-01,AR-TICK-1118-01,AR-S31-01,AR-S31-04,AR-S31-05,AR-TICK-1546-01,AR-TICK-1546-02 -->
 
 ## Related
 

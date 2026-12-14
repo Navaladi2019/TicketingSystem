@@ -27,7 +27,7 @@ import (
 // unusable after it.
 type SecretInContentError struct {
 	// Path is a JSON pointer into the version's document (versionDoc):
-	// "/schema/...", "/layout/...".
+	// "/schema/...", "/layout/...", "/categories/...".
 	Path string
 	// Reason is the fixed secrets.Reason vocabulary.
 	Reason string
@@ -42,6 +42,7 @@ func (e *SecretInContentError) Error() string {
 // x-nava-secret or writeOnly. metadata.Compile allows the marker nowhere else
 // (no applicator, $defs, items or $ref), so no walk of the schema and no array
 // wildcard is needed. A nested or array secret needs an ADR amendment first.
+// A category field may not be marked at all (ADR-015 D3).
 func SecretPaths(schema json.RawMessage) ([]patchwalk.Pointer, error) {
 	var doc struct {
 		Properties json.RawMessage `json:"properties"`
@@ -49,11 +50,39 @@ func SecretPaths(schema json.RawMessage) ([]patchwalk.Pointer, error) {
 	if err := json.Unmarshal(schema, &doc); err != nil {
 		return nil, fmt.Errorf("entitytypes: secret paths: %w", err)
 	}
+	out := markedValuePaths(doc.Properties, "schema", "properties")
+	slices.Sort(out)
+	return out, nil
+}
+
+// categorySecretPaths is SecretPaths for a definition's categories: Compile
+// refuses a marked category field, but not before CheckSchemaSecrets has named
+// the value as a secret.
+func categorySecretPaths(categories json.RawMessage) []patchwalk.Pointer {
+	var doc struct {
+		Items map[string]struct {
+			Properties json.RawMessage `json:"properties"`
+		} `json:"items"`
+	}
+	if json.Unmarshal(categories, &doc) != nil {
+		return nil // metadata.Compile refuses it
+	}
+	var out []patchwalk.Pointer
+	for key, item := range doc.Items {
+		out = append(out, markedValuePaths(item.Properties, "categories", "items", key, "properties")...)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// markedValuePaths returns the value keywords of every marked property in
+// properties, which is at the pointer segments at.
+func markedValuePaths(properties json.RawMessage, at ...string) []patchwalk.Pointer {
 	// A properties value, or a property, of another shape is not ours to
 	// judge: metadata.Compile refuses it.
 	var props map[string]json.RawMessage
-	if json.Unmarshal(doc.Properties, &props) != nil {
-		return nil, nil
+	if json.Unmarshal(properties, &props) != nil {
+		return nil
 	}
 	var out []patchwalk.Pointer
 	for name, raw := range props {
@@ -67,29 +96,33 @@ func SecretPaths(schema json.RawMessage) ([]patchwalk.Pointer, error) {
 			continue
 		}
 		for _, kw := range []string{"default", "const", "enum", "examples"} {
-			out = append(out, patchwalk.FromSegments([]string{"schema", "properties", name, kw}))
+			out = append(out, patchwalk.FromSegments(append(slices.Clone(at), name, kw)))
 		}
 	}
-	slices.Sort(out)
-	return out, nil
+	return out
 }
 
-// CheckSchemaSecrets refuses a schema that holds a value at a secret path (R6).
-// It checks the whole schema, not the diff against the previous version: a
+// CheckSchemaSecrets refuses a schema, or categories (nil is none), that holds
+// a value at a secret path (R6). It checks the whole schema, not the diff against the previous version: a
 // publish that only adds the marker to a property with an existing default
 // has a diff that never shows the default. It runs before any version row is
 // written, and before metadata.Compile, so a value at a marked property is
 // config_secret_in_content and not a generic invalid_definition.
-func CheckSchemaSecrets(schema json.RawMessage) error {
+func CheckSchemaSecrets(schema, categories json.RawMessage) error {
 	paths, err := SecretPaths(schema)
 	if err != nil {
 		return nil // not JSON of the expected shape: metadata.Compile reports it
 	}
-	if len(paths) == 0 {
+	inCategories := categorySecretPaths(categories)
+	if paths = append(paths, inCategories...); len(paths) == 0 {
 		return nil
 	}
-	// schema decoded as one JSON value (SecretPaths), so it nests as it is.
-	doc := slices.Concat([]byte(`{"schema":`), schema, []byte(`}`))
+	// Each decoded as one JSON value, so it nests as it is.
+	doc := slices.Concat([]byte(`{"schema":`), schema)
+	if len(inCategories) > 0 {
+		doc = slices.Concat(doc, []byte(`,"categories":`), categories)
+	}
+	doc = append(doc, '}')
 	whole, err := jsondiff.Diff(nil, doc)
 	if errors.Is(err, jsondiff.ErrInvalidDocument) {
 		return nil // metadata.Compile reports it
@@ -116,27 +149,33 @@ const versionMembers = `
   'number_format', CASE WHEN num_nonnulls(v.number_format_id, v.number_format_version, v.number_compiled) > 0
     THEN jsonb_build_object('id', v.number_format_id, 'version', v.number_format_version, 'compiled', v.number_compiled) END`
 
+// versionCategories adds the member categories to a document of versionMembers,
+// only when the version has some, so a version without keeps the document, and
+// the content_sha256, it had before ADR-015.
+const versionCategories = ` || CASE WHEN v.categories IS NULL THEN '{}'::jsonb
+    ELSE jsonb_build_object('categories', v.categories::jsonb) END`
+
 // versionSum is the content_sha256 of v's entry (ADR-004 R3): the SHA-256 of
 // the version's document, as jsonb text, with the SHA-256 of the schema's exact
 // bytes in place of the schema.
-const versionSum = `sha256(convert_to(jsonb_build_object(
-  'schema_sha256', encode(sha256(convert_to(v.schema::text, 'UTF8')), 'hex'),` + versionMembers + `)::text, 'UTF8'))`
+const versionSum = `sha256(convert_to((jsonb_build_object(
+  'schema_sha256', encode(sha256(convert_to(v.schema::text, 'UTF8')), 'hex'),` + versionMembers + `)` + versionCategories + `)::text, 'UTF8'))`
 
 // versionDocSQL reads a stored version's document and sum; $3, when not
 // NULL, is the schema to show in the document in place of the stored one.
 const versionDocSQL = `
-SELECT jsonb_build_object('schema', coalesce($3::text, v.schema::text)::jsonb,` + versionMembers + `)::text, ` + versionSum + `
+SELECT (jsonb_build_object('schema', coalesce($3::text, v.schema::text)::jsonb,` + versionMembers + `)` + versionCategories + `)::text, ` + versionSum + `
 FROM entity_definition_versions v WHERE v.definition_id = $1 AND v.version = $2`
 
 // seedSumSQL is versionSum of a version onboarding inserts: its schema,
-// fixed_columns and states.
+// fixed_columns and states. Seed refuses categories.
 const seedSumSQL = `
 SELECT ` + versionSum + `
 FROM (SELECT $1::text AS schema, $2::jsonb AS fixed_columns, $3::jsonb AS states, NULL::jsonb AS layout,
-        NULL::uuid AS number_format_id, NULL::integer AS number_format_version, NULL::jsonb AS number_compiled) v`
+        NULL::uuid AS number_format_id, NULL::integer AS number_format_version, NULL::jsonb AS number_compiled, NULL::json AS categories) v`
 
 // versionDoc reads what a version's audit entry covers: the document {schema,
-// fixed_columns, states, layout, number_format} as jsonb text, and its
+// fixed_columns, states, layout, number_format} and any categories, as jsonb text, and its
 // content_sha256. The diff is built from these values, never from the request
 // body, so diff_sha256 does not depend on the request's formatting (TICK-451).
 // schema, when not nil, replaces the stored one in the document.

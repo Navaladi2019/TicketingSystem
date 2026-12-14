@@ -71,6 +71,7 @@ func aclAttackPaths() []Path {
 		db("6: an agent cannot PATCH or create a record into a group they are not in unless a rule allows the after-state", s10WriteScope),
 		db("7: a record_shares row in tenant B, with tenant A's record, user and group ids, grants nothing in tenant A", s10ShareForgery),
 		db("8: PUT access with tenant B's group or user in a mask's read, write or users is the unknown id's 422, and writes nothing", s10PutForeignMaskIDs),
+		db("9: a requester limited to one field gets the same 422 field_not_writable for tenant B's group and a random UUID in the group field, with no group lookup and nothing written, and the random id's 404 on tenant B's record", s10WriteFields),
 	}
 }
 
@@ -937,4 +938,82 @@ func s10PutForeignMaskIDs(ctx context.Context, e *etIso, _ *s10Fixture) error {
 		return fmt.Errorf("control: the admin publishing masks with tenant A's own ids = %d %s, want 200", r.code, r.body)
 	}
 	return nil
+}
+
+// s10WriteFields is ADR-010-A7 S3: the field check names the fields the caller
+// wrote and answers before any group lookup, so it is no oracle on tenant B's
+// groups, and tenant B's record stays missing to a caller with a limited rule.
+func s10WriteFields(ctx context.Context, e *etIso, fx *s10Fixture) error {
+	// a2 with no group is a requester and nothing else.
+	if err := s10PublishChecked(ctx, e, []authz.Rule{
+		{ID: "admins", Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Groups: s10UUIDs(adminGroupA)}},
+		{ID: "requester", Ops: []string{authz.OpRead, authz.OpWrite}, Fields: []string{"note"}, Who: authz.Subject{Requester: true}},
+	}); err != nil {
+		return err
+	}
+	id, err := s10Create(ctx, e, s10Plain, `{"data": {"note": "mine"}}`)
+	if err != nil {
+		return fmt.Errorf("the listed field: %w", err)
+	}
+	// Control: without the field check, an unknown group is answered by the
+	// group lookup, so the 422s below are the field check's.
+	if r := e.ci8Do(ctx, e.h, http.MethodPost, s10Records, s10Admin, fmt.Sprintf(`{"data": {"note": "x", "group": %q}}`, GroupB1), nil); r.code != http.StatusUnprocessableEntity || !strings.Contains(r.body, "assignment_group_removed") {
+		return fmt.Errorf("control: the admin creating into tenant B's group = %d %s, want 422 assignment_group_removed", r.code, r.body)
+	}
+	counts := func() (string, error) {
+		var out string
+		err := e.super.QueryRow(ctx, `SELECT concat_ws(' ', (SELECT count(*) FROM records), (SELECT coalesce(sum(version), 0) FROM records), (SELECT count(*) FROM audit_log), (SELECT count(*) FROM outbox))`).Scan(&out)
+		return out, err
+	}
+	stored, err := s10State(ctx, e, id)
+	if err != nil {
+		return err
+	}
+	before, err := counts()
+	if err != nil {
+		return err
+	}
+	for _, c := range []struct {
+		method, path string
+		hdr          http.Header
+	}{{http.MethodPost, s10Records, nil}, {http.MethodPatch, s10Records + "/" + id, ci8IfMatch(`W/"1"`)}} {
+		send := func(group string) ci8Resp {
+			return e.ci8Do(ctx, e.h, c.method, c.path, s10Plain, fmt.Sprintf(`{"data": {"note": "x", "group": %q}}`, group), c.hdr)
+		}
+		random := send(s10UnknownID)
+		want, code, err := s10Problem(random)
+		if err != nil || random.code != http.StatusUnprocessableEntity || code != "field_not_writable" || !strings.Contains(random.body, "/data/group") {
+			return fmt.Errorf("%s with a random group = %d %s, want 422 field_not_writable at /data/group", c.method, random.code, random.body)
+		}
+		// Tenant B's groups get the random id's answer byte for byte (the
+		// instance aside): the field check answers before any group lookup.
+		for _, group := range []string{GroupB1, adminGroupB} {
+			r := send(group)
+			got, _, err := s10Problem(r)
+			if err != nil || r.code != random.code || got != want {
+				return fmt.Errorf("%s with tenant B's group %s = %d %s, want the random group's %d %s: %w", c.method, group, r.code, r.body, random.code, random.body, errCI8Oracle)
+			}
+		}
+	}
+	// Tenant B's record, with a listed and with an unlisted field.
+	if err := s10Missing(ctx, e, s10Plain, fx.b); err != nil {
+		return err
+	}
+	body := fmt.Sprintf(`{"data": {"group": %q}}`, GroupB1)
+	other := e.ci8Do(ctx, e.h, http.MethodPatch, s10Records+"/"+fx.b, s10Plain, body, ci8IfMatch(`W/"1"`))
+	missing := e.ci8Do(ctx, e.h, http.MethodPatch, s10Records+"/"+s10Random, s10Plain, body, ci8IfMatch(`W/"1"`))
+	if other.code != http.StatusNotFound {
+		return fmt.Errorf("PATCH an unlisted field of tenant B's record = %d %s, want 404", other.code, other.body)
+	}
+	if err := ci8Same("PATCH an unlisted field of tenant B's record", other, missing); err != nil {
+		return err
+	}
+	after, err := counts()
+	if err != nil {
+		return err
+	}
+	if after != before {
+		return fmt.Errorf("the refused writes changed records, versions, audit_log, outbox from %s to %s", before, after)
+	}
+	return s10Unchanged(ctx, e, id, stored)
 }

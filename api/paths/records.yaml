@@ -167,8 +167,10 @@ paths:
         with the pointer of the group property, one body for every case,
         and writes nothing. An unknown entity type gives the 404 of
         getRecord, byte for byte, with no `instance`.
-        Sending a property the ACL's field masks do not let the caller write
-        answers 422 `field_not_writable` with `errors[].pointer` under `/data`
+        Sending a property the ACL's field masks do not let the caller write,
+        or one no `write` rule that matches the new record lists in its
+        `fields` (the caller's own id as requester and the initial state
+        included), answers 422 `field_not_writable` with `errors[].pointer` under `/data`
         and writes nothing; a default the server applies is not the caller's
         write. A unique value another record already holds is a 409
         `unique_violation` naming the property only, never that record.
@@ -324,7 +326,10 @@ paths:
         a removed group unchanged succeeds.
         A patch that sets, changes or removes a property the ACL's field
         masks do not let the caller write answers 422 `field_not_writable`
-        and changes nothing. A property the caller cannot read counts as
+        and changes nothing, and so does one that no `write` rule matching the
+        record lists in its `fields`; that second check runs after the 403
+        check, and sending the stored value back is no write. A property the
+        caller cannot read counts as
         written whatever its value, so its stored value, a wrong guess and
         `null` get the same answer; this check runs before the body's schema
         and state checks and the 403 check, so a masked `state` never answers

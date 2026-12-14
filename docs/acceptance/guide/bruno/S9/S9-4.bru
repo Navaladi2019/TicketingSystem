@@ -19,8 +19,7 @@ headers {
 body:json {
   {
     "data": {
-      "short_description": "S9 {{s9_run}} printer on fire",
-      "priority": 2
+      "short_description": "S9 {{s9_run}} printer on fire"
     }
   }
 }
@@ -35,7 +34,7 @@ tests {
     expect(b.version).to.eql(1);
     expect(b.state).to.eql('new');
     expect(b.data.short_description).to.eql('S9 ' + bru.getVar('s9_run') + ' printer on fire');
-    expect(b.data.priority).to.eql(2);
+    expect(b.data.priority).to.eql(3);
   });
   test('ETag W/"1" and Location', () => {
     expect(N.header('ETag')).to.eql('W/"1"');
@@ -47,5 +46,5 @@ tests {
 }
 
 docs {
-  201 with `number` `INC` and seven digits (`INC0000001` on a fresh stack), version 1, state `new` (the default), `ETag: W/"1"` and a `Location`.
+  201 with `number` `INC` and seven digits (`INC0000001` on a fresh stack), version 1, state `new` and priority 3 (the defaults: a requester writes only `short_description` and `description`, ADR-010-A7), `ETag: W/"1"` and a `Location`.
 }

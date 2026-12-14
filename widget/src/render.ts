@@ -1,4 +1,4 @@
-import type { FieldError } from "@nava/sdk";
+import type { FieldError, NavaClient } from "@nava/sdk";
 import { fieldKind as coreFieldKind, isRecord, isScalar, optionsOf as coreOptionsOf, parseRule, ruleVisible as coreRuleVisible, schemaPointer, typeOf, unsupportedRequired } from "@nava/forms-core";
 
 // @nava/forms-core is private and bundled into dist/index.js, so no published .d.ts may name it (TICK-1469).
@@ -74,13 +74,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, part?: string, text?:
   return e;
 }
 
-function buildGroup(schema: JsonSchema, depth: 0 | 1, base: string, onChange: () => void): { group: Group; nodes: HTMLElement[] } {
+function buildGroup(schema: JsonSchema, depth: 0 | 1, base: string, onChange: () => void, writable?: readonly string[]): { group: Group; nodes: HTMLElement[] } {
   const props = isRecord(schema.properties) ? schema.properties : {};
   const required = new Set(Array.isArray(schema.required) ? schema.required.filter((x): x is string => typeof x === "string") : []);
   const group: Group = { fields: [] };
   const nodes: HTMLElement[] = [];
   for (const [name, raw] of Object.entries(props)) {
     if (!isRecord(raw)) continue;
+    if (writable && !writable.includes(name)) continue;
     const kind = fieldKind(raw, depth);
     // An optional field of an unsupported kind is not shown on create; a required one has already refused the whole form.
     if (kind === "unsupported") continue;
@@ -136,6 +137,7 @@ function buildField(name: string, schema: JsonSchema, kind: Kind, required: bool
 
   const label = el("label", "label", title);
   label.setAttribute("for", id);
+  if (required) label.append(el("span", "hint", " (required)"));
 
   if (kind === "object") {
     // One nested level: a fieldset whose fields obey the same kinds and rules.
@@ -220,19 +222,40 @@ function buildField(name: string, schema: JsonSchema, kind: Kind, required: bool
   return { name, pointer, wrapper, errorEl, control, rule: parseRule(schema), required, kind, read, raw, ...(group ? { children: group } : {}) };
 }
 
-/** Renders the create form for a published entity-type schema, or refuses with a message when a required field is of a kind v1 cannot show. */
-export function renderCreateForm(schema: JsonSchema, parts: PartMap = {}): RenderResult {
+/**
+ * The top-level fields the caller may write, from `/capabilities` (ADR-010-A7 rule A7-9). Never rejects: undefined means "show every
+ * field", also when the call fails. It is a hint for the screen; the server still answers 422 `field_not_writable`.
+ */
+export async function writableFields(client: NavaClient, entity: string): Promise<string[] | undefined> {
+  try {
+    const { writable } = await client.entityTypes.capabilities(entity);
+    return Array.isArray(writable) ? writable : undefined;
+  } catch {
+    // Fixed text: an engine error can quote the host's token.
+    console.warn("nava: capabilities could not be read; the form shows every field");
+    return undefined;
+  }
+}
+
+/**
+ * Renders the create form for a published entity-type schema, or refuses with a message when a required field is of a kind v1 cannot show.
+ * With `writable`, only those top-level fields are drawn; a required field outside it is left to the server, as in the console.
+ */
+export function renderCreateForm(schema: JsonSchema, parts: PartMap = {}, writable?: readonly string[]): RenderResult {
   partMap = parts;
   try {
-    return buildCreateForm(schema, parts);
+    return buildCreateForm(schema, parts, writable);
   } finally {
     partMap = {};
   }
 }
 
-function buildCreateForm(schema: JsonSchema, parts: PartMap): RenderResult {
+function buildCreateForm(schema: JsonSchema, parts: PartMap, writable: readonly string[] | undefined): RenderResult {
   if (!isRecord(schema) || typeOf(schema) !== "object" || !isRecord(schema.properties)) {
     return { ok: false, message: "This form cannot be shown: the entity type schema is not an object with properties.", fields: [] };
+  }
+  if (writable && writable.length === 0) {
+    return { ok: false, message: "This form cannot be shown: no fields are writable for your role.", fields: [] };
   }
   const bad = unsupportedRequired(schema, 0, "");
   if (bad.length > 0) {
@@ -244,7 +267,7 @@ function buildCreateForm(schema: JsonSchema, parts: PartMap): RenderResult {
   }
   const root = el("div", "form");
   const refresh = () => refreshAll(top);
-  const { group: top, nodes } = buildGroup(schema, 0, "", refresh);
+  const { group: top, nodes } = buildGroup(schema, 0, "", refresh, writable);
   root.append(...nodes);
   refreshAll(top);
   const all = (): Field[] => {

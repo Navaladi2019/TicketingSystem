@@ -20,7 +20,9 @@ import (
 //	 "conditions": [{"name": "...", "expr": <node>}],
 //	 "policies":   [{"name": "...", "ops": ["read"], "when": <node>}]}
 //
-// A policy whose op is transition also has "to", its target states (A6).
+// A policy whose op is transition also has "to", its target states (A6), and
+// one that grants write may have "fields", the properties it lets its subject
+// write (A7).
 //
 // Decode reads either and always returns a format-2 Document: a format-1 array
 // is converted on read (convert.go, D12). Masks are not part of the document;
@@ -149,6 +151,8 @@ type Condition struct {
 
 // NamedPolicy grants Ops on the records where When holds (D1: allow-only). To
 // is the target states of a transition policy, set on no other (ADR-010-A6).
+// Fields limits the write op alone to the top-level properties it lists
+// (ADR-010-A7); nil covers every field, and an empty list is invalid (Rule).
 //
 // LegacyID is set only on a policy converted from a format-1 rule whose id is
 // not a valid name: Name is then a valid name derived from it (convert.go) and
@@ -159,6 +163,7 @@ type NamedPolicy struct {
 	LegacyID string   `json:"legacy_id,omitempty"`
 	Ops      []string `json:"ops"`
 	To       []string `json:"to,omitempty"`
+	Fields   []string `json:"fields,omitzero"`
 	When     Node     `json:"when"`
 }
 
@@ -372,13 +377,14 @@ func decodeFormat2(raw []byte) (Document, error) {
 		names := map[string]bool{}
 		for i, e := range arr {
 			ptr := child("/policies", i)
-			o, ok := c.object(ptr, e, "name", "ops", "to", "when")
+			o, ok := c.object(ptr, e, "name", "ops", "to", "fields", "when")
 			if !ok {
 				continue
 			}
 			p := NamedPolicy{Name: c.name(o, ptr, names)}
 			p.Ops = c.ops(o, ptr)
 			p.To = c.to(o, ptr)
+			p.Fields = c.fields(o, ptr)
 			if x, present := o["when"]; present {
 				p.When = c.node(child(ptr, "when"), x)
 			} else {

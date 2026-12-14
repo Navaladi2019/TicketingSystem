@@ -181,11 +181,9 @@ func TestSlotsAreReadOnlyByTheListCompiler(t *testing.T) {
 					t.Errorf("%s:%d names a px_* column outside the list compiler and the T4 workflow: %s", rel, at, lit.Value)
 				}
 			}
-			// Limit: this matches inside one string literal only (a concatenated "SELECT r.*" + " FROM records" slips through) and exempts list.go; the select-list unit test in store is the proof, not this.
+			// Limit: this matches inside one string literal only (a concatenated "SELECT r.*" + " FROM records" slips through); the select-list unit test in store is the proof, not this.
 			// A whole-row read of records reaches Go or a payload with the slots.
-			// The one allowed form is the page's inner CTE, whose outer SELECT
-			// names its columns (internal/records/store/list.go).
-			if rel != "internal/records/store/list.go" && strings.Contains(v, "records") {
+			if strings.Contains(v, "records") {
 				for _, bad := range []string{"r.*", "select *", "to_jsonb(r)", "row_to_json(r)", "to_jsonb(records)", "row_to_json(records)"} {
 					if strings.Contains(v, bad) {
 						t.Errorf("%s:%d reads a whole records row (%s), which carries px_*: %s", rel, at, bad, lit.Value)

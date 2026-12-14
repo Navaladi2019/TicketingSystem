@@ -334,7 +334,7 @@ components:
           type: boolean
           description: True when the previous value this diff was built from had each NUL character escaped to the text `\u0000` first, because the database cannot store NUL (ADR-004-E10). Sealed into the entry's hash.
         diff:
-          description: The RFC 6902 patch as this reader may see it. Absent when the entry has none or it was erased.
+          description: The RFC 6902 patch as this reader may see it. Absent when the entry has none or it was erased. In an update to a ticket, a change at a category field means the server also set aside and restored category fields (ADR-015 D5), so some changes in this diff are the server's.
           x-go-type: json.RawMessage
         diff_redacted:
           type: boolean

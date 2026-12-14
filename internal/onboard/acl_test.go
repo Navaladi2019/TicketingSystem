@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -16,8 +18,11 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
-// fakeACL records the tenants it was asked to publish for.
+// fakeACL records the tenants it was asked to publish for, and to upgrade.
 type fakeACL struct {
+	limited   []uuid.UUID
+	upgraded  map[uuid.UUID]bool
+	limitErr  map[uuid.UUID]error
 	mu        sync.Mutex
 	calls     []uuid.UUID
 	err       map[uuid.UUID]error
@@ -38,6 +43,13 @@ func (f *fakeACL) PublishDefaultIncident(_ context.Context, id uuid.UUID) (bool,
 	return f.published[id], nil
 }
 
+func (f *fakeACL) LimitRequesterFields(_ context.Context, id uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.limited = append(f.limited, id)
+	return f.upgraded[id], f.limitErr[id]
+}
+
 func TestDefaultIncidentRulesAreTheContractsDefault(t *testing.T) {
 	t.Parallel()
 	admins, desk := uuid.New(), uuid.New()
@@ -47,7 +59,7 @@ func TestDefaultIncidentRulesAreTheContractsDefault(t *testing.T) {
 		{ID: "default-service-desk", Ops: []string{"read", "write", "internal"}, Who: authz.Subject{Groups: []uuid.UUID{desk}},
 			Where: []authz.Cond{{Column: "assignment_group_id", Op: "in", Caller: "my_groups"}}},
 		{ID: "default-requester", Ops: []string{"read"}, Who: authz.Subject{Requester: true}},
-		{ID: "default-requester-new", Ops: []string{"read", "write"}, Who: authz.Subject{Requester: true},
+		{ID: "default-requester-new", Ops: []string{"read", "write"}, Fields: []string{"short_description", "description"}, Who: authz.Subject{Requester: true},
 			Where: []authz.Cond{{Column: "state", Op: "eq", Values: []string{"new"}}}},
 		{ID: "default-requester-reopen", Ops: []string{"transition"}, To: []string{"in_progress"}, Who: authz.Subject{Requester: true},
 			Where: []authz.Cond{{Column: "state", Op: "in", Values: []string{"resolved"}}}},
@@ -184,6 +196,15 @@ func TestDefaultIncidentRulesPassPolicycheckAgainstTheIncidentTemplate(t *testin
 	if ps := p.CheckTargets(d.States.States); len(ps) > 0 {
 		t.Fatalf("the default rules name a state the incident model lacks: %v", ps)
 	}
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal(d.Schema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if ps := p.CheckFields(slices.Collect(maps.Keys(schema.Properties))); len(ps) > 0 {
+		t.Fatalf("the default rules name a field the incident schema lacks: %v", ps)
+	}
 	c, err := metadata.Compile(d)
 	if err != nil {
 		t.Fatal(err)
@@ -249,6 +270,59 @@ func TestReconcileDefaultACLsCountsEachOutcomeAndKeepsGoing(t *testing.T) {
 	}
 	if want := []uuid.UUID{pub, same, bad, after}; !slices.Equal(f.calls, want) {
 		t.Fatalf("calls = %v, want every tenant in order, a failure not stopping the rest", f.calls)
+	}
+	if want := []uuid.UUID{same}; !slices.Equal(f.limited, want) {
+		t.Fatalf("upgrade calls = %v, want only the tenant that already had a version", f.limited)
+	}
+}
+
+// ADR-010-A7 A7-8: an upgrade is counted; another publish that came first and a
+// schema with none of the fields leave the tenant unchanged and the job green;
+// any other failure is counted and does not stop the rest.
+func TestReconcileDefaultACLsCountsTheUpgrade(t *testing.T) {
+	t.Parallel()
+	up, raced, noField, last := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	f := &fakeACL{
+		upgraded: map[uuid.UUID]bool{up: true, last: true},
+		limitErr: map[uuid.UUID]error{
+			raced:   fmt.Errorf("onboard: %w", &authz.ConflictError{Current: 2}),
+			noField: fmt.Errorf("onboard: %w", authz.ErrNoListedField),
+		},
+	}
+	sum, err := ReconcileDefaultACLs(t.Context(), f, slog.New(slog.DiscardHandler), []uuid.UUID{up, raced, noField, last})
+	if want := (ACLReconcileSummary{Upgraded: 2, Unchanged: 2}); err != nil || sum != want {
+		t.Fatalf("summary = %+v, %v, want %+v and no error", sum, err, want)
+	}
+	f.limitErr[raced] = errors.New("boom")
+	sum, err = ReconcileDefaultACLs(t.Context(), f, slog.New(slog.DiscardHandler), []uuid.UUID{up, raced, noField, last})
+	if want := (ACLReconcileSummary{Upgraded: 2, Unchanged: 1, Failed: 1}); err == nil || sum != want {
+		t.Fatalf("summary = %+v, %v, want %+v and an error", sum, err, want)
+	}
+}
+
+// A field the tenant's schema lacks is left out of the list; a rule left with
+// none is dropped, never kept without its list.
+func TestWithoutUnknownFields(t *testing.T) {
+	t.Parallel()
+	rules := DefaultIncidentRules(uuid.New(), nil)
+	find := func(rs []authz.Rule) *authz.Rule {
+		if i := slices.IndexFunc(rs, func(r authz.Rule) bool { return r.ID == RuleRequesterNew }); i >= 0 {
+			return &rs[i]
+		}
+		return nil
+	}
+	if got := WithoutUnknownFields(rules, []string{"description", "short_description", "priority"}); len(got) != len(rules) || !slices.Equal(find(got).Fields, RequesterFields()) {
+		t.Errorf("the full schema: %+v", got)
+	}
+	if got := WithoutUnknownFields(rules, []string{"short_description"}); len(got) != len(rules) || !slices.Equal(find(got).Fields, []string{"short_description"}) {
+		t.Errorf("a schema with one of them: %+v", got)
+	}
+	if got := WithoutUnknownFields(rules, []string{"title"}); len(got) != len(rules)-1 || find(got) != nil {
+		t.Errorf("a schema with none of them: %+v, want the rule dropped", got)
+	}
+	// The input is not changed.
+	if !slices.Equal(find(rules).Fields, RequesterFields()) {
+		t.Errorf("rules changed: %+v", rules)
 	}
 }
 

@@ -152,7 +152,7 @@ func TestNoPublishedACLDeniesEveryone(t *testing.T) {
 // pipeline as a system writer, which skips the authorizer (A1).
 func (e *etEnv) seedSystemRecord(t *testing.T, entity string) string {
 	t.Helper()
-	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
+	p := pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
 	var res pipeline.Result
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
 		var err error

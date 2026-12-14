@@ -3,7 +3,7 @@ title: "Embedding the requester screens (widget v2)"
 section: operations
 status: in-progress
 sources: [docs/embedding/widget-v2.md, widget/README.md, widget/src/v2, widget/src/ssr.ts, widget/scripts/build.mjs, widget/e2e/hosts, widget/e2e/tests/v2.spec.ts, widget/e2e/tests/s1-hosts.spec.ts, internal/embedbundle/embedbundle.go, make/widget.mk, .github/workflows/ci.yml, docs/adr/ADR-007-A2-requester-widget-v2.md]
-adrs: [ADR-007-A2, ADR-007]
+adrs: [ADR-007-A2, ADR-007, ADR-010-A7]
 stories: [S51, S26, S50]
 packages: [widget, internal/embedbundle]
 evidence: [docs/acceptance/S51/README.md]
@@ -50,10 +50,10 @@ All three need `base-url`, `entity` (the record type's key) and the `getToken` p
 | Element | Other attributes | What it shows |
 |---|---|---|
 | `<nava-my-requests>` | `href-template` (optional) | The signed-in person's own records of that type, with "Load more" |
-| `<nava-raise>` | none | The form for that type, then "Request … created" |
+| `<nava-raise>` | none | The form for that type, only the fields `GET …/capabilities` lists as `writable`, then "Request … created" |
 | `<nava-request>` | `record-id` (required) | Status, a timeline of public comments and changes, a box to add a comment, the fields the API returned, and a button for each move the API allows |
 
-- **The server decides.** A field the API left out is not shown. The buttons are exactly what `GET …/transitions` returns, with the server's labels in the browser's language. Work notes never appear.
+- **The server decides.** A field the API left out is not shown. A create form offers only the fields `capabilities.writable` lists, which since ADR-010-A7 follows the caller's write rules as well as the masks: on the default incident rules a requester sees `short_description` and `description`. An empty `writable` draws no form; if the capabilities call fails every field is shown, and the server still refuses an unlisted one with `422 field_not_writable`. The same holds for `<nava-records view="create">` (TICK-1551). The buttons are exactly what `GET …/transitions` returns, with the server's labels in the browser's language. Work notes never appear.
 - **Not found.** A record the person may not see, or one of another tenant, shows "Not found", the same as one that does not exist.
 - **Retries are safe.** Sending the same form, comment or action again after a failure keeps its `Idempotency-Key`, so it happens once (I7).
 

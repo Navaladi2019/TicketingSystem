@@ -901,6 +901,9 @@ jobs:
       # gha on GitHub-hosted; on self-hosted the BuildKit cache of the
       # persistent nava-ci builder (TICK-641).
       IMAGE_CACHE: ${{ needs.runner.outputs.self_hosted == 'true' && 'local' || 'gha' }}
+      # ADR-015 D12 (TICK-1465): compose.yaml defaults it to false; the Bruno
+      # cases of this job need category fields on.
+      NAVA_CATEGORIES_ENABLED: "true"
       # 1: make image-ci builds the Go services from deploy/compose/Dockerfile.ci
       # over the binaries the step before it builds (TICK-628, AR-TICK-628-01).
       IMAGE_THIN: ${{ needs.changes.outputs.images == 'thin' && '1' || '' }}

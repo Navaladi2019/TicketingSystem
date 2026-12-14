@@ -1,0 +1,31 @@
+meta {
+  name: S59.21 Step 4: setting a category field: 422
+  type: http
+  seq: 21
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/category_incident/{{s59_hw}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1465-s59-{{s59_run}}-alice-set
+  Content-Type: application/merge-patch+json
+  If-Match: W/"{{s59_hw_v}}"
+}
+
+body:json {
+  {
+    "data": {
+      "device_model": "Z9"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(422);
+}

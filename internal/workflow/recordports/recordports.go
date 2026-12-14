@@ -155,7 +155,7 @@ func NewWriter(pool, pipePool *pgxpool.Pool, mp metric.MeterProvider) (Writer, e
 		return Writer{}, err
 	}
 	runner := pipeline.PoolRunner{Pool: pipePool, FieldIndex: m}
-	return Writer{Pool: pool, FieldIndex: m, Pipeline: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{},
+	return Writer{Pool: pool, FieldIndex: m, Pipeline: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{},
 		eventsink.Sink{}, runner, pipeline.SystemClock{})}, nil
 }
 

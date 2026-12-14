@@ -133,6 +133,10 @@ type plannedPolicy struct {
 	err  error
 	// to is the policy's target states, for OpTransition (AllowsTo).
 	to []string
+	// fields is the properties the policy lets its subject write, nil for
+	// every one (ADR-010-A7). Only checkWrite and WritableFields read it: it
+	// is no part of the tree, so no rendering of a read holds it.
+	fields []string
 	// named are the conditions the policy reaches, first reach first, each
 	// once, with its folded tree: the explainer's trace.
 	named []namedTree
@@ -214,6 +218,9 @@ func (pl *planner) policy(np NamedPolicy) plannedPolicy {
 	if rule == "" {
 		_, rule = toProblem(np.Ops, np.To != nil, len(np.To))
 	}
+	if rule == "" {
+		_, rule = fieldsProblem(np.Ops, np.Fields)
+	}
 	switch {
 	case rule != "":
 	case e.depth > MaxDepth:
@@ -226,7 +233,7 @@ func (pl *planner) policy(np NamedPolicy) plannedPolicy {
 	if rule != "" {
 		return plannedPolicy{name: np.Name, to: np.To, err: &PlanError{Policy: np.Name, Rule: rule}}
 	}
-	return plannedPolicy{name: np.Name, tree: e.tree, to: np.To, named: e.named}
+	return plannedPolicy{name: np.Name, tree: e.tree, to: np.To, fields: np.Fields, named: e.named}
 }
 
 func invalid(rule string) *expansion { return &expansion{rule: rule} }

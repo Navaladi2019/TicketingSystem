@@ -1,0 +1,33 @@
+meta {
+  name: S59.12 Step 2: a correct Software ticket
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/records/category_incident
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1465-s59-{{s59_run}}-sw
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "short_description": "S59 {{s59_run}} sw",
+      "category": "software",
+      "app_name": "Mail"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('numbered CIN too', () => expect(N.json().number).to.match(/^CIN\d+$/));
+}
