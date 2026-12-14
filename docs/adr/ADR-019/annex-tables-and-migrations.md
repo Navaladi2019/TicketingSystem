@@ -58,7 +58,7 @@ Existing `relates_to` rows need no backfill, and the insert that `main` runs tod
 - **Flags** are copied from `record_link_types`, not from a workflow's pinned ontology version. If the type is gone, the step is rejected.
 - **`recordFilter`** (`internal/audit/read/read.go`) also reads `delete` entries for links.
 - **API:** `RecordLink` requires `created_by` and allows only `relates_to`. Both change in D14's first release, before any workflow writes a link.
-- **Purge** removes a record's rows from both link tables, from both ends.
+- **Purge** removes a record's rows from both link tables, from both ends. The purge job also needs audit entries for the link rows it deletes, or an audit exemption for its role; the live `record_links` already has this need.
 - **Tests that pin today's rules:** `comments_record_links_test.go` (index list) and `comments_paths.go` (worker denied).
 
 ## 2. Starting on a date (D11)
@@ -68,8 +68,8 @@ Existing `relates_to` rows need no backfill, and the insert that `main` runs tod
 | Table | Columns and rules |
 |---|---|
 | `date_sweep_head` | `(tenant_id PK, version, next_outbox_id, next_at)`. One row per tenant, never deleted. |
-| `date_sweep_state` | `(tenant_id, definition_id, sweep_from, swept_through, last_completed_at)`, primary key on the first two. Publishing creates, resets or deletes it. |
-| `date_trigger_fired` | `(tenant_id, record_id, definition_id, due_value, outcome, created_at)`, primary key on the first four. `due_value` is a `date`. `outcome` is `started`, `skipped` (`when` was false) or `refused` (the start would have been a loop). |
+| `date_sweep_state` | `(tenant_id, definition_id, sweep_from, swept_through, last_completed_at)`, primary key on the first two. Foreign key `(tenant_id, definition_id)` → `workflow_definitions`. Publishing creates, resets or deletes it. |
+| `date_trigger_fired` | `(tenant_id, record_id, definition_id, due_value, outcome, created_at)`, primary key on the first four. Foreign keys `(tenant_id, record_id)` → `records` and `(tenant_id, definition_id)` → `workflow_definitions`, so an insert with tenant A's `tenant_id` and tenant B's record or definition is refused (CI-10). `due_value` is a `date`. `outcome` is `started`, `skipped` (`when` was false) or `refused` (the start would have been a loop). |
 
 - `date_trigger_fired` takes 208 bytes a row with its key (measured). At 800,000 contracts firing once a year, that is about 166 MB a year per trigger (calculated). Rows stay as long as the record does; purging earlier would let a date that is changed away and back fire twice.
 - `due_value` is record data and could be a birth date. It is erased with the record, and it never goes into an outbox key or payload.
@@ -123,7 +123,7 @@ Existing `relates_to` rows need no backfill, and the insert that `main` runs tod
 | `date_sweep_state` | select, insert, update, delete | select, update | |
 | `date_trigger_fired` | select, insert | select, insert | |
 
-`nava_worker` still only reads `workflow_definitions`. Deleting purged or erased records' rows belongs to the record purge and erasure jobs, which add their own grants. Every new table is listed in `db/audited-tables.yaml`: the link tables as audited, the sweep tables as exempt, like `cascade_start`.
+`nava_worker` still only reads `workflow_definitions`. Deleting purged or erased records' rows belongs to the record purge and erasure jobs, which add their own grants. Every new table is listed in `db/audited-tables.yaml`: the link tables as audited, the sweep tables as exempt, like `cascade_start`. `record_links_removed` uses `subject_type: record_link`, the same as `record_links`, not a new subject type: the one `delete` entry for the link id then covers both the deleted live row and the inserted removed row at commit.
 
 ## 5. Added to SP-2 (speed, needs a CPU slot)
 

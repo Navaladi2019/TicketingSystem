@@ -1928,7 +1928,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1558-01 (R1, an action's criteria are a workflow's only gate)</td>
 <td>🟠 Medium</td>
 <td>Workflows skip the authorizer (contract A1), so when a workflow runs a named action, only that action's criteria limit it. Same as today's <code>update_record</code>. Inside one tenant only.</td>
-<td>Accepted with ADR-019 (PROPOSED, TICK-1558)</td>
+<td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>An action can edit a record other than its own, or a workflow can take a link target from record data</td>
 <td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a></td>
@@ -1937,7 +1937,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1558-02 (R2, rule speed is not measured)</td>
 <td>🟡 Low</td>
 <td>The <code>linked</code> condition and the <code>least_open</code> strategy may be slow at scale. Spike SP-2 measures them before rule sets and links are built.</td>
-<td>Accepted with ADR-019 (PROPOSED, TICK-1558)</td>
+<td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558)</td>
 <td>Postgres &amp; Data Modeling Specialist</td>
 <td>p95 of <code>ApplyStep</code> over 50 ms at 800k records</td>
 <td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a></td>
@@ -1946,7 +1946,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1558-03 (R3, the AI picks a permitted but wrong action)</td>
 <td>🟡 Low</td>
 <td>A model can choose an action that is on the step's list but wrong for the ticket. By default a person accepts each suggestion.</td>
-<td>Accepted with ADR-019 (PROPOSED, TICK-1558)</td>
+<td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558)</td>
 <td>Technical Lead</td>
 <td>Wrong choices above the step's threshold in trial runs</td>
 <td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a></td>
@@ -1955,7 +1955,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1558-04 (R4, many records due on one day)</td>
 <td>🟡 Low</td>
 <td>Many date starts on one day queue behind each other. The relay shares capacity between tenants, so only that tenant waits.</td>
-<td>Accepted with ADR-019 (PROPOSED, TICK-1558)</td>
+<td>Accepted with ADR-019 (ACCEPTED 2026-12-14, TICK-1558)</td>
 <td>Technical Lead</td>
 <td>A tenant queues over 10,000 starts in a day</td>
 <td><a href="../../../docs/adr/ADR-019-tenant-ontology.md#risks-and-residuals">ADR-019</a></td>

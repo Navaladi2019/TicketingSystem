@@ -2,7 +2,7 @@
 type: adr
 id: ADR-019
 title: "One shared model of a customer's business (records, links, actions, rules) for workflows, assignment and AI steps"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-14
 issue: TICK-1558
 rfc: RFC-043 rev 2 (docs/adr/ADR-019/rfc/RFC-043-tenant-ontology.md)
@@ -12,7 +12,7 @@ amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date swe
 
 # ADR-019: One shared model for workflows, assignment and AI
 
-**Status: PROPOSED, 2026-12-14.** The owner said we need not follow Palantir's documentation, only what is viable here, and asked for "30 days before a contract expires" on Temporal. This text is therefore smaller than RFC-043 rev 1, with one addition, D11. The Technical Architect, Security and the Postgres specialist re-checked it: D11 and D3 hold, no path between tenants was found, and all their findings were text changes, now included. The CTO accepted D11 in place of the Q5 ruling. The verdict waits for the three reviewers to confirm their own items.
+**Status: ACCEPTED, 2026-12-14.** The owner said we need not follow Palantir's documentation, only what is viable here, and asked for "30 days before a contract expires" on Temporal. This text is therefore smaller than RFC-043 rev 1, with one addition, D11. The Technical Architect, Security and the Postgres specialist re-checked it: D11 and D3 hold, no path between tenants was found, and all their findings were text changes, now included. The CTO accepted D11 in place of the Q5 ruling. All three confirmed their items, and the Solution Architect accepted it after the CTO's go-ahead (TICK-1558, RFC-043 thread).
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I4, I5, I6, I7, I8, I9. None is weakened.
 
@@ -88,7 +88,7 @@ sequenceDiagram
 - **S8 no longer arises:** there is no separate rule-author role. If one is added later, S8 (a)–(d) are its conditions. S10 and S11 go with the features they concern.
 - **Temporal server:** the Temporal Authorizer allows `date.sweep` as a start-only type, so the new Temporal server image ships before any date trigger can be published. `worker.enableScheduler` stays `false`.
 - **Suggested order:** (1) D11 and `when`, which need no ontology; (2) D1, D2, D4–D7, D12; (3) D8, D9; (4) D3; (5) D13 with S38, S40 and S42. The Technical Lead decides, including whether those stories wait (Q3) and which side effects come first (Q4).
-- **Parent records:** on acceptance, ADR-001-A5, ADR-004 and D-3-33 each get an "Amended by ADR-019" line.
+- **Parent records:** ADR-001-A5 (A5-6), ADR-004 (R2) and D-3-33 each carry an "Amended by ADR-019" line.
 - **Backlog to update in the plan:** TICK-1354, TICK-1360, TICK-1361, TICK-1333.
 
 ## Acceptance tests
