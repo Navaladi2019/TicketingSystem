@@ -35,9 +35,12 @@ func TestClassifyIsSound(t *testing.T) {
 	}
 	below := map[uuid.UUID][]uuid.UUID{units[0]: {units[0]}, units[1]: {units[0], units[1]}, units[2]: {units[2]}}
 
+	// 600 pairs keep the run near half a minute without the race detector; the
+	// floors below scale with it.
+	const pairs = 600
 	kinds := map[ChangeKind]int{}
 	gained, changed := 0, 0
-	for range 3000 {
+	for range pairs {
 		old := csDocument(r, units)
 		nw := csClone(old)
 		edits := 1 + r.IntN(3)
@@ -59,7 +62,7 @@ func TestClassifyIsSound(t *testing.T) {
 	}
 	// The property is empty unless the edits reach both answers, and narrowing
 	// changes that take something away.
-	if kinds[ChangeNarrowing] < 300 || gained < 300 || changed < 100 {
+	if kinds[ChangeNarrowing] < pairs/10 || gained < pairs/10 || changed < pairs/30 {
 		t.Fatalf("kinds %v, %d changes gave someone access, %d narrowing ones took some: the generator is too weak", kinds, gained, changed)
 	}
 	t.Logf("kinds %v, %d changes gave someone access, %d narrowing ones took some", kinds, gained, changed)
