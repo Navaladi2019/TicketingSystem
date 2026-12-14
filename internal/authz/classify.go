@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
@@ -201,8 +202,11 @@ func (c *classifier) normalizePolicies(d Document, voided func(i int) bool) ([]c
 }
 
 // invalidPolicies is the set of policies of d that the save-time checks
-// refuse: they grant nothing (the planner voids them). A problem outside a
-// policy (a condition, the policy count) voids every policy.
+// refuse or the planner voids: they grant nothing. A problem outside a policy
+// (a condition, the policy count) voids every policy. The planner is asked too
+// because a stored document is decoded, not prepared again, so it can hold
+// what only the planner voids. It probes: with no caller bound, every under
+// leaf would otherwise count as void.
 func invalidPolicies(d Document) func(i int) bool {
 	ck := checkDocument(d)
 	all := false
@@ -220,6 +224,13 @@ func invalidPolicies(d Document) func(i int) bool {
 			continue
 		}
 		bad[n] = true
+	}
+	pl := newPlanner(d, identity.Principal{})
+	pl.probe = true
+	for i, np := range d.Policies {
+		if pl.policy(np).err != nil {
+			bad[i] = true
+		}
 	}
 	return func(i int) bool { return all || bad[i] }
 }
