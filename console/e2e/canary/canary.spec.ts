@@ -10,7 +10,7 @@ import { startStub, type Stub } from "../stub-server.ts"
 import { canaryRouteHits } from "./bundle.ts"
 import { encodings, registeredScreens, seedCanary, unreadable, walk } from "./harness.ts"
 import "./screens.ts"
-import { stubCanaryStack, type Fixture } from "./stub-stack.ts"
+import { stubCanaryStack, type CategoryMask, type Fixture } from "./stub-stack.ts"
 
 const dist = fileURLToPath(new URL("../../dist", import.meta.url))
 const distCanary = fileURLToPath(new URL("../../dist-canary", import.meta.url))
@@ -18,16 +18,17 @@ const distCanary = fileURLToPath(new URL("../../dist-canary", import.meta.url))
 let stub: Stub | undefined
 test.afterEach(() => void stub?.server.close())
 
-async function run(page: import("@playwright/test").Page, fixture: Fixture) {
+async function run(page: import("@playwright/test").Page, fixture: Fixture, mask?: CategoryMask) {
   // A red fixture waits out each screen's 5 s assertions: three portal screens and the test-only route take a while.
   test.setTimeout(120_000)
-  const stack = stubCanaryStack(fixture)
+  const stack = stubCanaryStack(fixture, mask)
   const c = await seedCanary(stack)
   stub = await startStub({ dist: distCanary, api: stack.api, me: { groups: ["11111111-1111-4111-8111-111111111111"], group_paths: [{ id: "11111111-1111-4111-8111-111111111111", path: "service-desk" }] } })
   await page.goto(stub.url + "/")
   await expect(page.getByTestId("account-menu")).toBeVisible() // signed in, so the walk opens screens directly
   // Playwright resolves screen paths against baseURL; the stub picks its port at start.
-  const screens = registeredScreens().map((s) => ({ ...s, path: (x: typeof c) => stub!.url + (typeof s.path === "function" ? s.path(x) : s.path) }))
+  // The screens of a type with categories need the stub's type with categories, and the others the one without.
+  const screens = registeredScreens().filter((s) => s.name.startsWith("categories:") === (mask !== undefined)).map((s) => ({ ...s, path: (x: typeof c) => stub!.url + (typeof s.path === "function" ? s.path(x) : s.path) }))
   return { c, violations: await walk(page, c, screens) }
 }
 
@@ -116,3 +117,21 @@ test("CI-C5 canary: mask removed turns the submitted raise form red (the POST /r
   const { violations } = await run(page, "mask removed")
   expect(violations.some((v) => v.includes("raise a request") && v.includes("CANARY-M") && v.includes("response body"))).toBe(true)
 })
+
+// S60 (TICK-1467): the forms of a type with categories. The entity-type response is configuration and names every field,
+// masked or not, as `schema` does: it is exempt. No other response and no page may name what the role cannot read.
+for (const [mask, what] of [["field", "the category field"], ["category", "the category"]] as const) {
+  test(`CI-C5 canary (S60): with ${what} masked, the walk of the category forms is green`, async ({ page }) => {
+    const { violations } = await run(page, "masked", mask)
+    expect(violations).toEqual([])
+  })
+
+  test(`CI-C5 canary (S60) red path: the mask on ${what} removed turns each category form red`, async ({ page }) => {
+    const { violations } = await run(page, "mask removed", mask)
+    for (const screen of ["portal raise form", "workspace new ticket", "workspace ticket"]) {
+      expect(violations.some((v) => v.includes(screen) && v.includes("CANARY-M")), screen).toBe(true)
+    }
+    expect(violations.some((v) => v.includes("field secret in the DOM"))).toBe(true)
+    if (mask === "category") expect(violations.some((v) => v.includes("field canary_category in the response body"))).toBe(true)
+  })
+}

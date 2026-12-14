@@ -1,9 +1,9 @@
 // The registered screens of the canary walk (PLAN-014 C4). Each screen task adds its screens here with
 // registerScreen; see README.md. S46 has no record screens, so the only one is the test-only route of the
 // canary build (src/canary/route.tsx), which loads the record, its history and its audit entries.
-import { expect } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 
-import { registerScreen } from "./harness.ts"
+import { registerScreen, type Canary } from "./harness.ts"
 
 /** The test-only route's screen. It is not in the production bundle nava-core serves, so the real-stack walk leaves it out by this name. */
 export const TEST_ONLY_ROUTE = "test-only route: record, history, audit (S46)"
@@ -109,5 +109,66 @@ registerScreen(
   async (page, c) => {
     await expect(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true", { timeout: 5_000 })
     await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+// S60 (TICK-1467, ADR-015 D11): the Raise form, New ticket and the ticket page on a type with categories. Walked on their
+// own (names start "categories:") with the canary in the category field `secret`, once with that field masked and once
+// with the category masked (stub-stack.ts). The harness checks Canary.hidden: none of those names in any response or on
+// the page, except the entity-type response, which is configuration (as `schema` is) and names every field.
+/**
+ * Chooses the category when the role may read it, and returns how many controls the form drew for fields it may not
+ * read. Asserted after the submit, so a leaking server's responses are still read.
+ */
+async function followCategory(page: Page, c: Canary): Promise<number> {
+  const category = page.getByLabel("canary_category")
+  let leaked = 0
+  if (c.hidden?.includes("canary_category")) leaked += await category.count()
+  else {
+    await category.selectOption("hardware")
+    // The control: the form followed the choice, so the absent masked field was asked for and left out.
+    await expect(page.getByLabel("canary_serial")).toBeVisible({ timeout: 5_000 })
+  }
+  return leaked + (await page.getByLabel(c.maskedKey).count())
+}
+
+async function raise(page: Page, c: Canary, text: string): Promise<number> {
+  await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
+  const leaked = await followCategory(page, c)
+  await page.getByLabel("Title").fill(text)
+  await page.getByLabel(c.visible).fill(c.visible)
+  await page.getByRole("button", { name: "Submit request" }).click()
+  return leaked
+}
+
+registerScreen(
+  "categories: portal raise form (S60)",
+  (c) => `/portal/raise/${c.type}`,
+  async (page, c) => {
+    const leaked = await raise(page, c, "canary request")
+    await expect(page.getByTestId("request-details")).toContainText(c.visible, { timeout: 5_000 })
+    expect(leaked, "controls for fields the role may not read").toBe(0)
+  },
+)
+
+registerScreen(
+  "categories: workspace new ticket (S60)",
+  () => "/workspace/new",
+  async (page, c) => {
+    const leaked = await raise(page, c, "canary ticket")
+    await expect(page.getByTestId("ticket-details")).toContainText(c.visible, { timeout: 5_000 })
+    expect(leaked, "controls for fields the role may not read").toBe(0)
+  },
+)
+
+registerScreen(
+  "categories: workspace ticket (S60)",
+  (c) => `/workspace/tickets/${c.type}/${c.recordId}`,
+  async (page, c) => {
+    for (const part of ["ticket-details", "ticket-conversation", "ticket-history"]) {
+      if (part === "ticket-history") await page.getByRole("tab", { name: "History" }).click()
+      await expect(page.getByTestId(part), `${part} shows CANARY-V`).toContainText(c.visible, { timeout: 5_000 })
+    }
+    if (!c.hidden?.includes("canary_category")) await expect(page.getByLabel("canary_serial")).toHaveValue("S1")
   },
 )
