@@ -690,7 +690,10 @@ func TestPutAccessRefusesATombstonedGroupOrUserLikeAnUnknownId(t *testing.T) {
 func TestExplainAccessRefusesADecisionThatReadsAFieldMaskedFromTheAdmin(t *testing.T) {
 	e := newPatchEnv(t)
 	rec := e.mustCreateRec(t, "user-a", "job", "explain-masked", `{"short_description": "one"}`)
-	users := uuidList(e.a.admin.PrincipalID, e.a.user.PrincipalID)
+	// Both explain targets are in who, so each one's planned read tree tests
+	// state: a target outside who plans to nothing, and a decision that reads
+	// no masked field is given (A1-10 is about the planned tree).
+	users := uuidList(e.a.admin.PrincipalID, e.a.user.PrincipalID, e.a.lookalike.PrincipalID)
 	byState := `"rules": [{"id": "r-new", "ops": ["read", "write"], "who": {"users": [` + users + `]},
 		"where": [{"column": "state", "op": "in", "values": ["new"]}]}]`
 	stateMask := func(group uuid.UUID) string {
