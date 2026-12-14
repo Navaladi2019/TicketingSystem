@@ -280,7 +280,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
   const t = useT()
   const { zone } = useDisplayTimeZone()
   const catMode = categories !== undefined && readable !== undefined
-  const initial = React.useMemo(() => defaultsOf(fieldsOf(schema, 0, undefined, groups), zone), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const initial = React.useMemo(() => defaultsOf(fieldsOf(schema, 0, undefined, groups), zone), [])
   const [values, setValues] = React.useState<Values>(initial)
   const selected = categories ? values[categories.field] : undefined
   const fields = React.useMemo(
