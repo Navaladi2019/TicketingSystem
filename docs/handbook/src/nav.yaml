@@ -333,6 +333,8 @@
             label: "E3: CI-6 rewrite (c), one-group my_groups renders scalar ="
           - page: adr/adr-010-e4.md
             label: "E4: the region tree is kept current with partial writes"
+          - page: adr/adr-010-e5.md
+            label: "E5: create forms send only the fields the user set"
       - page: adr/adr-011.md
         label: "ADR-011 Inbound caller identity (webhooks, callbacks, email)"
         children:
