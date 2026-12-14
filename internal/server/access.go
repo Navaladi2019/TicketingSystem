@@ -424,6 +424,10 @@ func (h *handlers) definitionNames(ctx context.Context, tx pgx.Tx, key string) (
 	return out, v.States.States, nil
 }
 
+// errExplainMasked is an explain request whose decision reads a field masked
+// from the asking admin (ADR-012-A1 A1-10): 400 masked_field.
+var errExplainMasked = errors.New("server: explain reads a field masked from the caller")
+
 // ExplainAccess serves GET /api/v1/access/explain.
 func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessRequestObject) (api.ExplainAccessResponseObject, error) {
 	p, ok := identity.FromContext(ctx)
@@ -476,10 +480,24 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 		if pol, err = authz.ResolveUnder(ctx, tx, pol, target, row); err != nil {
 			return err
 		}
+		// A1-10: a decision that reads a field masked from the admin is not
+		// given at all, so the explainer cannot be asked one bit at a time.
+		def, _, err := h.store.Current(ctx, tx, req.Params.Entity)
+		if err != nil {
+			return err
+		}
+		if def == nil {
+			return fmt.Errorf("server: explain %s: no definition", req.Params.Entity)
+		}
+		if authz.ReadsMaskedField(pol, p, target, row, def.FixedColumns()) {
+			return errExplainMasked
+		}
 		ex = authz.Explain(pol, p, target, row)
 		return nil
 	})
 	switch {
+	case errors.Is(err, errExplainMasked):
+		return nil, &problemError{problem.MaskedField, nil, err}
 	case errors.Is(err, authz.ErrForbidden):
 		return nil, &problemError{problem.Forbidden, nil, err}
 	case errors.Is(err, pipeline.ErrNotFound):

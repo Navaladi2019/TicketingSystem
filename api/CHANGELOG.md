@@ -22,6 +22,7 @@ Changes to the `/api/v1` contract (`api/openapi.yaml`, `api/paths/`, `api/errors
 
 ### Changed
 
+- `GET /api/v1/access/explain` answers `400 masked_field`, with no decision, no trace and no field named, when the read or `internal` decision for the user tests a field the calling admin cannot read (ADR-012-A1 A1-10): otherwise each call told the admin one bit of the masked value. Other requests are answered as before. `masked_field` was already a registered code; its detail now covers this case. No schema in the spec changes. (TICK-1418)
 - `GET /api/v1/entity-types/{key}/capabilities`: `writable` is now the properties the field masks **and** the caller's `write` policies allow, so a requester on the default incident ACL gets `short_description` and `description`, and a caller with no `write` policy gets an empty list. Before, only the masks counted. (ADR-010-A7, TICK-1550)
 - The audit entry of an entity type version covers the whole version, not only its schema (ADR-004 R3). On entries written from now on, the `diff` paths start with the member (`/schema/...`, `/fixed_columns/...`, `/states/...`, `/layout/...`, `/number_format/...`; before, a path started at the schema) and `content_sha256` covers all five. Older entries are unchanged. `422 config_secret_in_content` now also covers the layout, the states, the fixed columns and the number format; a schema secret keeps its pointer. No schema in the spec changes. (TICK-1455)
 
