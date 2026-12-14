@@ -4,8 +4,8 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S51, S76]
-operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups]
+stories: [S25, S21, S47, S48, S49, S51, S76]
+operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries]
 packages: [sdk/ts]
 ---
 
@@ -52,7 +52,28 @@ const client = createClient({ baseUrl: "http://127.0.0.1:18080", getToken: async
 
 <!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord,getRecordHistory,listRecordComments,addRecordComment,listRecordTransitions,transitionRecord,listEntityTypes,getEntityTypeCapabilities,listGroups -->
 
-`principals.list(ids)` returns display names for up to 100 ids (ids outside the caller's tenant are absent). `entityTypes.get(key)` (the published version) and `audit.listPage()` are there too. Attachments and the other admin calls are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
+`principals.list(ids)` returns display names for up to 100 ids (ids outside the caller's tenant are absent). `entityTypes.get(key)` (the published version) and `audit.listPage()` are there too. Attachments and the admin calls not listed [below](#admin-calls-s49) are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
+
+## Admin calls (S49)
+
+For tenant admins; anyone else gets a 403 `NavaProblem`. `audit.export` also works for members of the tenant's auditors group. The [admin console](../system/console-admin.md) is built on these.
+
+| Call | Request | Notes |
+|---|---|---|
+| `entityTypes.create(body, { idempotencyKey })` | `POST /api/v1/entity-types` | the type and its version 1 |
+| `entityTypes.publish(key, body, { version, idempotencyKey })` | `POST /api/v1/entity-types/{key}/versions` | the next version; `version` is the one you read and goes in `If-Match`. A stale one is a 412 `VersionConflict` |
+| `entityTypes.version(key, n)` | `GET /api/v1/entity-types/{key}/versions/{n}` | one published version |
+| `entityTypes.backfillFailures(key, { cursor, limit })` | `GET /api/v1/entity-types/{key}/backfill/failures` | the records the newest backfill could not rewrite |
+| `access.get(key)` | `GET /api/v1/entity-types/{key}/access` | the rules and masks; 404 when none were ever published |
+| `access.put(key, { rules, masks }, { version, idempotencyKey })` | `PUT /api/v1/entity-types/{key}/access` | `version` is the one you read, or `0` after a 404 |
+| `access.explain({ entity, record, user })` | `GET /api/v1/access/explain` | why that user can or cannot read that record |
+| `audit.export(opts, { onProgress, signal })` | `GET /api/v1/audit/entries:export` | the whole file as a Blob, held in memory; `onProgress` gets the bytes so far. 409 while another export runs for the tenant |
+
+**Always send the full `masks` list to `access.put`.** Leaving `masks` out removes every mask, and the hidden fields become visible.
+
+Pass the same `idempotencyKey` when you retry a submit, and a new one after any edit.
+
+<!-- gen:operations ids=createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,exportAuditEntries -->
 
 ## List totals: `describeTotal`
 
