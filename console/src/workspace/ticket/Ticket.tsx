@@ -5,7 +5,7 @@
 import * as React from "react"
 import { Link, useBlocker } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { categoryChoices, categoryFieldKeys, categoryLocked, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
 import { ChevronRightIcon } from "lucide-react"
@@ -70,10 +70,16 @@ interface FieldProps {
   failed: boolean
   /** The field's value as it will stand once the saves already running or queued have finished. */
   baseOf: (key: string) => unknown
+  /** The category lock (ADR-015 D11): the control is drawn disabled and the reason is read with it. */
+  locked?: boolean
+  /** Text under the field (the category's set-aside note, or the lock's reason). */
+  help?: string
+  /** Show the "(required)" mark: only on a type with categories, so other types draw as before. */
+  mark?: boolean
 }
 
 /** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
-function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf }: FieldProps) {
+function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf, locked = false, help, mark = false }: FieldProps) {
   const t = useT()
   const kind = fieldKind(schema)
   const label = labelOfProperty(name, schema)
@@ -121,6 +127,17 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
   const shown = typeof value === "string" || typeof value === "number" ? String(value) : value === undefined || value === null ? "" : JSON.stringify(value)
   const id = `field-${name}`
   const control = (() => {
+    if (locked && kind === "select" && opts) {
+      return (
+        <select id={id} className={CONTROL} value={shown} disabled aria-describedby={`${id}-help`}>
+          {opts.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    }
     if (!editable || !EDITABLE.includes(kind)) return null
     if (kind === "boolean" && (value === undefined || value === null)) {
       // Blank is not "No": a yes/no field nobody answered offers blank, Yes and No (E5-2).
@@ -207,12 +224,18 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
     <div className="flex flex-col gap-1 py-2" data-testid={`field-${name}`}>
       <label htmlFor={control ? id : undefined} className="text-sm text-muted-foreground">
         {label}
+        {required && mark ? <span className="ml-1">({t("form.requiredMark")})</span> : null}
       </label>
       {control ?? (
         <p className="whitespace-pre-wrap break-words">
           {typeof value === "boolean" ? (value ? t("portal.request.yes") : t("portal.request.no")) : fieldKind(schema) === "date-time" && typeof value === "string" ? <TenantDateTime value={value} /> : (opts?.find((o) => o.value === value)?.label ?? shown)}
         </p>
       )}
+      {help ? (
+        <p id={`${id}-help`} className="text-sm text-muted-foreground" data-testid={`${name}-help`}>
+          {help}
+        </p>
+      ) : null}
       {error ? (
         <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
           {error}
@@ -287,6 +310,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const [banner, setBanner] = React.useState<string | null>(null)
   const [toast, setToast] = React.useState<ToastState | null>(null)
   const [conflict, setConflict] = React.useState<{ change: Change; current: NavaRecord } | null>(null)
+  const [announce, setAnnounce] = React.useState("")
   const [saving, setSaving] = React.useState(false)
   const [inflightCount, setInflight] = React.useState(0)
   const busy = React.useRef(false)
@@ -548,6 +572,27 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     }
   }
 
+  // Announce category fields that appear or go (polite live region); computed before the early returns (hook order).
+  const catSchema = model.data?.schema
+  const catProps = isRecord(catSchema?.properties) ? catSchema.properties : {}
+  const catKeys = categoryFieldKeys(catSchema ?? {}, model.data?.categories)
+  const shownCat = r
+    ? Object.keys(catProps)
+        .filter((k) => catKeys.has(k) && k in r.data)
+        .map((k) => labelOfProperty(k, (catProps[k] as JsonSchema) ?? {}))
+    : []
+  const shownSig = shownCat.join("\u0000")
+  const prevCat = React.useRef<string[] | null>(null)
+  React.useEffect(() => {
+    const now = shownSig === "" ? [] : shownSig.split("\u0000")
+    const before = prevCat.current
+    prevCat.current = now
+    if (before === null) return
+    const added = now.filter((n) => !before.includes(n))
+    const gone = before.filter((n) => !now.includes(n))
+    setAnnounce([added.length ? t("form.category.shown", { fields: added.join(", ") }) : "", gone.length ? t("form.category.hidden", { fields: gone.join(", ") }) : ""].filter(Boolean).join(" "))
+  }, [shownSig, t])
+
   unavailable.current = record.isPending || !tenantId || model.isPending || !r ? !!record.error && isBlocking(record.error, false) : isBlocking(record.error, true)
   if (record.isPending || !tenantId || model.isPending || !r) {
     if (record.error && isBlocking(record.error, false)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
@@ -567,7 +612,23 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const next = legalNext(stateModel, r.state)
   const target = canWrite && writable.has("state") ? resolveTarget(stateModel, r.state) : undefined
   const props = isRecord(schema?.properties) ? schema.properties : {}
-  const required = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : [])
+  const categories = model.data?.categories
+  const selectorKey = categories?.field
+  const savedCategory = selectorKey ? r.data[selectorKey] : undefined
+  const required = new Set(requiredNames(schema ?? {}, categories, savedCategory))
+  const categoryKeys = categoryFieldKeys(schema ?? {}, categories)
+  const locked = categories ? categoryLocked(model.data?.base ?? {}, categories, savedCategory) : false
+  // The selector: retired categories are offered only as the saved value; the label of the saved one says it is retired.
+  const selectorSchema = (k: string, p: JsonSchema): JsonSchema => {
+    if (!categories || k !== selectorKey) return p
+    const choices = categoryChoices(optionsOf(p) ?? [], categories, savedCategory)
+    const { enum: _enum, ...rest } = p
+    return { ...rest, oneOf: choices.map((o) => ({ const: o.value, title: categories.items[String(o.value)]?.retired ? `${o.label} (${t("workspace.ticket.category.retired")})` : o.label })) }
+  }
+  const ruleShown = (k: string) => {
+    const rule = parseRule((props[k] as JsonSchema) ?? {})
+    return !rule || ruleVisible(rule, r.data[rule.when.field])
+  }
   const title = summaryOf(schema, r.data) || r.number
   const assignee = idOf(r.data.assignee)
   const requester = idOf(r.data.requester)
@@ -578,7 +639,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const keep = (k: string) => dirty.current.has(k) && readable.has(k)
   // A blank field (absent from the record) is drawn when the caller may read and write it (ADR-013-E5-1).
   const blankOk = (k: string) => canWrite && readable.has(k) && writable.has(k) && !(k in r.data) && blankDrawable((props[k] as JsonSchema) ?? {}, r.data)
-  const fieldKeys = Object.keys(props).filter((k) => (k in r.data || keep(k) || blankOk(k)) && !PEOPLE.includes(k))
+  const shownKeys = Object.keys(props).filter((k) => (k in r.data || keep(k) || blankOk(k)) && !PEOPLE.includes(k) && (!categories || ruleShown(k)))
+  // No layout: category fields come after the shared ones.
+  const fieldKeys = [...shownKeys.filter((k) => !categoryKeys.has(k)), ...shownKeys.filter((k) => categoryKeys.has(k))]
+  // A polite announcement of the fields that appear or go when the category changes; focus stays on the category field.
+
   const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
 
   const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)) =>
@@ -695,6 +760,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           ) : null}
         </div>
       ) : null}
+      <div role="status" aria-live="polite" className="sr-only" data-testid="category-live">
+        {announce}
+      </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Tabs defaultValue="conversation" className="self-start rounded-xl border bg-card">
           <TabsList variant="line" className="w-full justify-start border-b px-3">
@@ -731,7 +799,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             </div>
           ) : null}
           {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
+            <Field key={k} name={k} schema={selectorSchema(k, (props[k] as JsonSchema) ?? {})} value={r.data[k]} required={required.has(k)} editable={writable.has(k) && !(k === selectorKey && locked)} locked={k === selectorKey && locked} mark={categories !== undefined} {...(k === selectorKey ? { help: locked ? t("workspace.ticket.category.locked") : writable.has(k) ? t("workspace.ticket.category.setAside") : "" } : {})} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
           ))}
           {extraKeys.map((k) => (
             <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />

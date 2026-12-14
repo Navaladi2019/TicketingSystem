@@ -108,3 +108,119 @@ export function schemaPointer(pointer: string): string {
   const p = pointer.replace(/^#/, "");
   return p === "/data" ? "" : p.startsWith("/data/") ? p.slice("/data".length) : p;
 }
+
+// ---- Categories (ADR-015 D11, S60) -------------------------------------------------------------------------------
+// Pure rules for a type whose form changes with one selector field. All inputs come from `GET /entity-types/{key}`
+// (`form_schema`, `categories`) and `/capabilities`. A type without them draws exactly as before.
+
+export interface CategoryItem {
+  required: string[];
+  retired: boolean;
+}
+export interface Categories {
+  /** The selector property (a top-level property of the shared schema). */
+  field: string;
+  items: Record<string, CategoryItem>;
+}
+
+/** The `categories` member, or undefined when it is absent or not readable (the type then has none). */
+export function parseCategories(v: unknown): Categories | undefined {
+  if (!isRecord(v) || typeof v.field !== "string" || !isRecord(v.items)) return undefined;
+  const items: Record<string, CategoryItem> = {};
+  for (const [k, raw] of Object.entries(v.items)) {
+    if (!isRecord(raw)) continue;
+    items[k] = {
+      required: Array.isArray(raw.required) ? raw.required.filter((x): x is string => typeof x === "string") : [],
+      retired: raw.retired === true,
+    };
+  }
+  return { field: v.field, items };
+}
+
+/** The schema a form renders: `form_schema` when the type has categories, else `schema`. */
+export function formSchemaOf(type: { form_schema?: unknown; schema?: unknown } | undefined): JsonSchema {
+  const s = type?.form_schema ?? type?.schema;
+  return isRecord(s) ? s : {};
+}
+
+/** Property names that belong to a category (those the form schema carries a `SHOW` rule on, or the items declare). */
+export function categoryFieldKeys(formSchema: JsonSchema, categories: Categories | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!categories) return out;
+  const props = isRecord(formSchema.properties) ? formSchema.properties : {};
+  for (const [k, p] of Object.entries(props)) {
+    const r = isRecord(p) ? parseRule(p) : undefined;
+    if (r && r.when.field === categories.field) out.add(k);
+  }
+  return out;
+}
+
+/** Required names for the selected category: the schema's own plus the category's. */
+export function requiredNames(schema: JsonSchema, categories: Categories | undefined, selected: unknown): string[] {
+  const own = Array.isArray(schema.required) ? schema.required.filter((x): x is string => typeof x === "string") : [];
+  const item = categories && typeof selected === "string" ? categories.items[selected] : undefined;
+  return item ? [...new Set([...own, ...item.required])] : own;
+}
+
+/** Choices for the selector: retired categories are not offered as new choices unless one is the saved value. */
+export function categoryChoices(options: Option[], categories: Categories | undefined, saved?: unknown): Option[] {
+  if (!categories) return options;
+  return options.filter((o) => categories.items[String(o.value)]?.retired !== true || o.value === saved);
+}
+
+/** The lock: the selector carries `x-nava-immutable: true` and the saved ticket has a category. Never on create. */
+export function categoryLocked(schema: JsonSchema, categories: Categories | undefined, saved: unknown): boolean {
+  if (!categories) return false;
+  const props = isRecord(schema.properties) ? schema.properties : {};
+  const sel = props[categories.field];
+  const has = saved !== undefined && saved !== null && saved !== "";
+  return isRecord(sel) && sel["x-nava-immutable"] === true && has;
+}
+
+/** Fields shown: shared first, then category fields (no layout), each dropped when its rule is false for `values`. */
+export function visibleKeys(schema: JsonSchema, values: Record<string, unknown>, categoryKeys: ReadonlySet<string> = new Set()): string[] {
+  const props = isRecord(schema.properties) ? schema.properties : {};
+  const keys = Object.keys(props).filter((k) => {
+    const p = props[k];
+    const r = isRecord(p) ? parseRule(p) : undefined;
+    return !r || ruleVisible(r, values[r.when.field]);
+  });
+  return [...keys.filter((k) => !categoryKeys.has(k)), ...keys.filter((k) => categoryKeys.has(k))];
+}
+
+/** Which fields a form draws: readable ones only (undefined `readable` = all); not-writable ones are drawn disabled. */
+export function drawnKeys(keys: string[], readable?: readonly string[]): string[] {
+  return readable ? keys.filter((k) => readable.includes(k)) : keys;
+}
+
+const blank = (v: unknown) => v === undefined || v === null || v === "";
+
+/** Create body: only drawn (visible, readable, writable) fields with a value. */
+export function createBody(drawn: readonly string[], writable: readonly string[] | undefined, values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of drawn) {
+    if (writable && !writable.includes(k)) continue;
+    if (!blank(values[k])) out[k] = values[k];
+  }
+  return out;
+}
+
+/**
+ * Edit body: only drawn, writable fields the person touched. A touched field cleared sends `null`; an untouched one is
+ * never sent, so the server restores a value it set aside (ADR-015 D5). A value typed, hidden and shown again before
+ * saving is still in `touched`, so it is kept.
+ */
+export function editBody(drawn: readonly string[], writable: readonly string[] | undefined, touched: ReadonlySet<string>, values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of drawn) {
+    if (!touched.has(k) || (writable && !writable.includes(k))) continue;
+    out[k] = blank(values[k]) ? null : values[k];
+  }
+  return out;
+}
+
+/** Where a 422 pointer's message goes: on the field when it is drawn, else in the summary (without the field's name). */
+export function errorTarget(pointer: string, drawn: ReadonlySet<string>): { kind: "field"; key: string } | { kind: "summary" } {
+  const key = schemaPointer(pointer).split("/")[1] ?? "";
+  return key !== "" && drawn.has(key) ? { kind: "field", key } : { kind: "summary" };
+}
