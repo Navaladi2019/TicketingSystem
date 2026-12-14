@@ -379,6 +379,8 @@
             label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
+      - page: adr/adr-019.md
+        label: "ADR-019 One shared model: links, actions, rules, dates"
     - page: stories/index.md
       label: "Stories"
       children:
