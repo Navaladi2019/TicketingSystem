@@ -183,6 +183,7 @@ func TestClassifyClauses(t *testing.T) {
 		{"not over a wider condition", read(clAll(clG(cg1), `{"not":`+clOpen+`}`)), read(clAll(clG(cg1), `{"not":`+clOpenN+`}`)), ChangeWidening, ReasonUndecidable, ""},
 		{"condition edited behind an unchanged ref", clRef(clOpen), clRef(clOpenN), ChangeWidening, ReasonConditionRelaxed, "/rules/policies/0/when"},
 		{"under units shrunk", read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), read(`{"under":{"of":["` + cg1 + `"]}}`), ChangeWidening, ReasonUndecidable, ""},
+		{"under units unchanged", read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), ChangeNarrowing, "", ""},
 		{"under units reordered", read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), read(`{"under":{"of":["` + cg2 + `","` + cg1 + `"]}}`), ChangeNarrowing, "", ""},
 		{"under units grown", read(`{"under":{"of":["` + cg1 + `"]}}`), read(`{"under":{"of":["` + cg1 + `","` + cg2 + `"]}}`), ChangeWidening, ReasonConditionRelaxed, ""},
 		{"under caller to listed", read(`{"under":{"of":"caller"}}`), read(`{"under":{"of":["` + cg1 + `"]}}`), ChangeWidening, ReasonUndecidable, ""},

@@ -16,7 +16,9 @@ import (
 // AllowsTo, checkWrite and the masks), not of the classifier's own rules. The
 // documents are the agreement generator's, with under leaves, transition
 // targets, write fields and masks; new is old after a few random edits, some
-// narrowing, some widening, and neither labelled.
+// narrowing, some widening, and neither labelled. One old in four then holds a
+// document Prepare refuses today and the planner voids: what it granted no one,
+// new must not be said to have been granted already.
 func TestClassifyIsSound(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(1418, 1))
@@ -39,7 +41,7 @@ func TestClassifyIsSound(t *testing.T) {
 	// floors below scale with it.
 	const pairs = 600
 	kinds := map[ChangeKind]int{}
-	gained, changed := 0, 0
+	gained, changed, voidGained := 0, 0, 0
 	for range pairs {
 		old := csDocument(r, units)
 		nw := csClone(old)
@@ -47,11 +49,18 @@ func TestClassifyIsSound(t *testing.T) {
 		for range edits {
 			csEdit(r, nw, units, groups)
 		}
+		voided := r.IntN(4) == 0
+		if voided {
+			old = csVoid(r, old)
+		}
 		c := ClassifyChange(old, nw)
 		kinds[c.Kind]++
 		more, less := csGains(old, nw, people, rows, units[1:2], below), csGains(nw, old, people, rows, units[1:2], below)
 		if more != "" {
 			gained++
+			if voided {
+				voidGained++
+			}
 		}
 		if c.Kind == ChangeNarrowing && less != "" {
 			changed++
@@ -62,10 +71,10 @@ func TestClassifyIsSound(t *testing.T) {
 	}
 	// The property is empty unless the edits reach both answers, and narrowing
 	// changes that take something away.
-	if kinds[ChangeNarrowing] < pairs/10 || gained < pairs/10 || changed < pairs/30 {
-		t.Fatalf("kinds %v, %d changes gave someone access, %d narrowing ones took some: the generator is too weak", kinds, gained, changed)
+	if kinds[ChangeNarrowing] < pairs/10 || gained < pairs/10 || changed < pairs/30 || voidGained < pairs/30 {
+		t.Fatalf("kinds %v, %d changes gave someone access (%d over a voided old), %d narrowing ones took some: the generator is too weak", kinds, gained, voidGained, changed)
 	}
-	t.Logf("kinds %v, %d changes gave someone access, %d narrowing ones took some", kinds, gained, changed)
+	t.Logf("kinds %v, %d changes gave someone access (%d over a voided old), %d narrowing ones took some", kinds, gained, voidGained, changed)
 }
 
 // csGains describes one thing a person can do under b and not under a, "" when
@@ -155,6 +164,29 @@ func csClone(p *Prepared) *Prepared {
 	c.Document.Policies = slices.Clone(p.Document.Policies)
 	c.MaskList = slices.Clone(p.MaskList)
 	return &c
+}
+
+// csVoid returns p with content only the planner voids: a condition declared
+// twice, or an eq with two values, in the condition or in one policy.
+func csVoid(r *rand.Rand, p *Prepared) *Prepared {
+	c := csClone(p)
+	d := &c.Document
+	last := len(d.Conditions) - 1
+	twoValued := Node{Cmp: &Cond{Column: "state", Op: CondEq, Values: []string{"open", "closed"}}}
+	k := r.IntN(3)
+	if k == 2 && len(d.Policies) == 0 {
+		k = 0
+	}
+	switch k {
+	case 0:
+		d.Conditions = append(d.Conditions, d.Conditions[last])
+	case 1:
+		d.Conditions[last].Expr = twoValued
+	case 2:
+		np := &d.Policies[r.IntN(len(d.Policies))]
+		np.When = Node{Any: []Node{np.When, twoValued}}
+	}
+	return c
 }
 
 // csEdit makes one random edit of the kind an admin makes. It replaces nodes

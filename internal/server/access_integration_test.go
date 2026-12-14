@@ -747,4 +747,17 @@ func TestExplainAccessRefusesADecisionThatReadsAFieldMaskedFromTheAdmin(t *testi
 	publish(`W/"4"`, "masked-v5", `{"rules": [{"id": "r-desk", "ops": ["read"], "who": {"users": [`+users+`]}},
 		{"id": "r-notes", "ops": ["internal"], "who": {"users": [`+users+`]}, "where": [{"column": "state", "op": "eq", "values": ["new"]}]}], `+stateMask(e.a.lookalikeGroup)+`}`)
 	wantProblem(t, e.explain(t, "admin-a", "job", rec.ID, e.a.user.PrincipalID.String()), http.StatusBadRequest, problem.MaskedField)
+
+	// Version 6: the target is let in by member_of, so the decision does not
+	// depend on state, but the trace would still say whether is_new holds.
+	publish(`W/"5"`, "masked-v6", `{"rules": {"format": 2,
+		"conditions": [{"name": "is_new", "expr": {"cmp": {"column": "state", "op": "in", "values": ["new"]}}}],
+		"policies": [{"name": "p_read", "ops": ["read"], "when": {"any": [{"member_of": {"users": [`+users+`]}}, {"ref": "is_new"}]}}]}, `+stateMask(e.a.lookalikeGroup)+`}`)
+	got = e.explain(t, "admin-a", "job", rec.ID, e.a.user.PrincipalID.String())
+	wantProblem(t, got, http.StatusBadRequest, problem.MaskedField)
+	for _, leak := range []string{`"decision"`, `"trace"`, `is_new`} {
+		if strings.Contains(got.Body.String(), leak) {
+			t.Errorf("masked_field body carries %s: %s", leak, got.Body)
+		}
+	}
 }
