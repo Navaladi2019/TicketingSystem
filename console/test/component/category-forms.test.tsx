@@ -137,3 +137,73 @@ describe("Ticket page with categories", () => {
     expect(calls.update[0]?.patch).toEqual({ category: "software" })
   })
 })
+
+// ADR-015 D4: a category's required field is enforced on a category change, so the change is refused until it is filled in.
+describe("Ticket page: a category change the server refuses", () => {
+  const URL1 = "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001"
+  const NEEDS_APP = { ...CATEGORIES, items: { ...CATEGORIES.items, software: { required: ["app_name"] } } }
+  const problem = (pointer: string, rule: string, code = "validation_failed") => new NavaProblem({ status: 422, code, title: "x", detail: "", fields: [{ pointer, rule }] })
+  const setup = async (refuse: (patch: Record<string, unknown>) => NavaProblem | undefined, t = type({ ops: ["read", "create", "write", "internal"], categories: NEEDS_APP })) => {
+    const saved = rec(1, { short_description: "A", category: "hardware", device_model: "X1" })
+    const { api, calls } = fakeApi({
+      types: [t],
+      records: [saved],
+      update: async (patch) => {
+        const refused = refuse(patch)
+        if (refused) throw refused
+        return { ...saved, version: 2, data: { short_description: "A", ...patch } }
+      },
+    })
+    await renderApp(api, URL1)
+    await expect.element(lab("Category")).toBeEnabled()
+    return { calls }
+  }
+  const needsApp = (patch: Record<string, unknown>) => (patch.category === "software" && !patch.app_name ? problem("/data/app_name", "required") : undefined)
+
+  it("draws the new category's fields with the error on the field, then saves category and field together", async () => {
+    const { calls } = await setup(needsApp)
+    const sel = lab("Category")
+    ;(sel.element() as HTMLElement).focus()
+    await sel.selectOptions("software")
+    await expect.element(lab("App name")).toHaveAttribute("aria-invalid", "true")
+    await expect.element(page.getByText("This field is required.")).toBeVisible()
+    await expect.element(sel).toHaveValue("software")
+    expect(labels().join("|")).not.toContain("Device model")
+    expect(document.activeElement).toBe(sel.element())
+    await expect.poll(() => document.querySelector('[data-testid="category-live"]')?.textContent).toContain("App name")
+    expect(document.body.textContent).not.toContain("The change was not saved")
+    await lab("App name").fill("Mail")
+    ;(lab("App name").element() as HTMLElement).blur()
+    await expect.poll(() => calls.update).toHaveLength(2)
+    expect(calls.update[1]?.patch).toEqual({ category: "software", app_name: "Mail" })
+    await expect.poll(() => document.querySelector('[data-testid="ticket-toast"]')?.textContent).toContain("Saved")
+    await expect.element(lab("App name")).not.toHaveAttribute("aria-invalid")
+  })
+
+  it("choosing the saved category again drops the refused change and sends nothing", async () => {
+    const { calls } = await setup(needsApp)
+    await choose("Category", "software")
+    await expect.element(lab("App name")).toBeVisible()
+    await choose("Category", "hardware")
+    await expect.element(lab("Device model")).toHaveValue("X1")
+    expect(labels().join("|")).not.toContain("App name")
+    expect(calls.update).toHaveLength(1)
+    expect(document.body.textContent).not.toContain("This field is required.")
+  })
+
+  it("an error on a field not drawn goes to the summary without its name", async () => {
+    await setup(() => problem("/data/secret_thing", "required"))
+    await choose("Category", "software")
+    await expect.element(page.getByRole("alert")).toHaveTextContent("The change was not saved. Try again.")
+    expect(document.body.textContent).not.toContain("secret_thing")
+    await expect.element(lab("Category")).toHaveValue("hardware")
+  })
+
+  it("a 422 field_immutable shows on the category field", async () => {
+    await setup(() => problem("/data/category", "immutable", "field_immutable"))
+    await choose("Category", "software")
+    await expect.element(lab("Category")).toHaveAttribute("aria-invalid", "true")
+    await expect.element(page.getByText("The category can't be changed after it is set.")).toBeVisible()
+    await expect.element(lab("Category")).toHaveValue("hardware")
+  })
+})
