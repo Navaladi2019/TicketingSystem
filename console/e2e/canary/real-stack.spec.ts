@@ -1,7 +1,8 @@
 // CI-C5 on the real stack (TICK-1470, TICK-1389, ADR-013 D5): every registered screen, against the canary type seeded
 // through the public API (real-stack.ts), signed in through Keycloak. The portal screens are walked as the seeded
 // requester; the workspace and admin screens as tenant A's admin, whom the mask hides the field from too. Run by the
-// console_e2e stack case in Chromium, Firefox and WebKit (projects canary-stack-*), each engine on its own type.
+// console_e2e stack case in Chromium, Firefox and WebKit (projects canary-stack-* for the green walk, canary-stack-red-*
+// for the red path, which wait for every green walk: playwright.config.ts), each engine on its own type.
 // internal/tenancy/isolation registers these titles as Browser paths.
 import { expect, test, type Browser, type Page } from "@playwright/test"
 

@@ -108,8 +108,11 @@ turns the walk red until `downloadText` learns to read it.
 
 ## The real stack
 
-`real-stack.spec.ts` (Playwright projects `canary-stack-chromium`, `canary-stack-firefox` and `canary-stack-webkit`,
-run by the `console_e2e` stack case through `make console-e2e-stack`) walks every registered screen on the real stack.
+`real-stack.spec.ts` (Playwright projects `canary-stack-chromium`, `canary-stack-firefox` and `canary-stack-webkit`
+for the green walk, and `canary-stack-red-<engine>` for the red path, run by the `console_e2e` stack case through
+`make console-e2e-stack`) walks every registered screen on the real stack. The red projects depend on all three green
+projects. The audit log lists every type in the tenant, so a red path that removes one engine's mask while another
+engine's green walk is still on the audit screen would show that walk the first engine's unmasked entries.
 `real-stack.ts` is its `CanaryStack`. Through the public API, as tenant A's admin, it publishes the engine's canary
 type (`portal_canary`, `portal_canary_firefox` or `portal_canary_webkit`, a new version each run, titled with the run's
 canary). It then puts an access policy on the type whose mask hides `secret` from everyone but a separate writer

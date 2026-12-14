@@ -400,7 +400,10 @@ export async function checkScreen(page: Page, screen: Screen, c: Canary): Promis
     await screen.steps(page, c)
   } catch (e) {
     // A screen's own assertions (each part shows CANARY-V) fail the walk; they never abort it unseen.
-    v.push(`${where}: steps failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`)
+    // The whole error (the locator, what it expected, what it received, the call log), not its first line: a red
+    // real-stack run must say why from the CI log alone.
+    const msg = (e instanceof Error ? e.message : String(e)).replace(/\u001b\[[0-9;]*m/g, "").replace(/\s*\n\s*/g, " | ")
+    v.push(`${where}: steps failed: ${msg.slice(0, 2000)}`)
   }
   // Bounded: a page that polls (WebKit's real-stack run never reached network idle) must not hang the walk. Nothing
   // goes unchecked by it: stop() still waits for every request the route handler took, and reads each body.
