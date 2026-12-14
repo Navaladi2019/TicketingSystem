@@ -275,3 +275,41 @@ func NotInTenant(ctx context.Context, tx pgx.Tx, refs []TenantRef) ([]Problem, e
 	}
 	return out, nil
 }
+
+// ReadsMaskedField reports whether the read or internal decision Explain
+// would give for target on row reads a field masked from admin (ADR-012-A1
+// A1-10): a cmp leaf of a valid planned tree tests a column that fixed (the
+// entity type's property-to-column mapping) maps from a property admin may
+// not read. The explainer then answers 400 masked_field with no decision and
+// no trace: an allow or a deny would tell admin one bit of the masked value
+// per call. The named conditions count too: one folded out of the policy's
+// tree is still in the trace. It names no field: a field admin cannot read is
+// never listed.
+func ReadsMaskedField(pol *Policy, admin, target identity.Principal, row Row, fixed map[string]string) bool {
+	if pol == nil {
+		return false
+	}
+	read := map[string]bool{}
+	for _, op := range []string{OpRead, OpInternal} {
+		for _, pp := range planRow(pol, target, op, row) {
+			if pp.err != nil {
+				continue
+			}
+			note := func(n pnode) {
+				if n.op == pCmp {
+					read[n.cond.column] = true
+				}
+			}
+			pp.tree.walk(note)
+			for _, nt := range pp.named {
+				nt.tree.walk(note)
+			}
+		}
+	}
+	for field, column := range fixed {
+		if read[column] && !Readable(pol, admin, field) {
+			return true
+		}
+	}
+	return false
+}
