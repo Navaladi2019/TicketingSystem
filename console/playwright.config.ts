@@ -4,8 +4,9 @@ import { defineConfig, devices } from "@playwright/test"
 //   stub-*   the built console against a stub provider (e2e/stub-server.ts): needs only `npm run build`.
 //            The guard suite (guards.spec.ts) and the P14-05 journeys (stub.spec.ts). The console job.
 //   negative each guard turning red (guards-negative.spec.ts); one engine is enough to prove a checker.
-//   canary   CI-C5, the field-mask canary on the canary build (TICK-1379, e2e/canary/README.md).
-//   canary-stack  the same walk on the real stack, Chromium (TICK-1470; the console_e2e stack case).
+//   canary   CI-C5, the field-mask canary on the production build against the stub (TICK-1379, e2e/canary/README.md).
+//   canary-stack-*  the same walk on the real stack, every screen, three engines (TICK-1470, TICK-1389; the console_e2e stack case);
+//            the canary-stack-red-* red paths run only after every green walk.
 //   stack-*  the real stack: CONSOLE_URL and the seeded users (the console_e2e stack case).
 //   s46-kit  the S46 acceptance kit's browser part (scripts/acceptance/s46.sh).
 //   s47-kit  the S47 acceptance kit's browser part (scripts/acceptance/s47.sh).
@@ -28,10 +29,21 @@ export default defineConfig({
     // TICK-1453: sign-in on the Vite dev server (StrictMode on); one engine is enough.
     { name: "dev-server", testMatch: "dev-server.spec.ts", timeout: 60_000, use: { ...devices["Desktop Chrome"] } },
     { name: "negative", testMatch: "guards-negative.spec.ts", use: { ...devices["Desktop Chrome"] } },
-    // CI-C5 (ADR-013 D5): the canary build (dist-canary) against the stub stack; e2e/canary/README.md.
+    // CI-C5 (ADR-013 D5): the production build (dist) against the stub stack; e2e/canary/README.md.
     { name: "canary", testMatch: /canary\/(?!real-stack)[^/]*\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
-    // TICK-1470: the same walk on the real stack, as the seeded requester; Chromium only (TICK-1389 adds the other engines).
-    { name: "canary-stack", testMatch: "canary/real-stack.spec.ts", timeout: 180_000, use: { ...devices["Desktop Chrome"] } },
+    // TICK-1470, TICK-1389: the same walk on the real stack, as the seeded requester and the masked admin, in each engine (each on its own canary type).
+    // canary-stack-<engine> is the green walk; canary-stack-red-<engine> removes its engine's mask. Every red path waits for
+    // all three green walks: the audit log lists every type in the tenant, so one engine's red path running beside another
+    // engine's green walk shows the green walk the other type's unmasked entries (TICK-1389, ci:full 49179036460).
+    ...ENGINES.map(([name, device]) => ({ name: `canary-stack-${name}`, testMatch: "canary/real-stack.spec.ts", grepInvert: /red path/, timeout: 300_000, use: { ...device } })),
+    ...ENGINES.map(([name, device]) => ({
+      name: `canary-stack-red-${name}`,
+      testMatch: "canary/real-stack.spec.ts",
+      grep: /red path/,
+      dependencies: ENGINES.map(([n]) => `canary-stack-${n}`),
+      timeout: 300_000,
+      use: { ...device },
+    })),
     ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: /(session|portal-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
     // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
