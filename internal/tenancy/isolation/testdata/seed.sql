@@ -522,3 +522,17 @@ INSERT INTO tenant_theme (tenant_id, body) VALUES
     ('0b000000-0000-4000-8000-00000000000b', '{"light": {"color-accent": "#b3261e"}}');
 ALTER TABLE tenant_theme ENABLE TRIGGER tenant_theme_audit_commit_check;
 COMMIT;
+
+-- TICK-1419 (ADR-012-A1 A1-8): each tenant has a pending ACL change request
+-- on its ticket type, so a probe that reads or decides tenant B's request has
+-- a row to find. The commit check is off for these bare fixture rows, in
+-- their own transaction.
+BEGIN;
+ALTER TABLE access_change_request DISABLE TRIGGER access_change_request_audit_commit_check;
+INSERT INTO access_change_request (tenant_id, id, kind, definition_id, base_acl_version, rules, masks, requested_by, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000020a1', 'acl',
+        '0a000000-0000-4000-8000-0000000006a1', 1, '[]', '[]', '0a000000-0000-4000-8000-0000000003a1', now() + interval '7 days'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000020b1', 'acl',
+        '0b000000-0000-4000-8000-0000000006b1', 1, '[]', '[]', '0b000000-0000-4000-8000-0000000003b1', now() + interval '7 days');
+ALTER TABLE access_change_request ENABLE TRIGGER access_change_request_audit_commit_check;
+COMMIT;

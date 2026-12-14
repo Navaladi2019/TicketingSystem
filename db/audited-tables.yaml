@@ -191,6 +191,16 @@ audited:
     subject_type: tenant_setting
     subject_id_column: tenant_id
     attached: true
+  # TICK-1419 (20261214103000, ADR-012-A1 A1-8): a two-person change request.
+  # Its creation and each decision (approve, reject, withdraw) is one entry
+  # under access_change_request (subject_id the request id) in the write
+  # transaction; an approval's publish adds its own acl_policy entry.
+  access_change_request:
+    writer_roles: [nava_app]
+    audited_columns: [state, decided_by, decided_at, applied_version]
+    subject_type: access_change_request
+    subject_id_column: id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -290,7 +300,7 @@ platform:
         update_of: [state]
         when: "(old.state IS DISTINCT FROM new.state)"
     mirror_exempt:
-      - { role: nava_app, privilege: UPDATE, columns: [time_zone, display_name], reason: "time_zone and display_name are not lifecycle columns; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795, TICK-1393)" }
+      - { role: nava_app, privilege: UPDATE, columns: [time_zone, display_name, access_two_person], reason: "time_zone, display_name and access_two_person are not lifecycle columns; the update is audited as tenant_setting in the tenant's own audit_log (TICK-795, TICK-1393, TICK-1419)" }
   tenant_identity_binding:
     subject_type: tenant
     key_column: tenant_id
