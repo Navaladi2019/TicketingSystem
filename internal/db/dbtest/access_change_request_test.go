@@ -98,8 +98,12 @@ func pendingSetting() acrRow {
 		reasons: `[]`, state: "pending", expiresIn: "7 days", requestedBy: tenantA}
 }
 
+// decided decides r validly: approverA approves, the requester does the rest.
 func decided(r acrRow, state string, applied any) acrRow {
 	r.state, r.decidedBy, r.decidedAt, r.applied = state, tenantA, "now", applied
+	if state == "approved" {
+		r.decidedBy = approverA
+	}
 	return r
 }
 
@@ -120,8 +124,9 @@ func insertRolledBack(t *testing.T, super *pgx.Conn, rows ...acrRow) error {
 	return nil
 }
 
-// TICK-1419 (ADR-012-A1 A1-8): nava_app reads and inserts access_change_request
-// and updates only the decision columns; no other role has any privilege; RLS
+// TICK-1419 (ADR-012-A1 A1-8): nava_app reads access_change_request, inserts
+// all but state, created_at and the decision columns (TICK-1420), and updates
+// only state and the decision columns; no other role has any privilege; RLS
 // is enabled and forced with one policy per command and no DELETE policy; the
 // commit check is attached. nava_app reads and updates tenants.access_two_person.
 func TestTick1419Grants(t *testing.T) {
@@ -134,9 +139,10 @@ func TestTick1419Grants(t *testing.T) {
 	}
 	const table = "public.access_change_request"
 	decision := []string{"state", "decided_by", "decided_at", "applied_version"}
+	unfiled := append([]string{"created_at"}, decision...) // TICK-1420: never named in an INSERT
 	for _, role := range roles {
 		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"} {
-			want := role == "nava_app" && (priv == "SELECT" || priv == "INSERT")
+			want := role == "nava_app" && priv == "SELECT"
 			if got := queryBool(t, super, "SELECT has_table_privilege($1, $2, $3)", role, table, priv); got != want {
 				t.Errorf("%s %s on %s = %v, want %v", role, priv, table, got, want)
 			}
@@ -149,6 +155,10 @@ func TestTick1419Grants(t *testing.T) {
 				WHERE table_name = 'access_change_request' AND grantee = $1 AND column_name = $2 AND privilege_type = 'UPDATE')`, role, col)
 			if got != want {
 				t.Errorf("%s UPDATE on column %s = %v, want %v", role, col, got, want)
+			}
+			want = role == "nava_app" && !slices.Contains(unfiled, col)
+			if got := queryBool(t, super, "SELECT has_column_privilege($1, $2, $3, 'INSERT')", role, table, col); got != want {
+				t.Errorf("%s INSERT on column %s = %v, want %v", role, col, got, want)
 			}
 		}
 	}
@@ -182,6 +192,7 @@ func TestTick1419Checks(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA}, nil)
 	seedEntityTypes(t, super, tenantA)
+	seedApprover(t, super, tenantA, approverA)
 
 	for name, r := range map[string]acrRow{
 		"pending acl":              pendingACL(),
@@ -189,6 +200,7 @@ func TestTick1419Checks(t *testing.T) {
 		"approved acl":             decided(pendingACL(), "approved", 2),
 		"approved setting":         decided(pendingSetting(), "approved", nil),
 		"rejected acl":             decided(pendingACL(), "rejected", nil),
+		"rejected by another":      func() acrRow { r := decided(pendingACL(), "rejected", nil); r.decidedBy = approverA; return r }(),
 		"withdrawn setting":        decided(pendingSetting(), "withdrawn", nil),
 		"reasons with one reason":  func() acrRow { r := pendingACL(); r.reasons = `[{"code": "new_policy"}]`; return r }(),
 		"setting request turns on": func() acrRow { r := pendingSetting(); r.setting = true; return r }(),
@@ -226,6 +238,12 @@ func TestTick1419Checks(t *testing.T) {
 			[]string{"access_change_request_decision_check"}},
 		{"decided without decided_at", func() acrRow { r := decided(pendingSetting(), "rejected", nil); r.decidedAt = nil; return r }(),
 			[]string{"access_change_request_decision_check"}},
+		{"acl approved by its requester", func() acrRow { r := decided(pendingACL(), "approved", 2); r.decidedBy = tenantA; return r }(),
+			[]string{"access_change_request_approver_check"}},
+		{"setting approved by its requester", func() acrRow { r := decided(pendingSetting(), "approved", nil); r.decidedBy = tenantA; return r }(),
+			[]string{"access_change_request_approver_check"}},
+		{"withdrawn by somebody else", func() acrRow { r := decided(pendingACL(), "withdrawn", nil); r.decidedBy = approverA; return r }(),
+			[]string{"access_change_request_withdrawer_check"}},
 		{"pending with a decision", func() acrRow { r := decided(pendingSetting(), "pending", nil); return r }(),
 			[]string{"access_change_request_decision_check"}},
 	} {
