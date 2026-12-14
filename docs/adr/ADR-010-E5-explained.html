@@ -59,6 +59,8 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>4. Server ignores a value equal to the default</td><td class="bad">Rejected: it would leak hidden data. For a field the user is not allowed to read (a <em>masked</em> field), "created" versus "refused" would tell them whether their guess equals the default. It would also make the same request pass or fail depending on a default an admin can edit.</td></tr>
 </tbody></table>
 
+<p><strong>Competitive Gate (ADR-008): N/A.</strong> This is a correction to our own forms. It moves no product axis and changes no server, access-rule or API behaviour; showing a permission refusal on the field it concerns is what any form is expected to do.</p>
+
 <h2>3. The decision</h2>
 <dl>
 <dt>E5-1: send only changed defaulted fields</dt><dd>For a field with a default, the form compares the current value with the value it started with (captured once when the form opens) and sends the field only if they differ. Fields with no default are sent exactly as before (an unticked checkbox still sends "false").</dd>

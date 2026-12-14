@@ -71,6 +71,10 @@ Unchanged: A7-1 to A7-8, the A7 decision table, including the row "`priority` se
 
 **Note (TA-42-7, not a bug).** If an admin publishes a new default while a form is open, an untouched field gets the **new** default, because `ApplyDefaults` reads the current version. That matches "the user did not set it". Today the client sends the stale value.
 
+## Competitive Gate (ADR-008)
+
+**Result:** N/A. A client-only correction: the create forms stop sending defaults the user did not set and show the server's existing refusal on the field. It moves no product axis and changes no server, ACL or API behaviour; showing a permission refusal on the field it concerns is table stakes for any form.
+
 ## Options rejected
 
 | Option | Why not |
@@ -85,5 +89,6 @@ Unchanged: A7-1 to A7-8, the A7 decision table, including the row "`priority` se
 
 ## Changelog
 
+- **2026-12-14** Competitive Gate section added (N/A), required by `adrgate` CI-1; the decision is unchanged.
 - **2026-12-14** ACCEPTED (Solution Architect verdict; no CTO tie-break).
 - **2026-12-14** PROPOSED from RFC-042 rev 1.
