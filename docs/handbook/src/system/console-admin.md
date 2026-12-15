@@ -10,7 +10,7 @@ packages: [internal/server, internal/authz, internal/audit]
 invariants: [I1, I2, I5]
 ---
 
-Built by [S49](../stories/s49.md) (TICK-1372), on the story branch `TICK-1372/s49-admin-console` until the story is accepted. This page covers the admin screens; [The console](console.md) covers the app they run in.
+Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312). This page covers the admin screens; [The console](console.md) covers the app they run in.
 
 ## In plain words
 
@@ -225,7 +225,7 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 | Log, entry, 31-day export, 32 days refused, "already running", no token in any address, in three browsers on the stub | `console/e2e/admin-audit-stub.spec.ts` |
 | No masked value on any screen or in either export format | `console/e2e/canary/` (CI-C5) |
 
-"Already running" is tried on the stub only: on a real stack it needs a slow reader to hold an export open. The server's side of it has its own tests ([Audit export and erasure](../security/08-exports-erasure.md)).
+"Already running" is also tried on a real stack by the S49 kit, which holds the export lease in the database as a running export does. The server's side of it has its own tests ([Audit export and erasure](../security/08-exports-erasure.md)).
 
 ## Related
 

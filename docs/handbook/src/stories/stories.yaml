@@ -466,9 +466,13 @@ stories:
   - id: S49
     issue: TICK-1372
     title: "Admin console: ticket types, access rules, explainer and audit log"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-16
+    verdict_comment: "TICK-1372 VERDICT: ACCEPTED; story PR #1312 into main"
     evidence:
       - docs/acceptance/S49/README.md
+      - docs/acceptance/S49/fresh-stack-run.txt
   - id: S50
     issue: TICK-1399
     title: "A requester reopens or cancels their own request; a tenant saves its brand theme"

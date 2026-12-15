@@ -11,7 +11,7 @@ invariants: [I1, I2, I5]
 tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal, TestListGroupsTenantAdminSeesOwnLiveGroups, TestListGroupsTruncatesAt1000, TestListGroupsRefusals, TestListGroupsNeedsAnEnabledClient]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). The admin area is [S49](../stories/s49.md) ([The admin console](console-admin.md)), on its story branch until it is accepted.
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). The admin area is [S49](../stories/s49.md) ([The admin console](console-admin.md), story PR #1312).
 
 ## In plain words
 
