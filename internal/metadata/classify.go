@@ -69,7 +69,9 @@ func (c *classifier) result() (Compat, []string) {
 // Adding or removing x-nava-filterable is Compatible (ADR-006 D8), and so is
 // adding or removing x-nava-immutable (P6-13): both are configuration, and
 // existing rows read unchanged. Changing a Definition's Layout is Compatible
-// (ADR-014 L3); a Compiled does not hold it. Changing
+// (ADR-014 L3); a Compiled does not hold it. A category field is compared as
+// a top-level property is, except that required never matters (ADR-015 D6).
+// Changing
 // the value type of a property prev flags returns *RefusalError with
 // RefusalFilterableTypeChange, whatever the class of the rest of the change.
 func Classify(prev, next *Compiled) (Compat, []string, error) {
@@ -93,6 +95,7 @@ func Classify(prev, next *Compiled) (Compat, []string, error) {
 	}
 	classifyStates(prev.states, next.states, &c)
 	classifySchema(prev.doc, next.doc, &c)
+	classifyCategories(prev.categories, next.categories, &c)
 	class, paths := c.result()
 	return class, paths, nil
 }
@@ -148,7 +151,7 @@ func classifySchema(prev, next map[string]any, c *classifier) {
 			classifyNewProperty(name, n, nextReq[name], c)
 		default:
 			classifyRequired(name, n, prevReq[name], nextReq[name], c)
-			classifyProperty(name, p, n, c)
+			classifyProperty([]string{"schema", "properties", name}, p, n, c)
 		}
 	}
 }
@@ -188,10 +191,10 @@ func classifyNewProperty(name string, n map[string]any, required bool, c *classi
 	}
 }
 
-// classifyProperty compares one existing top-level property keyword by
-// keyword.
-func classifyProperty(name string, prev, next map[string]any, c *classifier) {
-	at := func(kw string) []string { return []string{"schema", "properties", name, kw} }
+// classifyProperty compares one existing property, at the pointer tokens path,
+// keyword by keyword.
+func classifyProperty(path []string, prev, next map[string]any, c *classifier) {
+	at := func(kw string) []string { return append(slices.Clone(path), kw) }
 	if isUnique(prev) != isUnique(next) {
 		c.breaks(at(UniqueKeyword)...)
 	}

@@ -31,7 +31,8 @@
 // create that then fails leaves a gap.
 // Every write checks the type's state model and its unique properties
 // (D-3-22) (P3-11), and every update and materialize keeps the stored value
-// of an "x-nava-immutable" property (P6-13, ErrFieldImmutable). A write that changes assignment_group_id must
+// of an "x-nava-immutable" property (P6-13, ErrFieldImmutable). A write also
+// enforces its category's fields (ADR-015 D4, D5, D8; category.go). A write that changes assignment_group_id must
 // name a live group of the tenant (ADR-004-E5 D6); an unchanged value passes
 // even after its group is tombstoned (D7).
 //
@@ -845,13 +846,16 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if err := w.canWriteFields(ctx, nil, after, nil); err != nil {
 		return Result{}, err
 	}
+	// Captured before the defaults: what the server adds is not a write of the
+	// caller's (ADR-010-A7 A7-3).
+	written := callerWrites(nil, after)
 	after = w.def.ApplyDefaults(after)
 	// The state column is never NULL, and a record starts in the initial
 	// state.
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		after[w.def.StateProperty()] = w.def.InitialState()
 	}
-	if fe := w.def.Validate(after); fe != nil {
+	if fe := entryErrors(w.def, after, w.def.Validate(after)); fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
 	}
 	if state, _ := after[w.def.StateProperty()].(string); state != w.def.InitialState() {
@@ -888,8 +892,9 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 		return Result{}, err
 	}
 	// A new record has no shares. The check runs before the unique and
-	// group lookups, so a refused writer learns nothing from them.
-	if err := w.canWrite(ctx, nil, rowOf(rec, nil)); err != nil {
+	// group lookups, so a refused writer learns nothing from them: neither it
+	// nor its field half may move below checkCreate (ADR-010-A7 A7-3).
+	if err := w.canWrite(ctx, nil, rowOf(rec, nil), written); err != nil {
 		return Result{}, err
 	}
 	// The unique and group checks, and the payload the audit entry is built
@@ -1035,6 +1040,7 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		}
 	}
 	before := rec.Payload(stored.FixedColumns())
+	written := callerWrites(before, patch)
 
 	// merged is the caller's write: the stored payload with its patch, before
 	// defaults. The mask write check runs on it right away, before
@@ -1047,13 +1053,21 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 			return Result{}, err
 		}
 	}
+	// After the mask check: the moves are the server's, not the caller's.
+	change, err := w.changeCategory(ctx, rec, before, merged, patch)
+	if err != nil {
+		return Result{}, err
+	}
 	after := w.def.ApplyDefaults(merged)
 	// An immutable property keeps its stored value (P6-13). After the mask
 	// check, so a refusal never tells a masked stored value.
 	if err := immutableChanges(w.def, before, after); err != nil {
 		return Result{}, err
 	}
-	fe := w.def.Validate(after)
+	fe, err := w.categoryErrors(ctx, change != nil, before, after, patch)
+	if err != nil {
+		return Result{}, err
+	}
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
 	}
@@ -1068,13 +1082,14 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	fixed := w.def.FixedColumns()
 	// The after row is the record as this write leaves it: before and after
 	// must both be in the caller's write scope, so a write cannot move a
-	// record out of it. Checked before the unique and group lookups.
+	// record out of it, and cover what the caller writes (ADR-010-A7).
+	// Checked before the unique and group lookups.
 	if !w.cmd.Source.system() && !w.cmd.Transition {
 		next := *rec
 		if err := next.Split(after, fixed); err != nil {
 			return Result{}, fmt.Errorf("pipeline: %w", err)
 		}
-		if err := w.canWrite(ctx, beforeRow, rowOf(&next, beforeRow.SharedWith)); err != nil {
+		if err := w.canWrite(ctx, beforeRow, rowOf(&next, beforeRow.SharedWith), written); err != nil {
 			return Result{}, err
 		}
 	}
@@ -1103,7 +1118,12 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 	rec.UpdatedAt = w.p.clock.Now()
 	w.causation(rec)
 	tenancy.Forget(w.tx, storedKey{rec.ID})
-	v, err := store.Update(ctx, w.tx, rec, w.cmd.ExpectedVersion)
+	var v int64
+	if change != nil {
+		v, err = store.UpdateCategory(ctx, w.tx, rec, w.cmd.ExpectedVersion, change)
+	} else {
+		v, err = store.Update(ctx, w.tx, rec, w.cmd.ExpectedVersion)
+	}
 	if errors.Is(err, store.ErrStale) {
 		return Result{}, ErrVersionConflict
 	}
@@ -1284,15 +1304,34 @@ func (w *write) checkGroup(ctx context.Context, stored, next *uuid.UUID) error {
 	return nil
 }
 
+// callerWrites lists the top-level properties the caller's own body writes:
+// every one it sends on a create (before nil), and on an update each key of its
+// merge patch that changes the stored payload. It reads the patch alone, never
+// the merged payload, so a field the server moves or defaults is not in it.
+func callerWrites(before, patch map[string]any) []string {
+	if before == nil {
+		return authz.WrittenFields(nil, patch)
+	}
+	stored := make(map[string]any, len(patch))
+	for k := range patch {
+		if v, ok := before[k]; ok {
+			stored[k] = v
+		}
+	}
+	return authz.WrittenFields(stored, mergePatch(deepCopy(stored), patch))
+}
+
 // canWrite asks the authorizer, unless the write's source is a system one
-// (Source.system). A refusal is authz.ErrForbidden; a failure to decide is
-// wrapped.
-func (w *write) canWrite(ctx context.Context, before, after *authz.Row) error {
+// (Source.system). written is the caller's own writes (callerWrites). A
+// refusal is authz.ErrForbidden, or *authz.ErrFieldNotWritable when the rows
+// pass and a written field is not covered; a failure to decide is wrapped.
+func (w *write) canWrite(ctx context.Context, before, after *authz.Row, written []string) error {
 	if w.cmd.Source.system() {
 		return nil
 	}
-	err := w.p.authz.CanWrite(ctx, w.tx, w.cmd.Actor, w.cmd.EntityKey, before, after)
-	if err != nil && !errors.Is(err, authz.ErrForbidden) {
+	err := w.p.authz.CanWrite(ctx, w.tx, w.cmd.Actor, w.cmd.EntityKey, before, after, written)
+	var nw *authz.ErrFieldNotWritable
+	if err != nil && !errors.As(err, &nw) && !errors.Is(err, authz.ErrForbidden) {
 		return fmt.Errorf("pipeline: %w", err)
 	}
 	return err

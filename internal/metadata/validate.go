@@ -16,21 +16,32 @@ import (
 // returns one FieldError per failure, sorted by path then code, or nil when
 // the record is valid. data must hold JSON values as encoding/json decodes
 // them (map[string]any, []any, string, bool, nil, float64 or json.Number);
-// any other Go type fails with code "type".
+// any other Go type fails with code "type". On a type with categories it checks
+// the shared fields and those of the record's category (ADR-015 D4): a field
+// of another category gives not_in_category and no other error. It does not
+// report a field the category requires and the record lacks.
 func (c *Compiled) Validate(data map[string]any) []FieldError {
 	if data == nil {
 		data = map[string]any{}
 	}
-	err := c.schema.Validate(data)
-	if err == nil {
+	sch := c.schema
+	var out []FieldError
+	if c.categories != nil {
+		var err error
+		if sch, data, out, err = c.categories.forRecord(c.schema, c.CategoryOf(data), data); err != nil {
+			return []FieldError{{Path: "", Code: "schema"}}
+		}
+	}
+	if err := sch.Validate(data); err != nil {
+		var ve *jsonschema.ValidationError
+		if !errors.As(err, &ve) {
+			return []FieldError{{Path: "", Code: "schema"}}
+		}
+		collectFieldErrors(ve, &out)
+	}
+	if len(out) == 0 {
 		return nil
 	}
-	var ve *jsonschema.ValidationError
-	if !errors.As(err, &ve) {
-		return []FieldError{{Path: "", Code: "schema"}}
-	}
-	var out []FieldError
-	collectFieldErrors(ve, &out)
 	slices.SortFunc(out, func(a, b FieldError) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Code, b.Code))
 	})
@@ -220,11 +231,11 @@ func (c *Compiled) DefaultKeys() []string {
 	return keys
 }
 
-// PropertyTypes returns each top-level property's JSON Schema "type" when it
+// PropertyTypes returns each top-level property's, and each category field's, JSON Schema "type" when it
 // is a single string ("" otherwise, e.g. a union or none). The list route
 // builds its filter and masked-field checks from these names only (TICK-619).
 func (c *Compiled) PropertyTypes() map[string]string {
-	props, _ := c.doc["properties"].(map[string]any)
+	props := c.allProperties()
 	out := make(map[string]string, len(props))
 	for name, v := range props {
 		p, _ := v.(map[string]any)

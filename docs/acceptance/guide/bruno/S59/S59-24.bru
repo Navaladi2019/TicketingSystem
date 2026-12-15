@@ -1,0 +1,56 @@
+meta {
+  name: S59.24 Step 5: tenant B publishes the same fields with other categories
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: tick1465-s59-{{s59_run}}-b-create
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "category_incident",
+    "name": "Category incident",
+    "number_prefix": "CIN",
+    "definition": "set by the pre-request script"
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
+  const cats = (extra) => ({ format: 1, field: 'category', items: {
+    hardware: { properties: { device_model: { type: 'string', title: 'Device model', 'x-nava-filterable': true }, serial_number: { type: 'string', title: 'Serial number' } }, required: ['device_model'] },
+    software: { properties: { app_name: { type: 'string', title: 'App name' } }, required: ['app_name'] },
+    ...(extra || {}) } });
+  const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', additionalProperties: false,
+    required: ['short_description', 'state'], properties: {
+      short_description: { type: 'string', minLength: 1, maxLength: 160 },
+      state: { type: 'string', enum: ['new', 'closed'], default: 'new' },
+      category: { type: 'string', title: 'Category', enum: ['hardware', 'software', 'network'] } } };
+  const def = (categories) => ({ schema, fixed_columns: { state: 'state' },
+    states: { initial: 'new', states: ['new', 'closed'], transitions: [{ from: 'new', to: 'closed' }] }, ...(categories ? { categories } : {}) });
+
+  const have = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_b_token') } });
+  // Tenant B: Hardware needs Serial number, not Device model.
+  const b = { hardware: { properties: { serial_number: { type: 'string' }, device_model: { type: 'string' } }, required: ['serial_number'] },
+    software: { properties: { app_name: { type: 'string' } } } };
+  const cb = { format: 1, field: 'category', items: b };
+  if (have.status === 200) { req.setUrl(N.url('{{core_url}}/api/v1/entity-types/category_incident/versions')); req.setBody({ definition: def(cb) }); }
+  else req.setBody({ key: 'category_incident', name: 'Category incident', number_prefix: 'CIN', definition: def(cb) });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('its own categories', () => expect(N.json().categories.items.hardware.required).to.eql(['serial_number']));
+}

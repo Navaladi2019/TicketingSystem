@@ -41,7 +41,7 @@ func TestFieldMasksApplyToRecordEntriesOfTheirDefinitionOnly(t *testing.T) {
 
 func TestWithFieldMasksLeavesTheReaderUnchanged(t *testing.T) {
 	r := &Reader{Masker: StaticMasker{"/password"}, MaxRecordEntries: 7}
-	c := r.WithFieldMasks(map[uuid.UUID][]string{uuid.New(): {"cost"}})
+	c := r.WithFieldMasks(map[uuid.UUID][]string{uuid.New(): {"cost"}}, nil)
 	if _, ok := r.Masker.(StaticMasker); !ok {
 		t.Fatal("WithFieldMasks changed the shared reader's masker")
 	}

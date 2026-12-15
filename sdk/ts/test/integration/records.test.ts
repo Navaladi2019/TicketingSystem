@@ -32,7 +32,7 @@ describe(`SDK against the stack (run ${RUN})`, { concurrency: 1 }, () => {
     // readies it; description stays unflagged on purpose (the negative test below, S10.60).
     await waitFilterable(ADMIN_A, ENTITY, ["short_description"]);
     const { client } = clientFor(ALICE);
-    alicesRecord = await client.records.create(ENTITY, { short_description: `sdk-it ${RUN} get`, priority: 2 });
+    alicesRecord = await client.records.create(ENTITY, { short_description: `sdk-it ${RUN} get` });
   });
 
   test("list follows next_cursor across two pages", async () => {

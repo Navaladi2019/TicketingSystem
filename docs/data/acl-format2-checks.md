@@ -254,6 +254,15 @@ entries as leaves. Function bodies only; the CHECK stays validated. Whether a
 `to` state exists is the publish route's check, as a CHECK cannot read
 `entity_definition_versions`.
 
+**`fields` on a write policy** (TICK-1550, ADR-010-A7): `20261213080000` widens
+the same two functions to accept `fields` beside `write`, and refuses a list on
+a policy without `write` (`value`), an empty one (`empty`), a repeated name
+(`duplicate` at the second) and a list that is not an array of strings
+(`type`). Function bodies only; no stored row could hold the key before, so the
+CHECK stays validated. Whether a name is a schema property is the publish
+route's check, for the same reason. Run the down migration only while no stored
+ACL has `fields`.
+
 ## Residuals
 
 - **One problem per refusal:** the database DETAIL names one problem, the

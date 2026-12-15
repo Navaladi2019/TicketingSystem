@@ -287,6 +287,7 @@ type authzCall struct {
 	op                    string
 	before, after         *authz.Row
 	beforeData, afterData map[string]any
+	written               []string
 }
 
 func (a fakeAuthz) CanRead(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, r authz.Row) error {
@@ -296,9 +297,9 @@ func (a fakeAuthz) CanRead(_ context.Context, _ pgx.Tx, _ identity.Principal, _ 
 	return a.readErr
 }
 
-func (a fakeAuthz) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row) error {
+func (a fakeAuthz) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row, written []string) error {
 	if a.calls != nil {
-		*a.calls = append(*a.calls, authzCall{op: authz.OpWrite, before: before, after: after})
+		*a.calls = append(*a.calls, authzCall{op: authz.OpWrite, before: before, after: after, written: written})
 	}
 	return a.err
 }
@@ -308,6 +309,10 @@ func (a fakeAuthz) CanWriteFields(_ context.Context, _ pgx.Tx, _ identity.Princi
 		*a.calls = append(*a.calls, authzCall{op: "fields", beforeData: before, afterData: after})
 	}
 	return a.fieldsErr
+}
+
+func (fakeAuthz) UnreadableFields(context.Context, pgx.Tx, identity.Principal, string, []string) ([]string, error) {
+	return []string{}, nil
 }
 
 // runnerFunc is a TxRunner.
@@ -589,6 +594,41 @@ func TestWriteRefusedByTheAuthorizer(t *testing.T) {
 	if tx.ranAny(sqlUpdate) || tx.ranAny(sqlAudit) {
 		t.Error("update: a statement wrote after the refusal")
 	}
+}
+
+// A field the write grant does not cover writes nothing, and the caller gets
+// the typed refusal. The fields asked about are the caller's own: not the
+// default state of a create, not an unchanged value of a patch (ADR-010-A7).
+func TestWriteAsksAboutTheCallersOwnFields(t *testing.T) {
+	f := newFixture()
+	var calls []authzCall
+	refusal := &authz.ErrFieldNotWritable{Fields: []string{"name"}}
+	p, numbers := numberedPipeline(t, fakeAuthz{err: refusal, calls: &calls}, fakeDefs{cur: assetDef(t), curVersion: 1}, &numberRunner{next: 1})
+	check := func(what string, tx *scriptTx, err error, want ...string) {
+		t.Helper()
+		var nw *authz.ErrFieldNotWritable
+		if !errors.As(err, &nw) || nw != refusal {
+			t.Errorf("%s: %v, want the authorizer's refusal", what, err)
+		}
+		if tx.ranAny(sqlInsert) || tx.ranAny(sqlUpdate) || tx.ranAny(sqlAudit) || numbers.taken() {
+			t.Errorf("%s: a statement wrote or a number was taken after the refusal", what)
+		}
+		if got := calls[len(calls)-1]; got.op != authz.OpWrite || !slices.Equal(got.written, want) {
+			t.Errorf("%s: %s of fields %v, want write of %v", what, got.op, got.written, want)
+		}
+	}
+	tx := f.tx(t)
+	_, err := p.Write(t.Context(), tx, f.create(map[string]any{"name": "x"}))
+	check("create", tx, err, "name")
+	tx = f.tx(t)
+	_, err = p.Write(t.Context(), tx, f.create(map[string]any{"name": "x", "status": "active"}))
+	check("create with the initial state", tx, err, "name", "status")
+
+	rec := storedRecord{tenant: f.tenant, id: uuid.New(), def: f.defID, key: "asset", version: 1, schemaVersion: 1,
+		state: "active", data: `{"name":"x","tag":1}`}
+	tx = f.tx(t, stmt{match: sqlGet, scan: rec.scan})
+	_, err = p.Write(t.Context(), tx, f.update(rec.id, map[string]any{"name": "y", "status": "active", "tag": nil}))
+	check("update", tx, err, "name", "tag")
 }
 
 // Each failing statement of a create is returned wrapped, naming its step,

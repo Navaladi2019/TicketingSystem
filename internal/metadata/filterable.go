@@ -53,7 +53,7 @@ type FilterableField struct {
 	Array     bool
 }
 
-// Filterable returns the flagged properties, sorted by Key. The slice is the
+// Filterable returns the flagged properties, category fields too, sorted by Key. The slice is the
 // caller's.
 func (c *Compiled) Filterable() []FilterableField {
 	return slices.Clone(c.filterable)
@@ -140,9 +140,10 @@ func isFilterable(p map[string]any) bool {
 }
 
 // collectFilterable returns the flagged top-level properties, sorted, and
-// adds a path for each flagged one whose value type is not one of the four.
+// adds a path, below the pointer tokens at, for each flagged one whose value
+// type is not one of the four.
 // The walker has already refused a non-boolean flag.
-func collectFilterable(props map[string]map[string]any, bad *problems) []FilterableField {
+func collectFilterable(props map[string]map[string]any, bad *problems, at ...string) []FilterableField {
 	var out []FilterableField
 	for name, p := range props {
 		if !isFilterable(p) {
@@ -150,7 +151,7 @@ func collectFilterable(props map[string]map[string]any, bad *problems) []Filtera
 		}
 		v, ok := filterableValueType(p)
 		if !ok {
-			bad.add("schema", "properties", name, FilterableKeyword)
+			bad.add(append(slices.Clone(at), name, FilterableKeyword)...)
 			continue
 		}
 		out = append(out, FilterableField{Key: name, ValueType: v, Array: p["type"] == "array"})
@@ -196,8 +197,10 @@ func classifyFilterable(prev, next *Compiled) error {
 			paths = append(paths, pointer("schema", "properties", f.Key))
 		}
 	}
+	paths = append(paths, categoryTypeChanges(prev.categories, next.categories)...)
 	if len(paths) == 0 {
 		return nil
 	}
-	return &RefusalError{Code: RefusalFilterableTypeChange, Paths: paths} // prev.filterable is sorted
+	slices.Sort(paths)
+	return &RefusalError{Code: RefusalFilterableTypeChange, Paths: paths}
 }

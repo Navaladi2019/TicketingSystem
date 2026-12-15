@@ -170,9 +170,8 @@ func (PolicyStore) PublishIfNone(ctx context.Context, tx pgx.Tx, entityKey strin
 	if len(problems) > 0 {
 		return false, &InvalidPolicyError{Problems: problems}
 	}
-	// No caller publishes masks here, and the field check against the schema
-	// is the route's: refuse them rather than store what the route would
-	// check.
+	// No caller publishes masks here: refuse them rather than store what only
+	// the route checks.
 	if len(prep.MaskList) > 0 {
 		return false, &InvalidPolicyError{Problems: []Problem{{Pointer: "/masks", Rule: RuleValue}}}
 	}
@@ -189,10 +188,11 @@ func (PolicyStore) PublishIfNone(ctx context.Context, tx pgx.Tx, entityKey strin
 	if err != nil {
 		return false, err
 	}
-	states, err := currentStates(ctx, tx, tenant, def)
+	properties, states, err := currentNames(ctx, tx, tenant, def)
 	if err != nil {
 		return false, err
 	}
+	scope = append(scope, prep.CheckFields(properties)...)
 	scope = append(scope, prep.CheckTargets(states)...)
 	if scope = append(scope, nested...); len(scope) > 0 {
 		return false, &InvalidPolicyError{Problems: sortProblems(scope)}
@@ -204,36 +204,37 @@ func (PolicyStore) PublishIfNone(ctx context.Context, tx pgx.Tx, entityKey strin
 	return err == nil, err
 }
 
-const currentStatesSQL = `
-SELECT v.states -> 'states'
+const currentNamesSQL = `
+SELECT ARRAY(SELECT json_object_keys(v.schema -> 'properties')), v.states -> 'states'
 FROM entity_definitions d
 JOIN entity_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
 WHERE d.tenant_id = $1 AND d.id = $2`
 
-// currentStates is the states of the entity type's published state model, none
-// when it has no published version.
-func currentStates(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID) ([]string, error) {
-	var states []string
-	if err := tx.QueryRow(ctx, currentStatesSQL, tenant, def).Scan(&states); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("authz: read state model: %w", err)
+// currentNames is what a policy may name of the entity type's current
+// definition: the top-level properties of its schema and the states of its
+// state model; none when it has no published version.
+func currentNames(ctx context.Context, tx pgx.Tx, tenant, def uuid.UUID) (properties, states []string, err error) {
+	if err := tx.QueryRow(ctx, currentNamesSQL, tenant, def).Scan(&properties, &states); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, fmt.Errorf("authz: read definition: %w", err)
 	}
-	return states, nil
+	return properties, states, nil
 }
 
-// CurrentStates is the states of the entity type's published state model, in
-// tx under the transaction's tenant; none when it has no published version.
-func (PolicyStore) CurrentStates(ctx context.Context, tx pgx.Tx, entityKey string) ([]string, error) {
+// CurrentNames is the top-level properties and the states of the entity
+// type's current definition, in tx under the transaction's tenant; none when
+// it has no published version.
+func (PolicyStore) CurrentNames(ctx context.Context, tx pgx.Tx, entityKey string) (properties, states []string, err error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
-		return nil, fmt.Errorf("authz: %w", err)
+		return nil, nil, fmt.Errorf("authz: %w", err)
 	}
 	var def uuid.UUID
 	if err := tx.QueryRow(ctx, definitionSQL, tenant, entityKey).Scan(&def); errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNoEntityType
+		return nil, nil, ErrNoEntityType
 	} else if err != nil {
-		return nil, fmt.Errorf("authz: read entity type: %w", err)
+		return nil, nil, fmt.Errorf("authz: read entity type: %w", err)
 	}
-	return currentStates(ctx, tx, tenant, def)
+	return currentNames(ctx, tx, tenant, def)
 }
 
 // publishLocked encodes format-1 rules and masks without checking them: the

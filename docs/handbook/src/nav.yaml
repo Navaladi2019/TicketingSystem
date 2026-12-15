@@ -83,6 +83,8 @@
             label: "The requester portal"
           - page: system/console-workspace.md
             label: "The fulfiller workspace"
+          - page: system/console-admin.md
+            label: "The admin console"
           - page: system/design-system.md
             label: "Design system"
           - page: system/keycloak.md
@@ -333,6 +335,8 @@
             label: "E3: CI-6 rewrite (c), one-group my_groups renders scalar ="
           - page: adr/adr-010-e4.md
             label: "E4: the region tree is kept current with partial writes"
+          - page: adr/adr-010-e5.md
+            label: "E5: create forms send only the fields the user set"
       - page: adr/adr-011.md
         label: "ADR-011 Inbound caller identity (webhooks, callbacks, email)"
         children:
@@ -377,6 +381,8 @@
             label: "E2: clean-up, audit and the admin screen"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
+      - page: adr/adr-019.md
+        label: "ADR-019 One shared model: links, actions, rules, dates"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -462,6 +468,8 @@
             label: "Requester portal"
           - page: stories/s48.md
             label: "Fulfiller workspace"
+          - page: stories/s49.md
+            label: "Admin console (in progress)"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
           - page: stories/s51.md
@@ -472,6 +480,8 @@
             label: "Draft screens on mock data"
           - page: stories/s58.md
             label: "Your own time zone"
+          - page: stories/s59.md
+            label: "Category fields"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
           - page: stories/s68.md
@@ -504,6 +514,8 @@
       label: "Traces, logs and metrics"
     - page: operations/acl-document-limit.md
       label: "Access document size limit"
+    - page: operations/categories.md
+      label: "Turn on categories"
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md

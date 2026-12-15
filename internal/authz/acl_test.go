@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -300,38 +301,48 @@ func TestACLCanWrite(t *testing.T) {
 	alsoMine := &authz.Row{ID: mine.ID, State: "open", AssignmentGroupID: new(g1())}
 	notMine := &authz.Row{ID: mine.ID, State: "open", AssignmentGroupID: new(g3())}
 
-	if err := desk.CanWrite(ctx, tx, me(), "incident", nil, mine); err != nil {
+	if err := desk.CanWrite(ctx, tx, me(), "incident", nil, mine, nil); err != nil {
 		t.Fatalf("create in scope: %v", err)
 	}
-	if err := desk.CanWrite(ctx, tx, me(), "incident", mine, alsoMine); err != nil {
+	if err := desk.CanWrite(ctx, tx, me(), "incident", mine, alsoMine, nil); err != nil {
 		t.Fatalf("update within scope: %v", err)
 	}
-	if err := desk.CanWrite(ctx, tx, me(), "incident", mine, notMine); !errors.Is(err, authz.ErrForbidden) {
+	if err := desk.CanWrite(ctx, tx, me(), "incident", mine, notMine, nil); !errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("moving the record out of scope: %v, want ErrForbidden", err)
 	}
-	if err := desk.CanWrite(ctx, tx, me(), "incident", notMine, mine); !errors.Is(err, authz.ErrForbidden) {
+	if err := desk.CanWrite(ctx, tx, me(), "incident", notMine, mine, nil); !errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("pulling a record into scope: %v, want ErrForbidden", err)
 	}
-	if err := desk.CanWrite(ctx, tx, me(), "incident", nil, notMine); !errors.Is(err, authz.ErrForbidden) {
+	if err := desk.CanWrite(ctx, tx, me(), "incident", nil, notMine, nil); !errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("create out of scope: %v, want ErrForbidden", err)
 	}
+	// The field half: both rows pass and a written field is not listed (A7-2).
+	listed := authz.Rule{ID: "l", Ops: []string{"write"}, Fields: []string{"title"}, Who: everyone()}
+	limited := authz.ACL{Policies: fakePolicies{pol: pol(listed)}}
+	var nw *authz.ErrFieldNotWritable
+	if err := limited.CanWrite(ctx, tx, me(), "incident", mine, alsoMine, []string{"title", "state"}); !errors.As(err, &nw) || !slices.Equal(nw.Fields, []string{"state"}) {
+		t.Fatalf("an unlisted field: %v, want state not writable", err)
+	}
+	if err := limited.CanWrite(ctx, tx, me(), "incident", nil, mine, []string{"title"}); err != nil {
+		t.Fatalf("a listed field: %v", err)
+	}
 	readOnly := authz.ACL{Policies: fakePolicies{pol: pol(authz.Rule{ID: "r", Ops: []string{"read"}, Who: everyone()})}}
-	if err := readOnly.CanWrite(ctx, tx, me(), "incident", mine, mine); !errors.Is(err, authz.ErrForbidden) {
+	if err := readOnly.CanWrite(ctx, tx, me(), "incident", mine, mine, nil); !errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("read-only rule: %v, want ErrForbidden", err)
 	}
-	if err := (authz.ACL{Policies: fakePolicies{}}).CanWrite(ctx, tx, me(), "incident", nil, mine); !errors.Is(err, authz.ErrForbidden) {
+	if err := (authz.ACL{Policies: fakePolicies{}}).CanWrite(ctx, tx, me(), "incident", nil, mine, nil); !errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("no policy: %v, want ErrForbidden (fail closed)", err)
 	}
 	foreign := me()
 	foreign.TenantID = uuid.New()
-	if err := desk.CanWrite(ctx, tx, foreign, "incident", nil, mine); !errors.Is(err, authz.ErrForbidden) {
+	if err := desk.CanWrite(ctx, tx, foreign, "incident", nil, mine, nil); !errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("other tenant: %v, want ErrForbidden", err)
 	}
-	if err := desk.CanWrite(ctx, tx, me(), "incident", mine, nil); err == nil || errors.Is(err, authz.ErrForbidden) {
+	if err := desk.CanWrite(ctx, tx, me(), "incident", mine, nil, nil); err == nil || errors.Is(err, authz.ErrForbidden) {
 		t.Fatalf("no after row: %v, want a contract error", err)
 	}
 	boom := errors.New("boom")
-	if err := (authz.ACL{Policies: fakePolicies{err: boom}}).CanWrite(ctx, tx, me(), "incident", nil, mine); !errors.Is(err, boom) {
+	if err := (authz.ACL{Policies: fakePolicies{err: boom}}).CanWrite(ctx, tx, me(), "incident", nil, mine, nil); !errors.Is(err, boom) {
 		t.Fatalf("reader failure: %v, want it wrapped", err)
 	}
 }

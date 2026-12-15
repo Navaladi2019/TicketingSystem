@@ -26,7 +26,7 @@ tests {
   });
   test('the update changed priority and state', () => expect(items[0].changed).to.have.members(['/data/priority', '/data/state']));
   test('the update has before and after', () => {
-    expect(items[0].before.priority).to.eql(2);
+    expect(items[0].before.priority).to.eql(3);
     expect(items[0].after.priority).to.eql(1);
   });
   test('the create has no before', () => expect(items[1]).to.not.have.property('before'));

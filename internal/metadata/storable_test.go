@@ -25,7 +25,7 @@ func TestCheckStorableRefusesNUL(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := metadata.CheckStorable([]byte(c.raw))
+			err := metadata.CheckStorable([]byte(c.raw), nil)
 			var ie *metadata.ErrInvalidDefinition
 			if !errors.As(err, &ie) {
 				t.Fatalf("CheckStorable = %v, want *ErrInvalidDefinition", err)
@@ -47,7 +47,7 @@ func TestCheckStorableAccepts(t *testing.T) {
 		"lone surrogate": `{"description":"\ud800"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := metadata.CheckStorable([]byte(raw)); err != nil {
+			if err := metadata.CheckStorable([]byte(raw), nil); err != nil {
 				t.Errorf("CheckStorable = %v, want nil", err)
 			}
 		})

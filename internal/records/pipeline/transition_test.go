@@ -21,7 +21,7 @@ type transitionAuthz struct {
 	transitionCalls         *int
 }
 
-func (a transitionAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (a transitionAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return a.writeErr
 }
 
@@ -50,7 +50,7 @@ type plainAuthz struct {
 	writeErr error
 }
 
-func (a plainAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (a plainAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return a.writeErr
 }
 
@@ -86,6 +86,9 @@ func TestDecideTransition(t *testing.T) {
 		{"staying put", transitionAuthz{}, "resolved", "resolved", false, false, 0},
 		{"an empty target", transitionAuthz{}, "resolved", "", false, false, 0},
 		{"write cannot decide", transitionAuthz{writeErr: boom}, "resolved", "in_progress", false, true, 0},
+		// ADR-010-A7: a write grant that does not list the state is no write.
+		{"write does not cover the state, a rule grants", transitionAuthz{writeErr: &authz.ErrFieldNotWritable{Fields: []string{"state"}}}, "resolved", "in_progress", true, false, 1},
+		{"write does not cover the state, no rule", transitionAuthz{writeErr: &authz.ErrFieldNotWritable{Fields: []string{"state"}}, transitionErr: authz.ErrForbidden}, "resolved", "in_progress", false, false, 1},
 		{"the rule cannot decide", transitionAuthz{writeErr: authz.ErrForbidden, transitionErr: boom}, "resolved", "in_progress", false, true, 1},
 		{"an authorizer with no transition check", plainAuthz{writeErr: authz.ErrForbidden}, "resolved", "in_progress", false, false, 0},
 		{"such an authorizer still grants by write", plainAuthz{}, "resolved", "in_progress", true, false, 0},
@@ -118,20 +121,21 @@ func TestDecideTransitionChecksWriteOnTheRowAfterTheMove(t *testing.T) {
 	if ok, err := pipeline.DecideTransition(context.Background(), nil, a, identity.Principal{}, "incident", def, before, "in_progress"); ok || err != nil {
 		t.Fatalf("= %v, %v; want a refusal", ok, err)
 	}
-	if len(seen) != 2 || seen[0] != "new" || seen[1] != "in_progress" {
-		t.Errorf("write was checked on states %v, want [new in_progress]", seen)
+	if len(seen) != 3 || seen[0] != "new" || seen[1] != "in_progress" || seen[2] != "state" {
+		t.Errorf("write was checked on states and fields %v, want [new in_progress state]", seen)
 	}
 }
 
 // writeSpy refuses a write whose after row is not new, as the default rule
-// "requester writes while new" does, and records the states it was asked.
+// "requester writes while new" does, and records the
+// states and fields it was asked.
 type writeSpy struct {
 	authz.Authorizer
 	seen *[]string
 }
 
-func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row) error {
-	*w.seen = append(*w.seen, before.State, after.State)
+func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ string, before, after *authz.Row, written []string) error {
+	*w.seen = append(append(*w.seen, before.State, after.State), written...)
 	if before.State == "new" && after.State == "new" {
 		return nil
 	}
@@ -141,7 +145,7 @@ func (w writeSpy) CanWrite(_ context.Context, _ pgx.Tx, _ identity.Principal, _ 
 // noReaderAuthz can write but cannot give the policy the mask check needs.
 type noReaderAuthz struct{ authz.Authorizer }
 
-func (noReaderAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (noReaderAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return nil
 }
 
@@ -151,7 +155,7 @@ type policyErrAuthz struct {
 	err error
 }
 
-func (policyErrAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row) error {
+func (policyErrAuthz) CanWrite(context.Context, pgx.Tx, identity.Principal, string, *authz.Row, *authz.Row, []string) error {
 	return nil
 }
 

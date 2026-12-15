@@ -1232,7 +1232,7 @@ def s9():
     one = inc + "/{{s9_id}}"
     mp = {"Content-Type": "application/merge-patch+json"}
     key = lambda k: {"Idempotency-Key": "tick359-s9-{{s9_run}}-" + k}
-    create = {"data": {"short_description": "S9 {{s9_run}} printer on fire", "priority": 2}}
+    create = {"data": {"short_description": "S9 {{s9_run}} printer on fire"}}
     num = r"/^INC\d{7}$/"
     no404 = """
 test('HTTP 404 problem+json, code not_found, no instance', () => {
@@ -1261,7 +1261,7 @@ N.status(404);"""
                 tests=f"N.me('{A}');\nbru.setVar('s9_alice', N.json().user_id);"),
             req("S9.4 AC1: Alice creates an incident: 201, INC number, ETag", "POST", inc, auth="alice_token",
                 headers=key("create"), body=create,
-                desc="201 with `number` `INC` and seven digits (`INC0000001` on a fresh stack), version 1, state `new` (the default), `ETag: W/\"1\"` and a `Location`.",
+                desc="201 with `number` `INC` and seven digits (`INC0000001` on a fresh stack), version 1, state `new` and priority 3 (the defaults: a requester writes only `short_description` and `description`, ADR-010-A7), `ETag: W/\"1\"` and a `Location`.",
                 tests=f"""N.status(201);
 const b = N.json();
 test('number is INC and 7 digits', () => expect(b.number).to.match({num}));
@@ -1270,7 +1270,7 @@ test('version 1, state new, the data sent', () => {{
   expect(b.version).to.eql(1);
   expect(b.state).to.eql('new');
   expect(b.data.short_description).to.eql('S9 ' + bru.getVar('s9_run') + ' printer on fire');
-  expect(b.data.priority).to.eql(2);
+  expect(b.data.priority).to.eql(3);
 }});
 test('ETag W/"1" and Location', () => {{
   expect(N.header('ETag')).to.eql('W/"1"');
@@ -1369,7 +1369,7 @@ test('the update names the admin, the create names Alice, both source user', () 
 });
 test('the update changed priority and state', () => expect(items[0].changed).to.have.members(['/data/priority', '/data/state']));
 test('the update has before and after', () => {
-  expect(items[0].before.priority).to.eql(2);
+  expect(items[0].before.priority).to.eql(3);
   expect(items[0].after.priority).to.eql(1);
 });
 test('the create has no before', () => expect(items[1]).to.not.have.property('before'));
@@ -1678,6 +1678,140 @@ bru.setVar('s58_bob', N.json().user_id);"""),
                 desc="`null` clears it: the row is kept with a null zone, and the tenant's zone applies again.",
                 tests="""N.status(200);
 test('cleared', () => expect(N.json().time_zone).to.eql(null));"""),
+        ],
+    }
+
+
+# --------------------------------------------------------------------------- S59
+S59_DEF = LOAD_PRE + r"""
+// The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
+const cats = (extra) => ({ format: 1, field: 'category', items: {
+  hardware: { properties: { device_model: { type: 'string', title: 'Device model', 'x-nava-filterable': true }, serial_number: { type: 'string', title: 'Serial number' } }, required: ['device_model'] },
+  software: { properties: { app_name: { type: 'string', title: 'App name' } }, required: ['app_name'] },
+  ...(extra || {}) } });
+const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', additionalProperties: false,
+  required: ['short_description', 'state'], properties: {
+    short_description: { type: 'string', minLength: 1, maxLength: 160 },
+    state: { type: 'string', enum: ['new', 'closed'], default: 'new' },
+    category: { type: 'string', title: 'Category', enum: ['hardware', 'software', 'network'] } } };
+const def = (categories) => ({ schema, fixed_columns: { state: 'state' },
+  states: { initial: 'new', states: ['new', 'closed'], transitions: [{ from: 'new', to: 'closed' }] }, ...(categories ? { categories } : {}) });
+"""
+
+
+def s59():
+    ty = "{{core_url}}/api/v1/entity-types/category_incident"
+    recs = "{{core_url}}/api/v1/records/category_incident"
+    key = lambda k: {"Idempotency-Key": "tick1465-s59-{{s59_run}}-" + k}
+    # One tenant admin, Alice and the admin of tenant B each read through the same ACL shape.
+    acl = lambda who, masks: S59_DEF + f"""
+const tok = bru.getVar('admin_a_token');
+const g = await N.send({{ url: N.url('{{{{core_url}}}}/api/v1/entity-types/category_incident/access'), method: 'GET', headers: {{ Authorization: 'Bearer ' + tok }} }});
+req.setHeader('If-Match', g.status === 200 ? g.headers.etag : 'W/"0"');
+const users = [bru.getVar('s59_admin'), bru.getVar('s59_alice')];
+const rules = [{{ id: 's59-users', ops: ['read', 'write'], who: {{ users }} }}];
+req.setBody({{ rules, masks: {masks} }});"""
+    return {
+        "dir": "S59", "name": "S59 category fields",
+        "desc": "Story S59, TICK-1460 (ADR-015): a tenant admin gives a ticket type categories, each with its own fields, and a ticket carries only its category's fields. The kit makes its own type, `category_incident` (number prefix CIN), and can run twice. Needs `tools/seed.sh`, tenant B's admin (`node docs/acceptance/S18/tools/kit.mjs admin-b`, then `docker compose run --rm --no-deps nava-groupsync --once`; `scripts/acceptance/s59.sh` does both) and a stack with `NAVA_CATEGORIES_ENABLED=true` (the acceptance stack). The switch-off half of step 5 is in `scripts/acceptance/s59.sh`, which restarts nava-core; Bruno does not.",
+        "items": [
+            token("S59.1 Sign in as admin@tenant-a (tenant A's admins group)", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s59_run', Math.random().toString(16).slice(2, 10));"),
+            token("S59.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            token("S59.3 Sign in as admin@tenant-b (tenant B's admins group)", "admin_b_username", "admin_b_password", "admin_b_token"),
+            req("S59.4 Alice's id", "GET", "{{core_url}}/api/v1/me", auth="alice_token",
+                tests="N.status(200);\nbru.setVar('s59_alice', N.json().user_id);"),
+            req("S59.5 The admin's id", "GET", "{{core_url}}/api/v1/me", auth="admin_a_token",
+                tests="N.status(200);\nbru.setVar('s59_admin', N.json().user_id);"),
+            req("S59.6 Step 1: publish the type with Hardware and Software", "POST", "{{core_url}}/api/v1/entity-types", auth="admin_a_token",
+                headers=key("create"), body={"key": "category_incident", "name": "Category incident", "number_prefix": "CIN", "definition": "set by the pre-request script"},
+                pre=S59_DEF + r"""
+const have = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+if (have.status === 200) { // a second run: publish the same definition as a new version
+  req.setUrl(N.url('{{core_url}}/api/v1/entity-types/category_incident/versions'));
+  req.setBody({ definition: def(cats()) });
+} else {
+  req.setBody({ key: 'category_incident', name: 'Category incident', number_prefix: 'CIN', definition: def(cats()) });
+}""",
+                desc="The first run creates the type; a later run publishes the same definition again. `categories` is stored byte for byte.",
+                tests="""N.status(201);
+const b = N.json();
+test('the answer lists the categories', () => expect(Object.keys(b.categories.items).sort()).to.eql(['hardware', 'software']));"""),
+            req("S59.7 Step 1: the type with its ready-made form", "GET", ty, auth="admin_a_token",
+                tests="""N.status(200);
+const b = N.json();
+test('categories are listed', () => expect(b.categories.field).to.eql('category'));
+test('form_schema is there and names a category field', () => expect(JSON.stringify(b.form_schema)).to.include('device_model'));"""),
+            req("S59.8 Step 4 setup: the access rule (no mask yet)", "PUT", ty + "/access", auth="admin_a_token", headers=key("acl0"),
+                body={"rules": [], "masks": []}, pre=acl("users", "[]"),
+                desc="A new type has no access rule and nobody can read it. Alice and the admin read and write it.",
+                tests="N.status(200);"),
+            req("S59.9 Step 2: Hardware without Device model: 422", "POST", recs, auth="admin_a_token", headers=key("hw-bad"),
+                body={"data": {"short_description": "S59 {{s59_run}} hw", "category": "hardware"}},
+                tests="""N.status(422);
+test('the error names device_model', () => expect(JSON.stringify(N.json().errors)).to.include('device_model'));"""),
+            req("S59.10 Step 2: Software carrying Device model: 422", "POST", recs, auth="admin_a_token", headers=key("sw-bad"),
+                body={"data": {"short_description": "S59 {{s59_run}} sw", "category": "software", "app_name": "x", "device_model": "X1"}},
+                tests="""N.status(422);
+test('the error names device_model', () => expect(JSON.stringify(N.json().errors)).to.include('device_model'));"""),
+            req("S59.11 Step 2: a correct Hardware ticket", "POST", recs, auth="admin_a_token", headers=key("hw"),
+                body={"data": {"short_description": "S59 {{s59_run}} hw", "category": "hardware", "device_model": "X1"}},
+                tests="""N.status(201);
+test('numbered CIN', () => expect(N.json().number).to.match(/^CIN\\d+$/));
+bru.setVar('s59_hw', N.json().id);
+bru.setVar('s59_hw_v', String(N.json().version));"""),
+            req("S59.12 Step 2: a correct Software ticket", "POST", recs, auth="admin_a_token", headers=key("sw"),
+                body={"data": {"short_description": "S59 {{s59_run}} sw", "category": "software", "app_name": "Mail"}},
+                tests="""N.status(201);
+test('numbered CIN too', () => expect(N.json().number).to.match(/^CIN\\d+$/));"""),
+            req("S59.13 Step 2: one list holds both", "GET", recs + "?limit=100", auth="admin_a_token",
+                tests="""N.status(200);
+const mine = N.json().items.filter(r => (r.data.short_description || '').startsWith('S59 ' + bru.getVar('s59_run')));
+test('both categories are in the one list', () => expect(mine.map(r => r.data.category).sort()).to.eql(['hardware', 'software']));"""),
+            req("S59.14 Step 3: Hardware to Software", "PATCH", recs + "/{{s59_hw}}", auth="admin_a_token", headers={**key("to-sw"), "Content-Type": "application/merge-patch+json", "If-Match": 'W/"{{s59_hw_v}}"'},
+                body={"data": {"category": "software", "app_name": "Mail"}},
+                tests="""N.status(200);
+test('Device model is gone', () => expect(N.json().data).to.not.have.property('device_model'));
+bru.setVar('s59_hw_v', String(N.json().version));"""),
+            req("S59.15 Step 3: filtering by the device model finds nothing now", "GET", recs + "?filter[device_model]=X1", auth="admin_a_token",
+                tests="""N.status(200);
+test('not found while Software', () => expect(N.json().items.map(r => r.id)).to.not.include(bru.getVar('s59_hw')));"""),
+            req("S59.16 Step 3: back to Hardware: the value returns", "PATCH", recs + "/{{s59_hw}}", auth="admin_a_token", headers={**key("to-hw"), "Content-Type": "application/merge-patch+json", "If-Match": 'W/"{{s59_hw_v}}"'},
+                body={"data": {"category": "hardware"}},
+                tests="""N.status(200);
+test('Device model is back without being sent', () => expect(N.json().data.device_model).to.eql('X1'));
+bru.setVar('s59_hw_v', String(N.json().version));"""),
+            req("S59.17 Step 4: hide Category from Alice", "PUT", ty + "/access", auth="admin_a_token", headers=key("acl1"),
+                body={"rules": [], "masks": []}, pre=acl("users", "[{ field: 'category', read: { users: [bru.getVar('s59_admin')] }, write: { users: [bru.getVar('s59_admin')] } }]"),
+                tests="N.status(200);"),
+            req("S59.18 Step 4: Alice sees neither Category nor its fields", "GET", recs + "/{{s59_hw}}", auth="alice_token",
+                tests="""N.status(200);
+const d = N.json().data;
+test('no category field is visible', () => { for (const f of ['category', 'device_model', 'serial_number', 'app_name']) expect(d).to.not.have.property(f); });"""),
+            problem_req("S59.19 Step 4: filtering by Category: 400", "GET", recs + "?filter[category]=hardware", "masked_field", 400, auth="alice_token"),
+            problem_req("S59.20 Step 4: filtering by a category field: 400", "GET", recs + "?filter[device_model]=X1", "masked_field", 400, auth="alice_token"),
+            req("S59.21 Step 4: setting a category field: 422", "PATCH", recs + "/{{s59_hw}}", auth="alice_token", headers={**key("alice-set"), "Content-Type": "application/merge-patch+json", "If-Match": 'W/"{{s59_hw_v}}"'},
+                body={"data": {"device_model": "Z9"}}, tests="N.status(422);"),
+            req("S59.22 Step 4: Alice's history shows no category field", "GET", recs + "/{{s59_hw}}/history", auth="alice_token",
+                tests="""N.status(200);
+test('no category field in the history', () => { const t = N.text(); for (const f of ['device_model', 'app_name', 'serial_number', '"category"']) expect(t).to.not.include(f); });"""),
+            req("S59.23 Step 4: remove the mask (so the folder can run again)", "PUT", ty + "/access", auth="admin_a_token", headers=key("acl2"),
+                body={"rules": [], "masks": []}, pre=acl("users", "[]"), tests="N.status(200);"),
+            req("S59.24 Step 5: tenant B publishes the same fields with other categories", "POST", "{{core_url}}/api/v1/entity-types", auth="admin_b_token",
+                headers=key("b-create"), body={"key": "category_incident", "name": "Category incident", "number_prefix": "CIN", "definition": "set by the pre-request script"},
+                pre=S59_DEF + r"""
+const have = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_b_token') } });
+// Tenant B: Hardware needs Serial number, not Device model.
+const b = { hardware: { properties: { serial_number: { type: 'string' }, device_model: { type: 'string' } }, required: ['serial_number'] },
+  software: { properties: { app_name: { type: 'string' } } } };
+const cb = { format: 1, field: 'category', items: b };
+if (have.status === 200) { req.setUrl(N.url('{{core_url}}/api/v1/entity-types/category_incident/versions')); req.setBody({ definition: def(cb) }); }
+else req.setBody({ key: 'category_incident', name: 'Category incident', number_prefix: 'CIN', definition: def(cb) });""",
+                tests="""N.status(201);
+test('its own categories', () => expect(N.json().categories.items.hardware.required).to.eql(['serial_number']));"""),
+            req("S59.25 Step 5: tenant A still reads its own categories", "GET", ty, auth="admin_a_token",
+                tests="""N.status(200);
+test('required is still device_model', () => expect(N.json().categories.items.hardware.required).to.eql(['device_model']));"""),
         ],
     }
 
@@ -2293,8 +2427,8 @@ test('its in_progress incident is listed (read in every state)', () => {
   expect(r.state).to.eql('in_progress');
 });"""),
         req("S10.43 A3: the requester edits its own new incident: 200", "PATCH", inc + "/{{s10_req_rec}}", auth="req_a_token",
-            headers={**key("req-edit"), **mp, "If-Match": 'W/"1"'}, body={"data": {"priority": 2}},
-            desc="`default_requester_new`: read and write while `state` is `new`.",
+            headers={**key("req-edit"), **mp, "If-Match": 'W/"1"'}, body={"data": {"short_description": "S10 {{s10_run}} edited by its requester"}},
+            desc="`default_requester_new`: read and write while `state` is `new`, of `short_description` and `description` only (ADR-010-A7).",
             tests="N.status(200);\ntest('version 2', () => expect(N.json().version).to.eql(2));"),
         req("S10.44 A3: the requester edits its in_progress incident: 403, it can still read it", "PATCH", inc + "/{{s10_req2_rec}}",
             auth="req_a_token", headers={**key("req2-edit"), **mp, "If-Match": 'W/"2"'}, body={"data": {"priority": 2}},
@@ -3047,7 +3181,7 @@ test('the next version, current', () => {
 bru.setVar('s14_new', String(b.version));
 bru.setVar('s14_new_sha', b.schema_sha256);"""),
         req("S14.19 AC1: Alice creates an incident on the new version: 201", "POST", recs, auth="alice_token",
-            headers=key("create"), body={"data": {"short_description": "S14 {{s14_run}} audit timeline", "priority": 2}},
+            headers=key("create"), body={"data": {"short_description": "S14 {{s14_run}} audit timeline"}},
             desc="An incident written after the publish, so it is validated against the new version.",
             tests="""N.status(201);
 const b = N.json();
@@ -3057,10 +3191,10 @@ test('version 1 on the new schema version', () => {
 });
 bru.setVar('s14_rec', b.id);"""),
         req("S14.20 AC1: Alice updates it with its ETag: 200", "PATCH", one, auth="alice_token",
-            headers={**key("update"), **mp, "If-Match": 'W/"1"'}, body={"data": {"priority": 1}},
-            desc="Priority 2 to 1, based on version 1.",
+            headers={**key("update"), **mp, "If-Match": 'W/"1"'}, body={"data": {"short_description": "S14 {{s14_run}} audit timeline, updated"}},
+            desc="The short description, based on version 1. Alice is the requester here: under the default ACL she writes only `short_description` and `description` (ADR-010-A7).",
             tests="""N.status(200);
-test('version 2, priority 1', () => { expect(N.json().version).to.eql(2); expect(N.json().data.priority).to.eql(1); });"""),
+test('version 2, the new short description', () => { expect(N.json().version).to.eql(2); expect(N.json().data.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline, updated'); });"""),
         req("S14.21 Isolation: Bob creates an incident in tenant B", "POST", recs, auth="bob_token",
             headers=key("create-b"), body={"data": {"short_description": "S14 {{s14_run}} tenant B only"}},
             desc="Tenant B's own write in the same window. S14.22 shows it is not on tenant A's timeline.",
@@ -3113,11 +3247,11 @@ test('the create: version 1, a diff that adds the data', () => {
   expect(cr).to.not.have.property('version_before');
   expect(cr.diff).to.be.an('array').and.not.empty;
 });
-test('the update: version 1 to 2, a diff replacing the priority 2 with 1', () => {
+test('the update: version 1 to 2, a diff replacing the short description', () => {
   expect(up.version_before).to.eql(1);
   expect(up.version_after).to.eql(2);
-  const op = up.diff.find(o => /priority$/.test(o.path));
-  expect(op, JSON.stringify(up.diff)).to.include({ op: 'replace', value: 1 });
+  const op = up.diff.find(o => /short_description$/.test(o.path));
+  expect(op, JSON.stringify(up.diff)).to.include({ op: 'replace', value: 'S14 ' + bru.getVar('s14_run') + ' audit timeline, updated' });
 });
 test('no diff is masked for these entries (the incident type has no secret property)', () => [pub, cr, up].forEach(e => {
   expect(e.diff_redacted, e.action).to.eql(false);
@@ -3178,7 +3312,7 @@ console.log('S14.24 backfilled:', back.map(e => `${e.action} v${e.version_after}
 const items = N.json().items;
 test('update, create', () => expect(items.map(i => i.action)).to.eql(['update', 'create']));
 test('each by Alice, source user', () => items.forEach(i => { expect(i.actor_id).to.eql(bru.getVar('s14_alice')); expect(i.source).to.eql('user'); }));
-test('the update changed the priority 2 to 1', () => { expect(items[0].before.priority).to.eql(2); expect(items[0].after.priority).to.eql(1); });"""),
+test('the update changed the short description', () => { expect(items[0].before.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline'); expect(items[0].after.short_description).to.eql('S14 ' + bru.getVar('s14_run') + ' audit timeline, updated'); });"""),
         problem_req("S14.27 AC3: agent@tenant-b (Bob) reads the timeline: 403", "GET", audit, "forbidden", 403, auth="bob_token",
                     desc="Bob holds no `audit.read` in tenant B, and the timeline is only ever his own tenant's.",
                     extra="N.noLeak(bru.getVar('s14_rec'), bru.getVar('s14_inc_def'));"),
@@ -3325,8 +3459,7 @@ Onboarding writes the tenant's chain head and its first `audit.seal` start row i
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} rec1",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} rec1"
   }
 }
 """,
@@ -3387,8 +3520,7 @@ The auditor reads the entry of S15.6 until it has a `seq`. Tenant A may have bee
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} rec2",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} rec2"
   }
 }
 """,
@@ -3450,8 +3582,7 @@ ADR-004-E7: the second write after idle is sealed by the run that S15.7's run bo
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} rec3",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} rec3"
   }
 }
 """,
@@ -3513,8 +3644,7 @@ The story's "within about 10 s": the sealer runs every 10 s after a run that sea
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} recb",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} recb"
   }
 }
 """,
@@ -3663,8 +3793,7 @@ Story S15, TICK-420, AC3 (kit TICK-443). Run by docs/acceptance/S15/tools/run-ki
                 body=r"""
 {
   "data": {
-    "short_description": "S15 {{s15_run}} idle",
-    "priority": 2
+    "short_description": "S15 {{s15_run}} idle"
   }
 }
 """,
@@ -3814,8 +3943,7 @@ def s16():
                 body=r"""
 {
   "data": {
-    "short_description": "S16 {{s16_run}} incident",
-    "priority": 2
+    "short_description": "S16 {{s16_run}} incident"
   }
 }
 """,
@@ -4179,11 +4307,11 @@ bru.setVar('s11b_demo_v1', String(b.version));
 bru.setVar('s11b_demo_v1_id', b.version_id);
 console.log('S11b.18 demo version', b.version, b.version_id);"""),
         req("S11b.19 AC2: Alice creates an incident: 201, state new", "POST", inc, auth="alice_token",
-            headers=key("i1"), body={"data": {"short_description": "S11b {{s11b_run}} one", "priority": 3}},
+            headers=key("i1"), body={"data": {"short_description": "S11b {{s11b_run}} one"}},
             desc="The pipeline's event sink starts the demo's current version (S11b.18) for it. The clock of AC2 starts here.",
             tests=created + "\nbru.setVar('s11b_i1', b.id);\nbru.setVar('s11b_i1_at', String(Date.now()));\nconsole.log('S11b.19 created', b.number, b.id);"),
         req("S11b.20 AC4: Bob creates an incident in tenant B: 201, state new", "POST", inc, auth="bob_token",
-            headers=key("b1"), body={"data": {"short_description": "S11b {{s11b_run}} tenant B", "priority": 3}},
+            headers=key("b1"), body={"data": {"short_description": "S11b {{s11b_run}} tenant B"}},
             desc="Tenant B has no workflow definition. S11b.28 and S11b.29 read it after tenant A's run has written.",
             tests=created + "\nbru.setVar('s11b_b1', b.id);\nconsole.log('S11b.20 created', b.number, b.id);"),
         req("S11b.21 AC3: the admin publishes v2 while the first run waits: 201", "POST", pub, auth="admin_a_token",
@@ -4205,7 +4333,7 @@ test('state new, version 1', () => {
 });
 test('read within the minute', () => expect(Date.now() - Number(bru.getVar('s11b_i1_at'))).to.be.below(55 * 1000));"""),
         req("S11b.23 AC3: Alice creates a second incident, which starts on v2: 201", "POST", inc, auth="alice_token",
-            headers=key("i2"), body={"data": {"short_description": "S11b {{s11b_run}} two", "priority": 3}},
+            headers=key("i2"), body={"data": {"short_description": "S11b {{s11b_run}} two"}},
             desc="The positive control for AC3: a run that starts after S11b.21 runs version 2 and sets priority 1.",
             tests=created + "\nbru.setVar('s11b_i2', b.id);\nbru.setVar('s11b_i2_at', String(Date.now()));"),
         req("S11b.24 AC2: about a minute later the first incident is in_progress", "GET", inc + "/{{s11b_i1}}", auth="alice_token",
@@ -6586,7 +6714,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s50, s54, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s50, s54, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

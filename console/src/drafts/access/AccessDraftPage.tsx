@@ -43,6 +43,12 @@ function PolicyRow({ t, n, p, name }: { t: DraftTranslate; n: number; p: AccessP
         <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
         <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs text-accent-foreground">{opsText(t, p)}</span>
       </p>
+      {p.fields ? (
+        <p className="break-words text-xs text-muted-foreground">
+          {t("drafts.access.rules.mayWrite")}{" "}
+          {p.fields.length ? <span className="font-mono">{p.fields.join(", ")}</span> : t("drafts.access.rules.mayWriteNone")}
+        </p>
+      ) : null}
     </li>
   )
 }

@@ -518,6 +518,11 @@ func TestPublishIfNoneRefusesWhatTheRouteRefuses(t *testing.T) {
 		{"another tenant's group", []authz.Rule{{ID: "r", Ops: []string{authz.OpRead}, Who: authz.Subject{Groups: []uuid.UUID{e.b.adminGroup}}}}, nil, "/rules/0/who/groups/0 foreign_id"},
 		{"a transition to a state the type does not have", []authz.Rule{{ID: "r", Ops: []string{authz.OpTransition}, To: []string{"new", "gone"}, Who: authz.Subject{Requester: true}}}, nil, "/rules/0/to/1 unknown_state"},
 		{"a group of no tenant", []authz.Rule{{ID: "r", Ops: []string{authz.OpRead}, Who: authz.Subject{Groups: []uuid.UUID{uuid.MustParse(foreignGroup)}}}}, nil, "/rules/0/who/groups/0 foreign_id"},
+		// ADR-010-A7 A7-5: the four refusals of fields.
+		{"fields without write", []authz.Rule{{ID: "r", Ops: []string{authz.OpRead}, Fields: []string{"note"}, Who: authz.Subject{Requester: true}}}, nil, "/rules/0/fields value"},
+		{"empty fields", []authz.Rule{{ID: "r", Ops: []string{authz.OpWrite}, Fields: []string{}, Who: authz.Subject{Requester: true}}}, nil, "/rules/0/fields empty"},
+		{"a field twice", []authz.Rule{{ID: "r", Ops: []string{authz.OpWrite}, Fields: []string{"note", "note"}, Who: authz.Subject{Requester: true}}}, nil, "/rules/0/fields/1 duplicate"},
+		{"a field the type does not have", []authz.Rule{{ID: "r", Ops: []string{authz.OpWrite}, Fields: []string{"note", "gone"}, Who: authz.Subject{Requester: true}}}, nil, "/rules/0/fields/1 field"},
 	} {
 		versions, entries := e.aclCounts(t)
 		done, err := publish(tc.rules, tc.masks)

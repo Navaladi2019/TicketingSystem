@@ -1,6 +1,6 @@
 import type { NavaClient, NavaRecord, TotalView } from "@nava/sdk";
 import { describeTotal, NavaProblem } from "@nava/sdk";
-import { fieldKind, optionsOf, readOnlyJson, renderCreateForm } from "./render.ts";
+import { fieldKind, optionsOf, readOnlyJson, renderCreateForm, writableFields } from "./render.ts";
 import type { JsonSchema } from "./render.ts";
 
 /** What a view needs from the element. `current()` is false once a newer refresh replaced this one; `fail` shows the server's problem. */
@@ -243,14 +243,15 @@ export async function renderRecord(ctx: ViewContext, id: string): Promise<void> 
 }
 
 /**
- * `view="create"` (ADR-007 D8, D9, I7). The schema comes from the SDK (`entityTypes.get`); the form posts through `records.create`.
+ * `view="create"` (ADR-007 D8, D9, I7). The schema comes from the SDK (`entityTypes.get`), limited to the `writable` fields of
+ * `/capabilities` (ADR-010-A7); the form posts through `records.create`.
  * One Idempotency-Key per submission: kept while the same data is retried after a failure, new once the record is created or the data changed.
  * Submit is disabled while a request is in flight, so a double-click sends one request.
  */
 export async function renderCreate(ctx: ViewContext): Promise<void> {
-  const type = await ctx.client.entityTypes.get(ctx.entity);
+  const [type, writable] = await Promise.all([ctx.client.entityTypes.get(ctx.entity), writableFields(ctx.client, ctx.entity)]);
   if (!ctx.current()) return;
-  const rendered = renderCreateForm(type.schema as JsonSchema);
+  const rendered = renderCreateForm(type.schema as JsonSchema, {}, writable);
   if (!rendered.ok) {
     ctx.fail(new NavaProblem({ status: 0, code: "client_unsupported", title: "form cannot be shown", detail: rendered.message }));
     return;

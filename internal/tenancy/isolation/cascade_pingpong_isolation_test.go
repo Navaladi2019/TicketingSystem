@@ -112,7 +112,7 @@ func cascadePingPong(ctx context.Context, cl Cluster) error {
 	}
 	defer pipePool.Close()
 	g := pingPong{pool: pool, tenant: uuid.MustParse(TenantA),
-		p: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, eventsink.Sink{},
+		p: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, eventsink.Sink{},
 			pipeline.PoolRunner{Pool: pipePool}, pipeline.SystemClock{})}
 	actor := identity.Principal{TenantID: g.tenant}
 	run := uuid.NewString()[:8]

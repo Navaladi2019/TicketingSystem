@@ -48,10 +48,16 @@ const (
 	RuleRequesterCancel = "default-requester-cancel"
 )
 
+// RequesterFields are the fields a requester writes on their own new incident
+// (ADR-010-A7 A7-7). The handler, the team, the priority, the requester and the
+// state are the admins' and the service desk's.
+func RequesterFields() []string { return []string{"short_description", "description"} }
+
 // DefaultIncidentRules is the default incident ACL v1: the tenant admins read
 // and write everything, the service-desk group reads and writes the incidents
 // assigned to one of its own groups, a requester reads the incidents it raised
-// and writes them while their state is new. The admins and the service desk
+// and, while their state is new, writes RequesterFields of them (ADR-010-A7).
+// The admins and the service desk
 // also hold internal (S12, D-3-22): they read and add work notes on the
 // incidents they can read; no requester rule grants it. An unassigned incident is
 // triaged by the admins group (M1 has no null condition). A requester may also
@@ -72,7 +78,7 @@ func DefaultIncidentRules(admins uuid.UUID, serviceDesk []uuid.UUID) []authz.Rul
 	}
 	return append(rules,
 		authz.Rule{ID: RuleRequester, Ops: []string{authz.OpRead}, Who: authz.Subject{Requester: true}},
-		authz.Rule{ID: RuleRequesterNew, Ops: []string{authz.OpRead, authz.OpWrite}, Who: authz.Subject{Requester: true},
+		authz.Rule{ID: RuleRequesterNew, Ops: []string{authz.OpRead, authz.OpWrite}, Fields: RequesterFields(), Who: authz.Subject{Requester: true},
 			Where: []authz.Cond{{Column: metadata.ColumnState, Op: authz.CondEq, Values: []string{"new"}}}},
 		// "Reopen" and "Cancel request" (plan D-8A2-8). Each has an explicit
 		// where: a transition rule with no where would match every state.
@@ -97,6 +103,25 @@ func WithoutUnreachableTransitions(rules []authz.Rule, states []string) []authz.
 	return out
 }
 
+// WithoutUnknownFields cuts each rule's fields down to properties, the
+// top-level properties of the tenant's current schema, for the same reason: an
+// unknown name would be refused and take the whole default with it. A rule left
+// with no field is dropped, never published without the list, which would let
+// its subject write every field.
+func WithoutUnknownFields(rules []authz.Rule, properties []string) []authz.Rule {
+	out := make([]authz.Rule, 0, len(rules))
+	for _, r := range rules {
+		if r.Fields != nil {
+			r.Fields = slices.DeleteFunc(slices.Clone(r.Fields), func(f string) bool { return !slices.Contains(properties, f) })
+			if len(r.Fields) == 0 {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // ACLPublisher publishes the default incident ACL of one tenant.
 type ACLPublisher interface {
 	// PublishDefaultIncident publishes version 1 when the tenant's incident
@@ -104,12 +129,29 @@ type ACLPublisher interface {
 	PublishDefaultIncident(ctx context.Context, tenantID uuid.UUID) (published bool, err error)
 }
 
-// ACLStore is the PostgreSQL ACLPublisher. Its pool logs in as nava_app, the
+// ACLReconciler brings a tenant's incident ACL up to the default.
+type ACLReconciler interface {
+	ACLPublisher
+	// LimitRequesterFields adds RequesterFields to the requester's write rule
+	// of a default that onboarding itself published and nobody replaced, and
+	// reports whether it did (ADR-010-A7 A7-8). Idempotent.
+	// authz.ErrNoListedField when the tenant's schema has none of the fields,
+	// *authz.ConflictError when another publish came first.
+	LimitRequesterFields(ctx context.Context, tenantID uuid.UUID) (upgraded bool, err error)
+}
+
+// ACLStore is the PostgreSQL ACLReconciler. Its pool logs in as nava_app, the
 // role that writes acl_versions (db/audited-tables.yaml), and every statement
 // runs in the tenant's own transaction, so row-level security scopes it.
 type ACLStore struct{ Pool *pgxpool.Pool }
 
-var _ ACLPublisher = ACLStore{}
+var _ ACLReconciler = ACLStore{}
+
+// aclPublisher is who onboarding publishes as. LimitRequesterFields finds its
+// own versions by it, so both steps must use the same one.
+func aclPublisher() authz.Publisher {
+	return authz.Publisher{System: "onboarding", Source: audit.SourceOnboarding}
+}
 
 const (
 	adminGroupSQL = `SELECT group_id FROM tenant_admin_group WHERE tenant_id = $1`
@@ -143,15 +185,15 @@ func (s ACLStore) PublishDefaultIncident(ctx context.Context, tenantID uuid.UUID
 		}
 		// A tenant on an older incident model has no "cancelled": a rule
 		// whose target the model lacks would fail the whole publish, so it
-		// is left out (the tenant's admin adds it, I8).
-		states, err := authz.PolicyStore{}.CurrentStates(ctx, tx, IncidentKey)
+		// is left out (the tenant's admin adds it, I8). The same for a field
+		// the schema lacks.
+		properties, states, err := authz.PolicyStore{}.CurrentNames(ctx, tx, IncidentKey)
 		if err != nil {
 			return err
 		}
 		var err2 error
-		published, err2 = authz.PolicyStore{}.PublishIfNone(ctx, tx, IncidentKey,
-			authz.Publisher{System: "onboarding", Source: audit.SourceOnboarding},
-			WithoutUnreachableTransitions(DefaultIncidentRules(admins, serviceDesk), states), nil)
+		published, err2 = authz.PolicyStore{}.PublishIfNone(ctx, tx, IncidentKey, aclPublisher(),
+			WithoutUnknownFields(WithoutUnreachableTransitions(DefaultIncidentRules(admins, serviceDesk), states), properties), nil)
 		return err2
 	})
 	if err != nil {
@@ -163,17 +205,46 @@ func (s ACLStore) PublishDefaultIncident(ctx context.Context, tenantID uuid.UUID
 	return published, nil
 }
 
+// LimitRequesterFields implements ACLReconciler, in one tenant transaction.
+func (s ACLStore) LimitRequesterFields(ctx context.Context, tenantID uuid.UUID) (bool, error) {
+	// The stored policy's name is the one the rule's id converts to.
+	policy := authz.ConvertFormat1([]authz.Rule{{ID: RuleRequesterNew}}).Policies[0].Name
+	var upgraded bool
+	if err := tenancy.InTenantTx(ctx, s.Pool, tenantID, func(tx pgx.Tx) error {
+		var err error
+		upgraded, err = authz.PolicyStore{}.LimitWriteFields(ctx, tx, IncidentKey, aclPublisher(), policy, RequesterFields())
+		return err
+	}); err != nil {
+		return false, fmt.Errorf("onboard: limit the requester's fields: %w", err)
+	}
+	return upgraded, nil
+}
+
 // ACLReconcileSummary counts the outcome of ReconcileDefaultACLs.
-type ACLReconcileSummary struct{ Published, Unchanged, Failed int }
+type ACLReconcileSummary struct{ Published, Upgraded, Unchanged, Failed int }
 
 // ReconcileDefaultACLs gives each tenant's incident type the default ACL when
-// it has none, one tenant at a time. One tenant's failure is logged and
+// it has none, and else limits the requester's write rule of a default that is
+// still onboarding's own to RequesterFields, one tenant at a time. A tenant
+// whose schema has none of those fields is left as it is, with a warning, and
+// so is one whose ACL someone else published meanwhile. One tenant's failure is logged and
 // counted and does not stop the others; the returned error is non-nil when any
 // failed, so the job exits non-zero.
-func ReconcileDefaultACLs(ctx context.Context, pub ACLPublisher, log *slog.Logger, tenants []uuid.UUID) (ACLReconcileSummary, error) {
+func ReconcileDefaultACLs(ctx context.Context, acl ACLReconciler, log *slog.Logger, tenants []uuid.UUID) (ACLReconcileSummary, error) {
 	var sum ACLReconcileSummary
 	for _, id := range tenants {
-		published, err := pub.PublishDefaultIncident(ctx, id)
+		published, err := acl.PublishDefaultIncident(ctx, id)
+		upgraded := false
+		if err == nil && !published {
+			upgraded, err = acl.LimitRequesterFields(ctx, id)
+		}
+		if _, conflict := errors.AsType[*authz.ConflictError](err); conflict {
+			err = nil
+		} else if errors.Is(err, authz.ErrNoListedField) {
+			err = nil
+			log.WarnContext(ctx, "default acl not upgraded: the incident schema has none of the requester's fields",
+				slog.String("tenant_id", id.String()))
+		}
 		switch {
 		case err != nil:
 			sum.Failed++
@@ -182,6 +253,9 @@ func ReconcileDefaultACLs(ctx context.Context, pub ACLPublisher, log *slog.Logge
 		case published:
 			sum.Published++
 			log.InfoContext(ctx, "default acl published", slog.String("tenant_id", id.String()))
+		case upgraded:
+			sum.Upgraded++
+			log.InfoContext(ctx, "default acl upgraded: requester write fields limited", slog.String("tenant_id", id.String()))
 		default:
 			sum.Unchanged++
 		}

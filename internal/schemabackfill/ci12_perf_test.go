@@ -268,7 +268,7 @@ type ci12Writers struct {
 
 func newCI12Writers(app, worker *pgxpool.Pool, tenant uuid.UUID, key string, ids []uuid.UUID, cadence time.Duration) *ci12Writers {
 	return &ci12Writers{app: app, worker: worker, tenant: tenant, key: key, ids: ids, cadence: cadence,
-		pipe: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}}, entitytypes.Store{}, pipeline.NoopSink{},
+		pipe: pipeline.New(authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}, entitytypes.Store{}, pipeline.NoopSink{},
 			pipeline.PoolRunner{Pool: worker}, pipeline.SystemClock{}),
 		stopCh: make(chan struct{})}
 }

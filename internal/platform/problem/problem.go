@@ -76,7 +76,9 @@ const (
 	FieldNotReady      Code = "field_not_ready"
 	// ADR-006 D8, D12 (P7-04): publish refusals for the field-index registry.
 	IndexQuotaExceeded Code = "index_quota_exceeded"
-	FieldIndexBusy     Code = "field_index_busy"
+	// ADR-015 D12 (TICK-1465): a definition with categories while NAVA_CATEGORIES_ENABLED is off.
+	CategoriesNotEnabled Code = "categories_not_enabled"
+	FieldIndexBusy       Code = "field_index_busy"
 	// ADR-006-A3 A3-2 (TICK-1218): the operator promotes a bool or array
 	// field; only scalar num, text and ts fields take a slot.
 	FieldNotPromotable Code = "field_not_promotable"
@@ -130,7 +132,7 @@ func Codes() []Code {
 		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
-		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable,
+		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable, CategoriesNotEnabled,
 		NumberFormatExists, NumberFormatPrefixRequired, NumberFormatInvalid, NumberingTemplatesUnavailable, InvalidTimeZone, InvalidDisplayName, ThemeInvalid, ThemeContrast, InvalidTenantLimits, InvalidFieldIndexChange,
 		NumberFormatOverlap, NumberFormatNotFound, NumberSpaceExhausted, MaskConflictsNumberFormat,
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,

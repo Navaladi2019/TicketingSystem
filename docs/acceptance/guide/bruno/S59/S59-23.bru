@@ -1,0 +1,52 @@
+meta {
+  name: S59.23 Step 4: remove the mask (so the folder can run again)
+  type: http
+  seq: 23
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/category_incident/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1465-s59-{{s59_run}}-acl2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": [],
+    "masks": []
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
+  const cats = (extra) => ({ format: 1, field: 'category', items: {
+    hardware: { properties: { device_model: { type: 'string', title: 'Device model', 'x-nava-filterable': true }, serial_number: { type: 'string', title: 'Serial number' } }, required: ['device_model'] },
+    software: { properties: { app_name: { type: 'string', title: 'App name' } }, required: ['app_name'] },
+    ...(extra || {}) } });
+  const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', additionalProperties: false,
+    required: ['short_description', 'state'], properties: {
+      short_description: { type: 'string', minLength: 1, maxLength: 160 },
+      state: { type: 'string', enum: ['new', 'closed'], default: 'new' },
+      category: { type: 'string', title: 'Category', enum: ['hardware', 'software', 'network'] } } };
+  const def = (categories) => ({ schema, fixed_columns: { state: 'state' },
+    states: { initial: 'new', states: ['new', 'closed'], transitions: [{ from: 'new', to: 'closed' }] }, ...(categories ? { categories } : {}) });
+
+  const tok = bru.getVar('admin_a_token');
+  const g = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/category_incident/access'), method: 'GET', headers: { Authorization: 'Bearer ' + tok } });
+  req.setHeader('If-Match', g.status === 200 ? g.headers.etag : 'W/"0"');
+  const users = [bru.getVar('s59_admin'), bru.getVar('s59_alice')];
+  const rules = [{ id: 's59-users', ops: ['read', 'write'], who: { users } }];
+  req.setBody({ rules, masks: [] });
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

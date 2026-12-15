@@ -3,21 +3,46 @@ title: "The console: the platform's web app"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007]
-stories: [S46, S47, S48, S57, S58, S76]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7]
+stories: [S46, S47, S48, S49, S57, S58, S76]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
 tests: [TestCSPIsExact, TestEveryResponseCarriesSecurityHeaders, TestIndexIsNoCacheAndCarriesTheMeta, TestHashedAssetsAreImmutable, TestConfigJSON, TestFallbackAndMissingFiles, TestReservedPrefixesAreNeverTheShell, TestHandlerFailsWithoutAValidBundle, TestConsoleIsServedByNavaCore, TestListPrincipalsResolvesOwnTenantOnly, TestCapabilitiesEqualAuthzForEveryMaskFixtureField, TestCapabilitiesOpsFollowTheRules, TestGetMeDisplayName, TestMeTenantDisplayName, TestMyTimeZoneSetClearAndRead, TestMyTimeZoneRefusals, TestMyTimeZoneCompareAndSetRace, TestMyTimeZoneCrossTenant, TestMyTimeZoneIntegrationPrincipal, TestListGroupsTenantAdminSeesOwnLiveGroups, TestListGroupsTruncatesAt1000, TestListGroupsRefusals, TestListGroupsNeedsAnEnabledClient]
 ---
 
-Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). S49 (admin) follows.
+Delivered by [S46](../stories/s46.md) (story PR #1198). The portal's screens are [S47](../stories/s47.md) ([The requester portal](console-portal.md)). The workspace is [S48](../stories/s48.md) ([The fulfiller workspace](console-workspace.md)). The admin area is [S49](../stories/s49.md) ([The admin console](console-admin.md)), on its story branch until it is accepted.
 
 ## In plain words
 
-The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal and S48 the workspace; the admin area is still empty. The side menu shows only the areas your role may use.
+The console is the platform's own web app. It is one single-page app with three areas: a **portal** where requesters raise and follow tickets, a **workspace** where fulfillers work them, and an **admin** area. S46 built what every screen stands on: sign-in, the shell (header, side menu, account menu), the shared states (not found, forbidden, signed out, update available, offline), and three small API reads the screens need. S47 fills the portal, S48 the workspace and S49 the admin area. The side menu shows only the areas your role may use.
 
 There is no separate web server. `nava-core`, the API service, serves the app from files built into its binary, on the same address as the API. The app talks only to the public API and to Keycloak.
+
+## What the first release has
+
+The console is Epic 26, planned in PLAN-014 ([plan-adr-013.md](../../../delivery/plan-adr-013.md)) as four stories. With S49 its first release (M1) is complete.
+
+| Story | What it brings | Page |
+|---|---|---|
+| [S46](../stories/s46.md) | Sign-in, the shell, the shared states | This page |
+| [S47](../stories/s47.md) | Requesters raise and follow tickets | [The requester portal](console-portal.md) |
+| [S48](../stories/s48.md) | Fulfillers work tickets to resolved | [The fulfiller workspace](console-workspace.md) |
+| [S49](../stories/s49.md) | Admins manage ticket types and access rules, ask why someone can see a ticket, and read and download the audit log | [The admin console](console-admin.md) |
+
+**Left out on purpose**, each with what would bring it back (PLAN-014, "The cut, said out loud"):
+
+| Not in the first release | Comes back when |
+|---|---|
+| Assigning a ticket to any person, people search, a group directory. [S76](../stories/s76.md) has since given tenant admins a picker of every group. | A tenant's workflow needs routing across groups |
+| Free-text ticket search; a dry run of an access change | The owner asks for either; each needs an API design first |
+| Diagnostics screens for tenants (ADR-013 D9) | A diagnostics endpoint a tenant may call, or a support case that needs a run history |
+| The screen that shows an AI run | S39 is accepted |
+| Approval and SLA views | Epic 20's first story is accepted |
+| Languages other than English | The first tenant that needs one, or M2 planning |
+| Live updates. An open ticket refreshes every 30 seconds and on focus instead. | No trigger set |
+
+Nothing that protects tenants or hidden fields was cut.
 
 ## What it is made of
 
@@ -81,7 +106,7 @@ S46 added three reads and a few `Me` fields. All run as `nava_app` in the caller
 
 - **`GET /api/v1/me`** gains `display_name` (the caller's name from the identity provider) and `tenant_display_name` (the tenant's name, ADR-013-E1). Both are nullable and never an email; both are read in the one statement `/me` already runs. A tenant with no name shows no tenant label at all.
 - **`GET /api/v1/principals?id=a,b,…`** (at most 100 ids) returns `{items: [{id, kind, display_name}]}` for the ids that resolve in the caller's tenant, sorted by id. Another tenant's id, an unknown id, a malformed id and a disabled principal are all simply absent. A removed principal or group still resolves, because records keep naming them. A service account comes back as `kind: "user"`. There is no search: `q`, `name`, `email`, `user` or `group` is `400`. It reads `principals` and `groups` only, never Keycloak. Any tenant user may resolve any same-tenant id it holds (AR-TICK-1366-01).
-- **`GET /api/v1/entity-types/{key}/capabilities`** answers for the caller only: `ops` lists each of `read`, `create`, `write`, `internal` the caller has on at least one record, and `readable`/`writable` list the schema properties the field masks leave open. It is computed by the same planner the record routes enforce (`authz.Ops`), so it changes no rule and returns no rule text. It is a hint for a screen: every record request is still authorized on its own row. No published ACL means no ops and no fields. An unknown key and another tenant's key give the same `404`.
+- **`GET /api/v1/entity-types/{key}/capabilities`** answers for the caller only: `ops` lists each of `read`, `create`, `write`, `internal` the caller has on at least one record, and `readable`/`writable` list the schema properties the field masks leave open; since ADR-010-A7 `writable` is also cut to what the caller's `write` policies list in `fields` (a caller with no `write` policy gets an empty list). It is computed by the same planner the record routes enforce (`authz.Ops`), so it changes no rule and returns no rule text. It is a hint for a screen: every record request is still authorized on its own row. No published ACL means no ops and no fields. An unknown key and another tenant's key give the same `404`.
 - **`GET`/`PUT /api/v1/tenant/settings/display-name`** (tenant admin only) read and set the tenant's display name. `PUT` takes `{display_name}`: a string sets it, `null` clears it. The value is NFC-normalised and trimmed, 1 to 128 code points, with no control, format, private-use or line-separator character and no `@` (also in its NFKC form). `If-Match` is required: missing or `*` is `428 if_match_required`, stale is `412 version_conflict`. `Idempotency-Key` is required too (at most 255 characters). A change writes one `tenant_setting` audit entry. See [Tenancy](../database/tenancy.md#display-name-and-versioned-settings-s46).
 - **`PUT /api/v1/tenant/settings/time-zone`** now requires `If-Match` as well (**breaking** for callers that did not send it), with the `ETag` from `GET`.
 
@@ -134,6 +159,7 @@ The design source is the private Stitch project [`Nava Platform — Unified UX`]
 |---|---|
 | The portal (S47), with its Stitch links | [The requester portal](console-portal.md#the-stitch-screens) |
 | The workspace (S48), with its Stitch links | [The fulfiller workspace](console-workspace.md#the-stitch-screens) |
+| The admin area (S49), with its Stitch links | [The admin console](console-admin.md#the-stitch-screens) |
 | The shell (S46): side menu, header, account menu with sign out and switch tenant | this page |
 | The door states (S46): signed out, session ended, no access, a failed callback, a token bound to several tenants. One centred 440 px card. | [Console sign-in](../security/13-console-sign-in.md) |
 | The shared states (S46): forbidden (403), not found (404), update available, offline or server error, `412` conflict, `field_not_ready` | this page |
@@ -169,7 +195,7 @@ The development realm allows `http://localhost:5173` as a web origin of `nava-we
 | Queue: search, counts, bulk select | `/drafts/queue` | Provisional, no ADR | No story yet: search is Epic 24 (G5), and there is no bulk API |
 | AI workflow suggestion | `/drafts/suggestion` | [ADR-012](../adr/adr-012.md): `suggest` autonomy, accept or reject | No story yet: ADR-012 |
 | Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
-| AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md) | TICK-1429 (change requests, `:evaluate`, groups) and TICK-1434 (the AI drafter) |
+| AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md); a policy's `fields` shows as "may write" ("may write: none" for an empty list), is kept when the draft is saved, and a change to it is classified as a change (ADR-010-A7 A7-9, TICK-1551) | TICK-1429 (change requests, `:evaluate`, groups) and TICK-1434 (the AI drafter) |
 | Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | TICK-1428 |
 
 ### Making a draft real
@@ -180,11 +206,11 @@ A screen depends only on the interface in `console/src/drafts/<name>/client.ts`.
 
 - `internal/consolebundle`: the exact CSP, the headers on every response, cache rules, `config.json`, the fallback, the reserved prefixes, and refusal of a bad bundle or a bad issuer. `TestConsoleIsServedByNavaCore` runs the same against the real binary on the stack.
 - The three reads: `internal/server/console_reads_integration_test.go` and the isolation suite's console paths (`internal/tenancy/isolation/console_paths.go`): tenant A aiming at tenant B gets nothing, with a forged tenant header too.
-- The browser: the guard suite in three engines (`console/e2e/guards.spec.ts`, [console-guards.md](../../../quality/console-guards.md)) and the masks canary ([ACL and masks on reads](../security/09-acl-masks-read.md#the-browser-canary-ci-c5-s46-story-branch)).
+- The browser: the guard suite in three engines (`console/e2e/guards.spec.ts`, [console-guards.md](../../../quality/console-guards.md)) and the masks canary ([ACL and masks on reads](../security/09-acl-masks-read.md#the-browser-canary-ci-c5)).
 
 ## Related
 
-- [The requester portal](console-portal.md), [The fulfiller workspace](console-workspace.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
+- [The requester portal](console-portal.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Console sign-in](../security/13-console-sign-in.md), [Design system](design-system.md), [nava-core](nava-core.md), [Keycloak](keycloak.md)
 - [ADR-013](../adr/adr-013.md), [ADR-013-E1](../adr/adr-013-e1.md), [ADR-013-A1](../adr/adr-013-a1.md)
 
 [Back to the system map](index.md)
