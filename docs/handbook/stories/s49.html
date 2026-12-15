@@ -173,11 +173,7 @@
 </table>
 <h2 id="how-to-try-it">How to try it</h2>
 <p>The kit is <a href="../../../docs/acceptance/S49/README.md"><code>docs/acceptance/S49/README.md</code></a>; <code>scripts/acceptance/s49.sh</code> runs it on a fresh stack. To look around by hand on a seeded stack, sign in as <code>admin@tenant-a.test</code> and choose <strong>Admin</strong>.</p>
-<p><strong>Not run yet.</strong> Two parts are open:</p>
-<ul>
-<li>The kit's explainer check (one yes, one no) is still a placeholder. It was waiting for <strong>Copy id</strong>, which is now merged.</li>
-<li>The kit must pass on a fresh stack before the story's verdict.</li>
-</ul>
+<p><strong>Not run yet on a fresh stack.</strong> That run comes with the story's verdict. The explainer check copies two people's ids from ticket histories and expects one <code>allow</code>, with its rule, and one <code>deny</code> (PR #1310).</p>
 <p>The canary walk does run on the real stack: every console screen and both export formats, in Chromium, Firefox and WebKit, green with the mask and red without it (TICK-1389, <a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/49270950731">CI run 49270950731</a>).</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>

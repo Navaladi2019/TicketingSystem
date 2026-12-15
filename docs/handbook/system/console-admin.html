@@ -97,7 +97,7 @@
 </tr>
 <tr>
 <td>Access rules</td>
-<td><code>getEntityTypeAccess</code>, <code>putEntityTypeAccess</code> with <code>If-Match</code>, <code>explainAccess</code></td>
+<td><code>getEntityType</code> for the fields and states, <code>getEntityTypeAccess</code>, <code>putEntityTypeAccess</code> with <code>If-Match</code>, <code>explainAccess</code>, <code>listPrincipals</code> for the names in rules and masks</td>
 </tr>
 <tr>
 <td>Audit log</td>
@@ -310,7 +310,7 @@
 <h2 id="audit-log">Audit log</h2>
 <p>Every change to tickets and to configuration, newest first, 50 at a time. Filter by domain (<code>record</code>, <code>config</code>, <code>audit</code>), by subject, or by "After seq #", which keeps only sealed entries above that number.</p>
 <p>Opening an entry shows who did it, when, its hash, and the change. <strong>Integrity</strong> reads <em>Sealed</em>, <em>Not sealed yet</em> or <em>Redacted</em> (<a href="../security/10-audit-chain.html">Audit chain</a>).</p>
-<p><strong>"hidden" appears only where the server sent <code>{&quot;redacted&quot;: ...}</code>.</strong> The server removes values the reader may not see before they leave it (<a href="../database/audit.html">Audit</a>), so the page has nothing to hide.</p>
+<p><strong>"hidden" appears only where the server sent <code>{&quot;redacted&quot;: ...}</code>.</strong> The server removes values the reader may not see before they leave it (<a href="../database/audit.html">Audit</a>), so the page has nothing to hide. One exception: the audit log shows work-note bodies to anyone who may read it, whether or not they may read work notes on the ticket (AR-S12-01). By default only admins may read it.</p>
 <h3 id="export">Export</h3>
 <table>
 <thead>
@@ -362,7 +362,7 @@
 <li>Check a file with <code>nava audit verify &lt;file&gt;</code> (<a href="../security/10-audit-chain.html">Audit chain</a>). Every export is itself an audit entry.</li>
 </ul>
 <h2 id="hidden-fields-on-these-screens">Hidden fields on these screens</h2>
-<p>The <a href="../security/09-acl-masks-read.html#the-browser-canary-ci-c5">browser canary</a> opens the Fields page, the audit log and both export formats as an admin the mask hides the field from, on the stub and on the real stack in three browsers. The other admin screens load no ticket data; <code>console/e2e/canary/routes.ts</code> lists each with its reason.</p>
+<p>The <a href="../security/09-acl-masks-read.html#the-browser-canary-ci-c5">browser canary</a> opens the Fields page, the audit log and both export formats as an admin the mask hides the field from: on the stub in Chromium, and on the real stack in Chromium, Firefox and WebKit. The other admin screens load no ticket data; <code>console/e2e/canary/routes.ts</code> lists each with its reason.</p>
 <h2 id="the-stitch-screens">The Stitch screens</h2>
 <p>The look comes from the Stitch project <code>Nava Platform — Unified UX</code>. It is private: you need to be signed in to an account that has access.</p>
 <table>

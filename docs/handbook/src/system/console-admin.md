@@ -45,7 +45,7 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 | New entity type | `createEntityType` |
 | One entity type | `getEntityType`; `getEntityTypeAccess` for the **Masked** tags; `getEntityTypeVersion` for each version you open; `listEntityTypeBackfillFailures` |
 | Edit fields | `getEntityType`, `publishEntityTypeVersion` with `If-Match` |
-| Access rules | `getEntityTypeAccess`, `putEntityTypeAccess` with `If-Match`, `explainAccess` |
+| Access rules | `getEntityType` for the fields and states, `getEntityTypeAccess`, `putEntityTypeAccess` with `If-Match`, `explainAccess`, `listPrincipals` for the names in rules and masks |
 | Audit log | `listAuditEntries`, `exportAuditEntries`, `listPrincipals` for names |
 
 <!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals -->
@@ -146,7 +146,7 @@ Every change to tickets and to configuration, newest first, 50 at a time. Filter
 
 Opening an entry shows who did it, when, its hash, and the change. **Integrity** reads *Sealed*, *Not sealed yet* or *Redacted* ([Audit chain](../security/10-audit-chain.md)).
 
-**"hidden" appears only where the server sent `{"redacted": ...}`.** The server removes values the reader may not see before they leave it ([Audit](../database/audit.md)), so the page has nothing to hide.
+**"hidden" appears only where the server sent `{"redacted": ...}`.** The server removes values the reader may not see before they leave it ([Audit](../database/audit.md)), so the page has nothing to hide. One exception: the audit log shows work-note bodies to anyone who may read it, whether or not they may read work notes on the ticket (AR-S12-01). By default only admins may read it.
 
 ### Export
 
@@ -183,7 +183,7 @@ sequenceDiagram
 
 ## Hidden fields on these screens
 
-The [browser canary](../security/09-acl-masks-read.md#the-browser-canary-ci-c5) opens the Fields page, the audit log and both export formats as an admin the mask hides the field from, on the stub and on the real stack in three browsers. The other admin screens load no ticket data; `console/e2e/canary/routes.ts` lists each with its reason.
+The [browser canary](../security/09-acl-masks-read.md#the-browser-canary-ci-c5) opens the Fields page, the audit log and both export formats as an admin the mask hides the field from: on the stub in Chromium, and on the real stack in Chromium, Firefox and WebKit. The other admin screens load no ticket data; `console/e2e/canary/routes.ts` lists each with its reason.
 
 ## The Stitch screens
 

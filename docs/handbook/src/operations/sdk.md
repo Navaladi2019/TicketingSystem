@@ -56,14 +56,14 @@ const client = createClient({ baseUrl: "http://127.0.0.1:18080", getToken: async
 
 ## Admin calls (S49)
 
-For tenant admins; anyone else gets a 403 `NavaProblem`. `audit.export` also works for members of the tenant's auditors group. The [admin console](../system/console-admin.md) is built on these.
+Most are for tenant admins only; anyone else gets a 403 `NavaProblem`. The exceptions are in the Notes column. `audit.export` also works for members of the tenant's auditors group. The [admin console](../system/console-admin.md) is built on these.
 
 | Call | Request | Notes |
 |---|---|---|
 | `entityTypes.create(body, { idempotencyKey })` | `POST /api/v1/entity-types` | the type and its version 1 |
 | `entityTypes.publish(key, body, { version, idempotencyKey })` | `POST /api/v1/entity-types/{key}/versions` | the next version; `version` is the one you read and goes in `If-Match`. A stale one is a 412 `VersionConflict` |
-| `entityTypes.version(key, n)` | `GET /api/v1/entity-types/{key}/versions/{n}` | one published version |
-| `entityTypes.backfillFailures(key, { cursor, limit })` | `GET /api/v1/entity-types/{key}/backfill/failures` | the records the newest backfill could not rewrite |
+| `entityTypes.version(key, n)` | `GET /api/v1/entity-types/{key}/versions/{n}` | one published version; open to any user of the tenant |
+| `entityTypes.backfillFailures(key, { cursor, limit })` | `GET /api/v1/entity-types/{key}/backfill/failures` | the records the newest backfill could not rewrite; a non-admin gets 404, not 403 |
 | `access.get(key)` | `GET /api/v1/entity-types/{key}/access` | the rules and masks; 404 when none were ever published |
 | `access.put(key, { rules, masks }, { version, idempotencyKey })` | `PUT /api/v1/entity-types/{key}/access` | `version` is the one you read, or `0` after a 404 |
 | `access.explain({ entity, record, user })` | `GET /api/v1/access/explain` | why that user can or cannot read that record |

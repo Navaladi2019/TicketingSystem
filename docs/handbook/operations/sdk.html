@@ -196,7 +196,7 @@ const client = createClient({ baseUrl: &quot;http://127.0.0.1:18080&quot;, getTo
 </table>
 <p><code>principals.list(ids)</code> returns display names for up to 100 ids (ids outside the caller's tenant are absent). <code>entityTypes.get(key)</code> (the published version) and <code>audit.listPage()</code> are there too. Attachments and the admin calls not listed <a href="#admin-calls-s49">below</a> are not in the v1 layer; the generated types for them are exported (<code>paths</code>, <code>components</code>, <code>operations</code>) and <code>createRawClient(baseUrl)</code> gives the raw generated client.</p>
 <h2 id="admin-calls-s49">Admin calls (S49)</h2>
-<p>For tenant admins; anyone else gets a 403 <code>NavaProblem</code>. <code>audit.export</code> also works for members of the tenant's auditors group. The <a href="../system/console-admin.html">admin console</a> is built on these.</p>
+<p>Most are for tenant admins only; anyone else gets a 403 <code>NavaProblem</code>. The exceptions are in the Notes column. <code>audit.export</code> also works for members of the tenant's auditors group. The <a href="../system/console-admin.html">admin console</a> is built on these.</p>
 <table>
 <thead>
 <tr>
@@ -219,12 +219,12 @@ const client = createClient({ baseUrl: &quot;http://127.0.0.1:18080&quot;, getTo
 <tr>
 <td><code>entityTypes.version(key, n)</code></td>
 <td><code>GET /api/v1/entity-types/{key}/versions/{n}</code></td>
-<td>one published version</td>
+<td>one published version; open to any user of the tenant</td>
 </tr>
 <tr>
 <td><code>entityTypes.backfillFailures(key, { cursor, limit })</code></td>
 <td><code>GET /api/v1/entity-types/{key}/backfill/failures</code></td>
-<td>the records the newest backfill could not rewrite</td>
+<td>the records the newest backfill could not rewrite; a non-admin gets 404, not 403</td>
 </tr>
 <tr>
 <td><code>access.get(key)</code></td>
