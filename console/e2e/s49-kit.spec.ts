@@ -181,3 +181,18 @@ test("AC5: someone who is not an administrator and opens an admin address sees t
   await shot(page, "ac5-denied")
   await guard.a11y(page, "AC5 denied")
 })
+
+// Run by s49.sh only while it holds acme's export lease (S49_LEASE_HELD=1), as a running export holds it.
+test("AC3: a second export while one runs says already running", async ({ guard }) => {
+  test.skip(process.env.S49_LEASE_HELD !== "1", "s49.sh holds the export lease for this test")
+  const { page } = guard
+  await origins(guard)
+  await signInRequester(page, ADMIN)
+  await page.goto("/admin/audit")
+  await expect(page.getByTestId("audit-table")).toBeVisible()
+  await page.getByRole("button", { name: "Export", exact: true }).click()
+  await page.getByRole("button", { name: "Download export" }).click()
+  await expect(page.getByRole("dialog")).toContainText("An export is already running for this tenant. Try again when it finishes.")
+  await shot(page, "ac3-export-already-running")
+  await guard.a11y(page, "AC3 export already running")
+})

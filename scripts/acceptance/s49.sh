@@ -46,6 +46,10 @@ curl -fsS -o /dev/null "$CORE/health/ready" || die "nava-core is not ready at $C
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 ADMIN=$(token admin@tenant-a.test dev-only-admin-a)
 [ "$(call "$ADMIN" POST /api/v1/records/incident "{\"data\":{\"short_description\":\"S49 kit $RUN\",\"state\":\"new\"}}")" = 201 ] || die "the admin could not create an incident: $(cat "$tmp/body")"
+A_RECORD=$(json "$tmp/body" j.id)
+A_REQUESTER=$(json "$tmp/body" j.data.requester)
+[ "$(call "$ADMIN" GET /api/v1/me)" = 200 ] || die "admin /me: $(cat "$tmp/body")"
+A_TENANT=$(json "$tmp/body" j.tenant_id)
 [ "$(call "$ADMIN" GET /api/v1/entity-types/incident/access)" = 200 ] || die "access policy: $(cat "$tmp/body")"
 ACCESS_VERSION=$(json "$tmp/body" j.version)
 node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(JSON.stringify({rules:j.rules,masks:j.masks??[]}))' "$tmp/body" >"$tmp/access.json"
@@ -58,11 +62,59 @@ case "$DOMAINS" in *config*record* | *record*config*) pass "AC3 api: domains $DO
 
 echo "== AC1, AC2, AC3, AC5 (browser): console/e2e/s49-kit.spec.ts"
 make --no-print-directory console-browsers CONSOLE_BROWSERS=chromium >/dev/null
-if (cd console && CONSOLE_URL="$CORE" npx playwright test --project s49-kit --reporter=list); then
+if (cd console && CONSOLE_URL="$CORE" npx playwright test --project s49-kit --grep-invert "already running" --reporter=list); then
 	pass "AC1, AC2, AC3, AC5 browser: screenshots in docs/acceptance/S49/evidence"
 else
 	fail "AC1, AC2, AC3, AC5 browser: see the Playwright output above"
 fi
+
+# AC3 "already running" on the real stack: the tenant's export lease is held the way a running export holds it
+# (audit_chain_head.export_lease_until in the future, internal/audit/export/lease.go), because a real export of a seeded
+# tenant finishes before a second request can start. The API and the screen are then asked for a second export.
+psql_su() { MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c "PGPASSWORD=\$(cat /run/pg_superuser_password) psql -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c \"$1\""; }
+echo "== AC3 (API, browser): a second export while one runs says already running"
+[ "$(psql_su "UPDATE audit_chain_head SET export_lease_until = now() + interval '10 minutes' WHERE tenant_id = '$A_TENANT' RETURNING 1")" = 1 ] || die "could not hold tenant A's export lease"
+FROM=$(node -e 'process.stdout.write(new Date(Date.now()-30*864e5).toISOString())')
+TO=$(node -e 'process.stdout.write(new Date().toISOString())')
+code=$(call "$ADMIN" GET "/api/v1/audit/entries:export?from=$FROM&to=$TO")
+if [ "$code" = 409 ] && grep -q export_in_progress "$tmp/body"; then pass "AC3 api: second export answered 409 export_in_progress"; else fail "AC3 api: second export answered $code $(cat "$tmp/body")"; fi
+if (cd console && CONSOLE_URL="$CORE" S49_LEASE_HELD=1 npx playwright test --project s49-kit --grep "already running" --reporter=list); then
+	pass "AC3 browser: already running shown (ac3-export-already-running.png)"
+else
+	fail "AC3 browser: already running, see the Playwright output above"
+fi
+psql_su "UPDATE audit_chain_head SET export_lease_until = NULL WHERE tenant_id = '$A_TENANT'" >/dev/null || die "could not release tenant A's export lease"
+
+# Cross-tenant (story-acceptance 2.3): tenant B's administrator cannot see or change acme's rules, explainer results
+# or audit export.
+echo "== isolation: tenant B's administrator against acme"
+node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "seeding admin@tenant-b.test failed"
+ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
+[ "$(call "$ADMIN_B" GET /api/v1/me)" = 200 ] || die "admin-b /me: $(cat "$tmp/body")"
+B_TENANT=$(json "$tmp/body" j.tenant_id)
+[ "$B_TENANT" != "$A_TENANT" ] && pass "isolation: admin-b is in tenant $B_TENANT, not acme $A_TENANT" || fail "isolation: admin-b resolves to acme"
+[ "$(call "$ADMIN" GET /api/v1/entity-types/incident/access)" = 200 ] || die "A access policy: $(cat "$tmp/body")"
+A_VERSION=$(json "$tmp/body" j.version)
+code=$(call "$ADMIN_B" GET "/api/v1/access/explain?entity=incident&record=$A_RECORD&user=$A_REQUESTER")
+[ "$code" = 404 ] && pass "isolation: explainer on acme's record and user answers 404 for admin-b" || fail "isolation: explainer answered $code $(cat "$tmp/body")"
+code=$(call "$ADMIN_B" GET "/api/v1/records/incident/$A_RECORD")
+[ "$code" = 404 ] && pass "isolation: acme's record answers 404 for admin-b" || fail "isolation: acme's record answered $code"
+[ "$(call "$ADMIN_B" GET /api/v1/entity-types/incident/access)" = 200 ] || die "B access policy: $(cat "$tmp/body")"
+B_VERSION=$(json "$tmp/body" j.version)
+node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(JSON.stringify({rules:j.rules,masks:j.masks??[]}))' "$tmp/body" >"$tmp/access-b.json"
+# B saves with acme's current version as If-Match: it must not touch acme's policy (B's own version decides).
+code=$(call "$ADMIN_B" PUT /api/v1/entity-types/incident/access "$(cat "$tmp/access-b.json")" "W/\"$A_VERSION\"")
+echo "isolation: admin-b PUT with acme's version $A_VERSION (B is at $B_VERSION) answered $code"
+code=$(call "$ADMIN_B" PUT /api/v1/entity-types/incident/access "$(cat "$tmp/access-b.json")" "W/\"$B_VERSION\"")
+[ "$code" = 200 ] || fail "isolation: admin-b could not save its own policy: $code $(cat "$tmp/body")"
+[ "$(call "$ADMIN" GET /api/v1/entity-types/incident/access)" = 200 ] || die "A access policy: $(cat "$tmp/body")"
+[ "$(json "$tmp/body" j.version)" = "$A_VERSION" ] && pass "isolation: acme's policy still at version $A_VERSION after admin-b's saves" || fail "isolation: acme's policy moved to $(json "$tmp/body" j.version)"
+[ "$(call "$ADMIN_B" GET "/api/v1/audit/entries?limit=100")" = 200 ] || die "B audit entries: $(cat "$tmp/body")"
+if grep -q -e "$A_RECORD" -e "$A_TENANT" "$tmp/body"; then fail "isolation: admin-b's audit log names acme's record or tenant"; else pass "isolation: admin-b's audit log has no acme record or tenant id"; fi
+code=$(call "$ADMIN_B" GET "/api/v1/audit/entries:export?from=$FROM&to=$TO")
+if [ "$code" != 200 ]; then fail "isolation: admin-b export answered $code $(cat "$tmp/body")"
+elif grep -q -e "$A_RECORD" -e "$A_TENANT" -e "S49 kit $RUN" "$tmp/body"; then fail "isolation: admin-b's export carries acme data"
+else pass "isolation: admin-b's 31-day export ($(wc -c <"$tmp/body") bytes) has no acme record, tenant id or text"; fi
 
 echo "== AC4: the canary walk with every console screen and the export download"
 if (cd console && npx vite build >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
