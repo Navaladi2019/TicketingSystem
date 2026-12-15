@@ -6,7 +6,7 @@
 #   7 audit insert         8 key claim     9 outbox insert
 #   sh gen.sh <strategy> <condition>
 # strategy:  fixed | round_robin | least_open
-# condition: none | <exists|count>_<1|2>_<src|tgt>
+# condition: none | <exists|count|countcap>_<1|2>_<src|tgt>
 #   exists/count of records reached over `linked`, 1 or 2 links deep, from
 #   the step's record as the source (src) or the target (tgt) of the first
 #   link: type A, then type B. The far record must be open.
@@ -64,7 +64,12 @@ else
         where="l1.tenant_id = :t::uuid AND l1.$near = :rid::uuid AND l1.link_type = 'A' AND r.state = 'open'"
     fi
     echo "-- 4. Condition: linked $kind, $depth deep, the record as the $end end."
-    if [ "$kind" = exists ]; then
+    if [ "$kind" = countcap ]; then
+        # Candidate fix: `count` compared with a constant (here >= 10) stops
+        # at 11 rows. Exact for 1 deep (one link per pair); 2 deep counts paths.
+        echo "SELECT count(*) AS cond FROM (SELECT 1 FROM $from
+  WHERE $where LIMIT 11) c \\gset"
+    elif [ "$kind" = exists ]; then
         echo "SELECT CASE WHEN EXISTS (SELECT 1 FROM $from
   WHERE $where) THEN 1 ELSE 0 END AS cond \\gset"
     else

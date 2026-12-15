@@ -17,6 +17,7 @@
 #   explain  EXPLAIN (ANALYZE, BUFFERS) of every statement (explain.sql)
 #   cells    the scored pgbench cells (CPU slot only)
 #   rr50     round_robin, 50 clients on one cursor (CPU slot only)
+#   capped   candidate fix: linked count with a constant bound (CPU slot only)
 #   sweep    a sweep day of due records, side table and promoted slot
 #   publish  link type cardinality change and removal, rolled back
 # Without a CPU slot run only: SP2_N=20000 sh bench/adr019-sp2/run.sh
@@ -226,6 +227,21 @@ cell() { # cell <label> <script> <k> [team] [-D ...]: warm-up, then one scored r
     tps=$(echo "$res" | sed -n 's/^tps = \([0-9.]*\).*/\1/p')
     fails=$(echo "$res" | sed -n 's/^number of failed transactions: \([0-9]*\).*/\1/p')
     echo "RESULT cell=\"$label\" tenant=$k p95_ms=$p95 tps=$tps failed=${fails:-0}"
+}
+
+capped() { # candidate: count compared with a constant stops at N+1 rows
+    for d in 1 2; do for e in src tgt; do gen fixed "countcap_${d}_$e"; done; done
+    big_n=$(count 1)
+    for r in $(seq 1 "$repeats"); do
+        for k in 1 2; do for d in 1 2; do for e in src tgt; do
+            cell "linked countcap ${d} ${e}" "fixed-countcap_${d}_$e" "$k"
+        done; done; done
+        for d in 1 2; do
+            cell "hub linked countcap ${d} src" "fixed-countcap_${d}_src" 1 3 -D pick=1
+            cell "hub linked countcap ${d} tgt" "fixed-countcap_${d}_tgt" 1 3 -D pick="$big_n"
+        done
+        echo "### capped repeat $r done"
+    done
 }
 
 rr50() {
