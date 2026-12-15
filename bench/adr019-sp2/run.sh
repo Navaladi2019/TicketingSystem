@@ -11,7 +11,8 @@
 #
 # Steps (default: setup seed check explain publish):
 #   setup    container, roles, migrations, annex DDL and indexes
-#   seed     SP2_N records (default 800000), VACUUM ANALYZE, sizes
+#   seed     SP2_N records (default 800000), VACUUM ANALYZE, sizes, and a copy
+#            (nava_seed) that every repeat of cells and split starts from
 #   check    correctness: one key writes once; 50 clients on one cursor take
 #            no position twice; tenant A's step never touches B's rows
 #   explain  EXPLAIN (ANALYZE, BUFFERS) of every statement (explain.sql)
@@ -93,6 +94,22 @@ seed() {
     super "VACUUM (ANALYZE);"
     super "CHECKPOINT;"
     sql pgadmin -f /bench/sizes.sql
+    admin "DROP DATABASE IF EXISTS nava_seed" "CREATE DATABASE nava_seed TEMPLATE nava STRATEGY file_copy"
+}
+
+admin() { for a_q in "$@"; do docker exec "$pg" psql -X -q -v ON_ERROR_STOP=1 -U pgadmin -d postgres -c "$a_q"; done; }
+
+# The cells reassign open records (to person 61 and team 3), so a repeat that
+# follows another sees a different shape. Every repeat starts from the seed.
+restore() {
+    admin "DROP DATABASE IF EXISTS nava WITH (FORCE)" "CREATE DATABASE nava OWNER nava_migrator TEMPLATE nava_seed STRATEGY file_copy" \
+        "GRANT CONNECT ON DATABASE nava TO nava_worker, nava_app" "ALTER DATABASE nava SET jit = off" "CHECKPOINT"
+    probe
+}
+
+# A fixed CPU task and the disk's flush, so a throttled or busy host shows.
+probe() {
+    echo "PROBE cpu_ms=$(docker exec "$pg" psql -X -At -U pgadmin -d postgres -c 'SET max_parallel_workers_per_gather = 0' -c '\timing on' -c 'SELECT sum(i) FROM generate_series(1, 5000000) i' | sed -n 's/^Time: \([0-9.]*\).*/\1/p') fdatasync_us=$(docker exec "$pg" sh -c 'pg_test_fsync -s 1 -f /var/lib/postgresql/data/probe.tmp | grep -m 1 -E "^ +fdatasync +[0-9]"' | awk '{print $(NF-1)}')"
 }
 
 # bench <script> <clients> <seconds|0 with -t> <tenant number> [-D ...]: the large
@@ -203,6 +220,7 @@ cells() {
     for c in exists count; do for d in 1 2; do for e in src tgt; do gen fixed "${c}_${d}_$e"; done; done; done
     big_n=$(count 1)
     for r in $(seq 1 "$repeats"); do
+        restore
         for k in 1 2; do
             cell "fixed" fixed-none "$k"
             cell "round_robin" round_robin-none "$k"
@@ -241,10 +259,14 @@ one() { # like cell, with one client
 split() { # reported, not scored: lock queues apart from query cost, and the candidate fixes
     gen fixed none
     gen round_robin_own none
-    super "INSERT INTO assignment_cursor SELECT tid, 'rr_own' || c, 0 FROM sp2_tenant, generate_series(0, 49) c ON CONFLICT DO NOTHING" >/dev/null
+    OWN="INSERT INTO assignment_cursor SELECT tid, 'rr_own' || c, 0 FROM sp2_tenant, generate_series(0, 49) c ON CONFLICT DO NOTHING"
+    gen least_open none
     for c in exists count countcap existsnone walkcap; do for d in 1 2; do for e in src tgt; do gen fixed "${c}_${d}_$e"; done; done; done
     big_n=$(count 1)
     for r in $(seq 1 "$repeats"); do
+        restore
+        super "$OWN" >/dev/null
+        for g in 1 2 3; do one "least_open team$g, 1 client" least_open-none 1 "$g"; done
         for k in 1 2; do cell "round_robin, a rule per client" round_robin_own-none "$k"; done
         cell "fixed, 8 clients on one ordinary record" fixed-none 1 3 -D pick=17
         one "fixed, 1 client" fixed-none 1 3
@@ -280,6 +302,8 @@ publish() {
     sql pgadmin -f /bench/publish.sql
 }
 
+# Two runs in one container share its CPU, its rows and /tmp/sp2.*.
+if docker exec "$pg" pgrep pgbench >/dev/null 2>&1; then echo "pgbench already runs in $pg" >&2; exit 1; fi
 [ $# -eq 0 ] && set -- setup seed check explain publish
 mkdir -p bin "$(dirname "$out")"
 {
