@@ -5,11 +5,13 @@
 #   4 condition            5 choice        6 record update
 #   7 audit insert         8 key claim     9 outbox insert
 #   sh gen.sh <strategy> <condition>
-# strategy:  fixed | round_robin | least_open
-# condition: none | <exists|count|countcap>_<1|2>_<src|tgt>
+# strategy:  fixed | round_robin | round_robin_own (a rule per client) | least_open
+# condition: none | <exists|count|countcap|existsnone|walkcap>_<1|2>_<src|tgt>
 #   exists/count of records reached over `linked`, 1 or 2 links deep, from
 #   the step's record as the source (src) or the target (tgt) of the first
-#   link: type A, then type B. The far record must be open.
+#   link: type A, then type B. The far record must be open. existsnone and
+#   walkcap: no far record matches, the worst case; walkcap reads at most
+#   1,000 links per level (candidate).
 # pgbench variables (-D): t tenant id, k tenant number, n its record count,
 # team the rule's team id, rule the cursor key, assignee the fixed choice,
 # wfbase and wfrand (key = wf:<wfbase + random * wfrand>:rules; wfrand=0
@@ -17,6 +19,8 @@
 set -eu
 strategy=$1
 cond=$2
+rule=:rule
+if [ "$strategy" = round_robin_own ]; then strategy=round_robin; rule="'rr_own' || :client_id::text"; fi
 
 cat <<'EOF'
 \set wf :wfbase + random(1, 1000000000000) * :wfrand
@@ -32,7 +36,7 @@ SELECT count(*) AS done FROM record_write_keys
 \if :done = 0
 EOF
 
-if [ "$strategy" = round_robin ]; then cat <<'EOF'
+if [ "$strategy" = round_robin ]; then sed "s/:rule/$rule/" <<'EOF'
 -- 2. Cursor lock, before any record lock.
 SELECT next_position AS pos FROM assignment_cursor WHERE tenant_id = :t::uuid AND rule_key = :rule FOR UPDATE \gset
 EOF
@@ -69,6 +73,18 @@ else
         # at 11 rows. Exact for 1 deep (one link per pair); 2 deep counts paths.
         echo "SELECT count(*) AS cond FROM (SELECT 1 FROM $from
   WHERE $where LIMIT 11) c \\gset"
+    elif [ "$kind" = existsnone ]; then
+        echo "SELECT CASE WHEN EXISTS (SELECT 1 FROM $from
+  WHERE $(echo "$where" | sed "s/'open'/'no such state'/")) THEN 1 ELSE 0 END AS cond \\gset"
+    elif [ "$kind" = walkcap ]; then
+        # Candidate fix: a bound on the links read. The 1,001st link is the
+        # signal that the bound was passed; what the step then does is a
+        # design decision.
+        walk="SELECT $far AS id FROM record_links WHERE tenant_id = :t::uuid AND $near = :rid::uuid AND link_type = 'A' LIMIT 1001"
+        [ "$depth" = 1 ] || walk="SELECT l2.$far AS id FROM ($walk) l1 JOIN record_links l2
+      ON l2.tenant_id = :t::uuid AND l2.$near = l1.id AND l2.link_type = 'B' LIMIT 1001"
+        echo "SELECT count(*) AS cond FROM ($walk) w
+  JOIN records r ON r.tenant_id = :t::uuid AND r.id = w.id AND r.state = 'no such state' \\gset"
     elif [ "$kind" = exists ]; then
         echo "SELECT CASE WHEN EXISTS (SELECT 1 FROM $from
   WHERE $where) THEN 1 ELSE 0 END AS cond \\gset"
@@ -86,7 +102,7 @@ fixed)
 SELECT :assignee::text AS assignee \gset
 EOF
     ;;
-round_robin) cat <<'EOF'
+round_robin) sed "s/:rule/$rule/" <<'EOF'
 -- 5. Choice: round_robin, position pos among the team's live members by id.
 SELECT m.principal_id AS assignee FROM (
     SELECT gm.principal_id, row_number() OVER (ORDER BY gm.principal_id) - 1 AS rn, count(*) OVER () AS cnt

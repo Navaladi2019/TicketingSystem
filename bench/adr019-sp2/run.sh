@@ -17,7 +17,8 @@
 #   explain  EXPLAIN (ANALYZE, BUFFERS) of every statement (explain.sql)
 #   cells    the scored pgbench cells (CPU slot only)
 #   rr50     round_robin, 50 clients on one cursor (CPU slot only)
-#   capped   candidate fix: linked count with a constant bound (CPU slot only)
+#   split    reported: one client, a rule per client, and the candidate fixes
+#            for hubs (countcap, walkcap) (CPU slot only)
 #   sweep    a sweep day of due records, side table and promoted slot
 #   publish  link type cardinality change and removal, rolled back
 # Without a CPU slot run only: SP2_N=20000 sh bench/adr019-sp2/run.sh
@@ -98,12 +99,13 @@ seed() {
 # tenant is 1, a small one 2. Runs as nava_worker over the socket, prepared
 # statements (pgx's default), latency of every transaction logged.
 bench() {
-    script=$1; c=$2; s=$3; k=$4; shift 4
-    t=$(tid "$k")
-    dur="-T $s"; [ "$s" = 0 ] && dur=""
+    # Names of their own: the callers loop over c, s and k.
+    b_script=$1; b_clients=$2; b_secs=$3; b_k=$4; shift 4
+    b_t=$(tid "$b_k")
+    dur="-T $b_secs"; [ "$b_secs" = 0 ] && dur=""
     # shellcheck disable=SC2086
-    docker exec -i -e PGDATABASE=nava "$pg" pgbench -n -M prepared -U nava_worker -c "$c" -j "$c" $dur \
-        -f "/bench/gen/$script.pgb" -D t="$t" -D k="$k" -D n="$(count "$k")" \
+    docker exec -i -e PGDATABASE=nava "$pg" pgbench -n -M prepared -U nava_worker -c "$b_clients" -j "$b_clients" $dur \
+        -f "/bench/gen/$b_script.pgb" -D t="$b_t" -D k="$b_k" -D n="$(count "$b_k")" \
         -D wfbase=0 -D wfrand=1 -D pick=0 "$@"
 }
 
@@ -220,27 +222,37 @@ cells() {
 cell() { # cell <label> <script> <k> [team] [-D ...]: warm-up, then one scored run
     label=$1; script=$2; k=$3; g=${4:-3}; shift 3; [ $# -gt 0 ] && shift
     # shellcheck disable=SC2046
-    bench "$script" "$clients" "$warm" "$k" $(cellargs "$k" "$g") "$@" >/dev/null 2>&1
+    bench "$script" "$clients" "$warm" "$k" $(cellargs "$k" "$g") "$@" >/dev/null 2>&1 || echo "WARN warm-up of \"$label\" tenant=$k exited non-zero"
     # shellcheck disable=SC2046
-    res=$(bench "$script" "$clients" "$secs" "$k" $(cellargs "$k" "$g") "$@" --log --log-prefix=/tmp/sp2 2>&1)
+    # A client that hits an error aborts and pgbench exits non-zero: record it
+    # on the RESULT line (with the first error) rather than stop the run.
+    res=$(bench "$script" "$clients" "$secs" "$k" $(cellargs "$k" "$g") "$@" --log --log-prefix=/tmp/sp2 2>&1) || true
     p95=$(docker exec "$pg" sh -c 'cat /tmp/sp2.* | awk "{print \$3}" | sort -n | awk "{a[NR]=\$1} END {i=int(NR*0.95+0.999); printf \"%.2f\", a[i]/1000}"; rm -f /tmp/sp2.*')
     tps=$(echo "$res" | sed -n 's/^tps = \([0-9.]*\).*/\1/p')
     fails=$(echo "$res" | sed -n 's/^number of failed transactions: \([0-9]*\).*/\1/p')
-    echo "RESULT cell=\"$label\" tenant=$k p95_ms=$p95 tps=$tps failed=${fails:-0}"
+    err=$(echo "$res" | grep -m 1 'ERROR' | cut -c1-200 || true)
+    echo "RESULT cell=\"$label\" tenant=$k p95_ms=$p95 tps=$tps failed=${fails:-0}${err:+ error=\"$err\"}"
 }
 
-capped() { # candidate: count compared with a constant stops at N+1 rows
-    for d in 1 2; do for e in src tgt; do gen fixed "countcap_${d}_$e"; done; done
+one() { # like cell, with one client
+    keep=$clients; clients=1; cell "$@"; clients=$keep
+}
+
+split() { # reported, not scored: lock queues apart from query cost, and the candidate fixes
+    gen fixed none
+    gen round_robin_own none
+    super "INSERT INTO assignment_cursor SELECT tid, 'rr_own' || c, 0 FROM sp2_tenant, generate_series(0, 49) c ON CONFLICT DO NOTHING" >/dev/null
+    for c in exists count countcap existsnone walkcap; do for d in 1 2; do for e in src tgt; do gen fixed "${c}_${d}_$e"; done; done; done
     big_n=$(count 1)
     for r in $(seq 1 "$repeats"); do
-        for k in 1 2; do for d in 1 2; do for e in src tgt; do
-            cell "linked countcap ${d} ${e}" "fixed-countcap_${d}_$e" "$k"
-        done; done; done
-        for d in 1 2; do
-            cell "hub linked countcap ${d} src" "fixed-countcap_${d}_src" 1 3 -D pick=1
-            cell "hub linked countcap ${d} tgt" "fixed-countcap_${d}_tgt" 1 3 -D pick="$big_n"
-        done
-        echo "### capped repeat $r done"
+        for k in 1 2; do cell "round_robin, a rule per client" round_robin_own-none "$k"; done
+        cell "fixed, 8 clients on one ordinary record" fixed-none 1 3 -D pick=17
+        one "fixed, 1 client" fixed-none 1 3
+        for c in exists count countcap existsnone walkcap; do for d in 1 2; do
+            one "hub $c $d src, 1 client" "fixed-${c}_${d}_src" 1 3 -D pick=1
+            one "hub $c $d tgt, 1 client" "fixed-${c}_${d}_tgt" 1 3 -D pick="$big_n"
+        done; done
+        echo "### split repeat $r done"
     done
 }
 
@@ -248,7 +260,7 @@ rr50() {
     gen round_robin none
     for k in 1 2; do
         # shellcheck disable=SC2046
-        res=$(bench round_robin-none 50 "$secs" "$k" $(cellargs "$k" 3) --log --log-prefix=/tmp/sp2 2>&1)
+        res=$(bench round_robin-none 50 "$secs" "$k" $(cellargs "$k" 3) --log --log-prefix=/tmp/sp2 2>&1) || true
         p95=$(docker exec "$pg" sh -c 'cat /tmp/sp2.* | awk "{print \$3}" | sort -n | awk "{a[NR]=\$1} END {i=int(NR*0.95+0.999); printf \"%.2f\", a[i]/1000}"; rm -f /tmp/sp2.*')
         echo "RESULT cell=\"round_robin 50 clients one cursor\" tenant=$k p95_ms=$p95 tps=$(echo "$res" | sed -n 's/^tps = \([0-9.]*\).*/\1/p')"
     done

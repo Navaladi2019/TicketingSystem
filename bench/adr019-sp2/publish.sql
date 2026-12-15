@@ -12,7 +12,7 @@
 \timing off
 SELECT md5('t1')::uuid AS t1, md5('t2')::uuid AS t2 \gset
 
-\echo === plan of the foreign key's check (ri_triggers.c), per type and tenant
+\echo === plan of the foreign key check (ri_triggers.c), per type and tenant
 SET max_parallel_workers_per_gather = 0;
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, SUMMARY ON)
 SELECT 1 FROM ONLY record_links x WHERE tenant_id = :'t1' AND link_type = 'A' AND single_source = false AND single_target = false FOR KEY SHARE OF x;
