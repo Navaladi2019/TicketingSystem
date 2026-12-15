@@ -70,6 +70,14 @@ lists CANARY-V again) and the ticket (CANARY-V in the details, the conversation 
 its own; the details must not name the masked field). The type picker (`/portal/raise`) is left out on purpose: it lists type names
 and carries no record data, so it cannot show CANARY-V, and the walk's positive control would fail it.
 
+## Types with categories (S60)
+
+The Raise form, New ticket and the ticket page are also walked on a type with categories (screens named
+`categories: ...`), with the canary in the category field `secret`: once with that field masked, once with the
+category masked. `Canary.hidden` lists the field names that must be in no API response and nowhere on the page; the
+entity-type response is configuration, as `schema` is, and is exempt. Each variant has its own red path. These run on
+the stub stack; the real-stack check of the same masks is `category-stack.spec.ts` (AC5).
+
 ## The test-only route
 
 The first registered screen is the test-only route `/__canary/$type/$id`

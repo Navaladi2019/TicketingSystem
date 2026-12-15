@@ -1,7 +1,7 @@
 // The portal's form, drawn from an entity type's JSON Schema by @nava/forms-core (ADR-013 D1): which control
 // a property gets, its options, and the SHOW/HIDE rules. Only properties the caller may write are offered.
 import * as React from "react"
-import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, unsupportedRequired, type JsonSchema, type Kind, type Scalar } from "@nava/forms-core"
+import { categoryChoices, categoryFieldKeys, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, unsupportedRequired, type Categories, type JsonSchema, type Kind, type Scalar } from "@nava/forms-core"
 import { Button, Input, Label, Textarea } from "@nava/ui"
 
 import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
@@ -16,6 +16,8 @@ interface Field {
   kind: Kind
   label: string
   required: boolean
+  /** Readable but not writable (a type with categories): drawn disabled, never blocks the save. */
+  disabled?: boolean
 }
 
 export const labelOfProperty = (key: string, schema: JsonSchema): string => (typeof schema.title === "string" && schema.title.trim() !== "" ? schema.title : key)
@@ -58,6 +60,28 @@ export function hasUnsupportedRequired(schema: JsonSchema, writable?: readonly s
   const drawn = new Set(fieldsOf(schema, 0, writable, groups).map((f) => f.key))
   const required = Array.isArray(schema.required) ? schema.required.filter((r): r is string => typeof r === "string") : []
   return missing.length > 0 || required.some((r) => !drawn.has(r) && (!writable || writable.includes(r)))
+}
+
+/**
+ * The fields of a type with categories (ADR-015 D11): readable ones only, those not writable drawn disabled, the
+ * required marks and the selector's choices following the selected category, category fields after the shared ones.
+ */
+export function categoryFieldsOf(schema: JsonSchema, categories: Categories, readable: readonly string[], writable: readonly string[] | undefined, selected: unknown, groups?: readonly GroupChoice[]): Field[] {
+  const all = fieldsOf(schema, 0, undefined, groups)
+  const own = requiredNames(schema, categories, selected)
+  const cat = categoryFieldKeys(schema, categories)
+  const drawn = all
+    .filter((f) => readable.includes(f.key))
+    .map((f): Field => {
+      let out: Field = { ...f, required: own.includes(f.key), ...(writable && !writable.includes(f.key) ? { disabled: true } : {}) }
+      if (f.key === categories.field) {
+        const opts = categoryChoices(optionsOf(f.schema) ?? [], categories)
+        const { enum: _drop, ...rest } = f.schema
+        out = { ...out, schema: { ...rest, oneOf: opts.map((o) => ({ const: o.value, title: o.label })) } }
+      }
+      return out
+    })
+  return [...drawn.filter((f) => !cat.has(f.key)), ...drawn.filter((f) => cat.has(f.key))]
 }
 
 const isEmpty = (v: unknown) => v === undefined || v === null || v === ""
@@ -109,7 +133,7 @@ export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
   const out: Values = {}
   for (const f of fields) {
     const v = normalized(f, values[f.key])
-    if (!visible(f, fields, values)) continue
+    if (f.disabled || !visible(f, fields, values)) continue
     if (f.kind === "object") {
       const inner = toData(fieldsOf(f.schema, 1), (values[f.key] as Values) ?? {}, zone)
       if (Object.keys(inner).length > 0) out[f.key] = inner
@@ -129,7 +153,7 @@ export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
 export function missingRequired(fields: Field[], values: Values, base = ""): string[] {
   const out: string[] = []
   for (const f of fields) {
-    if (!visible(f, fields, values)) continue
+    if (f.disabled || !visible(f, fields, values)) continue
     const v = values[f.key]
     if (f.kind === "object") out.push(...missingRequired(fieldsOf(f.schema, 1), (v as Values) ?? {}, `${base}/${f.key}`))
     // A required checkbox only means "present": false is a value, so it never blocks.
@@ -162,7 +186,7 @@ interface FieldViewProps {
 
 function FieldControl({ field, id, value, error, onChange }: FieldViewProps) {
   const t = useT()
-  const common = { id, "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${id}-error` : undefined, "aria-required": field.required || undefined }
+  const common = { id, disabled: field.disabled || undefined, "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${id}-error` : undefined, "aria-required": field.required || undefined }
   const text = typeof value === "string" || typeof value === "number" ? String(value) : ""
   switch (field.kind) {
     case "textarea":
@@ -238,6 +262,9 @@ export interface SchemaFormProps {
   schema: JsonSchema
   /** Top-level properties the caller may write (capabilities.writable); undefined offers all of them. */
   writable?: readonly string[]
+  /** Type with categories (ADR-015 D11): the form follows the selected category; `readable` hides, `writable` disables. */
+  categories?: Categories
+  readable?: readonly string[]
   /** The caller's own groups: when given, a writable assignment group is a choice among them. */
   groups?: readonly GroupChoice[]
   submitting: boolean
@@ -249,11 +276,18 @@ export interface SchemaFormProps {
   onEdit?: () => void
 }
 
-export function SchemaForm({ schema, writable, groups, submitting, serverErrors = {}, onSubmit, onCancel, onEdit }: SchemaFormProps) {
+export function SchemaForm({ schema, writable, categories, readable, groups, submitting, serverErrors = {}, onSubmit, onCancel, onEdit }: SchemaFormProps) {
   const t = useT()
   const { zone } = useDisplayTimeZone()
-  const fields = React.useMemo(() => fieldsOf(schema, 0, writable, groups), [schema, writable, groups])
-  const [values, setValues] = React.useState<Values>(() => defaultsOf(fields, zone))
+  const catMode = categories !== undefined && readable !== undefined
+  const initial = React.useMemo(() => defaultsOf(fieldsOf(schema, 0, undefined, groups), zone), [])
+  const [values, setValues] = React.useState<Values>(initial)
+  const selected = categories ? values[categories.field] : undefined
+  const fields = React.useMemo(
+    () => (catMode ? categoryFieldsOf(schema, categories, readable, writable, selected, groups) : fieldsOf(schema, 0, writable, groups)),
+    [catMode, schema, categories, readable, writable, selected, groups],
+  )
+  const [announce, setAnnounce] = React.useState("")
   const [clientErrors, setClientErrors] = React.useState<Record<string, string>>({})
   const summary = React.useRef<HTMLParagraphElement>(null)
   const errors = { ...serverErrors, ...clientErrors }
@@ -285,11 +319,22 @@ export function SchemaForm({ schema, writable, groups, submitting, serverErrors 
         errors={errors}
         base=""
         onChange={(k, v) => {
+          if (catMode && k === categories.field) {
+            const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals)).map((f) => f.label)
+            const before = names(values)
+            const after = names({ ...values, [k]: v })
+            const added = after.filter((n) => !before.includes(n))
+            const gone = before.filter((n) => !after.includes(n))
+            setAnnounce([added.length ? t("form.category.shown", { fields: added.join(", ") }) : "", gone.length ? t("form.category.hidden", { fields: gone.join(", ") }) : ""].filter(Boolean).join(" "))
+          }
           setValues((prev) => ({ ...prev, [k]: v }))
           setClientErrors({})
           onEdit?.()
         }}
       />
+      <div role="status" aria-live="polite" className="sr-only" data-testid="category-live">
+        {announce}
+      </div>
       <div className="flex gap-3">
         <Button type="submit" disabled={submitting} aria-disabled={submitting}>
           {submitting ? t("portal.raise.submitting") : t("portal.raise.submit")}

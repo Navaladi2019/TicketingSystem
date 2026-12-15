@@ -1,0 +1,209 @@
+// TICK-1467, S60, ADR-015 D11: the Raise form and the ticket page follow the category.
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { page } from "vitest/browser"
+import { focusManager } from "@tanstack/react-query"
+import { NavaProblem } from "@nava/sdk"
+
+import { fakeApi, INCIDENT_SCHEMA, rec, renderApp, axeViolations, type FakeType } from "./harness"
+
+vi.mock("~/auth/session", async (orig) => ({ ...(await orig<typeof import("~/auth/session")>()), signIn: vi.fn(), signOut: vi.fn(), switchTenant: vi.fn(), expireSession: vi.fn() }))
+afterEach(() => focusManager.setFocused(undefined))
+
+const show = (v: string) => ({ "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: [v] } } })
+const BASE = {
+  ...INCIDENT_SCHEMA,
+  required: ["short_description"],
+  properties: { short_description: INCIDENT_SCHEMA.properties.short_description, category: { type: "string", title: "Category", enum: ["hardware", "software", "legacy"] } },
+}
+const FORM = {
+  ...BASE,
+  properties: { ...BASE.properties, device_model: { type: "string", title: "Device model", ...show("hardware") }, app_name: { type: "string", title: "App name", ...show("software") } },
+}
+const CATEGORIES = { format: 1, field: "category", items: { hardware: { required: ["device_model"] }, software: {}, legacy: { retired: true } } }
+const ALL = ["short_description", "category", "device_model", "app_name"]
+const type = (o: Partial<FakeType> = {}): FakeType => ({ key: "incident", name: "Incident", ops: ["read", "create", "write"], writable: ALL, readable: ALL, schema: BASE, form_schema: FORM, categories: CATEGORIES, ...o })
+const lab = (name: string) => page.getByLabelText(new RegExp(`^${name}`))
+const labels = () => [...document.querySelectorAll("label")].map((l) => l.textContent ?? "")
+const choose = async (label: string, value: string) => {
+  const el = lab(label).element() as HTMLSelectElement
+  await lab(label).selectOptions(value)
+  return el
+}
+
+describe("Raise form with categories", () => {
+  it("picking Hardware shows a required Device model after the shared fields; focus and live region", async () => {
+    const { api } = fakeApi({ types: [type()] })
+    await renderApp(api, "/portal/raise/incident")
+    await expect.element(lab("Category")).toBeVisible()
+    expect(labels().join("|")).not.toContain("Device model")
+    const sel = lab("Category")
+    ;(sel.element() as HTMLElement).focus()
+    await sel.selectOptions("hardware")
+    await expect.element(lab("Device model")).toBeVisible()
+    expect(document.activeElement).toBe(sel.element())
+    expect(document.querySelector('[data-testid="category-live"]')?.textContent).toContain("Device model")
+    // retired categories are not offered on create
+    expect([...(sel.element() as HTMLSelectElement).options].map((o) => o.value)).not.toContain("legacy")
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it("Hardware without Device model blocks the save; Software sends no device_model", async () => {
+    const { api, calls } = fakeApi({ types: [type()] })
+    await renderApp(api, "/portal/raise/incident")
+    await lab("Short description").fill("Laptop")
+    await choose("Category", "hardware")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Fix the 1 field marked below.")
+    expect(calls.create).toHaveLength(0)
+    await lab("Device model").fill("X1")
+    await choose("Category", "software")
+    expect(labels().join("|")).not.toContain("Device model")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create).toHaveLength(1)
+    expect(calls.create[0]?.data).toEqual({ short_description: "Laptop", category: "software" })
+  })
+
+  it("a field readable but not writable is drawn disabled and never blocks; an unreadable one is absent", async () => {
+    const { api, calls } = fakeApi({ types: [type({ writable: ["short_description", "category"], readable: ["short_description", "category", "device_model"] })] })
+    await renderApp(api, "/portal/raise/incident")
+    await lab("Short description").fill("Laptop")
+    await choose("Category", "hardware")
+    await expect.element(lab("Device model")).toBeDisabled()
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.poll(() => calls.create).toHaveLength(1)
+    expect(calls.create[0]?.data).toEqual({ short_description: "Laptop", category: "hardware" })
+  })
+
+  it("a masked Category hides the selector and every category field", async () => {
+    const { api } = fakeApi({ types: [type({ readable: ["short_description", "device_model", "app_name"] })] })
+    await renderApp(api, "/portal/raise/incident")
+    await expect.element(lab("Short description")).toBeVisible()
+    expect(labels().join("|")).not.toMatch(/Category|Device model|App name/)
+  })
+
+  it("a 422 on a field not drawn shows in the summary without its name", async () => {
+    const { api } = fakeApi({ types: [type()] })
+    api.records.create = async () => {
+      throw new NavaProblem({ status: 422, code: "validation_failed", title: "x", detail: "", fields: [{ pointer: "/data/secret_thing", message: "no" }] } as never)
+    }
+    await renderApp(api, "/portal/raise/incident")
+    await lab("Short description").fill("Laptop")
+    await page.getByRole("button", { name: "Submit request" }).click()
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Fix the 1 field marked below.")
+    expect(document.body.textContent).not.toContain("secret_thing")
+  })
+
+  it("a type without form_schema draws as before", async () => {
+    const { api } = fakeApi({ types: [type({ form_schema: undefined as never, categories: undefined as never })] })
+    await renderApp(api, "/portal/raise/incident")
+    await expect.element(lab("Short description")).toBeVisible()
+    expect(labels().join("|")).not.toContain("Device model")
+  })
+})
+
+describe("Ticket page with categories", () => {
+  const URL1 = "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001"
+  it("shows the saved category's fields only, with the set-aside note and the label from form_schema", async () => {
+    const { api } = fakeApi({ types: [type({ ops: ["read", "create", "write", "internal"] })], records: [rec(1, { short_description: "A", category: "hardware", device_model: "X1", app_name: "Old" })] })
+    await renderApp(api, URL1)
+    await expect.element(lab("Device model")).toHaveValue("X1")
+    expect(labels().join("|")).not.toContain("App name")
+    expect(document.querySelector('[data-testid="category-help"]')?.textContent).toContain("puts this category's fields aside")
+  })
+
+  it("a retired saved category stays editable and is offered; with x-nava-immutable the category is locked", async () => {
+    const t = type({ ops: ["read", "create", "write", "internal"] })
+    const r = rec(1, { short_description: "A", category: "legacy" })
+    const open = fakeApi({ types: [t], records: [r] })
+    await renderApp(open.api, URL1)
+    const sel = lab("Category")
+    await expect.element(sel).toBeEnabled()
+    expect([...(sel.element() as HTMLSelectElement).options].map((o) => o.textContent)).toContain("legacy (Retired)")
+  })
+
+  it("x-nava-immutable on a saved ticket with a category disables it, with the reason and no set-aside note", async () => {
+    const base = { ...BASE, properties: { ...BASE.properties, category: { ...BASE.properties.category, "x-nava-immutable": true } } }
+    const { api } = fakeApi({ types: [type({ schema: base, form_schema: { ...FORM, properties: { ...FORM.properties, category: base.properties.category } }, ops: ["read", "create", "write", "internal"] })], records: [rec(1, { short_description: "A", category: "hardware" })] })
+    await renderApp(api, URL1)
+    await expect.element(lab("Category")).toBeDisabled()
+    expect(document.querySelector('[data-testid="category-help"]')?.textContent).toBe("The category can't be changed after it is set.")
+  })
+
+  it("changing the category sends only the category", async () => {
+    const { api, calls } = fakeApi({ types: [type({ ops: ["read", "create", "write", "internal"] })], records: [rec(1, { short_description: "A", category: "hardware", device_model: "X1" })] })
+    await renderApp(api, URL1)
+    await choose("Category", "software")
+    await expect.poll(() => calls.update).toHaveLength(1)
+    expect(calls.update[0]?.patch).toEqual({ category: "software" })
+  })
+})
+
+// ADR-015 D4: a category's required field is enforced on a category change, so the change is refused until it is filled in.
+describe("Ticket page: a category change the server refuses", () => {
+  const URL1 = "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001"
+  const NEEDS_APP = { ...CATEGORIES, items: { ...CATEGORIES.items, software: { required: ["app_name"] } } }
+  const problem = (pointer: string, rule: string, code = "validation_failed") => new NavaProblem({ status: 422, code, title: "x", detail: "", fields: [{ pointer, rule }] })
+  const setup = async (refuse: (patch: Record<string, unknown>) => NavaProblem | undefined, t = type({ ops: ["read", "create", "write", "internal"], categories: NEEDS_APP })) => {
+    const saved = rec(1, { short_description: "A", category: "hardware", device_model: "X1" })
+    const { api, calls } = fakeApi({
+      types: [t],
+      records: [saved],
+      update: async (patch) => {
+        const refused = refuse(patch)
+        if (refused) throw refused
+        return { ...saved, version: 2, data: { short_description: "A", ...patch } }
+      },
+    })
+    await renderApp(api, URL1)
+    await expect.element(lab("Category")).toBeEnabled()
+    return { calls }
+  }
+  const needsApp = (patch: Record<string, unknown>) => (patch.category === "software" && !patch.app_name ? problem("/data/app_name", "required") : undefined)
+
+  it("draws the new category's fields with the error on the field, then saves category and field together", async () => {
+    const { calls } = await setup(needsApp)
+    const sel = lab("Category")
+    ;(sel.element() as HTMLElement).focus()
+    await sel.selectOptions("software")
+    await expect.element(lab("App name")).toHaveAttribute("aria-invalid", "true")
+    await expect.element(page.getByText("This field is required.")).toBeVisible()
+    await expect.element(sel).toHaveValue("software")
+    expect(labels().join("|")).not.toContain("Device model")
+    expect(document.activeElement).toBe(sel.element())
+    await expect.poll(() => document.querySelector('[data-testid="category-live"]')?.textContent).toContain("App name")
+    expect(document.body.textContent).not.toContain("The change was not saved")
+    await lab("App name").fill("Mail")
+    ;(lab("App name").element() as HTMLElement).blur()
+    await expect.poll(() => calls.update).toHaveLength(2)
+    expect(calls.update[1]?.patch).toEqual({ category: "software", app_name: "Mail" })
+    await expect.poll(() => document.querySelector('[data-testid="ticket-toast"]')?.textContent).toContain("Saved")
+    await expect.element(lab("App name")).not.toHaveAttribute("aria-invalid")
+  })
+
+  it("choosing the saved category again drops the refused change and sends nothing", async () => {
+    const { calls } = await setup(needsApp)
+    await choose("Category", "software")
+    await expect.element(lab("App name")).toBeVisible()
+    await choose("Category", "hardware")
+    await expect.element(lab("Device model")).toHaveValue("X1")
+    expect(labels().join("|")).not.toContain("App name")
+    expect(calls.update).toHaveLength(1)
+    expect(document.body.textContent).not.toContain("This field is required.")
+  })
+
+  it("an error on a field not drawn goes to the summary without its name", async () => {
+    await setup(() => problem("/data/secret_thing", "required"))
+    await choose("Category", "software")
+    await expect.element(page.getByRole("alert")).toHaveTextContent("The change was not saved. Try again.")
+    expect(document.body.textContent).not.toContain("secret_thing")
+    await expect.element(lab("Category")).toHaveValue("hardware")
+  })
+
+  it("a 422 field_immutable shows on the category field", async () => {
+    await setup(() => problem("/data/category", "immutable", "field_immutable"))
+    await choose("Category", "software")
+    await expect.element(lab("Category")).toHaveAttribute("aria-invalid", "true")
+    await expect.element(page.getByText("The category can't be changed after it is set.")).toBeVisible()
+    await expect.element(lab("Category")).toHaveValue("hardware")
+  })
+})
