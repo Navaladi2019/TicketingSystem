@@ -137,6 +137,7 @@ After each candidate repeat: every claimed position distinct, the cursor equal t
 - **Correctness,** at 20,000 and 800,000 records: one key run twice writes once; 50 clients on one cursor took 1,000 distinct positions, 5 per person; tenant 1's step left tenant 2's rows unchanged.
 - **Plans at 20,000:** one whole-tenant read found and fixed. `least_open` read 37,399 pages (59 ms); with `records_assignee_state (tenant_id, assignee_id, state)` 461 pages (3.2 ms). The index is 6 MB at 800,000 records. Its write cost was not measured.
 - **Not used:** a first run on mains stopped in repeat 2 of 3 and had no restore between repeats. It misses the same cells, plus the small tenant's teams of 10 and 50 on two-repeat medians of 56 and 60 ms. A second run was on battery at about 30% clock and overlapped another, so it was discarded.
+- **Sweep driver changed after its timed run:** it now opens transactions with `tenancy.InTenantTx`, as the lint gate requires; the statements are the same, but the page read is no longer `REPEATABLE READ`. Checked at 20,000 records only: 250 due, 250 fired, 5 ms a record, and a second sweep fires nothing.
 - **Not measured:** the Go activity itself (the SQL runs from `pgbench` over a local socket, so the network to the database is not included), and the counter's cost on other write paths.
 
 Reproduce: `sh bench/adr019-sp2/run.sh setup seed check sweep cells rr50 publish split fixes`. Raw lines: [results.txt](results.txt). Plans: [plans.md](plans.md).

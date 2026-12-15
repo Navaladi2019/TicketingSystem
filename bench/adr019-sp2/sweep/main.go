@@ -1,7 +1,7 @@
 // Command sweep is SP-2's (TICK-1583) stand-in for one date.sweep activity
 // (ADR-019 D11, annex 2, TICK-1577 section 5), one worker, no workflow runs:
-// it reads pages of 500 due records in a REPEATABLE READ read-only
-// transaction, and settles each record in its own READ COMMITTED transaction
+// it reads pages of 500 due records, and settles each record, each in its own
+// tenancy.InTenantTx transaction
 // (record lock, re-read of the date and the definition's version, the fired
 // row, the ClaimRootStart claim and the outbox row). It prints the time per
 // page and per record. Spike code: P19-04 builds the real one.
@@ -21,6 +21,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // The page read: the field's state and storage, then up to 500 due records
@@ -94,12 +97,12 @@ func main() {
 }
 
 func run(ctx context.Context, a args) error {
-	conn, err := pgx.Connect(ctx, a.dsn)
+	pool, err := pgxpool.New(ctx, a.dsn+" pool_max_conns=1")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close(ctx) }()
-	ids, err := lookupIDs(ctx, conn, a)
+	defer pool.Close()
+	ids, err := lookupIDs(ctx, pool, a)
 	if err != nil {
 		return err
 	}
@@ -112,7 +115,7 @@ func run(ctx context.Context, a args) error {
 	start := time.Now()
 	for {
 		t0 := time.Now()
-		page, err := readPage(ctx, conn, a, ids, last)
+		page, err := readPage(ctx, pool, a, ids, last)
 		if err != nil {
 			return err
 		}
@@ -122,7 +125,7 @@ func run(ctx context.Context, a args) error {
 		}
 		for _, d := range page {
 			t1 := time.Now()
-			ok, err := settle(ctx, conn, a, ids, d)
+			ok, err := settle(ctx, pool, a, ids, d)
 			if err != nil {
 				return fmt.Errorf("record %s: %w", d.id, err)
 			}
@@ -146,28 +149,28 @@ type ids struct {
 	tenant, field, definition, entity uuid.UUID
 }
 
-func lookupIDs(ctx context.Context, conn *pgx.Conn, a args) (ids, error) {
+func lookupIDs(ctx context.Context, pool *pgxpool.Pool, a args) (ids, error) {
 	var x ids
 	name := "end"
 	if a.storage == "slot" {
 		name = "renew"
 	}
 	q := `SELECT md5('t' || $1::int)::uuid, md5($1::int || '/f/' || $2)::uuid, md5($1::int || '/wd/' || $2)::uuid, md5($1::int || '/ed')::uuid`
-	err := conn.QueryRow(ctx, q, a.k, name).Scan(&x.tenant, &x.field, &x.definition, &x.entity)
+	err := pool.QueryRow(ctx, q, a.k, name).Scan(&x.tenant, &x.field, &x.definition, &x.entity)
 	return x, err
 }
 
-func readPage(ctx context.Context, conn *pgx.Conn, a args, x ids, last due) ([]due, error) {
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, x.tenant.String()); err != nil {
-		return nil, err
-	}
+func readPage(ctx context.Context, pool *pgxpool.Pool, a args, x ids, last due) (page []due, err error) {
+	err = tenancy.InTenantTx(ctx, pool, x.tenant, func(tx pgx.Tx) error {
+		page, err = pageIn(ctx, tx, a, x, last)
+		return err
+	})
+	return page, err
+}
+
+func pageIn(ctx context.Context, tx pgx.Tx, a args, x ids, last due) ([]due, error) {
 	var state, storage string
-	if err = tx.QueryRow(ctx, fieldSQL, x.tenant, x.field).Scan(&state, &storage); err != nil {
+	if err := tx.QueryRow(ctx, fieldSQL, x.tenant, x.field).Scan(&state, &storage); err != nil {
 		return nil, fmt.Errorf("field: %w", err)
 	}
 	if storage != a.storage || (state != "ready" && state != "promoting" && state != "demoting") {
@@ -181,30 +184,27 @@ func readPage(ctx context.Context, conn *pgx.Conn, a args, x ids, last due) ([]d
 	if err != nil {
 		return nil, err
 	}
-	page, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 		var d due
 		return d, r.Scan(&d.id, &d.value)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return page, tx.Commit(ctx)
 }
 
 // settle fires one record in its own transaction. It returns false when the
 // record is no longer due.
-func settle(ctx context.Context, conn *pgx.Conn, a args, x ids, d due) (bool, error) {
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, x.tenant.String()); err != nil {
-		return false, err
-	}
+func settle(ctx context.Context, pool *pgxpool.Pool, a args, x ids, d due) (fired bool, err error) {
+	err = tenancy.InTenantTx(ctx, pool, x.tenant, func(tx pgx.Tx) error {
+		fired, err = settleIn(ctx, tx, a, x, d)
+		return err
+	})
+	return fired, err
+}
+
+func settleIn(ctx context.Context, tx pgx.Tx, a args, x ids, d due) (bool, error) {
 	var depth *int16
 	var version int64
-	if err = tx.QueryRow(ctx, lockSQL, d.id, x.tenant).Scan(&depth, &version); err != nil {
+	err := tx.QueryRow(ctx, lockSQL, d.id, x.tenant).Scan(&depth, &version)
+	if err != nil {
 		return false, fmt.Errorf("lock: %w", err)
 	}
 	var now *time.Time
@@ -214,7 +214,7 @@ func settle(ctx context.Context, conn *pgx.Conn, a args, x ids, d due) (bool, er
 		err = tx.QueryRow(ctx, reSide, x.tenant, d.id, x.field).Scan(&now)
 	}
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (now == nil || !now.Equal(d.value))) {
-		return false, tx.Commit(ctx)
+		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("re-read: %w", err)
@@ -239,7 +239,7 @@ func settle(ctx context.Context, conn *pgx.Conn, a args, x ids, d due) (bool, er
 	if err != nil {
 		return false, fmt.Errorf("outbox: %w", err)
 	}
-	return true, tx.Commit(ctx)
+	return true, nil
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
