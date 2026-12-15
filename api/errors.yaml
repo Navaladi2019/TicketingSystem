@@ -139,7 +139,7 @@ codes:
   - code: masked_field
     status: 400
     title: Masked field
-    detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you. See errors for the field.
+    detail: The query filters, sorts, counts or aggregates on a field the entity type's access policy hides from you, or the access decision you asked to explain tests such a field. See errors for the field, when the request named it.
   - code: field_not_writable
     status: 422
     title: Field not writable
