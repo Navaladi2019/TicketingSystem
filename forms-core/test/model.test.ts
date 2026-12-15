@@ -63,7 +63,7 @@ test("schemaPointer maps /data, #/ and bare pointers to schema pointers", () => 
   assert.equal(schemaPointer("/amount"), "/amount");
 });
 
-import { categoryChoices, categoryFieldKeys, categoryLocked, createBody, editBody, errorTarget, formSchemaOf, parseCategories, requiredNames, visibleKeys } from "../src/index.ts";
+import { categoryChoices, categoryFieldKeys, categoryLocked, errorTarget, formSchemaOf, parseCategories, requiredNames } from "../src/index.ts";
 
 const rule = (v: string) => ({ "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: [v] } } });
 const formSchema = {
@@ -87,13 +87,9 @@ test("categories: parse, malformed, formSchemaOf", () => {
   assert.deepEqual(formSchemaOf(undefined), {});
 });
 
-test("categories: show, hide, malformed rule stays shown, category fields last", () => {
-  const ck = categoryFieldKeys(formSchema, cats);
-  assert.deepEqual([...ck].sort(), ["app_name", "device_model"]);
-  assert.deepEqual(visibleKeys(formSchema, { category: "hardware" }, ck), ["title", "category", "bad", "device_model"]);
-  assert.deepEqual(visibleKeys(formSchema, { category: "software" }, ck), ["title", "category", "bad", "app_name"]);
-  assert.deepEqual(visibleKeys(formSchema, { category: "nope" }, ck), ["title", "category", "bad"]);
-  assert.deepEqual(visibleKeys(formSchema, {}, ck), ["title", "category", "bad"]);
+test("categories: category field keys are those with a rule on the selector", () => {
+  assert.deepEqual([...categoryFieldKeys(formSchema, cats)].sort(), ["app_name", "device_model"]);
+  assert.deepEqual([...categoryFieldKeys(formSchema, undefined)], []);
 });
 
 test("categories: required per category", () => {
@@ -113,15 +109,6 @@ test("categories: retired is not offered unless saved; lock only with immutable 
   const open = { properties: { category: { type: "string" } } };
   assert.equal(categoryLocked(open, cats, "legacy"), false);
   assert.equal(categoryLocked(formSchema, undefined, "x"), false);
-});
-
-test("categories: what is sent", () => {
-  const values = { title: "t", device_model: "X1", app_name: "", note: "n" };
-  assert.deepEqual(createBody(["title", "device_model", "app_name"], ["title", "device_model"], values), { title: "t", device_model: "X1" });
-  assert.deepEqual(editBody(["title", "device_model"], undefined, new Set(["device_model"]), values), { device_model: "X1" });
-  assert.deepEqual(editBody(["title", "app_name"], undefined, new Set(["app_name"]), values), { app_name: null });
-  assert.deepEqual(editBody(["title", "device_model"], undefined, new Set(), values), {});
-  assert.deepEqual(editBody(["device_model"], ["title"], new Set(["device_model"]), values), {});
 });
 
 test("categories: 422 pointer on a drawn field or in the summary", () => {

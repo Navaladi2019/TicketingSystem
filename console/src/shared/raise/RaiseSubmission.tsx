@@ -85,6 +85,7 @@ export function RaiseSubmission({ type, onCreated, onCancel, signInPath, header,
       <SchemaForm
         schema={schema.data}
         {...(writable ? { writable } : {})}
+        // Missing capabilities draw no fields (fails closed): a masked field is never drawn by default.
         {...(form.data?.categories ? { categories: form.data.categories, readable: found.caps?.readable ?? [] } : {})}
         {...(groups ? { groups } : {})}
         submitting={create.isPending}

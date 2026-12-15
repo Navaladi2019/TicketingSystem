@@ -177,48 +177,6 @@ export function categoryLocked(schema: JsonSchema, categories: Categories | unde
   return isRecord(sel) && sel["x-nava-immutable"] === true && has;
 }
 
-/** Fields shown: shared first, then category fields (no layout), each dropped when its rule is false for `values`. */
-export function visibleKeys(schema: JsonSchema, values: Record<string, unknown>, categoryKeys: ReadonlySet<string> = new Set()): string[] {
-  const props = isRecord(schema.properties) ? schema.properties : {};
-  const keys = Object.keys(props).filter((k) => {
-    const p = props[k];
-    const r = isRecord(p) ? parseRule(p) : undefined;
-    return !r || ruleVisible(r, values[r.when.field]);
-  });
-  return [...keys.filter((k) => !categoryKeys.has(k)), ...keys.filter((k) => categoryKeys.has(k))];
-}
-
-/** Which fields a form draws: readable ones only (undefined `readable` = all); not-writable ones are drawn disabled. */
-export function drawnKeys(keys: string[], readable?: readonly string[]): string[] {
-  return readable ? keys.filter((k) => readable.includes(k)) : keys;
-}
-
-const blank = (v: unknown) => v === undefined || v === null || v === "";
-
-/** Create body: only drawn (visible, readable, writable) fields with a value. */
-export function createBody(drawn: readonly string[], writable: readonly string[] | undefined, values: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k of drawn) {
-    if (writable && !writable.includes(k)) continue;
-    if (!blank(values[k])) out[k] = values[k];
-  }
-  return out;
-}
-
-/**
- * Edit body: only drawn, writable fields the person touched. A touched field cleared sends `null`; an untouched one is
- * never sent, so the server restores a value it set aside (ADR-015 D5). A value typed, hidden and shown again before
- * saving is still in `touched`, so it is kept.
- */
-export function editBody(drawn: readonly string[], writable: readonly string[] | undefined, touched: ReadonlySet<string>, values: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k of drawn) {
-    if (!touched.has(k) || (writable && !writable.includes(k))) continue;
-    out[k] = blank(values[k]) ? null : values[k];
-  }
-  return out;
-}
-
 /** Where a 422 pointer's message goes: on the field when it is drawn, else in the summary (without the field's name). */
 export function errorTarget(pointer: string, drawn: ReadonlySet<string>): { kind: "field"; key: string } | { kind: "summary" } {
   const key = schemaPointer(pointer).split("/")[1] ?? "";

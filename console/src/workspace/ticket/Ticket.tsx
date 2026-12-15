@@ -166,7 +166,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
     }
     if (kind === "select" && opts) {
       return (
-        <select id={id} className={CONTROL} value={shown} {...invalid} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
+        <select id={id} className={CONTROL} value={shown} {...invalid} {...(help ? { "aria-describedby": shownError ? `${id}-help ${id}-error` : `${id}-help` } : {})} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
           {value === undefined || value === null ? <option value="" /> : null}
           {opts.map((o) => (
             <option key={String(o.value)} value={String(o.value)}>
