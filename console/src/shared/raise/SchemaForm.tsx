@@ -304,12 +304,16 @@ export function SchemaForm({ schema, writable, groups, submitting, serverErrors 
       return [p, t(hint ? `workspace.raise.refused.${reset ? "groupReset" : "groupOptional"}` : `${noun}.raise.refused.${reset ? "reset" : "optional"}`)]
     }),
   )
-  const errors = { ...serverErrors, ...refusedErrors, ...clientErrors }
+  // E5-3c: the summary counts only marked fields. A 422 that names none of them still needs a message.
+  const named = Object.entries(serverErrors)
+  const marked = named.filter(([p]) => shown.has(p))
+  const unplaced = named.length > 0 && marked.length === 0
+  const errors = { ...Object.fromEntries(marked), ...refusedErrors, ...clientErrors }
   const count = Object.keys(errors).length
 
   // Focus follows every submission (client errors) and every 422 (server errors), not a change in `count`.
   React.useEffect(() => {
-    if (count > 0 || banner) summary.current?.focus()
+    if (count > 0 || banner || unplaced) summary.current?.focus()
   }, [attempts, rejections])
 
   function submit(e: React.FormEvent) {
@@ -327,6 +331,11 @@ export function SchemaForm({ schema, writable, groups, submitting, serverErrors 
       {banner ? (
         <p ref={count > 0 ? undefined : summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
           {t(`${noun}.raise.refused.banner`)}
+        </p>
+      ) : null}
+      {unplaced ? (
+        <p ref={count > 0 ? undefined : summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+          {t("portal.raise.failed")}
         </p>
       ) : null}
       {count > 0 ? (

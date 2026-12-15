@@ -57,6 +57,29 @@ describe("field_not_writable in the portal", () => {
 })
 
 describe("any other 422", () => {
+  const invalid = (...pointers: string[]) => () => {
+    throw new NavaProblem({ status: 422, code: "validation_failed", title: "Invalid", detail: "", fields: pointers.map((pointer) => ({ pointer, rule: "maximum" })) })
+  }
+
+  it("counts only the fields the form shows", async () => {
+    const { api } = fakeApi({ ...portal, create: invalid("/data/priority", "/data/ghost") })
+    await renderApp(api, "/portal/raise/incident")
+    await page.getByLabelText(/Short description/).fill("x")
+    await submit()
+    await expect.element(page.getByText("Fix the 1 field marked below.")).toHaveFocus()
+    expect(document.querySelectorAll("[aria-invalid]")).toHaveLength(1)
+  })
+
+  it("shows the page-level failure when no error names a shown field", async () => {
+    const { api } = fakeApi({ ...portal, create: invalid("/data/ghost") })
+    await renderApp(api, "/portal/raise/incident")
+    await page.getByLabelText(/Short description/).fill("x")
+    await submit()
+    await expect.element(page.getByRole("alert").filter({ hasText: "The request could not be submitted." })).toHaveFocus()
+    expect(document.body.textContent).not.toContain("marked below")
+    expect(await axeViolations()).toEqual([])
+  })
+
   it("still moves focus to the error summary when the server's answer arrives", async () => {
     const { api } = fakeApi({
       ...portal,
