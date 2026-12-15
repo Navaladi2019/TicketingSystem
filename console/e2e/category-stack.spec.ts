@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 
-import { call, seedCategoryType, token, TYPE, USERS, userId, type User } from "./category/seed.ts"
+import { call, seedCategoryType, TENANT_B_USER, token, TYPE, USERS, userId, type User } from "./category/seed.ts"
 import { expect, test, type Guard } from "./guards/fixture.ts"
 import { countCreates } from "./portal/journey.ts"
 import { signInRequester } from "./portal/stack.ts"
@@ -144,10 +144,18 @@ for (const [name, user, hidden, labels] of [
     const made = await call(admin, "POST", RECORDS, { data: { short_description: `S60 masked ${Date.now()}`, category: "hardware", device_model: secret, requester: await userId(await token(user)) } })
     expect(made.status, made.text).toBe(201)
     // Read in the route handler, before the page can navigate away: a body read afterwards is gone.
+    // The type's capabilities are read too. Its definition (`GET /entity-types/{key}`: schema, form_schema, categories) is
+    // configuration, as `schema` is for every type, and is exempt: whether a masked user may get it is the security review's.
     const bodies: string[] = []
+    const capabilities: string[] = []
     await page.route("**/api/v1/records/**", async (route) => {
       const res = await route.fetch()
       bodies.push(await res.text())
+      await route.fulfill({ response: res })
+    })
+    await page.route(`**/api/v1/entity-types/${TYPE}/capabilities`, async (route) => {
+      const res = await route.fetch()
+      capabilities.push(await res.text())
       await route.fulfill({ response: res })
     })
     const check = async (where: string) => {
@@ -168,6 +176,11 @@ for (const [name, user, hidden, labels] of [
       await expect(category(page)).toHaveValue("hardware")
     }
     await check("raise form")
+    expect(capabilities.length, "the capabilities were read").toBeGreaterThan(0)
+    for (const body of capabilities) {
+      for (const key of hidden) expect(body, `capabilities name ${key}`).not.toContain(`"${key}"`)
+      expect(body, "the control: the shared fields are listed").toContain('"short_description"')
+    }
     await page.goto(`/portal/requests/${TYPE}/${(made.body as { id: string }).id}`)
     await expect(page.getByTestId("request-details")).toContainText("S60 masked") // the control: the ticket loaded
     await expect(page.getByTestId("request-history")).toBeVisible()
@@ -177,3 +190,20 @@ for (const [name, user, hidden, labels] of [
     await shot(page, `ac5-no-${hidden[0]}`)
   })
 }
+
+test("isolation: tenant B's user gets no such type, no form and no category field", async ({ guard }) => {
+  test.setTimeout(120_000)
+  const { page } = guard
+  const bob = await token(TENANT_B_USER)
+  const own = await call(bob, "GET", "/api/v1/entity-types/incident")
+  expect(own.status, "the control: tenant B has its own types").toBe(200)
+  const other = await call(bob, "GET", `/api/v1/entity-types/${TYPE}`)
+  expect(other.status, other.text).toBe(404)
+  await signIn(guard, TENANT_B_USER)
+  await page.goto(`/portal/raise/${TYPE}`)
+  await expect(page.getByTestId("raise-no-type").or(page.getByTestId("state-not-found"))).toBeVisible()
+  await expect(page.getByTestId("raise-form")).toHaveCount(0)
+  await expect(page.getByLabel(/^Short description/)).toHaveCount(0)
+  expect(await page.locator("main main").innerText()).not.toMatch(/Device model|App name|Category/)
+  await shot(page, "isolation-tenant-b")
+})

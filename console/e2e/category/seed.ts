@@ -16,6 +16,8 @@ export const USERS = {
   noCategory: { username: "requester-apac@tenant-a.test", password: "dev-only-requester-apac" },
   noDeviceModel: { username: "requester-germany@tenant-a.test", password: "dev-only-requester-germany" },
 }
+/** Tenant B's seeded user: the type is seeded on tenant A only. */
+export const TENANT_B_USER = { username: "bob@tenant-b.test", password: "dev-only-bob" }
 export type User = (typeof USERS)[keyof typeof USERS]
 
 export const BASE = env("CONSOLE_URL", "http://localhost:18080")

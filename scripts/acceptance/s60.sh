@@ -5,6 +5,7 @@
 #   setup    seed both tenants; console/e2e/category/seed.ts then publishes the type incident_by_category (prefix IBC)
 #   AC1-AC5  console/e2e/category-stack.spec.ts in Chromium with the HAR, storage and axe guards; screenshots into
 #            docs/acceptance/S60/evidence
+#   isolation  tenant B's user gets 404 for the type and no form (in the same spec)
 #   AC5      the CI-C5 canary walk of the same forms (console `canary` project; stub stack)
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh) whose nava-core embeds this

@@ -41,5 +41,6 @@ You should see `PASS` on every line and a closing `s60: PASS`. Screenshots go to
 | AC2 | Hardware without "Device model" is refused on that field, form and API; nothing is saved | the journey's first step, and the API test |
 | AC3 | A device model typed, then hidden by Software, is not sent | the portal test reads the POST body |
 | AC4 | A saved Hardware ticket to Software and back keeps its device model | the CI-C8 journey |
-| AC5 | A user who may not read Category, or "Device model", never gets them | the two AC5 tests (page and record responses), and the canary walk |
-| AC6 | The widget | the widget's tests (not this kit) |
+| AC5 | A user who may not read Category, or "Device model", gets no value, no label on the page, no key in any record response and none in the type's capabilities | the two AC5 tests, and the canary walk. The type's definition (`form_schema`, `categories`) is configuration, as `schema` is, and is not checked: whether a masked user may get it is for the security review |
+| AC6 | The widget | not this kit: `make widget-test` |
+| Isolation | Tenant B has no such type | `category-stack.spec.ts`: tenant B's `bob` gets 404 for the type and no form in the portal |
