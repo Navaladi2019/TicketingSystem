@@ -91,3 +91,42 @@ func TestCheckPolicyEntitiesRefusesOtherEntityType(t *testing.T) {
 		t.Errorf("same entity type: %v", got)
 	}
 }
+
+// P19-01 (ADR-019 D14): date.due and when parse everywhere, but publish
+// refuses them with not_available, before any database access (a nil tx
+// would panic), and lists both when both are there.
+func TestPublishRefusesDateDueAndWhenAsNotAvailable(t *testing.T) {
+	const when = `{"field":{"path":"/status","op":"eq","value":"active"}}`
+	body := func(trigger string) []byte {
+		return []byte(`{"format":"nava.workflow/v1","trigger":` + trigger + `,"start":"done","steps":[{"key":"done","type":"end"}]}`)
+	}
+	for _, tc := range []struct {
+		name, trigger string
+		want          []FieldError
+	}{
+		{"date.due", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"-P30D"}`,
+			[]FieldError{{"/trigger/on", RuleNotAvailable}}},
+		{"when on record.created", `{"on":"record.created","entity":"ticket","when":` + when + `}`,
+			[]FieldError{{"/trigger/when", RuleNotAvailable}}},
+		{"when on record.updated", `{"on":"record.updated","entity":"ticket","when":` + when + `}`,
+			[]FieldError{{"/trigger/when", RuleNotAvailable}}},
+		{"both", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P0D","when":` + when + `}`,
+			[]FieldError{{"/trigger/on", RuleNotAvailable}, {"/trigger/when", RuleNotAvailable}}},
+		// A malformed when is invalid, not not_available.
+		{"malformed when", `{"on":"record.created","entity":"ticket","when":{"cmp":{}}}`,
+			[]FieldError{{"/trigger/when/cmp", RuleInvalid}}},
+		{"malformed when on date.due", `{"on":"date.due","entity":"ticket","field":"end_date","offset":"P0D","when":{}}`,
+			[]FieldError{{"/trigger/when", RuleInvalid}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{Key: "renewal", PublishedBy: uuid.New(), Body: body(tc.trigger)})
+			inv, ok := errors.AsType[*InvalidError](err)
+			if !ok {
+				t.Fatalf("err = %v, want *InvalidError", err)
+			}
+			if !slices.Equal(inv.Fields, tc.want) {
+				t.Fatalf("Fields = %+v, want %+v", inv.Fields, tc.want)
+			}
+		})
+	}
+}

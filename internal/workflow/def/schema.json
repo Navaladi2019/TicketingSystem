@@ -9,13 +9,20 @@
   "properties": {
     "format": { "const": "nava.workflow/v1" },
     "trigger": {
+      "description": "What starts the workflow (ADR-019 D10, D11). when is optional on every trigger. date.due needs field (a top-level date property of the entity) and offset (whole days, within +-3650, checked by Parse); the record events refuse both.",
       "type": "object",
       "additionalProperties": false,
       "required": ["on", "entity"],
       "properties": {
-        "on": { "enum": ["record.created", "record.updated"] },
-        "entity": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$" }
-      }
+        "on": { "enum": ["record.created", "record.updated", "date.due"] },
+        "entity": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$" },
+        "when": { "$ref": "#/$defs/when" },
+        "field": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "offset": { "type": "string", "pattern": "^[+-]?P(0|[1-9][0-9]{0,3})D$" }
+      },
+      "if": { "properties": { "on": { "const": "date.due" } }, "required": ["on"] },
+      "then": { "required": ["field", "offset"] },
+      "else": { "properties": { "field": false, "offset": false } }
     },
     "start": { "$ref": "#/$defs/edge" },
     "steps": {
@@ -38,6 +45,11 @@
       "type": "string",
       "maxLength": 512,
       "pattern": "^(?:/(?:[^~/]|~[01])*)+$"
+    },
+    "when": {
+      "description": "A condition tree (ADR-019 D7) in the shape of ADR-010's expression tree: an object with exactly one of these keys. all and any hold 1 to 16 nodes, not holds one node, field is a leaf {path, op, value} with the meaning of a condition step. The shape and the limits (64 leaves, depth 8) are checked by condition.Parse in Go, which reports every problem.",
+      "type": "object",
+      "properties": { "all": true, "any": true, "not": true, "field": true }
     },
     "condition": {
       "type": "object",
