@@ -71,7 +71,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <p>We don't add a second automatic start to the ready-made contract example. It would start a renewal on every edit while the contract is active. A start that happens only once, when a condition <em>becomes</em> true, can be added if customers need it.</p>
 
 <h2>5. Keeping hidden records hidden</h2>
-<p>Some links lead to records a person may not see. If such a person were refused because of "too many links", they could work out that hidden ones exist. So for people, and for the AI, we first leave out every link they can't see and only then apply the limit of 1,000. There is a second limit, so that one request can't slow the system down for everyone: at most 20,000 links are read in total, hidden ones included. Past that the request is refused without a reason. Automatic rules have no person behind them, so they count every link, and only administrators see the reason.</p>
+<p>Some links lead to records a person may not see. If such a person were refused because of "too many links", they could work out that hidden ones exist. So for people, and for the AI, we first leave out every link they can't see and only then apply the limit of 1,000. There is a second limit, so that one request can't slow the system down for everyone: at most 20,000 links are read in total, hidden ones included. The second speed test may lower that number. Past that the request is refused without a reason. Automatic rules have no person behind them, so they count every link, and only administrators see the reason.</p>
 
 <h2>6. Options considered</h2>
 <table>
@@ -86,18 +86,18 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
 <tr><td>A burst still goes mostly to someone with clearly less work, such as a person just back from leave</td><td>It evens out as their count rises.</td><td>A customer reports it</td></tr>
 <tr><td>Two saves that change the same person's count wait for each other</td><td>Each wait lasts one save.</td><td>The second speed test</td></tr>
-<tr><td>A slow answer, or a refusal past 20,000 links, could hint that hidden links exist</td><td>The security reviewer rates it low: it concerns only a record the person can already open, and never shows which records are hidden.</td><td>The limit changes, or the second speed test misses its target</td></tr>
+<tr><td>A slow answer, or a refusal past the total limit, could hint that hidden links exist</td><td>The security reviewer rates it low: it concerns only a record the person can already open, and never shows which records are hidden.</td><td>The limit changes, or the second speed test misses its target</td></tr>
 <tr><td>One "take turns" rule handles about 100 assignments a second</td><td>More than that wait in line; none are lost.</td><td>A customer needs more</td></tr>
 </table>
 
 <h2>8. How it ships</h2>
-<p>These parts belong to releases that haven't been started, so no customer has to change over. Creating the count blocks all use of the records table while it is filled. The second speed test measures how long that takes.</p>
+<p>These parts belong to releases that haven't been started, so no customer has to change over. Creating the count blocks all use of the records table while it is filled. The second speed test measures how long that takes. If it is over 10 seconds, we do it one customer at a time. Use is still blocked for everyone during each turn, but each turn is shorter.</p>
 
 <h2>9. Evidence</h2>
 <ul>
 <li><strong>Speed test</strong> on 800,000 records: the table above. It ran on a laptop with other programs running. Report: <code>docs/adr/ADR-019/spikes/sp2/README.md</code>, which arrives with PR #1314.</li>
 <li><strong>Fairness test</strong> by the technical architect: 50 tickets at once for ten equally busy people. The old way gave all 50 to one person. The new way gave each person 2 to 9.</li>
-<li><strong>Counting test:</strong> 3,200 mixed changes from 16 connections at once left no wrong count. It used small tables and tested correctness, not speed.</li>
+<li><strong>Counting test:</strong> 3,200 mixed changes from 16 connections at once left no wrong count. It used small tables and tested correctness, not speed. A later test showed that recounting while people are saving gives wrong totals, so every recount first locks the table.</li>
 <li><strong>Limit test:</strong> the first version of the link limit missed 3 real matches without any sign. The corrected version reports "too many".</li>
 <li><strong>The product manager</strong> agreed to every product choice here.</li>
 <li><strong>Not tested yet:</strong> the final version's speed, and everything about hidden links. The decision record lists what must pass.</li>

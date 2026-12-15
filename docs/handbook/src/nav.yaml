@@ -381,6 +381,9 @@
         label: "ADR-018 Operator: cancel a failed setup"
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
+        children:
+          - page: adr/adr-019-a1.md
+            label: "A1: fair assignment and a cap on links read"
     - page: stories/index.md
       label: "Stories"
       children:
