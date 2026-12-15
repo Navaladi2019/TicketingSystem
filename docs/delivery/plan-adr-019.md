@@ -4,7 +4,7 @@ id: PLAN-019
 title: Implementing ADR-019 (one shared model for workflows, assignment and AI, and workflows that start on a date)
 adr: "[[ADR-019-tenant-ontology]] (ACCEPTED 2026-12-15, TICK-1558; PR #1303)"
 issue: TICK-1564
-status: DRAFT, awaiting the Solution Architect's plan verdict
+status: APPROVED (2026-12-15, PLAN VERDICT by the Solution Architect on TICK-1564)
 date: 2026-12-15
 owner: Technical Lead
 ---
@@ -97,17 +97,17 @@ gantt
 | **D-19-9** | **A failing record also raises "sweep stuck".** `last_completed_at` moves only when every due record of that definition was settled. The alert then covers what a live chain would hide. |
 | **D-19-10** | **No grooming meeting** (precedents D-16-7, D-18-6): the ADR had a critique round, rulings and a re-check. The fresh-reader checks ran on S77, S78, SP-2 and the seven phase 1 tasks that aren't handbook updates. They found three gaps that would have stopped a task and about 50 larger open choices; the bodies now answer them. Minor ones are left to the implementer. |
 
-## To confirm with the Solution Architect
+## Confirmed by the Solution Architect
 
-The ADR leaves these open. The plan uses the answer given here.
+The ADR left these open. The Solution Architect approved each answer on TICK-1564, with the binding additions in the last column; they are in the named task bodies.
 
-| # | Question | The plan's answer |
-|---|---|---|
-| **C1** | How does an admin say "include", and see the count first? | Two query parameters on publish, `include_already_due` and `dry_run`. The body is stored byte for byte, so they can't go there |
-| **C2** | What does the `start_workflow` side effect start? | The named workflow's current version, on the action's own record, whatever that workflow's trigger is. Another record type is refused at publish |
-| **C3** | The offset or the field changes, and the new one leads to a date value that already fired for that record. Does it fire again? | No. The key in the annex is record, workflow and date value |
-| **C4** | `when` on `record.updated`: does each later edit start the workflow again while the condition stays true? | Yes. D10 tests the record after the write. "Only when it becomes true" would be a new rule |
-| **C5** | How is a restart audited? | Action `restart`, subject `date_sweep`: new values in the audit tables' checks (P19-02) |
+| # | Question | The plan's answer | Added by the ruling |
+|---|---|---|---|
+| **C1** | How does an admin say "include", and see the count first? | Two query parameters on publish, `include_already_due` and `dry_run`. The body is stored byte for byte, so they can't go there | A `dry_run` writes nothing, not even the idempotency record, and counts with the first sweep's own query. `include_already_due` is in the key's fingerprint and in the publish audit entry (P19-07) |
+| **C2** | What does the `start_workflow` side effect start? | The named workflow's current version, on the action's own record, whatever that workflow's trigger is. Another record type is refused at publish | Version chosen in the action's transaction; the start uses `ClaimStart`, never `ClaimRootStart`; the target's `when` and trigger are ignored; no fired row (S80) |
+| **C3** | The offset or the field changes, and the new one leads to a date value that already fired for that record. Does it fire again? | No. The key in the annex is record, workflow and date value | The handbook says a changed offset never makes the same date fire twice (P19-04, P19-06) |
+| **C4** | `when` on `record.updated`: does each later edit start the workflow again while the condition stays true? | Yes. D10 tests the record after the write. "Only when it becomes true" would be a new rule | That would need an ADR amendment. The handbook says it plainly; the S78 kit shows two edits giving two starts (P19-06, P19-08) |
+| **C5** | How is a restart audited? | Action `restart`, subject `date_sweep`: new values in the audit tables' checks (P19-02) | `subject_id` is the tenant id; `diff` holds the old `next_at` and the new outbox id; refusals and replays write nothing (P19-05) |
 
 ## Files shared with other stories
 
@@ -124,7 +124,7 @@ No two open stories may change the same file (`docs/delivery/branching-strategy.
 | `temporal-server/authz/**` | P19-01 | S38 |
 | `cmd/nava-purge/**` | S77 | S37, S70 |
 
-S63 gives each worker activity a "held" or "exempt" mark, checked by a test. Because it now comes after S77, it must mark `date.sweep.Book` and `date.sweep.Sweep` too. That is added to S63 on approval, with S78 under its `Depends on:`.
+S63 gives each worker activity a "held" or "exempt" mark, checked by a test. Because it now comes after S77, it must mark `date.sweep.Book` and `date.sweep.Sweep` too. Done on approval: S63 (TICK-1480) lists S78 under `Depends on:`, and P16-02 (TICK-1490) marks both exempt.
 
 ## Upgrade
 
