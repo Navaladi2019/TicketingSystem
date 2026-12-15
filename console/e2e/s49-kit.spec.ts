@@ -44,6 +44,33 @@ test("AC1: the entity types list and the Incident page open", async ({ guard }) 
   await guard.a11y(page, "AC1 incident")
 })
 
+test("AC1: a field change publishes a new Incident version; a safe change needs no backfill, so no banner shows", async ({ guard }) => {
+  const { page } = guard
+  await origins(guard)
+  await signInRequester(page, ADMIN)
+  const auth = await bearer(page, ADMIN)
+  const before = (await (await page.request.get("/api/v1/entity-types/incident", { headers: auth })).json()) as { version: number }
+  await page.goto("/admin/types/incident")
+  await page.getByRole("link", { name: "Edit fields" }).click()
+  await page.getByLabel("Field key").fill(`s49_site_${Date.now()}`)
+  await page.getByRole("button", { name: "Add field" }).click()
+  await page.getByRole("button", { name: "Publish new version" }).click()
+  await expect(page.getByText(`Version ${before.version + 1}`).first()).toBeVisible({ timeout: 15_000 })
+  await shot(page, "ac1-published")
+  // Adding an optional field is a safe change: no backfill starts (or one already ended), so no banner and no failure list.
+  // The running and failed banners are in admin-stub.spec.ts; the status and failures API in
+  // internal/server/entitytypes_backfill_status_integration_test.go.
+  await expect.poll(async () => {
+    const v = (await (await page.request.get("/api/v1/entity-types/incident", { headers: auth })).json()) as { backfill?: { state: string; failed?: number } | null }
+    return v.backfill?.state ?? "none"
+  }, { timeout: 60_000 }).toMatch(/^(done|none)$/)
+  await page.reload()
+  await expect(page.getByRole("list", { name: "Fields" })).toBeVisible()
+  await expect(page.getByTestId("backfill-banner")).toHaveCount(0)
+  await shot(page, "ac1-backfill-done")
+  await guard.a11y(page, "AC1 after publish")
+})
+
 test("AC2: a rule saved after someone else saved first shows the conflict, not an overwrite", async ({ guard }) => {
   const { page } = guard
   await origins(guard)
@@ -70,7 +97,8 @@ test("AC2: a rule saved after someone else saved first shows the conflict, not a
 async function raise(page: Page, user: typeof ADMIN) {
   const res = await page.request.post("/api/v1/records/incident", {
     headers: { ...(await bearer(page, user)), "Idempotency-Key": crypto.randomUUID() },
-    data: { data: { short_description: `S49 explainer ${user.username}`, state: "new" } },
+    // Only the fields a requester may write (default_requester_new): the server stamps state new.
+    data: { data: { short_description: `S49 explainer ${user.username}` } },
   })
   expect(res.status(), `${user.username} raises a ticket`).toBe(201)
   const rec = (await res.json()) as { id: string; data: { requester: string } }

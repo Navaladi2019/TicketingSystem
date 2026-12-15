@@ -4,14 +4,17 @@
 #
 #   setup  seed both tenants; as the admin create an incident (record entries) and publish the incident access policy
 #          unchanged (a configuration entry)
-#   AC1    (browser) the types list and the Incident page open
+#   AC1    (browser) the types list and the Incident page open; a field added and published (safe: no backfill banner)
 #   AC2    (browser) a rule saved after the same policy was published again through the API shows the conflict. The
 #          explainer says allow (with its rule) and deny for two ids copied from ticket histories.
 #   AC3    (API, browser) the audit API lists record and config entries; the browser opens the log, expands an entry,
 #          downloads 31 days (non-empty, no token in a URL) and refuses 32
 #   AC4    the canary walk with every console screen and the export download (console `canary` project, stub stack).
-#          The full real-stack walk and the negative fixtures are TICK-1389.
+#          The full real-stack walk in every engine is TICK-1389's ci:full run.
 #   AC5    (browser) a requester opening /admin sees the permission-denied page
+#   AC3 already running  (API, browser) with tenant A's export lease held as a running export holds it
+#   isolation  (API) tenant B's administrator cannot read acme's record or explainer result, cannot move acme's access
+#          policy, and sees no acme entry in its audit log or 31-day export
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh) whose nava-core embeds
 # this branch's console:  sh scripts/acceptance/s49.sh | tee s49.txt
@@ -73,7 +76,7 @@ fi
 # tenant finishes before a second request can start. The API and the screen are then asked for a second export.
 psql_su() { MSYS_NO_PATHCONV=1 docker compose exec -T postgres sh -c "PGPASSWORD=\$(cat /run/pg_superuser_password) psql -At -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c \"$1\""; }
 echo "== AC3 (API, browser): a second export while one runs says already running"
-[ "$(psql_su "UPDATE audit_chain_head SET export_lease_until = now() + interval '10 minutes' WHERE tenant_id = '$A_TENANT' RETURNING 1")" = 1 ] || die "could not hold tenant A's export lease"
+psql_su "UPDATE audit_chain_head SET export_lease_until = now() + interval '10 minutes' WHERE tenant_id = '$A_TENANT' RETURNING 1" | grep -qx 1 || die "could not hold tenant A's export lease"
 FROM=$(node -e 'process.stdout.write(new Date(Date.now()-30*864e5).toISOString())')
 TO=$(node -e 'process.stdout.write(new Date().toISOString())')
 code=$(call "$ADMIN" GET "/api/v1/audit/entries:export?from=$FROM&to=$TO")
@@ -89,6 +92,7 @@ psql_su "UPDATE audit_chain_head SET export_lease_until = NULL WHERE tenant_id =
 # or audit export.
 echo "== isolation: tenant B's administrator against acme"
 node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "seeding admin@tenant-b.test failed"
+docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "one group sync cycle failed"
 ADMIN_B=$(token admin@tenant-b.test dev-only-admin-b)
 [ "$(call "$ADMIN_B" GET /api/v1/me)" = 200 ] || die "admin-b /me: $(cat "$tmp/body")"
 B_TENANT=$(json "$tmp/body" j.tenant_id)
