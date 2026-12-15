@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 amendment A1 explained: fair assignment, and a limit on links read</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-16</span> <span class="src">ADR-019-A1 · issue TICK-1583 · amends ADR-019</span>
+<h1>Share work out fairly, and stay fast for large customers</h1>
+<blockquote><strong>The decision.</strong> When a rule picks someone from a team, leave out people who are away. Keep a running count of each person's open work instead of counting it every time. When a rule would have to look through more than 1,000 linked records, stop and use the customer's default choice instead of guessing.</blockquote>
+<blockquote><strong>Status: proposed.</strong> It is accepted once the technical and security reviewers approve the text and a second speed test passes.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>New tickets should go to the right person quickly, even for a customer with hundreds of thousands of records (tickets, contracts, sites and so on).</td></tr>
+<tr><td><strong>Today</strong></td><td>None of this is built yet. The design accepted on 14 December lets an administrator say "give it to the least busy person in this team". A speed test showed that this is too slow for a large customer, and so is a rule about a record connected to 10,000 others, such as a site with 10,000 devices. The design also didn't say what happens to people on leave. And 50 tickets arriving at the same moment would all have gone to one person.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Each person has an "available" switch. The system keeps a running count of each person's open work of each kind, so nothing has to be counted when a ticket arrives. When several people are equally busy, each ticket picks among them differently, which spreads a burst over the team. A rule looks at no more than 1,000 connected records; past that it stops, and the choice the administrator set for "no rule fits" is used. A first version of this count, tried in the same speed test, took 28 to 47 thousandths of a second in the test, under our limit of 50. The final version still has to be measured.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators choose which states, such as "new" or "in progress", count as open work, and can list the contracts whose renewal was skipped. Support staff can mark themselves as away, at first through the API (the interface for programs), because no screen is planned yet. Nobody has to change anything that exists today.</td></tr>
+<tr><td><strong>Risks</strong></td><td>If one person has much less work than the rest, a burst of tickets still goes mostly to them. Saving a ticket does slightly more work, and we haven't measured how much.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: the second speed test stays under the limit. At the end: create 50 tickets at once for ten equally busy people, and nobody gets more than 15. Someone marked as away gets none, unless a rule names that person directly.</td></tr>
+</table>
+
+<h2>2. What the speed test showed</h2>
+<p>We filled a test database with 800,000 records and measured how long one step takes. The limit is 50 milliseconds (thousandths of a second) for 95 of every 100 steps.</p>
+<table>
+<tr><th>What we tested</th><th>Result</th><th>What we do</th></tr>
+<tr><td>Rules about ordinary linked records</td><td class="good">22 to 33 ms</td><td>Nothing</td></tr>
+<tr><td>10,000 contracts due on one day</td><td class="good">under 90 seconds; the limit is 50 minutes</td><td>Nothing</td></tr>
+<tr><td>Taking turns within a team</td><td class="bad">109 to 149 ms</td><td>The steps wait for each other, because only one can take the next turn at a time. We keep this and state the limit: about 100 assignments a second for one rule</td></tr>
+<tr><td>Least busy person, large customer</td><td class="bad">66 to 84 ms</td><td>Keep a running count</td></tr>
+<tr><td>Rules about a record with 10,000 links</td><td class="bad">81 to 699 ms</td><td>Read at most 1,000 links at each step</td></tr>
+</table>
+
+<h2>3. How a ticket finds its person</h2>
+<figure>
+<svg viewBox="0 0 720 230" role="img" aria-label="A new ticket is checked against the rules. With too many links, the table's default applies. Otherwise the available people in the team are considered, and the least busy gets the ticket. If nobody is available, the rule's fallback applies.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="30" width="120" height="54" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="70" y="61">New ticket</text>
+<rect x="190" y="30" width="140" height="54" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="260" y="54">Which rule fits?</text><text x="260" y="71" fill="#59636e">top to bottom</text>
+<rect x="390" y="30" width="140" height="54" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="460" y="54">Who is available</text><text x="460" y="71">in the team?</text>
+<rect x="590" y="30" width="120" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="650" y="54">Least busy</text><text x="650" y="71">person</text>
+<rect x="180" y="160" width="160" height="54" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="260" y="183">The table's default</text><text x="260" y="200" fill="#59636e">admins see why</text>
+<rect x="380" y="160" width="160" height="54" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="460" y="191">The rule's fallback</text>
+<text x="200" y="122" text-anchor="end">too many links</text><text x="470" y="122" text-anchor="start">nobody</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"><line x1="130" y1="57" x2="188" y2="57"/><line x1="330" y1="57" x2="388" y2="57"/><line x1="530" y1="57" x2="588" y2="57"/><line x1="260" y1="84" x2="260" y2="158"/><line x1="460" y1="84" x2="460" y2="158"/></g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>The default belongs to the whole table of rules. The fallback belongs to one rule.</figcaption>
+</figure>
+
+<h2>4. Contracts that weren't ready on the day</h2>
+<p>A renewal can be set to start 30 days before the end date, but only for active contracts. If the contract is still a draft on that day, the renewal doesn't start, and it doesn't start later either. That rule stays, so that the result never depends on when someone edits the record. Administrators now get a list of these contracts, so one can't be missed unseen.</p>
+<p>We don't add a second automatic start to the ready-made contract example. It would start a renewal on every edit while the contract is active. A start that happens only once, when a condition <em>becomes</em> true, can be added if customers need it.</p>
+
+<h2>5. Keeping hidden records hidden</h2>
+<p>Some links lead to records a person may not see. If such a person were refused because of "too many links", they could work out that hidden ones exist. So for people, and for the AI, we first leave out every link they can't see and only then apply the limit. Automatic rules have no person behind them, so they count every link, and only administrators see the reason.</p>
+
+<h2>6. Options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>How to find the least busy person</td><td><span class="good">A count kept by the database</span></td><td><span class="bad">Count every time.</span> Too slow, and slower as work piles up. <span class="bad">Let our program keep the count.</span> During an upgrade, an older copy of the program would miss changes.</td></tr>
+<tr><td>Tickets arriving together</td><td><span class="good">Break ties differently for each ticket</span></td><td><span class="bad">Handle one ticket at a time per team.</span> Exactly even, but every ticket for that team waits in line.</td></tr>
+<tr><td>Too many links</td><td><span class="good">Stop and use the table's default</span></td><td><span class="bad">Treat it as "doesn't fit" and try the next rule.</span> The ticket could go to the wrong team without anyone noticing.</td></tr>
+</table>
+
+<h2>7. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>A burst still goes mostly to someone with clearly less work, such as a person just back from leave</td><td>It evens out as their count rises.</td><td>A customer reports it</td></tr>
+<tr><td>Two saves that change the same person's count wait for each other</td><td>Each wait lasts one save.</td><td>The second speed test</td></tr>
+<tr><td>How long an answer takes could hint that hidden links exist</td><td>Not accepted yet: the security reviewer rates it first.</td><td>The second speed test</td></tr>
+<tr><td>One "take turns" rule handles about 100 assignments a second</td><td>More than that wait in line; none are lost.</td><td>A customer needs more</td></tr>
+</table>
+
+<h2>8. How it ships</h2>
+<p>These parts belong to releases that haven't been started, so no customer has to change over. Creating the count blocks all use of the records table while it is filled. The second speed test measures how long that takes.</p>
+
+<h2>9. Evidence</h2>
+<ul>
+<li><strong>Speed test</strong> on 800,000 records: the table above. It ran on a laptop with other programs running. Report: <code>docs/adr/ADR-019/spikes/sp2/README.md</code>, which arrives with PR #1314.</li>
+<li><strong>Fairness test</strong> by the technical architect: 50 tickets at once for ten equally busy people. The old way gave all 50 to one person. The new way gave each person 2 to 9.</li>
+<li><strong>Counting test:</strong> 3,200 mixed changes from 16 connections at once left no wrong count. It used small tables and tested correctness, not speed.</li>
+<li><strong>Limit test:</strong> the first version of the link limit missed 3 real matches without any sign. The corrected version reports "too many".</li>
+<li><strong>The product manager</strong> agreed to every product choice here.</li>
+<li><strong>Not tested yet:</strong> the final version's speed, and everything about hidden links. The decision record lists what must pass.</li>
+</ul>
+</main></body></html>
