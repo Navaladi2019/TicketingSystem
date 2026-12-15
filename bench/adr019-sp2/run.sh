@@ -23,6 +23,7 @@
 #   fixes    candidates for round_robin and least_open (CPU slot only)
 #   sweep    a sweep day of due records, side table and promoted slot
 #   publish  link type cardinality change and removal, rolled back
+#   a1*      the second run, ADR-019-A1: see a1.sh
 # Without a CPU slot run only: SP2_N=20000 sh bench/adr019-sp2/run.sh
 #
 # Env: SP2_N (800000), SP2_CLIENTS (8), SP2_WARMUP (10 s), SP2_SECONDS (20 s a
@@ -50,6 +51,8 @@ cleanup() {
     docker rm -fv "$pg" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+# shellcheck source=bench/adr019-sp2/a1.sh
+. "$dir/a1.sh"
 
 sql() { u=$1; shift; docker exec -i "$pg" psql -X -v ON_ERROR_STOP=1 -U "$u" -d nava "$@"; }
 super() { docker exec -i "$pg" psql -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c "$1"; }
@@ -103,7 +106,7 @@ admin() { for a_q in "$@"; do docker exec "$pg" psql -X -q -v ON_ERROR_STOP=1 -U
 # The cells reassign open records (to person 61 and team 3), so a repeat that
 # follows another sees a different shape. Every repeat starts from the seed.
 restore() {
-    admin "DROP DATABASE IF EXISTS nava WITH (FORCE)" "CREATE DATABASE nava OWNER nava_migrator TEMPLATE nava_seed STRATEGY file_copy" \
+    admin "DROP DATABASE IF EXISTS nava WITH (FORCE)" "CREATE DATABASE nava OWNER nava_migrator TEMPLATE ${1:-nava_seed} STRATEGY file_copy" \
         "GRANT CONNECT ON DATABASE nava TO nava_worker, nava_app" "ALTER DATABASE nava SET jit = off" "CHECKPOINT"
     probe
 }
@@ -122,7 +125,7 @@ bench() {
     b_t=$(tid "$b_k")
     dur="-T $b_secs"; [ "$b_secs" = 0 ] && dur=""
     # shellcheck disable=SC2086
-    docker exec -i -e PGDATABASE=nava "$pg" pgbench -n -M prepared -U nava_worker -c "$b_clients" -j "$b_clients" $dur \
+    docker exec -i -e PGDATABASE=nava "$pg" pgbench -n -M prepared -U "${SP2_ROLE:-nava_worker}" -c "$b_clients" -j "$b_clients" $dur \
         -f "/bench/gen/$b_script.pgb" -D t="$b_t" -D k="$b_k" -D n="$(count "$b_k")" \
         -D wfbase=0 -D wfrand=1 -D pick=0 "$@"
 }

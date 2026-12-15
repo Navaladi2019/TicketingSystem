@@ -710,6 +710,73 @@
 </tr>
 </tbody>
 </table>
+<h3 id="rule-steps-links-and-the-date-sweep-adr-019-sp-2">Rule steps, links and the date sweep (ADR-019, SP-2)</h3>
+<table>
+<thead>
+<tr>
+<th>Budget</th>
+<th>Threshold</th>
+<th>Latest result</th>
+<th>Verdict</th>
+<th>Date</th>
+<th>Commit</th>
+<th>Host class</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rule step: fixed assignment, and link conditions on an ordinary record</td>
+<td>≤ 50 ms p95, median of three repeats, both tenants</td>
+<td>22 to 33 ms, large and small tenant. SQL only: no Go code and no network time</td>
+<td><strong>met</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#scored-cells">source</a></td>
+</tr>
+<tr>
+<td>Rule step: round_robin</td>
+<td>≤ 50 ms p95, median of three repeats, both tenants</td>
+<td>All 8 clients on one rule: 149 ms large, 109 ms small. A rule per client: 24 and 21 ms. One rule handles about 100 assignments a second: its cursor stays locked until the commit</td>
+<td><strong>known miss</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#scored-cells">source</a> · <a href="../../../docs/security/accepted-risks.md">AR-TICK-1558-02: not accepted as is; fixes in ADR-019-A1 are measured in a second run (TICK-1583)</a></td>
+</tr>
+<tr>
+<td>Rule step: least_open, teams of 10, 50 and 200</td>
+<td>≤ 50 ms p95, median of three repeats, both tenants</td>
+<td>Large tenant 69 / 66 / 84 ms; small tenant 36 / 40 / 43 ms. Each step counts about 27,000 open records in the large tenant</td>
+<td><strong>known miss</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#scored-cells">source</a> · <a href="../../../docs/security/accepted-risks.md">AR-TICK-1558-02: not accepted as is; fixes in ADR-019-A1 are measured in a second run (TICK-1583)</a></td>
+</tr>
+<tr>
+<td>Rule step: link conditions from a record with 10,000 links</td>
+<td>≤ 50 ms p95, median of three repeats</td>
+<td>exists 81 to 90 ms, count 346 to 699 ms, 8 clients on one record. Eight clients on one ordinary record already take 62 ms; the second run uses one client</td>
+<td><strong>known miss</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#scored-cells">source</a> · <a href="../../../docs/security/accepted-risks.md">AR-TICK-1558-02: not accepted as is; fixes in ADR-019-A1 are measured in a second run (TICK-1583)</a></td>
+</tr>
+<tr>
+<td>Date sweep: 10,000 due records in a day, one worker</td>
+<td>50 minutes</td>
+<td>68 s (side table), 82 s (promoted column). No workflow runs are started</td>
+<td><strong>met</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#reported-not-scored">source</a></td>
+</tr>
+</tbody>
+</table>
 <h2 id="where-each-number-comes-from">Where each number comes from</h2>
 <table>
 <thead>
@@ -863,6 +930,31 @@
 <td>D2 lookup (<code>SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1</code> in <code>InTenantTx</code>), p95</td>
 <td>Backend</td>
 </tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>fixed</code>, and <code>linked</code> exists or count on an ordinary record</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>round_robin</code></td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>least_open</code>, teams of 10, 50 and 200</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>linked</code> from a record with 10,000 links</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td>A sweep day of 10,000 due records, one worker</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
 </tbody>
 </table>
 </article>
@@ -876,7 +968,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 7483dd589254 (2026-12-14)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 8f31dd4abf3d (2026-12-15)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

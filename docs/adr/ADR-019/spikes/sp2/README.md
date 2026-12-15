@@ -4,6 +4,8 @@
 
 **Verdict: FAIL** (TICK-1583, ADR-019 R2, `AR-TICK-1558-02`). Cells over 50 ms: `round_robin` (both tenants), `least_open` with all three teams (large tenant), and all eight cells from the 10,000-link record. The other 21 scored cells pass. The sweep passes.
 
+> **This is the first run.** [ADR-019-A1](https://github.com/Navaladi2019/TicketingSystem/pull/1315) changes the design because of it. The second run is [prepared below](#second-run-prepared-not-yet-measured); these FAIL rows stay.
+
 ## What misses, and why
 
 | Miss | p95 | Cause | Measured fix or split | p95 then |
@@ -141,3 +143,35 @@ After each candidate repeat: every claimed position distinct, the cursor equal t
 - **Not measured:** the Go activity itself (the SQL runs from `pgbench` over a local socket, so the network to the database is not included), and the counter's cost on other write paths.
 
 Reproduce: `sh bench/adr019-sp2/run.sh setup seed check sweep cells rr50 publish split fixes`. Raw lines: [results.txt](results.txt). Plans: [plans.md](plans.md).
+
+## Second run: prepared, not yet measured
+
+It scores the cells of ADR-019-A1, "Second SP-2 run: what must pass". No timed cell has run; every cell was started once for 1 second at 20,000 records to show that it works.
+
+**Fixed before the run:**
+- **Scored order of writes:** the record update, with its count trigger, then audit, key and outbox, as the write pipeline does it. The count rows stay locked through those statements. The same step with the record update last is also measured, **reported only**.
+- **Total links a person or an AI may read:** 5,000, 10,000 and 20,000. A refusal past the limit is cheap, because links are counted before any record is read. So each limit also gets a cell that reads **exactly** that many links and answers. A limit passes only if both cells do, and the limit becomes the largest that passes.
+- **To notice the limit, one link more than it is read:** 1,001 per level, and the limit plus 1 in total. No record is read for it.
+- **Reader's filter:** requester, assignee or one of three groups, in the form `internal/authz/plan.go` renders. A policy with regions or shares costs more and isn't measured.
+- **The large tenant gets about 63,000 more links** for these cells, and 5% of people are switched off.
+
+**Correctness, at 20,000 records plus a check tenant of 36,000: 29 of 29 checks pass.**
+
+| Check | Result |
+|---|---|
+| 50 tickets at once, ten equally busy people, 20 bursts | Most for one person: 12 (limit 15); 7 to 9 in 17 of the bursts |
+| 10,000 links of which 3 match at the second level | "Too many", for `exists` and `count` |
+| Exactly 1,000 links / 1,001 links | Exact answer / "too many", also when a match was found |
+| One record reached by two paths | Counted once |
+| 3 visible and 10,000 hidden links; 3 visible and 2,000 hidden at the second level | Same answer as with only the 3 |
+| Exactly at the total limit / one link past it | Exact answer / refused |
+| Mixed creates, reassignments, state changes and deletes, 20 clients | 0 wrong counts |
+| Three recounts during those writes | 0 wrong counts |
+| Counts damaged on purpose, then repaired | Damage seen, then 0 wrong counts |
+| Other tenants' counts after all of it | Unchanged |
+| People switched off, 800 assignments | Never chosen |
+| One key run twice; 950 turns over 190 available people | Writes once; 5 turns each |
+
+**Plans at 20,000 records:** one whole-table read found and fixed. With a limit of 20,000 the planner preferred to scan `records` for a reader's filter. The query now forces one primary key lookup per link.
+
+Run it, in a CPU slot: `SP2_ID=a1 SP2_NO_CANDIDATE=1 BENCH_KEEP=1 sh bench/adr019-sp2/run.sh setup seed a1base a1fill a1explain a1cells`. Steps and SQL: `a1.sh`, `gen_a1.sh` and `06_a1_migration.sql` to `09_a1_check_tenant.sql` in `bench/adr019-sp2/`.
