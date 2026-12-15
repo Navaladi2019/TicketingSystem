@@ -3,7 +3,7 @@ title: "The requester portal"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S47/README.md, console/src/routes/router.tsx, console/src/portal/MyRequests.tsx, console/src/portal/Raise.tsx, console/src/portal/RequestView.tsx, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, console/src/portal/data.ts, console/src/hooks/useMe.ts, console/src/hooks/usePrincipalNames.ts, console/src/states/blocking.ts, console/src/i18n/time.ts, forms-core/src/index.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/canary/README.md, console/e2e/portal/journey.ts, console/test/component/portal.test.tsx]
-adrs: [ADR-013, ADR-013-A1, ADR-007]
+adrs: [ADR-013, ADR-013-A1, ADR-007, ADR-010-E5]
 stories: [S47, S46, S48, S58]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals]
 packages: [internal/server, internal/authz]
@@ -80,9 +80,13 @@ sequenceDiagram
 | An optional field of a kind the form cannot draw | Left out |
 | A required field of a kind the form cannot draw | The form is replaced by a message: it could never be submitted |
 | A required field left empty | "This field is required." under it, and a summary at the top that takes focus |
-| A `422` from the server | "invalid" under each field the server named |
+| A `422 field_not_writable` | Under each field the server named: "You cannot set this field on this request.", or for a required field with a default "You cannot change this field on a new request. Reset it to its default value." If it named no field, or one not on the form, a banner: "You cannot set one or more fields on this request." |
+| Any other `422` that names fields | "invalid" under each named field on the form. If none of them is on the form, the "could not be submitted" message |
+| A top-level field with a schema `default` the user did not change, or changed back | Shown, not sent: the server stores the same default ([ADR-010-E5](../adr/adr-010-e5.md)). It counts as filled when required |
 | A hidden or empty field | Not sent |
 | A date and time | Read in the zone the portal shows times in ([your own time zone](console.md#your-own-time-zone-s58)) and sent as an instant in UTC |
+
+After every `422` the summary or the banner takes focus again, even when the errors are the same as before. The summary counts only the fields marked on the form.
 
 The form follows the schema's order. It does not read `definition.layout` ([S54](../stories/s54.md)) yet.
 
