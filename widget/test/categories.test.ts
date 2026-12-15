@@ -119,6 +119,7 @@ test("categories: the server's 422 on a category field shows on that field", asy
   const c = control(el, "Device model");
   assert.equal(c.getAttribute("aria-invalid"), "true");
   const msg = findAll(el.shadowRoot, (n) => n.getAttribute("id") === c.getAttribute("aria-describedby"))[0];
+  assert.ok(msg, "the error message element exists");
   assert.equal(msg.textContent, "required for hardware");
 });
 
