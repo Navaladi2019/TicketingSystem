@@ -6,7 +6,7 @@
 #          unchanged (a configuration entry)
 #   AC1    (browser) the types list and the Incident page open
 #   AC2    (browser) a rule saved after the same policy was published again through the API shows the conflict. The
-#          explainer yes/no is a PLACEHOLDER until TICK-1387's second PR.
+#          explainer says allow (with its rule) and deny for two ids copied from ticket histories.
 #   AC3    (API, browser) the audit API lists record and config entries; the browser opens the log, expands an entry,
 #          downloads 31 days (non-empty, no token in a URL) and refuses 32
 #   AC4    the canary walk with every console screen and the export download (console `canary` project, stub stack).
@@ -15,7 +15,7 @@
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh) whose nava-core embeds
 # this branch's console:  sh scripts/acceptance/s49.sh | tee s49.txt
-# Exit 0 only when every check passes (the explainer placeholder is reported as SKIP).
+# Exit 0 only when every check passes.
 set -eu
 cd "$(dirname "$0")/../.."
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
@@ -58,16 +58,13 @@ case "$DOMAINS" in *config*record* | *record*config*) pass "AC3 api: domains $DO
 
 echo "== AC1, AC2, AC3, AC5 (browser): console/e2e/s49-kit.spec.ts"
 make --no-print-directory console-browsers CONSOLE_BROWSERS=chromium >/dev/null
-if (cd console && CONSOLE_URL="$CORE" npx playwright test --project s49-kit --reporter=list -g "AC1|AC2:|AC3|AC5"); then
+if (cd console && CONSOLE_URL="$CORE" npx playwright test --project s49-kit --reporter=list); then
 	pass "AC1, AC2, AC3, AC5 browser: screenshots in docs/acceptance/S49/evidence"
 else
 	fail "AC1, AC2, AC3, AC5 browser: see the Playwright output above"
 fi
 
-echo "== AC2 explainer"
-echo "SKIP AC2 explainer yes/no: PLACEHOLDER, needs TICK-1387's second PR (the copy-id button)"
-
 echo "== AC4: the canary walk with every console screen and the export download"
 if (cd console && npx vite build >/dev/null && npx playwright test --project canary --reporter=list); then pass "AC4 canary walk green"; else fail "AC4 canary walk"; fi
 
-[ "$bad" = 0 ] && echo "s49: PASS (explainer placeholder skipped)" || { echo "s49: FAIL"; exit 1; }
+[ "$bad" = 0 ] && echo "s49: PASS" || { echo "s49: FAIL"; exit 1; }
