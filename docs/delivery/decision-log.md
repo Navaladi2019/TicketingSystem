@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-15: PLAN-019: ADR-019 (date starts, named actions, rules, typed links) lands as S77 to S84, phase 1 right after S53](decisions/2026-12-15-plan-019-adr-019.md)
 - [2026-12-14: PLAN-011-E5: ADR-010-E5 (create forms send only set fields) lands as three tasks under TICK-1559](decisions/2026-12-14-plan-011-e5-adr-010-e5.md)
 - [2026-12-12: PLAN-011-A7: ADR-010-A7 (write-field allow-list) lands as three tasks under TICK-1546](decisions/2026-12-12-plan-011-a7-adr-010-a7.md)
 - [2026-12-11: PLAN-018: ADR-018 (cancelling a failed customer setup) lands as S75 (TICK-1521), after S67](decisions/2026-12-11-plan-018-adr-018.md)
