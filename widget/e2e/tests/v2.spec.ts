@@ -84,6 +84,20 @@ test("v2: <nava-raise> creates a record and fires nava-created with ids only; no
   for (const e of await events(page)) expect(JSON.stringify(e.detail)).not.toContain("stub-token");
 });
 
+test("v2: <nava-raise> leaves out a default the user did not change (ADR-010-E5 E5-1)", async ({ page }) => {
+  await page.locator('#raise [part~="input"]').first().fill("Zed");
+  await page.locator('#raise [part~="input"][type="number"]').fill("5");
+  // The stub stores and returns `data` exactly as sent (Chromium does not expose a fetch(Request) body to the test).
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/api/v1/records/loan_application")),
+    page.locator('#raise [part~="primary"]').click(),
+  ]);
+  const { data } = (await response.json()) as { data: Record<string, unknown> };
+  expect(data).toMatchObject({ amount: 5 });
+  expect(data).not.toHaveProperty("purpose"); // the schema default is "home"; the server fills it
+  await expect(page.locator('#raise [part~="banner"]')).toContainText("created");
+});
+
 test("v2: markup in a title renders literally", async ({ page, request }) => {
   const evil = "<img src=x onerror=window.__pwned=1>";
   await page.route("**/api/v1/records/loan_application?*", (route) =>

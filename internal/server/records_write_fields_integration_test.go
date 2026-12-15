@@ -275,3 +275,20 @@ func TestTransitionThroughAWriteGrantNeedsTheStateField(t *testing.T) {
 		t.Errorf("through a transition rule = %d: %s", rec.Code, rec.Body)
 	}
 }
+
+// ADR-010-E5 S-1: on an incident with no assignment group a service-desk member
+// writes only what a requester writes. A create without the defaulted fields
+// succeeds and the server fills them; sending a default is still refused.
+// covers: createRecord 201 422
+func TestServiceDeskCreateWithoutGroupLeavesDefaultsToTheServer(t *testing.T) {
+	e := newWriteFieldsEnv(t)
+	me := e.a.lookalike.PrincipalID.String()
+
+	r := e.mustCreateRec(t, "lookalike-a", "incident", "s1-unset", `{"short_description": "x"}`)
+	if r.State != "new" || r.Data["priority"] != float64(3) || r.Data["requester"] != me || r.Data["assignment_group"] != nil {
+		t.Errorf("created %+v, want state new, priority 3, requester %s and no assignment group", r, me)
+	}
+	e.refusedWrite(t, "POST with priority as the default", http.StatusUnprocessableEntity, "field_not_writable", []string{"priority"}, func() *httptest.ResponseRecorder {
+		return e.createRec(t, "lookalike-a", "incident", "s1-sent", `{"short_description": "x", "priority": 3}`)
+	})
+}
