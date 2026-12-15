@@ -110,12 +110,14 @@ test("AC1, AC3 portal: fields follow the category, by keyboard in Chromium; a hi
   await expect(live(page)).toContainText("App name")
   await app(page).fill("Mail")
   await guard.a11y(page, "S60 portal raise, Software")
-  const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === RECORDS)
   await page.getByRole("button", { name: "Submit request" }).click()
-  const data = ((await sent).postDataJSON() as { data: Record<string, unknown> }).data
-  expect(data).toMatchObject({ category: "software", app_name: "Mail" })
-  expect(data).not.toHaveProperty("device_model")
   await expect(page.getByTestId("request-view")).toContainText("App name")
+  // What the server stored is what was sent: Chromium does not always give a request's body back, so ask the API.
+  const id = page.url().split("/").pop()!
+  const stored = await call(await token(USERS.fulfiller), "GET", `${RECORDS}/${id}`)
+  expect(stored.status, stored.text).toBe(200)
+  expect((stored.body as { data: Record<string, unknown> }).data).toMatchObject({ category: "software", app_name: "Mail" })
+  expect((stored.body as { data: Record<string, unknown> }).data).not.toHaveProperty("device_model")
   await shot(page, "ac3-portal-software-saved")
 })
 
@@ -141,15 +143,19 @@ for (const [name, user, hidden, labels] of [
     const secret = `S60-SECRET-${Date.now()}`
     const made = await call(admin, "POST", RECORDS, { data: { short_description: `S60 masked ${Date.now()}`, category: "hardware", device_model: secret, requester: await userId(await token(user)) } })
     expect(made.status, made.text).toBe(201)
-    const bodies: Promise<string>[] = []
-    page.on("response", (r) => {
-      if (new URL(r.url()).pathname.startsWith("/api/v1/records/")) bodies.push(r.text())
+    // Read in the route handler, before the page can navigate away: a body read afterwards is gone.
+    const bodies: string[] = []
+    await page.route("**/api/v1/records/**", async (route) => {
+      const res = await route.fetch()
+      bodies.push(await res.text())
+      await route.fulfill({ response: res })
     })
     const check = async (where: string) => {
+      await page.waitForLoadState("networkidle")
       const html = await page.locator("html").evaluate((e) => e.outerHTML)
       expect(html, `${where}: the value`).not.toContain(secret)
-      expect(await page.locator("main").innerText(), `${where}: the labels`).not.toMatch(labels)
-      for (const body of await Promise.all(bodies)) {
+      expect(await page.locator("main main").innerText(), `${where}: the labels`).not.toMatch(labels)
+      for (const body of bodies) {
         expect(body, `${where}: the value in a record response`).not.toContain(secret)
         for (const key of hidden) expect(body, `${where}: ${key} in a record response`).not.toMatch(new RegExp(`"${key}"|/data/${key}`))
       }

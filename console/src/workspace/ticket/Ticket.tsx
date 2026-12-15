@@ -44,7 +44,7 @@ import {
 
 const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
 const FOCUS = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
-const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 ${FOCUS}`
+const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 aria-invalid:border-destructive ${FOCUS}`
 const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
 
 const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
