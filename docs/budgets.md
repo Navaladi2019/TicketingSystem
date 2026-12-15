@@ -116,3 +116,15 @@ ADR-007 D2 (TICK-813). The client gate reads the tenant's `embedding_client` row
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
 | D2 lookup (`SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1` in `InTenantTx`), p95 | Histogram `embedding_client_gate_seconds` (no tenant label); S4 method: 20,000 lookups, concurrency 8 | 3.2 ms p95 | S4 spike: p95 1.52 ms at concurrency 1, 3.12 ms at concurrency 8 (`scratch/adr-007-s4/bench-result.txt`) | ADR-007 D2, RFC-017 §7 S4 | Backend |
+
+## Rule steps, links and the date sweep
+
+ADR-019 (TICK-1583, SP-2). Not built yet: the SQL was measured from `pgbench`, at 800,000 records with one tenant of 400,000, 8 clients, median p95 of three repeats, on a laptop (i7-1260P). [Report](adr/ADR-019/spikes/sp2/README.md).
+
+| Budget | Measured as | Limit | Baseline | Source | Owner |
+|---|---|---|---|---|---|
+| `ApplyStep`, `fixed`, and `linked` exists or count on an ordinary record | `bench/adr019-sp2/run.sh cells` | p95 ≤ 50 ms | 22 to 33 ms, both tenants | ADR-019 D7, D9 | Postgres & Data Modeling Specialist |
+| `ApplyStep`, `round_robin` | Same, and `split` for a rule per client | p95 ≤ 50 ms | **Over:** 149 ms large, 109 ms small with all 8 clients on one rule. 24 and 21 ms with a rule per client. About 100 assignments a second per rule | ADR-019 D8, D9 | Postgres & Data Modeling Specialist |
+| `ApplyStep`, `least_open`, teams of 10, 50 and 200 | Same | p95 ≤ 50 ms | **Over** in the large tenant: 69, 66 and 84 ms. Small tenant 36, 40 and 43 ms | ADR-019 D8 | Postgres & Data Modeling Specialist |
+| `ApplyStep`, `linked` from a record with 10,000 links | Same | p95 ≤ 50 ms | **Over:** exists 81 to 90 ms, count 346 to 699 ms | ADR-019 D7 | Postgres & Data Modeling Specialist |
+| A sweep day of 10,000 due records, one worker | `bench/adr019-sp2/run.sh sweep` | 50 minutes | 68 s (side table), 82 s (promoted column) | ADR-019 D11, annex 5 | Postgres & Data Modeling Specialist |

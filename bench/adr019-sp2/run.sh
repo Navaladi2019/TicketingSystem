@@ -20,6 +20,7 @@
 #   rr50     round_robin, 50 clients on one cursor (CPU slot only)
 #   split    reported: one client, a rule per client, and the candidate fixes
 #            for hubs (countcap, walkcap) (CPU slot only)
+#   fixes    candidates for round_robin and least_open (CPU slot only)
 #   sweep    a sweep day of due records, side table and promoted slot
 #   publish  link type cardinality change and removal, rolled back
 # Without a CPU slot run only: SP2_N=20000 sh bench/adr019-sp2/run.sh
@@ -46,7 +47,7 @@ export MSYS_NO_PATHCONV
 
 cleanup() {
     if [ "${BENCH_KEEP:-0}" = 1 ]; then echo "kept: $pg"; return; fi
-    docker rm -f "$pg" >/dev/null 2>&1 || true
+    docker rm -fv "$pg" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -275,6 +276,23 @@ split() { # reported, not scored: lock queues apart from query cost, and the can
             one "hub $c $d tgt, 1 client" "fixed-${c}_${d}_tgt" 1 3 -D pick="$big_n"
         done; done
         echo "### split repeat $r done"
+    done
+}
+
+fixes() { # candidate fixes for round_robin on one cursor and for least_open
+    gen round_robin_claim none
+    gen least_open_counter none
+    for r in $(seq 1 "$repeats"); do
+        restore
+        sql nava_migrator -q -f /bench/05_candidate_tables.sql
+        super "INSERT INTO assignee_open_count SELECT tenant_id, assignee_id, count(*) FILTER (WHERE state = 'open') FROM records GROUP BY 1, 2" >/dev/null
+        super "ANALYZE assignee_open_count" >/dev/null
+        for k in 1 2; do
+            cell "round_robin_claim" round_robin_claim-none "$k"
+            for g in 1 2 3; do cell "least_open_counter team$g" least_open_counter-none "$k" "$g"; done
+        done
+        val "SELECT 'CHECK claims=' || (SELECT count(*) FROM assignment_claim) || ' cursor=' || (SELECT sum(next_position) FROM assignment_cursor WHERE rule_key = 'rr_team3') || ' distinct=' || (SELECT count(DISTINCT (tenant_id, position)) FROM assignment_claim) || ' counted_minus_steps=' || ((SELECT sum(open_count) FROM assignee_open_count) - (SELECT count(*) FROM audit_log WHERE subject_type = 'action_run' AND diff::jsonb ->> 'strategy' = 'least_open_counter')) || ' open_at_seed=' || (SELECT count(*) FILTER (WHERE state = 'open') FROM records)"
+        echo "### fixes repeat $r done"
     done
 }
 

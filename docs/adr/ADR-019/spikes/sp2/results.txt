@@ -1,0 +1,250 @@
+# SP-2 raw results: the harness's own lines (bench/adr019-sp2/run.sh), 2026-12-15/16, 800,000 records
+
+### 2026-12-15T18:38:12Z steps: setup seed check sweep cells rr50 publish; n=800000; 8 clients, 10s warm-up, 20s a cell, 3 repeats
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+CHECKPOINT
+### sweep day: tenant 1, side table (end_date due 2029-06-15)
+RESULT sweep storage=side tenant=1 records=10000 fired=10000 pages=21 total_s=67.8 per_record_ms mean=6.77 p50=6.52 p95=9.21 p99=10.95 page_ms p50=4.2 max=8.6
+### sweep day: tenant 1, promoted slot px_ts_1 (renew_date due 2029-07-15)
+RESULT sweep storage=slot tenant=1 records=10000 fired=10000 pages=21 total_s=82.4 per_record_ms mean=8.18 p50=6.91 p95=18.11 p99=22.05 page_ms p50=26.4 max=83.6
+### a second sweep of the same day fires nothing
+RESULT sweep storage=side tenant=1 records=0 fired=0 pages=1 total_s=0.1 per_record_ms mean=0.00 p50=0.00 p95=0.00 p99=0.00 page_ms p50=56.6 max=56.6
+PROBE cpu_ms=1201.886 fdatasync_us=3197
+RESULT cell="fixed" tenant=1 p95_ms=25.20 tps=416.058799 failed=0
+RESULT cell="round_robin" tenant=1 p95_ms=186.40 tps=57.113513 failed=0
+RESULT cell="least_open team1" tenant=1 p95_ms=68.95 tps=145.806074 failed=0
+RESULT cell="least_open team2" tenant=1 p95_ms=68.57 tps=142.935153 failed=0
+RESULT cell="least_open team3" tenant=1 p95_ms=83.94 tps=115.975417 failed=0
+RESULT cell="linked exists 1 src" tenant=1 p95_ms=25.93 tps=388.035184 failed=0
+RESULT cell="linked exists 1 tgt" tenant=1 p95_ms=25.49 tps=383.005071 failed=0
+RESULT cell="linked exists 2 src" tenant=1 p95_ms=25.92 tps=377.633220 failed=0
+RESULT cell="linked exists 2 tgt" tenant=1 p95_ms=26.40 tps=373.674880 failed=0
+RESULT cell="linked count 1 src" tenant=1 p95_ms=37.90 tps=323.202685 failed=0
+RESULT cell="linked count 1 tgt" tenant=1 p95_ms=24.36 tps=404.725333 failed=0
+RESULT cell="linked count 2 src" tenant=1 p95_ms=26.38 tps=380.591493 failed=0
+RESULT cell="linked count 2 tgt" tenant=1 p95_ms=31.04 tps=354.004339 failed=0
+RESULT cell="fixed" tenant=2 p95_ms=23.48 tps=427.531296 failed=0
+RESULT cell="round_robin" tenant=2 p95_ms=109.29 tps=88.061233 failed=0
+RESULT cell="least_open team1" tenant=2 p95_ms=85.00 tps=171.827444 failed=0
+RESULT cell="least_open team2" tenant=2 p95_ms=39.80 tps=273.984644 failed=0
+RESULT cell="least_open team3" tenant=2 p95_ms=43.05 tps=242.973638 failed=0
+RESULT cell="linked exists 1 src" tenant=2 p95_ms=30.13 tps=383.266049 failed=0
+RESULT cell="linked exists 1 tgt" tenant=2 p95_ms=25.33 tps=394.341356 failed=0
+RESULT cell="linked exists 2 src" tenant=2 p95_ms=36.84 tps=243.403324 failed=0
+RESULT cell="linked exists 2 tgt" tenant=2 p95_ms=28.12 tps=367.319701 failed=0
+RESULT cell="linked count 1 src" tenant=2 p95_ms=27.59 tps=368.077378 failed=0
+RESULT cell="linked count 1 tgt" tenant=2 p95_ms=51.27 tps=280.732964 failed=0
+RESULT cell="linked count 2 src" tenant=2 p95_ms=26.43 tps=390.164535 failed=0
+RESULT cell="linked count 2 tgt" tenant=2 p95_ms=29.02 tps=416.427024 failed=0
+RESULT cell="hub linked exists 1 src" tenant=1 p95_ms=80.85 tps=121.471416 failed=0
+RESULT cell="hub linked exists 1 tgt" tenant=1 p95_ms=81.35 tps=122.111696 failed=0
+RESULT cell="hub linked exists 2 src" tenant=1 p95_ms=81.45 tps=121.627693 failed=0
+RESULT cell="hub linked exists 2 tgt" tenant=1 p95_ms=123.86 tps=112.437606 failed=0
+RESULT cell="hub linked count 1 src" tenant=1 p95_ms=357.67 tps=27.217621 failed=0
+RESULT cell="hub linked count 1 tgt" tenant=1 p95_ms=345.58 tps=27.363416 failed=0
+RESULT cell="hub linked count 2 src" tenant=1 p95_ms=579.18 tps=16.029481 failed=0
+RESULT cell="hub linked count 2 tgt" tenant=1 p95_ms=694.99 tps=13.575141 failed=0
+### repeat 1 done
+PROBE cpu_ms=899.079 fdatasync_us=3536
+RESULT cell="fixed" tenant=1 p95_ms=19.06 tps=504.231724 failed=0
+RESULT cell="round_robin" tenant=1 p95_ms=93.21 tps=108.423537 failed=0
+RESULT cell="least_open team1" tenant=1 p95_ms=67.14 tps=150.869814 failed=0
+RESULT cell="least_open team2" tenant=1 p95_ms=64.99 tps=147.828222 failed=0
+RESULT cell="least_open team3" tenant=1 p95_ms=86.95 tps=117.628138 failed=0
+RESULT cell="linked exists 1 src" tenant=1 p95_ms=25.20 tps=419.354300 failed=0
+RESULT cell="linked exists 1 tgt" tenant=1 p95_ms=22.08 tps=453.067753 failed=0
+RESULT cell="linked exists 2 src" tenant=1 p95_ms=21.38 tps=457.342069 failed=0
+RESULT cell="linked exists 2 tgt" tenant=1 p95_ms=43.95 tps=275.570780 failed=0
+RESULT cell="linked count 1 src" tenant=1 p95_ms=22.42 tps=436.209877 failed=0
+RESULT cell="linked count 1 tgt" tenant=1 p95_ms=21.67 tps=455.996785 failed=0
+RESULT cell="linked count 2 src" tenant=1 p95_ms=33.04 tps=370.926148 failed=0
+RESULT cell="linked count 2 tgt" tenant=1 p95_ms=22.59 tps=436.897719 failed=0
+RESULT cell="fixed" tenant=2 p95_ms=32.75 tps=386.962203 failed=0
+RESULT cell="round_robin" tenant=2 p95_ms=110.00 tps=107.955132 failed=0
+RESULT cell="least_open team1" tenant=2 p95_ms=35.57 tps=312.819854 failed=0
+RESULT cell="least_open team2" tenant=2 p95_ms=51.73 tps=247.391867 failed=0
+RESULT cell="least_open team3" tenant=2 p95_ms=38.28 tps=263.571444 failed=0
+RESULT cell="linked exists 1 src" tenant=2 p95_ms=28.46 tps=439.794290 failed=0
+RESULT cell="linked exists 1 tgt" tenant=2 p95_ms=32.40 tps=369.948525 failed=0
+RESULT cell="linked exists 2 src" tenant=2 p95_ms=20.68 tps=476.346386 failed=0
+RESULT cell="linked exists 2 tgt" tenant=2 p95_ms=22.48 tps=429.221217 failed=0
+RESULT cell="linked count 1 src" tenant=2 p95_ms=30.70 tps=388.091589 failed=0
+RESULT cell="linked count 1 tgt" tenant=2 p95_ms=21.31 tps=466.613935 failed=0
+RESULT cell="linked count 2 src" tenant=2 p95_ms=32.49 tps=349.299413 failed=0
+RESULT cell="linked count 2 tgt" tenant=2 p95_ms=23.19 tps=441.969707 failed=0
+RESULT cell="hub linked exists 1 src" tenant=1 p95_ms=87.67 tps=114.989708 failed=0
+RESULT cell="hub linked exists 1 tgt" tenant=1 p95_ms=319.81 tps=45.986901 failed=0
+RESULT cell="hub linked exists 2 src" tenant=1 p95_ms=94.18 tps=106.637913 failed=0
+RESULT cell="hub linked exists 2 tgt" tenant=1 p95_ms=90.31 tps=111.521219 failed=0
+RESULT cell="hub linked count 1 src" tenant=1 p95_ms=396.88 tps=24.600310 failed=0
+RESULT cell="hub linked count 1 tgt" tenant=1 p95_ms=557.12 tps=25.347354 failed=0
+RESULT cell="hub linked count 2 src" tenant=1 p95_ms=705.68 tps=14.388348 failed=0
+RESULT cell="hub linked count 2 tgt" tenant=1 p95_ms=803.89 tps=11.660554 failed=0
+### repeat 2 done
+PROBE cpu_ms=1089.645 fdatasync_us=3127
+RESULT cell="fixed" tenant=1 p95_ms=32.59 tps=309.087672 failed=0
+RESULT cell="round_robin" tenant=1 p95_ms=149.36 tps=100.177080 failed=0
+RESULT cell="least_open team1" tenant=1 p95_ms=69.35 tps=159.991920 failed=0
+RESULT cell="least_open team2" tenant=1 p95_ms=66.01 tps=147.002464 failed=0
+RESULT cell="least_open team3" tenant=1 p95_ms=78.15 tps=122.580959 failed=0
+RESULT cell="linked exists 1 src" tenant=1 p95_ms=32.49 tps=354.469695 failed=0
+RESULT cell="linked exists 1 tgt" tenant=1 p95_ms=29.00 tps=420.723002 failed=0
+RESULT cell="linked exists 2 src" tenant=1 p95_ms=22.18 tps=441.506466 failed=0
+RESULT cell="linked exists 2 tgt" tenant=1 p95_ms=31.73 tps=382.093761 failed=0
+RESULT cell="linked count 1 src" tenant=1 p95_ms=20.88 tps=467.801153 failed=0
+RESULT cell="linked count 1 tgt" tenant=1 p95_ms=20.70 tps=479.818605 failed=0
+RESULT cell="linked count 2 src" tenant=1 p95_ms=32.79 tps=366.553477 failed=0
+RESULT cell="linked count 2 tgt" tenant=1 p95_ms=20.89 tps=457.010178 failed=0
+RESULT cell="fixed" tenant=2 p95_ms=67.55 tps=270.987400 failed=0
+RESULT cell="round_robin" tenant=2 p95_ms=81.35 tps=115.563187 failed=0
+RESULT cell="least_open team1" tenant=2 p95_ms=28.75 tps=343.539376 failed=0
+RESULT cell="least_open team2" tenant=2 p95_ms=28.20 tps=346.449552 failed=0
+RESULT cell="least_open team3" tenant=2 p95_ms=50.28 tps=192.548440 failed=0
+RESULT cell="linked exists 1 src" tenant=2 p95_ms=22.84 tps=430.915708 failed=0
+RESULT cell="linked exists 1 tgt" tenant=2 p95_ms=44.09 tps=289.709975 failed=0
+RESULT cell="linked exists 2 src" tenant=2 p95_ms=24.86 tps=399.899158 failed=0
+RESULT cell="linked exists 2 tgt" tenant=2 p95_ms=23.39 tps=416.472268 failed=0
+RESULT cell="linked count 1 src" tenant=2 p95_ms=44.45 tps=299.529933 failed=0
+RESULT cell="linked count 1 tgt" tenant=2 p95_ms=22.44 tps=441.685936 failed=0
+RESULT cell="linked count 2 src" tenant=2 p95_ms=22.02 tps=443.066039 failed=0
+RESULT cell="linked count 2 tgt" tenant=2 p95_ms=23.98 tps=412.003282 failed=0
+RESULT cell="hub linked exists 1 src" tenant=1 p95_ms=75.68 tps=126.994424 failed=0
+RESULT cell="hub linked exists 1 tgt" tenant=1 p95_ms=77.38 tps=126.739425 failed=0
+RESULT cell="hub linked exists 2 src" tenant=1 p95_ms=85.89 tps=114.620603 failed=0
+RESULT cell="hub linked exists 2 tgt" tenant=1 p95_ms=80.94 tps=117.458507 failed=0
+RESULT cell="hub linked count 1 src" tenant=1 p95_ms=412.54 tps=24.950087 failed=0
+RESULT cell="hub linked count 1 tgt" tenant=1 p95_ms=310.71 tps=29.209228 failed=0
+RESULT cell="hub linked count 2 src" tenant=1 p95_ms=698.53 tps=15.338484 failed=0
+RESULT cell="hub linked count 2 tgt" tenant=1 p95_ms=687.51 tps=13.438426 failed=0
+### repeat 3 done
+RESULT cell="round_robin 50 clients one cursor" tenant=1 p95_ms=1409.97 tps=100.539069
+RESULT cell="round_robin 50 clients one cursor" tenant=2 p95_ms=1425.51 tps=101.476988
+
+### 2026-12-15T19:49:37Z steps: split; n=800000; 8 clients, 3s warm-up, 10s a cell, 3 repeats
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+PROBE cpu_ms=764.190 fdatasync_us=2122
+RESULT cell="least_open team1, 1 client" tenant=1 p95_ms=13.17 tps=95.143703 failed=0
+RESULT cell="least_open team2, 1 client" tenant=1 p95_ms=17.61 tps=75.329529 failed=0
+RESULT cell="least_open team3, 1 client" tenant=1 p95_ms=16.10 tps=76.561352 failed=0
+RESULT cell="round_robin, a rule per client" tenant=1 p95_ms=23.86 tps=435.678074 failed=0
+RESULT cell="round_robin, a rule per client" tenant=2 p95_ms=23.63 tps=422.264983 failed=0
+RESULT cell="fixed, 8 clients on one ordinary record" tenant=1 p95_ms=60.24 tps=165.536909 failed=0
+RESULT cell="fixed, 1 client" tenant=1 p95_ms=8.06 tps=156.253452 failed=0
+RESULT cell="hub exists 1 src, 1 client" tenant=1 p95_ms=9.12 tps=148.029798 failed=0
+RESULT cell="hub exists 1 tgt, 1 client" tenant=1 p95_ms=8.91 tps=153.219428 failed=0
+RESULT cell="hub exists 2 src, 1 client" tenant=1 p95_ms=8.16 tps=149.306331 failed=0
+RESULT cell="hub exists 2 tgt, 1 client" tenant=1 p95_ms=9.49 tps=142.302960 failed=0
+RESULT cell="hub count 1 src, 1 client" tenant=1 p95_ms=41.62 tps=27.736002 failed=0
+RESULT cell="hub count 1 tgt, 1 client" tenant=1 p95_ms=44.60 tps=28.797780 failed=0
+RESULT cell="hub count 2 src, 1 client" tenant=1 p95_ms=65.31 tps=18.430100 failed=0
+RESULT cell="hub count 2 tgt, 1 client" tenant=1 p95_ms=87.60 tps=14.437056 failed=0
+RESULT cell="hub countcap 1 src, 1 client" tenant=1 p95_ms=8.52 tps=143.838060 failed=0
+RESULT cell="hub countcap 1 tgt, 1 client" tenant=1 p95_ms=12.02 tps=120.715089 failed=0
+RESULT cell="hub countcap 2 src, 1 client" tenant=1 p95_ms=13.02 tps=87.682727 failed=0
+RESULT cell="hub countcap 2 tgt, 1 client" tenant=1 p95_ms=9.99 tps=126.701090 failed=0
+RESULT cell="hub existsnone 1 src, 1 client" tenant=1 p95_ms=37.84 tps=29.881969 failed=0
+RESULT cell="hub existsnone 1 tgt, 1 client" tenant=1 p95_ms=45.73 tps=28.191450 failed=0
+RESULT cell="hub existsnone 2 src, 1 client" tenant=1 p95_ms=65.25 tps=17.769293 failed=0
+RESULT cell="hub existsnone 2 tgt, 1 client" tenant=1 p95_ms=72.21 tps=15.678394 failed=0
+RESULT cell="hub walkcap 1 src, 1 client" tenant=1 p95_ms=11.65 tps=109.196211 failed=0
+RESULT cell="hub walkcap 1 tgt, 1 client" tenant=1 p95_ms=12.36 tps=99.008160 failed=0
+RESULT cell="hub walkcap 2 src, 1 client" tenant=1 p95_ms=16.38 tps=77.199132 failed=0
+RESULT cell="hub walkcap 2 tgt, 1 client" tenant=1 p95_ms=16.56 tps=70.639130 failed=0
+### split repeat 1 done
+PROBE cpu_ms=693.457 fdatasync_us=4141
+RESULT cell="least_open team1, 1 client" tenant=1 p95_ms=12.30 tps=98.702438 failed=0
+RESULT cell="least_open team2, 1 client" tenant=1 p95_ms=13.84 tps=90.499059 failed=0
+RESULT cell="least_open team3, 1 client" tenant=1 p95_ms=18.52 tps=67.104436 failed=0
+RESULT cell="round_robin, a rule per client" tenant=1 p95_ms=27.64 tps=321.182592 failed=0
+RESULT cell="round_robin, a rule per client" tenant=2 p95_ms=21.49 tps=441.498192 failed=0
+RESULT cell="fixed, 8 clients on one ordinary record" tenant=1 p95_ms=66.53 tps=147.032663 failed=0
+RESULT cell="fixed, 1 client" tenant=1 p95_ms=9.15 tps=141.114464 failed=0
+RESULT cell="hub exists 1 src, 1 client" tenant=1 p95_ms=8.66 tps=141.790784 failed=0
+RESULT cell="hub exists 1 tgt, 1 client" tenant=1 p95_ms=8.28 tps=154.816983 failed=0
+RESULT cell="hub exists 2 src, 1 client" tenant=1 p95_ms=10.25 tps=135.808474 failed=0
+RESULT cell="hub exists 2 tgt, 1 client" tenant=1 p95_ms=8.79 tps=149.506548 failed=0
+RESULT cell="hub count 1 src, 1 client" tenant=1 p95_ms=34.69 tps=33.231155 failed=0
+RESULT cell="hub count 1 tgt, 1 client" tenant=1 p95_ms=41.23 tps=32.023336 failed=0
+RESULT cell="hub count 2 src, 1 client" tenant=1 p95_ms=64.64 tps=18.202024 failed=0
+RESULT cell="hub count 2 tgt, 1 client" tenant=1 p95_ms=74.97 tps=15.398303 failed=0
+RESULT cell="hub countcap 1 src, 1 client" tenant=1 p95_ms=8.09 tps=154.318950 failed=0
+RESULT cell="hub countcap 1 tgt, 1 client" tenant=1 p95_ms=8.56 tps=147.758849 failed=0
+RESULT cell="hub countcap 2 src, 1 client" tenant=1 p95_ms=10.45 tps=127.263654 failed=0
+RESULT cell="hub countcap 2 tgt, 1 client" tenant=1 p95_ms=9.82 tps=133.484089 failed=0
+RESULT cell="hub existsnone 1 src, 1 client" tenant=1 p95_ms=53.91 tps=24.367029 failed=0
+RESULT cell="hub existsnone 1 tgt, 1 client" tenant=1 p95_ms=42.90 tps=28.513072 failed=0
+RESULT cell="hub existsnone 2 src, 1 client" tenant=1 p95_ms=73.28 tps=15.973026 failed=0
+RESULT cell="hub existsnone 2 tgt, 1 client" tenant=1 p95_ms=88.88 tps=13.630786 failed=0
+RESULT cell="hub walkcap 1 src, 1 client" tenant=1 p95_ms=14.70 tps=83.565780 failed=0
+RESULT cell="hub walkcap 1 tgt, 1 client" tenant=1 p95_ms=14.38 tps=90.874682 failed=0
+RESULT cell="hub walkcap 2 src, 1 client" tenant=1 p95_ms=22.42 tps=71.241448 failed=0
+RESULT cell="hub walkcap 2 tgt, 1 client" tenant=1 p95_ms=19.11 tps=68.738177 failed=0
+### split repeat 2 done
+PROBE cpu_ms=672.468 fdatasync_us=14898
+RESULT cell="least_open team1, 1 client" tenant=1 p95_ms=20.25 tps=74.613863 failed=0
+RESULT cell="least_open team2, 1 client" tenant=1 p95_ms=12.89 tps=94.076744 failed=0
+RESULT cell="least_open team3, 1 client" tenant=1 p95_ms=14.69 tps=82.568541 failed=0
+RESULT cell="round_robin, a rule per client" tenant=1 p95_ms=22.00 tps=445.366702 failed=0
+RESULT cell="round_robin, a rule per client" tenant=2 p95_ms=20.41 tps=458.541069 failed=0
+RESULT cell="fixed, 8 clients on one ordinary record" tenant=1 p95_ms=62.29 tps=152.853460 failed=0
+RESULT cell="fixed, 1 client" tenant=1 p95_ms=8.71 tps=152.366754 failed=0
+RESULT cell="hub exists 1 src, 1 client" tenant=1 p95_ms=11.50 tps=116.122144 failed=0
+RESULT cell="hub exists 1 tgt, 1 client" tenant=1 p95_ms=8.14 tps=146.297615 failed=0
+RESULT cell="hub exists 2 src, 1 client" tenant=1 p95_ms=10.71 tps=123.612065 failed=0
+RESULT cell="hub exists 2 tgt, 1 client" tenant=1 p95_ms=13.36 tps=109.147489 failed=0
+RESULT cell="hub count 1 src, 1 client" tenant=1 p95_ms=44.52 tps=27.970885 failed=0
+RESULT cell="hub count 1 tgt, 1 client" tenant=1 p95_ms=38.29 tps=29.697657 failed=0
+RESULT cell="hub count 2 src, 1 client" tenant=1 p95_ms=61.13 tps=18.043022 failed=0
+RESULT cell="hub count 2 tgt, 1 client" tenant=1 p95_ms=80.01 tps=14.373908 failed=0
+RESULT cell="hub countcap 1 src, 1 client" tenant=1 p95_ms=8.46 tps=147.773475 failed=0
+RESULT cell="hub countcap 1 tgt, 1 client" tenant=1 p95_ms=8.12 tps=149.979018 failed=0
+RESULT cell="hub countcap 2 src, 1 client" tenant=1 p95_ms=10.88 tps=128.844584 failed=0
+RESULT cell="hub countcap 2 tgt, 1 client" tenant=1 p95_ms=9.33 tps=139.962294 failed=0
+RESULT cell="hub existsnone 1 src, 1 client" tenant=1 p95_ms=39.67 tps=30.066578 failed=0
+RESULT cell="hub existsnone 1 tgt, 1 client" tenant=1 p95_ms=37.02 tps=31.288386 failed=0
+RESULT cell="hub existsnone 2 src, 1 client" tenant=1 p95_ms=74.36 tps=16.429707 failed=0
+RESULT cell="hub existsnone 2 tgt, 1 client" tenant=1 p95_ms=77.42 tps=15.515120 failed=0
+RESULT cell="hub walkcap 1 src, 1 client" tenant=1 p95_ms=11.49 tps=106.672756 failed=0
+RESULT cell="hub walkcap 1 tgt, 1 client" tenant=1 p95_ms=12.40 tps=98.142626 failed=0
+RESULT cell="hub walkcap 2 src, 1 client" tenant=1 p95_ms=16.01 tps=78.266119 failed=0
+RESULT cell="hub walkcap 2 tgt, 1 client" tenant=1 p95_ms=17.12 tps=68.656424 failed=0
+### split repeat 3 done
+
+### 2026-12-15T20:46:10Z steps: fixes; n=800000; 8 clients, 10s warm-up, 20s a cell, 3 repeats
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+PROBE cpu_ms=756.023 fdatasync_us=4038
+RESULT cell="round_robin_claim" tenant=1 p95_ms=97.03 tps=179.013816 failed=0
+RESULT cell="least_open_counter team1" tenant=1 p95_ms=35.45 tps=392.562036 failed=0
+RESULT cell="least_open_counter team2" tenant=1 p95_ms=31.90 tps=397.634780 failed=0
+RESULT cell="least_open_counter team3" tenant=1 p95_ms=45.75 tps=325.318304 failed=0
+RESULT cell="round_robin_claim" tenant=2 p95_ms=65.35 tps=239.679587 failed=0
+RESULT cell="least_open_counter team1" tenant=2 p95_ms=36.23 tps=371.162804 failed=0
+RESULT cell="least_open_counter team2" tenant=2 p95_ms=34.37 tps=366.606097 failed=0
+RESULT cell="least_open_counter team3" tenant=2 p95_ms=39.51 tps=332.445230 failed=0
+CHECK claims=12501 cursor=12501 distinct=12501 counted_minus_steps=159993 open_at_seed=159993
+### fixes repeat 1 done
+PROBE cpu_ms=821.473 fdatasync_us=1083
+RESULT cell="round_robin_claim" tenant=1 p95_ms=52.08 tps=274.230480 failed=0
+RESULT cell="least_open_counter team1" tenant=1 p95_ms=47.04 tps=356.481815 failed=0
+RESULT cell="least_open_counter team2" tenant=1 p95_ms=27.65 tps=421.551264 failed=0
+RESULT cell="least_open_counter team3" tenant=1 p95_ms=26.45 tps=438.420313 failed=0
+RESULT cell="round_robin_claim" tenant=2 p95_ms=47.31 tps=284.452754 failed=0
+RESULT cell="least_open_counter team1" tenant=2 p95_ms=29.17 tps=418.938917 failed=0
+RESULT cell="least_open_counter team2" tenant=2 p95_ms=27.51 tps=420.688774 failed=0
+RESULT cell="least_open_counter team3" tenant=2 p95_ms=64.12 tps=327.146977 failed=0
+CHECK claims=15118 cursor=15118 distinct=15118 counted_minus_steps=159993 open_at_seed=159993
+### fixes repeat 2 done
+PROBE cpu_ms=869.451 fdatasync_us=1118
+RESULT cell="round_robin_claim" tenant=1 p95_ms=48.73 tps=278.850487 failed=0
+RESULT cell="least_open_counter team1" tenant=1 p95_ms=56.00 tps=336.375404 failed=0
+RESULT cell="least_open_counter team2" tenant=1 p95_ms=26.85 tps=429.178929 failed=0
+RESULT cell="least_open_counter team3" tenant=1 p95_ms=53.45 tps=329.326955 failed=0
+RESULT cell="round_robin_claim" tenant=2 p95_ms=48.00 tps=284.914881 failed=0
+RESULT cell="least_open_counter team1" tenant=2 p95_ms=29.93 tps=404.560258 failed=0
+RESULT cell="least_open_counter team2" tenant=2 p95_ms=29.74 tps=391.963122 failed=0
+RESULT cell="least_open_counter team3" tenant=2 p95_ms=45.47 tps=347.295936 failed=0
+CHECK claims=16856 cursor=16856 distinct=16856 counted_minus_steps=159993 open_at_seed=159993
+### fixes repeat 3 done

@@ -6,6 +6,8 @@
 #   7 audit insert         8 key claim     9 outbox insert
 #   sh gen.sh <strategy> <condition>
 # strategy:  fixed | round_robin | round_robin_own (a rule per client) | least_open
+#   candidates: round_robin_claim (position taken in its own transaction),
+#   least_open_counter (a kept count per person)
 # condition: none | <exists|count|countcap|existsnone|walkcap>_<1|2>_<src|tgt>
 #   exists/count of records reached over `linked`, 1 or 2 links deep, from
 #   the step's record as the source (src) or the target (tgt) of the first
@@ -28,6 +30,20 @@ cat <<'EOF'
 \if :pick > 0
 \set i :pick
 \endif
+EOF
+if [ "$strategy" = round_robin_claim ]; then cat <<'EOF'
+-- 0. Claim a position: the cursor row is locked for one statement and a commit.
+BEGIN;
+SELECT set_config('app.tenant_id', :t, true);
+WITH old AS (SELECT position FROM assignment_claim WHERE tenant_id = :t::uuid AND idempotency_key = 'wf:' || :wf::text || ':' || 'rules'),
+c AS (UPDATE assignment_cursor SET next_position = next_position + 1
+       WHERE tenant_id = :t::uuid AND rule_key = :rule AND NOT EXISTS (SELECT 1 FROM old) RETURNING next_position - 1 AS pos),
+n AS (INSERT INTO assignment_claim SELECT :t::uuid, 'wf:' || :wf::text || ':' || 'rules', pos FROM c RETURNING position)
+SELECT position AS pos FROM old UNION ALL SELECT position FROM n \gset
+COMMIT;
+EOF
+fi
+cat <<'EOF'
 BEGIN;
 SELECT set_config('app.tenant_id', :t, true);
 -- 1. Idempotency: a step already applied under wf:<workflow>:<step> stops here.
@@ -40,7 +56,7 @@ if [ "$strategy" = round_robin ]; then sed "s/:rule/$rule/" <<'EOF'
 -- 2. Cursor lock, before any record lock.
 SELECT next_position AS pos FROM assignment_cursor WHERE tenant_id = :t::uuid AND rule_key = :rule FOR UPDATE \gset
 EOF
-else
+elif [ "$strategy" != round_robin_claim ]; then
     echo '\set pos 0'
 fi
 
@@ -113,6 +129,26 @@ SELECT m.principal_id AS assignee FROM (
 UPDATE assignment_cursor SET next_position = next_position + 1 WHERE tenant_id = :t::uuid AND rule_key = :rule;
 EOF
     ;;
+round_robin_claim) cat <<'EOF'
+-- 5. Choice: round_robin, the claimed position.
+SELECT m.principal_id AS assignee FROM (
+    SELECT gm.principal_id, row_number() OVER (ORDER BY gm.principal_id) - 1 AS rn, count(*) OVER () AS cnt
+      FROM group_members gm
+      JOIN principals p ON p.tenant_id = gm.tenant_id AND p.id = gm.principal_id AND p.deleted_at IS NULL
+     WHERE gm.tenant_id = :t::uuid AND gm.group_id = :team::uuid) m
+ WHERE m.rn = :pos % m.cnt \gset
+EOF
+    ;;
+least_open_counter) cat <<'EOF'
+-- 5. Choice: least_open from the kept counts, ties by id.
+SELECT m.principal_id AS assignee
+  FROM group_members m
+  JOIN principals p ON p.tenant_id = m.tenant_id AND p.id = m.principal_id AND p.deleted_at IS NULL
+  LEFT JOIN assignee_open_count o ON o.tenant_id = m.tenant_id AND o.principal_id = m.principal_id
+ WHERE m.tenant_id = :t::uuid AND m.group_id = :team::uuid
+ ORDER BY coalesce(o.open_count, 0), m.principal_id LIMIT 1 \gset
+EOF
+    ;;
 least_open) cat <<'EOF'
 -- 5. Choice: least_open, the live member with the fewest open records, ties by id.
 SELECT m.principal_id AS assignee
@@ -161,7 +197,15 @@ VALUES (gen_random_uuid(), :t::uuid, 'nava.interpreter', 1, 'wf:' || :wf::text |
         'nava.interpreter:' || gen_random_uuid(), 0, 1,
         jsonb_build_object('definition_version_id', md5(:k::text || '/wdv/end')::uuid::text, 'record_id', :rid::text))
 ON CONFLICT (tenant_id, dedupe_key) DO NOTHING;
-\\endif
-\\endif
+EOF
+if [ "$strategy" = least_open_counter ]; then cat <<'EOF'
+-- 10. The new assignee's count, last, so its row is locked only for the commit.
+-- (The spike counts every step as a newly opened record: the busiest case.)
+UPDATE assignee_open_count SET open_count = open_count + 1 WHERE tenant_id = :t::uuid AND principal_id = :assignee::uuid;
+EOF
+fi
+cat <<'EOF'
+\endif
+\endif
 COMMIT;
 EOF
