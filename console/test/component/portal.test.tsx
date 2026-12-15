@@ -33,7 +33,7 @@ describe("raise a request", () => {
     const submit = page.getByRole("button", { name: "Submit request" })
     await submit.dblClick() // a double click
     await expect.poll(() => calls.create.length).toBe(1)
-    expect(calls.create[0]).toMatchObject({ type: "incident", data: { short_description: "Printer on fire", state: "new", priority: 2 } })
+    expect(calls.create[0]).toMatchObject({ type: "incident", data: { short_description: "Printer on fire", priority: 2 } })
     expect(calls.create[0]!.key).toMatch(/^[0-9a-f-]{36}$/)
     await expect.element(page.getByTestId("request-view")).toBeVisible()
   })
@@ -63,7 +63,7 @@ describe("raise a request", () => {
     expect(calls.create[2]!.key).not.toBe(calls.create[0]!.key)
   })
 
-  it("starts from each property's default, so the required State is sent, and leaves out optional person references", async () => {
+  it("starts from each property's default, sends no untouched default (ADR-010-E5), and leaves out optional person references", async () => {
     const { api, calls } = fakeApi({ ...requester })
     await renderApp(api, "/portal/raise/incident")
     await expect.element(page.getByLabelText(/^State/)).toHaveValue("new")
@@ -72,7 +72,7 @@ describe("raise a request", () => {
     await page.getByLabelText(/Short description/).fill("Printer on fire")
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect.poll(() => calls.create.length).toBe(1)
-    expect(calls.create[0]!.data).toEqual({ short_description: "Printer on fire", state: "new", priority: 3 })
+    expect(calls.create[0]!.data).toEqual({ short_description: "Printer on fire" })
   })
 
   it("sends a date-time typed in the portal's zone as that instant (Berlin 14:00 is 13:00 UTC)", async () => {

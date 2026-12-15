@@ -83,7 +83,7 @@ for (const [name, form] of Object.entries(FORMS)) {
     });
     input().value = "x";
     await submit();
-    assert.equal(findAll(el.shadowRoot, (n) => n.textContent === "not writable").length, 1);
+    assert.equal(findAll(el.shadowRoot, (n) => n.textContent === "You cannot set this field on this request.").length, 1);
     assert.equal(input().getAttribute("aria-invalid"), "true");
   });
 

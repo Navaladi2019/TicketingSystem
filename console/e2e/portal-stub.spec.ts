@@ -40,12 +40,12 @@ function portalApi() {
     if (path === "/api/v1/entity-types/incident/capabilities") return { status: 200, body: { ops: ["read", "create", "write"], readable: Object.keys(schema.properties), writable: Object.keys(schema.properties) } }
     if (path === "/api/v1/entity-types/incident") return { status: 200, body: { key: "incident", name: "Incident", version: 1, current: true, schema } }
     if (path === "/api/v1/records/incident" && req.method === "POST") {
-      // As the server does: a body without the required `state` is refused, so a form that drops the default fails here too.
+      // As the server does (ADR-010-E5): the form leaves out untouched defaults and the server fills them.
       const sent = (req.body as { data?: Record<string, unknown> }).data ?? {}
-      if (typeof sent.state !== "string" || typeof sent.short_description !== "string") return { status: 422, body: { type: "urn:nava:problem:record_invalid", title: "invalid", status: 422, code: "record_invalid", detail: "", fields: [{ pointer: "/data/state" }] } }
+      if (sent.state !== undefined || sent.priority !== undefined || typeof sent.short_description !== "string") return { status: 422, body: { type: "urn:nava:problem:record_invalid", title: "invalid", status: 422, code: "record_invalid", detail: "", fields: [{ pointer: "/data/state" }] } }
       if (!stored.has(key)) {
         const n = records.length + 1
-        records.push({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, number: `INC${String(n).padStart(4, "0")}`, version: 1, schema_version: 1, state: "new", data: (req.body as { data: object }).data, created_at: at, updated_at: at })
+        records.push({ id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, number: `INC${String(n).padStart(4, "0")}`, version: 1, schema_version: 1, state: "new", data: { state: "new", priority: 3, ...sent }, created_at: at, updated_at: at })
         stored.set(key, records[n - 1])
       }
       return { status: 201, body: stored.get(key) }

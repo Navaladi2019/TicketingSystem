@@ -125,6 +125,33 @@ export function toData(fields: Field[], values: Values, zone = "UTC"): Values {
   return out
 }
 
+/**
+ * The request body (ADR-010-E5 E5-1): `toData`, less every top-level field whose schema has a `default` and whose
+ * normalized current value equals its normalized seed (the values the form started with; never recomputed here).
+ * The server stores the same default for an absent key. Fields with no default are sent as `toData` sends them.
+ */
+export function dataToSend(fields: Field[], values: Values, seed: Values, zone = "UTC"): Values {
+  const out = toData(fields, values, zone)
+  for (const f of fields) {
+    if (f.kind === "object" || f.schema.default === undefined) continue
+    if (isEqual(normalized(f, values[f.key]), normalized(f, seed[f.key]))) delete out[f.key]
+  }
+  return out
+}
+
+const isEqual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Visible fields by pointer, nested objects included. */
+function visibleByPointer(fields: Field[], values: Values, base = ""): Map<string, Field> {
+  const out = new Map<string, Field>()
+  for (const f of fields) {
+    if (!visible(f, fields, values)) continue
+    if (f.kind === "object") for (const [k, v] of visibleByPointer(fieldsOf(f.schema, 1), (values[f.key] as Values) ?? {}, `${base}/${f.key}`)) out.set(k, v)
+    else out.set(`${base}/${f.key}`, f)
+  }
+  return out
+}
+
 /** Pointers (`/title`, `/a/b`) of the visible required fields with no value. */
 export function missingRequired(fields: Field[], values: Values, base = ""): string[] {
   const out: string[] = []
@@ -223,7 +250,7 @@ function Fields({ fields, values, errors, base, onChange }: { fields: Field[]; v
               </Label>
               <FieldControl field={f} id={id} value={values[f.key]} error={error} onChange={(v) => onChange(f.key, v)} />
               {error ? (
-                <p id={`${id}-error`} className="text-sm text-destructive">
+                <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
               ) : null}
@@ -243,37 +270,74 @@ export interface SchemaFormProps {
   submitting: boolean
   /** Field errors from the server, by schema pointer (`/title`), already mapped with schemaPointer. */
   serverErrors?: Record<string, string>
+  /** A 422 `field_not_writable` (ADR-010-E5 E5-3): the schema pointers the server named, possibly none. */
+  refusal?: readonly string[]
+  /** How many submissions the server has refused with a 422, so focus returns to the summary on each one. */
+  rejections?: number
   onSubmit: (data: Values) => void
   onCancel?: () => void
   /** Called when a value changes, so the page can start a new Idempotency-Key. */
   onEdit?: () => void
 }
 
-export function SchemaForm({ schema, writable, groups, submitting, serverErrors = {}, onSubmit, onCancel, onEdit }: SchemaFormProps) {
+export function SchemaForm({ schema, writable, groups, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit }: SchemaFormProps) {
   const t = useT()
   const { zone } = useDisplayTimeZone()
   const fields = React.useMemo(() => fieldsOf(schema, 0, writable, groups), [schema, writable, groups])
-  const [values, setValues] = React.useState<Values>(() => defaultsOf(fields, zone))
+  // The seed is captured once, with the values (TA-42-2): a zone changed later must not move it.
+  const [seed] = React.useState<Values>(() => defaultsOf(fields, zone))
+  const [values, setValues] = React.useState<Values>(seed)
   const [clientErrors, setClientErrors] = React.useState<Record<string, string>>({})
+  const [attempts, setAttempts] = React.useState(0)
   const summary = React.useRef<HTMLParagraphElement>(null)
-  const errors = { ...serverErrors, ...clientErrors }
+  // E5-3b/c: a refused field is marked only when the server named it and it is shown; the rest is a form-level banner.
+  const shown = visibleByPointer(fields, values)
+  const matched = (refusal ?? []).filter((p) => shown.has(p))
+  const banner = refusal !== undefined && (refusal.length === 0 || matched.length < refusal.length)
+  // E5-3e: only when the group control is drawn as a choice of the caller's own groups and is still empty.
+  const hint = !!groups?.length && !!writable?.includes(ASSIGNMENT_GROUP) && shown.has(`/${ASSIGNMENT_GROUP}`) && isEmpty(values[ASSIGNMENT_GROUP])
+  const noun = groups ? "workspace" : "portal"
+  const refusedErrors = Object.fromEntries(
+    matched.map((p) => {
+      const f = shown.get(p)!
+      const reset = f.required && f.schema.default !== undefined
+      return [p, t(hint ? `workspace.raise.refused.${reset ? "groupReset" : "groupOptional"}` : `${noun}.raise.refused.${reset ? "reset" : "optional"}`)]
+    }),
+  )
+  // E5-3c: the summary counts only marked fields. A 422 that names none of them still needs a message.
+  const named = Object.entries(serverErrors)
+  const marked = named.filter(([p]) => shown.has(p))
+  const unplaced = named.length > 0 && marked.length === 0
+  const errors = { ...Object.fromEntries(marked), ...refusedErrors, ...clientErrors }
   const count = Object.keys(errors).length
 
+  // Focus follows every submission (client errors) and every 422 (server errors), not a change in `count`.
   React.useEffect(() => {
-    if (count > 0) summary.current?.focus()
-  }, [count])
+    if (count > 0 || banner || unplaced) summary.current?.focus()
+  }, [attempts, rejections])
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (submitting) return
+    setAttempts((n) => n + 1)
     const missing = missingRequired(fields, values)
     const invalid = invalidDates(fields, values, zone).filter((p) => !missing.includes(p))
     setClientErrors({ ...Object.fromEntries(invalid.map((p) => [p, t("form.invalid")])), ...Object.fromEntries(missing.map((p) => [p, t("form.required")])) })
-    if (missing.length === 0 && invalid.length === 0) onSubmit(toData(fields, values, zone))
+    if (missing.length === 0 && invalid.length === 0) onSubmit(dataToSend(fields, values, seed, zone))
   }
 
   return (
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-5">
+      {banner ? (
+        <p ref={count > 0 ? undefined : summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+          {t(`${noun}.raise.refused.banner`)}
+        </p>
+      ) : null}
+      {unplaced ? (
+        <p ref={count > 0 ? undefined : summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+          {t("portal.raise.failed")}
+        </p>
+      ) : null}
       {count > 0 ? (
         <p ref={summary} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
           {t("portal.raise.errors", { count })}
