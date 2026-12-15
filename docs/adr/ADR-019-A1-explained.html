@@ -71,7 +71,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <p>We don't add a second automatic start to the ready-made contract example. It would start a renewal on every edit while the contract is active. A start that happens only once, when a condition <em>becomes</em> true, can be added if customers need it.</p>
 
 <h2>5. Keeping hidden records hidden</h2>
-<p>Some links lead to records a person may not see. If such a person were refused because of "too many links", they could work out that hidden ones exist. So for people, and for the AI, we first leave out every link they can't see and only then apply the limit. Automatic rules have no person behind them, so they count every link, and only administrators see the reason.</p>
+<p>Some links lead to records a person may not see. If such a person were refused because of "too many links", they could work out that hidden ones exist. So for people, and for the AI, we first leave out every link they can't see and only then apply the limit of 1,000. There is a second limit, so that one request can't slow the system down for everyone: at most 20,000 links are read in total, hidden ones included. Past that the request is refused without a reason. Automatic rules have no person behind them, so they count every link, and only administrators see the reason.</p>
 
 <h2>6. Options considered</h2>
 <table>
@@ -86,7 +86,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
 <tr><td>A burst still goes mostly to someone with clearly less work, such as a person just back from leave</td><td>It evens out as their count rises.</td><td>A customer reports it</td></tr>
 <tr><td>Two saves that change the same person's count wait for each other</td><td>Each wait lasts one save.</td><td>The second speed test</td></tr>
-<tr><td>How long an answer takes could hint that hidden links exist</td><td>Not accepted yet: the security reviewer rates it first.</td><td>The second speed test</td></tr>
+<tr><td>A slow answer, or a refusal past 20,000 links, could hint that hidden links exist</td><td>The security reviewer rates it low: it concerns only a record the person can already open, and never shows which records are hidden.</td><td>The limit changes, or the second speed test misses its target</td></tr>
 <tr><td>One "take turns" rule handles about 100 assignments a second</td><td>More than that wait in line; none are lost.</td><td>A customer needs more</td></tr>
 </table>
 

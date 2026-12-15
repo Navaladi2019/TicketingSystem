@@ -44,14 +44,14 @@ evidence: "SP-2 (docs/adr/ADR-019/spikes/sp2/README.md, PR #1314): FAIL. Correct
 
 | # | Rule |
 |---|---|
-| **A1-1 · who can be assigned** | `round_robin` and `least_open` choose only among members of the rule's team who are people (`principals.kind = 'user'`), enabled, not removed, and **available**. Availability is a switch per person, on by default, set by that person or a tenant admin. With nobody left, the rule's `fallback` applies (D8). `fixed` ignores the switch: the administrator named that person. Switching someone off moves none of their existing records. |
+| **A1-1 · who can be assigned** | `round_robin` and `least_open` choose only among members of the rule's team who are people (`principals.kind = 'user'`), enabled, not removed, and **available**. Availability is a switch per person, on by default, set by that person or a tenant admin. With nobody left, the rule's `fallback` applies (D8). `fixed` ignores only the switch, because the administrator named that person; if the person is disabled or removed, the rule's `fallback` applies. Switching someone off moves none of their existing records. |
 | **A1-2 · what "open" means** | The ontology lists `open_states` for a record type, a subset of its states. `least_open` counts a person's records **of the type being assigned** in those states. Publish refuses a `least_open` rule on a type without `open_states`: 422 `open_states_required`. |
 | **A1-3 · kept count** | New table `assignee_state_count`: how many records each person has, per type and state. `least_open` adds up the open states, so changing `open_states` needs no recount. A trigger on `records` keeps it in the record's own transaction; no Go code writes it. |
 | **A1-4 · ties** | Equal counts are ordered by `md5(principal_id \|\| record_id)`, not by person id. Tickets arriving together can't see each other's choice, so some unevenness in a burst is accepted: at most 15 of 50 tickets for one of ten equally busy people (A1-T2). There is no lock per team. |
 | **A1-5 · order of locks (replaces D9's)** | Look up the idempotency key; lock the step's record; evaluate the rules; lock, in id order, the records the action will link to or unlink from (not the ones a condition only reads); lock the matched rule's cursor; choose; write. The trigger's count rows come last, with the write. One `round_robin` rule handles about 100 assignments a second, measured on a laptop without network time; expect less in production. |
 | **A1-6 · cap on links** | `linked` reads at most 1,000 links at each level. If either level has more, the answer is "too many", also when a match was already found; otherwise it would depend on which links PostgreSQL reads first. Under the cap, `count` counts distinct records. |
-| **A1-7 · past the cap** | **`rules` step:** stop evaluating, take the rule set's default. **An action's criteria:** they fail, so a workflow takes `on_rejected`, and a person or an AI gets the ordinary 422 `action_criteria_failed`. The reason `too_many_links` is stored and shown in `decisions` to tenant admins only. |
-| **A1-8 · hidden links** | For a person or an AI, links they can't read are left out at each level **before** the cap applies. Many hidden links then never cause a refusal, so a refusal can't give them away. Response time still might: see `AR-TICK-1583-03`. For a workflow, the cap applies to all links. |
+| **A1-7 · past the cap** | **`rules` step:** stop evaluating, take the rule set's default. **An action's criteria:** they fail, so a workflow takes `on_rejected`, and a person or an AI gets the ordinary 422 `action_criteria_failed`. The reason `too_many_links` is stored and shown in `decisions` to tenant admins only. For anyone else, a capped rule set looks exactly like one where no rule matched, and `decisions` never gives them the counts or who was unavailable. |
+| **A1-8 · hidden links** | For a person or an AI, links they can't read are left out at each level **before** the cap applies. **For a person or an AI, one condition also reads at most 20,000 links in total, hidden ones included. Past that, they get the same 422 `action_criteria_failed`, with no reason given.** Below that limit, hidden links never cause a refusal. Past it a refusal can hint at them, as response time can: see `AR-TICK-1583-03`. The second SP-2 run can adjust the number. For a workflow, the cap applies to all links. |
 | **A1-9 · where `linked` may be used** | Only in rule conditions and action criteria. Publish refuses it in a trigger's `when` and in a `condition` step (422 `linked_not_allowed`): neither has a defined way out past the cap, and a trigger's `when` would add its cost to every save. |
 | **A1-10 · skipped dates** | Tenant admins can list the records for which a date trigger did not start, with the due date and the outcome (`skipped` or `refused`). As D11 says, the condition is checked once, when the date comes; if it is false then, that date never starts the workflow. The contract template does **not** include a second workflow on `record.updated`: it would start on every edit while its condition is true. |
 
@@ -69,17 +69,18 @@ flowchart TD
 
 | Table | Definition | Rights |
 |---|---|---|
-| `assignment_availability` | `(tenant_id, principal_id, principal_kind, available, updated_at)`, key on the first two; foreign key with the kind to `principals`, as `principal_preferences` has. No row means available. Audited, with new subject type `assignment_availability`. Not a column of `principal_preferences`: that table is exempt from audit because only its owner writes it. | `nava_app`: select, insert, update. `nava_worker`: select |
-| `assignee_state_count` | `(tenant_id, principal_id, entity_definition_id, state, n)`, key on the first four. Audit-exempt: derived from `records`. | `nava_app`, `nava_worker`: select, insert, update |
+| `assignment_availability` | `(tenant_id, principal_id, principal_kind, available, updated_at)`, key on the first two; foreign key with the kind to `principals`, as `principal_preferences` has. No row means available. Audited, with new subject type `assignment_availability`. Not a column of `principal_preferences`: that table is exempt from audit because only its owner writes it. | `nava_app`: select, insert, update of `available` and `updated_at` only. `nava_worker`: select |
+| `assignee_state_count` | `(tenant_id, principal_id, entity_definition_id, state, n)`, key on the first four. Audit-exempt: derived from `records`. | `nava_app`, `nava_worker`: select, insert, update of `n` only |
 
-Both have forced RLS, one policy per command, `tenant_id` first. `nava_worker` also gains select on `principals.kind` and `principals.enabled`, which A1-1 needs.
+Both have forced RLS, one policy per command, `tenant_id` first. `nava_worker` also gains select on `principals.kind` and `principals.enabled`, which A1-1 needs, and no other column. The comment in `db/grants.yaml` that says it never reads `enabled` changes in the same PR.
 
 **The trigger.** `AFTER INSERT`, `UPDATE` and `DELETE` on `records`, per statement, `SECURITY INVOKER`. It adds up the changes per key and applies them in key order, so two opposite reassignments don't deadlock. This holds because each transaction writes one record; today an action edits only its own record. If that ever changes, the Solution Architect reviews the order first. `n` has no `>= 0` check: a wrong count must not stop a ticket being saved. A1-T3 guards the trigger. The same task (P19-18) documents an operator script that compares one tenant's counts with its records and repairs them; nothing runs it on a schedule.
 
 **Rollout.** One migration transaction creates the table, its grants and the trigger, and fills the counts.
-- The grants must be in the migration itself. Otherwise every save fails until the migrate run applies `db/grants.yaml`.
-- Forced RLS hides `records` from `nava_migrator`, so the migration lifts `FORCE` and restores it before commit, as `20261202091000_field_index_slots.sql` does. That blocks **reads and writes** of `records` while it fills. The second SP-2 run reports for how long. Over 10 seconds at 800,000 records, the fill must be split by tenant before S81 ships.
+- The grants must be in the migration itself. Otherwise every save fails until the migrate run applies `db/grants.yaml`. Both must list exactly the same rights and columns, or the migrator fails on a fresh database.
+- Forced RLS hides `records` from `nava_migrator`, so the migration lifts `FORCE` there and restores it before commit; an error restores it too. The count table gets its own `FORCE` after the fill. `20261202091000_field_index_slots.sql` does this only in its rollback and on a small table, so it says nothing about the time `records` is blocked. That blocks **reads and writes** of `records` while it fills. The second SP-2 run reports for how long. Over 10 seconds at 800,000 records, the fill must be split by tenant before S81 ships, run as `nava_worker` one tenant at a time, so that `FORCE` is never off between transactions.
 - Older servers' writes are counted too, because the trigger runs in the database. No separate recount release is needed.
+- A purge or erasure job that deletes records later needs rights and policies on the count table, or the trigger makes its deletes fail.
 
 **Index for A1-10:** `date_trigger_fired (tenant_id, definition_id, due_value DESC, record_id) WHERE outcome <> 'started'`.
 
@@ -93,6 +94,7 @@ p95 is the time that 95% of calls stay under. "Both tenants" are the test's larg
 | `round_robin` in A1-5's order, one rule per client; both tenants | p95 ≤ 50 ms |
 | A1-6, `exists` and `count`, 1 and 2 levels, both ends, from the record with 10,000 links, 1 client | Answers "too many"; p95 ≤ 50 ms |
 | The same for a reader (A1-8), with most of the 10,000 links hidden | p95 ≤ 50 ms |
+| A reader with 1,000 visible links, whose own links are mostly hidden and exceed 20,000 in total, 1 client | Refused; no more than 20,000 links read; p95 ≤ 50 ms |
 | A1-6 from a record with exactly 1,000 links, none matching, 1 client | Exact answer; p95 ≤ 50 ms |
 | An ordinary save that changes assignee or state, with and without the trigger | Reported |
 | Filling `assignee_state_count` at 800,000 records | Reported, with the time `records` is blocked |
@@ -104,23 +106,23 @@ p95 is the time that 95% of calls stay under. "Both tenants" are the test's larg
 
 | # | Proves | Story |
 |---|---|---|
-| A1-T1 | Unavailable, disabled and removed people, outside users and service accounts are never chosen from a team. With nobody left, the fallback applies | S81 |
+| A1-T1 | Unavailable, disabled and removed people, outside users and service accounts are never chosen from a team. With nobody left, the fallback applies. `fixed` assigns an unavailable person, but takes the fallback for a disabled or removed one | S81 |
 | A1-T2 (with CI-6) | `least_open`: 50 tickets at once, ten equally busy people, nobody gets more than 15. `round_robin` keeps CI-6's limit of 1 | S81 |
 | A1-T3 | After mixed creates, reassignments, state changes and deletes by many clients, the kept counts equal a fresh count, and no tenant's write changes another tenant's counts | S81 |
 | A1-T4 | Changing `open_states` changes the next choice without a recount | S82 |
 | A1-T5 | 10,000 links of which 3 match at the second level: "too many", never 0. One record reached by two paths counts once | S84 |
-| A1-T6 | A reader with 3 visible and 10,000 hidden links gets the same answer as a reader of a record with only those 3 | S84 |
-| A1-T7 | Past the cap, a rule set takes its default. Only an admin's `decisions` gives the reason | S84 |
+| A1-T6 | A reader with 3 visible and 10,000 hidden links gets the same answer as a reader of a record with only those 3; the same with the hidden links at the second level. Past 20,000 links read, they get `action_criteria_failed` with no reason | S84 |
+| A1-T7 | Past the cap, a rule set takes its default. Only an admin's `decisions` gives the reason; anyone else's is identical to that of a rule set where no rule matched | S84 |
 | A1-T8 | A retried step picks the same person and writes once | S81 |
 
 ### API test scenarios
 
-Every row also tests 401, and that another tenant's id is 404. Refusals write nothing.
+Every row also tests 401, and that another tenant's id is 404, unless the row says otherwise. Refusals write nothing.
 
 | Operation | Scenarios |
 |---|---|
-| `GET`, `PUT /api/v1/principals/{id}/assignment-availability` | 200 for the person and for a tenant admin, `PUT` audited; repeating a `PUT` changes nothing and adds no audit entry; 403 for anyone else; 404 unknown id, or not a person; 422 bad body |
-| `GET /api/v1/workflow-definitions/{key}/date-skips` | 200 for a tenant admin, paged, newest due date first, only records they can read; the due date is `null` if its field is masked for them; 400 bad cursor; 403 not an admin; 404 unknown workflow |
+| `GET`, `PUT /api/v1/principals/{id}/assignment-availability` | 200 for the person and for a tenant admin, `PUT` audited; repeating a `PUT` changes nothing and adds no audit entry; anyone who is neither gets the same 403 for every id: real, unknown or another tenant's; for a tenant admin, 404 for an unknown id, another tenant's id, or not a person; 422 bad body |
+| `GET /api/v1/workflow-definitions/{key}/date-skips` | 200 for a tenant admin, paged, newest due date first, only records they can read; 400 `masked_field` if the due date's field is masked for them, with no page and no cursor; 400 bad cursor; 403 not an admin; 404 unknown workflow |
 | Ontology publish (ADR-019) | 422 `open_states_required`; 422 `linked_not_allowed`; 422 `ontology_reference` for an open state the type doesn't have |
 
 ## Options considered
@@ -142,9 +144,9 @@ Every row also tests 401, and that another tenant's id is 404. Refusals write no
 | Inv. | Result |
 |---|---|
 | I1 | Holds. Both tables have forced RLS; A1-T3 tests it. |
-| I3 | `nava_worker` reads two more columns of `principals`. Security must confirm. |
+| I3 | Holds. `nava_worker` reads two more columns of `principals`; Security confirmed it. |
 | I4 | Holds. Records are still written only by the pipeline; the trigger writes a derived count, as the field-index triggers do. |
-| I5 | Holds if A1-8 does. Security must confirm. |
+| I5 | Holds by A1-7 and A1-8, which Security reviewed. The remaining hint is `AR-TICK-1583-03`. |
 | I7 | Holds. The idempotency key is checked first, and the count changes with the record or not at all. |
 | I8 | Holds. `open_states` and availability are data. |
 | I2, I6, I9 | Not engaged. |
@@ -159,7 +161,7 @@ Every row also tests 401, and that another tenant's id is 404. Refusals write no
 |---|---|---|---|---|
 | `AR-TICK-1583-01` | A burst of tickets still goes mostly to one person if they are clearly the least busy, for example just back from leave. | Low | Technical Lead | A tenant reports it |
 | `AR-TICK-1583-02` | Saves that change the same person's counts wait for each other until commit. | Low | Postgres & Data Modeling Specialist | The second SP-2 run, or lock waits on `assignee_state_count` in production |
-| `AR-TICK-1583-03` | A reader whose links are mostly hidden may still cause all of them to be read, and the response time could hint at them. | Low, until Security rates it | Security & Multi-Tenancy Reviewer | The second SP-2 run |
+| `AR-TICK-1583-03` | Response time, or a refusal past 20,000 links read, can hint that a record the reader may already read and act on has many hidden links. It never shows which records, and never reaches another tenant. | Low, accepted by Security | Security & Multi-Tenancy Reviewer | The limit changes, or the second SP-2 run misses its cell |
 | `AR-TICK-1583-04` | One `round_robin` rule handles about 100 assignments a second; beyond that they queue. | Low | Technical Lead | A tenant needs more on one rule |
 
 They go into `docs/security/accepted-risks.md` when this is accepted.
