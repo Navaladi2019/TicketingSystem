@@ -4,7 +4,7 @@
 
 **Verdict: FAIL** (TICK-1583, ADR-019 R2, `AR-TICK-1558-02`). Cells over 50 ms: `round_robin` (both tenants), `least_open` with all three teams (large tenant), and all eight cells from the 10,000-link record. The other 21 scored cells pass. The sweep passes.
 
-> **This is the first run.** [ADR-019-A1](https://github.com/Navaladi2019/TicketingSystem/pull/1315) changes the design because of it. The second run is [prepared below](#second-run-prepared-not-yet-measured); these FAIL rows stay.
+> **This is the first run.** [ADR-019-A1](https://github.com/Navaladi2019/TicketingSystem/pull/1315) changed the design because of it. The [second run](#second-run) measured that design: also **FAIL**, 10 of 34 cells, but a limit of 5,000 links passes. These rows stay.
 
 ## What misses, and why
 
@@ -144,9 +144,99 @@ After each candidate repeat: every claimed position distinct, the cursor equal t
 
 Reproduce: `sh bench/adr019-sp2/run.sh setup seed check sweep cells rr50 publish split fixes`. Raw lines: [results.txt](results.txt). Plans: [plans.md](plans.md).
 
-## Second run: prepared, not yet measured
+## Second run
 
-It scores the cells of ADR-019-A1, "Second SP-2 run: what must pass". No timed cell has run; every cell was started once for 1 second at 20,000 records to show that it works.
+**Verdict: FAIL, 10 of 34 scored cells.** 2026-12-16, commit `657cd7a9d`, 800,000 records, the cells of ADR-019-A1, "Second SP-2 run: what must pass". The laptop stayed on mains and no transaction failed.
+
+| Question | Result |
+|---|---|
+| Total links a person or an AI may read (A1-8) | **5,000 passes** (39.7 ms reading all of them, 15.7 ms refusing). 10,000 misses (59.9 ms) and 20,000 misses (114.0 ms) |
+| `least_open`, team of 10 | **Misses** in both tenants: 64.6 ms large, 65.9 ms small |
+| `least_open`, team of 50 | **Misses** in the large tenant: 54.3 ms. Small 48.4 ms |
+| `least_open`, team of 200 | Passes: 35.5 ms large (first run: 83.9), 47.2 ms small |
+| `round_robin`, a rule per client | Passes: 36.7 ms large, 23.9 ms small |
+| Workflow, 10,000 links: "too many" | Passes, all eight: 10.7 to 13.9 ms, 1 client |
+| Workflow, exactly 1,000 links: exact answer | Passes, all four: 16.2 to 21.9 ms, 1 client |
+| Reader, 10,000 links mostly hidden | **Misses** in five of eight, measured with the limit at 20,000: 47.6 to 65.1 ms |
+
+**Why they miss:**
+- **`least_open`: queueing, not counting.** Choosing takes 1.1 ms for a team of 10 and 3.3 ms for 200, so the smaller team has less work and is slower. All 8 clients want the least busy person, and that person's count row stays locked until the commit. This is inferred from the plans and the team sizes; lock waits were not recorded.
+- **Reader past 5,000 links: work.** Each link costs one lookup in `records`, about 4 pages. Reading 20,000 links took 81,615 pages.
+- **The mostly hidden record** is read in full only because its 10,000 links are under the 20,000 limit. With a limit of 5,000 it would be refused before any record is read. That exact cell was **not** measured at 5,000; the refusal that was measured took 15.7 ms.
+
+### Scored cells, second run
+
+Links: 1 client, 3 s of warm-up, 10 s a repeat. Assignment: 8 clients, 10 s and 20 s.
+
+| Cell | Tenant | p95 of each repeat (ms) | Median p95 (ms) | tps | Limit 50 ms |
+|---|---|---|---|---|---|
+| workflow, 10,000 links: exists 1 src | large | 13.83 / 11.23 / 10.86 | 11.23 | 105 / 123 / 127 | PASS |
+| workflow, 10,000 links: exists 1 tgt | large | 14.20 / 10.65 / 9.08 | 10.65 | 99 / 123 / 132 | PASS |
+| workflow, 10,000 links: exists 2 src | large | 11.57 / 10.78 / 14.45 | 11.57 | 111 / 124 / 101 | PASS |
+| workflow, 10,000 links: exists 2 tgt | large | 12.23 / 12.19 / 12.29 | 12.23 | 111 / 110 / 121 | PASS |
+| workflow, 10,000 links: count 1 src | large | 11.03 / 10.86 / 12.84 | 11.03 | 118 / 128 / 109 | PASS |
+| workflow, 10,000 links: count 1 tgt | large | 10.36 / 10.87 / 12.39 | 10.87 | 120 / 118 / 122 | PASS |
+| workflow, 10,000 links: count 2 src | large | 11.74 / 19.41 / 13.48 | 13.48 | 107 / 80 / 114 | PASS |
+| workflow, 10,000 links: count 2 tgt | large | 13.61 / 17.17 / 13.92 | 13.92 | 104 / 77 / 84 | PASS |
+| workflow, exactly 1,000 links, none matching: 1 src | large | 15.33 / 26.49 / 21.06 | 21.06 | 82 / 53 / 66 | PASS |
+| workflow, exactly 1,000 links, none matching: 1 tgt | large | 14.77 / 16.17 / 24.39 | 16.17 | 83 / 80 / 52 | PASS |
+| workflow, exactly 1,000 links, none matching: 2 src | large | 19.66 / 21.93 / 24.07 | 21.93 | 62 / 58 / 56 | PASS |
+| workflow, exactly 1,000 links, none matching: 2 tgt | large | 18.27 / 20.59 / 34.69 | 20.59 | 64 / 61 / 38 | PASS |
+| reader, 10,000 links mostly hidden, limit 20,000: exists 1 src | large | 51.30 / 65.12 / 67.81 | 65.12 | 22 / 21 / 19 | **FAIL** |
+| reader, 10,000 links mostly hidden, limit 20,000: exists 1 tgt | large | 130.46 / 52.51 / 46.02 | 52.51 | 14 / 22 / 24 | **FAIL** |
+| reader, 10,000 links mostly hidden, limit 20,000: exists 2 src | large | 64.45 / 58.37 / 74.52 | 64.45 | 17 / 19 / 19 | **FAIL** |
+| reader, 10,000 links mostly hidden, limit 20,000: exists 2 tgt | large | 48.04 / 63.78 / 48.19 | 48.19 | 22 / 19 / 24 | PASS |
+| reader, 10,000 links mostly hidden, limit 20,000: count 1 src | large | 47.57 / 131.33 / 45.02 | 47.57 | 23 / 13 / 25 | PASS |
+| reader, 10,000 links mostly hidden, limit 20,000: count 1 tgt | large | 49.66 / 83.67 / 45.79 | 49.66 | 23 / 17 / 25 | PASS |
+| reader, 10,000 links mostly hidden, limit 20,000: count 2 src | large | 56.96 / 74.81 / 59.98 | 59.98 | 20 / 17 / 20 | **FAIL** |
+| reader, 10,000 links mostly hidden, limit 20,000: count 2 tgt | large | 58.30 / 52.02 / 49.02 | 52.02 | 20 / 22 / 24 | **FAIL** |
+| reader, exactly 5,000 links read, 2 levels | large | 39.66 / 51.55 / 34.12 | 39.66 | 29 / 26 / 32 | PASS |
+| reader, past the limit of 5,000 | large | 12.76 / 15.74 / 16.64 | 15.74 | 93 / 90 / 85 | PASS |
+| reader, exactly 10,000 links read, 2 levels | large | 92.17 / 59.86 / 53.86 | 59.86 | 16 / 18 / 20 | **FAIL** |
+| reader, past the limit of 10,000 | large | 18.66 / 15.13 / 15.47 | 15.47 | 59 / 79 / 73 | PASS |
+| reader, exactly 20,000 links read, 2 levels | large | 134.00 / 98.43 / 114.02 | 114.02 | 8 / 11 / 10 | **FAIL** |
+| reader, past the limit of 20,000 | large | 22.25 / 19.74 / 18.89 | 19.74 | 53 / 58 / 57 | PASS |
+| `least_open` team1 | large | 64.62 / 62.78 / 94.28 | 64.62 | 315 / 321 / 229 | **FAIL** |
+| `least_open` team2 | large | 61.66 / 44.75 / 54.26 | 54.26 | 300 / 360 / 301 | **FAIL** |
+| `least_open` team3 | large | 32.85 / 35.54 / 39.52 | 35.54 | 369 / 340 / 339 | PASS |
+| `round_robin`, a rule per client | large | 26.91 / 36.74 / 42.55 | 36.74 | 395 / 307 / 309 | PASS |
+| `least_open` team1 | small | 65.94 / 121.08 / 62.50 | 65.94 | 311 / 161 / 318 | **FAIL** |
+| `least_open` team2 | small | 44.28 / 48.39 / 55.05 | 48.39 | 372 / 364 / 340 | PASS |
+| `least_open` team3 | small | 47.22 / 48.87 / 38.06 | 47.22 | 297 / 322 / 368 | PASS |
+| `round_robin`, a rule per client | small | 33.71 / 23.91 / 23.04 | 23.91 | 330 / 424 / 434 | PASS |
+
+### Reported, not scored, second run
+
+| Cell | Tenant | p95 of each repeat (ms) | Median p95 (ms) | tps | Against 50 ms |
+|---|---|---|---|---|---|
+| `round_robin`, one shared cursor | large | 124.43 / 136.20 / 148.21 | 136.20 | 101 / 99 / 96 | over |
+| `least_open` team1, record update last | large | 67.17 / 52.31 / 58.44 | 58.44 | 285 / 294 / 294 | over |
+| `least_open` team2, record update last | large | 31.50 / 37.36 / 38.71 | 37.36 | 398 / 344 / 395 | within |
+| `least_open` team3, record update last | large | 32.63 / 38.34 / 50.02 | 38.34 | 357 / 314 / 293 | within |
+| `round_robin`, one shared cursor | small | 120.53 / 136.65 / 97.94 | 120.53 | 100 / 96 / 126 | over |
+| `least_open` team1, record update last | small | 47.94 / 46.31 / 64.83 | 47.94 | 349 / 301 / 284 | within |
+| `least_open` team2, record update last | small | 34.87 / 41.19 / 30.94 | 34.87 | 389 / 305 / 443 | within |
+| `least_open` team3, record update last | small | 35.59 / 48.37 / 62.00 | 48.37 | 345 / 280 / 289 | within |
+| save assign, with the trigger | large | 46.72 / 24.62 / 50.86 | 46.72 | 321 / 474 / 456 | within |
+| save state, with the trigger | large | 31.18 / 25.52 / 15.99 | 25.52 | 379 / 506 / 672 | within |
+| save assign, with the trigger | small | 28.23 / 16.26 / 22.31 | 22.31 | 431 / 643 / 498 | within |
+| save state, with the trigger | small | 37.67 / 31.83 / 14.31 | 31.83 | 341 / 422 / 723 | within |
+| save assign, without the trigger | large | 15.68 / 18.22 / 21.82 | 18.22 | 620 / 582 / 561 | within |
+| save state, without the trigger | large | 21.10 / 22.40 / 14.21 | 21.10 | 534 / 548 / 770 | within |
+| save assign, without the trigger | small | 18.86 / 13.72 / 20.56 | 18.86 | 587 / 723 / 618 | within |
+| save state, without the trigger | small | 19.44 / 13.01 / 15.51 | 15.51 | 564 / 762 / 692 | within |
+
+| Also reported | Result |
+|---|---|
+| Filling `assignee_state_count` for all tenants in one transaction | `records` blocked 0.95 to 1.73 s in three runs; the longest wait of a one-row read was the same |
+| Recounting one tenant | Blocked 0.25 to 0.67 s large, 0.04 to 0.14 s small |
+| Size of `assignee_state_count` | 5,200 rows, 1.5 MB |
+
+- **Record update last:** the count row is locked for a shorter time. Only the team of 10 in the large tenant is still over (58.4 ms); the small tenant has cells at 47.9 and 48.4 ms, so the margin is thin. It changes the write pipeline's order.
+- **What the count trigger costs an ordinary save:** reassigning goes from 18.2 to 46.7 ms large and from 18.9 to 22.3 ms small; changing state from 21.1 to 25.5 ms and from 15.5 to 31.8 ms. The repeats vary by up to 2.6 times, and the cells without the trigger always ran last, so read these as a direction.
+- **Noise, flagged:** the local stack and desktop apps ran alongside. The CPU clock was mostly between 46% and 88%, and the CPU probe took 0.64 to 1.01 s. Some single repeats jump (130 and 131 ms in the reader cells). The reader cells within 5 ms of the limit, and `least_open` for the team of 50 (54.3 and 48.4 ms), could fall on either side in another run. The 5,000 limit had one repeat at 51.6 ms.
+
+### How it was prepared
 
 **Fixed before the run:**
 - **Scored order of writes:** the record update, with its count trigger, then audit, key and outbox, as the write pipeline does it. The count rows stay locked through those statements. The same step with the record update last is also measured, **reported only**.
@@ -172,6 +262,6 @@ It scores the cells of ADR-019-A1, "Second SP-2 run: what must pass". No timed c
 | People switched off, 800 assignments | Never chosen |
 | One key run twice; 950 turns over 190 available people | Writes once; 5 turns each |
 
-**Plans at 20,000 records:** one whole-table read found and fixed. With a limit of 20,000 the planner preferred to scan `records` for a reader's filter. The query now forces one primary key lookup per link.
+**Plans:** at 800,000 records every link is one primary key lookup, and no large table is scanned ([plans](plans.md)). At 20,000 records one whole-table read was found and fixed. With a limit of 20,000 the planner preferred to scan `records` for a reader's filter. The query now forces one primary key lookup per link.
 
 Run it, in a CPU slot: `SP2_ID=a1 SP2_NO_CANDIDATE=1 BENCH_KEEP=1 sh bench/adr019-sp2/run.sh setup seed a1base a1fill a1explain a1cells`. Steps and SQL: `a1.sh`, `gen_a1.sh` and `06_a1_migration.sql` to `09_a1_check_tenant.sql` in `bench/adr019-sp2/`.

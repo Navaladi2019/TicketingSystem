@@ -248,3 +248,192 @@ RESULT cell="least_open_counter team2" tenant=2 p95_ms=29.74 tps=391.963122 fail
 RESULT cell="least_open_counter team3" tenant=2 p95_ms=45.47 tps=347.295936 failed=0
 CHECK claims=16856 cursor=16856 distinct=16856 counted_minus_steps=159993 open_at_seed=159993
 ### fixes repeat 3 done
+
+# Second run (ADR-019-A1), 2026-12-16, commit 657cd7a9d
+
+### 2026-12-16T02:12:44Z steps: setup seed a1base a1fill a1explain; n=800000; 8 clients, 10s warm-up, 20s a cell, 3 repeats
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+PROBE cpu_ms=926.551 fdatasync_us=4055
+links A=805998
+links B=657000
+links C=200000
+PROBE cpu_ms=1196.645 fdatasync_us=5861
+RESULT fill all tenants blocked_ms=1728
+RESULT recount tenant=1 blocked_ms=665
+RESULT recount tenant=2 blocked_ms=140
+RESULT longest wait of a read during the fill ms=1726 reads=46838
+### fill repeat 1 done
+PROBE cpu_ms=1276.311 fdatasync_us=4660
+RESULT fill all tenants blocked_ms=947
+RESULT recount tenant=1 blocked_ms=252
+RESULT recount tenant=2 blocked_ms=41
+RESULT longest wait of a read during the fill ms=946 reads=110003
+### fill repeat 2 done
+PROBE cpu_ms=1358.764 fdatasync_us=2360
+RESULT fill all tenants blocked_ms=950
+RESULT recount tenant=1 blocked_ms=303
+RESULT recount tenant=2 blocked_ms=44
+RESULT longest wait of a read during the fill ms=949 reads=75434
+### fill repeat 3 done
+size assignee_state_count=1496 kB rows=5200
+PROBE cpu_ms=1156.916 fdatasync_us=4486
+### 2026-12-16T02:34:26Z steps: a1cells; n=800000; 8 clients, 10s warm-up, 20s a cell, 3 repeats
+### host: MINGW64_NT-10.0-26300; docker 29.9.3
+### docker VM: 16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2
+PROBE cpu_ms=1008.136 fdatasync_us=4258
+RESULT cell="10,000 links, wfexists_1_src" tenant=1 p95_ms=13.83 tps=105.749790 failed=0
+RESULT cell="10,000 links, wfexists_1_tgt" tenant=1 p95_ms=14.20 tps=99.617194 failed=0
+RESULT cell="10,000 links, wfexists_2_src" tenant=1 p95_ms=11.57 tps=111.561991 failed=0
+RESULT cell="10,000 links, wfexists_2_tgt" tenant=1 p95_ms=12.23 tps=111.161349 failed=0
+RESULT cell="10,000 links, wfcount_1_src" tenant=1 p95_ms=11.03 tps=118.030551 failed=0
+RESULT cell="10,000 links, wfcount_1_tgt" tenant=1 p95_ms=10.36 tps=120.781786 failed=0
+RESULT cell="10,000 links, wfcount_2_src" tenant=1 p95_ms=11.74 tps=107.929789 failed=0
+RESULT cell="10,000 links, wfcount_2_tgt" tenant=1 p95_ms=13.61 tps=104.989134 failed=0
+RESULT cell="exactly 1,000 links, wfnone_1_src" tenant=1 p95_ms=15.33 tps=82.042119 failed=0
+RESULT cell="exactly 1,000 links, wfnone_1_tgt" tenant=1 p95_ms=14.77 tps=83.268375 failed=0
+RESULT cell="exactly 1,000 links, wfnone_2_src" tenant=1 p95_ms=19.66 tps=62.836403 failed=0
+RESULT cell="exactly 1,000 links, wfnone_2_tgt" tenant=1 p95_ms=18.27 tps=64.227968 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_1_src" tenant=1 p95_ms=51.30 tps=22.773385 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_1_tgt" tenant=1 p95_ms=130.46 tps=14.161390 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_2_src" tenant=1 p95_ms=64.45 tps=17.753891 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_2_tgt" tenant=1 p95_ms=48.04 tps=22.869520 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_1_src" tenant=1 p95_ms=47.57 tps=23.471213 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_1_tgt" tenant=1 p95_ms=49.66 tps=23.443822 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_2_src" tenant=1 p95_ms=56.96 tps=20.187887 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_2_tgt" tenant=1 p95_ms=58.30 tps=20.956384 failed=0
+RESULT cell="reader, exactly 5000 links read, 2 levels" tenant=1 p95_ms=39.66 tps=29.380632 failed=0
+RESULT cell="reader, past the limit of 5000" tenant=1 p95_ms=12.76 tps=93.707403 failed=0
+RESULT cell="reader, exactly 10000 links read, 2 levels" tenant=1 p95_ms=92.17 tps=16.267382 failed=0
+RESULT cell="reader, past the limit of 10000" tenant=1 p95_ms=18.66 tps=59.550615 failed=0
+RESULT cell="reader, exactly 20000 links read, 2 levels" tenant=1 p95_ms=134.00 tps=8.643378 failed=0
+RESULT cell="reader, past the limit of 20000" tenant=1 p95_ms=22.25 tps=53.191048 failed=0
+RESULT cell="least_open A1 team1" tenant=1 p95_ms=64.62 tps=315.235016 failed=0
+RESULT cell="least_open A1 team2" tenant=1 p95_ms=61.66 tps=300.537820 failed=0
+RESULT cell="least_open A1 team3" tenant=1 p95_ms=32.85 tps=369.774572 failed=0
+RESULT cell="round_robin A1, a rule per client" tenant=1 p95_ms=26.91 tps=395.126589 failed=0
+RESULT cell="least_open A1 team1" tenant=2 p95_ms=65.94 tps=311.791660 failed=0
+RESULT cell="least_open A1 team2" tenant=2 p95_ms=44.28 tps=372.059957 failed=0
+RESULT cell="least_open A1 team3" tenant=2 p95_ms=47.22 tps=297.397859 failed=0
+RESULT cell="round_robin A1, a rule per client" tenant=2 p95_ms=33.71 tps=330.459408 failed=0
+RESULT cell="round_robin A1, one shared cursor" tenant=1 p95_ms=124.43 tps=101.202964 failed=0
+RESULT cell="least_open A1 team1, record update last" tenant=1 p95_ms=67.17 tps=285.431088 failed=0
+RESULT cell="least_open A1 team2, record update last" tenant=1 p95_ms=31.50 tps=398.266417 failed=0
+RESULT cell="least_open A1 team3, record update last" tenant=1 p95_ms=32.63 tps=357.119358 failed=0
+RESULT cell="round_robin A1, one shared cursor" tenant=2 p95_ms=120.53 tps=100.035087 failed=0
+RESULT cell="least_open A1 team1, record update last" tenant=2 p95_ms=47.94 tps=349.368229 failed=0
+RESULT cell="least_open A1 team2, record update last" tenant=2 p95_ms=34.87 tps=389.064310 failed=0
+RESULT cell="least_open A1 team3, record update last" tenant=2 p95_ms=35.59 tps=345.393649 failed=0
+RESULT cell="save assign, with the trigger" tenant=1 p95_ms=46.72 tps=321.042501 failed=0
+RESULT cell="save state, with the trigger" tenant=1 p95_ms=31.18 tps=379.180327 failed=0
+RESULT cell="save assign, with the trigger" tenant=2 p95_ms=28.23 tps=431.083984 failed=0
+RESULT cell="save state, with the trigger" tenant=2 p95_ms=37.67 tps=341.564409 failed=0
+RESULT cell="save assign, without the trigger" tenant=1 p95_ms=15.68 tps=620.575482 failed=0
+RESULT cell="save state, without the trigger" tenant=1 p95_ms=21.10 tps=534.221473 failed=0
+RESULT cell="save assign, without the trigger" tenant=2 p95_ms=18.86 tps=587.598693 failed=0
+RESULT cell="save state, without the trigger" tenant=2 p95_ms=19.44 tps=564.899090 failed=0
+### a1cells repeat 1 done
+PROBE cpu_ms=1010.540 fdatasync_us=2296
+RESULT cell="10,000 links, wfexists_1_src" tenant=1 p95_ms=11.23 tps=123.495381 failed=0
+RESULT cell="10,000 links, wfexists_1_tgt" tenant=1 p95_ms=10.65 tps=123.784515 failed=0
+RESULT cell="10,000 links, wfexists_2_src" tenant=1 p95_ms=10.78 tps=124.654314 failed=0
+RESULT cell="10,000 links, wfexists_2_tgt" tenant=1 p95_ms=12.19 tps=110.461769 failed=0
+RESULT cell="10,000 links, wfcount_1_src" tenant=1 p95_ms=10.86 tps=128.117966 failed=0
+RESULT cell="10,000 links, wfcount_1_tgt" tenant=1 p95_ms=10.87 tps=118.639601 failed=0
+RESULT cell="10,000 links, wfcount_2_src" tenant=1 p95_ms=19.41 tps=80.288222 failed=0
+RESULT cell="10,000 links, wfcount_2_tgt" tenant=1 p95_ms=17.17 tps=77.735486 failed=0
+RESULT cell="exactly 1,000 links, wfnone_1_src" tenant=1 p95_ms=26.49 tps=53.920397 failed=0
+RESULT cell="exactly 1,000 links, wfnone_1_tgt" tenant=1 p95_ms=16.17 tps=80.373356 failed=0
+RESULT cell="exactly 1,000 links, wfnone_2_src" tenant=1 p95_ms=21.93 tps=58.996012 failed=0
+RESULT cell="exactly 1,000 links, wfnone_2_tgt" tenant=1 p95_ms=20.59 tps=61.645493 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_1_src" tenant=1 p95_ms=65.12 tps=21.496548 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_1_tgt" tenant=1 p95_ms=52.51 tps=22.540475 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_2_src" tenant=1 p95_ms=58.37 tps=19.714445 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_2_tgt" tenant=1 p95_ms=63.78 tps=19.069835 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_1_src" tenant=1 p95_ms=131.33 tps=13.979768 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_1_tgt" tenant=1 p95_ms=83.67 tps=17.345732 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_2_src" tenant=1 p95_ms=74.81 tps=17.295320 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_2_tgt" tenant=1 p95_ms=52.02 tps=22.688184 failed=0
+RESULT cell="reader, exactly 5000 links read, 2 levels" tenant=1 p95_ms=51.55 tps=26.885372 failed=0
+RESULT cell="reader, past the limit of 5000" tenant=1 p95_ms=15.74 tps=90.973308 failed=0
+RESULT cell="reader, exactly 10000 links read, 2 levels" tenant=1 p95_ms=59.86 tps=18.763651 failed=0
+RESULT cell="reader, past the limit of 10000" tenant=1 p95_ms=15.13 tps=79.621482 failed=0
+RESULT cell="reader, exactly 20000 links read, 2 levels" tenant=1 p95_ms=98.43 tps=11.242773 failed=0
+RESULT cell="reader, past the limit of 20000" tenant=1 p95_ms=19.74 tps=58.431384 failed=0
+RESULT cell="least_open A1 team1" tenant=1 p95_ms=62.78 tps=321.966873 failed=0
+RESULT cell="least_open A1 team2" tenant=1 p95_ms=44.75 tps=360.588680 failed=0
+RESULT cell="least_open A1 team3" tenant=1 p95_ms=35.54 tps=340.873363 failed=0
+RESULT cell="round_robin A1, a rule per client" tenant=1 p95_ms=36.74 tps=307.662849 failed=0
+RESULT cell="least_open A1 team1" tenant=2 p95_ms=121.08 tps=161.071457 failed=0
+RESULT cell="least_open A1 team2" tenant=2 p95_ms=48.39 tps=364.246332 failed=0
+RESULT cell="least_open A1 team3" tenant=2 p95_ms=48.87 tps=322.709752 failed=0
+RESULT cell="round_robin A1, a rule per client" tenant=2 p95_ms=23.91 tps=424.925634 failed=0
+RESULT cell="round_robin A1, one shared cursor" tenant=1 p95_ms=136.20 tps=99.269082 failed=0
+RESULT cell="least_open A1 team1, record update last" tenant=1 p95_ms=52.31 tps=294.477566 failed=0
+RESULT cell="least_open A1 team2, record update last" tenant=1 p95_ms=37.36 tps=344.058084 failed=0
+RESULT cell="least_open A1 team3, record update last" tenant=1 p95_ms=38.34 tps=314.530442 failed=0
+RESULT cell="round_robin A1, one shared cursor" tenant=2 p95_ms=136.65 tps=96.355336 failed=0
+RESULT cell="least_open A1 team1, record update last" tenant=2 p95_ms=46.31 tps=301.946382 failed=0
+RESULT cell="least_open A1 team2, record update last" tenant=2 p95_ms=41.19 tps=305.181216 failed=0
+RESULT cell="least_open A1 team3, record update last" tenant=2 p95_ms=48.37 tps=280.146932 failed=0
+RESULT cell="save assign, with the trigger" tenant=1 p95_ms=24.62 tps=474.837275 failed=0
+RESULT cell="save state, with the trigger" tenant=1 p95_ms=25.52 tps=506.762829 failed=0
+RESULT cell="save assign, with the trigger" tenant=2 p95_ms=16.26 tps=643.347225 failed=0
+RESULT cell="save state, with the trigger" tenant=2 p95_ms=31.83 tps=422.547553 failed=0
+RESULT cell="save assign, without the trigger" tenant=1 p95_ms=18.22 tps=582.088821 failed=0
+RESULT cell="save state, without the trigger" tenant=1 p95_ms=22.40 tps=548.070811 failed=0
+RESULT cell="save assign, without the trigger" tenant=2 p95_ms=13.72 tps=723.898045 failed=0
+RESULT cell="save state, without the trigger" tenant=2 p95_ms=13.01 tps=762.969481 failed=0
+### a1cells repeat 2 done
+PROBE cpu_ms=639.532 fdatasync_us=4880
+RESULT cell="10,000 links, wfexists_1_src" tenant=1 p95_ms=10.86 tps=127.005156 failed=0
+RESULT cell="10,000 links, wfexists_1_tgt" tenant=1 p95_ms=9.08 tps=132.348056 failed=0
+RESULT cell="10,000 links, wfexists_2_src" tenant=1 p95_ms=14.45 tps=101.689434 failed=0
+RESULT cell="10,000 links, wfexists_2_tgt" tenant=1 p95_ms=12.29 tps=121.310093 failed=0
+RESULT cell="10,000 links, wfcount_1_src" tenant=1 p95_ms=12.84 tps=109.803547 failed=0
+RESULT cell="10,000 links, wfcount_1_tgt" tenant=1 p95_ms=12.39 tps=122.355071 failed=0
+RESULT cell="10,000 links, wfcount_2_src" tenant=1 p95_ms=13.48 tps=114.921031 failed=0
+RESULT cell="10,000 links, wfcount_2_tgt" tenant=1 p95_ms=13.92 tps=84.461331 failed=0
+RESULT cell="exactly 1,000 links, wfnone_1_src" tenant=1 p95_ms=21.06 tps=66.930119 failed=0
+RESULT cell="exactly 1,000 links, wfnone_1_tgt" tenant=1 p95_ms=24.39 tps=52.659568 failed=0
+RESULT cell="exactly 1,000 links, wfnone_2_src" tenant=1 p95_ms=24.07 tps=56.894415 failed=0
+RESULT cell="exactly 1,000 links, wfnone_2_tgt" tenant=1 p95_ms=34.69 tps=38.996330 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_1_src" tenant=1 p95_ms=67.81 tps=19.870720 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_1_tgt" tenant=1 p95_ms=46.02 tps=24.040437 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_2_src" tenant=1 p95_ms=74.52 tps=19.245098 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdexists_2_tgt" tenant=1 p95_ms=48.19 tps=24.103710 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_1_src" tenant=1 p95_ms=45.02 tps=25.518730 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_1_tgt" tenant=1 p95_ms=45.79 tps=25.124190 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_2_src" tenant=1 p95_ms=59.98 tps=20.824256 failed=0
+RESULT cell="reader, 10,000 links mostly hidden, rdcount_2_tgt" tenant=1 p95_ms=49.02 tps=24.004537 failed=0
+RESULT cell="reader, exactly 5000 links read, 2 levels" tenant=1 p95_ms=34.12 tps=32.144576 failed=0
+RESULT cell="reader, past the limit of 5000" tenant=1 p95_ms=16.64 tps=85.456793 failed=0
+RESULT cell="reader, exactly 10000 links read, 2 levels" tenant=1 p95_ms=53.86 tps=20.232916 failed=0
+RESULT cell="reader, past the limit of 10000" tenant=1 p95_ms=15.47 tps=73.359945 failed=0
+RESULT cell="reader, exactly 20000 links read, 2 levels" tenant=1 p95_ms=114.02 tps=10.030199 failed=0
+RESULT cell="reader, past the limit of 20000" tenant=1 p95_ms=18.89 tps=57.595197 failed=0
+RESULT cell="least_open A1 team1" tenant=1 p95_ms=94.28 tps=229.617878 failed=0
+RESULT cell="least_open A1 team2" tenant=1 p95_ms=54.26 tps=301.988270 failed=0
+RESULT cell="least_open A1 team3" tenant=1 p95_ms=39.52 tps=339.715331 failed=0
+RESULT cell="round_robin A1, a rule per client" tenant=1 p95_ms=42.55 tps=309.626614 failed=0
+RESULT cell="least_open A1 team1" tenant=2 p95_ms=62.50 tps=318.430690 failed=0
+RESULT cell="least_open A1 team2" tenant=2 p95_ms=55.05 tps=340.440420 failed=0
+RESULT cell="least_open A1 team3" tenant=2 p95_ms=38.06 tps=368.626788 failed=0
+RESULT cell="round_robin A1, a rule per client" tenant=2 p95_ms=23.04 tps=434.635121 failed=0
+RESULT cell="round_robin A1, one shared cursor" tenant=1 p95_ms=148.21 tps=96.717112 failed=0
+RESULT cell="least_open A1 team1, record update last" tenant=1 p95_ms=58.44 tps=294.048627 failed=0
+RESULT cell="least_open A1 team2, record update last" tenant=1 p95_ms=38.71 tps=395.072995 failed=0
+RESULT cell="least_open A1 team3, record update last" tenant=1 p95_ms=50.02 tps=293.143119 failed=0
+RESULT cell="round_robin A1, one shared cursor" tenant=2 p95_ms=97.94 tps=126.987441 failed=0
+RESULT cell="least_open A1 team1, record update last" tenant=2 p95_ms=64.83 tps=284.786205 failed=0
+RESULT cell="least_open A1 team2, record update last" tenant=2 p95_ms=30.94 tps=443.108258 failed=0
+RESULT cell="least_open A1 team3, record update last" tenant=2 p95_ms=62.00 tps=289.165206 failed=0
+RESULT cell="save assign, with the trigger" tenant=1 p95_ms=50.86 tps=456.329406 failed=0
+RESULT cell="save state, with the trigger" tenant=1 p95_ms=15.99 tps=672.994935 failed=0
+RESULT cell="save assign, with the trigger" tenant=2 p95_ms=22.31 tps=498.514954 failed=0
+RESULT cell="save state, with the trigger" tenant=2 p95_ms=14.31 tps=723.125939 failed=0
+RESULT cell="save assign, without the trigger" tenant=1 p95_ms=21.82 tps=561.290229 failed=0
+RESULT cell="save state, without the trigger" tenant=1 p95_ms=14.21 tps=770.045914 failed=0
+RESULT cell="save assign, without the trigger" tenant=2 p95_ms=20.56 tps=618.900231 failed=0
+RESULT cell="save state, without the trigger" tenant=2 p95_ms=15.51 tps=692.109304 failed=0
+### a1cells repeat 3 done
