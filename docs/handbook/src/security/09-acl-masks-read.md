@@ -265,7 +265,7 @@ behind another. Each **Copy id** button must copy a principal id.
 
 ### Types with categories (S60)
 
-[S60](../stories/s60.md), on its story branch until it merges. The raise form, New ticket and the ticket page are walked again on a type with [categories](../system/core-masks.md#hidden-category-s59). These screens are named `categories: …`, and the canary sits in a category field. There are two runs:
+Added in [S60](../stories/s60.md). The raise form, New ticket and the ticket page are walked again on a type with [categories](../system/core-masks.md#hidden-category-s59). These screens are named `categories: …`, and the canary sits in a category field. There are two runs:
 
 | Masked | Must be in no API response and nowhere on the page |
 |---|---|

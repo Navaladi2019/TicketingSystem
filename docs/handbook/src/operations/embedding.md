@@ -135,7 +135,7 @@ Anything else is not shown on create. If such a field is **required**, the form 
 
 ### Types with categories (S60)
 
-[S60](../stories/s60.md), on its story branch until it merges. When the type has [categories](../system/core-metadata.md#categories-s59), `<nava-records>` needs no new attribute:
+Added in [S60](../stories/s60.md). When the type has [categories](../system/core-metadata.md#categories-s59), `<nava-records>` needs no new attribute:
 
 - **`create`** draws `form_schema`, so choosing Hardware shows "Device model" and choosing Software hides it. A hidden field is not sent. The form adds no "required" mark for a category's field: the server's `422` appears on it. Someone who may not set the category gets neither it nor any category field.
 - **`record`** takes its labels from `form_schema` too.

@@ -487,7 +487,7 @@
           - page: stories/s59.md
             label: "Category fields"
           - page: stories/s60.md
-            label: "Forms that follow the category (in progress)"
+            label: "Forms that follow the category"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
           - page: stories/s68.md
