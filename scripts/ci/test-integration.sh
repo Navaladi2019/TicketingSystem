@@ -17,6 +17,11 @@ export NAVA_TEST_PG_IMAGE
 bouncer_tag=$(sed -n 's/^| `edoburu\/pgbouncer` | \([^ |]*\) |.*/\1/p' docs/pins.md)
 [ -n "$bouncer_tag" ] || { echo "no edoburu/pgbouncer row in docs/pins.md" >&2; exit 1; }
 bouncer_image="edoburu/pgbouncer:$bouncer_tag"
+# TestAlertRules (internal/audit/lineage) runs promtool from this image with a
+# plain docker run, which would ask Docker Hub for it (TICK-1472).
+prom_tag=$(sed -n 's/^| `prom\/prometheus` | \([^ |]*\) |.*/\1/p' docs/pins.md)
+[ -n "$prom_tag" ] || { echo "no prom/prometheus row in docs/pins.md" >&2; exit 1; }
+prom_image="prom/prometheus:$prom_tag"
 # Git Bash would rewrite the container paths given to docker cp.
 MSYS_NO_PATHCONV=1
 export MSYS_NO_PATHCONV
@@ -180,10 +185,10 @@ trap 'stop; exit 143' TERM
 # trap at once; the shell runs a trap only after a foreground command ends.
 fgrun() { "$@" & fgpid=$!; wait "$fgpid"; }
 
-# Pull both images first, with a bounded retry: a reset connection to the
+# Pull every image first, with a bounded retry: a reset connection to the
 # registry otherwise fails the job before any test runs (TICK-1233). Exit 3
 # with the registry and image named when the registry stays down.
-fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image"
+fgrun sh scripts/ci/pull-images.sh "$NAVA_TEST_PG_IMAGE" "$bouncer_image" "$prom_image"
 t0=$(date +%s)
 # shellcheck disable=SC2086
 docker network create $labels "$net" >/dev/null

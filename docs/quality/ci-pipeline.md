@@ -1040,7 +1040,8 @@ service in `PUBLISHED_IMAGES` (`make/stack.mk`). The workflow runs on a push
 to `main` that changes a key input, `make/stack.mk`, `make/temporal-server.mk`,
 the script or the workflow, and by hand on `main`. It skips a tag that
 already exists, so an entry whose inputs did not change costs one manifest
-lookup. It is the only workflow with `packages: write`, and it never runs on a
+lookup. Its `mirror` job copies third-party images ("Image pulls" below). It is
+the only workflow with `packages: write`, and it never runs on a
 pull request.
 
 **Pull.** The `stack` job runs `make prebuilt-pull` before `make image-ci`.
@@ -1130,18 +1131,16 @@ fails there when `CI` is set. The tests set `PULL_TIMEOUT` (seconds) to shorten
 the limit; nothing else does.
 
 **Remaining limit.** A full run still fails when both registries refuse. Docker
-Hub limits unauthenticated pulls, and the stack's other images already come
-from it. We keep no copy of our own: the image is AGPL-3.0, and a public copy
-on ghcr.io cannot be made private again and carries source-availability duties.
-Trigger to revisit: one full run red because both refused, or Docker Hub limits
-turn a full run red on any image. Publishing a copy then needs the human's
-approval first (TICK-1128).
+Hub limits unauthenticated pulls. We keep no copy of our own: the image is
+AGPL-3.0, and a public copy on ghcr.io cannot be made private again and carries
+source-availability duties. Trigger to revisit: one full run red because both
+refused. Publishing a copy then needs the human's approval first (TICK-1128).
 
 ### Image pulls (TICK-1233)
 
 `make test-integration`, `make isolation` and `make test-commit-check-budget`
-pull their images (`postgres` and `edoburu/pgbouncer` at the `docs/pins.md`
-tags) through `scripts/ci/pull-images.sh` before they create any network or
+pull their images (`postgres`, and for the first two `edoburu/pgbouncer`, at the
+`docs/pins.md` tags; `make test-integration` also `prom/prometheus`) through `scripts/ci/pull-images.sh` before they create any network or
 container. This is the same on a laptop and in CI.
 
 - An image that is already local is not pulled again.
@@ -1156,29 +1155,44 @@ container. This is the same on a laptop and in CI.
   Under GitHub Actions the same line is an `::error` annotation titled
   `Image pull failed (<registry>)`, so the run summary shows it.
 
-**Why a retry, not a mirror or an image cache.** Over 2026-11-01 to
-2026-11-30, 2,719 `ci` runs on all branches had 555 failures. Their logs show
-3 network fetch faults:
+**Sources other than Docker Hub (TICK-1472).** On 2026-12-16 Docker Hub answered
+"authentication required" and "429 Too Many Requests" to GitHub's runners for over
+40 minutes; run 49897058155 failed twice, with the retry. TICK-1233 had chosen a
+retry over a mirror because such faults were rare (3 network faults in 555 failed
+runs in 2026-11), so that choice no longer holds.
 
-| Run | Job | What failed |
-| --- | --- | --- |
-| 46254684660 (schedule, `main`) | integration | `edoburu/pgbouncer` pull: connection reset by Docker Hub's CDN |
-| 41373172427 | stack | `quay.io/keycloak/keycloak` manifest: DNS lookup during `image-ci` |
-| 44867032433 | stack | Go toolchain download from `storage.googleapis.com` |
+- The images, their digests and their sources are the **Image sources** table of
+  `docs/pins.md`. One try asks every source in order; Docker Hub is the last. The
+  script pulls by digest, so every source gives the same bytes, and tags the
+  result with the usual name (`postgres:<tag>`). A local image of that name with
+  another digest is replaced.
+- `make image-ci` pulls the stack's registry images the same way
+  (`scripts/ci/pull-stack-images.sh`), and now fails, with the registry and image
+  named, when a pull fails. Before, the stack start failed later.
+- `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
+  and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
+  BuildKit it was made with until it is removed.
+- Dockerfiles name their base images by source, tag and digest. These pulls happen
+  inside buildx: one source, no retry of ours. `make check-pins` fails on a `FROM`
+  that names Docker Hub or another digest for an image in the table.
+- **Our own copies.** PgBouncer and the Temporal UI are published on Docker Hub
+  only, and the one other copy of BuildKit found is a third party's. The `mirror`
+  job of the `prebuilt-images` workflow copies the three to
+  `ghcr.io/navaladi2019/nava-mirror-*` with `make mirror-images`, on `main` only,
+  and fails when a copy's digest is not the pinned one. Until it has run, or if a
+  package is not public, those images come from the next source. After the first
+  publish, check that the three packages are public: CI pulls without a login.
 
-Only one of them was an on-demand image pull, so it happens in about 1 run in
-2,700. A mirror or a cached image tarball would add a component that has to be
-kept in line with `docs/pins.md`, to fix a fault this rare. A bounded retry
-covers a single reset. The two `stack` faults happen inside buildx and the Go
-toolchain download, which this script does not cover. If they come back,
-that is a follow-up.
+Not covered: the acceptance workflows (`acceptance-*.yml`) and a plain
+`docker compose up` pull from Docker Hub as before.
 
 Tests: `tools/ci/pullimages` runs the real script and
 `scripts/ci/test-integration.sh` against a fake `docker` on PATH (in `make
 test`, the `unit` job). It covers one reset then a successful pull, a
 persistent outage (exit 3, registry and image named, annotation), the try
-bound, a local image, and that `test-integration.sh` creates nothing after a
-failed pull.
+bound, a local image, that `test-integration.sh` creates nothing after a failed
+pull, the order of the sources, and that no image in `compose.yaml` or a
+Dockerfile depends on Docker Hub alone.
 
 ### Story branches (TICK-322)
 

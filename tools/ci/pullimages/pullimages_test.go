@@ -13,15 +13,19 @@ import (
 // fakeDocker logs every call to $FAKE_LOG. `image inspect` succeeds only for a
 // ref listed in $FAKE_LOCAL. `pull` fails with Docker Hub's reset error the
 // first $FAKE_FAIL times (a count kept in $FAKE_LOG.n), or every time when
-// $FAKE_FAIL is "always". Every other call succeeds and prints nothing.
+// $FAKE_FAIL is "always"; a ref containing a word of $FAKE_REFUSE always fails.
+// `image inspect` prints $FAKE_DIGEST as the local image's. Every other call succeeds and prints nothing.
 const fakeDocker = `#!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_LOG"
 for ref; do :; done
 case $1 in
 image)
-    for l in $FAKE_LOCAL; do [ "$l" = "$ref" ] && exit 0; done
+    for l in $FAKE_LOCAL; do [ "$l" = "$ref" ] && { echo "some.example.test/x@$FAKE_DIGEST"; exit 0; }; done
     echo "Error: No such image: $ref" >&2; exit 1 ;;
 pull)
+    for r in $FAKE_REFUSE; do
+        case $ref in *"$r"*) echo "refused by $r: toomanyrequests" >&2; exit 1 ;; esac
+    done
     n=$(cat "$FAKE_LOG.n" 2>/dev/null || echo 0)
     n=$((n + 1)); echo "$n" >"$FAKE_LOG.n"
     if [ "$FAKE_FAIL" = always ] || [ "$n" -le "${FAKE_FAIL:-0}" ]; then
@@ -52,12 +56,18 @@ func (r result) count(verb string) int {
 // docker first on PATH and no waits between tries.
 func run(t *testing.T, env []string, script string, args ...string) result {
 	t.Helper()
+	return runWith(t, fakeDocker, env, script, args...)
+}
+
+// runWith is run with another fake docker.
+func runWith(t *testing.T, docker string, env []string, script string, args ...string) result {
+	t.Helper()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh on PATH")
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(fakeDocker), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(dir, "calls")
@@ -65,7 +75,7 @@ func run(t *testing.T, env []string, script string, args ...string) result {
 	cmd.Dir = filepath.Join("..", "..", "..")
 	cmd.Env = append(os.Environ(),
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"FAKE_LOG="+filepath.ToSlash(log), "FAKE_LOCAL=", "FAKE_FAIL=",
+		"FAKE_LOG="+filepath.ToSlash(log), "FAKE_LOCAL=", "FAKE_FAIL=", "FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_WRONG=", "GITHUB_ENV=",
 		"PULL_ATTEMPTS=", "PULL_TIMEOUT=", "PULL_BACKOFF=0", "GITHUB_ACTIONS=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
