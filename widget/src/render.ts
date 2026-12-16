@@ -62,6 +62,8 @@ interface Field {
 
 interface Group {
   fields: Field[];
+  /** Every property name of the schema at this level, drawn or not: a rule may name one the caller cannot write. */
+  names: ReadonlySet<string>;
 }
 
 /** Part-name overrides for one renderCreateForm call (v2 renames `control` to `input`). A name mapped to null gets no part. */
@@ -83,7 +85,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, part?: string, text?:
 function buildGroup(schema: JsonSchema, depth: 0 | 1, base: string, onChange: () => void, writable?: readonly string[]): { group: Group; nodes: HTMLElement[] } {
   const props = isRecord(schema.properties) ? schema.properties : {};
   const required = new Set(Array.isArray(schema.required) ? schema.required.filter((x): x is string => typeof x === "string") : []);
-  const group: Group = { fields: [] };
+  const group: Group = { fields: [], names: new Set(Object.keys(props)) };
   const nodes: HTMLElement[] = [];
   for (const [name, raw] of Object.entries(props)) {
     if (!isRecord(raw)) continue;
@@ -103,7 +105,8 @@ function applyRules(group: Group, ancestorsVisible = true): void {
   const byName = new Map(group.fields.map((f) => [f.name, f]));
   for (const f of group.fields) {
     const src = f.rule ? byName.get(f.rule.when.field) : undefined;
-    const own = f.rule && src ? ruleVisible(f.rule, src.raw()) : true;
+    // A source that is in the schema but not drawn reads as empty, as in the console; an unknown source leaves the field shown.
+    const own = f.rule && group.names.has(f.rule.when.field) ? ruleVisible(f.rule, src?.raw()) : true;
     f.wrapper.hidden = !own;
     const visible = ancestorsVisible && own;
     // A required boolean only means "present" in JSON Schema, and false is valid: never block a checkbox.

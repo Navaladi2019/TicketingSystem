@@ -86,6 +86,14 @@ Every M1 screen is registered in `screens.ts`:
   log (the canary's record entry, its diff showing CANARY-V and `{"redacted":"mask"}` for `secret`) and the export,
   downloaded as JSON Lines and as CSV, each file holding CANARY-V.
 
+## Types with categories (S60)
+
+The Raise form, New ticket and the ticket page are also walked on a type with categories (screens named
+`categories: ...`), with the canary in the category field `secret`: once with that field masked, once with the
+category masked. `Canary.hidden` lists the field names that must be in no API response and nowhere on the page; the
+entity-type response is configuration, as `schema` is, and is exempt. Each variant has its own red path. These run on
+the stub stack; the real-stack check of the same masks is `category-stack.spec.ts` (AC5).
+
 The routes that load no record data are listed, each with its reason, in `NO_RECORD_ROUTES` (`routes.ts`): `/`, the
 type picker, the types list, new type, edit type and the access page. The drafts routes are not read: that build is
 not one nava-core serves.

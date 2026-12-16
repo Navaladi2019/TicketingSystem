@@ -75,7 +75,7 @@ audit list (permission `audit.read`) and the audit export (`audit.export`).
 
 ## Hidden category (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D7; TICK-1463). A user who may not read a type's category selector may not read or write any category field, nor write the selector. Otherwise a field such as "Device model" would tell them the category.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D7; TICK-1463). A user who may not read a type's category selector may not read or write any category field, nor write the selector. Otherwise a field such as "Device model" would tell them the category.
 
 No stored mask says so. The masks are **computed on read** from the type's current definition and added to a copy of the published policy (`internal/authz/category.go`): for each mask on the selector, one mask per category field and one on the selector, each with `read` and `write` both set to the selector mask's `read` subject. Masks on one field AND, so a real mask on a category field still counts.
 
