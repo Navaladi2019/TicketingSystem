@@ -1964,16 +1964,16 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-01 (R1, 512 history shards is not measured on our load)</td>
 <td>🟡 Low</td>
 <td>512 is Temporal's general advice. If it is too few, workflows queue. After the first production customer the number can only be changed by building a second Temporal.</td>
-<td>Proposed with ADR-020 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-020 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Solution Architect</td>
-<td>The load test (RFC-044 D5) misses its Temporal targets with 512 and meets them with 2,048</td>
+<td>The load test (RFC-044 D5) misses Temporal's published targets with 512 and meets them with 2,048</td>
 <td><a href="../../../docs/adr/ADR-020-temporal-history-shards.md#risks-and-residuals">ADR-020</a></td>
 </tr>
 <tr>
 <td>AR-TICK-1585-02 (R2, production started with <code>--env compose</code>)</td>
 <td>🟡 Low</td>
 <td><code>compose</code> allows 4 shards, so an operator who names it in production gets the small number for good.</td>
-<td>Proposed with ADR-020 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-020 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Technical Lead</td>
 <td>An installer exists; it should always name <code>production</code></td>
 <td><a href="../../../docs/adr/ADR-020-temporal-history-shards.md#risks-and-residuals">ADR-020</a></td>

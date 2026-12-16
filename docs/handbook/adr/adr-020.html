@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-020: 512 Temporal history shards</h1>
-<p>Status: <strong>PROPOSED</strong>, 2026-12-16 (TICK-1585), from RFC-044 decision D4. Nothing is built yet. Normative text: <a href="../../../docs/adr/ADR-020-temporal-history-shards.md">the ADR-020 record</a>; explainer: <a href="../../../docs/adr/ADR-020-explained.html">ADR-020-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2026-12-16 (TICK-1585), from RFC-044 decision D4. Nothing is built yet. Normative text: <a href="../../../docs/adr/ADR-020-temporal-history-shards.md">the ADR-020 record</a>; explainer: <a href="../../../docs/adr/ADR-020-explained.html">ADR-020-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>Temporal splits its workflows into a fixed number of history shards. The number can't be changed after the first start, and a later change in the configuration only logs a warning. The repo has only development values.</p>
@@ -52,7 +52,7 @@
 </tr>
 <tr>
 <td>D6</td>
-<td>Production must set <code>maxConns</code> for both stores.</td>
+<td>Production must set <code>maxConns</code>, the limit on database connections, for both of Temporal's databases.</td>
 </tr>
 </tbody>
 </table>
