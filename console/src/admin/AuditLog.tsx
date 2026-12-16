@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useInfiniteQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { NavaProblem, type AuditEntryList } from "@nava/sdk"
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@nava/ui"
 import { InfoIcon, LockIcon, ScrollTextIcon } from "lucide-react"
@@ -53,6 +53,12 @@ export function AuditLog() {
   const actorIds = items.flatMap((e) => (e.actor_principal_id ? [e.actor_principal_id] : []))
   const names = usePrincipalNames(actorIds, tenant)
   const entry = items.find((e) => e.id === selected)
+  // Lost access: the error shows below the filters, and the pages of other filters are dropped so going back to one shows no old rows.
+  const qc = useQueryClient()
+  const forbidden = q.error instanceof NavaProblem && q.error.status === 403
+  React.useEffect(() => {
+    if (forbidden) qc.removeQueries({ queryKey: ["admin", "audit", tenant], type: "inactive" })
+  }, [forbidden, qc, tenant])
 
   // Only a signed-out answer replaces the page; any other failure shows below the filters, which stay mounted.
   const signedOut = isBlocking(q.error, q.data !== undefined) && q.error instanceof NavaProblem && q.error.status === 401

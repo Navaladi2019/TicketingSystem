@@ -31,13 +31,29 @@ it("typing `new, closed` in a condition sends [new, closed]", async () => {
   await renderApp(api, ACCESS)
   await page.getByRole("button", { name: "Edit rule by_state" }).click()
   await page.getByRole("button", { name: "Add a condition" }).click()
+  await page.getByLabelText("Operator").selectOptions("in")
   const box = page.getByLabelText("Values, comma separated")
   await userEvent.type(box, "new, closed")
   await expect.element(box).toHaveValue("new, closed")
   await save().click()
   await expect.poll(() => calls.put.length).toBe(1)
   const when = calls.put[0]!.body.rules.policies[0].when
-  expect(when.all[1]).toEqual({ cmp: { column: "state", op: "eq", values: ["new", "closed"] } })
+  expect(when.all[1]).toEqual({ cmp: { column: "state", op: "in", values: ["new", "closed"] } })
+})
+
+it("a rule whose value has a comma, a space or is empty opens, and renaming it keeps the value", async () => {
+  for (const v of ["a,b", " new", ""]) {
+    const when = { all: [{ any: [{ shared: true }] }, { cmp: { column: "state", op: "in", values: [v] } }] }
+    const { api, calls } = adminApi(access([rule("odd_value", when)]))
+    const view = await renderApp(api, ACCESS)
+    await page.getByRole("button", { name: "Edit rule odd_value" }).click()
+    await expect.element(page.getByLabelText("Rule name")).toBeVisible()
+    await page.getByLabelText("Rule name").fill("odd_value2")
+    await save().click()
+    await expect.poll(() => calls.put.length).toBe(1)
+    expect(calls.put[0]!.body.rules.policies[0].when.all[1].cmp.values).toEqual([v])
+    await view.unmount()
+  }
 })
 
 // ---- 2: several member_of entries read as one list
@@ -217,6 +233,35 @@ it("errors pointing at the type's own name go on Name, but a field called name k
   await expect.poll(() => calls.create.length).toBe(1)
   await expect.element(page.getByText("/name: too_long")).toBeVisible()
   await expect.element(page.getByLabelText("Name", { exact: true })).toHaveAttribute("aria-invalid", "true")
+})
+
+it("a refusal naming the type's key and a field shows both", async () => {
+  const err = new NavaProblem({ status: 422, code: "invalid_definition", title: "x", detail: "Refused", fields: [{ pointer: "/key", rule: "pattern" }, { pointer: "/definition/schema/properties/short_description/maxLength", rule: "invalid" }] })
+  const { api, calls } = adminApi(access([], [], { createError: err }))
+  await renderApp(api, "/admin/types/new")
+  await fillType("change_req")
+  await page.getByRole("button", { name: "Continue to fields" }).click()
+  await page.getByRole("button", { name: "Create entity type" }).click()
+  await expect.poll(() => calls.create.length).toBe(1)
+  await expect.element(page.getByText("/key: pattern")).toBeVisible()
+  await expect.element(page.getByTestId("field-short_description-errors")).toBeVisible()
+})
+
+it("a refusal that arrives after the key was changed does not mark the new key", async () => {
+  let fail: (e: Error) => void = () => undefined
+  const { api, calls } = adminApi(access([]))
+  const create = api.entityTypes.create
+  api.entityTypes.create = ((...a: Parameters<typeof create>) => (create(...a).catch(() => undefined), new Promise((_, rej) => (fail = rej)))) as never
+  await renderApp(api, "/admin/types/new")
+  await fillType("thing")
+  await page.getByRole("button", { name: "Continue to fields" }).click()
+  await page.getByRole("button", { name: "Create entity type" }).click()
+  await expect.poll(() => calls.create.length).toBe(1)
+  await userEvent.type(typeKey(), "2")
+  fail(taken("entity_type_exists"))
+  await expect.element(page.getByTestId("create-refused")).toBeVisible()
+  expect(page.getByText(/is already in use/).elements()).toHaveLength(0)
+  await expect.element(typeKey()).toHaveAttribute("aria-invalid", "false")
 })
 
 it("key, name and prefix stay editable after Continue, and Publish is disabled while one is invalid", async () => {

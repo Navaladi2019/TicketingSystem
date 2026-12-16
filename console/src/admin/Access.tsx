@@ -108,7 +108,12 @@ function ConditionEditor({ c, onChange, onRemove }: { c: Condition; onChange: (c
   const mode = c.caller || "values"
   // The typed text stays as typed (a comma at the end is not lost); the rule gets the split, trimmed values.
   const [text, setText] = React.useState(c.values.join(", "))
-  if (JSON.stringify(splitValues(text)) !== JSON.stringify(c.values)) setText(c.values.join(", "))
+  // The values this input last sent: the text is rebuilt only when the values changed some other way (a removed condition shifts the rows).
+  const sent = React.useRef(c.values)
+  if (JSON.stringify(c.values) !== JSON.stringify(sent.current)) {
+    sent.current = c.values
+    setText(c.values.join(", "))
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select aria-label={t("admin.cond.column")} className={`${inputClass} w-auto`} value={c.column} onChange={(e) => onChange({ ...c, column: e.target.value as Column })}>
@@ -132,7 +137,7 @@ function ConditionEditor({ c, onChange, onRemove }: { c: Condition; onChange: (c
         <option value="my_groups">{t("admin.cond.myGroups")}</option>
       </select>
       {!c.caller ? (
-        <input aria-label={t("admin.cond.valuesList")} className={`${inputClass} w-64`} value={text} onChange={(e) => { setText(e.target.value); onChange({ ...c, values: splitValues(e.target.value) }) }} />
+        <input aria-label={t("admin.cond.valuesList")} className={`${inputClass} w-64`} value={text} onChange={(e) => { const values = splitValues(e.target.value); sent.current = values; setText(e.target.value); onChange({ ...c, values }) }} />
       ) : null}
       <Button type="button" variant="outline" onClick={onRemove}>
         {t("admin.cond.remove")}

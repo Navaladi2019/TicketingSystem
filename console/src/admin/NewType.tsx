@@ -8,7 +8,7 @@ import { useApi } from "~/api/context"
 import { useT } from "~/i18n/i18n"
 import { DefinitionEditor } from "./DefinitionEditor"
 import { errorLine, inputClass } from "./common"
-import { KEY_RE, PREFIX_RE, startingDefinition } from "./model"
+import { KEY_RE, PREFIX_RE, startingDefinition, type ApiFieldError } from "./model"
 
 type Input = "key" | "name" | "prefix"
 
@@ -28,6 +28,9 @@ export function NewType() {
   // A refused create: the alert above the form, and the text under the input the server named (it goes when that input changes).
   const [refusal, setRefusal] = React.useState<{ message: string; reference: string | undefined } | null>(null)
   const [taken, setTaken] = React.useState<Partial<Record<Input, string>>>({})
+  // What the inputs hold now: a refusal marks an input only if it still holds the value that was sent.
+  const now = React.useRef({ key, name, prefix })
+  now.current = { key, name, prefix }
   const alertRef = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (refusal) alertRef.current?.focus()
@@ -50,21 +53,32 @@ export function NewType() {
     })
   }
 
-  /** Shows a refused create on the type's own inputs; `false` leaves it to the field editor. */
-  function refused(e: unknown): boolean {
-    if (!(e instanceof NavaProblem) || e.status < 400 || e.status >= 500 || e.status === 412) return false
+  /** Shows a refused create on the type's own inputs and returns the errors left for the field editor; `null` leaves it all to the editor. */
+  function refused(e: unknown): ApiFieldError[] | null {
+    if (!(e instanceof NavaProblem) || e.status < 400 || e.status >= 500 || e.status === 412) return null
+    // `key`, `name` and `prefix` of this render are what this submit sent.
+    const sent = { key, name, prefix }
+    const same = (which: Input) => now.current[which] === sent[which]
     const next: Partial<Record<Input, string>> = {}
-    if (e.code === "entity_type_exists") next.key = t("admin.new.keyTaken", { key })
-    if (e.code === "number_prefix_taken") next.prefix = t("admin.new.prefixTaken", { prefix })
+    if (e.code === "entity_type_exists" && same("key")) next.key = t("admin.new.keyTaken", { key })
+    if (e.code === "number_prefix_taken" && same("prefix")) next.prefix = t("admin.new.prefixTaken", { prefix })
     // Only the type's own members: a field that is called `name` keeps its own errors.
+    const rest: ApiFieldError[] = []
+    let own = e.code === "entity_type_exists" || e.code === "number_prefix_taken"
     for (const f of e.fields ?? []) {
-      const own = /^\/(key|name|number_prefix)$/.exec(f.pointer)
-      if (own) next[own[1] === "number_prefix" ? "prefix" : (own[1] as Input)] ??= errorLine(f)
+      const m = /^\/(key|name|number_prefix)$/.exec(f.pointer)
+      if (!m) {
+        rest.push(f)
+        continue
+      }
+      own = true
+      const input: Input = m[1] === "number_prefix" ? "prefix" : (m[1] as Input)
+      if (same(input)) next[input] ??= errorLine(f)
     }
-    if (Object.keys(next).length === 0 && e.code !== "entity_type_exists" && e.code !== "number_prefix_taken") return false
+    if (!own) return null
     setTaken(next)
     setRefusal({ message: e.detail || e.title, reference: e.instance })
-    return true
+    return rest
   }
 
   return (

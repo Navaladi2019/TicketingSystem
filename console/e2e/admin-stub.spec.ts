@@ -51,6 +51,7 @@ test("S49 admin (stub): list, Incident, add a field, publish, backfill banner, c
   // Condition values typed key by key keep their commas.
   await page.getByRole("button", { name: "Add a condition" }).focus()
   await page.keyboard.press("Enter")
+  await page.getByLabel("Operator").selectOption("in")
   const values = page.getByLabel("Values, comma separated")
   await values.focus()
   await page.keyboard.type("new, closed")

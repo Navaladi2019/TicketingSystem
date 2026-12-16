@@ -21,8 +21,8 @@ interface Props {
   disabled?: boolean
   /** Changes whenever something the caller owns changes: the next publish then uses a new idempotency key. */
   renewOn?: string
-  /** Sees a refused publish first; `true` means it showed the refusal itself and the editor shows none. */
-  onRefused?: (e: unknown) => boolean
+  /** Sees a refused publish first. It returns the errors the editor still has to show (the caller showed the rest itself), or `null` to leave all of it to the editor. */
+  onRefused?: (e: unknown) => ApiFieldError[] | null
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -204,8 +204,9 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
       await onSubmit(def, key.current())
     } catch (e) {
       const p = problemOf(e)
-      if (onRefused?.(e)) {
-        // shown by the caller
+      const rest = p.conflict ? null : (onRefused?.(e) ?? null)
+      if (rest) {
+        setErrors(rest)
       } else if (p.conflict) setConflict(true)
       else {
         setErrors(p.fields)
