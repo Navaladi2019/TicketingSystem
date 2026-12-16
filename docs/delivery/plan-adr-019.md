@@ -13,7 +13,7 @@ owner: Technical Lead
 
 ## Summary
 
-**What ships:** eight stories and one speed test under the feature TICK-1565. Phase 1 is planned in full: a workflow can start on a date, and only when a condition is true. The later stories name their tasks; those are written in full just before each story starts.
+**What ships:** six stories and one speed test under the feature TICK-1565. Two more, S83 and S84 (typed links), are postponed (D-19-11). Phase 1 is planned in full: a workflow can start on a date, and only when a condition is true. The later stories name their tasks; those are written in full just before each story starts.
 
 | Phase | Item | Issue | What people get | Starts after |
 |---|---|---|---|---|
@@ -25,8 +25,8 @@ owner: Technical Lead
 | 2 | S80 | TICK-1569 | Run an action; see why a record changed | S79 |
 | 3 | S81 | TICK-1570 | Nothing yet: the engine learns the two new steps | SP-2, S80 |
 | 3 | S82 | TICK-1571 | Tickets go to people by a table of rules | S81 **deployed** |
-| 4 | S83 | TICK-1572 | Nothing yet: the database and services learn typed links | SP-2, S82 |
-| 4 | S84 | TICK-1573 | Define link types; use them in actions and rules | S83 **deployed** |
+| 4 | S83, **postponed** | TICK-1572 | Nothing yet: the database and services learn typed links | D-19-11's trigger, S82 |
+| 4 | S84, **postponed** | TICK-1573 | Define link types; use them in actions and rules | S83 **deployed** |
 | 5 | S38, S40, S42 | TICK-1331, 1333, 1335 | AI proposes a named action | the owner's go-ahead (D-19-5) |
 
 **Phase 1 tasks:**
@@ -96,6 +96,7 @@ gantt
 | **D-19-8** | **No new columns for the trigger.** Services read field, offset and `when` from the stored definition. Offsets are whole days. |
 | **D-19-9** | **A failing record also raises "sweep stuck".** `last_completed_at` moves only when every due record of that definition was settled. The alert then covers what a live chain would hide. |
 | **D-19-10** | **No grooming meeting** (precedents D-16-7, D-18-6): the ADR had a critique round, rulings and a re-check. The fresh-reader checks ran on S77, S78, SP-2 and the seven phase 1 tasks that aren't handbook updates. They found three gaps that would have stopped a task and about 50 larger open choices; the bodies now answer them. Minor ones are left to the implementer. |
+| **D-19-11** | **Typed links are postponed** (vknavaladi, 2026-12-16, TICK-1583). S83 and S84 are parked, and publish keeps refusing link types and `linked`. Trigger: a customer needs a rule that a field on the record can't handle. Before S83 starts, the links part of ADR-019-A2 must pass its speed test and the owner must accept a total limit on links read. |
 
 ## Confirmed by the Solution Architect
 
