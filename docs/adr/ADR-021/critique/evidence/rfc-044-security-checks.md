@@ -1,3 +1,8 @@
+# rfc-044-security-checks: script and output
+
+Copied unchanged from the review attachment on TICK-1585.
+
+````text
 CREATE ROLE mv LOGIN; CREATE ROLE exp LOGIN; CREATE ROLE imp LOGIN; CREATE ROLE app LOGIN;
 CREATE TABLE tenants(id uuid primary key, state text not null, move_phase text);
 CREATE TABLE records(tenant_id uuid, id int, secret text);
@@ -46,3 +51,5 @@ skip-list, policy missing: dispatches 2
 allow-list, policy missing: dispatches 0
 == 5 parameter grant visible in the catalogue
 session_replication_role|{postgres=sA/postgres,imp=s/postgres}
+
+````

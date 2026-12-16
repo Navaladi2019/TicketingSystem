@@ -1,3 +1,8 @@
+# rfc-044-postgres-checks: script and output
+
+Copied unchanged from the review attachment on TICK-1585.
+
+````text
 -- ===== setup.sql
 \set ON_ERROR_STOP 1
 -- as superuser on scratch
@@ -156,3 +161,5 @@ COPY records(tenant_id,id) FROM STDIN;
 \.
 ROLLBACK;
 
+
+````
