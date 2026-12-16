@@ -19,7 +19,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S49: Admin console: ticket types, access rules, explainer and audit log</span></nav>
 <article>
 <h1 class="page-title">S49: Admin console: ticket types, access rules, explainer and audit log</h1>
-<p>Story TICK-1372 (PLAN-014; tasks TICK-1387 P14-15, TICK-1388 P14-16, TICK-1389 P14-17, and this handbook task TICK-1390 P14-18). Status: <strong>delivered</strong> (story PR #1312; task PRs #1280, #1291, #1296, #1297, #1299). The acceptance kit passed on a fresh stack on 2026-12-15: <code>docs/acceptance/S49/fresh-stack-run.txt</code>.</p>
+<p>Story TICK-1372 (PLAN-014; tasks TICK-1387 P14-15, TICK-1388 P14-16, TICK-1389 P14-17, and this handbook task TICK-1390 P14-18). Status: <strong>delivered</strong> (story PR #1312; task PRs #1280, #1291, #1296, #1297, #1299, #1317). The acceptance kit passed on a fresh stack on 2026-12-15: <code>docs/acceptance/S49/fresh-stack-run.txt</code>.</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>As a tenant administrator:</p>
 <ul>
@@ -172,7 +172,7 @@
 </table>
 <h2 id="how-to-try-it">How to try it</h2>
 <p>The kit is <a href="../../../docs/acceptance/S49/README.md"><code>docs/acceptance/S49/README.md</code></a>; <code>scripts/acceptance/s49.sh</code> runs it on a fresh stack. To look around by hand on a seeded stack, sign in as <code>admin@tenant-a.test</code> and choose <strong>Admin</strong>.</p>
-<p><strong>Run on a fresh stack on 2026-12-15.</strong> Every check passed, but the canary walk needed a second run: in the first, one of its 24 tests hit a 5-second step timeout on a busy machine, with no hidden value found. The kit also checks that another tenant's administrator can't reach this tenant's ticket, explainer answer, access rules or audit export (PR #1313). The explainer check copies two people's ids from ticket histories and expects one <code>allow</code>, with its rule, and one <code>deny</code> (PR #1310).</p>
+<p><strong>Run on a fresh stack on 2026-12-15.</strong> Every check passed, but the canary walk needed a second run: in the first, one of its 24 tests hit a 5-second step timeout on a busy machine, with no hidden value found. The kit also checks that another tenant's administrator can't reach this tenant's ticket, explainer answer, access rules or audit export (PR #1313). The admin screens were corrected after that run (PR #1317), so the kit ran again before the verdict; that log is attached to TICK-1372. The explainer check copies two people's ids from ticket histories and expects one <code>allow</code>, with its rule, and one <code>deny</code> (PR #1310).</p>
 <p>The canary walk does run on the real stack: every console screen and both export formats, in Chromium, Firefox and WebKit, green with the mask and red without it (TICK-1389, <a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/49270950731">CI run 49270950731</a>).</p>
 <h2 id="known-limits">Known limits</h2>
 <ul>

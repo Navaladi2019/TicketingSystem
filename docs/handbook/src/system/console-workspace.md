@@ -3,7 +3,7 @@ title: "The fulfiller workspace"
 section: system
 status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5]
 stories: [S48, S47, S46, S76]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups]
 packages: [internal/server, internal/authz]
@@ -75,10 +75,13 @@ The queue and the ticket refresh every 30 seconds and when the window gets focus
 
 ## New ticket
 
-**New** shows only when the caller may create at least one type. The form is the portal's ([how it works](console-portal.md#the-form)), now shared from `console/src/shared/raise`, with the same [one submission, one record](console-portal.md#one-submission-one-record) rule. Two differences:
+**New** shows only when the caller may create at least one type. The form is the portal's ([how it works](console-portal.md#the-form)), now shared from `console/src/shared/raise`, with the same [one submission, one record](console-portal.md#one-submission-one-record) rule. Three differences:
 
 - If the caller may write `assignment_group`, the form offers their own groups.
 - On success it opens the new ticket.
+- A refused field (`422 field_not_writable`, [ADR-010-E5](../adr/adr-010-e5.md)) says "ticket" instead of "request". When the group field is on the form and empty, and the caller is in at least one group, the line tells them to choose one of their groups, or to leave the field unset (or at its default) for admins to triage. This depends only on what the form shows, never on a role or group name.
+
+A service-desk member can raise a ticket with no group: the form leaves out the `state` and `priority` defaults they did not touch, and the server fills them in.
 
 The form sends no requester: the server sets it to the signed-in person.
 

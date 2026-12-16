@@ -86,7 +86,7 @@
 <ul>
 <li><strong>AR-TICK-1546-01</strong> (Low): incidents whose requester already chose the routing are not repaired.</li>
 <li><strong>AR-TICK-1546-02</strong> (Info): a NULL <code>published_by</code> does not prove onboarding published a version, so the reconcile reads the audit entry. See <a href="../security/accepted-risks.html">accepted risks</a>.</li>
-<li><code>writable</code> is one list for create and update, so a form may offer a field the server then refuses. This does happen in the default rules, for a service-desk member creating a ticket with no assignment group; <a href="../adr/adr-010-e5.html">E5</a> makes the forms send only fields the user set and show the refusal on the field.</li>
+<li><code>writable</code> is one list for create and update, so a form may offer a field the server then refuses. This does happen in the default rules, for a service-desk member creating a ticket with no assignment group; since <a href="../adr/adr-010-e5.html">E5</a> (TICK-1561, PR #1308) the forms leave out defaults the user did not change and show the refusal on the field.</li>
 <li>A tenant with its own admin-published incident rules keeps the old behaviour until its admin adds <code>fields</code>.</li>
 </ul>
 </article>
