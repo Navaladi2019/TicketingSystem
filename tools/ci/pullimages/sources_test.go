@@ -129,6 +129,15 @@ func TestBuildKitRefIsExported(t *testing.T) {
 	if want := "BUILDKIT_IMAGE=" + r.sources[1] + "@" + r.digest + "\n"; res.code != 0 || string(got) != want {
 		t.Errorf("exit %d, GITHUB_ENV %q, want %q\n%s", res.code, got, want, res.out)
 	}
+	// Already local (a laptop, the self-hosted runner): still the digest, not
+	// the tag, which buildx would ask the registry for (Security, PR #1334).
+	ref, _ := image(t, "moby/buildkit")
+	env = filepath.Join(t.TempDir(), "env")
+	res = run(t, []string{"FAKE_LOCAL=" + ref, "FAKE_DIGEST=" + r.digest, "GITHUB_ENV=" + filepath.ToSlash(env)}, "scripts/ci/pull-buildkit.sh")
+	got, _ = os.ReadFile(env)
+	if want := "BUILDKIT_IMAGE=some.example.test/x@" + r.digest + "\n"; res.code != 0 || res.count("pull") != 0 || string(got) != want {
+		t.Errorf("already local: exit %d, %d pulls, GITHUB_ENV %q, want %q\n%s", res.code, res.count("pull"), got, want, res.out)
+	}
 	if res := run(t, []string{"FAKE_FAIL=always", "PULL_ATTEMPTS=1"}, "scripts/ci/pull-buildkit.sh"); res.code != 3 {
 		t.Errorf("every source down: exit %d, want 3\n%s", res.code, res.out)
 	}

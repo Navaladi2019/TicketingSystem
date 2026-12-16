@@ -186,12 +186,17 @@ CI_BIN_DIR := .ci-bin
 CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-purge nava-relay nava-worker
 CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-purge=nava-purge nava-relay=nava-relay nava-worker=nava-worker
 BAKE_THIN := $(foreach m,$(CI_THIN_SERVICES),--set $(word 1,$(subst =, ,$(m))).dockerfile=deploy/compose/Dockerfile.ci --set $(word 1,$(subst =, ,$(m))).target=$(word 2,$(subst =, ,$(m))))
+# The base images are fetched one at a time before the bake, and both builds are
+# retried when a registry refuses or the network fails, never on a build error
+# (TICK-1472).
+BAKE_ARGS = -f compose.yaml --load $(BAKE_CACHE) $(if $(filter 1,$(IMAGE_THIN)),$(BAKE_THIN)) $(BAKE_ONLY)
 image-ci:
 	@echo "image-ci: COMPOSE_PROFILES=$(COMPOSE_PROFILES) (the registry images pulled follow it, TICK-696)"
 	@$(if $(filter 1,$(IMAGE_THIN)),for b in $(CI_BINARIES) nava-worker-interptest; do [ -x $(CI_BIN_DIR)/$$b ] || { echo "image-ci: IMAGE_THIN=1 needs $(CI_BIN_DIR)/$$b: run make ci-binaries first" >&2; exit 2; }; done; echo "image-ci: thin CI images from deploy/compose/Dockerfile.ci (IMAGE_THIN=1)";) \
+	sh scripts/ci/fetch-base-images.sh $(BAKE_ARGS) || exit $$?; \
 	{ sh scripts/ci/pull-stack-images.sh >/dev/null && docker compose pull --quiet --ignore-buildable --ignore-pull-failures $(PULL_POLICY) $(PULL_SERVICES); } & pull=$$!; \
-	docker buildx bake -f compose.yaml --load $(BAKE_CACHE) $(if $(filter 1,$(IMAGE_THIN)),$(BAKE_THIN)) $(BAKE_ONLY); status=$$?; \
-	$(if $(filter 1,$(IMAGE_THIN)),[ $$status -ne 0 ] || docker buildx build --load -f deploy/compose/Dockerfile.ci --target nava-worker-interptest -t nava/nava-worker-interptest:$${NAVA_IMAGE_TAG:-dev} . || status=$$?;) \
+	sh scripts/ci/retry-registry.sh docker buildx bake $(BAKE_ARGS); status=$$?; \
+	$(if $(filter 1,$(IMAGE_THIN)),[ $$status -ne 0 ] || sh scripts/ci/retry-registry.sh docker buildx build --load -f deploy/compose/Dockerfile.ci --target nava-worker-interptest -t nava/nava-worker-interptest:$${NAVA_IMAGE_TAG:-dev} . || status=$$?;) \
 	wait $$pull || { pulled=$$?; [ $$status -ne 0 ] || status=$$pulled; }; exit $$status
 
 # The Go service binaries for IMAGE_THIN=1, in one go build with the real

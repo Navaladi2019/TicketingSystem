@@ -17,7 +17,8 @@
 # with the name asked for, so a later `docker run postgres:<tag>` or compose
 # start contacts no registry. Docker Hub comes last. One try asks every source.
 # A local image of that name but another digest is replaced. Prints, on stdout,
-# one line per image: the ref it now has locally.
+# one line per image: a ref it has locally, with the digest for an image that
+# has a row, also when it was there already.
 #
 # Callers: scripts/ci/test-integration.sh, scripts/ci/isolation.sh,
 # scripts/ci/commit-check-budget.sh, make image-ci (scripts/ci/
@@ -84,7 +85,11 @@ pull_one() {
     fi
     if is_local "$img" "$digest"; then
         log "$img: present locally"
-        echo "$img"
+        local_ref=$img
+        for d in $have; do
+            case $d in *"@${digest:-none}") local_ref=$d; break ;; esac
+        done
+        echo "$local_ref"
         return 0
     fi
     wait_s=$backoff

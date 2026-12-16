@@ -1172,9 +1172,22 @@ runs in 2026-11), so that choice no longer holds.
 - `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
   and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
   BuildKit it was made with until it is removed.
-- Dockerfiles name their base images by source, tag and digest. These pulls happen
-  inside buildx: one source, no retry of ours. `make check-pins` fails on a `FROM`
+- Dockerfiles name their base images by source, tag and digest. They
+  have one source, and buildx pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
   that names Docker Hub or another digest for an image in the table.
+- **Base image refusals.** A bake asks for all its base images in the same instant,
+  and on 2026-12-16 ECR Public refused that burst with "429 Too Many Requests"
+  (run 49925044236). So `make image-ci` first runs
+  `scripts/ci/fetch-base-images.sh`, which fetches the manifests of the
+  digest-pinned base images one at a time. BuildKit keeps them by digest, and the
+  bake does not ask for them again. It still downloads the layers it needs.
+- **Build retry.** `scripts/ci/retry-registry.sh` runs each fetch, both build
+  commands of `image-ci` and the build of `make prebuilt-publish`. It makes up to
+  `PULL_ATTEMPTS` tries (4), waiting `PULL_BACKOFF` s (10 here), doubling: 10, 20,
+  40. It reads BuildKit's final error only. A refusal or network fault is retried;
+  a failed Dockerfile step, such as a compile error, ends at once, even when its
+  output mentions a 429. After the last try it exits 3 and names the registry:
+  `image build failed: registry <registry> refused or did not answer after 4 tries`.
 - **Our own copies.** PgBouncer and the Temporal UI are published on Docker Hub
   only, and the one other copy of BuildKit found is a third party's. The `mirror`
   job of the `prebuilt-images` workflow copies the three to
@@ -1192,7 +1205,8 @@ test`, the `unit` job). It covers one reset then a successful pull, a
 persistent outage (exit 3, registry and image named, annotation), the try
 bound, a local image, that `test-integration.sh` creates nothing after a failed
 pull, the order of the sources, and that no image in `compose.yaml` or a
-Dockerfile depends on Docker Hub alone.
+Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
+covers the build retry and the one-at-a-time fetch.
 
 ### Story branches (TICK-322)
 

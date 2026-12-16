@@ -83,6 +83,13 @@ compose)
     *" config --images "*) printf 'registry.example.test/db:1\nnava/nava-core:dev\nopenobserve:1@sha256:0\n' ;;
     *" config "*) printf 'postgres\nopenobserve\nprometheus\n' ;;
     esac ;;
+buildx)
+    case " $* " in
+    *" --print "*)
+        printf '      "context": ".",\n      "dockerfile": "deploy/compose/nava-core/Dockerfile",\n'
+        printf '      "context": "temporal-server",\n      "dockerfile": "Dockerfile",\n' ;;
+    *" bake "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
+    esac ;;
 esac
 `
 
@@ -138,7 +145,7 @@ func runFake(t *testing.T, env []string, name string, args ...string) fakeRun {
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FAKE_LOG="+filepath.ToSlash(log), "GITHUB_ENV="+filepath.ToSlash(gh),
 		"FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_DIGEST_FOR=", "FAKE_VERSION=", "FAKE_HANG=", "FAKE_STUBBORN=",
-		"OPENOBSERVE_REPO=", "PULL_TIMEOUT=", "COMPOSE_YAML=")
+		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
