@@ -2,7 +2,7 @@
 
 TEMPORAL_SERVER_IMAGE ?= nava/temporal-server:$(NAVA_IMAGE_TAG)
 
-.PHONY: temporal-server-test lint-temporal-server temporal-server-image ci-temporal-server-changed temporal-server-dev-certs temporal-server-run dev-ca operator-tunnel
+.PHONY: temporal-server-test temporal-server-test-integration lint-temporal-server temporal-server-image ci-temporal-server-changed temporal-server-dev-certs temporal-server-run dev-ca operator-tunnel
 
 ci-unit: temporal-server-test lint-temporal-server
 
@@ -10,6 +10,13 @@ ci-unit: temporal-server-test lint-temporal-server
 temporal-server-test:
 	cd temporal-server && go vet ./...
 	go run ./tools/ci/suiteran -- go -C temporal-server test -json ./...
+
+ci-integration: temporal-server-test-integration
+
+## The module's tests against a throwaway PostgreSQL (Docker): the history
+## shard checks of ADR-020 (TICK-1587). Pass ARGS=... to forward flags to go test.
+temporal-server-test-integration:
+	sh scripts/ci/temporal-server-integration.sh $(ARGS)
 
 ## golangci-lint on the temporal-server module with the root config (TICK-584).
 ## make lint runs ./... from the root, which stops at this module's go.mod, so
@@ -22,7 +29,7 @@ temporal-server-test:
 TSRV_LINT_NEW ?= --new-from-merge-base=$(BASE)
 lint-temporal-server: check-golangci-lint
 	@[ -z "$(TSRV_LINT_NEW)" ] || git rev-parse -q --verify $(BASE) >/dev/null || { echo "lint-temporal-server: $(BASE) not found; fetch it first (git fetch origin main)"; exit 1; }
-	cd temporal-server && $(GOLANGCI_LINT) run --config ../.golangci.yml $(TSRV_LINT_NEW) ./...
+	cd temporal-server && $(GOLANGCI_LINT) run --config ../.golangci.yml --build-tags integration $(TSRV_LINT_NEW) ./...
 
 ## Build the custom Temporal server image (ADR-001 D22, task T27a).
 temporal-server-image:
@@ -43,7 +50,7 @@ temporal-server-dev-certs:
 ## Run the image with the dev config and dev certificates (foreground).
 temporal-server-run: temporal-server-dev-certs
 	MSYS_NO_PATHCONV=1 docker run --rm --name nava-temporal-dev -p 7233:7233 -p 9090:9090 \
-		-v "$(CURDIR)/temporal-server/.devcerts:/etc/temporal/certs:ro" $(TEMPORAL_SERVER_IMAGE)
+		-v "$(CURDIR)/temporal-server/.devcerts:/etc/temporal/certs:ro" $(TEMPORAL_SERVER_IMAGE) --env development
 
 CERT_DIR ?= deploy/compose/certs
 

@@ -2,6 +2,9 @@
 # Compose config for nava/temporal-server:dev (ADR-001 D22, Annex A.2, task T28):
 # PostgreSQL persistence and SQL visibility, mounted at /etc/temporal/config and
 # selected with `--env compose`. Same TLS as config/development.yaml.
+# temporal-server/config/production.yaml is a copy of this file but for the
+# shard number, the address, the connection limits and the dynamic config: keep
+# them in step.
 # Frontend and internode require client certificates from the installation CA;
 # generate throwaway ones with `make dev-ca`.
 # Environment: TEMPORAL_DB_PASSWORD (required), NAVA_TEMPORAL_CERT_DIR, NAVA_TEMPORAL_FRONTEND_BIND_IP,

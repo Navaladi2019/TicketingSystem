@@ -26,11 +26,15 @@
 #
 # Inputs (TICK-695):
 #   whole file      temporal-server/, make/temporal-server.mk, .golangci.yml,
-#                   tools/ci/suiteran, this script.
+#                   tools/ci/suiteran, this script, and what the module's
+#                   integration tests use (TICK-1587):
+#                   deploy/compose/temporal/config/,
+#                   scripts/ci/temporal-server-integration.sh,
+#                   scripts/ci/pull-images.sh.
 #   pin lines only  Makefile, make/lint.mk: a changed line that mentions
 #                   GOLANGCI_LINT_VERSION (the pin, how make tools installs it
 #                   and how check-golangci-lint checks it). docs/pins.md: the
-#                   golangci-lint row or the Go (`temporal-server`) row. The
+#                   golangci-lint, the postgres or the Go (`temporal-server`) row. The
 #                   job's Go version is temporal-server/go.mod, a whole-file
 #                   input.
 #   not inputs      .github/workflows/ci.yml and any other Makefile edit.
@@ -71,7 +75,8 @@ fi
 # The module, how it is built, tested and linted.
 files=$(git diff --name-only --no-renames "$from" HEAD -- \
     temporal-server make/temporal-server.mk .golangci.yml tools/ci/suiteran \
-    scripts/ci/temporal-server-changed.sh)
+    scripts/ci/temporal-server-changed.sh deploy/compose/temporal/config \
+    scripts/ci/temporal-server-integration.sh scripts/ci/pull-images.sh)
 [ -z "$files" ] || say true "changed: $(echo "$files" | paste -s -d ' ' -)"
 
 # The golangci-lint pin and how it is installed and checked.
@@ -79,8 +84,8 @@ files=$(git diff --name-only --no-renames -G 'GOLANGCI_LINT_VERSION' "$from" HEA
     Makefile make/lint.mk)
 [ -z "$files" ] || say true "golangci-lint pin changed: $(echo "$files" | paste -s -d ' ' -)"
 
-# The pins table rows of golangci-lint and the module's Go version.
-files=$(git diff --name-only --no-renames -G '^\| (`golangci-lint`|Go \(`temporal-server`\)) \|' "$from" HEAD -- \
+# The pins table rows of golangci-lint, PostgreSQL and the module's Go version.
+files=$(git diff --name-only --no-renames -G '^\| (`golangci-lint`|`postgres`|Go \(`temporal-server`\)) \|' "$from" HEAD -- \
     docs/pins.md)
 [ -z "$files" ] || say true "pinned version changed: $files"
 say false "no temporal-server input changed since $from"
