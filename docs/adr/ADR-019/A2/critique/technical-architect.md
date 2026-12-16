@@ -222,3 +222,86 @@ COMMIT;
 
 RESULT: DONE
 VERDICT: APPROVE
+
+---
+
+_2026-12-16T07:28:58Z_
+
+**PR #1324 matches what was agreed, apart from three text fixes.** No design change. All the review fixes and CTO rulings are in. Checked at commit `81c46efc2`.
+
+| Your question | Answer |
+|---|---|
+| 1. Fill skips, state trigger waits | **Clear in the `.md` and annex.** One sentence in the `.html` suggests the opposite (change 1), and no test is sure to catch the wrong build (change 2) |
+| 2. S81 without part 1 | **Yes.** It needs no table, trigger or lock from part 1, and builds A1-5 as written. One test row is in the wrong story (change 3) |
+| 3. `.html` against `.md` | **Same,** including that part 1 waits for option A **and** the speed test. The only difference is the sentence in change 1 |
+
+## Changes needed
+
+**1. `ADR-019-A2-explained.html`, line 72.** It says that if the database can't change the mark together with the ticket, "it leaves the mark out". That's true when a mark is added. When a ticket is reopened, the old mark must be removed, and the database waits until it can. Replace the first three sentences of the paragraph, up to "looks.", with:
+
+> `<strong>The mark is either right or missing.</strong> When a ticket is reopened, its marks are removed in the same step, and the database waits if one is in use. When a connection is added or the background job runs, a mark that can't be added at once is left out, and the system opens the ticket and looks.`
+
+**2. `ADR-019-A2-unfinished-links-and-load.md`, A2-T4.** Two problems, and S83 can't ship without this test:
+- **Nothing is sure to catch a trigger that skips.** I built it the wrong way round on a throwaway PostgreSQL 16.10: two linked finished tickets, both reopened at once. **The copy was wrong 3 of 3 times when the trigger skips, and 0 of 3 when it waits.** So it works as a fixed test.
+- **It asks for "publishes", but publish only writes `finished_states` from S84.**
+
+In (a), replace "fills and publishes by many clients" with:
+
+> fills and list changes by many clients (in S83 the test writes `finished_states` directly, as S84's publish will)
+
+Add after (b):
+
+> (c) In a fixed order with two sessions, both ends of one link are finished, with both copies filled, and both are reopened at once: the second waits, and both copies end up empty. **If the state trigger uses `SKIP LOCKED`, this must leave a wrong copy**
+
+A2-T8 also mentions "publish". Change its story to "S83; publish in S84".
+
+**3. Same file, API test scenarios, first row.** It gives S81 the 422 `finished_states_required` for a `least_open` rule. In S81, publish still refuses every rule set with `not_available` (PLAN-019, D-19-1 and task P19-20), so that answer can't be reached until S82. Replace the row with two:
+
+> | `PUT /api/v1/ontology/draft`, `POST …/draft:publish` | 422 `state_lists_overlap`; 422 `ontology_reference` for a state the type doesn't have | S81 |
+> | `POST …/draft:publish` | 422 `finished_states_required` for a `least_open` rule on a type without `finished_states`, or with an empty list | S82 |
+
+In "Work by story", add a row after S81:
+
+> | **S82** | Publish refuses a `least_open` rule without `finished_states` |
+
+## Optional
+
+**Annex, the fill job, "Start".** S81 lets administrators publish lists before `finished_states` exists. Add:
+
+> At a tenant's first publish after S84 ships, every state already on a list counts as newly listed.
+
+Without it, someone could compare only with the previous ontology version and never fill those states. That would be safe, but "Close account" could stay refused.
+
+## Also checked
+- Both archived RFC revisions are identical to the versions we reviewed.
+- The "past the cap" sentence is in A2-5, cell 4 and A2-T6. The fill's paging, the highest number per version, "create, then link" and the 3-hour estimate are in too.
+- Options A, B and C mean the same in both files and match what the owner was told on TICK-1583.
+- Some CI jobs had no result yet when I looked, so check them before merging.
+
+These are exact replacements, so **I don't need to see them again.** Once they're in, count this as approved.
+
+<details><summary>How to rerun the trigger check</summary>
+
+Load `v3.sql` from `spikes/fill-unlink-deadlock.md`. For the wrong build, have `on_state()` call `sync_copies(NEW.tenant_id, ARRAY[NEW.id], true)`.
+
+```sql
+SET a.t='1';
+INSERT INTO records(tenant_id,id,def,state) VALUES (1,1,1,'closed'),(1,2,1,'closed');
+INSERT INTO record_links(tenant_id,source_record_id,target_record_id,link_type,single_source,single_target) VALUES (1,1,2,'A',false,false);
+-- both copies are now 1
+
+-- Session 1
+SET a.t='1'; SET ROLE wrk;
+BEGIN; UPDATE records SET state='new' WHERE id=1; SELECT pg_sleep(1.5); COMMIT;
+-- Session 2, 0.6 s later
+SET a.t='1'; SET ROLE app;
+UPDATE records SET state='new' WHERE id=2;
+
+-- Afterwards: waiting leaves both copies empty; skipping leaves target_code = 1 on an unfinished record
+SELECT source_code, target_code FROM record_links;
+```
+
+</details>
+
+RESULT: DONE
+VERDICT: CHANGES

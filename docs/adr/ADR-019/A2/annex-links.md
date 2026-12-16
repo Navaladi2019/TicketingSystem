@@ -79,7 +79,7 @@ The wait in `internal/workerguard/cause.go:128` uses `FOR SHARE`, which still co
 | An old server adds a link during the upgrade | The trigger runs in the database | The copy is right or empty |
 
 **The fill job**
-- **Start:** the publish transaction writes an outbox row (I6) when a state becomes listed. It runs as a worker job, as `internal/schemabackfill` does, so it starts after the publish is committed.
+- **Start:** the publish transaction writes an outbox row (I6) when a state becomes listed. It runs as a worker job, as `internal/schemabackfill` does, so it starts after the publish is committed. At a tenant's first publish after S84 ships, every state already on a list counts as newly listed.
 - **Pages:** it reads that type's records in that state by `(updated_at, id)`, **oldest first**, from the existing index `records_list_state`, 200 at a time, one transaction each. A record edited meanwhile moves ahead and is still seen. Paging by `id` used the primary key instead and read past 300,000 records of another type (Postgres review).
 - **Locks:** the records in id order, `FOR SHARE SKIP LOCKED`. Then **all** their link rows in id order, `FOR NO KEY UPDATE SKIP LOCKED`. It updates only the rows it got, so it waits for no record and no link row.
 - **End:** it goes over skipped records and links again, up to five passes. What is still held then stays empty. Running it twice changes nothing (I7). An operator can start it again for one tenant.
@@ -99,6 +99,7 @@ A throwaway PostgreSQL 16.10, forced row security, whole-number ids. Scripts and
 | Fill by `(updated_at, id)`: 1,000 records in pages of 200, one edited meanwhile | All 1,000 copies filled, in 5 pages, from `records_list_state` |
 | 11 other two-session cases, 3 rounds each, with the revision 2 script | 0 deadlocks, 0 wrong copies |
 | A link added to a finished ticket while it's reopened, **without** the lock | Wrong copy, 3 of 3. So this works as a fixed CI test |
+| Both ends of one link reopened at once (Technical Architect) | State trigger waits: 0 of 3 wrong. State trigger skips: wrong copy, 3 of 3. This is A2-T4 (c) |
 | "No unfinished ticket" with 20,000 finished | 8 index pages read, and no record |
 | An organization with 20,001 links finishes | 100 link rows updated |
 | Security: two tenants with the same record ids and numbers | No path between them |

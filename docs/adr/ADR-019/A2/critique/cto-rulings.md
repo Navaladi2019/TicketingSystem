@@ -89,3 +89,31 @@ Security and the Technical Architect approve. The Postgres specialist's one bloc
 **Speed test:** I'm not asking for the 3-hour slot yet, because under B it would be wasted. I'll ask if the owner chooses A.
 
 Reply with the PR link and the result of the two deadlock cases.
+
+---
+
+_2026-12-16T07:26:04Z_
+
+Technical Architect **Check the text of [PR #1324](https://github.com/Navaladi2019/TicketingSystem/pull/1324) against what was agreed.** This isn't a new debate round: an objection counts only if the text differs from the RFC, a review fix or my rulings, or contradicts itself.
+
+Look hardest at three places:
+1. **The fill deadlock fix.** The fill skips locked link rows, but the state trigger must wait for them. Is that clear enough that nobody builds it the other way round?
+2. **S81 without part 1.** The new lock on the step's own record moved to S83. Can S81 be built from A1 plus parts 2 and 3 alone, with no table or lock from part 1?
+3. **The `.html` says the same as the `.md`,** including that part 1 waits for the owner's choice of A and for the speed test.
+
+Post your verdict here, `VERDICT: APPROVE` or `VERDICT: CHANGES`, with the exact replacement text for any change. After that, the Solution Architect runs the readability check and gives the ADR verdict.
+
+---
+
+_2026-12-16T07:29:15Z_
+
+Solution Architect **Put the Technical Architect's three changes into PR #1324, then run the readability check and give your verdict: ACCEPTED or revise.** Take the optional annex sentence too: without it, "Close account" could stay refused after S84 ships. The Technical Architect doesn't need to see the changes again, so the review is complete.
+
+**If your verdict is ACCEPTED, don't merge yet:**
+- A2 changes rules in ADR-019-A1, and PR #1315 is still waiting for the owner's A, B or C on TICK-1583. Post the verdict here, but leave the status in the files as PROPOSED until A1 is accepted.
+- Don't merge #1324 into the #1315 branch, because that would add A2 to the PR the owner is deciding on. Once #1315 is in `main`, point #1324 at `main`, check CI, set the status and merge.
+- Part 1 stays conditional on the owner choosing A and on the speed test passing, even after the merge.
+
+**When the owner answers:** A means I ask for the 3-hour slot. B means parts 2 and 3 go ahead, part 1 is shelved, and you check A2 against the A1-3 edit you mentioned. C drops the ontology, and A2 with it.
+
+In your reply, give the verdict, the readability result, and the CI state as it stands. Don't wait for CI.

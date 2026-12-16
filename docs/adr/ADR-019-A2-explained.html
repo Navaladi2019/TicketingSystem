@@ -26,18 +26,19 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h1>Work on hold, fair workload, and closing an account with a million old tickets</h1>
 <blockquote><strong>The decision.</strong> Administrators list which states mean "finished" and which mean "on hold". New tickets go to the person with the fewest tickets they can work on now. When a rule asks "is anything unfinished here?", the system goes straight to the unfinished tickets instead of reading the finished ones too.</blockquote>
 <blockquote><strong>Status: proposed, in two parts that can go ahead separately.</strong>
-<br><strong>Part 1, rules that look through links, waits for two things:</strong> the owner choosing option A on TICK-1583, and a speed test that hasn't been run.
-<br><strong>Parts 2 and 3, work on hold and workload,</strong> wait for neither. They only need the earlier amendment (A1, fair assignment) to be accepted.</blockquote>
+<br><strong>Part 1, rules that look through links, waits for two things:</strong> the owner choosing option A, "build everything" (section 7), and a speed test that hasn't been run. A link is a connection between two records, such as a ticket and the organization it belongs to.
+<br><strong>Parts 2 and 3, work on hold and workload,</strong> wait for neither.
+<br>All three need the earlier amendment (A1, fair assignment) to be accepted first.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>Give new tickets to the person who really has the least to do, and let a customer with years of old tickets still use rules such as "close the account only if nothing is unfinished".</td></tr>
-<tr><td><strong>Today</strong></td><td>None of this is built yet. In the current design an administrator makes one list of "open" states. A ticket on hold doesn't fit it: the work isn't over, but nobody can do it today. And a rule that looks at connected tickets reads the finished ones too and gives up after 1,000. An organization with a million closed tickets could never be closed, even with nothing left to do.</td></tr>
+<tr><td><strong>Today</strong></td><td>None of the rules described here are built yet. Simple connections between records do exist. In the current design an administrator makes one list of "open" states. A ticket on hold doesn't fit it: the work isn't over, but nobody can do it today. And a rule (a check an administrator sets up, which must pass before an action is allowed) that looks at connected tickets reads the finished ones too and gives up after 1,000. The account of a customer organization with a million closed tickets could never be closed, even with nothing left to do.</td></tr>
 <tr><td><strong>What's new</strong></td><td>Two lists instead of one: "finished" and "on hold". Everything else is active work. And each connection between two records carries a small mark when the record at one end is finished, so the system can skip it without opening it.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td>Administrators fill in the lists; our ready-made ticket types come with a suggestion. Nobody has to change anything that exists today.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators fill in the lists; our ready-made ticket types come with a suggestion. A "least busy" rule can't be published while the finished list is empty. Nobody has to change anything that exists today.</td></tr>
 <tr><td><strong>Risks</strong></td><td>Someone who puts many tickets on hold looks idle and gets more. Finishing a ticket does a little more work, and we haven't measured how much. Section 6 lists the rest.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: if option A is chosen, the speed test stays under 50 milliseconds (thousandths of a second). At the end: put a ticket on hold, and its owner looks less busy but the account still can't be closed. With 1,000,000 closed tickets and none unfinished, closing the account works. Reopen one, and it is refused.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: if option A is chosen, the speed test shows that checking an organization with 1,000,000 closed tickets, and finishing a ticket, take under 50 milliseconds (thousandths of a second) in 95 of 100 tries. At the end: put a ticket on hold, and its owner looks less busy but the account still can't be closed. With 1,000,000 closed tickets and none unfinished, closing the account works. Reopen one, and it is refused.</td></tr>
 </table>
 
 <h2>2. What a ticket on hold counts as</h2>
@@ -69,7 +70,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </svg>
 <figcaption>Only connections without a mark count towards the limit of 1,000.</figcaption>
 </figure>
-<p><strong>The mark is either right or missing.</strong> The database changes it together with the ticket. If it can't, it leaves the mark out, and the system opens the ticket and looks. So a missing mark can make an answer slower or cause a refusal, but can't wrongly close an account.</p>
+<p><strong>The mark is either right or missing.</strong> When a ticket is reopened, its marks are removed in the same step, and if another save is changing one at that moment, the database waits for that save to end. When a connection is added, or when the background job adds marks to older connections, a mark that can't be added at once, because someone is saving that ticket, is left out, and the system opens the ticket and looks. The mark is added when the ticket next finishes or the job runs again. So a missing mark can make an answer slower or cause a refusal, but never makes an unfinished ticket look finished.</p>
 <table>
 <tr><th>The organization has</th><th>Current design</th><th>With this change</th></tr>
 <tr><td>1,000,000 closed tickets, none unfinished</td><td class="bad">Refused, though nothing is left to do</td><td class="good">Can be closed</td></tr>
@@ -77,7 +78,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Over 1,000 unfinished</td><td>Refused</td><td>Refused, correctly</td></tr>
 </table>
 <p><strong>What it doesn't help with:</strong> rules that include finished tickets, such as "no ticket was ever above 1 lakh". Those still stop at 1,000.</p>
-<p><strong>Tickets a person isn't allowed to see</strong> are left out, as before. So "nothing is unfinished" can pass for someone who can't see the only unfinished ticket. When an administrator publishes such a rule, the system warns them.</p>
+<p><strong>Tickets a person isn't allowed to see</strong> are left out, as before. So "nothing is unfinished" can pass for someone who can't see the only unfinished ticket. When an administrator publishes such a rule, the system warns them but doesn't stop them.</p>
 
 <h2>5. Options considered</h2>
 <table>
@@ -104,9 +105,9 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>The owner's choice on TICK-1583</th><th>What happens here</th></tr>
 <tr><td><strong>A. Build everything</strong></td><td>Parts 2 and 3 go ahead. The speed test for part 1 is run: about 3 hours on the test machine. Work on links starts only if it passes.</td></tr>
 <tr><td><strong>B. Postpone links</strong></td><td>Parts 2 and 3 go ahead. Part 1 is kept as written, and no speed test is run.</td></tr>
-<tr><td><strong>C. Drop the shared model</strong></td><td>This amendment is withdrawn.</td></tr>
+<tr><td><strong>C. Drop the shared model</strong> (the one description of a customer's records, actions and rules that all of this builds on)</td><td>This amendment is withdrawn.</td></tr>
 </table>
-<p>Nothing here is in use yet, so no customer has to change over. Connections that exist today have no marks at first, and the background job adds them.</p>
+<p>Nothing here is in use yet, so no customer has to change over. Connections that exist today have no marks at first, and the background job adds them after an administrator first publishes a "finished" list. Until it ends, a very large organization can still be refused. We haven't measured how long it takes.</p>
 
 <h2>8. Evidence</h2>
 <ul>

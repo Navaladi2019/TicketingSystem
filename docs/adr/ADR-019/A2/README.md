@@ -4,7 +4,7 @@
 |---|---|
 | `annex-links.md` | Detail and speed test for the links part. Normative, below the amendment |
 | `rfc/` | RFC-045 as reviewed (revision 2), and `rev-1/`, the first version. **Where the RFC and the amendment differ, the amendment wins** |
-| `critique/` | The reviews of both rounds, and the CTO's requests and rulings |
+| `critique/` | The reviews of both rounds, the check of the pull request, and the CTO's requests and rulings |
 | `spikes/` | Correctness checks. None measures speed |
 
 **Changed after RFC-045 revision 2,** from the last review round and the CTO's rulings:
