@@ -524,3 +524,5 @@
       label: "Troubleshooting"
     - page: operations/listeners.md
       label: "Unpublished listeners"
+    - page: operations/temporal-production.md
+      label: "Temporal server in production"
