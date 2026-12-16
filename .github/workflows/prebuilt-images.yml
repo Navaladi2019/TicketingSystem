@@ -4,6 +4,8 @@
 # (make prebuilt-pull) instead of building them on every run:
 #   temporal-server  keyed on git's hash of the temporal-server/ tree
 #   keycloak         keyed on its Dockerfile and quarkus.properties
+# The mirror job (TICK-1472) copies the images docs/pins.md "Image sources" gives
+# a ghcr.io/navaladi2019/nava-mirror-* source, by digest (make mirror-images).
 # Only main publishes: this is the one workflow with packages: write, and it
 # runs on pushes to main and manual runs on main, never on a pull request. An
 # existing tag is not rebuilt, so a matrix entry whose inputs did not change
@@ -23,6 +25,8 @@ on:
       - 'make/stack.mk'
       - 'make/temporal-server.mk'
       - 'scripts/ci/prebuilt-image.sh'
+      - 'scripts/ci/mirror-images.sh'
+      - 'docs/pins.md'
       - '.github/workflows/prebuilt-images.yml'
   workflow_dispatch:
 
@@ -52,3 +56,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_ACTOR: ${{ github.actor }}
         run: make prebuilt-publish SERVICE=${{ matrix.service }}
+
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Copy the mirrored images to GHCR by digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+        run: make mirror-images
