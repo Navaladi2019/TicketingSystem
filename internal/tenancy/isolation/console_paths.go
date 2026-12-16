@@ -35,9 +35,12 @@ func consolePaths() []Path {
 		browser(PathCanaryMaskRemoved, "CI-C5 canary red path: mask removed turns the walk red"),
 		browser(PathCanaryNotLoaded, "CI-C5 canary red path: record not loaded turns the walk red"),
 		browser(PathCanaryRecordFails, "CI-C5 canary red path: a failed record call alone turns the walk red"),
-		browser(PathCanaryRealWalk, "CI-C5 canary (real stack): the requester's walk of the portal screens is green"),
+		browser(PathCanaryRealWalk, "CI-C5 canary (real stack): the walk of every screen, as the requester and the masked admin, is green"),
 		browser(PathCanaryRealMaskRemoved, "CI-C5 canary red path (real stack): removing the mask through the access API turns the walk red"),
 		browser(PathCanaryBundle, "CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build"),
+		browser(PathCanaryRoutes, "CI-C5 canary: every console route has a canary screen or a reason"),
+		browser(PathCanaryRoutesRed, "CI-C5 canary red path: a route added without a canary screen turns the audit red"),
+		browser(PathCanaryDownloads, "CI-C5 canary: a download is unpacked (gzip, zip, xlsx) before the leak check, and an undecodable one is unread"),
 	}
 }
 
@@ -58,11 +61,18 @@ const (
 	PathCanaryWalk        = "console canary: as the masked role, no screen's responses, downloads, DOM or storage hold the masked value, and every screen shows the readable sibling"
 	PathCanaryMaskRemoved = "console canary red path: a server that forgets the mask turns the walk red"
 	PathCanaryNotLoaded   = "console canary red path: a screen that never loaded the record turns the walk red"
-	PathCanaryRecordFails = "console canary red path: a screen whose record call failed, though its history and audit loaded, turns the walk red"
+	PathCanaryRecordFails = "console canary red path: a screen whose own record call failed, while the lists, history, comments and audit loaded, turns the walk red"
 	PathCanaryBundle      = "console canary: the production bundle holds no test-only canary route"
 
-	// The same walk on the real stack (TICK-1470), as the seeded requester.
-	PathCanaryRealWalk        = "console canary (real stack): as the requester signed in through Keycloak, no portal screen holds the masked value and every screen shows the readable sibling"
+	// Every console route is walked or has a reason it carries no record, and a
+	// download is checked after it is unpacked, never skipped (TICK-1389).
+	PathCanaryRoutes    = "console canary: every console route has a registered canary screen, or a one-line reason it loads no record data"
+	PathCanaryRoutesRed = "console canary red path: a route added without a canary screen or a reason turns the walk's spec red"
+	PathCanaryDownloads = "console canary: a gzip or zip (xlsx) download is unpacked before the leak check, and one the walk cannot read or decode is a violation"
+
+	// The same walk on the real stack (TICK-1470), every screen in three engines (TICK-1389): the portal as the
+	// seeded requester, the workspace and admin screens as tenant A's admin, whom the mask hides the field from.
+	PathCanaryRealWalk        = "console canary (real stack): as the requester and the masked admin signed in through Keycloak, no screen or export holds the masked value and every screen shows the readable sibling"
 	PathCanaryRealMaskRemoved = "console canary red path (real stack): a mask removed through the access API turns the real-stack walk red"
 )
 

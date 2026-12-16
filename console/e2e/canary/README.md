@@ -33,42 +33,58 @@ registerScreen(
     // (detail, history, audit), so one failed call cannot hide behind another. A failed assertion turns
     // the walk red. The walk also waits for network idle.
     await page.getByRole("tab", { name: "History" }).click()
-    await expect(page.getByTestId("history-list")).toBeVisible()
+    await eachShows(page, c, ["history-list"])
   },
 )
 ```
 
 - The screen must render the canary record's data. If it does not show `visible`, the walk fails, so
   open the screen on `c.recordId` (or filter a list down to it).
-- Trigger every download the screen offers in `steps`. The walk reads each download body.
+- Trigger every download the screen offers in `steps`. The walk reads each download body (see Downloads), and the
+  steps should require CANARY-V in the file, so an empty export cannot pass.
+- A part with copy-id buttons (history and comment rows): call `copyEveryId(page, part)`. It clicks each one and
+  requires that it copied a principal id. Check several parts with `eachShows(page, c, parts)`: it checks each part
+  on its own and names every part without CANARY-V.
+- Each route of `src/routes/router.tsx` needs a screen here, or a one-line reason in `NO_RECORD_ROUTES`
+  (`routes.ts`) for a route that loads no record data. Otherwise the spec is red.
 - Never weaken a check or skip a screen to get green. A red walk is a mask leak, or a screen that does
   not load the record.
 
 ## Fixtures and red-path tests (permanent)
 
-`canary.spec.ts` runs the walk against `stubCanaryStack(fixture)` (`stub-stack.ts`), which answers as
-nava-core does for the masked role:
+`canary.spec.ts` runs the walk on the production build (`dist`, the bundle nava-core serves) against
+`stubCanaryStack(fixture)` (`stub-stack.ts`), which answers as nava-core does for the masked role:
 
 | Test | Fixture | Must be |
 |---|---|---|
 | the masked role's walk is green | `masked` | green |
-| mask removed turns the walk red | `mask removed`: the server returns `secret` | red: `CANARY-M` and the key are found |
+| mask removed turns the walk red | `mask removed`: the server returns `secret` | red: `CANARY-M` and the key are found, on every screen that loads the record, and in both export files |
 | record not loaded turns the walk red | `record not loaded`: the record is a 404 | red: `CANARY-V` is missing |
-| a failed record call alone turns the walk red | `record get fails`: only `GET /records/{type}/{id}` fails; history and audit still load | red: the screen's own check that `canary-record` shows `CANARY-V` |
-| the production bundle has no test-only route | `dist/` and `dist-canary/` | `dist/` clean, `dist-canary/` flagged |
+| a failed record call alone turns the walk red | `record get fails`: only `GET /records/{type}/{id}` fails; lists, history, comments and audit still load | red: the request view's and the ticket's own check that their details part shows `CANARY-V` |
+| every console route has a canary screen or a reason | the route table of `router.tsx` | green; red for a route added with neither (`routes.ts`) |
+| a download is unpacked before the leak check | gzip, zip and xlsx bodies | `CANARY-M` found inside; a file that is not UTF-8, gzip or zip is unread |
+| the production bundle has no test-only route | `dist/`, and a bundle that holds the marker | `dist/` clean, the marked bundle flagged |
+
+`gaps.spec.ts` holds the harness probes: a leak behind a redirect or a reset, a failed history or comments call,
+and three downloads (cut off mid-transfer, binary, a gzip hiding `CANARY-M`). Each must be a violation.
 
 These tests are registered as `Browser` paths in `internal/tenancy/isolation`
 (`console_paths.go`). `TestBrowserPathsExist` fails if one is renamed, removed or skipped.
 
 ## Registered screens
 
-The portal screens (S47) are registered in `screens.ts`: My requests, the raise form (it is submitted, so
-the `POST /records` response is read), and the request view (CANARY-V in the record, the history and the
-comments, each on its own). The workspace screens (S48) are the queue (CANARY-V in the listed ticket's
-summary) and New ticket (the form is submitted, so the `POST /records` response is read, then the queue
-lists CANARY-V again) and the ticket (CANARY-V in the details, the conversation and the history, each on
-its own; the details must not name the masked field). The type picker (`/portal/raise`) is left out on purpose: it lists type names
-and carries no record data, so it cannot show CANARY-V, and the walk's positive control would fail it.
+Every M1 screen is registered in `screens.ts`:
+
+- **Portal (S47):** My requests; the raise form (it is submitted, so the `POST /records` response is read); the
+  request view (CANARY-V in the details, the history and the comments, each on its own; every copy-id button in the
+  history and comment rows copies a principal id).
+- **Workspace (S48, S76):** the queue and its No group view (CANARY-V in the listed ticket's summary); New ticket
+  (submitted, then the queue lists CANARY-V again); the ticket (CANARY-V in the details, the conversation and the
+  history, each on its own; the copy-id buttons in the conversation and history rows; the details must not name the
+  masked field).
+- **Admin (S49):** the type's Fields page (CANARY-V in a field title; it reads the schema, not a record); the audit
+  log (the canary's record entry, its diff showing CANARY-V and `{"redacted":"mask"}` for `secret`) and the export,
+  downloaded as JSON Lines and as CSV, each file holding CANARY-V.
 
 ## Types with categories (S60)
 
@@ -78,33 +94,48 @@ category masked. `Canary.hidden` lists the field names that must be in no API re
 entity-type response is configuration, as `schema` is, and is exempt. Each variant has its own red path. These run on
 the stub stack; the real-stack check of the same masks is `category-stack.spec.ts` (AC5).
 
-## The test-only route
+The routes that load no record data are listed, each with its reason, in `NO_RECORD_ROUTES` (`routes.ts`): `/`, the
+type picker, the types list, new type, edit type and the access page. The drafts routes are not read: that build is
+not one nava-core serves.
 
-The first registered screen is the test-only route `/__canary/$type/$id`
-(`src/canary/route.tsx`). It loads the record, its history and its audit entries through `@nava/sdk` and
-renders every key and value returned. It exists only in `vite build --mode canary`, which writes to
-`dist-canary/`. Every other build compiles `__NAVA_CANARY__` to `false` and drops the route. Two checks
-stop it from shipping:
+## The test-only route (retired)
 
-- `canaryRouteHits(dist)` (`bundle.ts`), in the spec above.
-- `consolebundle.Check`, which refuses any bundle that holds `nava-canary-test-route`. `task
-  console:embed` and nava-core at start-up both run it.
+S46's test-only route `/__canary/$type/$id` and the canary build (`vite build --mode canary`, `dist-canary/`) were
+removed in TICK-1389. Each check it made is now made by a real screen: the record (request view, ticket), its history
+(request view, ticket) and the audit diff (audit log). The walk now runs on the production bundle itself.
+`canaryRouteHits` (`bundle.ts`) and `consolebundle.Check` still refuse a bundle that holds `nava-canary-test-route`,
+so the route cannot come back unseen.
 
-The portal screens (P14-10) are registered here. The test-only route can be retired once real screens
-cover the record, history and audit. P14-17 walks the rest of the M1 screens and the export body.
+## Downloads
+
+Each download is read from disk. A gzip body is gunzipped and a zip archive (an xlsx too) is unpacked entry by entry,
+nested up to three deep, before the `CANARY-M` check. A download that failed, could not be read, or is not UTF-8,
+gzip or zip (stored or deflate entries) is recorded as unread. That is a violation: an unread file is an unchecked
+file. Today the export offers JSON Lines and CSV, both text. A new binary format in another container (7z, a PDF)
+turns the walk red until `downloadText` learns to read it.
 
 ## The real stack
 
-`real-stack.spec.ts` (Playwright project `canary-stack`, Chromium, run by the `console_e2e` stack case through
-`make console-e2e-stack`) walks the three portal screens on the real stack (TICK-1470). `real-stack.ts` is its
-`CanaryStack`: through the public API, as tenant A's admin, it publishes the type `canary_portal` (a new version
-each run, titled with the run's canary), puts an access policy on it that masks `secret` from everyone but the admin,
-creates a record whose requester is `requester-emea@tenant-a.test`, changes `visible` and `secret` (history), and adds
-a public comment with CANARY-V. The walk then runs as that requester, signed in through Keycloak. The test-only route
-is not in the bundle nava-core serves, and the requester has no workspace, so only screens named `portal:` are walked. The red path removes
-the mask with `PUT /entity-types/canary_portal/access` and requires the walk to turn red on CANARY-M; the mask is put
-back in a `finally`. A green walk that turns red here is a mask leak, not a test to relax. Workspace and admin
-screens, the export body, the audit diff and the other two engines stay with TICK-1389.
+`real-stack.spec.ts` (Playwright projects `canary-stack-chromium`, `canary-stack-firefox` and `canary-stack-webkit`
+for the green walk, and `canary-stack-red-<engine>` for the red path, run by the `console_e2e` stack case through
+`make console-e2e-stack`) walks every registered screen on the real stack. The red projects depend on all three green
+projects. The audit log lists every type in the tenant, so a red path that removes one engine's mask while another
+engine's green walk is still on the audit screen would show that walk the first engine's unmasked entries.
+`real-stack.ts` is its `CanaryStack`. Through the public API, as tenant A's admin, it publishes the engine's canary
+type (`portal_canary`, `portal_canary_firefox` or `portal_canary_webkit`, a new version each run, titled with the run's
+canary). It then puts an access policy on the type whose mask hides `secret` from everyone but a separate writer
+(`alice@tenant-a.test`), the admin included. The writer is the mask's only reader and writer: the API refuses a mask
+writer who cannot read the field (R3) and an id from outside the tenant. As the writer, it creates a record whose
+requester is `requester-emea@tenant-a.test`, routed to one of the admin's groups, and changes `visible` and `secret`
+(history and audit). It adds a public comment with CANARY-V,
+and creates a second record with no group for the No group view. The portal screens are walked as the requester. The
+workspace and admin screens, the audit diff and both export bodies are walked as the admin, each signed in through
+Keycloak.
+
+The red path removes the mask with `PUT /entity-types/<type>/access` and requires the walk to turn red on CANARY-M,
+for both users and in the export. `test.afterEach` puts the mask back, so a test that timed out cannot leave it off.
+Each engine has its own type, so one engine's red path never runs under another engine's green walk. A green walk
+that turns red here is a mask leak, not a test to relax.
 
 ## Responses the walk cannot read (N4)
 
@@ -113,11 +144,18 @@ recorded as unreadable, and so is a response to a request Playwright does not ro
 redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
 spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
 
+Each screen starts from `about:blank`, so a previous page's requests still in flight (a sign-in landing's prefetches)
+are not answered under the screen's watch. The identity provider's own requests (`/realms/...`, the silent sign-in
+on each page load) are passed to the browser as they are: a request the harness re-sends lacks the browser's
+Keycloak session cookie in WebKit. Their bodies are still read and checked through the `response` event. The wait
+for network idle is bounded at 15 s: a polling page must not hang the walk, and `stop()` still waits for every routed
+request.
+
 ## Running it
 
 ```sh
-npm run e2e -w @nava/console     # builds dist and dist-canary, then the stub and canary projects
-cd console && npx playwright test --project canary   # canary only, after both builds
+npm run e2e -w @nava/console     # builds dist, then the stub and canary projects
+cd console && npx playwright test --project canary   # canary only, after the build
 ```
 
-CI runs it in the widget job's console steps (`make console-test`).
+CI runs it in the console job (`make console-e2e`), and the real-stack walk in the `console_e2e` stack case.

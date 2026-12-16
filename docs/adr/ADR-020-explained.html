@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-020 explained: 512 history shards</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill">ACCEPTED · 2026-12-16</span> <span class="src">ADR-020 · issue TICK-1585 · from RFC-044, decision D4</span>
+
+<h1>A setting we must get right before the first customer</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>Start our first production system with a workflow engine that can grow. The engine is the software that runs automatic steps, such as waiting for an approval or sending a reminder.</dd>
+<dt>Today</dt><dd>The engine divides its work into a fixed number of queues (waiting lines), and each queue does one thing at a time. The number is chosen at the very first start. Changing it later means starting again with an empty engine, which would lose all running work. We only have small numbers meant for developers, such as 4. If production started with 4 and someone corrected the settings file later, the engine would keep using 4 and only write a warning that nobody may read.</dd>
+<dt>What's new</dt><dd>Production uses 512, the number the engine's makers recommend for small production systems. The engine also refuses to start if the number is too small, or differs from the one the system was created with.</dd>
+<dt>Who is affected</dt><dd>Only the people who install and run the platform. Customers see nothing. Without this change, many busy customers would share 4 queues, and we expect their automatic steps would run late.</dd>
+<dt>Risks</dt><dd>512 is general advice; we haven't measured it with our own load. Until the first customer goes live there is no running work to lose, so we can still start again with another number. We want to run a load test (a trial with many simulated customers) before then. It has no date yet.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests start the server with a wrong number and check that it refuses. One of them sets up a new production system and checks that 512 was saved in its database. Later, the load test shows whether 512 is enough.</dd>
+</dl>
+
+<h2>2. The problem in more detail</h2>
+<p>The engine is <strong>Temporal</strong>. It calls each queue a <strong>history shard</strong>. Every running workflow belongs to one shard for its whole life.</p>
+<figure><svg viewBox="0 0 700 235" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" fill="#1f2328">
+<text x="10" y="20" font-weight="700">Today: first start with 4, corrected later</text>
+<rect x="10" y="32" width="200" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="110" y="56" text-anchor="middle">First start with 4</text><text x="110" y="74" text-anchor="middle">4 is stored for good</text>
+<line x1="210" y1="60" x2="250" y2="60" stroke="#59636e"/>
+<rect x="250" y="32" width="200" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="350" y="56" text-anchor="middle">File corrected to 512,</text><text x="350" y="74" text-anchor="middle">server restarted</text>
+<line x1="450" y1="60" x2="490" y2="60" stroke="#59636e"/>
+<rect x="490" y="32" width="200" height="56" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="590" y="56" text-anchor="middle" font-weight="700">Runs with 4</text><text x="590" y="74" text-anchor="middle">only a log warning</text>
+<text x="10" y="130" font-weight="700">After this decision</text>
+<rect x="10" y="142" width="200" height="56" rx="6" fill="#f6f8fa" stroke="#d1d9e0"/><text x="110" y="166" text-anchor="middle">Production start</text><text x="110" y="184" text-anchor="middle">with 4</text>
+<line x1="210" y1="170" x2="250" y2="170" stroke="#59636e"/>
+<rect x="250" y="142" width="200" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="350" y="166" text-anchor="middle" font-weight="700">Refused</text><text x="350" y="184" text-anchor="middle">nothing is stored</text>
+<line x1="450" y1="170" x2="490" y2="170" stroke="#59636e"/>
+<rect x="490" y="142" width="200" height="56" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="590" y="166" text-anchor="middle" font-weight="700">Started with 512</text><text x="590" y="184" text-anchor="middle">512 is stored for good</text>
+</svg><figcaption>The mistake is now stopped at the first start, while it can still be corrected.</figcaption></figure>
+<p>We found a second trap. Our server image, started without saying which environment it is for, uses the developer settings, which keep everything in memory. A production server started that way would lose all running workflows at its next restart.</p>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>512, with checks at start-up</strong></td><td class="good">Chosen. The makers' figure for small production systems, with little idle work.</td></tr>
+<tr><td>Keep 4 and raise it later</td><td class="bad">Rejected: it can't be raised later.</td></tr>
+<tr><td>2,048 or 4,096</td><td class="bad">Rejected: every shard costs some database work even when nothing happens, and more server processes are needed. We have no load that calls for it.</td></tr>
+<tr><td>Wait for our load test</td><td class="bad">Rejected: the checks are needed whatever the test shows.</td></tr>
+<tr><td>512 without checks</td><td class="bad">Rejected: a wrong first start would go unnoticed.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<ol>
+<li>Production uses 512. Development keeps its small numbers.</li>
+<li>A production configuration file is added. There is none today.</li>
+<li>The environment must always be named when the server starts.</li>
+<li>Production refuses fewer than 512, before anything is written to the database.</li>
+<li>Every environment refuses a number that differs from the stored one, and the message names both.</li>
+<li>The number of database connections must be set on purpose for production, not copied from development. The operator checks that the total fits the database; our server doesn't.</li>
+</ol>
+
+<h2>5. The fix</h2>
+<p>One task: the configuration file, the checks in our Temporal server, their tests, and two handbook pages. Existing development systems keep working. No customer data is touched.</p>
+
+<h2>6. What we are accepting</h2>
+<ul>
+<li><strong>512 isn't measured on our load.</strong> If the load test misses Temporal's published speed targets with 512 and meets them with 2,048, we change the number before the first customer.</li>
+<li><strong>Someone could still start production with the development setup's name.</strong> The future installer should always name production.</li>
+<li><strong>After the first customer, a different number means building a second engine</strong> and moving customers to it.</li>
+</ul>
+
+<h2>7. Evidence</h2>
+<table><thead><tr><th>Claim</th><th>How we know</th></tr></thead><tbody>
+<tr><td>The number can't be changed</td><td><a href="https://docs.temporal.io/temporal-service/temporal-server">Temporal's documentation</a></td></tr>
+<tr><td>A later change only logs a warning</td><td>Read in the source of the version we use, v1.29.7 (<code>temporal/fx.go:802-809</code>), by two reviewers</td></tr>
+<tr><td>512 for small production systems; rarely above 4,096</td><td><a href="https://temporal.io/blog/scaling-temporal-the-basics">Temporal's scaling guide</a> (2023)</td></tr>
+<tr><td>4 is too few for 1,000 busy customers</td><td>Our own arithmetic, with an assumed 5 ms per database write. <strong>Not measured.</strong></td></tr>
+<tr><td>The new checks work</td><td><strong>Not built yet.</strong> Six tests are listed in the ADR.</td></tr>
+</tbody></table>
+<p><strong>Reviews:</strong> the Technical Architect approved and added four points, all included. Security has no objection. The database specialist raised none.</p>
+</main></body></html>

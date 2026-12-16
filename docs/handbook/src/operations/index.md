@@ -5,7 +5,7 @@ status: delivered
 sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, docs/operator/onboarding.md, cmd/nava/main.go]
 ---
 
-How to run the platform on one machine and see what it is doing. Everything here is the local Docker Compose stack in `compose.yaml`. There is no production deployment on `main` yet.
+How to run the platform on one machine and see what it is doing. Everything here is the local Docker Compose stack in `compose.yaml`, except [Temporal server in production](temporal-production.md). There is no production deployment on `main` yet.
 
 | Page | What it covers |
 |---|---|
@@ -15,6 +15,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Traces, logs and metrics](observability.md) | OpenObserve and Prometheus: finding a slow or failed request, alert rules, health endpoints |
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
 | [Turn on categories](categories.md) | `NAVA_CATEGORIES_ENABLED`: when and how to switch category fields on, and why going back to an older build is unsafe (S59 story branch) |
+| [Temporal server in production](temporal-production.md) | `--env production`: its variables, the permanent 512 history shards, choosing the connection limits, and what each refusal to start means |
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
 | [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |

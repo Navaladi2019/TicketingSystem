@@ -29,6 +29,9 @@ async function signIn(guard: Guard, user: User) {
   const { issuer } = (await res.json()) as { issuer: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
   await signInRequester(guard.page, user)
+  // Every test leaves the portal home next. WebKit reports a request cut short by that navigation as a page error
+  // ("due to access control checks"), so let the home's own requests finish first.
+  await guard.page.waitForLoadState("networkidle")
 }
 
 // "(required)" follows the label of a required field, so the names are matched from their start.
