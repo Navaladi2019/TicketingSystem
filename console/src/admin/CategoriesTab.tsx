@@ -2,9 +2,9 @@
 // require and retire them, and publish all of it as one new version (ADR-015). Every control is an edit of the draft;
 // nothing changes until Publish.
 import * as React from "react"
-import { Link } from "@tanstack/react-router"
+import { Link, useBlocker } from "@tanstack/react-router"
 import { NavaProblem, type EntityTypeVersion } from "@nava/sdk"
-import { Button } from "@nava/ui"
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@nava/ui"
 import { LockIcon } from "lucide-react"
 
 import { useApi } from "~/api/context"
@@ -230,10 +230,12 @@ function CategoryField({ base, draft, category, name, errors, onChange }: { base
   const item = itemOf(draft, category)!
   const p = item.properties[name] as Obj
   const required = item.required?.includes(name) === true
-  const published = isPublishedField(base, name)
+  // Published in any category fixes the choices; published in this one is what existing tickets hold.
+  const anywhere = isPublishedField(base, name)
+  const published = Object.hasOwn(itemOf(base, category)?.properties ?? {}, name)
   const others = usedIn(draft, name, category)
   const fillable = canRequire(p)
-  const kept = published && kindOf(p) === "choice" ? (definitionOfField(base, name)!.enum as string[]) : undefined
+  const kept = anywhere && kindOf(p) === "choice" ? (definitionOfField(base, name)!.enum as string[]) : undefined
   const turnedOn = published && required && itemOf(base, category)?.required?.includes(name) !== true
   const requiredNote = !fillable ? (
     required ? (
@@ -262,7 +264,7 @@ function CategoryField({ base, draft, category, name, errors, onChange }: { base
       notice={others.length > 0 ? <p className={NOTE}>{t("admin.categories.field.alsoUsed", { categories: others.join(", "), count: others.length })}</p> : null}
       footer={
         published ? (
-          t("admin.categories.field.publishedNote")
+          t(!fillable && !required ? "admin.categories.field.publishedNoteShort" : "admin.categories.field.publishedNote")
         ) : (
           <Button type="button" variant="outline" onClick={() => onChange(removeCategoryField(draft, base, category, name))}>
             {t("admin.categories.field.remove", { name })}
@@ -290,11 +292,11 @@ function Panel({ base, draft, category, refusal, onChange }: { base: CategoryDra
         <span className={tagClass}>{t(`admin.categories.${badge}`)}</span>
         <div className="ml-auto flex gap-2">
           {!isPublishedValue(base, draft, category) ? (
+            // Never on a ticket yet: it can only be removed, so there is nothing to retire.
             <Button type="button" variant="outline" aria-label={t("admin.categories.removeNamed", { name: category })} onClick={() => onChange(removeCategory(draft, category))}>
               {t("admin.categories.remove")}
             </Button>
-          ) : null}
-          {item?.retired ? (
+          ) : item?.retired ? (
             <Button type="button" variant="outline" aria-label={t("admin.categories.bringBackNamed", { name: category })} onClick={() => onChange(bringBack(draft, category))}>
               {t("admin.categories.bringBack")}
             </Button>
@@ -360,7 +362,13 @@ export function CategoriesTab({ typeKey, version, onReload }: Props) {
   const [conflict, setConflict] = React.useState(false)
   const [refusal, setRefusal] = React.useState<Refusal>(noRefusal)
   const key = useIdempotencyKey()
-  useUnsavedWarning(JSON.stringify(draft) !== JSON.stringify(base))
+  const dirty = JSON.stringify(draft) !== JSON.stringify(base)
+  useUnsavedWarning(dirty)
+  // In-app links would drop the draft without a word. Read at the moment of leaving: a publish clears it first.
+  const unsent = React.useRef(dirty)
+  const published = React.useRef(false)
+  unsent.current = dirty
+  const blocker = useBlocker({ shouldBlockFn: () => unsent.current && !published.current, enableBeforeUnload: false, withResolver: true })
 
   const change = (next: CategoryDraft) => {
     key.renew()
@@ -389,6 +397,7 @@ export function CategoriesTab({ typeKey, version, onReload }: Props) {
     setRefusal(noRefusal())
     try {
       await api.entityTypes.publish(typeKey, { definition: publishBody(draft) }, { version: v.version, idempotencyKey: key.current() })
+      published.current = true
       onReload()
     } catch (e) {
       if (problemOf(e).conflict) setConflict(true)
@@ -463,6 +472,20 @@ export function CategoriesTab({ typeKey, version, onReload }: Props) {
           {t("admin.edit.publish")}
         </Button>
       </div>
+      <Dialog open={blocker.status === "blocked"} onOpenChange={(open) => (open ? undefined : blocker.reset?.())}>
+        <DialogContent data-testid="leave-dialog" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("admin.categories.leave.title")}</DialogTitle>
+            <DialogDescription>{t("admin.categories.leave.body")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => blocker.proceed?.()}>
+              {t("admin.categories.leave.leave")}
+            </Button>
+            <Button onClick={() => blocker.reset?.()}>{t("admin.categories.leave.stay")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -248,6 +248,78 @@ it("the mask picker offers category fields, and masks on a category and an unkno
   await expect.poll(() => axeViolations()).toEqual([])
 })
 
+// ---------------------------------------------------------------- review of PR #1333
+
+it("a published field added to another category can be removed before publishing, and is not sent", async () => {
+  const { calls } = await open(state())
+  await rail("Network").click()
+  await addField("device_model")
+  await page.getByRole("button", { name: "Edit device_model" }).click()
+  expect(page.getByText(/Published fields can't be retired or deleted/).elements()).toHaveLength(0)
+  await page.getByRole("checkbox", { name: "Required" }).click()
+  expect(page.getByText("Tickets already in this category are not changed. They can still be edited without it.").elements()).toHaveLength(0)
+  await page.getByRole("button", { name: "Remove device_model" }).click()
+  await publish().click()
+  await expect.poll(() => calls.publish.length).toBe(1)
+  expect(sent(calls).categories).toEqual(CATS)
+})
+
+it("a new category offers Remove and no Retire", async () => {
+  await open(state())
+  await page.getByRole("textbox", { name: "Add category" }).fill("Facilities")
+  await page.getByRole("button", { name: "Add category" }).click()
+  await expect.element(page.getByRole("button", { name: "Remove Facilities" })).toBeVisible()
+  expect(page.getByRole("button", { name: /^Retire/ }).elements()).toHaveLength(0)
+})
+
+it("where Required is not available, the footer does not say to turn it off", async () => {
+  await open(state())
+  await page.getByRole("button", { name: "Edit warranty_end" }).click()
+  await expect.element(page.getByText("Published fields can't be retired or deleted.", { exact: true })).toBeVisible()
+  expect(page.getByText(/Turn Required off to make this field optional/).elements()).toHaveLength(0)
+})
+
+const leaveTitle = () => page.getByText("Leave without publishing?")
+const accessLink = () => page.getByTestId("categories-tab").getByRole("link", { name: "Access rules" })
+
+it("leaving with unpublished edits asks first: stay keeps them, leave discards them", async () => {
+  await open(state())
+  await page.getByRole("button", { name: "Retire Hardware" }).click()
+  await accessLink().click()
+  await expect.element(leaveTitle()).toBeVisible()
+  await expect.element(page.getByText("Your unpublished category changes will be lost if you leave this page.")).toBeVisible()
+  await expect.poll(() => axeViolations()).toEqual([])
+  await page.getByRole("button", { name: "Stay and keep editing" }).click()
+  await expect.element(page.getByText(/Hardware is retired/)).toBeVisible()
+  await accessLink().click()
+  await page.getByRole("button", { name: "Leave and discard" }).click()
+  await expect.element(page.getByRole("button", { name: "Save access rules" })).toBeVisible()
+})
+
+it("leaving without edits, or after a publish, asks nothing", async () => {
+  const { calls } = await open(state())
+  await accessLink().click()
+  await expect.element(page.getByRole("button", { name: "Save access rules" })).toBeVisible()
+  await page.getByRole("link", { name: "Back to the entity type" }).click()
+  await page.getByRole("tab", { name: "Categories" }).click()
+  await page.getByRole("button", { name: "Retire Hardware" }).click()
+  await publish().click()
+  await expect.poll(() => calls.publish.length).toBe(1)
+  await expect.element(page.getByText("Version 9")).toBeVisible()
+  await accessLink().click()
+  await expect.element(page.getByRole("button", { name: "Save access rules" })).toBeVisible()
+  expect(leaveTitle().elements()).toHaveLength(0)
+})
+
+it("a server refusal of a category field with a shared field's name says it is shared", async () => {
+  const clash = { format: 1, field: "category", items: { ...ITEMS, Software: { properties: { short_description: { type: "string" } } } } }
+  const at = "/definition/categories/items/Software/properties/short_description"
+  await open(state({ categories: clash }, { publishError: problem("invalid_definition", [{ pointer: at, rule: "category_field_conflict" }]) }))
+  await publish().click()
+  await expect.element(page.getByText('"short_description" is already a shared field on this ticket type.')).toBeVisible()
+  expect(page.getByText(/Another category defines/).elements()).toHaveLength(0)
+})
+
 // ---------------------------------------------------------------- Build 9: the New form and the ticket page
 
 const show = (v: string) => ({ "x-nava-rule": { effect: "SHOW", when: { field: "category", enum: [v] } } })
@@ -274,7 +346,7 @@ it("New form: a category requiring a field the form can't show says so and block
 })
 
 it("New form: an unreadable field is never named", async () => {
-  const { api } = fakeApi({ types: [ticketType({ type: "string", format: "uuid" }, { readable: ["short_description", "category", "app_name"] })] })
+  const { api } = fakeApi({ types: [ticketType({ type: "string", format: "uuid" }, { readable: ["short_description", "category", "app_name"], writable: ["short_description", "category", "app_name"] })] })
   await renderApp(api, "/portal/raise/incident")
   await page.getByLabelText(/^Category/).selectOptions("hardware")
   await expect.element(page.getByRole("alert")).toHaveTextContent("Can't submit hardware: this category needs a field that can't be filled in here. Choose another category or ask a tenant admin.")
@@ -308,7 +380,7 @@ it("ticket page: a refused switch says why, puts the selector back and leaves ot
 })
 
 it("ticket page: with no saved category and an unreadable field, it names neither", async () => {
-  await ticket({ readable: ["short_description", "category", "app_name"] }, { short_description: "Crash" }, false)
+  await ticket({ readable: ["short_description", "category", "app_name"], writable: ["short_description", "category", "app_name"] }, { short_description: "Crash" }, false)
   await page.getByLabelText(/^Category/).selectOptions("hardware")
   await expect.element(page.getByRole("alert")).toHaveTextContent("Can't switch to hardware: this category needs a field that can't be filled in here. Category left unset.")
   expect(document.body.textContent).not.toMatch(/warranty/i)
@@ -320,4 +392,85 @@ it("ticket page: returning to a category whose date-time was set aside still sav
   await expect.element(page.getByLabelText(/^Category/)).toHaveValue("hardware")
   expect(calls.update[0]?.patch).toEqual({ category: "hardware" })
   expect(page.getByRole("alert").elements()).toHaveLength(0)
+})
+
+it("New form: a category requiring a read-only field says so and blocks", async () => {
+  const { api } = fakeApi({ types: [ticketType({ type: "string", readOnly: true })] })
+  await renderApp(api, "/portal/raise/incident")
+  await page.getByLabelText(/^Category/).selectOptions("hardware")
+  await expect.element(page.getByRole("alert")).toHaveTextContent('Can\'t submit hardware: "Warranty end" is required, but this form can\'t show it. Choose another category or ask a tenant admin.')
+  await expect.element(page.getByRole("button", { name: "Submit request" })).toBeDisabled()
+})
+
+it("New form: a required uuid the person may read but not write adds no message and does not block", async () => {
+  const { api, calls } = fakeApi({ types: [ticketType({ type: "string", format: "uuid" }, { writable: ["short_description", "category", "app_name"] })] })
+  await renderApp(api, "/portal/raise/incident")
+  await page.getByLabelText(/^Short description/).fill("Laptop")
+  await page.getByLabelText(/^Category/).selectOptions("hardware")
+  expect(page.getByRole("alert").elements()).toHaveLength(0)
+  await expect.element(page.getByRole("button", { name: "Submit request" })).toBeEnabled()
+  await page.getByRole("button", { name: "Submit request" }).click()
+  await expect.poll(() => calls.create.length).toBe(1)
+})
+
+it.each([
+  ["may not write", { writable: ["short_description", "category", "app_name"] }, 'Can\'t switch to hardware: "Warranty end" is required, and it can\'t be filled in here. Switched back to software.'],
+  ["may not read", { readable: ["short_description", "category", "app_name"], writable: ["short_description", "category", "app_name"] }, "Can't switch to hardware: this category needs a field that can't be filled in here. Switched back to software."],
+])("ticket page: a required text field the person %s cannot be filled in here", async (_name, over, text) => {
+  const made = fakeApi({ types: [ticketType({ type: "string" }, over)], records: [rec(1, { short_description: "Crash", category: "software" })], update: () => { throw refused() } })
+  await renderApp(made.api, `/workspace/tickets/incident/${rec(1).id}`)
+  await page.getByLabelText(/^Category/).selectOptions("hardware")
+  await expect.element(page.getByRole("alert")).toHaveTextContent(text)
+  await expect.element(page.getByLabelText(/^Category/)).toHaveValue("software")
+})
+
+it("ticket page: a refused switch drops the category change already waiting for its fields", async () => {
+  const two = {
+    ...BASE,
+    properties: { ...BASE.properties, category: { type: "string", title: "Category", enum: ["hardware", "software", "network"] } },
+  }
+  const full = {
+    ...two,
+    properties: { ...two.properties, app_name: { type: "string", title: "App name", ...show("software") }, warranty: { type: "string", format: "date-time", title: "Warranty end", ...show("network") } },
+  }
+  const made = fakeApi({
+    types: [ticketType({}, { schema: two, form_schema: full, categories: { format: 1, field: "category", items: { hardware: {}, software: { required: ["app_name"] }, network: { required: ["warranty"] } } } })],
+    records: [rec(1, { short_description: "Crash", category: "hardware" })],
+    update: (patch) => {
+      throw new NavaProblem({ status: 422, code: "validation_failed", title: "refused", detail: "", fields: [{ pointer: patch.category === "software" ? "/data/app_name" : "/data/warranty", rule: "required" }] })
+    },
+  })
+  await renderApp(made.api, `/workspace/tickets/incident/${rec(1).id}`)
+  await page.getByLabelText(/^Category/).selectOptions("software")
+  await expect.element(page.getByLabelText(/^App name/)).toHaveAttribute("aria-invalid", "true")
+  await page.getByLabelText(/^Category/).selectOptions("network")
+  await expect.element(page.getByRole("alert")).toHaveTextContent('Can\'t switch to network: "Warranty end" is required, and it can\'t be filled in here. Switched back to hardware.')
+  await expect.element(page.getByLabelText(/^Category/)).toHaveValue("hardware")
+  expect(page.getByLabelText(/^App name/).elements()).toHaveLength(0)
+  expect(page.getByText("This field is required.").elements()).toHaveLength(0)
+  expect(made.calls.update).toHaveLength(2)
+})
+
+it("ticket page: completing a waiting category change that is then refused for a field it can't fill drops the whole change", async () => {
+  const full = {
+    ...BASE,
+    properties: { ...BASE.properties, app_name: { type: "string", title: "App name", ...show("software") }, warranty: { type: "string", format: "date-time", title: "Warranty end", ...show("software") } },
+  }
+  const made = fakeApi({
+    types: [ticketType({}, { form_schema: full, categories: { format: 1, field: "category", items: { hardware: {}, software: { required: ["app_name", "warranty"] } } } })],
+    records: [rec(1, { short_description: "Crash", category: "hardware" })],
+    update: (patch) => {
+      // The first refusal names only the field this page can fill, so the change waits for it.
+      throw new NavaProblem({ status: 422, code: "validation_failed", title: "refused", detail: "", fields: [{ pointer: "app_name" in patch ? "/data/warranty" : "/data/app_name", rule: "required" }] })
+    },
+  })
+  await renderApp(made.api, `/workspace/tickets/incident/${rec(1).id}`)
+  await page.getByLabelText(/^Category/).selectOptions("software")
+  await expect.element(page.getByLabelText(/^App name/)).toHaveAttribute("aria-invalid", "true")
+  await page.getByLabelText(/^App name/).fill("Books")
+  await userEvent.tab()
+  await expect.element(page.getByRole("alert")).toHaveTextContent('Can\'t switch to software: "Warranty end" is required, and it can\'t be filled in here. Switched back to hardware.')
+  await expect.element(page.getByLabelText(/^Category/)).toHaveValue("hardware")
+  expect(page.getByLabelText(/^App name/).elements()).toHaveLength(0)
+  expect(made.calls.update).toHaveLength(2)
 })

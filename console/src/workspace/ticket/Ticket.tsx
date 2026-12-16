@@ -515,13 +515,15 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       }),
     )
     // ADR-015 D5: the server may bring a set-aside value back, so the change is always sent. A `required` refusal on a
-    // field no control here can fill drops the whole change: the selector goes back to the saved category.
+    // field this person can't fill here (its kind, or they may not read or write it) drops the whole change: the
+    // selector goes back to the saved category.
     const stuck =
       sel in change.patch
         ? e.fields
             .filter((f) => f.rule === "required")
             .map((f) => schemaPointer(f.pointer).split("/")[1] ?? "")
-            .filter((k) => categoryFieldKeys(model.data?.schema ?? {}, categories).has(k) && !staffCanFill((props[k] as JsonSchema) ?? {}))
+            .filter((k) => categoryFieldKeys(model.data?.schema ?? {}, categories).has(k))
+            .filter((k) => !staffCanFill((props[k] as JsonSchema) ?? {}) || caps?.readable.includes(k) !== true || !caps.writable.includes(k))
         : []
     if (stuck.length > 0) {
       dropHeld()

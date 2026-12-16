@@ -31,6 +31,8 @@ const FORM = {
   },
 }
 const CATEGORIES = { format: 1, field: "category", items: { hardware: { required: ["vault_code"] }, software: {} } }
+// A required field the person may not read disables Submit (TICK-1472, the next test): these submit, so none is.
+const OPTIONAL = { format: 1, field: "category", items: { hardware: {}, software: {} } }
 const READABLE = ["short_description", "category", "device_model", "app_name"]
 const OPS = ["read", "create", "write", "internal"] as const
 const type = (o: Partial<FakeType> = {}): FakeType => ({ key: "incident", name: "Incident", ops: [...OPS], writable: READABLE, readable: READABLE, schema: BASE, form_schema: FORM, categories: CATEGORIES, ...o }) as FakeType
@@ -51,7 +53,7 @@ describe.each([
     ["not writable", READABLE],
     ["writable but not readable", [...READABLE, "cost_centre", "vault_code"]],
   ])("is not sent, shown or announced (%s)", async (_w, writable) => {
-    const { api, calls } = fakeApi({ types: [type({ writable })] })
+    const { api, calls } = fakeApi({ types: [type({ writable, categories: OPTIONAL })] })
     await renderApp(api, url)
     await lab("Short description").fill("Laptop")
     noLeak()
@@ -64,12 +66,23 @@ describe.each([
     expect(calls.create[0]?.data).toEqual({ short_description: "Laptop", category: "hardware" })
   })
 
+  it("a required one blocks Submit with the message that names nothing", async () => {
+    const { api, calls } = fakeApi({ types: [type()] })
+    await renderApp(api, url)
+    await lab("Short description").fill("Laptop")
+    await lab("Category").selectOptions("hardware")
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Can't submit hardware: this category needs a field that can't be filled in here. Choose another category or ask a tenant admin.")
+    await expect.element(page.getByRole("button", { name: "Submit request" })).toBeDisabled()
+    expect(calls.create).toHaveLength(0)
+    noLeak()
+  })
+
   it.each([
     ["validation_failed", "required"],
     ["field_not_writable", "mask"],
   ])("is not named by a 422 %s", async (code, rule) => {
     const { api } = fakeApi({
-      types: [type()],
+      types: [type({ categories: OPTIONAL })],
       create: () => {
         throw new NavaProblem({ status: 422, code, title: "vault_code", detail: "vault_code SECRET", fields: [{ pointer: "/data/vault_code", rule }, { pointer: "/data/cost_centre", rule }] })
       },
@@ -111,8 +124,9 @@ describe("ticket page: a category field the caller may not read", () => {
     await renderApp(api, "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001")
     await expect.element(lab("App name")).toHaveValue("Mail")
     await lab("Category").selectOptions("hardware")
-    await expect.element(lab("Device model")).toHaveAttribute("aria-invalid", "true")
-    await expect.poll(() => document.querySelector('[data-testid="category-live"]')?.textContent).toContain("Device model")
+    // TICK-1472: the person can't fill it in, so the whole change is dropped, without naming it.
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Can't switch to hardware: this category needs a field that can't be filled in here. Switched back to software.")
+    await expect.element(lab("Category")).toHaveValue("software")
     noLeak()
   })
 })

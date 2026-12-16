@@ -66,10 +66,14 @@ export function hasUnsupportedRequired(schema: JsonSchema, writable?: readonly s
  * The fields the chosen category requires that this form can't fill in (ADR-015 D4): a `uuid`, a read-only field, or a
  * kind it can't draw. A required field the person may not write is left to the server, as before.
  */
-export function categoryBlockers(schema: JsonSchema, categories: Categories, selected: unknown, writable?: readonly string[]): string[] {
+export function categoryBlockers(schema: JsonSchema, categories: Categories, selected: unknown, readable: readonly string[], writable?: readonly string[]): string[] {
+  // A category the person may not read is not on the form: a message would name its value.
+  if (!readable.includes(categories.field)) return []
   const item = typeof selected === "string" && Object.hasOwn(categories.items, selected) ? categories.items[selected] : undefined
   const props = isRecord(schema.properties) ? schema.properties : {}
   return (item?.required ?? []).filter((k) => {
+    // The server refuses a save without it, and the form never draws what the person may not read.
+    if (!readable.includes(k)) return true
     if (writable && !writable.includes(k)) return false
     const p = props[k]
     if (!isRecord(p) || p.readOnly === true || p.format === "uuid") return true
@@ -380,7 +384,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
 
   // ADR-015: the chosen category may require a field this form can't fill in. Say so instead of sending.
   const blockedId = React.useId()
-  const stuck = catMode ? categoryBlockers(schema, categories, selected, writable) : []
+  const stuck = catMode ? categoryBlockers(schema, categories, selected, readable, writable) : []
   const named = stuck.find((k) => readable?.includes(k) === true)
   const blocked =
     catMode && stuck.length > 0

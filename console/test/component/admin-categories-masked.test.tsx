@@ -66,18 +66,19 @@ for (const [kind, schema] of KINDS) {
     await renderApp(api, `/workspace/tickets/incident/${rec(1).id}`)
     await page.getByLabelText(/^Category/).selectOptions("hardware")
     await expect.element(page.getByRole("alert")).toBeVisible()
-    if (kind !== "text") await expect.element(page.getByRole("alert")).toHaveTextContent("Can't switch to hardware: this category needs a field that can't be filled in here. Switched back to software.")
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Can't switch to hardware: this category needs a field that can't be filled in here. Switched back to software.")
     await expect.element(page.getByLabelText(/^Category/)).toHaveValue("software")
     expect(leaks()).toEqual([])
   })
 
-  it(`New form: the server's refusal of a masked required ${kind} names nothing`, async () => {
-    const { api } = fakeApi({ types: [type(schema, ["zz_hidden"])], create: () => { throw missing("zz_hidden") } })
+  it(`New form: a masked required ${kind} blocks Submit and names nothing`, async () => {
+    const { api, calls } = fakeApi({ types: [type(schema, ["zz_hidden"])], create: () => { throw missing("zz_hidden") } })
     await renderApp(api, "/portal/raise/incident")
     await page.getByLabelText(/^Short description/).fill("Laptop")
     await page.getByLabelText(/^Category/).selectOptions("hardware")
-    await page.getByRole("button", { name: "Submit request" }).click()
-    await expect.element(page.getByRole("alert")).toBeVisible()
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Can't submit hardware: this category needs a field that can't be filled in here. Choose another category or ask a tenant admin.")
+    await expect.element(page.getByRole("button", { name: "Submit request" })).toBeDisabled()
+    expect(calls.create).toHaveLength(0)
     expect(leaks()).toEqual([])
   })
 }
