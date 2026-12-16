@@ -81,10 +81,12 @@ interface FieldProps {
   onClearError?: (key: string) => void
   /** Bumped when a held category change lands: text the record now holds is no longer unsaved. */
   savedEpoch?: number
+  /** The text was put back to what the record holds: a value waiting with a category change goes with it. */
+  onRevert?: (key: string) => void
 }
 
 /** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
-function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf, locked = false, help, mark = false, serverError, onClearError, savedEpoch = 0 }: FieldProps) {
+function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf, locked = false, help, mark = false, serverError, onClearError, savedEpoch = 0, onRevert }: FieldProps) {
   const t = useT()
   const kind = fieldKind(schema)
   const label = labelOfProperty(name, schema)
@@ -205,6 +207,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
       const text = draft
       const base = started.current ? started.current.value : value
       if (text === shown) {
+        onRevert?.(name)
         started.current = null
         return setDraft(undefined)
       }
@@ -309,6 +312,8 @@ interface ToastState {
 
 interface Held {
   value: unknown
+  /** The category the user started from: every save of the waiting change is checked against it, not a later refetch. */
+  base: unknown
   values: Record<string, unknown>
 }
 
@@ -517,11 +522,14 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       if (target.kind === "summary") all = false
       else errors[target.key] = t(f.rule === "required" ? "form.required" : f.rule === "immutable" && target.key === sel ? "workspace.ticket.category.locked" : "form.invalid")
     }
-    setFieldErrors(errors)
+    // A refusal of another field leaves the waiting change's errors on its fields.
+    const keepOthers = heldNow.current !== null && !(sel in change.patch)
+    setFieldErrors((prev) => (keepOthers ? { ...prev, ...errors } : errors))
     const newFields = categoryFieldKeys(model.data?.schema ?? {}, categories)
     if (sel in change.patch && Object.keys(errors).some((k) => newFields.has(k))) {
       const { [sel]: value, ...values } = change.patch
-      setHeld({ value, values: { ...values, ...(heldNow.current?.value === value ? heldNow.current?.values : {}) } })
+      const before = heldNow.current
+      setHeld({ value, base: change.base[sel], values: before && before.value === value ? before.values : values })
     }
     return all
   }
@@ -586,9 +594,12 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     const patch = (version: number) => api.records.update(type, id, change.patch, { version, ...(change.state !== undefined ? { state: change.state } : {}) })
     const landed = (saved: NavaRecord): Saved => {
       latest.current = saved
-      setFieldErrors({})
-      if (heldNow.current) {
-        for (const k of [...Object.keys(heldNow.current.values), ...keys]) failed.current.delete(k)
+      const sel = model.data?.categories?.field
+      // Only a save that carries the category ends a waiting category change; another field's save leaves it.
+      const waiting = heldNow.current
+      const ends = waiting !== null && sel !== undefined && sel in change.patch
+      if (ends) {
+        for (const k of Object.keys(waiting.values)) failed.current.delete(k)
         setHeld(null)
         setSavedEpoch((n) => n + 1)
       }
@@ -596,13 +607,14 @@ export function Ticket({ type, id }: { type: string; id: string }) {
         failed.current.delete(k)
         delete failedBase.current[k]
       }
-      if (failed.current.size === 0) setBanner(null)
+      const stillWaiting = new Set(waiting && !ends && sel ? [sel, ...Object.keys(waiting.values)] : [])
+      setFieldErrors((prev) => (waiting && !ends ? Object.fromEntries(Object.entries(prev).filter(([k]) => !keys.includes(k))) : {}))
+      if ([...failed.current].every((k) => stillWaiting.has(k))) setBanner(null)
       qc.setQueryData(recordKey, { record: saved, version: saved.version })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
       // The ticket may have moved between the queue's lists (My groups, No group): both are read again.
       void qc.invalidateQueries({ queryKey: ["workspace-queue", tenantId ?? ""] })
       // Undo of a category change sends the category alone: the server brings the old category's values back.
-      const sel = model.data?.categories?.field
       const undoOf: Change = sel && sel in change.patch ? { ...change, patch: { [sel]: change.patch[sel] }, base: { [sel]: change.base[sel] } } : change
       setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(undoOf, saved) } : { text: t("workspace.ticket.saved") })
       return { status: "ok", record: saved }
@@ -739,24 +751,40 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     const kind = fieldKind((props[k] as JsonSchema) ?? {})
     return k in held.values && (kind === "select" || kind === "boolean") ? held.values[k] : r.data[k]
   }
+  /** Drops the whole waiting category change, with its errors and what was typed for its fields. */
+  const dropHeld = () => {
+    const waiting = heldNow.current
+    if (!waiting || !selectorKey) return
+    for (const k of categoryKeys) if (!(k in r.data)) withdrawn.current.add(k)
+    for (const k of [selectorKey, ...Object.keys(waiting.values), ...categoryKeys]) failed.current.delete(k)
+    clearFailed({ patch: { [selectorKey]: waiting.value, ...waiting.values }, base: {}, undoable: false })
+    if (failed.current.size === 0) setBanner(null)
+    setFieldErrors({})
+    setHeld(null)
+  }
+  /** A waiting value the user took back (cleared, never saved) is not sent with the category. */
+  const revert = (key: string) => {
+    const waiting = heldNow.current
+    if (!waiting || !(key in waiting.values)) return
+    const { [key]: _gone, ...values } = waiting.values
+    setHeld({ ...waiting, values })
+    failed.current.delete(key)
+    delete failedBase.current[key]
+    clearFieldError(key)
+  }
   const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)): Promise<Saved> => {
     clearFieldError(key)
     const waiting = heldNow.current
     if (waiting && selectorKey && key === selectorKey) {
       // Another choice drops the refused one, with what was typed for it. Choosing the saved category sends nothing.
-      for (const k of categoryKeys) if (!(k in r.data)) withdrawn.current.add(k)
-      for (const k of [key, ...Object.keys(waiting.values), ...categoryKeys]) failed.current.delete(k)
-      clearFailed({ patch: { [key]: waiting.value, ...waiting.values }, base: {}, undoable: false })
-      if (failed.current.size === 0) setBanner(null)
-      setFieldErrors({})
-      setHeld(null)
+      dropHeld()
       if (value === savedCategory) return Promise.resolve({ status: "ok", record: r })
     }
     if (waiting && selectorKey && key !== selectorKey && categoryKeys.has(key)) {
       const values = { ...waiting.values, [key]: value }
-      setHeld({ value: waiting.value, values })
+      setHeld({ ...waiting, values })
       const bases = Object.fromEntries(Object.keys(values).map((k) => [k, k === key ? base : valueOf(r, k)]))
-      return submit({ patch: { [selectorKey]: waiting.value, ...values }, base: { [selectorKey]: savedCategory, ...bases }, undoable: !isImmutable(schema, selectorKey) })
+      return submit({ patch: { [selectorKey]: waiting.value, ...values }, base: { [selectorKey]: waiting.base, ...bases }, undoable: !isImmutable(schema, selectorKey) })
     }
     return submit({ patch: { [key]: value }, base: { [key]: base }, undoable: !isImmutable(schema, key) })
   }
@@ -911,7 +939,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             </div>
           ) : null}
           {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={selectorSchema(k, (props[k] as JsonSchema) ?? {})} value={valueFor(k)} required={required.has(k)} serverError={fieldErrors[k]} onClearError={clearFieldError} savedEpoch={savedEpoch} editable={writable.has(k) && !(k === selectorKey && locked)} locked={k === selectorKey && locked} mark={categories !== undefined} {...(k === selectorKey ? { help: locked ? t("workspace.ticket.category.locked") : writable.has(k) ? t("workspace.ticket.category.setAside") : "" } : {})} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
+            <Field key={k} name={k} schema={selectorSchema(k, (props[k] as JsonSchema) ?? {})} value={valueFor(k)} required={required.has(k)} serverError={fieldErrors[k]} onClearError={clearFieldError} savedEpoch={savedEpoch} editable={writable.has(k) && !(k === selectorKey && locked)} locked={k === selectorKey && locked} mark={categories !== undefined} {...(k === selectorKey ? { help: locked ? t("workspace.ticket.category.locked") : writable.has(k) ? t("workspace.ticket.category.setAside") : "" } : {})} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} onRevert={revert} />
           ))}
           {extraKeys.map((k) => (
             <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
@@ -1001,11 +1029,19 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           schema={schema}
           onCancel={() => {
             forgetFailed(conflict.change)
+            if (selectorKey && selectorKey in conflict.change.patch) dropHeld()
             showConflict(null)
           }}
           onDone={(c) => {
-            if (c) void submit(c)
-            else forgetFailed(conflict.change)
+            // Taking the colleague's category drops the whole waiting change: its fields belong to the other category.
+            const theirs = selectorKey !== undefined && selectorKey in conflict.change.patch && !(c && selectorKey in c.patch)
+            if (theirs) {
+              forgetFailed(conflict.change)
+              dropHeld()
+            } else if (c) {
+              if (selectorKey && selectorKey in c.patch && heldNow.current) setHeld({ ...heldNow.current, base: c.base[selectorKey] })
+              void submit(c)
+            } else forgetFailed(conflict.change)
             showConflict(null)
           }}
         />

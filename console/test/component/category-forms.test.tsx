@@ -259,3 +259,113 @@ describe("Ticket page: a category change the server refuses", () => {
     await expect.element(lab("Category")).toHaveValue("hardware")
   })
 })
+
+// The three cases of the whole-story review: what happens to a category change while it waits for a required field.
+describe("Ticket page: while a category change waits", () => {
+  const URL1 = "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001"
+  const items = { hardware: {}, software: { required: ["app_version"] }, network: {} }
+  const fields = [...ALL, "app_version"]
+  const select = { type: "string", title: "Category", enum: ["hardware", "software", "network"] }
+  const release = { type: "string", title: "Release", ...show("software") }
+  const waitingType = type({
+    ops: ["read", "create", "write", "internal"],
+    writable: fields,
+    readable: fields,
+    schema: { ...BASE, properties: { ...BASE.properties, category: select } },
+    form_schema: { ...FORM, properties: { ...FORM.properties, category: select, app_version: release } },
+    categories: { ...CATEGORIES, items },
+  })
+  const blur = (name: string) => (lab(name).element() as HTMLElement).blur()
+  const category = () => (lab("Category").element() as HTMLSelectElement).value
+  const open = async () => {
+    const records = [rec(1, { short_description: "A", category: "hardware", device_model: "X1" })]
+    const { api, calls } = fakeApi({
+      types: [waitingType],
+      records,
+      update: async (patch) => {
+        const data: Record<string, unknown> = { ...records[0]!.data, ...patch }
+        if (patch.category === "software" && !data.app_version) throw new NavaProblem({ status: 422, code: "validation_failed", title: "x", detail: "", fields: [{ pointer: "/data/app_version", rule: "required" }] })
+        if (data.category !== "software" && patch.app_version) throw new NavaProblem({ status: 422, code: "validation_failed", title: "x", detail: "", fields: [{ pointer: "/data/app_version", rule: "not_allowed" }] })
+        if (patch.category === "software") delete data.device_model
+        records[0] = { ...records[0]!, version: records[0]!.version + 1, data }
+        return records[0]!
+      },
+    })
+    await renderApp(api, URL1)
+    await expect.element(lab("Category")).toBeEnabled()
+    await lab("Category").selectOptions("software")
+    await expect.element(lab("Release")).toHaveAttribute("aria-invalid", "true")
+    return { records, calls }
+  }
+  const colleagueChooses = (records: Awaited<ReturnType<typeof open>>["records"]) => {
+    records[0] = { ...records[0]!, version: 5, data: { short_description: "A", category: "network" } }
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+  }
+  const fillRelease = async () => {
+    await lab("Release").fill("1")
+    blur("Release")
+  }
+
+  it("saving another field keeps the waiting category, its typed value and its errors", async () => {
+    const { calls } = await open()
+    await lab("App name").fill("Mail")
+    blur("App name")
+    await expect.poll(() => calls.update).toHaveLength(2)
+    await lab("Short description").fill("B")
+    blur("Short description")
+    await expect.poll(() => document.querySelector('[data-testid="ticket-toast"]')?.textContent).toContain("Saved")
+    expect(category()).toBe("software")
+    await expect.element(lab("App name")).toHaveValue("Mail")
+    await expect.element(lab("Release")).toHaveAttribute("aria-invalid", "true")
+    await fillRelease()
+    await expect.poll(() => calls.update).toHaveLength(4)
+    expect(calls.update[3]?.patch).toEqual({ category: "software", app_name: "Mail", app_version: "1" })
+  })
+
+  it("a waiting value the user cleared is not sent", async () => {
+    const { calls } = await open()
+    await lab("App name").fill("Mail")
+    blur("App name")
+    await expect.poll(() => calls.update).toHaveLength(2)
+    await lab("App name").fill("")
+    blur("App name")
+    await expect.element(lab("App name")).toHaveValue("")
+    await fillRelease()
+    await expect.poll(() => calls.update).toHaveLength(3)
+    expect(calls.update[2]?.patch).toEqual({ category: "software", app_version: "1" })
+  })
+
+  const conflict = async () => {
+    const opened = await open()
+    colleagueChooses(opened.records)
+    await expect.poll(() => document.querySelector("h1")?.textContent).toBe("A")
+    await new Promise((r) => setTimeout(r, 300))
+    await fillRelease()
+    await expect.element(page.getByTestId("conflict-dialog")).toBeVisible()
+    expect(opened.records[0]!.data.category).toBe("network")
+    return opened
+  }
+
+  it("a colleague's category change meanwhile is a conflict; choosing theirs drops the whole waiting change", async () => {
+    const { calls, records } = await conflict()
+    const sent = calls.update.length
+    await page.getByRole("radio", { name: /network/ }).click()
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
+    await expect.element(lab("Category")).toHaveValue("network")
+    expect(labels().join("|")).not.toMatch(/Release|App name/)
+    expect(calls.update).toHaveLength(sent)
+    expect(records[0]!.data).toEqual({ short_description: "A", category: "network" })
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0)
+    expect(document.querySelector('[data-testid="ticket-notice"]')).toBeNull()
+  })
+
+  it("choosing mine in that conflict saves the waiting category with its fields", async () => {
+    const { calls, records } = await conflict()
+    await page.getByRole("radio", { name: /software/ }).click()
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await expect.poll(() => records[0]!.data.category).toBe("software")
+    expect(calls.update.at(-1)?.patch).toEqual({ category: "software", app_version: "1" })
+  })
+})
