@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import type { Locator, Page } from "@playwright/test"
 
-import { call, token, userId, USERS, type User } from "./category/seed.ts"
+import { call, token, userId, USERS } from "./category/seed.ts"
 import { expect, test, type Guard } from "./guards/fixture.ts"
 import { signInRequester } from "./portal/stack.ts"
 import { ticketA11y } from "./workspace/journey.ts"
@@ -17,6 +17,9 @@ const OFF = process.env.S61_CATEGORIES_OFF === "1"
 // Declared skipped, not skipped from inside: the guard fixture fails a test that starts and never signs in.
 const whenOn = OFF ? test.skip : test
 const whenOff = OFF ? test : test.skip
+// Tenant B's administrator is not a realm seed: scripts/acceptance/s61.sh makes one (as S49's kit does) and says so here.
+const whenTenantB = !OFF && process.env.S61_TENANT_B_ADMIN === "1" ? test : test.skip
+const TENANT_B_ADMIN = { username: "admin@tenant-b.test", password: "dev-only-admin-b" }
 
 const DEFINITION = {
   schema: {
@@ -61,7 +64,7 @@ async function makeType() {
   return { key, admin }
 }
 
-async function signIn(guard: Guard, user: User) {
+async function signIn(guard: Guard, user: { username: string; password: string }) {
   const res = await guard.page.request.get("/console/config.json")
   const { issuer } = (await res.json()) as { issuer: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
@@ -233,6 +236,13 @@ test.describe("S61", () => {
     // Another admin publishes meanwhile: the screen says so, keeps what was typed, and offers the newer version.
     await type(page, page.getByRole("textbox", { name: "Add category" }), "printers")
     await page.keyboard.press("Enter")
+    // Leaving with unpublished edits asks first.
+    await press(page.getByTestId("categories-tab").getByRole("link", { name: "Access rules" }))
+    await expect(page.getByTestId("leave-dialog")).toContainText("Leave without publishing?")
+    await shot(page, "step4-leave-prompt")
+    await ticketA11y(guard, page, "S61 leave prompt")
+    await press(page.getByRole("button", { name: "Stay and keep editing" }))
+    await expect(rail(page, "printers")).toBeVisible()
     const current = await call(admin, "GET", `/api/v1/entity-types/${key}`)
     const v = current.body as { schema: unknown; fixed_columns: unknown; states: unknown; categories: unknown }
     const other = await call(
@@ -291,6 +301,28 @@ test.describe("S61", () => {
     await guard.a11y(page, "S61 categories not enabled")
     await shot(page, "step5-not-enabled")
     expect(((await call(admin, "GET", `/api/v1/entity-types/${key}`)).body as { version: number }).version).toBe(1)
+  })
+
+  whenTenantB("isolation: tenant B's administrator gets no tenant A type and cannot publish to it", async ({ guard }) => {
+    test.setTimeout(120_000)
+    const { page } = guard
+    const { key, admin } = await makeType()
+    const b = await token(TENANT_B_ADMIN)
+    expect((await call(b, "GET", "/api/v1/entity-types/incident")).status, "the control: tenant B has its own types").toBe(200)
+    const before = await call(admin, "GET", `/api/v1/entity-types/${key}`)
+    const read = await call(b, "GET", `/api/v1/entity-types/${key}`)
+    expect(read.status, read.text).toBe(404)
+    const publish = await call(b, "POST", `/api/v1/entity-types/${key}/versions`, { definition: DEFINITION }, { "if-match": before.etag! })
+    expect(publish.status, publish.text).toBe(404)
+    const after = await call(admin, "GET", `/api/v1/entity-types/${key}`)
+    expect(after.etag).toBe(before.etag)
+    expect((after.body as { version: number }).version).toBe(1)
+    await signIn(guard, TENANT_B_ADMIN)
+    await page.goto(`/admin/types/${key}`)
+    await expect(page.getByTestId("state-not-found")).toBeVisible()
+    await expect(page.getByRole("tab", { name: "Categories" })).toHaveCount(0)
+    await guard.a11y(page, "S61 tenant B")
+    await shot(page, "isolation-tenant-b")
   })
 
   whenOn("story step 6: a non-admin gets permission-denied", async ({ guard }) => {

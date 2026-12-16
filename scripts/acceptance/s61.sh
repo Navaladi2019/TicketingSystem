@@ -5,6 +5,7 @@
 #   setup    seed both tenants; console/e2e/category-admin-stack.spec.ts creates its own ticket types
 #   1-4,6,7  the story's steps in Chromium, by keyboard, with the HAR, storage and axe guards; screenshots into
 #            docs/acceptance/S61/evidence
+#   isolation  tenant B's administrator (made as S49's kit makes one) gets 404 for the type and cannot publish to it
 #   5        nava-core restarted with NAVA_CATEGORIES_ENABLED=false, the step-5 test, then on again
 #   canary   the CI-C5 canary walk, the Categories tab included (console `canary` project; stub stack), one worker
 #
@@ -31,7 +32,7 @@ categories() {
 }
 
 journey() {
-	(cd console && CONSOLE_URL="$CORE" S61_EVIDENCE="$PWD/../docs/acceptance/S61/evidence" S61_CATEGORIES_OFF="$1" \
+	(cd console && CONSOLE_URL="$CORE" S61_TENANT_B_ADMIN=1 S61_EVIDENCE="$PWD/../docs/acceptance/S61/evidence" S61_CATEGORIES_OFF="$1" \
 		npx playwright test category-admin-stack --project stack-chromium --reporter=list)
 }
 
@@ -40,9 +41,11 @@ curl -fsS -o /dev/null "$CORE/health/ready" || die "nava-core is not ready at $C
 sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 make --no-print-directory console-browsers CONSOLE_BROWSERS=chromium >/dev/null || die "could not install Chromium"
 categories true
+node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "seeding admin@tenant-b.test failed"
+docker compose run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "one group sync cycle failed"
 
-echo "== steps 1-4, 6, 7: console/e2e/category-admin-stack.spec.ts"
-if journey 0; then pass "steps 1-4, 6, 7"; else fail "steps 1-4, 6, 7: see the Playwright output above"; fi
+echo "== steps 1-4, 6, 7 and isolation: console/e2e/category-admin-stack.spec.ts"
+if journey 0; then pass "steps 1-4, 6, 7 and isolation"; else fail "steps 1-4, 6, 7 and isolation: see the Playwright output above"; fi
 
 echo "== step 5: NAVA_CATEGORIES_ENABLED=false"
 trap 'NAVA_CATEGORIES_ENABLED=true docker compose up -d --no-build nava-core >/dev/null 2>&1 || true' EXIT
