@@ -243,7 +243,7 @@ is the tenant's own text, so a screen must show it as text, never as HTML.
 
 ## Categories (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D4, D5, D8; TICK-1464). Code: `internal/records/pipeline/category.go`. A ticket of a type with [categories](core-metadata.md#categories-s59) is checked against the shared fields plus its own category's.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D4, D5, D8; TICK-1464). Code: `internal/records/pipeline/category.go`. A ticket of a type with [categories](core-metadata.md#categories-s59) is checked against the shared fields plus its own category's.
 
 ```mermaid
 flowchart TD

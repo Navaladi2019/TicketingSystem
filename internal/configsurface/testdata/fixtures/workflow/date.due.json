@@ -1,0 +1,8 @@
+{
+  "format": "nava.workflow/v1",
+  "trigger": { "on": "date.due", "entity": "contract", "field": "end_date", "offset": "-P30D" },
+  "start": "done",
+  "steps": [
+    { "key": "done", "type": "end" }
+  ]
+}

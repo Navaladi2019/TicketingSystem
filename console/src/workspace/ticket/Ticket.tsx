@@ -5,7 +5,7 @@
 import * as React from "react"
 import { Link, useBlocker } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { fieldKind, isRecord, optionsOf, type JsonSchema } from "@nava/forms-core"
+import { categoryChoices, categoryFieldKeys, categoryLocked, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, errorTarget, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
 import { ChevronRightIcon } from "lucide-react"
@@ -44,7 +44,7 @@ import {
 
 const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
 const FOCUS = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
-const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 ${FOCUS}`
+const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 aria-invalid:border-destructive ${FOCUS}`
 const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
 
 const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
@@ -70,10 +70,23 @@ interface FieldProps {
   failed: boolean
   /** The field's value as it will stand once the saves already running or queued have finished. */
   baseOf: (key: string) => unknown
+  /** The category lock (ADR-015 D11): the control is drawn disabled and the reason is read with it. */
+  locked?: boolean
+  /** Text under the field (the category's set-aside note, or the lock's reason). */
+  help?: string
+  /** Show the "(required)" mark: only on a type with categories, so other types draw as before. */
+  mark?: boolean
+  /** The server's refusal of this field (a 422 pointer), shown on it until the user types. */
+  serverError?: string | undefined
+  onClearError?: (key: string) => void
+  /** Bumped when a held category change lands: text the record now holds is no longer unsaved. */
+  savedEpoch?: number
+  /** The text was put back to what the record holds: a value waiting with a category change goes with it. */
+  onRevert?: (key: string) => void
 }
 
 /** One property in the Details panel: its value, or (when the caller may write it) a control that saves on blur or change. */
-function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf }: FieldProps) {
+function Field({ name, schema, value, required, editable, onCommit, onDirty, onDropped, quiet, failed, baseOf, locked = false, help, mark = false, serverError, onClearError, savedEpoch = 0, onRevert }: FieldProps) {
   const t = useT()
   const kind = fieldKind(schema)
   const label = labelOfProperty(name, schema)
@@ -103,6 +116,11 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
       started.current = { value }
     }
   }, [quiet, failed, settle])
+  React.useEffect(() => {
+    if (savedEpoch === 0 || inflight.current !== null || draftNow.current !== shown) return
+    started.current = null
+    setDraft(undefined)
+  }, [savedEpoch])
   // Write access lost while typing (the control is gone): say so, as for a field that leaves the page.
   React.useEffect(() => {
     if (editable || draft === undefined) return
@@ -120,7 +138,20 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
   const opts = optionsOf(schema)
   const shown = typeof value === "string" || typeof value === "number" ? String(value) : value === undefined || value === null ? "" : JSON.stringify(value)
   const id = `field-${name}`
+  const shownError = error ?? serverError ?? null
+  const invalid = shownError ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {}
   const control = (() => {
+    if (locked && kind === "select" && opts) {
+      return (
+        <select id={id} className={CONTROL} value={shown} disabled aria-invalid={shownError ? true : undefined} aria-describedby={shownError ? `${id}-help ${id}-error` : `${id}-help`}>
+          {opts.map((o) => (
+            <option key={String(o.value)} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    }
     if (!editable || !EDITABLE.includes(kind)) return null
     if (kind === "boolean" && (value === undefined || value === null)) {
       // Blank is not "No": a yes/no field nobody answered offers blank, Yes and No (E5-2).
@@ -137,7 +168,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
     }
     if (kind === "select" && opts) {
       return (
-        <select id={id} className={CONTROL} value={shown} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
+        <select id={id} className={CONTROL} value={shown} {...invalid} {...(help ? { "aria-describedby": shownError ? `${id}-help ${id}-error` : `${id}-help` } : {})} onChange={(e) => onCommit(name, opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
           {value === undefined || value === null ? <option value="" /> : null}
           {opts.map((o) => (
             <option key={String(o.value)} value={String(o.value)}>
@@ -176,6 +207,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
       const text = draft
       const base = started.current ? started.current.value : value
       if (text === shown) {
+        onRevert?.(name)
         started.current = null
         return setDraft(undefined)
       }
@@ -192,12 +224,13 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
     const common = {
       id,
       value: draft ?? shown,
-      "aria-invalid": error ? true : undefined,
-      "aria-describedby": error ? `${id}-error` : undefined,
+      "aria-invalid": shownError ? true : undefined,
+      "aria-describedby": shownError ? `${id}-error` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         if (!started.current || inflight.current !== null) started.current = { value: baseOf(name) }
         setDraft(e.target.value)
         setError(null)
+        onClearError?.(name)
       },
       onBlur: commit,
     }
@@ -207,15 +240,21 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
     <div className="flex flex-col gap-1 py-2" data-testid={`field-${name}`}>
       <label htmlFor={control ? id : undefined} className="text-sm text-muted-foreground">
         {label}
+        {required && mark ? <span className="ml-1">({t("form.requiredMark")})</span> : null}
       </label>
       {control ?? (
         <p className="whitespace-pre-wrap break-words">
           {typeof value === "boolean" ? (value ? t("portal.request.yes") : t("portal.request.no")) : fieldKind(schema) === "date-time" && typeof value === "string" ? <TenantDateTime value={value} /> : (opts?.find((o) => o.value === value)?.label ?? shown)}
         </p>
       )}
-      {error ? (
+      {help ? (
+        <p id={`${id}-help`} className="text-sm text-muted-foreground" data-testid={`${name}-help`}>
+          {help}
+        </p>
+      ) : null}
+      {shownError ? (
         <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-          {error}
+          {shownError}
         </p>
       ) : null}
     </div>
@@ -271,6 +310,13 @@ interface ToastState {
   undo?: Change
 }
 
+interface Held {
+  value: unknown
+  /** The category the user started from: every save of the waiting change is checked against it, not a later refetch. */
+  base: unknown
+  values: Record<string, unknown>
+}
+
 /** One ticket. Refetches on focus and every 30 s; unsaved edits and an unsent reply keep the browser's leave warning. */
 export function Ticket({ type, id }: { type: string; id: string }) {
   const t = useT()
@@ -287,6 +333,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const [banner, setBanner] = React.useState<string | null>(null)
   const [toast, setToast] = React.useState<ToastState | null>(null)
   const [conflict, setConflict] = React.useState<{ change: Change; current: NavaRecord } | null>(null)
+  const [announce, setAnnounce] = React.useState("")
   const [saving, setSaving] = React.useState(false)
   const [inflightCount, setInflight] = React.useState(0)
   const busy = React.useRef(false)
@@ -304,8 +351,22 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   }, [])
   const composerDirty = React.useCallback((on: boolean) => setDirty("composer", on), [setDirty])
   const [notice, setNotice] = React.useState<string | null>(null)
+  // A category change the server refused because the new category's fields are missing (ADR-015 D4): the page stays
+  // on that category, draws its fields and sends it together with what the user fills in.
+  const [held, setHeldState] = React.useState<Held | null>(null)
+  const heldNow = React.useRef<Held | null>(null)
+  const setHeld = (h: Held | null) => {
+    heldNow.current = h
+    setHeldState(h)
+  }
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({})
+  const clearFieldError = (key: string) => setFieldErrors(({ [key]: _gone, ...rest }) => rest)
+  const [savedEpoch, setSavedEpoch] = React.useState(0)
+  // Fields the user's own choice takes away: their unsaved text goes without the "no longer available" notice.
+  const withdrawn = React.useRef(new Set<string>())
   const dropped = React.useCallback(
-    (_key: string, label: string) => {
+    (key: string, label: string) => {
+      if (withdrawn.current.delete(key)) return
       setNotice(t("workspace.ticket.fieldGone", { field: label }))
     },
     [t],
@@ -434,6 +495,44 @@ export function Ticket({ type, id }: { type: string; id: string }) {
       })
     return run
   }
+  /**
+   * A 422 on a type with categories (ADR-015 D11): each pointer's message goes on its field. True when every error has a
+   * field to show it; the rest are summed up by the banner, without their names.
+   */
+  function refusedOnFields(e: unknown, change: Change): boolean {
+    const categories = model.data?.categories
+    const at = latest.current
+    if (!categories || !at || !(e instanceof NavaProblem) || e.status !== 422 || !e.fields?.length) return false
+    const sel = categories.field
+    const props = isRecord(model.data?.schema.properties) ? model.data.schema.properties : {}
+    const immutable = e.fields.some((f) => f.rule === "immutable")
+    const attempted = sel in change.patch && !immutable ? { ...at.data, ...change.patch } : at.data
+    const drawn = new Set(
+      Object.keys(props).filter((k) => {
+        const p = (props[k] as JsonSchema) ?? {}
+        const rule = parseRule(p)
+        const shown = !rule || ruleVisible(rule, attempted[rule.when.field])
+        return shown && !PEOPLE.includes(k) && caps?.readable.includes(k) === true && (k in at.data || (caps.writable.includes(k) && blankDrawable(p, attempted)))
+      }),
+    )
+    const errors: Record<string, string> = {}
+    let all = true
+    for (const f of e.fields) {
+      const target = errorTarget(f.pointer, drawn)
+      if (target.kind === "summary") all = false
+      else errors[target.key] = t(f.rule === "required" ? "form.required" : f.rule === "immutable" && target.key === sel ? "workspace.ticket.category.locked" : "form.invalid")
+    }
+    // A refusal of another field leaves the waiting change's errors on its fields.
+    const keepOthers = heldNow.current !== null && !(sel in change.patch)
+    setFieldErrors((prev) => (keepOthers ? { ...prev, ...errors } : errors))
+    const newFields = categoryFieldKeys(model.data?.schema ?? {}, categories)
+    if (sel in change.patch && Object.keys(errors).some((k) => newFields.has(k))) {
+      const { [sel]: value, ...values } = change.patch
+      const before = heldNow.current
+      setHeld({ value, base: change.base[sel], values: before && before.value === value ? before.values : values })
+    }
+    return all
+  }
   // Values a failed save was checked against: a save queued behind it still starts from the value the server holds.
   const failedBase = React.useRef<Record<string, { tried: unknown; base: unknown }>>({})
   const rememberFailed = (c: Change) => {
@@ -495,20 +594,37 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     const patch = (version: number) => api.records.update(type, id, change.patch, { version, ...(change.state !== undefined ? { state: change.state } : {}) })
     const landed = (saved: NavaRecord): Saved => {
       latest.current = saved
+      const sel = model.data?.categories?.field
+      // Only a save that carries the category ends a waiting category change; another field's save leaves it.
+      const waiting = heldNow.current
+      const ends = waiting !== null && sel !== undefined && sel in change.patch
+      if (ends) {
+        for (const k of Object.keys(waiting.values)) failed.current.delete(k)
+        setHeld(null)
+        setSavedEpoch((n) => n + 1)
+      }
       for (const k of keys) {
         failed.current.delete(k)
         delete failedBase.current[k]
       }
-      if (failed.current.size === 0) setBanner(null)
+      const stillWaiting = new Set(waiting && !ends && sel ? [sel, ...Object.keys(waiting.values)] : [])
+      setFieldErrors((prev) => (waiting && !ends ? Object.fromEntries(Object.entries(prev).filter(([k]) => !keys.includes(k))) : {}))
+      if ([...failed.current].every((k) => stillWaiting.has(k))) setBanner(null)
       qc.setQueryData(recordKey, { record: saved, version: saved.version })
       void qc.invalidateQueries({ queryKey: historyKey(tenantId ?? "", type, id) })
       // The ticket may have moved between the queue's lists (My groups, No group): both are read again.
       void qc.invalidateQueries({ queryKey: ["workspace-queue", tenantId ?? ""] })
-      setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(change, saved) } : { text: t("workspace.ticket.saved") })
+      // Undo of a category change sends the category alone: the server brings the old category's values back.
+      const undoOf: Change = sel && sel in change.patch ? { ...change, patch: { [sel]: change.patch[sel] }, base: { [sel]: change.base[sel] } } : change
+      setToast(o.toast ? o.toast(saved) : change.undoable ? { text: t("workspace.ticket.saved"), undo: reverse(undoOf, saved) } : { text: t("workspace.ticket.saved") })
       return { status: "ok", record: saved }
     }
     const broke = (e: unknown): Saved => {
       rememberFailed(change)
+      if (refusedOnFields(e, change)) {
+        for (const k of keys) failed.current.add(k)
+        return { status: "error", error: e }
+      }
       if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
       return { status: "error", error: e }
     }
@@ -548,6 +664,33 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     }
   }
 
+  // Announce category fields that appear or go (polite live region); computed before the early returns (hook order).
+  const catSchema = model.data?.schema
+  const catProps = isRecord(catSchema?.properties) ? catSchema.properties : {}
+  const catKeys = categoryFieldKeys(catSchema ?? {}, model.data?.categories)
+  const onScreen = r && catKeys.size > 0 && model.data?.categories ? { ...r.data, ...(held ? { [model.data.categories.field]: held.value } : {}) } : undefined
+  const shownCat = onScreen
+    ? Object.keys(catProps)
+        .filter((k) => {
+          const rule = parseRule((catProps[k] as JsonSchema) ?? {})
+          return catKeys.has(k) && caps?.readable.includes(k) === true && (!rule || ruleVisible(rule, onScreen[rule.when.field]))
+        })
+        .map((k) => labelOfProperty(k, (catProps[k] as JsonSchema) ?? {}))
+    : []
+  const shownSig = shownCat.join("\u0000")
+  const prevCat = React.useRef<string[] | null>(null)
+  const loaded = r !== undefined && caps !== undefined && model.data !== undefined
+  React.useEffect(() => {
+    if (!loaded) return
+    const now = shownSig === "" ? [] : shownSig.split("\u0000")
+    const before = prevCat.current
+    prevCat.current = now
+    if (before === null) return
+    const added = now.filter((n) => !before.includes(n))
+    const gone = before.filter((n) => !now.includes(n))
+    setAnnounce([added.length ? t("form.category.shown", { fields: added.join(", ") }) : "", gone.length ? t("form.category.hidden", { fields: gone.join(", ") }) : ""].filter(Boolean).join(" "))
+  }, [shownSig, loaded, t])
+
   unavailable.current = record.isPending || !tenantId || model.isPending || !r ? !!record.error && isBlocking(record.error, false) : isBlocking(record.error, true)
   if (record.isPending || !tenantId || model.isPending || !r) {
     if (record.error && isBlocking(record.error, false)) return <ApiErrorState error={record.error} onRetry={() => void record.refetch()} onSignIn={() => void signIn("/workspace")} />
@@ -567,7 +710,25 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   const next = legalNext(stateModel, r.state)
   const target = canWrite && writable.has("state") ? resolveTarget(stateModel, r.state) : undefined
   const props = isRecord(schema?.properties) ? schema.properties : {}
-  const required = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : [])
+  const categories = model.data?.categories
+  const selectorKey = categories?.field
+  const savedCategory = selectorKey ? r.data[selectorKey] : undefined
+  // What the page follows: the saved values, or the category waiting for its fields.
+  const data: Record<string, unknown> = held && selectorKey ? { ...r.data, [selectorKey]: held.value } : r.data
+  const required = new Set(requiredNames(schema ?? {}, categories, selectorKey ? data[selectorKey] : undefined))
+  const categoryKeys = categoryFieldKeys(schema ?? {}, categories)
+  const locked = categories ? categoryLocked(model.data?.base ?? {}, categories, savedCategory) : false
+  // The selector: retired categories are offered only as the saved value; the label of the saved one says it is retired.
+  const selectorSchema = (k: string, p: JsonSchema): JsonSchema => {
+    if (!categories || k !== selectorKey) return p
+    const choices = categoryChoices(optionsOf(p) ?? [], categories, savedCategory)
+    const { enum: _enum, ...rest } = p
+    return { ...rest, oneOf: choices.map((o) => ({ const: o.value, title: categories.items[String(o.value)]?.retired ? `${o.label} (${t("workspace.ticket.category.retired")})` : o.label })) }
+  }
+  const ruleShown = (k: string) => {
+    const rule = parseRule((props[k] as JsonSchema) ?? {})
+    return !rule || ruleVisible(rule, data[rule.when.field])
+  }
   const title = summaryOf(schema, r.data) || r.number
   const assignee = idOf(r.data.assignee)
   const requester = idOf(r.data.requester)
@@ -577,12 +738,56 @@ export function Ticket({ type, id }: { type: string; id: string }) {
   // Once it is unreadable it goes, and its stored value is never shown.
   const keep = (k: string) => dirty.current.has(k) && readable.has(k)
   // A blank field (absent from the record) is drawn when the caller may read and write it (ADR-013-E5-1).
-  const blankOk = (k: string) => canWrite && readable.has(k) && writable.has(k) && !(k in r.data) && blankDrawable((props[k] as JsonSchema) ?? {}, r.data)
-  const fieldKeys = Object.keys(props).filter((k) => (k in r.data || keep(k) || blankOk(k)) && !PEOPLE.includes(k))
+  const blankOk = (k: string) => canWrite && readable.has(k) && writable.has(k) && !(k in r.data) && blankDrawable((props[k] as JsonSchema) ?? {}, data)
+  const shownKeys = Object.keys(props).filter((k) => (k in r.data || keep(k) || blankOk(k)) && !PEOPLE.includes(k) && (!categories || ruleShown(k)))
+  // No layout: category fields come after the shared ones.
+  const fieldKeys = [...shownKeys.filter((k) => !categoryKeys.has(k)), ...shownKeys.filter((k) => categoryKeys.has(k))]
   const extraKeys = Object.keys(r.data).filter((k) => !(k in props) && !PEOPLE.includes(k))
 
-  const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)) =>
-    submit({ patch: { [key]: value }, base: { [key]: base }, undoable: !isImmutable(schema, key) })
+  /** The category field's value: the one waiting for its fields, else the saved one. */
+  const valueFor = (k: string) => {
+    if (!held) return r.data[k]
+    if (k === selectorKey) return held.value
+    const kind = fieldKind((props[k] as JsonSchema) ?? {})
+    return k in held.values && (kind === "select" || kind === "boolean") ? held.values[k] : r.data[k]
+  }
+  /** Drops the whole waiting category change, with its errors and what was typed for its fields. */
+  const dropHeld = () => {
+    const waiting = heldNow.current
+    if (!waiting || !selectorKey) return
+    for (const k of categoryKeys) if (!(k in r.data)) withdrawn.current.add(k)
+    for (const k of [selectorKey, ...Object.keys(waiting.values), ...categoryKeys]) failed.current.delete(k)
+    clearFailed({ patch: { [selectorKey]: waiting.value, ...waiting.values }, base: {}, undoable: false })
+    if (failed.current.size === 0) setBanner(null)
+    setFieldErrors({})
+    setHeld(null)
+  }
+  /** A waiting value the user took back (cleared, never saved) is not sent with the category. */
+  const revert = (key: string) => {
+    const waiting = heldNow.current
+    if (!waiting || !(key in waiting.values)) return
+    const { [key]: _gone, ...values } = waiting.values
+    setHeld({ ...waiting, values })
+    failed.current.delete(key)
+    delete failedBase.current[key]
+    clearFieldError(key)
+  }
+  const edit = (key: string, value: unknown, base: unknown = valueOf(r, key)): Promise<Saved> => {
+    clearFieldError(key)
+    const waiting = heldNow.current
+    if (waiting && selectorKey && key === selectorKey) {
+      // Another choice drops the refused one, with what was typed for it. Choosing the saved category sends nothing.
+      dropHeld()
+      if (value === savedCategory) return Promise.resolve({ status: "ok", record: r })
+    }
+    if (waiting && selectorKey && key !== selectorKey && categoryKeys.has(key)) {
+      const values = { ...waiting.values, [key]: value }
+      setHeld({ ...waiting, values })
+      const bases = Object.fromEntries(Object.keys(values).map((k) => [k, k === key ? base : valueOf(r, k)]))
+      return submit({ patch: { [selectorKey]: waiting.value, ...values }, base: { [selectorKey]: waiting.base, ...bases }, undoable: !isImmutable(schema, selectorKey) })
+    }
+    return submit({ patch: { [key]: value }, base: { [key]: base }, undoable: !isImmutable(schema, key) })
+  }
   const changeState = (to: string) => void submit({ patch: {}, state: to, base: { state: r.state }, undoable: !isImmutable(schema, "state") })
   const assignToMe = () => void edit("assignee", meId)
 
@@ -695,6 +900,9 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           ) : null}
         </div>
       ) : null}
+      <div role="status" aria-live="polite" className="sr-only" data-testid="category-live">
+        {announce}
+      </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Tabs defaultValue="conversation" className="self-start rounded-xl border bg-card">
           <TabsList variant="line" className="w-full justify-start border-b px-3">
@@ -731,7 +939,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             </div>
           ) : null}
           {fieldKeys.map((k) => (
-            <Field key={k} name={k} schema={(props[k] as JsonSchema) ?? {}} value={r.data[k]} required={required.has(k)} editable={writable.has(k)} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
+            <Field key={k} name={k} schema={selectorSchema(k, (props[k] as JsonSchema) ?? {})} value={valueFor(k)} required={required.has(k)} serverError={fieldErrors[k]} onClearError={clearFieldError} savedEpoch={savedEpoch} editable={writable.has(k) && !(k === selectorKey && locked)} locked={k === selectorKey && locked} mark={categories !== undefined} {...(k === selectorKey ? { help: locked ? t("workspace.ticket.category.locked") : writable.has(k) ? t("workspace.ticket.category.setAside") : "" } : {})} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} onRevert={revert} />
           ))}
           {extraKeys.map((k) => (
             <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
@@ -821,11 +1029,19 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           schema={schema}
           onCancel={() => {
             forgetFailed(conflict.change)
+            if (selectorKey && selectorKey in conflict.change.patch) dropHeld()
             showConflict(null)
           }}
           onDone={(c) => {
-            if (c) void submit(c)
-            else forgetFailed(conflict.change)
+            // Taking the colleague's category drops the whole waiting change: its fields belong to the other category.
+            const theirs = selectorKey !== undefined && selectorKey in conflict.change.patch && !(c && selectorKey in c.patch)
+            if (theirs) {
+              forgetFailed(conflict.change)
+              dropHeld()
+            } else if (c) {
+              if (selectorKey && selectorKey in c.patch && heldNow.current) setHeld({ ...heldNow.current, base: c.base[selectorKey] })
+              void submit(c)
+            } else forgetFailed(conflict.change)
             showConflict(null)
           }}
         />

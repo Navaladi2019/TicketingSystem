@@ -190,7 +190,7 @@ WHERE v.tenant_id = :'tenant' ORDER BY v.definition_id, v.version;
 
 ## A category change in a record entry (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D5, D7; TICK-1463, TICK-1464).
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D5, D7; TICK-1463, TICK-1464).
 
 **What the diff shows.** When a ticket changes category, the server also moves category fields in the same write: it [sets aside](records.md#set-aside-values-dormantdata-s59) the fields the new category lacks and brings back the ones it set aside before. The record's `update` entry is one diff of `data`, before to after. So **a change at the selector (`/category`) in a ticket entry's diff means the server also moved category fields**: the `remove` and `add` ops of category fields in that entry may be the server's, not the user's. The entry does not say which values the server moved and which the user sent; it carries no marker and names no field for the move.
 

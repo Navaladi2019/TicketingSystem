@@ -32,8 +32,9 @@ story-branch rules as `temporal-server`; `full-suite` accepts a skipped `sdk`
 only when that step said `false`. Locally: `task sdk:gen`, `task sdk:test`,
 `task sdk:build`.
 
-In GitHub, the `temporal-server` job runs the module's tests, then
-`make lint-temporal-server`. Since TICK-641 it runs only when the module, or
+In GitHub, the `temporal-server` job runs the module's tests, its PostgreSQL
+tests (`make temporal-server-test-integration`: one throwaway container, the
+ADR-020 history shard checks, TICK-1587), then `make lint-temporal-server`. Since TICK-641 it runs only when the module, or
 how it is built, tested or linted, changed (see "Published temporal-server
 image" and "Published CI images" below). govulncheck for both modules is the separate `govulncheck`
 workflow (see "govulncheck workflow" below), and it must report zero
@@ -700,7 +701,7 @@ cannot read `env`, so the daily cron string is repeated where a job needs it
 | `stack` phase 3 (`stack-internal`: the internal overlay) | no | yes |
 
 The smoke tier (`tier=smoke` in the case header, `run-cases.sh`) is
-`healthy`, `smoke`, `temporal`, `temporal_health`, `identity`, `worker` and
+`healthy`, `smoke`, `temporal`, `temporal_env`, `temporal_health`, `identity`, `worker` and
 `dependencies`: the stack comes up within its budget, `nava-core` answers on
 the compose network with Postgres, Keycloak and Temporal ok, the realm and
 the Keycloak adapter work, and `nava-worker` runs a workflow. Measured in the
@@ -928,9 +929,9 @@ Inputs (TICK-695):
 
 | Input | Triggers on |
 | --- | --- |
-| `temporal-server/` (its `go.mod` pins the job's Go version), `make/temporal-server.mk`, `.golangci.yml`, `tools/ci/suiteran`, `scripts/ci/temporal-server-changed.sh` | any change |
+| `temporal-server/` (its `go.mod` pins the job's Go version), `make/temporal-server.mk`, `.golangci.yml`, `tools/ci/suiteran`, `scripts/ci/temporal-server-changed.sh`; for the integration tests (TICK-1587) `deploy/compose/temporal/config/`, `scripts/ci/temporal-server-integration.sh`, `scripts/ci/pull-images.sh` | any change |
 | `Makefile`, `make/lint.mk` | a changed line that mentions `GOLANGCI_LINT_VERSION`: the pin (in `Makefile`), and how `make tools` installs and `check-golangci-lint` checks it (in `make/lint.mk`) |
-| `docs/pins.md` | a changed `golangci-lint` row or ``Go (`temporal-server`)`` row |
+| `docs/pins.md` | a changed `golangci-lint`, `postgres` or ``Go (`temporal-server`)`` row |
 
 Not inputs: `.github/workflows/ci.yml` and any other `Makefile`,
 `make/lint.mk` or `docs/pins.md` edit; CI-tuning PRs edit those constantly.

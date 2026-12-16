@@ -1,0 +1,20 @@
+{
+  "format": "nava.workflow/v1",
+  "trigger": {
+    "on": "record.updated",
+    "entity": "contract",
+    "when": {
+      "all": [
+        { "field": { "path": "/status", "op": "eq", "value": "active" } },
+        { "any": [
+          { "field": { "path": "/region", "op": "in", "value": ["eu", "us"] } },
+          { "not": { "field": { "path": "/owner", "op": "ne", "value": null } } }
+        ] }
+      ]
+    }
+  },
+  "start": "done",
+  "steps": [
+    { "key": "done", "type": "end" }
+  ]
+}

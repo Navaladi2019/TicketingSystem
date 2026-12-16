@@ -192,7 +192,7 @@ func startInProcess(t *testing.T) (addr, certDir, metricsURL string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := newServer(cfg, log.NewNoopLogger(), dc)
+	s, err := newServer("development", cfg, log.NewNoopLogger(), dc)
 	if err != nil {
 		t.Fatal(err)
 	}

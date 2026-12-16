@@ -1,7 +1,7 @@
 // The ticket page's data and its pure rules (S48, ADR-013 D8): the published state model, the legal next states,
 // and how an edit that got a 412 is merged with the record as someone else left it.
 import { useQuery } from "@tanstack/react-query"
-import { fieldKind, isRecord, optionsOf, parseRule, ruleVisible, type JsonSchema } from "@nava/forms-core"
+import { fieldKind, formSchemaOf, isRecord, optionsOf, parseCategories, parseRule, ruleVisible, type Categories, type JsonSchema } from "@nava/forms-core"
 import type { components, Me } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
@@ -128,7 +128,7 @@ export function useTypeModel(type: string) {
     staleTime: 60_000,
     queryFn: async () => {
       const v = await api.entityTypes.get(type)
-      return { schema: (isRecord(v.schema) ? v.schema : {}) as JsonSchema, states: parseStates(v.states) }
+      return { schema: formSchemaOf(v), base: (isRecord(v.schema) ? v.schema : {}) as JsonSchema, categories: parseCategories(v.categories) as Categories | undefined, states: parseStates(v.states) }
     },
   })
 }

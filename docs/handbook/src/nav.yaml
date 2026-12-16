@@ -385,6 +385,8 @@
         label: "ADR-019 One shared model: links, actions, rules, dates"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
+      - page: adr/adr-021.md
+        label: "ADR-021 Customer pods, and moving a customer"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -471,7 +473,7 @@
           - page: stories/s48.md
             label: "Fulfiller workspace"
           - page: stories/s49.md
-            label: "Admin console (in progress)"
+            label: "Admin console"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
           - page: stories/s51.md
@@ -484,6 +486,8 @@
             label: "Your own time zone"
           - page: stories/s59.md
             label: "Category fields"
+          - page: stories/s60.md
+            label: "Forms that follow the category"
           - page: stories/s62.md
             label: "Onboard a tenant with one command"
           - page: stories/s68.md
@@ -522,3 +526,5 @@
       label: "Troubleshooting"
     - page: operations/listeners.md
       label: "Unpublished listeners"
+    - page: operations/temporal-production.md
+      label: "Temporal server in production"

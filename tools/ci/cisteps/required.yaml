@@ -54,6 +54,9 @@ steps:
     run: make temporal-server-test
     why: the temporal-server module's tests under suiteran
   - job: temporal-server
+    run: make temporal-server-test-integration
+    why: the ADR-020 history shard refusals against real PostgreSQL; without it a production server that writes or accepts a wrong permanent shard number merges unnoticed (TICK-1587)
+  - job: temporal-server
     run: make lint-temporal-server
     why: golangci-lint on the temporal-server module; make lint's ./... stops at its go.mod, so without it the D9/E1 authorizer is linted by nothing (TICK-584)
 

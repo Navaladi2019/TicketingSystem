@@ -226,7 +226,7 @@ function row(r: NavaRecord, columns: Array<[string, JsonSchema]>): HTMLElement {
 export async function renderRecord(ctx: ViewContext, id: string): Promise<void> {
   const [{ record }, type] = await Promise.all([ctx.client.records.get(ctx.entity, id), ctx.client.entityTypes.get(ctx.entity)]);
   if (!ctx.current()) return;
-  const schemas = new Map(properties(type.schema));
+  const schemas = new Map(properties((type as { form_schema?: unknown }).form_schema ?? type.schema));
   const list = el("dl", "record");
   const item = (label: string, value: HTMLElement, field?: string) => {
     const f = el("div", "field");
@@ -251,7 +251,7 @@ export async function renderRecord(ctx: ViewContext, id: string): Promise<void> 
 export async function renderCreate(ctx: ViewContext): Promise<void> {
   const [type, writable] = await Promise.all([ctx.client.entityTypes.get(ctx.entity), writableFields(ctx.client, ctx.entity)]);
   if (!ctx.current()) return;
-  const rendered = renderCreateForm(type.schema as JsonSchema, {}, writable);
+  const rendered = renderCreateForm(((type as { form_schema?: unknown }).form_schema ?? type.schema) as JsonSchema, {}, writable);
   if (!rendered.ok) {
     ctx.fail(new NavaProblem({ status: 0, code: "client_unsupported", title: "form cannot be shown", detail: rendered.message }));
     return;
