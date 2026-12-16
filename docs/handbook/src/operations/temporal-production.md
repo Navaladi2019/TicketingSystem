@@ -19,6 +19,8 @@ The image already passes `--config`, so a container needs only `--env production
 
 **Run exactly one server process.** This configuration doesn't support two on the same databases: they can't find each other, so each takes all 512 history shards and they keep taking them from one another. For an upgrade or a restart, stop the old process before you start the new one.
 
+**Let clients reach only port 7233.** Keep 6933 (membership, no TLS or login) and 9090 (metrics, no login) on a private network.
+
 ## Before the first start: the schema
 
 Create the role `temporal` and the databases `temporal` and `temporal_visibility`, both owned by that role. Then run the image's `setup-schema.sh` once. It replaces the image's entrypoint:

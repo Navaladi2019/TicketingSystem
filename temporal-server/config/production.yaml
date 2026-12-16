@@ -88,8 +88,10 @@ global:
       timerType: "histogram"
       listenAddress: "{{ $metrics }}"
 
-# Only the frontend binds beyond loopback. History, matching and worker stay on
-# 127.0.0.1 inside the container (A.2: internal ports unreachable).
+# Only the frontend binds beyond loopback, and that includes its membership port
+# 6933, which has no TLS or login: let clients reach only 7233. History, matching
+# and worker stay on 127.0.0.1 inside the container (A.2: internal ports
+# unreachable).
 services:
   frontend:
     rpc:

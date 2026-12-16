@@ -25,6 +25,7 @@
 </code></pre>
 <p>The image already passes <code>--config</code>, so a container needs only <code>--env production --bootstrap</code>. <code>--bootstrap</code> registers the <code>nava</code> namespace and is safe to repeat.</p>
 <p><strong>Run exactly one server process.</strong> This configuration doesn't support two on the same databases: they can't find each other, so each takes all 512 history shards and they keep taking them from one another. For an upgrade or a restart, stop the old process before you start the new one.</p>
+<p><strong>Let clients reach only port 7233.</strong> Keep 6933 (membership, no TLS or login) and 9090 (metrics, no login) on a private network.</p>
 <h2 id="before-the-first-start-the-schema">Before the first start: the schema</h2>
 <p>Create the role <code>temporal</code> and the databases <code>temporal</code> and <code>temporal_visibility</code>, both owned by that role. Then run the image's <code>setup-schema.sh</code> once. It replaces the image's entrypoint:</p>
 <pre><code class="language-sh">docker run --rm --entrypoint /bin/sh \
