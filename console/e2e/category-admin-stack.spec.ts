@@ -14,6 +14,9 @@ import { ticketA11y } from "./workspace/journey.ts"
 
 const EVIDENCE = process.env.S61_EVIDENCE
 const OFF = process.env.S61_CATEGORIES_OFF === "1"
+// Declared skipped, not skipped from inside: the guard fixture fails a test that starts and never signs in.
+const whenOn = OFF ? test.skip : test
+const whenOff = OFF ? test : test.skip
 
 const DEFINITION = {
   schema: {
@@ -144,8 +147,7 @@ async function raise(page: Page, key: string, fill: () => Promise<void>) {
 }
 
 test.describe("S61", () => {
-  test("story steps 1 to 4 and 7: set up, add, retire, refusals, lock", async ({ guard, browserName }) => {
-    test.skip(OFF, "categories are off")
+  whenOn("story steps 1 to 4 and 7: set up, add, retire, refusals, lock", async ({ guard, browserName }) => {
     test.setTimeout(360_000)
     const { page } = guard
     const { key, admin } = await makeType()
@@ -159,20 +161,21 @@ test.describe("S61", () => {
     await makeRequired(page, "device_model")
     await press(rail(page, "software"))
     await addField(page, "app_name")
-    await guard.a11y(page, "S61 first setup")
+    // Once a field was typed into, Firefox crashes in axe on this tab as it does on the ticket page: ticketA11y.
+    await ticketA11y(guard, page, "S61 first setup")
     await shot(page, "step1-setup")
     await publish(page, admin, key)
-    await guard.a11y(page, "S61 published")
+    await ticketA11y(guard, page, "S61 published")
     await shot(page, "step1-published")
 
     await openNew(page, key)
     await choose(category(page), "hardware", "h", browserName)
-    await expect(page.getByLabel(/^Device model/)).toBeVisible()
+    await expect(page.getByLabel(/^device_model/)).toBeVisible()
     await type(page, page.getByLabel(/^Short description/), `S61 ${Date.now()}`)
     await press(page.getByRole("button", { name: "Submit request" }))
     await expect(page.getByText("This field is required.")).toBeVisible()
     await shot(page, "step1-new-form-asks")
-    await type(page, page.getByLabel(/^Device model/), "X1")
+    await type(page, page.getByLabel(/^device_model/), "X1")
     await press(page.getByRole("button", { name: "Submit request" }))
     await expect(page.getByTestId("ticket-view")).toBeVisible()
     const hardware = (await page.getByTestId("ticket-view").getAttribute("data-ticket-id"))!
@@ -194,12 +197,12 @@ test.describe("S61", () => {
     await press(rail(page, "hardware"))
     await press(page.getByRole("button", { name: "Retire hardware" }))
     await shot(page, "step3-retired")
-    await guard.a11y(page, "S61 retired category")
+    await ticketA11y(guard, page, "S61 retired category")
     await publish(page, admin, key)
     await openNew(page, key)
     await expect(category(page).locator("option", { hasText: "hardware" })).toHaveCount(0)
     await openTicket(page, key, hardware)
-    const model = page.getByTestId("ticket-view").getByLabel(/^Device model/)
+    const model = page.getByTestId("ticket-view").getByLabel(/^device_model/)
     await type(page, model, "X2")
     await page.keyboard.press("Tab")
     await expect(page.getByTestId("ticket-toast")).toContainText("Saved")
@@ -218,7 +221,7 @@ test.describe("S61", () => {
     await expect(page.getByText('"short_description" is already a shared field on this ticket type.')).toBeVisible()
     await expect(page.getByRole("button", { name: "Add field", exact: true })).toBeDisabled()
     await shot(page, "step4-shared-name")
-    await guard.a11y(page, "S61 refusal on a field")
+    await ticketA11y(guard, page, "S61 refusal on a field")
     // A published category offers no delete of it or its fields, and no type change, and says why.
     await press(page.getByRole("button", { name: "Edit app_name" }))
     const field = page.getByTestId("field-app_name")
@@ -244,7 +247,7 @@ test.describe("S61", () => {
     await expect(page.getByTestId("conflict")).toBeVisible()
     await expect(rail(page, "printers")).toBeVisible()
     await shot(page, "step4-conflict")
-    await guard.a11y(page, "S61 conflict")
+    await ticketA11y(guard, page, "S61 conflict")
     await press(page.getByRole("button", { name: "Load the latest version" }))
     await expect(page.getByTestId("conflict")).toHaveCount(0)
     await expect(rail(page, "printers")).toHaveCount(0)
@@ -274,8 +277,7 @@ test.describe("S61", () => {
     await guard.storage(page, "S61 journey end")
   })
 
-  test("story step 5: with categories off, publishing says they are not turned on", async ({ guard, browserName }) => {
-    test.skip(!OFF, "needs NAVA_CATEGORIES_ENABLED off")
+  whenOff("story step 5: with categories off, publishing says they are not turned on", async ({ guard, browserName }) => {
     test.setTimeout(120_000)
     const { page } = guard
     const { key, admin } = await makeType()
@@ -291,8 +293,7 @@ test.describe("S61", () => {
     expect(((await call(admin, "GET", `/api/v1/entity-types/${key}`)).body as { version: number }).version).toBe(1)
   })
 
-  test("story step 6: a non-admin gets permission-denied", async ({ guard }) => {
-    test.skip(OFF, "categories are off")
+  whenOn("story step 6: a non-admin gets permission-denied", async ({ guard }) => {
     test.setTimeout(120_000)
     const { page } = guard
     const { key } = await makeType()
