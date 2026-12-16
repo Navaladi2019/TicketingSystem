@@ -146,7 +146,7 @@ After a save, a message offers **Undo** for ten seconds. Undo is a `PATCH` like 
 
 ### Changing the category (S60)
 
-[S60](../stories/s60.md), on its story branch until it merges ([ADR-015](../adr/adr-015.md) D4, D5, D11). On a type with [categories](core-metadata.md#categories-s59), the Details panel shows the shared fields, then the fields of the ticket's category. Required fields carry "(required)". Labels, in History too, come from `form_schema`.
+Added in [S60](../stories/s60.md) ([ADR-015](../adr/adr-015.md) D4, D5, D11). On a type with [categories](core-metadata.md#categories-s59), the Details panel shows the shared fields, then the fields of the ticket's category. Required fields carry "(required)". Labels, in History too, come from `form_schema`.
 
 Choosing another category saves at once, like any menu, and sends **only the category**. The server puts the old category's values aside and brings back the new one's, if it has any. The note under the field says so: "Changing the category puts this category's fields aside. They come back if you change back." **Undo** also sends the category alone.
 

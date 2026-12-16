@@ -92,7 +92,7 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 
 ### Types with categories (S60)
 
-[S60](../stories/s60.md), on its story branch until it merges. When the type has [categories](core-metadata.md#categories-s59), the form is drawn from `form_schema` instead of `schema` and follows the chosen category. A type without categories draws as before. The portal and the workspace's **New ticket** share this code.
+Added in [S60](../stories/s60.md). When the type has [categories](core-metadata.md#categories-s59), the form is drawn from `form_schema` instead of `schema` and follows the chosen category. A type without categories draws as before. The portal and the workspace's **New ticket** share this code.
 
 | Case | What the form does |
 |---|---|

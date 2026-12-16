@@ -63,7 +63,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S57: Draft screens: five future console screens to try on mock data](s57.md)
 - [S58: Your own time zone in the console](s58.md)
 - [S59: A ticket type's categories each add their own fields](s59.md)
-- [S60: The ticket form changes with the category](s60.md) (in progress, story branch)
+- [S60: The ticket form changes with the category](s60.md)
 - [S62: Onboard a tenant with one command](s62.md)
 - [S68: Group sync ignores outside users](s68.md)
 - [S76: See and hand out tickets that no team has](s76.md)
