@@ -62,6 +62,21 @@ export function hasUnsupportedRequired(schema: JsonSchema, writable?: readonly s
   return missing.length > 0 || required.some((r) => !drawn.has(r) && (!writable || writable.includes(r)))
 }
 
+/**
+ * The fields the chosen category requires that this form can't fill in (ADR-015 D4): a `uuid`, a read-only field, or a
+ * kind it can't draw. A required field the person may not write is left to the server, as before.
+ */
+export function categoryBlockers(schema: JsonSchema, categories: Categories, selected: unknown, writable?: readonly string[]): string[] {
+  const item = typeof selected === "string" && Object.hasOwn(categories.items, selected) ? categories.items[selected] : undefined
+  const props = isRecord(schema.properties) ? schema.properties : {}
+  return (item?.required ?? []).filter((k) => {
+    if (writable && !writable.includes(k)) return false
+    const p = props[k]
+    if (!isRecord(p) || p.readOnly === true || p.format === "uuid") return true
+    return unsupportedRequired({ properties: { [k]: p }, required: [k] }, 0, "").length > 0
+  })
+}
+
 /** Every field a type with categories can draw. The caller's own groups are offered only for a writable assignment group. */
 function categoryCandidates(schema: JsonSchema, writable: readonly string[] | undefined, groups?: readonly GroupChoice[]): Field[] {
   const all = groups && writable?.includes(ASSIGNMENT_GROUP) && isRecord(schema.properties) ? Object.keys(schema.properties) : undefined
@@ -253,7 +268,7 @@ function FieldControl({ field, id, value, error, onChange }: FieldViewProps) {
   }
 }
 
-function Fields({ fields, values, errors, base, onChange }: { fields: Field[]; values: Values; errors: Record<string, string>; base: string; onChange: (key: string, v: unknown) => void }) {
+function Fields({ fields, values, errors, base, onChange, after }: { fields: Field[]; values: Values; errors: Record<string, string>; base: string; onChange: (key: string, v: unknown) => void; after?: { key: string; node: React.ReactNode } | undefined }) {
   const t = useT()
   const uid = React.useId()
   return (
@@ -272,7 +287,7 @@ function Fields({ fields, values, errors, base, onChange }: { fields: Field[]; v
             )
           }
           const error = errors[pointer]
-          return (
+          const control = (
             <div key={f.key} className={f.kind === "boolean" ? "flex flex-row-reverse items-center justify-end gap-3" : "flex flex-col gap-1.5"}>
               <Label htmlFor={id}>
                 {f.label}
@@ -285,6 +300,13 @@ function Fields({ fields, values, errors, base, onChange }: { fields: Field[]; v
                 </p>
               ) : null}
             </div>
+          )
+          if (after?.key !== f.key) return control
+          return (
+            <React.Fragment key={f.key}>
+              {control}
+              {after.node}
+            </React.Fragment>
           )
         })}
     </>
@@ -345,9 +367,9 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
     }),
   )
   // E5-3c: the summary counts only marked fields. A 422 that names none of them still needs a message.
-  const named = Object.entries(serverErrors)
-  const marked = named.filter(([p]) => shown.has(p))
-  const unplaced = named.length > 0 && marked.length === 0
+  const fromServer = Object.entries(serverErrors)
+  const marked = fromServer.filter(([p]) => shown.has(p))
+  const unplaced = fromServer.length > 0 && marked.length === 0
   const errors = { ...Object.fromEntries(marked), ...refusedErrors, ...clientErrors }
   const count = Object.keys(errors).length
 
@@ -356,9 +378,27 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
     if (count > 0 || banner || unplaced) summary.current?.focus()
   }, [attempts, rejections])
 
+  // ADR-015: the chosen category may require a field this form can't fill in. Say so instead of sending.
+  const blockedId = React.useId()
+  const stuck = catMode ? categoryBlockers(schema, categories, selected, writable) : []
+  const named = stuck.find((k) => readable?.includes(k) === true)
+  const blocked =
+    catMode && stuck.length > 0
+      ? {
+          key: categories.field,
+          node: (
+            <p id={blockedId} role="alert" className="rounded-lg border border-destructive p-3 text-destructive">
+              {named
+                ? t("form.category.blocked", { category: String(selected), field: labelOfProperty(named, (isRecord(schema.properties) ? schema.properties[named] : {}) as JsonSchema) })
+                : t("form.category.blockedHidden", { category: String(selected) })}
+            </p>
+          ),
+        }
+      : undefined
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (submitting) return
+    if (submitting || blocked) return
     setAttempts((n) => n + 1)
     const missing = missingRequired(fields, values)
     const invalid = invalidDates(fields, values, zone).filter((p) => !missing.includes(p))
@@ -388,6 +428,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
         values={values}
         errors={errors}
         base=""
+        after={blocked}
         onChange={(k, v) => {
           if (catMode && k === categories.field) {
             const names = (vals: Values) => categoryFieldsOf(schema, categories, readable, writable, vals[categories.field], groups).filter((f) => visible(f, fields, vals)).map((f) => f.label)
@@ -406,7 +447,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, sub
         {announce}
       </div>
       <div className="flex gap-3">
-        <Button type="submit" disabled={submitting} aria-disabled={submitting}>
+        <Button type="submit" disabled={submitting || blocked !== undefined} aria-disabled={submitting || blocked !== undefined} aria-describedby={blocked ? blockedId : undefined}>
           {submitting ? t("portal.raise.submitting") : t("portal.raise.submit")}
         </Button>
         {onCancel ? (

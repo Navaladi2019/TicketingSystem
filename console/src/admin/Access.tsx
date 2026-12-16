@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { NavaProblem, type AccessPolicy } from "@nava/sdk"
 import { Button } from "@nava/ui"
+import { formSchemaOf } from "@nava/forms-core"
 
 import { useApi } from "~/api/context"
 import { signIn } from "~/auth/session"
@@ -212,9 +213,35 @@ function RuleForm({ r, all, states, errors, onChange }: { r: RuleDraft; all: Rul
   )
 }
 
-function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: string[]; errors: string[]; onChange: (m: MaskDraft) => void }) {
+/** A field a mask may name; `category` ones come from the form schema (ADR-015 D7). */
+interface MaskField {
+  key: string
+  title: string
+  category: boolean
+}
+
+function MaskOptions({ fields }: { fields: MaskField[] }) {
   const t = useT()
-  const unknown = isUnknownField(m, { properties: Object.fromEntries(fields.map((f) => [f, {}])) })
+  const category = fields.filter((f) => f.category)
+  // A type without categories lists plain keys, as before.
+  if (category.length === 0) return fields.map((f) => <option key={f.key}>{f.key}</option>)
+  const option = (f: MaskField) => (
+    <option key={f.key} value={f.key}>
+      {t(f.category ? "admin.mask.categoryOption" : "admin.mask.option", { title: f.title, key: f.key })}
+    </option>
+  )
+  return (
+    <>
+      <optgroup label={t("admin.mask.sharedGroup")}>{fields.filter((f) => !f.category).map(option)}</optgroup>
+      <optgroup label={t("admin.mask.categoryGroup")}>{category.map(option)}</optgroup>
+    </>
+  )
+}
+
+function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: MaskField[]; errors: string[]; onChange: (m: MaskDraft) => void }) {
+  const t = useT()
+  const unknown = isUnknownField(m, { properties: Object.fromEntries(fields.map((f) => [f.key, {}])) })
+  const category = fields.find((f) => f.key === m.field && f.category)
   const outside = writeOutsideRead(m)
   return (
     <li className="flex flex-col gap-2 rounded-md border p-3" data-testid={`mask-${m.field}`}>
@@ -223,16 +250,15 @@ function MaskEditor({ m, fields, errors, onChange }: { m: MaskDraft; fields: str
         {m.orig !== null ? (
           // A mask the server returned keeps its field: moving it would unmask the old field. Remove it and add a new one instead.
           <span>
-            <code>{m.field}</code> {unknown ? <span className={tagClass}>{t("admin.mask.unknown")}</span> : null}
+            {category ? <span className="mr-1 font-medium">{category.title}</span> : null}
+            <code>{m.field}</code> {category ? <span className={tagClass}>{t("admin.mask.categoryTag")}</span> : null} {unknown ? <span className={tagClass}>{t("admin.mask.unknown")}</span> : null}
           </span>
         ) : (
           <label className="flex items-center gap-2 text-sm">
             {t("admin.mask.field")}
             <select className={`${inputClass} w-auto`} value={m.field} onChange={(e) => onChange({ ...m, field: e.target.value })}>
               <option value="">{t("admin.mask.pick")}</option>
-              {fields.map((f) => (
-                <option key={f}>{f}</option>
-              ))}
+              <MaskOptions fields={fields} />
             </select>
           </label>
         )}
@@ -274,7 +300,11 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
     setDirty(true)
     setSaved(false)
   }
-  const fields = Object.keys(properties((type.data?.schema ?? {}) as Obj))
+  const shared = properties((type.data?.schema ?? {}) as Obj)
+  const fields: MaskField[] = Object.entries(properties(formSchemaOf(type.data))).map(([key, p]) => {
+    const title = (p as Obj).title
+    return { key, title: typeof title === "string" && title ? title : key, category: !Object.hasOwn(shared, key) }
+  })
   const states = ((type.data?.states as { states?: string[] } | undefined)?.states ?? []) as string[]
   const live = masks.filter((m) => !m.removed)
   // Names of the people the rules mention, looked up once for all the sentences.

@@ -5,7 +5,7 @@
 import * as React from "react"
 import { Link, useBlocker } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { categoryChoices, categoryFieldKeys, categoryLocked, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, errorTarget, type JsonSchema } from "@nava/forms-core"
+import { EDITABLE_KINDS, staffCanFill, categoryChoices, categoryFieldKeys, categoryLocked, fieldKind, isRecord, optionsOf, parseRule, requiredNames, ruleVisible, errorTarget, schemaPointer, type JsonSchema } from "@nava/forms-core"
 import { NavaProblem, VersionConflict } from "@nava/sdk"
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Textarea } from "@nava/ui"
 import { ChevronRightIcon } from "lucide-react"
@@ -45,7 +45,6 @@ import {
 const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
 const FOCUS = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
 const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 aria-invalid:border-destructive ${FOCUS}`
-const EDITABLE = ["text", "textarea", "email", "number", "integer", "select", "boolean", "date"]
 
 const idOf = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 
@@ -152,7 +151,7 @@ function Field({ name, schema, value, required, editable, onCommit, onDirty, onD
         </select>
       )
     }
-    if (!editable || !EDITABLE.includes(kind)) return null
+    if (!editable || !EDITABLE_KINDS.includes(kind)) return null
     if (kind === "boolean" && (value === undefined || value === null)) {
       // Blank is not "No": a yes/no field nobody answered offers blank, Yes and No (E5-2).
       return (
@@ -515,6 +514,29 @@ export function Ticket({ type, id }: { type: string; id: string }) {
         return shown && !PEOPLE.includes(k) && caps?.readable.includes(k) === true && (k in at.data || (caps.writable.includes(k) && blankDrawable(p, attempted)))
       }),
     )
+    // ADR-015 D5: the server may bring a set-aside value back, so the change is always sent. A `required` refusal on a
+    // field no control here can fill drops the whole change: the selector goes back to the saved category.
+    const stuck =
+      sel in change.patch
+        ? e.fields
+            .filter((f) => f.rule === "required")
+            .map((f) => schemaPointer(f.pointer).split("/")[1] ?? "")
+            .filter((k) => categoryFieldKeys(model.data?.schema ?? {}, categories).has(k) && !staffCanFill((props[k] as JsonSchema) ?? {}))
+        : []
+    if (stuck.length > 0) {
+      dropHeld()
+      const named = stuck.find((k) => caps?.readable.includes(k) === true)
+      const saved = at.data[sel]
+      const values = {
+        category: String(change.patch[sel]),
+        hasSaved: saved === undefined || saved === null || saved === "" ? "no" : "yes",
+        saved: String(saved ?? ""),
+        ...(named ? { field: labelOf(named) } : {}),
+      }
+      setFieldErrors({ [sel]: t(named ? "workspace.ticket.category.cantSwitch" : "workspace.ticket.category.cantSwitchHidden", values) })
+      clearFailed(change)
+      return true
+    }
     const errors: Record<string, string> = {}
     let all = true
     for (const f of e.fields) {
@@ -622,7 +644,8 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     const broke = (e: unknown): Saved => {
       rememberFailed(change)
       if (refusedOnFields(e, change)) {
-        for (const k of keys) failed.current.add(k)
+        // A change the page dropped (above) holds nothing to retry.
+        if (failedBase.current[keys[0] ?? ""] !== undefined) for (const k of keys) failed.current.add(k)
         return { status: "error", error: e }
       }
       if (o.report !== false) fail(keys, e instanceof NavaProblem && e.status === 403 ? t("workspace.ticket.saveForbidden") : t("workspace.ticket.saveFailed"))
