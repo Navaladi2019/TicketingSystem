@@ -2,8 +2,8 @@
 title: "Embedding the requester screens (widget v2)"
 section: operations
 status: in-progress
-sources: [docs/embedding/widget-v2.md, widget/README.md, widget/src/v2, widget/src/ssr.ts, widget/scripts/build.mjs, widget/e2e/hosts, widget/e2e/tests/v2.spec.ts, widget/e2e/tests/s1-hosts.spec.ts, internal/embedbundle/embedbundle.go, make/widget.mk, .github/workflows/ci.yml, docs/adr/ADR-007-A2-requester-widget-v2.md]
-adrs: [ADR-007-A2, ADR-007, ADR-010-A7]
+sources: [docs/embedding/widget-v2.md, widget/README.md, widget/src/v2, widget/src/render.ts, widget/src/views.ts, widget/src/ssr.ts, widget/scripts/build.mjs, widget/e2e/hosts, widget/e2e/tests/v2.spec.ts, widget/e2e/tests/s1-hosts.spec.ts, internal/embedbundle/embedbundle.go, make/widget.mk, .github/workflows/ci.yml, docs/adr/ADR-007-A2-requester-widget-v2.md]
+adrs: [ADR-007-A2, ADR-007, ADR-010-A7, ADR-010-E5]
 stories: [S51, S26, S50]
 packages: [widget, internal/embedbundle]
 evidence: [docs/acceptance/S51/README.md]
@@ -56,6 +56,23 @@ All three need `base-url`, `entity` (the record type's key) and the `getToken` p
 - **The server decides.** A field the API left out is not shown. A create form offers only the fields `capabilities.writable` lists, which since ADR-010-A7 follows the caller's write rules as well as the masks: on the default incident rules a requester sees `short_description` and `description`. An empty `writable` draws no form; if the capabilities call fails every field is shown, and the server still refuses an unlisted one with `422 field_not_writable`. The same holds for `<nava-records view="create">` (TICK-1551). The buttons are exactly what `GET …/transitions` returns, with the server's labels in the browser's language. Work notes never appear.
 - **Not found.** A record the person may not see, or one of another tenant, shows "Not found", the same as one that does not exist.
 - **Retries are safe.** Sending the same form, comment or action again after a failure keeps its `Idempotency-Key`, so it happens once (I7).
+
+### What the form sends, and a refused field
+
+Since [ADR-010-E5](../adr/adr-010-e5.md) (TICK-1561), in `<nava-raise>` and `<nava-records view="create">` alike:
+
+- **A default the user did not change is not sent.** The form still shows it (`state` "new", `priority` 3) and the server stores the same value. A field changed and then changed back is not sent either. This covers top-level fields whose schema has a `default`; every other field is sent as before, so an unticked box with no default still sends `false`.
+- **Why.** A service-desk member who picks no assignment group may write only what a requester may. Sending the untouched defaults got their request refused.
+
+When the server still answers `422 field_not_writable`, the form keeps what the user typed and shows:
+
+| The server named | The user sees |
+|---|---|
+| An optional field on the form | Under the field: "You cannot set this field on this request." |
+| A required field with a default | Under the field: "You cannot change this field on a new request. Reset it to its default value." |
+| No field, or one that is not on the form | A banner (`role="alert"`): "You cannot set one or more fields on this request." Fields that are on the form are still marked. |
+
+The text follows the problem's `code`. The server's `rule` (`mask`) is never shown for this error. A script that calls the API itself and sends a default still gets the `422`.
 
 ### Clicks in the list
 

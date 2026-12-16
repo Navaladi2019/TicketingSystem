@@ -15,6 +15,7 @@ import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
 import { labelOfProperty } from "~/portal/SchemaForm"
+import { ACTOR, ActorSentence, CopyIdButton } from "~/shared/CopyIdButton"
 import { LIVE } from "~/shared/raise/data"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
@@ -96,6 +97,7 @@ export function Conversation({ type, id, tenantId, canInternal, onDirty }: Scope
           <li key={c.id} data-visibility={c.visibility} className={c.visibility === "internal" ? `rounded-lg border p-3 ${NOTE_BOX}` : "rounded-lg border bg-card p-3"}>
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{names.nameOf(c.author_id)}</span>
+              <CopyIdButton id={c.author_id} name={names.nameOf(c.author_id)} surface={c.visibility === "internal" ? "warning" : "default"} />
               {c.visibility === "internal" ? (
                 <span className="flex items-center gap-1 rounded bg-[var(--nava-color-warning-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--nava-color-warning)]">
                   <LockIcon className="size-3.5" aria-hidden="true" />
@@ -210,19 +212,21 @@ export function History({ type, id, tenantId, schema, groups }: Scope & { schema
           if (c.subject !== undefined && c.subject !== "comment") return null
           const name = c.actor_id ? names.nameOf(c.actor_id) : t("principal.unnamed", { shortId: "system" })
           let title: string
-          if (c.subject === "comment") title = t(c.after.visibility === "internal" ? "workspace.ticket.history.note" : "workspace.ticket.history.reply", { name })
-          else if (c.action === "create") title = t("portal.request.history.created", { name })
+          if (c.subject === "comment") title = t(c.after.visibility === "internal" ? "workspace.ticket.history.note" : "workspace.ticket.history.reply", { name: ACTOR })
+          else if (c.action === "create") title = t("portal.request.history.created", { name: ACTOR })
           else {
             const keys = [...new Set(c.changed.map(keyOf))]
             title =
               keys.length === 0
-                ? t("portal.request.history.changedNothing", { name })
-                : keys.map((k) => t("workspace.ticket.history.changed", { name, field: label(k), from: formatValue(fmt, k, c.before?.[k]), to: formatValue(fmt, k, c.after[k]) })).join("; ")
+                ? t("portal.request.history.changedNothing", { name: ACTOR })
+                : keys.map((k) => t("workspace.ticket.history.changed", { name: ACTOR, field: label(k), from: formatValue(fmt, k, c.before?.[k]), to: formatValue(fmt, k, c.after[k]) })).join("; ")
           }
           return (
             <TimelineItem key={`${c.at}-${i}`}>
               <TimelineMarker />
-              <TimelineTitle>{title}</TimelineTitle>
+              <TimelineTitle>
+                <ActorSentence text={title} name={name} id={c.actor_id} />
+              </TimelineTitle>
               <TimelineDescription>
                 <TenantDateTime value={c.at} />
               </TimelineDescription>

@@ -1,25 +1,10 @@
 // The registered screens of the canary walk (PLAN-014 C4). Each screen task adds its screens here with
-// registerScreen; see README.md. S46 has no record screens, so the only one is the test-only route of the
-// canary build (src/canary/route.tsx), which loads the record, its history and its audit entries.
-import { expect } from "@playwright/test"
+// registerScreen; see README.md. routes.ts fails the walk's spec when a console route has neither a screen here
+// nor a reason in NO_RECORD_ROUTES. Every screen runs on the stub stack (canary.spec.ts) and on the real stack
+// (real-stack.spec.ts): its steps must hold on both.
+import { expect, type Page } from "@playwright/test"
 
-import { registerScreen } from "./harness.ts"
-
-/** The test-only route's screen. It is not in the production bundle nava-core serves, so the real-stack walk leaves it out by this name. */
-export const TEST_ONLY_ROUTE = "test-only route: record, history, audit (S46)"
-
-registerScreen(
-  TEST_ONLY_ROUTE,
-  (c) => `/__canary/${c.type}/${c.recordId}`,
-  async (page, c) => {
-    await expect(page.getByTestId("nava-canary-test-route")).toHaveAttribute("data-canary-done", "1")
-    // CANARY-V in each part on its own: a screen whose record call failed but whose history or audit
-    // carried the value must not pass on the walk's page-wide positive control (TICK-1379 review N1).
-    for (const part of ["canary-record", "canary-history", "canary-audit"]) {
-      await expect(page.getByTestId(part), `${part} shows CANARY-V`).toContainText(c.visible, { timeout: 5_000 })
-    }
-  },
-)
+import { copyEveryId, downloadText, eachShows, registerScreen, type Canary } from "./harness.ts"
 
 // S47 portal screens (TICK-1382). Each shows CANARY-V and, as the masked role, never CANARY-M or the key.
 registerScreen(
@@ -54,18 +39,20 @@ registerScreen(
   "portal: request view (S47)",
   (c) => `/portal/requests/${c.type}/${c.recordId}`,
   async (page, c) => {
-    await expect(page.getByTestId("request-details")).toContainText(c.visible, { timeout: 5_000 })
-    // CANARY-V in each part on its own: a history or comments call that failed must not pass because the part is visible.
-    // The history names the changed field by its label, which the stub sets to CANARY-V; the stub's comment carries it.
-    await expect(page.getByTestId("request-history")).toContainText(c.visible, { timeout: 5_000 })
-    await expect(page.getByTestId("request-comments")).toContainText(c.visible, { timeout: 5_000 })
+    // CANARY-V in each part on its own: a history or comments call that failed must not pass because another part shows it.
+    // The history names the changed field by its label, which the canary type sets to CANARY-V; the canary's comment carries it.
+    await eachShows(page, c, ["request-details", "request-history", "request-comments"])
+    // TICK-1387: the comment and history rows carry a copy-id button; each must copy a principal id and nothing else.
+    await copyEveryId(page, "request-comments")
+    await copyEveryId(page, "request-history")
   },
 )
 
 // S48 workspace screens (TICK-1384). The queue lists the canary record by its summary (CANARY-V) and never the masked key.
+// The path names the type: on the real stack the queue opens on the first type the caller fulfils.
 registerScreen(
   "workspace: queue (S48)",
-  () => "/workspace",
+  (c) => `/workspace?type=${c.type}`,
   async (page, c) => {
     await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
   },
@@ -73,7 +60,8 @@ registerScreen(
 
 registerScreen(
   "workspace: new ticket (S48)",
-  () => "/workspace/new",
+  // `create` opens the type's form: with more than one type (the real stack), the screen otherwise shows a type picker.
+  (c) => `/workspace/new?type=${c.type}&create=${c.type}`,
   async (page, c) => {
     await expect(page.getByTestId("raise-form")).toContainText(c.visible, { timeout: 5_000 })
     // The masked field is not in capabilities.writable, so the form must not offer it.
@@ -84,6 +72,11 @@ registerScreen(
     await page.getByRole("button", { name: "Submit request" }).click()
     await expect(page.getByTestId("ticket-view")).toBeVisible({ timeout: 5_000 })
     await page.getByRole("link", { name: "Back to the queue" }).click()
+    // With more than one type (the real stack) the queue opens on the first: pick the canary type.
+    // The queue renders its table (one type, the stub) or its type picker first (more than one, the real stack): wait for either.
+    const picker = page.locator("select").filter({ has: page.locator(`option[value="${c.type}"]`) })
+    await page.getByTestId("queue-table").or(picker).first().waitFor({ timeout: 5_000 })
+    if (await picker.count()) await picker.first().selectOption(c.type, { timeout: 5_000 })
     await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
   },
 )
@@ -93,21 +86,75 @@ registerScreen(
   "workspace: ticket (S48)",
   (c) => `/workspace/tickets/${c.type}/${c.recordId}`,
   async (page, c) => {
-    for (const part of ["ticket-details", "ticket-conversation", "ticket-history"]) {
-      if (part === "ticket-history") await page.getByRole("tab", { name: "History" }).click()
-      await expect(page.getByTestId(part), `${part} shows CANARY-V`).toContainText(c.visible, { timeout: 5_000 })
-    }
+    await eachShows(page, c, ["ticket-details", "ticket-conversation"])
+    await copyEveryId(page, "ticket-conversation")
+    await page.getByRole("tab", { name: "History" }).click()
+    await eachShows(page, c, ["ticket-history"])
+    await copyEveryId(page, "ticket-history")
     // The schema still names the masked field: the details and the edit form must not (it would show an empty, misleading field).
     await expect(page.getByTestId("ticket-details")).not.toContainText(c.maskedKey, { timeout: 5_000 })
   },
 )
 
-// S76 (ADR-013-A2): the No group view lists the canary record by its summary (CANARY-V), and never the masked key.
+// S76 (ADR-013-A2): the No group view lists a record with no group by its summary (CANARY-V), and never the masked key.
 registerScreen(
   "workspace: queue, No group view (S76)",
-  () => "/workspace?view=none",
+  (c) => `/workspace?type=${c.type}&view=none`,
   async (page, c) => {
     await expect(page.getByRole("tab", { name: /^No group/ })).toHaveAttribute("aria-selected", "true", { timeout: 5_000 })
     await expect(page.getByTestId("queue-table")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+// S49 admin screens (TICK-1387), walked by an admin whom the mask hides the field from.
+// The Fields page shows CANARY-V through the field title; the type's schema is not masked, so it also names the masked key but never its value.
+registerScreen(
+  "admin: entity type, fields (S49)",
+  (c) => `/admin/types/${c.type}`,
+  async (page, c) => {
+    await expect(page.getByRole("list", { name: "Fields" })).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
+/** Opens the log's record entries one by one until one's diff shows CANARY-V (the canary's update). The real stack writes audit entries after the commit, so it reloads until one has landed. */
+async function openCanaryEntry(page: Page, c: Canary) {
+  const deadline = Date.now() + 30_000
+  for (;;) {
+    await page.getByRole("group", { name: "Filters" }).getByLabel("Subject").selectOption("record", { timeout: 5_000 })
+    const entries = page.getByRole("button", { name: /^Entry / })
+    await entries.first().waitFor({ timeout: 5_000 }).catch(() => {})
+    const n = Math.min(await entries.count(), 25)
+    for (let i = 0; i < n; i++) {
+      await entries.nth(i).click()
+      if (await page.getByTestId("audit-diff").filter({ hasText: c.visible }).count()) return
+    }
+    if (Date.now() > deadline) throw new Error("audit-diff: no record entry in the log shows CANARY-V")
+    await page.waitForTimeout(1_000)
+    await page.reload()
+  }
+}
+
+/** Downloads the export in one format and requires CANARY-V in the file: an empty export must not pass. The harness reads the same file for CANARY-M. */
+async function exportShows(page: Page, c: Canary, format: string) {
+  await page.getByRole("radio", { name: format }).check()
+  const download = page.waitForEvent("download", { timeout: 30_000 })
+  await page.getByRole("button", { name: "Download export" }).click()
+  const d = await download
+  const text = downloadText(await (await import("node:fs/promises")).readFile(await d.path()))
+  if (!text.includes(c.visible)) throw new Error(`export (${format}): no CANARY-V in the file, so the check proves nothing`)
+  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 5_000 })
+}
+
+// S49 audit log and export (TICK-1388). The log shows CANARY-V in the canary entry's diff; the export, in both
+// formats, holds CANARY-V; the harness reads every download itself, so a CANARY-M in either file turns it red.
+registerScreen(
+  "admin: audit log and export (S49)",
+  () => "/admin/audit",
+  async (page, c) => {
+    await openCanaryEntry(page, c)
+    await expect(page.getByTestId("audit-diff"), "the canary's entry shows CANARY-V").toContainText(c.visible, { timeout: 5_000 })
+    await page.getByRole("button", { name: "Export", exact: true }).click()
+    await exportShows(page, c, "JSON Lines for verification")
+    await exportShows(page, c, "CSV for spreadsheets")
   },
 )

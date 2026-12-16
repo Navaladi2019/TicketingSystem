@@ -83,6 +83,8 @@
             label: "The requester portal"
           - page: system/console-workspace.md
             label: "The fulfiller workspace"
+          - page: system/console-admin.md
+            label: "The admin console"
           - page: system/design-system.md
             label: "Design system"
           - page: system/keycloak.md
@@ -381,6 +383,8 @@
         label: "ADR-018 Operator: cancel a failed setup"
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
+      - page: adr/adr-020.md
+        label: "ADR-020 Workflow engine: 512 history shards"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -466,6 +470,8 @@
             label: "Requester portal"
           - page: stories/s48.md
             label: "Fulfiller workspace"
+          - page: stories/s49.md
+            label: "Admin console (in progress)"
           - page: stories/s50.md
             label: "Requester actions and brand theme"
           - page: stories/s51.md
