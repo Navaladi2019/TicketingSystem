@@ -4,7 +4,7 @@ id: PLAN-021
 title: Implementing ADR-021 (customer pods), only the work before the first customer
 adr: "[[ADR-021-customer-pods]] (ACCEPTED 2026-12-16, TICK-1585; PR #1319)"
 issue: TICK-1588
-status: PROPOSED (2026-12-16, waiting for the Solution Architect's PLAN VERDICT)
+status: APPROVED (2026-12-16, PLAN VERDICT by the Solution Architect on TICK-1588, four edits folded in; D-21-3 agreed by the CTO)
 date: 2026-12-16
 owner: Technical Lead
 ---
@@ -17,7 +17,7 @@ owner: Technical Lead
 
 | Item | Issue | Owner | Can start |
 |---|---|---|---|
-| Signal numbers, with ADR-021's unique index | TICK-1345 (in S36, TICK-1329) | Postgres & Data Modeling Specialist | **vknavaladi's go-ahead for S36**, and the CTO's yes to D-21-3 |
+| Signal numbers, with ADR-021's unique index | TICK-1345 (in S36, TICK-1329) | Postgres & Data Modeling Specialist | **vknavaladi's go-ahead for S36** |
 | Workflow positions, the purge rule, and closing failed runs (R10) | **TICK-1589**, new in S36 | Principal Software Engineer | TICK-1345 merged |
 | Acceptance kit and handbook for S36 | TICK-1346, TICK-1347 | Quality, Testing & CI Advisor; Technical Lead | After the two above |
 | Address rule: ADR-011-A1 | **TICK-1591**, new | Solution Architect | Plan approval |
@@ -68,8 +68,8 @@ gantt
 |---|---|
 | **D-21-1** | **S36 is released only on vknavaladi's go-ahead,** for S36 alone. The rest of PLAN-013 stays on hold. |
 | **D-21-2** | **Positions join S36 instead of getting their own story.** They need TICK-1345, change the same tables, and share its kit and handbook task. That adds one task instead of three. PLAN-013 D-13-3 still holds: S36 ships before any AI story. |
-| **D-21-3** | **S36 runs beside S53, if the CTO agrees.** Two open stories may not change the same file, and both change `db/grants.yaml`, the isolation registry and its seed. S53 changes nothing in the outbox, the workflows or purge, so the overlap is separate entries in shared lists. Conditions: S36 adds entries only, and whichever story merges second merges `main` first and reruns the isolation suite. **Without the exception,** S36 waits. |
-| **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. If S36 has started when S53 merges, S77 waits for it. If not, S77 and S78 go first and S36 follows, before S63. vknavaladi gave dates high priority and no customer date exists, so S36 doesn't jump the queue. |
+| **D-21-3** | **S36 may run beside S53: an exception to "no two open stories change the same file", agreed by the CTO on TICK-1588.** S53 changes nothing in the outbox, the workflows or purge. **It covers four files only:** `db/grants.yaml`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` and `docs/handbook/src/database/migration-history.json` (regenerated, never merged by hand). Any other shared file needs a new decision. **Conditions:** (1) S36 changes only the `outbox` and `workflow_ref` entries and adds its own tests and seed rows; new database tests go in new files. (2) The second story to reach `main` merges `main` first, gives its unmerged migrations new timestamps if they sort before `main`'s newest, and reruns full CI, isolation suite included, before its verdict. |
+| **D-21-4** | **S77 (date starts) keeps its place.** It changes the same workflow, outbox and purge code. **S36 doesn't start late** (CTO): if TICK-1422 has merged before S36 starts, S53 is nearly finished, so S77 and S78 go first and S36 follows, before S63. If S36 started earlier and is still open when S53 merges, S77 waits for it. vknavaladi gave dates high priority, and no customer date exists. |
 | **D-21-5** | **The fix for R10 is in TICK-1589.** A failing workflow closes its own row before it ends. It is the same code and the same replay test. |
 | **D-21-6** | **`signal_taken_seq` survives a continue-as-new in the row, not in the workflow's input.** RFC-044 says the run carries it. A run continues only right after `NextStep` has saved the number, and the update never lowers it, so the result is the same. It also avoids a field that an older worker would refuse. |
 | **D-21-7** | **The list of tenant tables waits for TICK-38.** It is optional in ADR-021, and its categories depend on how TICK-38 exports and deletes. Writing it now would probably mean writing it twice. Waiting costs the same work for a few more tables. |
@@ -89,7 +89,7 @@ gantt
 
 | Item | Files |
 |---|---|
-| S36 | `db/migrations/*`, `db/grants.yaml`, `internal/outbox`, `internal/records/pipeline/eventsink`, `internal/relay` (tests), `internal/workflow/interp`, `internal/workerguard`, `internal/purge`, `internal/db/catalog/policy.go`, `internal/tenancy/isolation`, `docs/acceptance/S36` |
+| S36 | `db/migrations/*`, `db/grants.yaml`, `internal/outbox`, `internal/records/pipeline/eventsink`, `internal/relay` (tests), `internal/workflow/interp`, `internal/workerguard`, `internal/purge`, `internal/db/catalog/policy.go`, `internal/tenancy/isolation`, `docs/acceptance/S36`, handbook pages with `migration-history.json` |
 | TICK-1590 | `bench/pod-capacity/`, `docs/adr/ADR-021/spikes/`, `docs/budgets.md`, handbook benchmark page |
 | TICK-1591 | `docs/adr/ADR-011-A1*`, its handbook page |
 
@@ -97,7 +97,7 @@ TICK-1490 (holding a suspended tenant's workflows, S63) changes the same interpr
 
 ## Upgrade
 
-S36: migrations first, then every service. Old and new services may overlap; TICK-1345 says why no number repeats. Workflows already running get no `position_tracked` mark. No customer exists, so none will hold up a move.
+S36, in this order: run the migrations, stop **all** old workers, then start the new services. The outbox holds the work meanwhile. An old worker would take a signal without recording it, for a run that a new service already marked `position_tracked`, and a later move could then use the same approval twice. For the signal numbers alone, old and new services may overlap; TICK-1345 says why no number repeats. Workflows already running get no `position_tracked` mark. No customer exists, so none will hold up a move.
 
 ## Coverage
 
