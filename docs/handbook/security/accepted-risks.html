@@ -2071,11 +2071,11 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-S60-01 (no real-stack browser test opens the workspace with a masked category)</td>
 <td>🟡 Low</td>
-<td>New ticket and the ticket page are walked with a masked category, or a masked category field, only against the stub server. The portal is walked on the real stack, the workspace uses the same record endpoints, and the server's integration tests cover both masks.</td>
+<td>New ticket and the ticket page are walked with a masked category, or a masked category field, only against the stub server. On the real stack those walks open only the portal. The server hides both from every record answer, and integration tests cover each mask on reads and on saves.</td>
 <td>Accepted (TICK-1456, Security &amp; Multi-Tenancy Reviewer, 2026-12-16)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>The workspace reads category fields from another endpoint, or a masked field is seen there</td>
-<td><a href="https://github.com/Navaladi2019/TicketingSystem/pull/1325">PR #1325</a></td>
+<td>The workspace reads or saves category fields through another endpoint, or a tenant first masks a category or category field from workspace staff → extend the real-stack canary walk to the <code>categories:</code> screens</td>
+<td><a href="../../../docs/acceptance/S60/README.md">S60 kit</a></td>
 </tr>
 </tbody>
 </table>
