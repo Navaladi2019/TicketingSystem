@@ -21,6 +21,20 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: join(EVIDENCE, `${name}.png`), fullPage: true });
 }
 
+// Chromium does not always give a fetch's body back to Playwright, so the page keeps what it POSTs to /records/.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const posts: string[] = [];
+    Object.defineProperty(window, "__posts", { value: posts });
+    const real = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const req = new Request(input, init);
+      if (req.method === "POST" && req.url.includes("/api/v1/records/")) posts.push(await req.clone().text());
+      return real(req);
+    };
+  });
+});
+
 /** Signs Kit A's agent in through the host and opens the create form of `entity`. */
 async function openCreate(page: Page, entity: string) {
   await page.goto("/");
@@ -38,13 +52,14 @@ async function openCreate(page: Page, entity: string) {
 
 /** Clicks Create and returns what was sent and the stored record's data, read back with the widget's own token. */
 async function create(page: Page, entity: string, number: RegExp) {
-  const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === `/api/v1/records/${entity}`);
   const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/v1/records/${entity}`);
   await page.getByRole("button", { name: "Create" }).click();
-  const body = (await sent).postDataJSON() as { data: Record<string, unknown> };
   const res = await answer;
   expect(res.status(), await res.text()).toBe(201);
   await expect(part(page, "status")).toHaveText(number, { timeout: 20_000 });
+  const posts = await page.evaluate(() => (window as unknown as { __posts: string[] }).__posts);
+  expect(posts, "one create was sent").toHaveLength(1);
+  const body = JSON.parse(posts[0]!) as { data: Record<string, unknown> };
   const { id } = (await res.json()) as { id: string };
   const stored = await page.evaluate(async (url) => {
     const el = document.querySelector("nava-records") as unknown as { getToken: () => Promise<string> };
@@ -98,6 +113,14 @@ test("AC6: a value typed for Hardware is not sent once Software is picked", asyn
 // PR #1328: before it, this form showed every category's fields.
 test("AC6: a user who may read Category but not set it sees no category field, and the ticket saves", async ({ page }, info) => {
   await openCreate(page, "incident_category_ro");
+  // The control: Category is readable and not settable, and its fields are settable.
+  const caps = await page.evaluate(async (url) => {
+    const el = document.querySelector("nava-records") as unknown as { getToken: () => Promise<string> };
+    return (await fetch(url, { headers: { Authorization: `Bearer ${await el.getToken()}` } })).json();
+  }, `${PLATFORM}/api/v1/entity-types/incident_category_ro/capabilities`);
+  expect(caps.readable).toContain("category");
+  expect(caps.writable).not.toContain("category");
+  expect(caps.writable).toEqual(expect.arrayContaining(["device_model", "app_name"]));
   await expect(page.getByLabel("Category")).toBeHidden();
   await expect(page.getByLabel("Device model")).toBeHidden();
   await expect(page.getByLabel("App name")).toBeHidden();

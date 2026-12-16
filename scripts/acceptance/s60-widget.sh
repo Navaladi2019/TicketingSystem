@@ -8,19 +8,19 @@
 #   3. kit.mjs category: the S60 type on Kit A, and a copy where the agent may read Category but not set it
 #   4. widget/e2e/kit/s60.spec.ts through examples/host-app; screenshots into docs/acceptance/S60/evidence
 #
-# Usage, from the repository root, in the shell that started the fresh stack (scripts/acceptance/fresh-stack.sh; same
-# NAVA_IMAGE_TAG), once per fresh stack (kit.mjs setup), port 5174 free:
+# Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh), once per fresh stack
+# (kit.mjs setup), port 5174 free:
 #   sh scripts/acceptance/s60-widget.sh | tee docs/acceptance/S60/widget-run.txt
 # Run it after s60.sh. Exit 0 only when every check passes; 2 when a setup step fails.
 set -eu
 cd "$(dirname "$0")/../.."
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
-NAVA_IMAGE_TAG=${NAVA_IMAGE_TAG:-$(sh scripts/acceptance/image-tag.sh)}
+# The running stack's own tag: s60.sh's screenshots are new files, so image-tag.sh would now answer "-dirty".
+NAVA_IMAGE_TAG=$(docker inspect --format '{{.Config.Image}}' "${COMPOSE_PROJECT_NAME:-nava}-nava-core-1" | sed 's/.*://') || { echo "s60-widget: no nava-core container: start a fresh stack first" >&2; exit 2; }
 NAVA_CATEGORIES_ENABLED=${NAVA_CATEGORIES_ENABLED:-true}
 COMPOSE_PATH_SEPARATOR=:
 COMPOSE_FILE=compose.yaml:docs/acceptance/S26/tools/compose.dev-origins.yaml
-MSYS_NO_PATHCONV=1
-export NAVA_IMAGE_TAG NAVA_CATEGORIES_ENABLED COMPOSE_PATH_SEPARATOR COMPOSE_FILE MSYS_NO_PATHCONV
+export NAVA_IMAGE_TAG NAVA_CATEGORIES_ENABLED COMPOSE_PATH_SEPARATOR COMPOSE_FILE
 CORE="http://localhost:${NAVA_CORE_PORT:-18080}"
 T=docs/acceptance/S26/tools
 WORK=.s26-kit
@@ -30,10 +30,10 @@ trap 'sh docs/acceptance/guide/tools/tunnels.sh down >/dev/null 2>&1 || true' EX
 echo "== setup"
 rm -rf "$WORK"
 mkdir -p "$WORK"
-docker compose up -d --wait --no-build --no-deps nava-core || die "could not recreate nava-core with the dev-origins file"
-docker compose exec -T nava-core env | grep -qx 'NAVA_ENV=dev' || die "nava-core runs without NAVA_ENV=dev"
+MSYS_NO_PATHCONV=1 docker compose up -d --wait --no-build --no-deps nava-core || die "could not recreate nava-core with the dev-origins file"
+MSYS_NO_PATHCONV=1 docker compose exec -T nava-core env | grep -qx 'NAVA_ENV=dev' || die "nava-core runs without NAVA_ENV=dev"
 sh scripts/acceptance/check-images.sh || die "a container runs another image"
-sh docs/acceptance/guide/tools/tunnels.sh up || die "tunnels.sh failed"
+MSYS_NO_PATHCONV=1 sh docs/acceptance/guide/tools/tunnels.sh up || die "tunnels.sh failed"
 sh scripts/acceptance/embedding-tenants.sh --check >"$WORK/kit-tenants.jsonl" || die "embedding-tenants.sh failed"
 node "$T/kit.mjs" setup "$WORK/kit-tenants.jsonl" "$WORK" || die "kit.mjs setup failed"
 node --experimental-strip-types --no-warnings "$T/kit.mjs" category "$WORK/kit-tenants.jsonl" "$WORK" || die "kit.mjs category failed"
