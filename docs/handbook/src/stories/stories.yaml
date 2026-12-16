@@ -524,11 +524,20 @@ stories:
   - id: S59
     issue: TICK-1460
     title: "A ticket type's categories each add their own fields"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-13
+    verdict_comment: "TICK-1460 VERDICT: ACCEPTED; story PR #1295 into main"
     bruno: [S59]
     evidence:
       - docs/acceptance/S59/README.md
       - docs/acceptance/S59/fresh-stack-run.txt
+  - id: S60
+    issue: TICK-1456
+    title: "The ticket form changes with the category"
+    status: in-progress
+    evidence:
+      - docs/acceptance/S60/README.md
   - id: S62
     issue: TICK-1476
     title: "Onboard a tenant with one command"

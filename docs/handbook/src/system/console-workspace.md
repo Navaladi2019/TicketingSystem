@@ -3,8 +3,8 @@ title: "The fulfiller workspace"
 section: system
 status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5]
-stories: [S48, S47, S46, S76]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-015]
+stories: [S48, S47, S46, S76, S60]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -85,6 +85,8 @@ A service-desk member can raise a ticket with no group: the form leaves out the 
 
 The form sends no requester: the server sets it to the signed-in person.
 
+On a type with categories the form follows the category, [as in the portal](console-portal.md#types-with-categories-s60).
+
 ## The ticket
 
 ### Who may do what
@@ -142,6 +144,44 @@ sequenceDiagram
 
 After a save, a message offers **Undo** for ten seconds. Undo is a `PATCH` like any other, so it can meet the same dialog. A field marked `x-nava-immutable` or `readOnly` gets no Undo.
 
+### Changing the category (S60)
+
+[S60](../stories/s60.md), on its story branch until it merges ([ADR-015](../adr/adr-015.md) D4, D5, D11). On a type with [categories](core-metadata.md#categories-s59), the Details panel shows the shared fields, then the fields of the ticket's category. Required fields carry "(required)". Labels, in History too, come from `form_schema`.
+
+Choosing another category saves at once, like any menu, and sends **only the category**. The server puts the old category's values aside and brings back the new one's, if it has any. The note under the field says so: "Changing the category puts this category's fields aside. They come back if you change back." **Undo** also sends the category alone.
+
+**A change that waits.** If the new category has a required field with no value, the server refuses with a `422`. The page doesn't go back: it stays on the new category, draws its fields and puts the error on each missing one. The ticket is still saved in its old category until those fields are filled in.
+
+```mermaid
+flowchart TD
+    A[Choose another category] --> S[PATCH: the category alone]
+    S -- 200 --> OK[Saved]
+    S -- "422: a required field is missing" --> W[The change waits:<br/>new category's fields, errors on the missing ones]
+    W -- "fill in one of its fields" --> P[PATCH: the category and<br/>everything filled in so far]
+    P -- 200 --> OK
+    P -- "422: another is missing" --> W
+    W -- "choose the saved category" --> D[The change is dropped, nothing is sent]
+    P -- "a colleague changed the category" --> C{Conflict dialog}
+    C -- "keep mine" --> P
+    C -- "use theirs, or Discard my change" --> D
+```
+
+| While a change waits | What happens |
+|---|---|
+| Another field, such as the summary, is edited | It saves on its own. The waiting category, what was typed for it and its errors stay. |
+| A value typed for the new category is cleared | It is taken out of the change and not sent |
+| Another category is chosen | The waiting change is dropped, with what was typed for it, and the new choice is sent |
+| A colleague changes the category | The save is checked against the category the user started from, so the [conflict dialog](#saving-and-the-conflict-dialog) opens, even if the page has refreshed since |
+
+| Category field | When |
+|---|---|
+| Editable, with the note | The caller may write it |
+| Disabled, "The category can't be changed after it is set." | The type marks it `x-nava-immutable` and the ticket has a category. A ticket without one can still get one. |
+| Shows "(Retired)" after the name | The ticket is in a retired category. It can be kept or left; retired categories are never offered otherwise. |
+| Not drawn, and no category field either | The caller may not read it |
+
+A `422` on a field that is not on the page shows the general message, without the field's name. A polite live region reads out the category fields that appear or go.
+
 ### Resolve
 
 Resolve asks for a message to the requester, then does two things in this order:
@@ -164,7 +204,7 @@ A field's text stays in the box when its save fails, so you can try again by lea
 
 ### Masked fields
 
-The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, the No group tab, New ticket and the ticket, on a stub API and on the real stack (TICK-1389, S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
+The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, the No group tab, New ticket and the ticket, on a stub API and on the real stack (TICK-1389, S49); types with categories have [their own walk](../security/09-acl-masks-read.md#types-with-categories-s60). See [ACL and masks on reads](../security/09-acl-masks-read.md).
 
 When a save conflicts, the page looks up people's names by id only. Edited text never goes into a URL.
 
@@ -186,6 +226,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | The queue: error | [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=730ff964e4c14b63a74967e01fb351b1), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d7b05843990e45ae947e5a5b24eb8228) |
 | New ticket | [Portal / Raise a Request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c49f91e403214ce7b555462fd89c9842): it reuses the portal's form |
 | The ticket | [Workspace / Record Detail](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6f05bcbe39e04890ae6af9b2fec922c1), [Default (unassigned)](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ff2703d75f9c405fb60362324c44f844), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6f2f0eec511e41ae9438c6c35ff63fe2) |
+| The ticket: category (S60) | [Category changed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ffbd607167b342388ff4c1ffed7d872f), [Retired category, locked](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e0a5f6e1c83a4ffbbccbe7b669241cc0). The waiting change has no screen of its own. |
 | The ticket: work note | [Work note](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11c9bac901544bc5b11b342464fc6cff), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0dea6dec4ee54383aab6d02d29e92dcb) |
 | The ticket: history | [History](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=95891c7016014540ac366bf4c96f2506), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=136a345ab4a04792af496415d51fa6b1) |
 | The ticket: conflict | [Record Detail, Edit Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=742a8259b3de419c9e0ab36407fe15bd), [Edit conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=16b483bcf8a34354ab7c0ce5621d59ee), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d9fbc4bde4664488ad72c2a23ba951f1) |
@@ -205,6 +246,7 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 | Every ticket state: conflict, Undo, resolve, work notes, history, view only | `console/test/component/ticket.test.tsx` |
 | Blank fields and the check before saving (ADR-013-E5) | `console/test/component/ticket-blank-fields.test.tsx` |
 | Save again after a `412` (ADR-013-E6) | `console/test/component/ticket-save-again.test.tsx` |
+| Changing category: the waiting change, its conflict, the lock, retired, labels (S60) | `console/test/component/category-forms.test.tsx`; on the real stack in three browsers, `console/e2e/category-stack.spec.ts` (CI-C8) |
 | Resolve hidden once resolved, a failed save with a queued edit, lost write access, a hanging save | `console/test/component/ticket-s48-fixes.test.tsx` |
 | A note never becomes a reply; edited text never reaches a URL | `console/test/component/ticket-security.test.tsx` |
 | The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |
@@ -217,6 +259,6 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 ## Related
 
 - [The console](console.md), [The requester portal](console-portal.md), [The admin console](console-admin.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
-- [S48](../stories/s48.md), [S76](../stories/s76.md), [ADR-013](../adr/adr-013.md), [ADR-013-A2](../adr/adr-013-a2.md)
+- [S48](../stories/s48.md), [S76](../stories/s76.md), [S60](../stories/s60.md), [ADR-013](../adr/adr-013.md), [ADR-015](../adr/adr-015.md), [ADR-013-A2](../adr/adr-013-a2.md)
 
 [Back to the system map](index.md)
