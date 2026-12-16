@@ -68,7 +68,8 @@ function must(r: Reply, want: number[], what: string): Reply {
 
 export const userId = async (bearer: string): Promise<string> => (must(await call(bearer, "GET", "/api/v1/me"), [200], "GET me").body as { user_id: string }).user_id
 
-const DEFINITION = {
+/** Also published on Kit A by docs/acceptance/S26/tools/kit.mjs (mode "category") for the S60 widget check. */
+export const DEFINITION = {
   schema: {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     type: "object",
