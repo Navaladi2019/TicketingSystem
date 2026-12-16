@@ -1,7 +1,7 @@
 ---
 title: "The admin console"
 section: system
-status: in-progress
+status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts]
 adrs: [ADR-013, ADR-004, ADR-010, ADR-010-A7]
 stories: [S49, S46, S47, S48, S16, S30]
@@ -29,7 +29,7 @@ The audit API also accepts members of the tenant's auditors group. The console d
 | Screen | Address | What it shows |
 |---|---|---|
 | Entity types | `/admin` | Every type: name, key, number prefix, version. 50 at a time, with **Load more**. |
-| New entity type | `/admin/types/new` | Key, name and number prefix, then the field editor on a starting definition. |
+| New entity type | `/admin/types/new` | Name, key and number prefix, then the field editor on a starting definition. All three stay editable after **Continue to fields**. The key `new` is refused, because `/admin/types/new` is this page. A refused create shows the server's message above the form (with its `Reference`) and marks the key or prefix that is already in use; everything typed and every field added is kept. |
 | One entity type | `/admin/types/<key>` | Tabs **Fields**, **States** and **Versions**, and the backfill banner. |
 | Edit fields | `/admin/types/<key>/edit` | The field editor. |
 | Access rules | `/admin/types/<key>/access` | The rules, the masks, and **Explain access**. |
@@ -86,7 +86,9 @@ Each rule is a card: a sentence, and its operations as tags (`read`, `write`, `i
 
 A rule of any other shape is edited as JSON, and so are the named conditions. Bad JSON blocks the save. A rule you don't touch goes back as it was read.
 
-Groups are shown by path when you are in them, and people by name. Anything else is a short id, with the full id on hover. To name someone else, paste their id; the server refuses an id from outside the tenant.
+When a rule lists several "member of" entries in one "any", the page shows them as one list (all groups and all users, each once) and saves them as one entry once you edit the rule. A rule you don't edit goes back as it was read. The values of a condition can be typed with commas: `new, closed` is two values.
+
+Groups are shown by path when you are in them, and people by name, in the rule's sentence as well as in its editor. Anything else is a short id, with the full id on hover. To name someone else, paste their id; the server refuses an id from outside the tenant.
 
 ### Masks
 
@@ -119,6 +121,7 @@ sequenceDiagram
 
 - The page never sends the edits again by itself.
 - A background refresh never replaces what you are editing, and never moves the version that will be sent.
+- A message from a refused save stays with the rule or mask it was returned for, even after another one is removed. It goes when that rule or mask is removed, or at the next save.
 - Pressing Save again after a network error reuses the same `Idempotency-Key`, so it can't publish twice. Any edit makes a new key.
 
 ## Explain access
@@ -135,6 +138,7 @@ Give it a record id and a user id. It answers for the type of the page:
 | Trace | Each named condition it reached, and whether it held |
 | Voided policies | Rules that grant nothing because they are no longer valid |
 
+- The answer clears as soon as either id changes or the rules are saved; a slow answer for old ids is never shown.
 - It reads the **published** rules only, and says so while you have unsaved edits.
 - An unknown id and another tenant's id get the same answer: "No such record or person in this tenant".
 
@@ -142,7 +146,7 @@ Give it a record id and a user id. It answers for the type of the page:
 
 ## Audit log
 
-Every change to tickets and to configuration, newest first, 50 at a time. Filter by domain (`record`, `config`, `audit`), by subject, or by "After seq #", which keeps only sealed entries above that number.
+Every change to tickets and to configuration, newest first, 50 at a time. Filter by domain (`record`, `config`, `audit`), by subject, or by "After seq #", which keeps only sealed entries above that number. The title, **Export** and the filters stay in place while a new filter loads or fails; only the list below them shows the loading or the error. A signed-out answer still replaces the page.
 
 Opening an entry shows who did it, when, its hash, and the change. **Integrity** reads *Sealed*, *Not sealed yet* or *Redacted* ([Audit chain](../security/10-audit-chain.md)).
 
@@ -211,6 +215,7 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 - **Leaving by an in-app link loses unsaved edits without asking.** Only a reload or closing the tab warns.
 - **Categories can't be seen or edited here.** Their screen is S61. A type's own fields are shown as usual.
 - States and transitions are read-only.
+- A type with the key `new`, created through the API, can't be opened in the console: `/admin/types/new` is the create page. The console refuses the key; the API does not.
 - There is no dry run of a rules change: **Explain access** answers for one person and one ticket, from the published rules.
 
 ## Proving tests

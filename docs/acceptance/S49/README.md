@@ -2,7 +2,7 @@
 
 Story TICK-1372 · tasks TICK-1387 (screens), TICK-1388 (audit log, export, this kit), TICK-1389 (full canary walk) · ADR-013 D5, D6, D8 (admin), CR-AUDIT-1, CI-C1, CI-C5, CI-C7.
 
-**Result: PASS on a fresh stack, 2026-12-15** (Quality, Testing & CI Advisor; story branch at `acddee1a`, kit fixes on top). Log: `fresh-stack-run.txt`. Screenshots: `evidence/`. Full CI on PR #1312 (`ci:full`): run 49521916410, green on attempt 2 (attempt 1: one WebKit stub timeout, see "Known limits").
+**Result: PASS on a fresh stack, 2026-12-15** (the first full run ended in `s49: FAIL` on one canary timeout; the canary rerun passed 24 of 24) (Quality, Testing & CI Advisor; story branch at `acddee1a`, kit fixes on top). Log: `fresh-stack-run.txt`. Screenshots: `evidence/`. Full CI on PR #1312 (`ci:full`): run 49521916410, green on attempt 2 (attempt 1: one WebKit stub timeout, see "Known limits").
 
 ## What you can now do
 

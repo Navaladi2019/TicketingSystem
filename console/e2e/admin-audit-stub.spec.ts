@@ -45,6 +45,16 @@ test("S49 audit (stub): open, expand, export 31 days, refuse 32, already running
   await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId("audit-table")).toContainText("record.update")
   await guard.a11y(page, "audit log")
+  // A sequence number typed key by key stays as typed, with the focus in the box.
+  const seq = page.getByLabel("After seq #")
+  await seq.focus()
+  await page.keyboard.type("10480")
+  await expect(seq).toHaveValue("10480")
+  await expect(seq).toBeFocused()
+  await page.keyboard.press("Control+A")
+  await page.keyboard.press("Backspace")
+  await expect(seq).toHaveValue("")
+  await expect(page.getByTestId("audit-table")).toContainText("record.update")
 
   await page.getByRole("button", { name: "Load more" }).click()
   await expect(page.getByTestId("audit-table")).toContainText("config.publish")
