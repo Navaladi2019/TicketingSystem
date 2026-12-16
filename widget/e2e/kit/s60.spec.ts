@@ -97,6 +97,22 @@ test("AC6: Hardware shows Device model, Software hides it, and a Hardware ticket
   await shot(page, info, "ac6-embedded-saved");
 });
 
+test("AC6: Hardware without Device model is refused, with the server's error on that field", async ({ page }, info) => {
+  await openCreate(page, "incident_by_category");
+  await page.getByLabel("Short description").fill(`S60 embedded refused ${info.project.name}`);
+  await page.getByLabel("Category").selectOption("hardware");
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/records/incident_by_category");
+  await page.getByRole("button", { name: "Create" }).click();
+  const res = await answer;
+  expect(res.status()).toBe(422);
+  expect(((await res.json()) as { errors: Array<{ pointer: string }> }).errors.map((e) => e.pointer)).toEqual(["/data/device_model"]);
+  const model = page.getByLabel("Device model");
+  await expect(model).toHaveAttribute("aria-invalid", "true");
+  await expect(part(page, "field-error").filter({ hasText: /\S/ })).toHaveCount(1);
+  await expect(part(page, "status").filter({ hasText: /Created/ })).toHaveCount(0);
+  await shot(page, info, "ac6-embedded-required");
+});
+
 test("AC6: a value typed for Hardware is not sent once Software is picked", async ({ page }, info) => {
   await openCreate(page, "incident_by_category");
   await page.getByLabel("Short description").fill(`S60 embedded hidden ${info.project.name}`);
