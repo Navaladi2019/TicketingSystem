@@ -21,11 +21,11 @@ type edgeSeries struct {
 
 // edgeHarness serves one request through withListEdge -> auth (sleeps auth,
 // then markAuthed) -> handler, and returns the histogram by phase. The handler
-// marks the list watched (when watch), adds one acquire of acquire, then
+// adds one acquire of acquire, marks the list watched (when watch), then
 // sleeps write before it writes the body.
 func edgeHarness(t *testing.T, watch bool, auth, write, acquire time.Duration) map[string]edgeSeries {
 	t.Helper()
-	got := edgeHarnessOf(t, watch, false, auth, write, acquire)
+	got, _ := edgeHarnessOf(t, watch, false, auth, 0, write, acquire)
 	if n := len(got[noDataFilterMetric]); n != 0 {
 		t.Errorf("a data-filter list recorded %d phases of %s", n, noDataFilterMetric)
 	}
@@ -33,9 +33,12 @@ func edgeHarness(t *testing.T, watch bool, auth, write, acquire time.Duration) m
 }
 
 // edgeHarnessOf is edgeHarness with the list's kind chosen (noFilter: a list
-// with no filter at all, TICK-1310), returning both histograms by name, then
-// phase.
-func edgeHarnessOf(t *testing.T, watch, noFilter bool, auth, write, acquire time.Duration) map[string]map[string]edgeSeries {
+// with no filter at all, TICK-1310) and the handler sleeping list before it
+// marks the list watched. It returns both histograms by name, then phase, and
+// the span the harness itself timed inside the handler, from its entry (after
+// markAuthed) to just before it marks the list watched. That span lies between
+// the end of auth and the start of write, so neither phase may contain it.
+func edgeHarnessOf(t *testing.T, watch, noFilter bool, auth, list, write, acquire time.Duration) (map[string]map[string]edgeSeries, time.Duration) {
 	t.Helper()
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
@@ -49,7 +52,9 @@ func edgeHarnessOf(t *testing.T, watch, noFilter bool, auth, write, acquire time
 		t.Fatal(err)
 	}
 	h := &handlers{listDataFilter: hist, listNoDataFilter: noHist}
+	var listSpan time.Duration
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entered := time.Now()
 		e := listEdgeOf(r.Context())
 		if e == nil {
 			t.Fatal("no list edge in the handler's context")
@@ -57,6 +62,8 @@ func edgeHarnessOf(t *testing.T, watch, noFilter bool, auth, write, acquire time
 		if acquire > 0 {
 			e.acquire.Add(acquire)
 		}
+		time.Sleep(list)
+		listSpan = time.Since(entered)
 		if watch {
 			e.handled(true, noFilter)
 		}
@@ -92,13 +99,13 @@ func edgeHarnessOf(t *testing.T, watch, noFilter bool, auth, write, acquire time
 			}
 		}
 	}
-	return out
+	return out, listSpan
 }
 
 // TICK-1310: a list with no filter is timed at its edge into its own
 // histogram, never into the data-filter one the R-a alert reads.
 func TestListEdgeNoDataFilter(t *testing.T) {
-	got := edgeHarnessOf(t, true, true, time.Millisecond, time.Millisecond, time.Millisecond)
+	got, _ := edgeHarnessOf(t, true, true, time.Millisecond, 0, time.Millisecond, time.Millisecond)
 	if n := len(got[dataFilterMetric]); n != 0 {
 		t.Errorf("a list with no filter recorded %d phases of %s", n, dataFilterMetric)
 	}
@@ -113,35 +120,56 @@ func TestListEdgeNoDataFilter(t *testing.T) {
 // handler chain, auth the part before authentication finished, write the part
 // after the list handler returned (encoding and writing the body), acquire the
 // summed pool-acquire wait. Each is one observation with the list's row_acl.
+//
+// Only lower bounds are checked against wall-clock time: a sleep guarantees at
+// least its duration, but a busy runner can stretch it without limit. That
+// auth and write are attributed to the right buckets, and do not overlap, is
+// checked against the span the harness timed between them instead.
 func TestListEdgePhases(t *testing.T) {
-	const auth, write, acquire = 6 * time.Millisecond, 9 * time.Millisecond, 4 * time.Millisecond
-	got := edgeHarness(t, true, auth, write, acquire)
+	const auth, list, write, acquire = 6 * time.Millisecond, 3 * time.Millisecond, 9 * time.Millisecond, 4 * time.Millisecond
+	got, listSpan := edgeHarnessOf(t, true, false, auth, list, write, acquire)
+	if n := len(got[noDataFilterMetric]); n != 0 {
+		t.Errorf("a data-filter list recorded %d phases of %s", n, noDataFilterMetric)
+	}
+	phases := got[dataFilterMetric]
 	for _, phase := range []string{phaseServe, phaseAuth, phaseWrite, phaseAcquire} {
-		s, ok := got[phase]
+		s, ok := phases[phase]
 		if !ok {
-			t.Errorf("no %q observation", phase)
-			continue
+			t.Fatalf("no %q observation", phase)
 		}
 		if s.count != 1 || s.rowACL != "true" {
 			t.Errorf("phase %q: %d observations, row_acl %q; want 1, true", phase, s.count, s.rowACL)
 		}
 	}
-	at := func(phase string) time.Duration { return time.Duration(got[phase].sum * float64(time.Second)) }
-	if d := at(phaseAuth); d < auth || d >= auth+write {
-		t.Errorf("auth %v, want at least %v and less than %v", d, auth, auth+write)
+	at := func(phase string) time.Duration { return time.Duration(phases[phase].sum * float64(time.Second)) }
+	serve, authD, writeD := at(phaseServe), at(phaseAuth), at(phaseWrite)
+	if authD < auth {
+		t.Errorf("auth %v, want at least %v", authD, auth)
 	}
-	if d := at(phaseWrite); d < write || d >= write+auth {
-		t.Errorf("write %v, want at least %v and less than %v", d, write, write+auth)
+	if writeD < write {
+		t.Errorf("write %v, want at least %v", writeD, write)
 	}
 	if d := at(phaseAcquire); d != acquire {
 		t.Errorf("acquire %v, want %v", d, acquire)
 	}
-	if d := at(phaseServe); d < auth+write {
-		t.Errorf("serve %v, want at least auth + write = %v", d, auth+write)
+	if serve < authD+writeD {
+		t.Errorf("serve %v, want at least auth + write = %v", serve, authD+writeD)
+	}
+	// The handler's own span runs after markAuthed and before handled, so
+	// whatever of serve is neither auth nor write contains it. An auth that
+	// ran on into the handler, or a write that started before it marked the
+	// list watched, leaves less than that. roundoff covers the float64
+	// seconds the histogram stores.
+	const roundoff = time.Microsecond
+	if between := serve - authD - writeD; between+roundoff < listSpan {
+		t.Errorf("serve - auth - write = %v, want at least the handler's own %v: auth and write overlap it", between, listSpan)
+	}
+	if listSpan < list {
+		t.Fatalf("harness: handler span %v shorter than its %v sleep", listSpan, list)
 	}
 	// The edge never records request, page or count: the handler does.
 	for _, phase := range []string{phaseRequest, phasePage, phaseCount} {
-		if _, ok := got[phase]; ok {
+		if _, ok := phases[phase]; ok {
 			t.Errorf("the edge recorded %q", phase)
 		}
 	}

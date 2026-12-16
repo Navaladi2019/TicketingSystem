@@ -164,9 +164,15 @@ A field's text stays in the box when its save fails, so you can try again by lea
 
 ### Masked fields
 
-The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, New ticket and the ticket against a stub API; the real-stack walk of these three is TICK-1389 (S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
+The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, the No group tab, New ticket and the ticket, on a stub API and on the real stack (TICK-1389, S49). See [ACL and masks on reads](../security/09-acl-masks-read.md).
 
 When a save conflicts, the page looks up people's names by id only. Edited text never goes into a URL.
+
+## Copy a person's id (S49)
+
+Each person's name in the ticket's conversation and history has a small **Copy id** button beside it. It copies that person's full id, which a tenant admin can paste into [Explain access](console-admin.md#explain-access). It says "Copied" only after the copy worked, and says so when it did not. System entries have no button, and neither do people named inside a changed value.
+
+The code is `console/src/shared/CopyIdButton.tsx`, shared by the portal and the workspace. Stitch: [conversation and history rows](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1bcc38d42844469c9bf12a760f7a3104), [the button's states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7).
 
 ## The Stitch screens
 
@@ -210,7 +216,7 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 
 ## Related
 
-- [The console](console.md), [The requester portal](console-portal.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
+- [The console](console.md), [The requester portal](console-portal.md), [The admin console](console-admin.md), [Design system](design-system.md), [Using the TypeScript SDK](../operations/sdk.md)
 - [S48](../stories/s48.md), [S76](../stories/s76.md), [ADR-013](../adr/adr-013.md), [ADR-013-A2](../adr/adr-013-a2.md)
 
 [Back to the system map](index.md)

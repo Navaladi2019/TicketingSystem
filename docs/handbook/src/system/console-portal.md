@@ -96,7 +96,13 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 - **Masked fields.** The server leaves them out of the answer, so the portal has nothing to hide and shows no placeholder. See [ACL and masks on reads](../security/09-acl-masks-read.md).
 - **Another tenant's request, or one they may not read.** Both give the same "not found" screen.
 
-The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). The other screens, the export body and the audit diff join in TICK-1389 (S49).
+The browser canary (CI-C5) proves the second point on My requests, the form and the request screen. It runs against a stub API and on the real stack, as the seeded requester through Keycloak (TICK-1470). Since S49 (TICK-1389) the real-stack run covers every console screen in three browsers.
+
+## Copy a person's id (S49)
+
+Each person's name in the request's comments and history has a small **Copy id** button beside it. It copies that person's full id, which a tenant admin can paste into [Explain access](console-admin.md#explain-access). It says "Copied" only after the copy worked, and says so when it did not. System entries have no button, and neither do people named inside a changed value.
+
+The code is `console/src/shared/CopyIdButton.tsx`, shared by the portal and the workspace. Stitch: [comment and history rows](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e6f435ed70b3444d9280c1b1125cfb55), [the button's states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7).
 
 ## Who gets which area
 
@@ -135,7 +141,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 
 ## Related
 
-- [The console](console.md), [The fulfiller workspace](console-workspace.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
+- [The console](console.md), [The fulfiller workspace](console-workspace.md), [The admin console](console-admin.md), [Design system](design-system.md), [Embedding records in your app](../operations/embedding.md) (the widget, which shares the form model), [Embedding the requester screens](../operations/requester-widget.md) (these screens on a company's own site, S51)
 - [S47](../stories/s47.md), [ADR-013](../adr/adr-013.md)
 
 [Back to the system map](index.md)

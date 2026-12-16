@@ -1,0 +1,128 @@
+fresh-stack: project s49acc, images nava/*:beefa5e5f5b5
+check-images: 13 nava/* container(s) on tag beefa5e5f5b5
+Logging into http://localhost:8080 as user admin of realm master
+== test-host only: nava-web webOrigins += http://localhost:28080 (stack on non-default ports)
+== setup
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+== AC3 (API): the audit log lists record and configuration entries
+PASS AC3 api: domains config,record
+== AC1, AC2, AC3, AC5 (browser): console/e2e/s49-kit.spec.ts
+npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: 'eslint-visitor-keys@5.0.1',
+npm warn EBADENGINE   required: { node: '^20.19.0 || ^22.13.0 || >=24' },
+npm warn EBADENGINE   current: { node: 'v22.12.0', npm: '10.9.0' }
+npm warn EBADENGINE }
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+Running 6 tests using 1 worker
+  ok 1 [s49-kit] › e2e\s49-kit.spec.ts:33:1 › AC1: the entity types list and the Incident page open (11.6s)
+  ok 2 [s49-kit] › e2e\s49-kit.spec.ts:47:1 › AC1: a field change publishes a new Incident version; a safe change needs no backfill, so no banner shows (10.6s)
+  ok 3 [s49-kit] › e2e\s49-kit.spec.ts:74:1 › AC2: a rule saved after someone else saved first shows the conflict, not an overwrite (10.4s)
+  ok 4 [s49-kit] › e2e\s49-kit.spec.ts:119:1 › AC2 explainer: a yes and a no for ids copied out of a ticket's history (18.3s)
+  ok 5 [s49-kit] › e2e\s49-kit.spec.ts:153:1 › AC3: the audit log shows record and configuration entries, an entry expands, and 31 days download as a non-empty file with no token in a URL (22.7s)
+  ok 6 [s49-kit] › e2e\s49-kit.spec.ts:201:1 › AC5: someone who is not an administrator and opens an admin address sees the permission-denied page (9.3s)
+  6 passed (1.6m)
+PASS AC1, AC2, AC3, AC5 browser: screenshots in docs/acceptance/S49/evidence
+== AC3 (API, browser): a second export while one runs says already running
+PASS AC3 api: second export answered 409 export_in_progress
+Running 1 test using 1 worker
+  ok 1 [s49-kit] › e2e\s49-kit.spec.ts:214:1 › AC3: a second export while one runs says already running (50.2s)
+  1 passed (1.0m)
+PASS AC3 browser: already running shown (ac3-export-already-running.png)
+== isolation: tenant B's administrator against acme
+PASS isolation: admin-b is in tenant 00000000-0000-4000-8000-0000000000b1, not acme 00000000-0000-4000-8000-0000000000a1
+PASS isolation: explainer on acme's record and user answers 404 for admin-b
+PASS isolation: acme's record answers 404 for admin-b
+isolation: admin-b PUT with acme's version 3 (B is at 1) answered 412
+PASS isolation: acme's policy still at version 3 after admin-b's saves
+PASS isolation: admin-b's audit log has no acme record or tenant id
+PASS isolation: admin-b's 31-day export (3516 bytes) has no acme record, tenant id or text
+== AC4: the canary walk with every console screen and the export download
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+Running 24 tests using 2 workers
+  ok  2 [canary] › e2e\canary\gaps.spec.ts:30:3 › leak: direct (2.8s)
+  ok  3 [canary] › e2e\canary\gaps.spec.ts:30:3 › leak: redirect (8.1s)
+  ok  4 [canary] › e2e\canary\gaps.spec.ts:30:3 › leak: reset (2.1s)
+  ok  5 [canary] › e2e\canary\gaps.spec.ts:39:3 › failed /history on portal: request view (S47) (13.9s)
+  ok  6 [canary] › e2e\canary\gaps.spec.ts:39:3 › failed /comments on portal: request view (S47) (12.1s)
+  ok  7 [canary] › e2e\canary\gaps.spec.ts:72:3 › download: cut (3.3s)
+  ok  8 [canary] › e2e\canary\gaps.spec.ts:72:3 › download: binary (1.6s)
+  ok  9 [canary] › e2e\canary\gaps.spec.ts:72:3 › download: gzip (2.7s)
+  ok  1 [canary] › e2e\canary\canary.spec.ts:38:1 › CI-C5 canary: the masked role's walk is green (50.5s)
+  ok 10 [canary] › e2e\canary\canary.spec.ts:43:1 › CI-C5 canary red path: mask removed turns the walk red (46.7s)
+  ok 11 [canary] › e2e\canary\canary.spec.ts:51:1 › CI-C5 canary red path: mask removed turns every registered screen red (1.1m)
+  ok 12 [canary] › e2e\canary\canary.spec.ts:61:1 › CI-C5 canary red path: record not loaded turns the walk red (1.9m)
+  ok 13 [canary] › e2e\canary\canary.spec.ts:67:1 › CI-C5 canary red path: a failed record call alone turns the walk red (1.3m)
+  ok 14 [canary] › e2e\canary\canary.spec.ts:78:1 › CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build (350ms)
+  ok 15 [canary] › e2e\canary\canary.spec.ts:88:1 › CI-C5 canary: every console route has a canary screen or a reason (59ms)
+  ok 16 [canary] › e2e\canary\canary.spec.ts:94:1 › CI-C5 canary red path: a route added without a canary screen turns the audit red (76ms)
+  ok 17 [canary] › e2e\canary\canary.spec.ts:131:1 › CI-C5 canary: a download is unpacked (gzip, zip, xlsx) before the leak check, and an undecodable one is unread (127ms)
+  ok 18 [canary] › e2e\canary\canary.spec.ts:145:1 › CI-C5 canary: the walk catches every encoding of CANARY-M (43ms)
+  x  19 [canary] › e2e\canary\canary.spec.ts:154:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green (1.6m)
+  ok 20 [canary] › e2e\canary\canary.spec.ts:159:1 › CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset (297ms)
+  ok 21 [canary] › e2e\canary\canary.spec.ts:171:1 › CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx (110ms)
+  ok 22 [canary] › e2e\canary\canary.spec.ts:178:1 › CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen (1.4m)
+  ok 23 [canary] › e2e\canary\canary.spec.ts:183:1 › CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught (1.2m)
+  ok 24 [canary] › e2e\canary\canary.spec.ts:188:1 › CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read) (2.1m)
+  1) [canary] › e2e\canary\canary.spec.ts:154:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green 
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 3
+    - Array []
+    + Array [
+    +   "screen workspace: queue (S48): steps failed: expect(locator).toContainText(expected) failed | Locator: getByTestId('queue-table') | Expected substring: \"CANARY-V-47b6c1a0-daf7-432b-8c4c-cb0e97ca7129\" | Timeout: 5000ms | Error: element(s) not found | Call log: | - Expect \"toContainText\" getByTestId('queue-table') with timeout 5000ms | - waiting for getByTestId('queue-table') | - waiting for \"http://127.0.0.1:61516/?code=722e599d-e849-4aaa-a72e-759c034a7ee0&state=K_HL-vOyny8ufL_jn4ao4A.L3dvcmtzcGFjZT90eXBlPWNhbmFyeQ\" navigation to finish... | - navigated to \"http://127.0.0.1:61516/?code=722e599d-e849-4aaa-a72e-759c034a7ee0&state=K_HL-vOyny8ufL_jn4ao4A.L3dvcmtzcGFjZT90eXBlPWNhbmFyeQ\" | ",
+    + ]
+      154 | test("CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green", async ({ page }) => {
+      155 |   const { violations } = await run(page, "remove op")
+    > 156 |   expect(violations).toEqual([])
+          |                      ^
+      157 | })
+      158 |
+      159 | test("CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset", () => {
+        at C:\Users\vknav\multica_workspaces\ticket-4c6f7183f414\tick-1372-ea948013cd8c\workdir\TicketingSystem\console\e2e\canary\canary.spec.ts:156:22
+    Error Context: test-results\canary-canary-CI-C5-canary-08b7f-h-with-no-value-stays-green-canary\error-context.md
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\canary-canary-CI-C5-canary-08b7f-h-with-no-value-stays-green-canary\trace.zip
+    Usage:
+        npx playwright show-trace test-results\canary-canary-CI-C5-canary-08b7f-h-with-no-value-stays-green-canary\trace.zip
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+  1 failed
+    [canary] › e2e\canary\canary.spec.ts:154:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green 
+  23 passed (15.0m)
+FAIL AC4 canary walk
+s49: FAIL
+EXIT=1
+
+== AC4 rerun (the run above failed N2 on a 5 s step timeout with two stacks on the host; no CANARY-M found)
+Running 24 tests using 2 workers
+  ok  1 [canary] › e2e\canary\gaps.spec.ts:30:3 › leak: direct (3.6s)
+  ok  3 [canary] › e2e\canary\gaps.spec.ts:30:3 › leak: redirect (4.7s)
+  ok  4 [canary] › e2e\canary\gaps.spec.ts:30:3 › leak: reset (2.7s)
+  ok  5 [canary] › e2e\canary\gaps.spec.ts:39:3 › failed /history on portal: request view (S47) (15.6s)
+  ok  6 [canary] › e2e\canary\gaps.spec.ts:39:3 › failed /comments on portal: request view (S47) (15.8s)
+  ok  7 [canary] › e2e\canary\gaps.spec.ts:72:3 › download: cut (11.1s)
+  ok  8 [canary] › e2e\canary\gaps.spec.ts:72:3 › download: binary (2.9s)
+  ok  9 [canary] › e2e\canary\gaps.spec.ts:72:3 › download: gzip (2.2s)
+  ok  2 [canary] › e2e\canary\canary.spec.ts:38:1 › CI-C5 canary: the masked role's walk is green (1.1m)
+  ok 10 [canary] › e2e\canary\canary.spec.ts:43:1 › CI-C5 canary red path: mask removed turns the walk red (50.2s)
+  ok 11 [canary] › e2e\canary\canary.spec.ts:51:1 › CI-C5 canary red path: mask removed turns every registered screen red (47.5s)
+  ok 12 [canary] › e2e\canary\canary.spec.ts:61:1 › CI-C5 canary red path: record not loaded turns the walk red (1.8m)
+  ok 13 [canary] › e2e\canary\canary.spec.ts:67:1 › CI-C5 canary red path: a failed record call alone turns the walk red (1.1m)
+  ok 14 [canary] › e2e\canary\canary.spec.ts:78:1 › CI-C5 canary: the production bundle has no test-only route, and the check is red on the canary build (84ms)
+  ok 15 [canary] › e2e\canary\canary.spec.ts:88:1 › CI-C5 canary: every console route has a canary screen or a reason (16ms)
+  ok 16 [canary] › e2e\canary\canary.spec.ts:94:1 › CI-C5 canary red path: a route added without a canary screen turns the audit red (18ms)
+  ok 17 [canary] › e2e\canary\canary.spec.ts:131:1 › CI-C5 canary: a download is unpacked (gzip, zip, xlsx) before the leak check, and an undecodable one is unread (65ms)
+  ok 18 [canary] › e2e\canary\canary.spec.ts:145:1 › CI-C5 canary: the walk catches every encoding of CANARY-M (22ms)
+  ok 19 [canary] › e2e\canary\canary.spec.ts:154:1 › CI-C5 canary (N2): an audit `remove` op on the masked path with no value stays green (50.7s)
+  ok 20 [canary] › e2e\canary\canary.spec.ts:159:1 › CI-C5 canary (N3): the walk catches CANARY-M inside a JWT-like segment at any byte offset (66ms)
+  ok 21 [canary] › e2e\canary\canary.spec.ts:171:1 › CI-C5 canary (N4): a response body that cannot be read is a violation unless the status is 3xx (22ms)
+  ok 22 [canary] › e2e\canary\canary.spec.ts:178:1 › CI-C5 canary (N4): a response whose fetch failed is a violation through checkScreen (1.6m)
+  ok 23 [canary] › e2e\canary\canary.spec.ts:183:1 › CI-C5 canary (N4): a response reached by a redirect is read, so CANARY-M behind it is caught (1.5m)
+  ok 24 [canary] › e2e\canary\canary.spec.ts:188:1 › CI-C5 canary: mask removed turns the submitted raise form red (the POST /records response is read) (1.1m)
+  Slow test file: [canary] › e2e\canary\canary.spec.ts (10.7m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  24 passed (11.4m)
+EXIT=0
