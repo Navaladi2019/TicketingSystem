@@ -38,11 +38,15 @@ const (
 type inventory struct {
 	Major    int `json:"major"`
 	Workflow struct {
-		Formats      []string            `json:"formats"`
-		TriggerOn    []string            `json:"trigger_on"`
-		StepTypes    []string            `json:"step_types"`
-		ConditionOps []string            `json:"condition_ops"`
-		StepFields   map[string][]string `json:"step_fields"`
+		Formats   []string `json:"formats"`
+		TriggerOn []string `json:"trigger_on"`
+		// TriggerFields are the trigger's members; WhenNodes the keys of a
+		// when node (ADR-019 D7, D10, D11).
+		TriggerFields []string            `json:"trigger_fields"`
+		WhenNodes     []string            `json:"when_nodes"`
+		StepTypes     []string            `json:"step_types"`
+		ConditionOps  []string            `json:"condition_ops"`
+		StepFields    map[string][]string `json:"step_fields"`
 	} `json:"workflow"`
 	TypeDefinition struct {
 		Keywords   []string `json:"keywords"`
@@ -119,6 +123,8 @@ func (inv inventory) items() itemSet {
 	w := inv.Workflow
 	s.add("workflow.formats", w.Formats...)
 	s.add("workflow.trigger_on", w.TriggerOn...)
+	s.add("workflow.trigger_fields", w.TriggerFields...)
+	s.add("workflow.when_nodes", w.WhenNodes...)
 	s.add("workflow.step_types", w.StepTypes...)
 	s.add("workflow.condition_ops", w.ConditionOps...)
 	for typ, fields := range w.StepFields {
@@ -163,7 +169,7 @@ func node(raw json.RawMessage) schemaNode {
 }
 
 // workflowSurface lists the items schema.json offers: the format const, the
-// trigger.on enum, the step type enum, the condition op enum and each
+// trigger.on enum, the trigger's property names, the when node keys, the step type enum, the condition op enum and each
 // <type>_step definition's property names. A step type with no <type>_step
 // definition is an error: the schema would accept a type it cannot shape.
 func workflowSurface(schema []byte) (itemSet, error) {
@@ -175,7 +181,14 @@ func workflowSurface(schema []byte) (itemSet, error) {
 	if f := node(root.Properties["format"]).Const; f != "" {
 		s.add("workflow.formats", f)
 	}
-	s.add("workflow.trigger_on", node(node(root.Properties["trigger"]).Properties["on"]).Enum...)
+	trigger := node(root.Properties["trigger"])
+	s.add("workflow.trigger_on", node(trigger.Properties["on"]).Enum...)
+	for f := range trigger.Properties {
+		s.add("workflow.trigger_fields", f)
+	}
+	for k := range node(root.Defs["when"]).Properties {
+		s.add("workflow.when_nodes", k)
+	}
 	types := node(node(root.Defs["step"]).Properties["type"]).Enum
 	s.add("workflow.step_types", types...)
 	s.add("workflow.condition_ops", node(node(root.Defs["condition"]).Properties["op"]).Enum...)
@@ -313,11 +326,9 @@ func workflowFixture(name string, b []byte) fixtureResult {
 		r.problem = problemText(err)
 	}
 	var doc struct {
-		Format  string `json:"format"`
-		Trigger struct {
-			On string `json:"on"`
-		} `json:"trigger"`
-		Steps []map[string]json.RawMessage `json:"steps"`
+		Format  string                       `json:"format"`
+		Trigger map[string]json.RawMessage   `json:"trigger"`
+		Steps   []map[string]json.RawMessage `json:"steps"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
 		if r.problem == "" {
@@ -326,7 +337,15 @@ func workflowFixture(name string, b []byte) fixtureResult {
 		return r
 	}
 	r.uses.add("workflow.formats", doc.Format)
-	r.uses.add("workflow.trigger_on", doc.Trigger.On)
+	var on string
+	_ = json.Unmarshal(doc.Trigger["on"], &on)
+	r.uses.add("workflow.trigger_on", on)
+	for f := range doc.Trigger {
+		r.uses.add("workflow.trigger_fields", f)
+	}
+	if w, ok := doc.Trigger["when"]; ok {
+		whenUses(r.uses, w)
+	}
 	for _, step := range doc.Steps {
 		var typ string
 		_ = json.Unmarshal(step["type"], &typ)
@@ -344,6 +363,31 @@ func workflowFixture(name string, b []byte) fixtureResult {
 		}
 	}
 	return r
+}
+
+// whenUses adds the node keys of a when tree and the ops of its leaves.
+func whenUses(s itemSet, raw json.RawMessage) {
+	var n map[string]json.RawMessage
+	if json.Unmarshal(raw, &n) != nil {
+		return
+	}
+	for k, v := range n {
+		s.add("workflow.when_nodes", k)
+		switch k {
+		case "all", "any":
+			var children []json.RawMessage
+			_ = json.Unmarshal(v, &children)
+			for _, c := range children {
+				whenUses(s, c)
+			}
+		case "not":
+			whenUses(s, v)
+		case "field":
+			var leaf map[string]json.RawMessage
+			_ = json.Unmarshal(v, &leaf)
+			addOp(s, leaf["op"])
+		}
+	}
 }
 
 func addOp(s itemSet, raw json.RawMessage) {
@@ -483,6 +527,12 @@ func stillAccepted(inv inventory, fixtures []fixtureResult) []string {
 	for _, t := range inv.Workflow.StepTypes {
 		own("workflow.step_types", "workflow", t)
 	}
+	// Every trigger has its own fixture, and so does when: it is a language
+	// of its own (ADR-019 D7), not one more member.
+	for _, on := range inv.Workflow.TriggerOn {
+		own("workflow.trigger_on", "workflow", on)
+	}
+	own("workflow.trigger_fields", "workflow", "when")
 	for _, k := range inv.TypeDefinition.Keywords {
 		own("type_definition.keywords", "typedef", k)
 	}
