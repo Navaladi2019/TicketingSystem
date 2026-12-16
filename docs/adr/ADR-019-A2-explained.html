@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 amendment A2 explained: work on hold, workload, and skipping finished tickets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">PROPOSED · 2026-12-16</span> <span class="src">ADR-019-A2 · issue TICK-1592 · amends ADR-019 and ADR-019-A1</span>
+<h1>Work on hold, fair workload, and closing an account with a million old tickets</h1>
+<blockquote><strong>The decision.</strong> Administrators list which states mean "finished" and which mean "on hold". New tickets go to the person with the fewest tickets they can work on now. When a rule asks "is anything unfinished here?", the system goes straight to the unfinished tickets instead of reading the finished ones too.</blockquote>
+<blockquote><strong>Status: proposed, in two parts that can go ahead separately.</strong>
+<br><strong>Part 1, rules that look through links, waits for two things:</strong> the owner choosing option A, "build everything" (section 7), and a speed test that hasn't been run. A link is a connection between two records, such as a ticket and the organization it belongs to.
+<br><strong>Parts 2 and 3, work on hold and workload,</strong> wait for neither.
+<br>All three need the earlier amendment (A1, fair assignment) to be accepted first.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Give new tickets to the person who really has the least to do, and let a customer with years of old tickets still use rules such as "close the account only if nothing is unfinished".</td></tr>
+<tr><td><strong>Today</strong></td><td>None of the rules described here are built yet. Simple connections between records do exist. In the current design an administrator makes one list of "open" states. A ticket on hold doesn't fit it: the work isn't over, but nobody can do it today. And a rule (a check an administrator sets up, which must pass before an action is allowed) that looks at connected tickets reads the finished ones too and gives up after 1,000. The account of a customer organization with a million closed tickets could never be closed, even with nothing left to do.</td></tr>
+<tr><td><strong>What's new</strong></td><td>Two lists instead of one: "finished" and "on hold". Everything else is active work. And each connection between two records carries a small mark when the record at one end is finished, so the system can skip it without opening it.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>Administrators fill in the lists; our ready-made ticket types come with a suggestion. A "least busy" rule can't be published while the finished list is empty. Nobody has to change anything that exists today.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Someone who puts many tickets on hold looks idle and gets more. Finishing a ticket does a little more work, and we haven't measured how much. Section 6 lists the rest.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Mid-way: if option A is chosen, the speed test shows that checking an organization with 1,000,000 closed tickets, and finishing a ticket, take under 50 milliseconds (thousandths of a second) in 95 of 100 tries. At the end: put a ticket on hold, and its owner looks less busy but the account still can't be closed. With 1,000,000 closed tickets and none unfinished, closing the account works. Reopen one, and it is refused.</td></tr>
+</table>
+
+<h2>2. What a ticket on hold counts as</h2>
+<table>
+<tr><th>The ticket is</th><th>Does it stop the account being closed?</th><th>Does it count as work for its owner?</th></tr>
+<tr><td>Finished</td><td>No</td><td>No</td></tr>
+<tr><td>On hold</td><td><strong>Yes</strong></td><td><strong>No</strong></td></tr>
+<tr><td>In any other state</td><td>Yes</td><td>Yes</td></tr>
+</table>
+<p>A state nobody put on a list counts as active work. So a forgotten state can make someone look busier, or refuse a closing, but it never lets an account close by mistake.</p>
+<p>A ticket wakes when someone changes its state, or on a date the administrator set up. It stays with the same person, even if they are away, and counts as their work again.</p>
+
+<h2>3. How busy someone is</h2>
+<p>In the first version this is a plain count: how many tickets of the same kind they can work on now. A highest number of tickets per person, shifts, and heavier weight for urgent tickets can all be added later without rebuilding what we build first.</p>
+<p>The highest number per person is the first candidate. It isn't in the first version because half of it is missing: when everyone is full, something must hand out the waiting tickets as soon as someone finishes one.</p>
+
+<h2>4. Skipping what is finished</h2>
+<figure>
+<svg viewBox="0 0 720 240" role="img" aria-label="A rule asks whether an organization has an unfinished ticket. Connections marked finished are skipped without opening the ticket. Connections without a mark are opened and checked. Up to 1,000 of those give an exact answer; more than 1,000 means too many, and the action is refused.">
+<g font-size="12" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="90" width="150" height="56" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85" y="114">"Is any ticket</text><text x="85" y="131">unfinished?"</text>
+<rect x="250" y="24" width="180" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="340" y="48">Marked "finished"</text><text x="340" y="65" fill="#59636e">skipped, not opened</text>
+<rect x="250" y="156" width="180" height="56" rx="8" fill="#f6f8fa" stroke="#0969da"/><text x="340" y="180">No mark</text><text x="340" y="197" fill="#59636e">opened and checked</text>
+<rect x="540" y="90" width="170" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="625" y="123">Exact answer</text>
+<rect x="540" y="170" width="170" height="56" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="625" y="194">"Too many"</text><text x="625" y="211" fill="#59636e">refused, not guessed</text>
+<text x="462" y="140">up to 1,000</text><text x="486" y="216">over 1,000</text></g>
+<g stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"><line x1="160" y1="108" x2="248" y2="60"/><line x1="160" y1="128" x2="248" y2="178"/><line x1="430" y1="174" x2="538" y2="124"/><line x1="430" y1="194" x2="538" y2="198"/></g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+</svg>
+<figcaption>Only connections without a mark count towards the limit of 1,000.</figcaption>
+</figure>
+<p><strong>The mark is either right or missing.</strong> When a ticket is reopened, its marks are removed in the same step, and if another save is changing one at that moment, the database waits for that save to end. When a connection is added, or when the background job adds marks to older connections, a mark that can't be added at once, because someone is saving that ticket, is left out, and the system opens the ticket and looks. The mark is added when the ticket next finishes or the job runs again. So a missing mark can make an answer slower or cause a refusal, but never makes an unfinished ticket look finished.</p>
+<table>
+<tr><th>The organization has</th><th>Current design</th><th>With this change</th></tr>
+<tr><td>1,000,000 closed tickets, none unfinished</td><td class="bad">Refused, though nothing is left to do</td><td class="good">Can be closed</td></tr>
+<tr><td>1,000,000 closed, one unfinished</td><td>Refused</td><td>Refused, correctly</td></tr>
+<tr><td>Over 1,000 unfinished</td><td>Refused</td><td>Refused, correctly</td></tr>
+</table>
+<p><strong>What it doesn't help with:</strong> rules that include finished tickets, such as "no ticket was ever above 1 lakh". Those still stop at 1,000.</p>
+<p><strong>Tickets a person isn't allowed to see</strong> are left out, as before. So "nothing is unfinished" can pass for someone who can't see the only unfinished ticket. When an administrator publishes such a rule, the system warns them but doesn't stop them.</p>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Rejected, and why</th></tr>
+<tr><td>Tickets on hold</td><td><span class="good">Two lists</span></td><td><span class="bad">One list.</span> It can't say "not finished" and "not work for today" together.</td></tr>
+<tr><td>What to note on a connection</td><td><span class="good">Only "finished"</span></td><td><span class="bad">The current state at all times.</span> In the database specialist's test it rewrote 50,000 rows where this rewrites 20,000.</td></tr>
+<tr><td>Where to keep it</td><td><span class="good">On the connection</span></td><td><span class="bad">A running count on each organization.</span> Every ticket of one organization would wait in line to update it. <span class="bad">A separate list of unfinished tickets.</span> If one were ever missing, the account would wrongly be closed.</td></tr>
+<tr><td>The limit of 1,000</td><td><span class="good">Keep it, but don't count finished tickets</span></td><td><span class="bad">Raise it.</span> Reading 20,000 connections already took 114 milliseconds, over our limit of 50.</td></tr>
+<tr><td>Adding a state to the "finished" list while people work</td><td><span class="good">A background job adds the marks and steps around anything in use</span></td><td><span class="bad">Let it wait its turn.</span> In a test the job and a person's action blocked each other, and the person's action was the one stopped.</td></tr>
+</table>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Why we accept it</th><th>When we look again</th></tr>
+<tr><td>Someone with many tickets on hold looks idle and gets more</td><td>They can't work on those tickets now. A highest number per person can follow.</td><td>A customer reports it</td></tr>
+<tr><td>A ticket reopened at the very moment an account is closed can be missed</td><td>The check was right when it was made. The current design has the same gap.</td><td>An action that can't be undone depends on such a check</td></tr>
+<tr><td>Some records are still refused when more than 1,000 of their connections have no mark</td><td>It is refused, never wrongly allowed. One cause is records that each have over 100 connections themselves. For the other, marks left out because a record was in use, support can run the background job again.</td><td>A customer reports it</td></tr>
+<tr><td>Two people who each remove a connection to the other's record at the same moment can block each other</td><td>The database stops one of them, who gets an error and can try again. No data is wrong.</td><td>It shows up in production</td></tr>
+<tr><td>Someone who can add thousands of connections to a record could work out how many hidden tickets in a given state it has</td><td>The security reviewer rates it low. It never shows which tickets, and never reaches another customer.</td><td>The limits are lowered, or a customer treats that number as confidential</td></tr>
+</table>
+
+<h2>7. How it ships</h2>
+<table>
+<tr><th>The owner's choice on TICK-1583</th><th>What happens here</th></tr>
+<tr><td><strong>A. Build everything</strong></td><td>Parts 2 and 3 go ahead. The speed test for part 1 is run: about 3 hours on the test machine. Work on links starts only if it passes.</td></tr>
+<tr><td><strong>B. Postpone links</strong></td><td>Parts 2 and 3 go ahead. Part 1 is kept as written, and no speed test is run.</td></tr>
+<tr><td><strong>C. Drop the shared model</strong> (the one description of a customer's records, actions and rules that all of this builds on)</td><td>This amendment is withdrawn.</td></tr>
+</table>
+<p>Nothing here is in use yet, so no customer has to change over. Connections that exist today have no marks at first, and the background job adds them after an administrator first publishes a "finished" list. Until it ends, a very large organization can still be refused. We haven't measured how long it takes.</p>
+
+<h2>8. Evidence</h2>
+<ul>
+<li><strong>Marks stay right:</strong> several people changing, linking and closing the same tickets at once left no wrong mark in any run. With one protection switched off on purpose, a wrong mark appeared 3 times out of 3, so that test does catch the fault.</li>
+<li><strong>The background job:</strong> when it waited its turn, it and a person's action blocked each other 3 times out of 3. Stepping around rows in use, 0 out of 9.</li>
+<li><strong>Keeping customers apart:</strong> the security reviewer tested two customers with identical record numbers and found no way from one to the other. One protection can fail silently, so part 1 can't ship until a test for exactly that passes.</li>
+<li><strong>Not tested: speed.</strong> The tests above used small databases and checked correctness only. The speed test is described in the annex to the decision record.</li>
+<li><strong>Reviews:</strong> the technical architect and the security reviewer approve. The database specialist asked for one more sentence, which is in.</li>
+</ul>
+</main></body></html>
