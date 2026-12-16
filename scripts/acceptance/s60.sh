@@ -6,7 +6,9 @@
 #   AC1-AC5  console/e2e/category-stack.spec.ts in Chromium with the HAR, storage and axe guards; screenshots into
 #            docs/acceptance/S60/evidence
 #   isolation  tenant B's user gets 404 for the type and no form (in the same spec)
-#   AC5      the CI-C5 canary walk of the same forms (console `canary` project; stub stack)
+#   AC5      the CI-C5 canary walk of the same forms (console `canary` project; stub stack). One worker: with two, the
+#            sign-in alone outlasted the walk's 5 s waits on a host that also runs the stack
+#   AC6      not here: scripts/acceptance/s60-widget.sh
 #
 # Usage, from the repository root, with a fresh stack up (scripts/acceptance/fresh-stack.sh) whose nava-core embeds this
 # branch's console:  sh scripts/acceptance/s60.sh | tee docs/acceptance/S60/fresh-stack-run.txt
@@ -33,6 +35,6 @@ else
 fi
 
 echo "== AC5: the canary walk (CI-C5)"
-if (cd console && npx vite build >/dev/null && npx vite build --mode canary >/dev/null && npx playwright test --project canary --reporter=list); then pass "canary walk green"; else fail "canary walk"; fi
+if (cd console && npx vite build >/dev/null && npx vite build --mode canary >/dev/null && npx playwright test --project canary --workers=1 --reporter=list); then pass "canary walk green"; else fail "canary walk"; fi
 
 [ "$bad" = 0 ] && echo "s60: PASS" || { echo "s60: FAIL"; exit 1; }
