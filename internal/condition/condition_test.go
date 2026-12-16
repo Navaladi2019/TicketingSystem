@@ -2,6 +2,7 @@ package condition
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -216,8 +217,8 @@ func TestJSONRoundTrip(t *testing.T) {
 	}
 	var bad Node
 	err = json.Unmarshal([]byte(`{"cmp":1}`), &bad)
-	pe, ok := err.(*Error)
-	if !ok || !reflect.DeepEqual(pe.Pointers, []string{"/cmp"}) {
+	var pe *Error
+	if !errors.As(err, &pe) || !reflect.DeepEqual(pe.Pointers, []string{"/cmp"}) {
 		t.Fatalf("Unmarshal error = %v, want *Error at /cmp", err)
 	}
 }
