@@ -23,7 +23,15 @@
 <p><strong>Always start it with <code>--env production</code>, never <code>compose</code>.</strong> <code>compose</code> is the development stack's environment. It allows 4 history shards, and the first start stores that number for good (ADR-020 R2).</p>
 <pre><code class="language-sh">temporal-server --config /etc/temporal/config --env production --bootstrap
 </code></pre>
-<p>The image already passes <code>--config</code>, so a container needs only <code>--env production --bootstrap</code>. <code>--bootstrap</code> registers the <code>nava</code> namespace and is safe to repeat. Create the two databases' schema first, with the image's <code>setup-schema.sh</code>.</p>
+<p>The image already passes <code>--config</code>, so a container needs only <code>--env production --bootstrap</code>. <code>--bootstrap</code> registers the <code>nava</code> namespace and is safe to repeat.</p>
+<p><strong>Run exactly one server process.</strong> This configuration doesn't support two on the same databases: they can't find each other, so each takes all 512 history shards and they keep taking them from one another. For an upgrade or a restart, stop the old process before you start the new one.</p>
+<h2 id="before-the-first-start-the-schema">Before the first start: the schema</h2>
+<p>Create the role <code>temporal</code> and the databases <code>temporal</code> and <code>temporal_visibility</code>, both owned by that role. Then run the image's <code>setup-schema.sh</code> once. It replaces the image's entrypoint:</p>
+<pre><code class="language-sh">docker run --rm --entrypoint /bin/sh \
+  -e PG_HOST=db.example -e PG_PORT=5432 -e PG_USER=temporal -e TEMPORAL_DB_PASSWORD \
+  nava/temporal-server:&lt;tag&gt; /usr/local/bin/setup-schema.sh
+</code></pre>
+<p>The script reads <code>PG_HOST</code> (default <code>postgres</code>), <code>PG_PORT</code> (default <code>5432</code>) and <code>PG_USER</code> (default <code>temporal</code>), not <code>NAVA_TEMPORAL_DB_ADDR</code>. <code>TEMPORAL_DB_PASSWORD</code> is required; <code>-e</code> without a value passes it on from your shell. Running the script again is safe.</p>
 <h2 id="variables">Variables</h2>
 <table>
 <thead>
@@ -79,10 +87,10 @@
 <li><strong>After that, 512 is permanent.</strong> Another number means a second Temporal and moving the customers to it.</li>
 </ul>
 <h2 id="choosing-the-connection-limits">Choosing the connection limits</h2>
-<p>One server process runs four services, and each opens its own connections to both databases:</p>
-<pre><code>connections per server process = 4 × (NAVA_TEMPORAL_DB_MAX_CONNS + NAVA_TEMPORAL_VISIBILITY_DB_MAX_CONNS)
+<p>The one server process runs four services, and each opens its own connections to both databases:</p>
+<pre><code>Temporal&#x27;s connections = 4 × (NAVA_TEMPORAL_DB_MAX_CONNS + NAVA_TEMPORAL_VISIBILITY_DB_MAX_CONNS)
 </code></pre>
-<p>Multiply that by the number of server processes and add every other line of <a href="../../../docs/budgets.md#connection-sizing">Connection sizing</a>. The sum must fit in PostgreSQL's <code>max_connections</code> minus its reserved connections (<code>superuser_reserved_connections</code>, and <code>reserved_connections</code> if set).</p>
+<p>Add every other line of <a href="../../../docs/budgets.md#connection-sizing">Connection sizing</a>. The sum must fit in PostgreSQL's <code>max_connections</code> minus its reserved connections (<code>superuser_reserved_connections</code>, and <code>reserved_connections</code> if set).</p>
 <p><strong>The server doesn't check this total.</strong> It only checks that each limit is 1 or more. If the total is too high, PostgreSQL refuses connections under load, to any service.</p>
 <p>For example, limits of 20 and 10 allow 4 × 30 = 120 connections. Those are the development stack's values, chosen for 4 shards. They are not a recommendation for 512.</p>
 <h2 id="when-it-refuses-to-start">When it refuses to start</h2>
@@ -129,7 +137,7 @@
 <section class="backlinks"><h2>Also named by</h2>
 <h3>ADR ADR-020</h3><ul><li><a href="../adr/adr-020.html">ADR-020: 512 Temporal history shards</a></li><li><a href="../adr/adr-021.html">ADR-021: customer pods, and moving a customer between them</a></li><li><a href="../system/temporal-server.html">temporal-server</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 22f0f5c5abd5 (2026-12-16)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 8aebd3b9aff7 (2026-12-16)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

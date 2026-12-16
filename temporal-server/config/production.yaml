@@ -51,6 +51,9 @@ persistence:
 global:
   membership:
     maxJoinDuration: 30s
+    # One server process only: on loopback, a second one on the same databases
+    # never finds the first, and the two keep taking all shards from each other.
+    # Stop the old process before starting the new one.
     broadcastAddress: "127.0.0.1"
   tls:
     # Internode has its own CA and certificate: its ports have no Authorizer,
