@@ -1,8 +1,19 @@
 # SP-2: rule speed at 800,000 records
 
-**In one line:** link conditions on ordinary records and the date sweep are fast enough; `round_robin` on one shared cursor, `least_open` in a large tenant and conditions on a record with 10,000 links are not.
+**Outcome: FAIL, accepted by the owner, 2026-12-16 (option B).** Both runs missed the 50 ms limit. No FAIL row is removed or rescored.
 
-**Verdict: FAIL** (TICK-1583, ADR-019 R2, `AR-TICK-1558-02`). Cells over 50 ms: `round_robin` (both tenants), `least_open` with all three teams (large tenant), and all eight cells from the 10,000-link record. The other 21 scored cells pass. The sweep passes.
+| Part | Outcome | Second run, p95 |
+|---|---|---|
+| `least_open` in small teams | **The misses are accepted** | Team of 10: 64.6 ms large tenant, 65.9 ms small. Team of 50: 54.3 ms large tenant |
+| Links | **Postponed with S83 and S84; the total limit is not decided** | Reading 5,000 links: 39.7 ms, PASS, with one repeat of three at 51.6 ms. 10,000: 59.9 ms, FAIL. 20,000: 114.0 ms, FAIL |
+
+**Basis:** option B on TICK-1583 was "postpone links", and said that choosing it also accepts about 65 ms for small teams. The owner replied "postpone links".
+
+**Not measured:** a record with 10,000 mostly hidden links under a limit of 5,000. Five of those eight cells failed with the limit at 20,000.
+
+**The first run in one line:** link conditions on ordinary records and the date sweep are fast enough; `round_robin` on one shared cursor, `least_open` in a large tenant and conditions on a record with 10,000 links are not.
+
+**First run's verdict: FAIL** (TICK-1583, ADR-019 R2, `AR-TICK-1558-02`). Cells over 50 ms: `round_robin` (both tenants), `least_open` with all three teams (large tenant), and all eight cells from the 10,000-link record. The other 21 scored cells pass. The sweep passes.
 
 > **This is the first run.** [ADR-019-A1](https://github.com/Navaladi2019/TicketingSystem/pull/1315) changed the design because of it. The [second run](#second-run) measured that design: also **FAIL**, 10 of 34 cells, but a limit of 5,000 links passes. These rows stay.
 
@@ -16,7 +27,9 @@
 | 10,000 links, `count` | 346 to 699 ms | Work. It reads all 10,000 links and their records: 40,000 to 70,000 pages | Stop at the number the condition compares with, 1 client | 8 to 11 ms (was 41 to 80) |
 | 10,000 links, `exists` | 81 to 90 ms | Queueing. All 8 clients lock the same record. The same test on a record with **no** hub takes 62 ms | No change, 1 client | 8 to 10 ms |
 
-## Decisions needed
+## Decisions needed after the first run
+
+ADR-019-A1 settles these; the list stays as it was written.
 
 1. **`round_robin`:** recommended: keep D9 and state a limit of about 100 assignments a second per rule. The claim transaction gains little, costs a table and a commit, and still misses in the large tenant.
 2. **`least_open`:** recommended: `assignee_open_count (tenant_id, principal_id, open_count)`, updated as the last statement before commit. It replaces the index `records_assignee_state` that this spike had to add. **Cost:** every write that changes an assignee or opens or closes a record must update it, and changing which states count as open needs a recount. Each extra writer is a place for it to drift. The 10-person team at 47 ms is close to the limit.
@@ -146,7 +159,7 @@ Reproduce: `sh bench/adr019-sp2/run.sh setup seed check sweep cells rr50 publish
 
 ## Second run
 
-**Verdict: FAIL, 10 of 34 scored cells.** 2026-12-16, commit `657cd7a9d`, 800,000 records, the cells of ADR-019-A1, "Second SP-2 run: what must pass". The laptop stayed on mains and no transaction failed.
+**Verdict: FAIL, 10 of 34 scored cells** ([outcome](#sp-2-rule-speed-at-800000-records)). 2026-12-16, commit `657cd7a9d`, 800,000 records, the cells of ADR-019-A1, "Second SP-2 run: what must pass". The laptop stayed on mains and no transaction failed.
 
 | Question | Result |
 |---|---|
@@ -241,6 +254,7 @@ Links: 1 client, 3 s of warm-up, 10 s a repeat. Assignment: 8 clients, 10 s and 
 **Fixed before the run:**
 - **Scored order of writes:** the record update, with its count trigger, then audit, key and outbox, as the write pipeline does it. The count rows stay locked through those statements. The same step with the record update last is also measured, **reported only**.
 - **Total links a person or an AI may read:** 5,000, 10,000 and 20,000. A refusal past the limit is cheap, because links are counted before any record is read. So each limit also gets a cell that reads **exactly** that many links and answers. A limit passes only if both cells do, and the limit becomes the largest that passes.
+- **Only links of the type the condition names are read,** and only they count towards a limit.
 - **To notice the limit, one link more than it is read:** 1,001 per level, and the limit plus 1 in total. No record is read for it.
 - **Reader's filter:** requester, assignee or one of three groups, in the form `internal/authz/plan.go` renders. A policy with regions or shares costs more and isn't measured.
 - **The large tenant gets about 63,000 more links** for these cells, and 5% of people are switched off.

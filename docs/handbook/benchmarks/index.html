@@ -710,6 +710,83 @@
 </tr>
 </tbody>
 </table>
+<h3 id="rule-steps-links-and-the-date-sweep-adr-019-sp-2">Rule steps, links and the date sweep (ADR-019, SP-2)</h3>
+<table>
+<thead>
+<tr>
+<th>Budget</th>
+<th>Threshold</th>
+<th>Latest result</th>
+<th>Verdict</th>
+<th>Date</th>
+<th>Commit</th>
+<th>Host class</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rule step: fixed assignment, and link conditions on an ordinary record</td>
+<td>≤ 50 ms p95, median of three repeats, both tenants</td>
+<td>22 to 33 ms, large and small tenant. SQL only: no Go code and no network time</td>
+<td><strong>met</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#scored-cells">source</a></td>
+</tr>
+<tr>
+<td>Rule step: round_robin</td>
+<td>≤ 50 ms p95, median of three repeats, both tenants</td>
+<td>A rule per client: 37 ms large, 24 ms small. All 8 clients on one rule: 136 and 121 ms (first run 149 and 109). One rule handles about 100 assignments a second: its cursor stays locked until the commit</td>
+<td><strong>known miss</strong></td>
+<td>2026-12-16</td>
+<td><code>657cd7a9d</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock mostly 46 to 88%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#second-run">source</a> · <a href="../../../docs/security/accepted-risks.md">AR-TICK-1558-02: one shared rule is measured and reported, not scored, in ADR-019-A1; a rule per client meets the limit</a></td>
+</tr>
+<tr>
+<td>Rule step: least_open, teams of 10, 50 and 200</td>
+<td>≤ 50 ms p95, median of three repeats, both tenants</td>
+<td>With kept counts: large tenant 65 / 54 / 36 ms, small 66 / 48 / 47 ms. First run, counting live: 69 / 66 / 84 and 36 / 40 / 43 ms. The misses are the team of 10 in both tenants and the team of 50 in the large one: assignments queue for the least busy person</td>
+<td><strong>known miss</strong></td>
+<td>2026-12-16</td>
+<td><code>657cd7a9d</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock mostly 46 to 88%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#second-run">source</a> · <a href="../../../docs/security/accepted-risks.md">AR-TICK-1558-02: accepted by the owner, 2026-12-16 (option B, TICK-1583)</a></td>
+</tr>
+<tr>
+<td>Rule step: link conditions from a record with 10,000 links</td>
+<td>≤ 50 ms p95, median of three repeats</td>
+<td>Capped at 1,000 links a level, 1 client: 11 to 14 ms. First run, no cap, 8 clients: exists 81 to 90 ms, count 346 to 699 ms. Links are postponed with S83 and S84. Past 1,000 links the answer is "too many"</td>
+<td><strong>met</strong></td>
+<td>2026-12-16</td>
+<td><code>657cd7a9d</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock mostly 46 to 88%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#second-run">source</a></td>
+</tr>
+<tr>
+<td>Condition asked by a person or an AI: total links read</td>
+<td>≤ 50 ms p95, median of three repeats, 1 client</td>
+<td>5,000 links 40 ms, 10,000 links 60 ms, 20,000 links 114 ms. Links are postponed with S83 and S84; the total limit is not decided. 5,000 is the largest of the three that passes, with one of its three repeats at 52 ms</td>
+<td><strong>warn</strong></td>
+<td>2026-12-16</td>
+<td><code>657cd7a9d</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock mostly 46 to 88%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#second-run">source</a></td>
+</tr>
+<tr>
+<td>Date sweep: 10,000 due records in a day, one worker</td>
+<td>50 minutes</td>
+<td>68 s (side table), 82 s (promoted column). No workflow runs are started</td>
+<td><strong>met</strong></td>
+<td>2026-12-16</td>
+<td><code>55aef8ee8</code></td>
+<td>Reference host (laptop, Intel i7-1260P, Docker on WSL2, 16 vCPU), noisy: owner's nava stack and desktop apps running, CPU clock 58 to 82%</td>
+<td><a href="../../../docs/adr/ADR-019/spikes/sp2/README.md#reported-not-scored">source</a></td>
+</tr>
+</tbody>
+</table>
 <h2 id="where-each-number-comes-from">Where each number comes from</h2>
 <table>
 <thead>
@@ -863,6 +940,36 @@
 <td>D2 lookup (<code>SELECT ... FROM embedding_client JOIN embedding_client_registry WHERE client_id = $1</code> in <code>InTenantTx</code>), p95</td>
 <td>Backend</td>
 </tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>fixed</code>, and <code>linked</code> exists or count on an ordinary record</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>round_robin</code></td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>least_open</code>, teams of 10, 50 and 200</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td><code>ApplyStep</code>, <code>linked</code> from a record with 10,000 links</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td>A condition asked by a person or an AI, by total links read</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
+<tr>
+<td>Rule steps, links and the date sweep</td>
+<td>A sweep day of 10,000 due records, one worker</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
+</tr>
 </tbody>
 </table>
 </article>
@@ -876,7 +983,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 9459336e1464 (2026-12-16)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ e131f3752395 (2026-12-16)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
