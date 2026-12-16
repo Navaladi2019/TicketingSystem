@@ -1982,7 +1982,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-03 (R1, the move job reads a tenant in two pods)</td>
 <td>🟠 Medium</td>
 <td>For hours, <code>nava-move</code> can read one tenant's data in two pods, and the status (ids only) of every workflow in both. An operator must open each move, and it expires.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>It must run unattended</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -1991,7 +1991,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-04 (R2, the router sees every tenant's tokens)</td>
 <td>🟠 Medium</td>
 <td>Live sign-in tokens of all tenants pass through the router. It stores and logs none, and they last 5 minutes at most.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>It gets any other job</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2000,7 +2000,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-05 (R3, Keycloak stays shared)</td>
 <td>🟠 Medium</td>
 <td>An outage or a leaked admin login reaches the accounts of all tenants in all pods.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Solution Architect</td>
 <td>A customer requires separate sign-in</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2009,7 +2009,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-06 (R4, a forged audit history)</td>
 <td>🟠 Medium</td>
 <td>A move job that was taken over could write a false but consistent audit chain for the tenant it moves.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>The chain gets an outside anchor</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2018,7 +2018,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-07 (R5, overdue timers fire together)</td>
 <td>🟡 Low</td>
 <td>Timers that fell due during a pause all fire when the tenant is switched on.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Technical Lead</td>
 <td>A contract excludes paused time</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2027,7 +2027,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-08 (R6, one copy until pods are built)</td>
 <td>🟡 Low</td>
 <td>A fault or a very busy tenant can affect everyone.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>vknavaladi</td>
 <td>A trigger in ADR-021, "When it is built"</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2036,7 +2036,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-09 (R7, one wildcard webhook key)</td>
 <td>🟠 Medium</td>
 <td>Every pod holds the key for <code>*.in.&lt;domain&gt;</code>. One leaked key can impersonate all tenants' webhook addresses.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Pods are built</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2045,7 +2045,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-10 (R8, the pause length is an estimate)</td>
 <td>🟡 Low</td>
 <td>The 5-minute limit and 4-minute undo aren't measured.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Solution Architect</td>
 <td>Spike SP-M3 or SP-M5 misses</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2054,7 +2054,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-11 (R9, down if the job dies while switching)</td>
 <td>🟡 Low</td>
 <td>Between closing the old pod and opening the new one there is no automatic undo. The tenant is down until the job resumes.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Technical Lead</td>
 <td>It happens once</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>
@@ -2063,7 +2063,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1585-12 (R10, failed runs never close their row)</td>
 <td>🟡 Low</td>
 <td>The untaken signals of a run that failed in Temporal are kept for good. They hold ids only.</td>
-<td>Proposed with ADR-021 (PROPOSED 2026-12-16, TICK-1585)</td>
+<td>Accepted with ADR-021 (ACCEPTED 2026-12-16, TICK-1585)</td>
 <td>Technical Lead</td>
 <td>Any <code>workflow_ref</code> row open for over 31 days</td>
 <td><a href="../../../docs/adr/ADR-021-customer-pods.md#risks-and-residuals">ADR-021</a></td>

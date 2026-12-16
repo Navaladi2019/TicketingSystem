@@ -58,7 +58,7 @@ proposes: "ADR-020 (D4, the shard count, alone) and ADR-021 (the rest)"
 | | **A. One pod, early choices only** (recommended now) | **B. Several pods, no moves** | **C. Several pods, with moves** | **D. Pods share one Temporal** |
 |---|---|---|---|---|
 | What it is | Today's platform with the items below | A, plus the directory, the router and a pod choice at onboarding. A tenant stays where it was created | B, plus the rest of D3 and D7 | Each group of tenants has its own database; Temporal is common |
-| **Work** | 3 small tasks, and 1 optional | About 6–7 more tasks, and the running cost of a second pod | About 12–14 more tasks on top of B, the move spikes, TICK-38's delete and TICK-1490 | A lookup from tenant to database in every service, plus the same copy tool |
+| **Work** | 4 small tasks, and 1 optional | About 6–7 more tasks, and the running cost of a second pod | About 12–14 more tasks on top of B, the move spikes, TICK-38's delete and TICK-1490 | A lookup from tenant to database in every service, plus the same copy tool |
 | A busy or broken pod | Affects everyone | Affects its own group | As B, and tenants can be moved away | A Temporal outage stops everyone |
 | A tenant that outgrows its pod | Bigger machine | Bigger machine | Move it | Move its data only; workflows stay |
 | Verdict | **Now** | **At the first trigger** | **With or straight after B** | **Rejected:** one Temporal carries all load, and one outage stops all pods |
@@ -71,7 +71,7 @@ Task counts are my estimates. C grew by about 2 since the draft, because copying
 |---|---|---|
 | **512 shards** (ADR-020) | 1 task | A new Temporal, and moving every tenant to it |
 | **Address rule** (D6) | 1 amendment to ADR-011, whose service isn't built yet | Each customer edits its webhooks and mail forwarding |
-| **Workflow position in `workflow_ref`** (§5.3) | 1 task: new columns, `NextStep` fills them, purge keeps untaken signals. No old runs to handle. **It needs TICK-1345 first** (each signal to a run gets its own number), which is already planned as story S36 | The same task, then a wait of up to 30 days before the first move, because runs already waiting have no position. That hurts if a move is urgent |
+| **Workflow position in `workflow_ref`** (§5.3) | 1 task: new columns, `NextStep` fills them, purge keeps untaken signals. No old runs to handle. **It needs TICK-1345 first** (each signal to a run gets its own number), 1 more task, already planned for the AI steps (story S36), so it is done earlier rather than added | The same task, then a wait of up to 30 days before the first move, because runs already waiting have no position. That hurts if a move is urgent |
 | **Table list** `db/tenant-tables.yaml` (§5.4), optional | 1 small task: a file and a CI check | The same work for more tables. TICK-38 needs it too |
 
 **Not worth adding early:** the fence and the change-log triggers. They sit on every save, their cost in time isn't measured, and adding them later needs no change to existing data.
@@ -150,7 +150,7 @@ It holds names, domains and ids, no ticket data. Every change is logged with its
 
 | Login | May |
 |---|---|
-| `dir_pod_<id>`, one per pod, used by that pod's `nava-onboard` | Insert `route` and `tenant_pod` rows for **its own** pod only. Open a `tenant_move` **away from** its own pod, and renew its `expires_at`. Change `idp_aliases` of its own tenants. It can't update or delete anything else |
+| `dir_pod_<id>`, one per pod, used by that pod's `nava-onboard` | Insert `route` and `tenant_pod` rows for **its own** pod only. Open a `tenant_move` **away from** its own pod, and renew its `expires_at`. Change `idp_aliases` of a tenant only while `tenant_pod` names **its own** pod, so this right ends for the old pod at step 7 and starts for the new one. It can't update or delete anything else |
 | `dir_move`, used by `nava-move` | Advance a `tenant_move`, and change `tenant_pod` for a tenant with an open move. The target must be that move's `to_pod` |
 | `dir_router` | Read |
 
@@ -215,11 +215,11 @@ sequenceDiagram
 
 | Step | Done when | Undo |
 |---|---|---|
-| **1 · open** | Both pods have the same release, migration version and PostgreSQL major version. The host-app registry entries the tenant uses exist in the new pod. The new pod holds no row of this tenant. The tenant is `active`. No index or schema job runs for it, and no AI step that can't restart is open (§5.2). Every open run has a saved position (§5.3). Phase `copying` is committed and every transaction that was open before it has ended. **The new pod's own `nava-onboard` found the move in the directory, checked that it is the target, and created the tenant's rows** | Phase back to empty, change log emptied |
+| **1 · open** | The move has an expiry, 48 h after it opens (proposed). Both pods have the same release, migration version and PostgreSQL major version. The host-app registry entries the tenant uses exist in the new pod. The new pod holds no row of this tenant. The tenant is `active`. No index or schema job runs for it, and no AI step that can't restart is open (§5.2). Every open run has a saved position (§5.3). Phase `copying` is committed and every transaction that was open before it has ended. **The new pod's own `nava-onboard` found the move in the directory, checked that it is the target, and created the tenant's rows** | Phase back to empty, change log emptied |
 | **2 · copy and catch up** | Every table in the list is copied, and a pass over the change log takes under 10 s (proposed). Limit: 24 h (proposed), because upgrades of both pods wait for the move | Delete the `importing` rows, then as 1 |
 | **3 · full checks** | §5.4 passes for everything that isn't in the change log. Temporal was asked which open runs have failed | As 2 |
 | **4 · pause** | At least 1 hour is left before the move expires (proposed). Running group sync has ended. `paused` is committed, and every earlier transaction has ended **within 30 s**. One relay lease (30 s) has passed since the pause, so no dispatch is in flight; the two waits overlap | If the 30 s pass: back to `copying`, and try again after 10 minutes. After three tries the move is cancelled |
-| **5 · finish** | The last changes are copied, the restarts are booked, the new pod's `nava-onboard` has applied the directory's `settings`, and the short checks in §5.4 pass, **within 4 minutes of the pause**. Last of all, the job proves that it can still write to the directory and to the new pod | Phase back to empty. No workflow was stopped, so this is one update |
+| **5 · finish** | The last changes are copied, the restarts are booked, the new pod's `nava-onboard` has applied the directory's `settings` and read the allowed company logins again, in case they changed during the copy, and the short checks in §5.4 pass, **within 4 minutes of the pause**. Last of all, the job proves that it can still write to the directory and to the new pod | Phase back to empty. No workflow was stopped, so this is one update |
 | **6 · close the old pod** | `paused → moved` is committed, only if `pause_ends_at` hasn't passed | `moved → paused`, only by the job and only while the new pod is still `importing`. Then as 5. Workflows are only held, so none is lost |
 | **7 · switch** | `tenant_pod` names the new pod, with `epoch` + 1 | Switch back with a further `epoch` + 1, then as 6 |
 | **8 · start** | The new pod's own audit verifier has accepted the chain (the sealed part in step 3, the end in step 5), and `importing` becomes empty | **None. From here, going back is a new move** |
@@ -333,7 +333,7 @@ The database sets the time, so no time passes through the worker guard, which re
 
 **Restarting (keeps I6).** Step 5 books one outbox row per open run, of a new kind, `nava.interpreter.resume`:
 - It has the run's **original** `target_key`. The relay builds the workflow id from that, so the id stays the same.
-- Its `target_seq` is minus the move's `epoch`, so it is lower than every other row of that run, **including the original start** (0). Otherwise a start that was sent but not recorded could go first and begin again at step one.
+- Its `target_seq` is the negative of the `epoch` that step 7 will set (for example −1), so it is lower than every other row of that run, **including the original start** (0). Otherwise a start that was sent but not recorded could go first and begin again at step one.
 - It carries `definition_version_id` from the position.
 - Signals with a number **higher** than `signal_taken_seq` are copied as unsent, also if the old pod had sent them. **All others are copied as sent, also if the old pod still shows them as unsent.** Otherwise one approval could be used twice (I7). Signals already marked dead stay dead.
 - A run that started but has no position yet restarts from its start row.
@@ -430,7 +430,7 @@ flowchart LR
 - **Restoring a backup** of the old pod from before a move would bring the tenant back there: **double running.** So after a restore, **services refuse to start** until a check has compared every tenant's `epoch` with the directory. The check may close tenants, never open them. It also reports tenants that should be here but aren't, because they arrived after the backup.
 - **Group sync** runs in the new pod right after step 8, so people removed during the pause lose access at once.
 - **Mail:** the mail server's limit applies to all pods together. Each pod gets a fixed share in its configuration, and the shares add up to the limit.
-- **The old copy** stays, closed, for at most 7 days, and at least until the new pod has a backup that includes the tenant. Then TICK-38's delete removes it. It isn't a way back: moving back needs that delete first. **A legal erasure in that time deletes the whole old copy at once.**
+- **The old copy** stays, closed, for at most 7 days. Then TICK-38's delete removes it. That needs a backup of the new pod that includes the tenant; if there is none by day 7, one is taken first. It isn't a way back: moving back needs that delete first. **A legal erasure in that time deletes the whole old copy at once.**
 
 ## 6. D5: the load test (`Design spike`)
 
@@ -478,7 +478,7 @@ In plain words, for the CTO to take to vknavaladi. I have no hosting prices, so 
 
 | Option | What you get | What it costs | Risk |
 |---|---|---|---|
-| **1. Later, when a trigger fires (recommended)** | Launch on one copy, with the early choices made | 3 small tasks now and 1 optional, nothing extra to run | Until then, a fault affects every customer. If growth is sudden, the pod work becomes urgent |
+| **1. Later, when a trigger fires (recommended)** | Launch on one copy, with the early choices made | 4 small tasks now and 1 optional, nothing extra to run | Until then, a fault affects every customer. If growth is sudden, the pod work becomes urgent |
 | **2. Groups at launch, moves later** | A fault in one group's copy affects only that group | About 6–7 more tasks before launch, and a second full copy running from day one | A customer in the wrong group can't be moved yet |
 | **3. Everything before launch** | Groups and moves from day one | About 18–21 more tasks, plus customer deletion (TICK-38) and the hold for workflows (TICK-1490), before launch; and a second copy | The latest launch, with a tool nobody needs until the first move |
 
@@ -563,7 +563,7 @@ In plain words, for the CTO to take to vknavaladi. I have no hosting prices, so 
 | CI-14 | Closing the old pod and undoing the pause at the same moment, repeated: exactly one wins | Two open pods |
 | CI-15 | Erasure during the copy: the move is cancelled and the data is gone in both pods. During the pause: refused, then done. Within 7 days after: gone from the old copy too | Erased data coming back |
 | CI-16 | Two signals from one save get different numbers. An insert that repeats a number for the same run is refused by the database | Two signals in no fixed order |
-| CI-17 | A user with a company login signs in after a move. A display name changed during the copy is right in the new pod | Locked-out users; lost settings |
+| CI-17 | A user with a company login signs in after a move. A display name and a company login changed during the copy are right in the new pod. After step 7, the old pod's directory login can't change that tenant's company logins | Locked-out users; lost settings |
 | CI-S1 | With all of `nava-move`'s logins, a tenant with no open move, or an expired one, returns 0 rows on every table. None of them can open a move or renew one. No other role can execute `tenant_fence_move` | S1 |
 | CI-S2 | The import login, with triggers off, can't change `tenants`, bindings, domains or the platform audit log | S2 |
 | CI-S3 | Suspend at each move step: the customer is never `active` in either pod afterwards, or the request gets `409`. Also after step 8, sent to the old pod: `409`, naming the new pod. Sealing, purge and group sync still run for a suspended customer. Without its policy, the relay sends nothing | S3 |
