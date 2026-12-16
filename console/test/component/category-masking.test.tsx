@@ -129,4 +129,20 @@ describe("ticket page: a category field the caller may not read", () => {
     await expect.element(lab("Category")).toHaveValue("software")
     noLeak()
   })
+
+  it("is not announced while a category change waits for a field the caller may read", async () => {
+    const { api } = fakeApi({
+      types: [type({ categories: { format: 1, field: "category", items: { hardware: { required: ["device_model"] }, software: {} } } })],
+      records: [rec(1, { short_description: "A", category: "software", app_name: "Mail" })],
+      update: async () => {
+        throw new NavaProblem({ status: 422, code: "validation_failed", title: "refused", detail: "", fields: [{ pointer: "/data/device_model", rule: "required" }] })
+      },
+    })
+    await renderApp(api, "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001")
+    await expect.element(lab("App name")).toHaveValue("Mail")
+    await lab("Category").selectOptions("hardware")
+    await expect.element(lab("Device model")).toHaveAttribute("aria-invalid", "true")
+    await expect.poll(() => document.querySelector('[data-testid="category-live"]')?.textContent).toContain("Device model")
+    noLeak()
+  })
 })
