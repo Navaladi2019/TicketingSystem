@@ -3,8 +3,8 @@ title: "Embedding records in your app"
 section: operations
 status: delivered
 sources: [widget/README.md, widget/package.json, widget/src, widget/scripts/build.mjs, forms-core/src/index.ts, make/widget.mk, scripts/ci/widget-changed.sh, internal/embedbundle/embedbundle.go, examples/host-app/README.md, examples/host-app/pkce.js, examples/host-app/server.mjs, tools/ci/cisteps/required.yaml, .github/workflows/ci.yml, deploy/compose/test/cases/widget_e2e.sh, docs/quality/widget-browser-tests.md, docs/acceptance/S26/README.md]
-adrs: [ADR-007, ADR-007-A1]
-stories: [S26, S23, S25, S47, S51]
+adrs: [ADR-007, ADR-007-A1, ADR-015]
+stories: [S26, S23, S25, S47, S51, S60]
 operations: [getEmbeddingClient, putEmbeddingClient, listRecords, getRecord, createRecord]
 packages: [widget, examples/host-app, internal/embedbundle]
 evidence: [docs/acceptance/S26/README.md, docs/acceptance/S26/evidence/result.txt]
@@ -132,6 +132,16 @@ The rules below are `@nava/forms-core` (`forms-core/`), which the widget imports
 | `object` | one nested level, as a fieldset |
 
 Anything else is not shown on create. If such a field is **required**, the form does not render and the widget explains why. A field may carry `x-nava-rule` (`effect: SHOW` or `HIDE`, `when: { field, const | enum }` on a sibling field); a hidden field is not sent, and a rule the widget cannot read leaves the field shown. There is no client-side validation beyond the input type: the server's `422` is the answer.
+
+### Types with categories (S60)
+
+[S60](../stories/s60.md), on its story branch until it merges. When the type has [categories](../system/core-metadata.md#categories-s59), `<nava-records>` needs no new attribute:
+
+- **`create`** draws `form_schema`, so choosing Hardware shows "Device model" and choosing Software hides it. A hidden field is not sent. The form adds no "required" mark for a category's field: the server's `422` appears on it.
+- **`record`** takes its labels from `form_schema` too.
+- **`list`** still uses `schema`: its columns and filters are the shared fields only.
+
+A bundle from before S60 draws the shared fields only, so a category with a required field is refused. The v2 elements (`<nava-raise>`, `<nava-my-requests>`) already read `form_schema`. Tests: `widget/test/categories.test.ts`.
 
 ## The `widget` CI job and its tests
 

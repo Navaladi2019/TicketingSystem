@@ -86,7 +86,7 @@ and the rules. Decision:
 
 ## Categories: `categories` (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D1; TICK-1461). Two nullable columns hold a version's [categories](../system/core-metadata.md#categories-s59): the fields each category adds. NULL in both means the type has no categories, and is what every version stored before S59 has.
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D1; TICK-1461). Two nullable columns hold a version's [categories](../system/core-metadata.md#categories-s59): the fields each category adds. NULL in both means the type has no categories, and is what every version stored before S59 has.
 
 | Point | How |
 |---|---|
