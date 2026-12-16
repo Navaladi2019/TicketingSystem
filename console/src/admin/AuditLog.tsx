@@ -1,6 +1,6 @@
 import * as React from "react"
-import { useInfiniteQuery } from "@tanstack/react-query"
-import type { AuditEntryList } from "@nava/sdk"
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import { NavaProblem, type AuditEntryList } from "@nava/sdk"
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@nava/ui"
 import { InfoIcon, LockIcon, ScrollTextIcon } from "lucide-react"
 
@@ -53,9 +53,17 @@ export function AuditLog() {
   const actorIds = items.flatMap((e) => (e.actor_principal_id ? [e.actor_principal_id] : []))
   const names = usePrincipalNames(actorIds, tenant)
   const entry = items.find((e) => e.id === selected)
+  // Lost access: the error shows below the filters, and the pages of other filters are dropped so going back to one shows no old rows.
+  const qc = useQueryClient()
+  const forbidden = q.error instanceof NavaProblem && q.error.status === 403
+  React.useEffect(() => {
+    if (forbidden) qc.removeQueries({ queryKey: ["admin", "audit", tenant], type: "inactive" })
+  }, [forbidden, qc, tenant])
 
-  if (q.isPending) return <Spinner />
-  if (isBlocking(q.error, q.data !== undefined)) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin/audit")} />
+  // Only a signed-out answer replaces the page; any other failure shows below the filters, which stay mounted.
+  const signedOut = isBlocking(q.error, q.data !== undefined) && q.error instanceof NavaProblem && q.error.status === 401
+  if (signedOut) return <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin/audit")} />
+  const failed = isBlocking(q.error, q.data !== undefined)
 
   const actor = (e: Entry) => (e.actor_principal_id ? names.nameOf(e.actor_principal_id) : e.actor_system ? t("admin.audit.system", { name: e.actor_system }) : "-")
   const set = (k: keyof Filters) => (ev: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -103,7 +111,13 @@ export function AuditLog() {
           <span className="text-destructive">{seqBad ? t("admin.audit.seqBad") : ""}</span>
         </label>
       </div>
-      {items.length === 0 ? (
+      {q.isPending ? (
+        <div aria-busy="true" data-testid="audit-loading">
+          <Spinner />
+        </div>
+      ) : failed ? (
+        <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin/audit")} />
+      ) : items.length === 0 ? (
         <StatePanel testId="audit-empty" icon={<ScrollTextIcon className="size-10" />} title={t("admin.audit.empty.title")} body={t("admin.audit.empty.body")} />
       ) : (
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">

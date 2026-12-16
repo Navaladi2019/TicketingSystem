@@ -44,6 +44,20 @@ function useAccess(key: string) {
   })
 }
 
+/** A server message with the id of the rule or mask its pointer names (`null`: names none, or none that was sent). */
+interface Tagged { line: ApiFieldError; target: string | null }
+
+function tag(list: readonly ApiFieldError[], ruleIds: readonly string[], maskIds: readonly string[]): Tagged[] {
+  return list.flatMap((line): Tagged[] => {
+    const ptr = line.pointer ?? ""
+    const rule = /\/policies\/(\d+)(?:\/|$)/.exec(ptr)
+    const mask = /\/masks\/(\d+)(?:\/|$)/.exec(ptr)
+    if (!rule && !mask) return [{ line, target: null }]
+    const id = rule ? ruleIds[Number(rule[1])] : maskIds[Number(mask![1])]
+    return [{ line, target: id ?? null }]
+  })
+}
+
 function whoText(t: Translate, w: Who, label: ReturnType<typeof useIdLabels>): string {
   switch (w.kind) {
     case "member_of": return t("admin.rule.who.memberOf", { names: [...w.groups.map(label.group), ...w.users.map(label.user)].join(", ") })
@@ -53,9 +67,8 @@ function whoText(t: Translate, w: Who, label: ReturnType<typeof useIdLabels>): s
   }
 }
 
-function RuleSentence({ r }: { r: RuleDraft }) {
+function RuleSentence({ r, label }: { r: RuleDraft; label: ReturnType<typeof useIdLabels> }) {
   const t = useT()
-  const label = useIdLabels()
   if (!r.form) return <span>{t("admin.rule.json")}</span>
   const who = r.form.who.map((w) => whoText(t, w, label)).join(t("admin.rule.or"))
   const conds = r.form.conditions.map((c) => `${c.column} ${c.op} ${c.caller || c.values.join(", ")}`).join("; ")
@@ -88,9 +101,19 @@ function WhoEditor({ form, onChange }: { form: Form; onChange: (f: Form) => void
   )
 }
 
+const splitValues = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean)
+
 function ConditionEditor({ c, onChange, onRemove }: { c: Condition; onChange: (c: Condition) => void; onRemove: () => void }) {
   const t = useT()
   const mode = c.caller || "values"
+  // The typed text stays as typed (a comma at the end is not lost); the rule gets the split, trimmed values.
+  const [text, setText] = React.useState(c.values.join(", "))
+  // The values this input last sent: the text is rebuilt only when the values changed some other way (a removed condition shifts the rows).
+  const sent = React.useRef(c.values)
+  if (JSON.stringify(c.values) !== JSON.stringify(sent.current)) {
+    sent.current = c.values
+    setText(c.values.join(", "))
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select aria-label={t("admin.cond.column")} className={`${inputClass} w-auto`} value={c.column} onChange={(e) => onChange({ ...c, column: e.target.value as Column })}>
@@ -114,7 +137,7 @@ function ConditionEditor({ c, onChange, onRemove }: { c: Condition; onChange: (c
         <option value="my_groups">{t("admin.cond.myGroups")}</option>
       </select>
       {!c.caller ? (
-        <input aria-label={t("admin.cond.valuesList")} className={`${inputClass} w-64`} value={c.values.join(", ")} onChange={(e) => onChange({ ...c, values: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
+        <input aria-label={t("admin.cond.valuesList")} className={`${inputClass} w-64`} value={text} onChange={(e) => { const values = splitValues(e.target.value); sent.current = values; setText(e.target.value); onChange({ ...c, values }) }} />
       ) : null}
       <Button type="button" variant="outline" onClick={onRemove}>
         {t("admin.cond.remove")}
@@ -241,8 +264,8 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   const [busy, setBusy] = React.useState(false)
   const [conflict, setConflict] = React.useState(false)
   const [top, setTop] = React.useState<string | null>(null)
-  const [errors, setErrors] = React.useState<ApiFieldError[]>([])
-  const [warnings, setWarnings] = React.useState<{ pointer: string; code: string }[]>([])
+  const [errors, setErrors] = React.useState<Tagged[]>([])
+  const [warnings, setWarnings] = React.useState<Tagged[]>([])
   const [saved, setSaved] = React.useState(false)
   useUnsavedWarning(dirty)
 
@@ -254,6 +277,8 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   const fields = Object.keys(properties((type.data?.schema ?? {}) as Obj))
   const states = ((type.data?.states as { states?: string[] } | undefined)?.states ?? []) as string[]
   const live = masks.filter((m) => !m.removed)
+  // Names of the people the rules mention, looked up once for all the sentences.
+  const labels = useIdLabels(rules.flatMap((r) => r.form?.who.flatMap((w) => (w.kind === "member_of" ? w.users : [])) ?? []))
 
   const condBad = (() => {
     if (condText === null) return false
@@ -261,30 +286,30 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
   })()
   const invalid = condBad || rules.some((r) => r.touched && ruleErrors(r, rules).length > 0) || live.some((m) => m.field === "" || writeOutsideRead(m))
 
-  // Server errors and warnings by the rule or mask their pointer names.
-  const forRule = (i: number, list: { pointer?: string }[]) => list.filter((e) => new RegExp(`/policies/${i}(/|$)`).test(e.pointer ?? ""))
-  const forMask = (i: number, list: { pointer?: string }[]) => list.filter((e) => new RegExp(`/masks/${i}(/|$)`).test(e.pointer ?? ""))
-  const lineOf = (e: { pointer?: string; rule?: string; code?: string }) => errorLine(e)
-  const named = new Set<unknown>()
-  for (const e of [...errors, ...warnings]) {
-    if (/\/policies\/\d+/.test(e.pointer ?? "") || /\/masks\/\d+/.test(e.pointer ?? "")) named.add(e)
-  }
-  const topLines = [...(top ? [top] : []), ...errors.filter((e) => !named.has(e)).map(errorLine), ...warnings.filter((e) => !named.has(e)).map(lineOf)]
+  // A message belongs to the rule or mask it was returned for, whatever its position is now. One whose
+  // rule or mask is gone is dropped; one that names neither goes at the top.
+  const on = (id: string) => [...errors, ...warnings].filter((m) => m.target === id).map((m) => errorLine(m.line))
+  const topLines = [...(top ? [top] : []), ...[...errors, ...warnings].filter((m) => m.target === null).map((m) => errorLine(m.line))]
 
   async function save() {
     setBusy(true)
     setTop(null)
     setErrors([])
     setWarnings([])
+    // Pointers count what is sent: every rule, and the masks not removed.
+    const sentRules = rules.map((r) => r.id)
+    const sentMasks = live.map((m) => m.id)
     try {
       const out = await api.access.put(typeKey, { rules: docOf(base, rules, condText), masks: masksOf(masks) }, { version, idempotencyKey: idem.current() })
       const next = fromPolicy(out)
+      const nextRules = next.doc.policies.map(draftOf)
+      const nextMasks = next.masks.map(maskDraftOf)
       setVersion(next.version)
       setBase(next.doc)
-      setRules(next.doc.policies.map(draftOf))
-      setMasks(next.masks.map(maskDraftOf))
+      setRules(nextRules)
+      setMasks(nextMasks)
       setCondText(null)
-      setWarnings(out.warnings ?? [])
+      setWarnings(tag(out.warnings ?? [], nextRules.map((r) => r.id), nextMasks.map((m) => m.id)))
       setDirty(false)
       setSaved(true)
       setOpen(null)
@@ -295,17 +320,12 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       if (p.conflict) setConflict(true)
       else {
         setTop(p.detail)
-        setErrors(p.fields)
+        setErrors(tag(p.fields, sentRules, sentMasks))
       }
     } finally {
       setBusy(false)
     }
   }
-
-  const rulesWarn = (i: number) => [...forRule(i, errors).map((e) => lineOf(e as ApiFieldError)), ...forRule(i, warnings).map((e) => lineOf(e as ApiFieldError))]
-  const masksWarn = (i: number) => [...forMask(i, errors).map((e) => lineOf(e as ApiFieldError)), ...forMask(i, warnings).map((e) => lineOf(e as ApiFieldError))]
-  // Mask pointers count the masks as sent: the ones not removed, in order.
-  const liveIndex = new Map(live.map((m, i) => [m.id, i]))
 
   return (
     <div className="flex flex-col gap-6">
@@ -324,7 +344,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
       <section aria-label={t("admin.access.rules")} className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t("admin.access.rules")}</h2>
         <ul className="flex flex-col gap-2">
-          {rules.map((r, i) => (
+          {rules.map((r) => (
             <li key={r.id} className="flex flex-col gap-2 rounded-md border p-3" data-testid={`rule-${r.name || "new"}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <strong>{r.name || t("admin.rule.unnamed")}</strong>
@@ -333,7 +353,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
                     {o}
                   </span>
                 ))}
-                <RuleSentence r={r} />
+                <RuleSentence r={r} label={labels} />
                 <span className="ml-auto flex gap-2">
                   <Button type="button" variant="outline" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
                     {t("admin.rule.edit", { name: r.name || "?" })}
@@ -343,9 +363,9 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
                   </Button>
                 </span>
               </div>
-              {open !== r.id && rulesWarn(i).length > 0 ? <ErrorList lines={rulesWarn(i)} /> : null}
+              {open !== r.id && on(r.id).length > 0 ? <ErrorList lines={on(r.id)} /> : null}
               {open === r.id ? (
-                <RuleForm r={r} all={rules} states={states} errors={rulesWarn(i)} onChange={(n) => { touch(); setRules(rules.map((x) => (x.id === r.id ? n : x))) }} />
+                <RuleForm r={r} all={rules} states={states} errors={on(r.id)} onChange={(n) => { touch(); setRules(rules.map((x) => (x.id === r.id ? n : x))) }} />
               ) : null}
             </li>
           ))}
@@ -373,7 +393,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
         <p className="text-sm text-muted-foreground">{t("admin.access.masksHelp")}</p>
         <ul className="flex flex-col gap-2">
           {live.map((m) => (
-            <MaskEditor key={m.id} m={m} fields={fields} errors={masksWarn(liveIndex.get(m.id) ?? -1)} onChange={(n) => { touch(); setMasks(masks.map((x) => (x.id === m.id ? n : x))) }} />
+            <MaskEditor key={m.id} m={m} fields={fields} errors={on(m.id)} onChange={(n) => { touch(); setMasks(masks.map((x) => (x.id === m.id ? n : x))) }} />
           ))}
         </ul>
         <Button type="button" variant="outline" className="self-start" onClick={() => { touch(); setMasks([...masks, maskDraftOf(null)]) }}>
@@ -388,7 +408,7 @@ function Editor({ typeKey, loaded, onReload }: { typeKey: string; loaded: Loaded
         {invalid ? <span className="text-sm text-muted-foreground">{t("admin.access.fixFirst")}</span> : null}
       </div>
 
-      <Explainer typeKey={typeKey} unsaved={dirty} />
+      <Explainer typeKey={typeKey} unsaved={dirty} version={version} />
     </div>
   )
 }

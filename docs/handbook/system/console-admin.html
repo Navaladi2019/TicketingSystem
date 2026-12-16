@@ -17,7 +17,6 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../system/index.html">system</a> / <span>The admin console</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">The admin console</h1>
 <p>Built by <a href="../stories/s49.html">S49</a> (TICK-1372, story PR #1312). This page covers the admin screens; <a href="../system/console.html">The console</a> covers the app they run in.</p>
@@ -45,7 +44,7 @@
 <tr>
 <td>New entity type</td>
 <td><code>/admin/types/new</code></td>
-<td>Key, name and number prefix, then the field editor on a starting definition.</td>
+<td>Name, key and number prefix, then the field editor on a starting definition. All three stay editable after <strong>Continue to fields</strong>. The key <code>new</code> is refused, because <code>/admin/types/new</code> is this page. A refused create shows the server's message above the form (with its <code>Reference</code>) and marks the key or prefix that is already in use; everything typed and every field added is kept.</td>
 </tr>
 <tr>
 <td>One entity type</td>
@@ -233,7 +232,8 @@
 </tbody>
 </table>
 <p>A rule of any other shape is edited as JSON, and so are the named conditions. Bad JSON blocks the save. A rule you don't touch goes back as it was read.</p>
-<p>Groups are shown by path when you are in them, and people by name. Anything else is a short id, with the full id on hover. To name someone else, paste their id; the server refuses an id from outside the tenant.</p>
+<p>When a rule lists several "member of" entries in one "any", the page shows them as one list (all groups and all users, each once) and saves them as one entry once you edit the rule. A rule you don't edit goes back as it was read. The values of a condition can be typed with commas: <code>new, closed</code> is two values.</p>
+<p>Groups are shown by path when you are in them, and people by name, in the rule's sentence as well as in its editor. Anything else is a short id, with the full id on hover. To name someone else, paste their id; the server refuses an id from outside the tenant.</p>
 <h3 id="masks">Masks</h3>
 <p>A mask hides a field from everyone its <strong>Can read</strong> list doesn't name. <strong>Can change</strong> says who may write it, and may only name people who can read it.</p>
 <p><strong>Leaving a mask out of a save would expose the hidden field.</strong> The server replaces the whole list, so the editor is built around that:</p>
@@ -260,6 +260,7 @@
 <ul>
 <li>The page never sends the edits again by itself.</li>
 <li>A background refresh never replaces what you are editing, and never moves the version that will be sent.</li>
+<li>A message from a refused save stays with the rule or mask it was returned for, even after another one is removed. It goes when that rule or mask is removed, or at the next save.</li>
 <li>Pressing Save again after a network error reuses the same <code>Idempotency-Key</code>, so it can't publish twice. Any edit makes a new key.</li>
 </ul>
 <h2 id="explain-access">Explain access</h2>
@@ -303,12 +304,13 @@
 </tbody>
 </table>
 <ul>
+<li>The answer clears as soon as either id changes or the rules are saved; a slow answer for old ids is never shown.</li>
 <li>It reads the <strong>published</strong> rules only, and says so while you have unsaved edits.</li>
 <li>An unknown id and another tenant's id get the same answer: "No such record or person in this tenant".</li>
 </ul>
 <p><strong>Where the ids come from.</strong> The record id is the last part of the ticket's address. A person's id comes from <strong>Copy id</strong>, the small button beside each name in a ticket's history and comments, in the <a href="../system/console-portal.html">portal</a> and the <a href="../system/console-workspace.html#copy-a-persons-id-s49">workspace</a>. There is no people search.</p>
 <h2 id="audit-log">Audit log</h2>
-<p>Every change to tickets and to configuration, newest first, 50 at a time. Filter by domain (<code>record</code>, <code>config</code>, <code>audit</code>), by subject, or by "After seq #", which keeps only sealed entries above that number.</p>
+<p>Every change to tickets and to configuration, newest first, 50 at a time. Filter by domain (<code>record</code>, <code>config</code>, <code>audit</code>), by subject, or by "After seq #", which keeps only sealed entries above that number. The title, <strong>Export</strong> and the filters stay in place while a new filter loads or fails; only the list below them shows the loading or the error. A signed-out answer still replaces the page.</p>
 <p>Opening an entry shows who did it, when, its hash, and the change. <strong>Integrity</strong> reads <em>Sealed</em>, <em>Not sealed yet</em> or <em>Redacted</em> (<a href="../security/10-audit-chain.html">Audit chain</a>).</p>
 <p><strong>"hidden" appears only where the server sent <code>{&quot;redacted&quot;: ...}</code>.</strong> The server removes values the reader may not see before they leave it (<a href="../database/audit.html">Audit</a>), so the page has nothing to hide. One exception: the audit log shows work-note bodies to anyone who may read it, whether or not they may read work notes on the ticket (AR-S12-01). By default only admins may read it.</p>
 <h3 id="export">Export</h3>
@@ -419,6 +421,7 @@
 <li><strong>Leaving by an in-app link loses unsaved edits without asking.</strong> Only a reload or closing the tab warns.</li>
 <li><strong>Categories can't be seen or edited here.</strong> Their screen is S61. A type's own fields are shown as usual.</li>
 <li>States and transitions are read-only.</li>
+<li>A type with the key <code>new</code>, created through the API, can't be opened in the console: <code>/admin/types/new</code> is the create page. The console refuses the key; the API does not.</li>
 <li>There is no dry run of a rules change: <strong>Explain access</strong> answers for one person and one ticket, from the published rules.</li>
 </ul>
 <h2 id="proving-tests">Proving tests</h2>

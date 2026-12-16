@@ -17,6 +17,12 @@ interface Props {
   onSubmit: (def: Definition, idempotencyKey: string) => Promise<void>
   /** Discards the edits and loads the newest version. */
   onReload?: () => void
+  /** Disables Publish (the caller has something invalid outside this editor). */
+  disabled?: boolean
+  /** Changes whenever something the caller owns changes: the next publish then uses a new idempotency key. */
+  renewOn?: string
+  /** Sees a refused publish first. It returns the errors the editor still has to show (the caller showed the rest itself), or `null` to leave all of it to the editor. */
+  onRefused?: (e: unknown) => ApiFieldError[] | null
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -160,7 +166,7 @@ function AddField({ def, onAdd }: { def: Definition; onAdd: (key: string, kind: 
 }
 
 /** The field editor: used to create a type (no base) and to publish the next version of one. */
-export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReload }: Props) {
+export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReload, disabled, renewOn, onRefused }: Props) {
   const t = useT()
   const [def, setDef] = React.useState<Definition>(() => clone(initial))
   const [busy, setBusy] = React.useState(false)
@@ -168,6 +174,11 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
   const [top, setTop] = React.useState<string | null>(null)
   const [conflict, setConflict] = React.useState(false)
   const key = useIdempotencyKey()
+  const lastRenew = React.useRef(renewOn)
+  if (lastRenew.current !== renewOn) {
+    lastRenew.current = renewOn
+    key.renew()
+  }
   const dirty = !same(def, initial)
   useUnsavedWarning(dirty)
 
@@ -193,7 +204,10 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
       await onSubmit(def, key.current())
     } catch (e) {
       const p = problemOf(e)
-      if (p.conflict) setConflict(true)
+      const rest = p.conflict ? null : (onRefused?.(e) ?? null)
+      if (rest) {
+        setErrors(rest)
+      } else if (p.conflict) setConflict(true)
       else {
         setErrors(p.fields)
         setTop(p.detail)
@@ -228,7 +242,7 @@ export function DefinitionEditor({ initial, base, submitLabel, onSubmit, onReloa
             {t(`admin.compat.${compat}`)}
           </p>
         ) : null}
-        <Button type="button" className="ml-auto" disabled={busy} onClick={() => void submit()}>
+        <Button type="button" className="ml-auto" disabled={busy || disabled === true} onClick={() => void submit()}>
           {submitLabel}
         </Button>
       </div>

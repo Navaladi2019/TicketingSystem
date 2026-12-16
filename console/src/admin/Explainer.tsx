@@ -1,5 +1,4 @@
 import * as React from "react"
-import { useMutation } from "@tanstack/react-query"
 import { NavaProblem, type AccessExplanation } from "@nava/sdk"
 import { Button } from "@nava/ui"
 
@@ -8,12 +7,39 @@ import { useT } from "~/i18n/i18n"
 import { inputClass } from "./common"
 import { UUID_RE } from "./model"
 
-export function Explainer({ typeKey, unsaved }: { typeKey: string; unsaved: boolean }) {
+type Answer = { data: AccessExplanation; error?: undefined } | { error: unknown; data?: undefined } | null
+
+/** `version` is the saved rules' version: the answer belongs to the rules it was asked about, so a save clears it. */
+export function Explainer({ typeKey, unsaved, version }: { typeKey: string; unsaved: boolean; version: number }) {
   const t = useT()
   const api = useApi()
   const [record, setRecord] = React.useState("")
   const [user, setUser] = React.useState("")
-  const m = useMutation<AccessExplanation, unknown, void>({ mutationFn: () => api.access.explain({ entity: typeKey, record: record.trim(), user: user.trim() }) })
+  const [answer, setAnswer] = React.useState<Answer>(null)
+  const [pending, setPending] = React.useState(false)
+  // Each ask gets a number; an answer that comes back after the ids or the rules changed is not shown.
+  const asked = React.useRef(0)
+  const clear = () => {
+    asked.current++
+    setAnswer(null)
+    setPending(false)
+  }
+  React.useEffect(clear, [version])
+  const run = async () => {
+    const n = ++asked.current
+    setPending(true)
+    setAnswer(null)
+    let out: Answer
+    try {
+      out = { data: await api.access.explain({ entity: typeKey, record: record.trim(), user: user.trim() }) }
+    } catch (e) {
+      out = { error: e }
+    }
+    if (n !== asked.current) return
+    setAnswer(out)
+    setPending(false)
+  }
+  const m = { isError: answer?.error !== undefined, error: answer?.error, data: answer?.data, isPending: pending }
   const recBad = record !== "" && !UUID_RE.test(record.trim())
   const userBad = user !== "" && !UUID_RE.test(user.trim())
   const ok = UUID_RE.test(record.trim()) && UUID_RE.test(user.trim())
@@ -25,15 +51,15 @@ export function Explainer({ typeKey, unsaved }: { typeKey: string; unsaved: bool
       <div className="flex flex-wrap items-start gap-3">
         <label className="flex flex-col gap-1 text-sm">
           {t("admin.explain.record")}
-          <input className={`${inputClass} w-80`} aria-invalid={recBad} value={record} onChange={(e) => setRecord(e.target.value)} />
+          <input className={`${inputClass} w-80`} aria-invalid={recBad} value={record} onChange={(e) => { clear(); setRecord(e.target.value) }} />
           <span className="text-destructive">{recBad ? t("admin.ids.notUuid") : ""}</span>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           {t("admin.explain.user")}
-          <input className={`${inputClass} w-80`} aria-invalid={userBad} value={user} onChange={(e) => setUser(e.target.value)} />
+          <input className={`${inputClass} w-80`} aria-invalid={userBad} value={user} onChange={(e) => { clear(); setUser(e.target.value) }} />
           <span className="text-destructive">{userBad ? t("admin.ids.notUuid") : ""}</span>
         </label>
-        <Button type="button" className="mt-6" disabled={!ok || m.isPending} onClick={() => m.mutate()}>
+        <Button type="button" className="mt-6" disabled={!ok || m.isPending} onClick={() => void run()}>
           {t("admin.explain.run")}
         </Button>
       </div>

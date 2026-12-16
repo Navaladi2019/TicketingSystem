@@ -288,7 +288,26 @@ export function parseWhen(when: unknown): Form | null {
       conditions.push(c)
     }
   }
-  return { who, conditions }
+  return { who: mergeMembers(who), conditions }
+}
+
+/** Several `member_of` entries of one `any` mean "one of these": one entry with all groups and users, at the first one's place. */
+function mergeMembers(who: Who[]): Who[] {
+  const out: Who[] = []
+  let at = -1
+  for (const w of who) {
+    if (w.kind !== "member_of") {
+      out.push(w)
+    } else if (at < 0) {
+      at = out.length
+      out.push({ kind: "member_of", groups: [...new Set(w.groups)], users: [...new Set(w.users)] })
+    } else {
+      const m = out[at] as Extract<Who, { kind: "member_of" }>
+      m.groups = [...new Set([...m.groups, ...w.groups])]
+      m.users = [...new Set([...m.users, ...w.users])]
+    }
+  }
+  return out
 }
 
 function whoNode(w: Who): Obj {

@@ -48,6 +48,14 @@ test("S49 admin (stub): list, Incident, add a field, publish, backfill banner, c
   await name.focus()
   await page.keyboard.press("Control+A")
   await page.keyboard.type("requester_view")
+  // Condition values typed key by key keep their commas.
+  await page.getByRole("button", { name: "Add a condition" }).focus()
+  await page.keyboard.press("Enter")
+  await page.getByLabel("Operator").selectOption("in")
+  const values = page.getByLabel("Values, comma separated")
+  await values.focus()
+  await page.keyboard.type("new, closed")
+  await expect(values).toHaveValue("new, closed")
   await page.getByRole("button", { name: "Save access rules" }).focus()
   await page.keyboard.press("Enter")
   await expect(page.getByText("Saved as access version 2.")).toBeVisible()
@@ -55,6 +63,7 @@ test("S49 admin (stub): list, Incident, add a field, publish, backfill banner, c
   expect(api.ctl.puts[0]!.ifMatch).toBe('W/"1"')
   expect(api.ctl.puts[0]!.body.masks).toEqual([])
   expect(api.ctl.puts[0]!.body.rules.policies[0].name).toBe("requester_view")
+  expect(JSON.stringify(api.ctl.puts[0]!.body.rules.policies[0].when)).toContain('"values":["new","closed"]')
 
   await page.getByLabel("Record id").fill("00000000-0000-4000-8000-000000000001")
   await page.getByLabel("User id").fill(GROUP)
