@@ -131,13 +131,13 @@ The rules below are `@nava/forms-core` (`forms-core/`), which the widget imports
 | `enum`, or `oneOf` of `const` + `title` | select |
 | `object` | one nested level, as a fieldset |
 
-Anything else is not shown on create. If such a field is **required**, the form does not render and the widget explains why. A field may carry `x-nava-rule` (`effect: SHOW` or `HIDE`, `when: { field, const | enum }` on a sibling field); a hidden field is not sent, and a rule the widget cannot read leaves the field shown. There is no client-side validation beyond the input type: the server's `422` is the answer.
+Anything else is not shown on create. If such a field is **required**, the form does not render and the widget explains why. A field may carry `x-nava-rule` (`effect: SHOW` or `HIDE`, `when: { field, const | enum }` on a sibling field); a hidden field is not sent, and a rule the widget cannot read, or one on a field the schema doesn't have, leaves the field shown. A rule on a field that is in the schema but not on the form, because the user may not write it, is judged as if that field were empty: a `SHOW` field stays hidden and is not sent. There is no client-side validation beyond the input type: the server's `422` is the answer.
 
 ### Types with categories (S60)
 
 [S60](../stories/s60.md), on its story branch until it merges. When the type has [categories](../system/core-metadata.md#categories-s59), `<nava-records>` needs no new attribute:
 
-- **`create`** draws `form_schema`, so choosing Hardware shows "Device model" and choosing Software hides it. A hidden field is not sent. The form adds no "required" mark for a category's field: the server's `422` appears on it.
+- **`create`** draws `form_schema`, so choosing Hardware shows "Device model" and choosing Software hides it. A hidden field is not sent. The form adds no "required" mark for a category's field: the server's `422` appears on it. Someone who may not set the category gets neither it nor any category field.
 - **`record`** takes its labels from `form_schema` too.
 - **`list`** still uses `schema`: its columns and filters are the shared fields only.
 

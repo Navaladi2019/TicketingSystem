@@ -274,7 +274,7 @@ behind another. Each **Copy id** button must copy a principal id.
 
 The type's own definition (`getEntityType`) is exempt: it is configuration and names every field, as `schema` always has (`AR-TICK-1366-04`). Each run has its own red path: with the mask removed, all three screens must fail.
 
-These walks run against the stub only, because the real-stack canary type has no categories. On the real stack, `console/e2e/category-stack.spec.ts` checks both masks in three browsers on the portal's form and request page. No browser test opens the workspace on the real stack as a user with a masked category; the security review accepted that gap as Low (TICK-1456), because those pages use the same record endpoints, which `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten` and `TestHiddenCategoryIsOnNoRecordRead` cover.
+These walks run against the stub only, because the real-stack canary type has no categories. On the real stack, `console/e2e/category-stack.spec.ts` checks both masks in three browsers on the portal's form and request page. No browser test opens the workspace on the real stack as a user with a masked category or category field; the security review accepted that gap as Low (TICK-1456), because those pages use the same record endpoints, which `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten` and `TestHiddenCategoryIsOnNoRecordRead` cover.
 
 ### Adding a console route
 

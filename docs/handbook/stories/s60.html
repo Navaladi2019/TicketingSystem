@@ -20,14 +20,14 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S60: The ticket form changes with the category</h1>
-<p>Story TICK-1456 (PLAN-015; task TICK-1467 P15-07, and this handbook task TICK-1468 P15-08). Status: <strong>in progress</strong> on the story branch <code>TICK-1456/s60-category-forms</code> (task PR #1304). The acceptance kit has not run on a fresh stack yet, and the story verdict is still to come.</p>
+<p>Story TICK-1456 (PLAN-015; task TICK-1467 P15-07, and this handbook task TICK-1468 P15-08). Status: <strong>in progress</strong> on the story branch <code>TICK-1456/s60-category-forms</code> (PR #1304, the merge of <code>main</code> in PR #1325, and masking tests in PR #1326). The acceptance kit has not run on a fresh stack yet, and the story verdict is still to come.</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <ul>
 <li><strong>See only the fields that matter.</strong> Pick Hardware and "Device model" appears; pick Software and it goes away. This works in the portal's form, the workspace's <strong>New ticket</strong>, the ticket page and the embedded widget.</li>
 <li><strong>Know what must be filled in.</strong> In the portal and the workspace, the chosen category's required fields are marked. Leave one empty and the error is on that field.</li>
 <li><strong>Change the category of a saved ticket.</strong> The old category's values are put aside and come back if the ticket returns to it. The page says so beside the field.</li>
 <li><strong>Finish a change that needs more.</strong> If the new category has an empty required field, the page stays on the new category and saves once it is filled in.</li>
-<li><strong>Use it without a mouse or a screen.</strong> The form works from the keyboard, keeps the focus on the category, and tells a screen reader which fields appeared or went.</li>
+<li><strong>Use it without a mouse or a screen.</strong> In the portal and the workspace, the form works from the keyboard, keeps the focus on the category, and tells a screen reader which fields appeared or went.</li>
 </ul>
 <p>Someone who may not read the category sees no category field at all, and can still raise a ticket with the shared fields.</p>
 <h2 id="flow">Flow</h2>
@@ -125,7 +125,7 @@
 </tr>
 <tr>
 <td>The decision</td>
-<td><a href="../adr/adr-015.html">ADR-015</a> D4, D5, D11</td>
+<td><a href="../adr/adr-015.html">ADR-015</a> D4 to D7, D11</td>
 </tr>
 </tbody>
 </table>
@@ -165,10 +165,10 @@
 <ul>
 <li><strong>A required field the form cannot draw.</strong> If a category requires a field of a kind the form has no control for, a ticket of that category cannot be saved from the form, and the error does not say why. Only a category set up through the API can cause it today. The fix is part of S61 (TICK-1472).</li>
 <li><strong>No admin screen for categories yet.</strong> They are published through the API. The screen is S61 (TICK-1471).</li>
-<li><strong>The names of hidden fields are not secret.</strong> The type's definition, which every user of the tenant can read, names every category and its fields, never a value (<code>AR-TICK-1366-04</code> in the <a href="../../../docs/security/accepted-risks.md">accepted risks</a>). The screens don't show them.</li>
+<li><strong>The names of hidden fields are not secret.</strong> The type's definition, which every user of the tenant can read, names every category and its fields, never a value (<code>AR-TICK-1366-04</code> in the <a href="../../../docs/security/accepted-risks.md">accepted risks</a>). The portal and the workspace don't show them. The embedded widget's create form can show a name if it can't read the user's capabilities, or if the user may write a field but not read it.</li>
 <li><strong>The form layout is not used yet.</strong> Category fields come after the shared ones. S55 adds layouts, and a category field the layout does not place will go in its last section.</li>
 <li><strong>The widget adds no "required" marks,</strong> and its list and filters show shared fields only.</li>
-<li><strong>The real-stack browser tests open only the portal as a user with a masked category.</strong> For the workspace, the stub canary walk and the server's integration tests cover that mask.</li>
+<li><strong>The real-stack browser tests open only the portal as a user with a masked category or category field.</strong> For the workspace, the stub canary walk and the server's integration tests cover those masks.</li>
 </ul>
 <p>See also <a href="../stories/s59.html">S59</a>, the server side, <a href="../stories/s47.html">S47</a> and <a href="../stories/s48.html">S48</a>.</p>
 </article>

@@ -487,7 +487,7 @@ versions include its layout edits (ADR-014 L-R3: revisit above 100 on one
 type). Each also writes its <code>publish</code> audit entry, whose diff shows the layout
 before and after (<a href="../database/audit.html#what-an-entity-type-versions-entry-covers">what the entry covers</a>).</p>
 <h2 id="categories-s59">Categories (S59)</h2>
-<p>On the story branch <code>TICK-1460/s59-category-fields-api</code> (<a href="../adr/adr-015.html">ADR-015</a> D1 to D3, D6, D9 to D12; TICK-1462, TICK-1465). A definition may carry <code>categories</code>: each category of the type adds its own fields to the shared ones. It is sent as <code>definition.categories</code> on create, publish and the coupled publish of <code>PUT …/access</code>, and stored in its own column (<a href="../database/entity-definitions.html#categories-categories-s59">Entity definitions</a>):</p>
+<p>Built by <a href="../stories/s59.html">S59</a> (<a href="../adr/adr-015.html">ADR-015</a> D1 to D3, D6, D9 to D12; TICK-1462, TICK-1465). A definition may carry <code>categories</code>: each category of the type adds its own fields to the shared ones. It is sent as <code>definition.categories</code> on create, publish and the coupled publish of <code>PUT …/access</code>, and stored in its own column (<a href="../database/entity-definitions.html#categories-categories-s59">Entity definitions</a>):</p>
 <pre><code class="language-json">{&quot;format&quot;: 1, &quot;field&quot;: &quot;category&quot;,
  &quot;items&quot;: {&quot;hardware&quot;: {&quot;properties&quot;: {&quot;device_model&quot;: {&quot;type&quot;: &quot;string&quot;},
                                        &quot;serial_number&quot;: {&quot;type&quot;: &quot;string&quot;}},

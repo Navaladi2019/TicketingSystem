@@ -297,8 +297,8 @@
 <td>Only the fields on the form, as the table above says. A value typed and then hidden is not sent; if its category is chosen again before submitting, it is back.</td>
 </tr>
 <tr>
-<td>A <code>422</code> on a field that is not on the form</td>
-<td>One general message that does not name the field</td>
+<td>A <code>422</code> when none of the refused fields is on the form</td>
+<td>One general message that does not name them. If at least one is on the form, only those on it are marked.</td>
 </tr>
 <tr>
 <td>Accessibility</td>
@@ -394,7 +394,7 @@
 </tr>
 <tr>
 <td>Category fields: shown, hidden, required, announced, masked, refused (S60)</td>
-<td><code>console/test/component/category-forms.test.tsx</code>; on the real stack in three browsers, <code>console/e2e/category-stack.spec.ts</code> (CI-C8)</td>
+<td><code>console/test/component/category-forms.test.tsx</code>, <code>category-masking.test.tsx</code>; on the real stack in three browsers, <code>console/e2e/category-stack.spec.ts</code> (CI-C8)</td>
 </tr>
 <tr>
 <td>No masked value on any portal screen</td>

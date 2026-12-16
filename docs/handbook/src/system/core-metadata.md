@@ -260,7 +260,7 @@ before and after ([what the entry covers](../database/audit.md#what-an-entity-ty
 
 ## Categories (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` ([ADR-015](../adr/adr-015.md) D1 to D3, D6, D9 to D12; TICK-1462, TICK-1465). A definition may carry `categories`: each category of the type adds its own fields to the shared ones. It is sent as `definition.categories` on create, publish and the coupled publish of `PUT …/access`, and stored in its own column ([Entity definitions](../database/entity-definitions.md#categories-categories-s59)):
+Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D1 to D3, D6, D9 to D12; TICK-1462, TICK-1465). A definition may carry `categories`: each category of the type adds its own fields to the shared ones. It is sent as `definition.categories` on create, publish and the coupled publish of `PUT …/access`, and stored in its own column ([Entity definitions](../database/entity-definitions.md#categories-categories-s59)):
 
 ```json
 {"format": 1, "field": "category",

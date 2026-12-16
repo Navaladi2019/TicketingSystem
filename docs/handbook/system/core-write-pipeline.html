@@ -491,7 +491,7 @@ each. For each language in <code>Accept-Language</code>, best first, the exact o
 and then its base (<code>fr-CA</code>, then <code>fr</code>); then <code>en</code>; then the state's name. A label
 is the tenant's own text, so a screen must show it as text, never as HTML.</p>
 <h2 id="categories-s59">Categories (S59)</h2>
-<p>On the story branch <code>TICK-1460/s59-category-fields-api</code> (<a href="../adr/adr-015.html">ADR-015</a> D4, D5, D8; TICK-1464). Code: <code>internal/records/pipeline/category.go</code>. A ticket of a type with <a href="../system/core-metadata.html#categories-s59">categories</a> is checked against the shared fields plus its own category's.</p>
+<p>Built by <a href="../stories/s59.html">S59</a> (<a href="../adr/adr-015.html">ADR-015</a> D4, D5, D8; TICK-1464). Code: <code>internal/records/pipeline/category.go</code>. A ticket of a type with <a href="../system/core-metadata.html#categories-s59">categories</a> is checked against the shared fields plus its own category's.</p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart TD
     M[mask check on the caller&#x27;s own data] --&gt; P{does the write change&lt;br/&gt;the category?}
     P -- yes --&gt; L[&quot;store.ReadDormant: dormant_data&lt;br/&gt;at the row&#x27;s version, no lock&quot;]

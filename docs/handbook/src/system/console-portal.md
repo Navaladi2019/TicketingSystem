@@ -102,7 +102,7 @@ The form follows the schema's order. It does not read `definition.layout` ([S54]
 | A field that is readable but not writable | Drawn disabled, never sent, and never stops the submit |
 | A retired category | Not offered |
 | What is sent | Only the fields on the form, as the table above says. A value typed and then hidden is not sent; if its category is chosen again before submitting, it is back. |
-| A `422` on a field that is not on the form | One general message that does not name the field |
+| A `422` when none of the refused fields is on the form | One general message that does not name them. If at least one is on the form, only those on it are marked. |
 | Accessibility | The focus stays on the category. A polite live region reads "Now shown: Device model." or "No longer shown: Device model." |
 
 The request page takes its field labels from the same schema, so it says "Device model", not `device_model`.
@@ -153,7 +153,7 @@ Empty, loading and error states follow the same spec. Features a Stitch screen s
 | Each screen's states, keys, retries, time zone, masked fields, comments and history | `console/test/component/portal.test.tsx` |
 | The whole journey, with accessibility checks, in three browsers on the stub and on the real stack | `console/e2e/portal-stub.spec.ts`, `console/e2e/portal-stack.spec.ts` (CI-C8) |
 | Raising a request by keyboard alone | `console/e2e/portal-stub.spec.ts` (CI-C7) |
-| Category fields: shown, hidden, required, announced, masked, refused (S60) | `console/test/component/category-forms.test.tsx`; on the real stack in three browsers, `console/e2e/category-stack.spec.ts` (CI-C8) |
+| Category fields: shown, hidden, required, announced, masked, refused (S60) | `console/test/component/category-forms.test.tsx`, `category-masking.test.tsx`; on the real stack in three browsers, `console/e2e/category-stack.spec.ts` (CI-C8) |
 | No masked value on any portal screen | `console/e2e/canary/` (CI-C5) |
 
 **Known gap:** the accessibility scan skips the request screen in Firefox only, because Firefox crashes when the scan runs there. Chromium and WebKit scan it in full.

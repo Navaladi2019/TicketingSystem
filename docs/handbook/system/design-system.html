@@ -124,7 +124,7 @@
 </tr>
 <tr>
 <td><code>parseCategories</code></td>
-<td>The selector field and each category's required fields and retired mark. Anything malformed counts as no categories.</td>
+<td>The selector field and each category's required fields and retired mark. Without a valid <code>field</code> or <code>items</code> the type counts as having none; a malformed item is skipped, and a malformed <code>required</code> list reads as empty.</td>
 </tr>
 <tr>
 <td><code>categoryFieldKeys</code></td>

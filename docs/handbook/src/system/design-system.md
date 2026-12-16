@@ -62,7 +62,7 @@ S47 moved this code out of the widget so that the widget and the console share i
 | Function | Answers |
 |---|---|
 | `formSchemaOf` | Which schema to draw: `form_schema`, else `schema` |
-| `parseCategories` | The selector field and each category's required fields and retired mark. Anything malformed counts as no categories. |
+| `parseCategories` | The selector field and each category's required fields and retired mark. Without a valid `field` or `items` the type counts as having none; a malformed item is skipped, and a malformed `required` list reads as empty. |
 | `categoryFieldKeys` | Which fields belong to a category: those with a show rule on the selector |
 | `requiredNames` | The required fields: the schema's own plus the chosen category's |
 | `categoryChoices` | The categories to offer: no retired one, unless the ticket is already in it |
