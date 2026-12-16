@@ -4,7 +4,7 @@ id: PLAN-020
 title: Implementing ADR-020 (512 Temporal history shards in production, and a server that refuses a wrong number)
 adr: "[[ADR-020-temporal-history-shards]] (ACCEPTED 2026-12-16, TICK-1585; PR #1318)"
 issue: TICK-1586
-status: DRAFT (awaiting the Solution Architect's PLAN VERDICT on TICK-1586)
+status: APPROVED (2026-12-16, PLAN VERDICT by the Solution Architect on TICK-1586, one edit folded in)
 date: 2026-12-16
 owner: Technical Lead
 ---
@@ -70,7 +70,7 @@ TICK-1574 (in progress) changes `temporal-server/authz/`. TICK-1587 changes `cmd
 
 | Left out | Why | Trigger to revisit | Owner |
 |---|---|---|---|
-| Encrypting the connection from Temporal to PostgreSQL | ADR-020 doesn't decide it, and compose doesn't do it. The operations page will say so | The first production deployment is designed, or the Solution Architect adds it at the verdict | Solution Architect |
+| Encrypting the connection from Temporal to PostgreSQL | ADR-020 doesn't decide it, and compose doesn't do it. The operations page will say so | TICK-39 starts, and in any case before the first production customer. It needs one decision for every service's database connection | Solution Architect |
 | More than one Temporal process | 512 shards need about one history process (ADR-020) | The load test misses its targets | Solution Architect |
 
 Nothing that protects an invariant is cut.
