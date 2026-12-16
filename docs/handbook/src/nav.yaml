@@ -383,6 +383,8 @@
         label: "ADR-018 Operator: cancel a failed setup"
       - page: adr/adr-019.md
         label: "ADR-019 One shared model: links, actions, rules, dates"
+      - page: adr/adr-020.md
+        label: "ADR-020 Workflow engine: 512 history shards"
     - page: stories/index.md
       label: "Stories"
       children:
