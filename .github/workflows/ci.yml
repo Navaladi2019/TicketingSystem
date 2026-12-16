@@ -951,12 +951,19 @@ jobs:
           restore-keys: |
             go-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ github.job }}-
+      # TICK-1472: the pinned BuildKit, by digest, from our own copy or the next
+      # source in docs/pins.md, with a retry. Without it the builder below pulls
+      # the floating buildx-stable-1 from Docker Hub, once.
+      - name: BuildKit image by digest
+        run: make buildkit-pull
       # GitHub-hosted: a fresh builder and the Actions runtime env for
       # type=gha. Self-hosted: neither (setup-buildx-action's builder is
       # throwaway, its cache gone after the job); the persistent nava-ci
       # builder instead, selected through BUILDX_BUILDER (TICK-641).
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: needs.runner.outputs.self_hosted != 'true'
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
         if: needs.runner.outputs.self_hosted != 'true'
       - name: Persistent buildx builder nava-ci (self-hosted)
@@ -1087,6 +1094,22 @@ jobs:
         with:
           name: s28-first-routed-record-report
           path: docs/acceptance/guide/reports/S28.*
+          if-no-files-found: warn
+          retention-days: 14
+      # TICK-1472: traces, screenshots and the HTML report of a failed console_e2e
+      # or widget_e2e case (the console job's own report covers only the stub). The
+      # traces hold the dev-only seed passwords and this run's short-lived tokens of a stack
+      # torn down below, like the reports above. warn: another case can be the failure.
+      - name: Playwright traces on failure (stack)
+        if: always() && steps.cases-stack.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stack-playwright-report
+          path: |
+            console/playwright-report
+            console/test-results
+            widget/playwright-report
+            widget/test-results
           if-no-files-found: warn
           retention-days: 14
       - name: Logs on failure (stack)
