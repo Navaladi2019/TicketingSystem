@@ -385,6 +385,8 @@
         label: "ADR-019 One shared model: links, actions, rules, dates"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
+      - page: adr/adr-021.md
+        label: "ADR-021 Customer pods, and moving a customer"
     - page: stories/index.md
       label: "Stories"
       children:
