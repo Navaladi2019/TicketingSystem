@@ -3,8 +3,8 @@ title: "Design system: tokens, components and the form model"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-007-A2-requester-widget-v2.md, docs/delivery/plan-adr-013.md, docs/pins.md, tokens/src/nava.tokens.json, tokens/scripts/build.mjs, tokens/src/contrast.ts, tokens/scripts/check-names.mjs, tokens/package.json, tokens/README.md, make/tokens.mk, console/src/theme-mode.ts, forms-core/src/index.ts, forms-core/package.json, widget/src/render.ts, widget/scripts/build.mjs, ui/src/index.ts, ui/src/styles.css, ui/src/shadcn-tailwind.css, ui/components.json, ui/THIRD_PARTY.md, ui/e2e/csp.spec.ts, ui/e2e/settled.spec.ts, scripts/ci/check-ui-pins.mjs, stylelint.config.mjs, eslint.config.mjs]
-adrs: [ADR-013, ADR-007-A2, ADR-007-E1]
-stories: [S46, S47, S51]
+adrs: [ADR-013, ADR-007-A2, ADR-007-E1, ADR-015]
+stories: [S46, S47, S51, S60]
 ---
 
 Delivered by [S46](../stories/s46.md) (P14-01, TICK-1373). [S47](../stories/s47.md) added `@nava/tokens` (TICK-1403) and `@nava/forms-core` (TICK-1381).
@@ -54,6 +54,22 @@ shadcn's own variables (`--background`, `--primary`, `--sidebar`, …) are alias
 `forms-core/` turns an entity type's JSON Schema into form fields: which control a property gets, its choices, its SHOW/HIDE rule (`x-nava-rule`), and which required fields the form cannot draw. It also maps the server's error pointers to fields.
 
 S47 moved this code out of the widget so that the widget and the console share it. Each draws the fields its own way: the widget with plain HTML elements, the [portal](console-portal.md#the-form) with React. The package imports no React, DOM or UI library (lint rule), compiles no schema and uses no `eval`. It is private and source-only; the widget's build bundles it in, so the widget is still one file.
+
+### Categories in `forms-core` (S60)
+
+[S60](../stories/s60.md) added the rules for a type whose form [changes with its category](../adr/adr-015.md). They are pure functions over what `getEntityType` returns. A type without categories gets the same answers as before.
+
+| Function | Answers |
+|---|---|
+| `formSchemaOf` | Which schema to draw: `form_schema`, else `schema` |
+| `parseCategories` | The selector field and each category's required fields and retired mark. Without a valid `field` or `items` the type counts as having none; a malformed item is skipped, and a malformed `required` list reads as empty. |
+| `categoryFieldKeys` | Which fields belong to a category: those with a show rule on the selector |
+| `requiredNames` | The required fields: the schema's own plus the chosen category's |
+| `categoryChoices` | The categories to offer: no retired one, unless the ticket is already in it |
+| `categoryLocked` | Whether a saved category is fixed (`x-nava-immutable`) |
+| `errorTarget` | Whether a `422` goes on a field or, when the field is not drawn, in the general message |
+
+The workspace's [ticket page](console-workspace.md#changing-the-category-s60) uses all of them, and the [create form](console-portal.md#types-with-categories-s60) all but the last two. The widget applies only the show rules, through its own renderer. What each form sends is decided in that form, not here. Tests: `forms-core/test/model.test.ts`.
 
 ## The components: `@nava/ui`
 

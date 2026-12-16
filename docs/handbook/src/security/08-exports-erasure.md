@@ -116,7 +116,7 @@ is not counted as the guard.
 
 ## Set-aside category values (S59)
 
-On the story branch `TICK-1460/s59-category-fields-api` (ADR-015 R2). When a ticket changes category, the values of fields the new category lacks are kept in `records.dormant_data`, the [set-aside column](../database/records.md#set-aside-values-dormantdata-s59), until the ticket returns. No API returns or deletes them, yet they may be personal data.
+Built by [S59](../stories/s59.md) (ADR-015 R2). When a ticket changes category, the values of fields the new category lacks are kept in `records.dormant_data`, the [set-aside column](../database/records.md#set-aside-values-dormantdata-s59), until the ticket returns. No API returns or deletes them, yet they may be personal data.
 
 - **Erasure** of a person's data (Epic 30) must clear their values in `dormant_data` as well as in `data`, or a value they asked to have erased survives, set aside, and comes back when the ticket returns to that category.
 - **A person's data export** (Epic 30) must include `dormant_data`, marked as set aside.

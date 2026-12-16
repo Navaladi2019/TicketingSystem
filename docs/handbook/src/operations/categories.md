@@ -1,14 +1,14 @@
 ---
 title: "Turn on categories"
 section: operations
-status: in-progress
+status: delivered
 sources: [docs/adr/ADR-015-category-fields.md, internal/platform/config/config.go, internal/server/operator.go, compose.yaml, scripts/acceptance/s59.sh]
 adrs: [ADR-015]
 stories: [S59]
 tests: [TestLoadCategoriesEnabled, TestCategoriesSwitchOffRefusesAndWritesNothing]
 ---
 
-Category fields ([ADR-015](../adr/adr-015.md), [S59](../stories/s59.md)) are off unless the operator turns them on. The switch is one environment variable on `nava-core`, `NAVA_CATEGORIES_ENABLED` (ADR-015 D12). Story branch `TICK-1460/s59-category-fields-api` until S59 merges.
+Category fields ([ADR-015](../adr/adr-015.md), [S59](../stories/s59.md)) are off unless the operator turns them on. The switch is one environment variable on `nava-core`, `NAVA_CATEGORIES_ENABLED` (ADR-015 D12).
 
 | Value | Meaning |
 |---|---|
