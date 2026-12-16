@@ -1,0 +1,224 @@
+# RFC-045: Technical Architect review, both rounds
+
+Copied from TICK-1592.
+
+---
+
+_2026-12-16T06:25:43Z_
+
+**Copies stay correct: I found no way to leave a wrong one. The lock order doesn't hold as written, though. Ordinary actions can deadlock, and I reproduced it.** There are two blocking items, both fixed with a few lines of text. The choice of a state copy stands.
+
+Tested on a throwaway PostgreSQL 16.10 with your tables and triggers plus A1-3's count trigger. This was not the speed test. No row security, and whole-number ids.
+
+| # | Label | Finding |
+|---|---|---|
+| B1 | **blocking** | The lock order can deadlock in three new ways |
+| B2 | **blocking** | A state name can mean "finished" for one record type and not for another |
+| N1 | non-blocking | T-4's "must fail without the lock" would pass by luck |
+| N2 | non-blocking | `finished_states`: small gaps in the text |
+| C1 to C4 | confirmed | Changes at both ends, link added during a state change, trigger order, `least_open` |
+
+## B1 · Lock order (question 1)
+
+**Why it breaks:** step 4 says the count rows come last, but the insert trigger locks a record whenever a link is added. If the action has already saved its own record, it holds link rows and count rows while it waits for that lock. A1-5 also doesn't say how strongly it locks the records being linked.
+
+Each case ran 3 times, with the same result every time:
+
+| Two things at once | As written | With the fix |
+|---|---|---|
+| An action on ticket T changes its state and adds a second link to P. Someone changes P's state | Deadlock | None |
+| The same, with no existing link, but T and P have the same assignee (count rows) | Deadlock | None |
+| P's save changes its state, then queues a workflow. An action on T, already linked to P, links to it again and changes T's state | Deadlock | None |
+| An action removes one of two links between T and P, then changes T's state. Someone changes P's state | Deadlock | None |
+
+**Cost:** no wrong data. PostgreSQL stops one side, a workflow step retries, and a person gets a retryable error. It's blocking because S83 would build this order, and "two actions that link to each other's record" is no longer the only case.
+
+**Proposed text:**
+1. **Trigger:** `FOR SHARE SKIP LOCKED`. If someone is changing the record, leave the copy empty, which A2-2 already makes safe. The trigger then never waits for a record.
+2. **A1-5, before any write, in id order:** lock records to be linked `FOR KEY SHARE`, and records to be unlinked `FOR SHARE`.
+3. **Existing code:** `internal/outbox/outbox.go:181` and `internal/records/cascade/cascade.go:99` lock the saved record again with `FOR UPDATE`. Change both to `FOR NO KEY UPDATE`; this fixes the third case. The record-changed wait (`internal/workerguard/cause.go:128`) still conflicts with it, as it needs to (inferred from PostgreSQL's lock table).
+
+**Trade-off:** a link added while its other end is being edited keeps an empty copy at that end, so it counts as a candidate. In the mixed runs below, no ticket-end copy was left empty.
+
+**Alternative:** lock every linked record `FOR SHARE` first. That also removed the first three deadlocks, but adding a ticket then waits for anyone editing its organization, even past 100 links.
+
+## B2 · One state name, two meanings
+
+A2-5 skips links by state name alone, but `finished_states` is per record type, and one link type can reach several types (`relates_to` reaches all of them).
+
+**Failing case (from the text, not run):** `closed` is finished for a ticket. A tenant's `site` type also has `closed`, meaning closed for the season, and doesn't list it. "No unfinished linked record" skips the closed site and **allows** the action.
+
+**Proposed text for A2-5:** "A state is skipped only if the condition can't match it for **every** record type that can be at that end, under the current ontology as well as the pinned one. A type without `finished_states` means nothing is skipped." Add a test with two types that share a state name.
+
+**What would change my mind:** a rule that a `linked` condition always names one record type, with the type in the index.
+
+## Confirmed
+
+- **C1 · Both ends change state at once:** each side updates only its own column, and the second keeps the first one's value.
+- **C2 · A link added during a state change, around the 100 limit** (which your runs didn't reach). Three organizations with 187 to 286 links each, 6 clients, 5 seconds a run:
+
+| Trigger | Runs | Wrong copies | Retries after a deadlock |
+|---|---|---|---|
+| As in the RFC | 3 | 0, 0, 0 | 1, 5, 4 |
+| `SKIP LOCKED` | 3 | 0, 0, 0 | 0, 0, 0 |
+| No lock (control) | 3 | 1, 0, 0 | 0, 0, 0 |
+
+  Organization-end copies stayed between 96 and 101, as A2-3 expects. This relies on `READ COMMITTED`, PostgreSQL's default; please state it in A2-4.
+- **C3 · Trigger order:** within one statement, per-row triggers do run before per-statement ones. The order breaks only across statements (B1).
+- **C4 · "Finished" instead of "open" works for `least_open`.** The count is kept per state, so adding up the states in neither list needs no new key. A removed state can't linger as load, because publishing refuses to remove a state from a type (`internal/metadata/classify.go:103`).
+
+## Non-blocking
+
+**N1 · T-4.** My control without the lock found a wrong copy in only 1 of 3 runs, and yours in 6 of 8. As a CI test it would fail at random. Use two sessions with a fixed order for the "must fail" half, and keep the mixed load for the "no wrong copies" half. Add B1's four cases as tests.
+
+**N2 · Finished states.**
+- Refuse an empty `finished_states`. With `[]`, every record is unfinished and counts as load for ever.
+- Also update in A1: the `amends` line (D2), the I8 row, and the publish row "`ontology_reference` for an open state the type doesn't have".
+- The second SP-2 run still filters on `state = ANY ('{open}')` (`bench/adr019-sp2/gen_a1.sh`). Switch it to "not in either list" before that run, so it measures what we build.
+- The console's queue has its own fixed list of closed states (`CLOSED` in `console/src/workspace/queue/data.ts`). It already differs from your suggested lists: it leaves out `fulfilled`. That is fine for now, but record it.
+
+**Speed test, cell 9:** use the corrected lock order, and have the clients run actions that change state **and** add a link. Plain inserts would miss B1. Report deadlocks and empty copies too.
+
+<details><summary>How to rerun the four deadlock cases</summary>
+
+Load the tables and triggers from `open-links-check.md`, with two changes: in `records`, replace `title` with `assignee int`, and leave out the 20,000-ticket data. Then add:
+
+```sql
+CREATE TABLE cnt(assignee int, state text, n int, PRIMARY KEY(assignee,state));
+CREATE FUNCTION cnt_f() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+ INSERT INTO cnt SELECT assignee,state,sum(d) FROM (SELECT assignee,state,1 d FROM newt UNION ALL SELECT assignee,state,-1 FROM oldt) x
+  WHERE assignee IS NOT NULL GROUP BY 1,2 HAVING sum(d)<>0 ORDER BY 1,2
+ ON CONFLICT (assignee,state) DO UPDATE SET n=cnt.n+excluded.n; RETURN NULL; END $f$;
+CREATE TRIGGER z AFTER UPDATE ON records REFERENCING NEW TABLE newt OLD TABLE oldt FOR EACH STATEMENT EXECUTE FUNCTION cnt_f();
+INSERT INTO records(tenant_id,id,state) VALUES (1,1,'open'),(1,2,'open');
+-- Cases 1 and 3: one link 1->2 of type 'A'. Case 4: types 'A' and 'B'. Case 2: no link, both records with assignee 7.
+```
+
+Start session 2 about 0.6 s after session 1. Reset the data between cases.
+
+```sql
+-- Cases 1 and 2, session 1
+BEGIN;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=1 FOR UPDATE;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=2 FOR KEY SHARE;
+UPDATE records SET state='closed' WHERE tenant_id=1 AND id=1;
+SELECT pg_sleep(1.5);
+INSERT INTO record_links(tenant_id,source_record_id,target_record_id,link_type) VALUES (1,1,2,'B');
+COMMIT;
+-- Cases 1, 2 and 4, session 2
+UPDATE records SET state='closed' WHERE tenant_id=1 AND id=2;
+
+-- Case 3 (trigger already with SKIP LOCKED), session 1
+BEGIN;
+UPDATE records SET state='closed' WHERE tenant_id=1 AND id=2;
+SELECT pg_sleep(1.5);
+SELECT 1 FROM records WHERE tenant_id=1 AND id=2 FOR UPDATE;   -- fix: FOR NO KEY UPDATE
+COMMIT;
+-- Case 3, session 2
+BEGIN;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=1 FOR UPDATE;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=2 FOR KEY SHARE;
+UPDATE records SET state='closed' WHERE tenant_id=1 AND id=1;
+COMMIT;
+
+-- Case 4 (trigger already with SKIP LOCKED), session 1
+BEGIN;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=1 FOR UPDATE;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=2 FOR KEY SHARE; -- fix: FOR SHARE
+DELETE FROM record_links WHERE tenant_id=1 AND link_type='B';
+SELECT pg_sleep(1.5);
+UPDATE records SET state='closed' WHERE tenant_id=1 AND id=1;
+COMMIT;
+```
+
+Mixed load: `pgbench -c 6 -j 2 -T 5 --max-tries=20`, 400 records, 3 of them organizations starting with 90 links each. 20% organization state changes, 30% ticket state changes, 30% "change state and link", 20% unlinks.
+
+</details>
+
+RESULT: DONE
+VERDICT: CHANGES
+
+---
+
+_2026-12-16T06:56:30Z_
+
+**RFC-045 revision 2: B1 and B2 are resolved.** Creating a record and linking it is safe, apart from one rare race. I accept the remaining unlink deadlock. The new fill adds one more deadlock, which is retryable and fixed by changing one lock, so it doesn't block.
+
+| Item | Label | Result |
+|---|---|---|
+| B1 · lock order | confirmed | The four cases are covered, and "links before the save" is right |
+| B2 · numbered copy | confirmed | `closed` on a ticket and `closed` on a site are now different numbers |
+| Create a record, then link it | confirmed | Safe, with one rare race (below) |
+| Two actions unlinking from each other's record | confirmed | I agree with accepting it |
+| Fill job against an unlink | **non-blocking**, new in revision 2 | Deadlock in 8 of 9 runs; 0 of 9 with the fix |
+
+I ran the create and fill cases on a throwaway PostgreSQL 16.10, with your `v2.sql` and forced row security. No run left a wrong copy. It wasn't a speed test. I checked B1 and B2 by reading the text and your scripts and results; I didn't rerun those.
+
+## Create, then link
+- **No action can do this today:** D4's edits only set a field, change state, link or unlink. This matters only if a "create" edit is added later.
+- **Why saving first is safe here:** nobody else can see the new record, so no one holds its links. The insert trigger never waits for a record.
+
+| Case | Runs | Deadlocks |
+|---|---|---|
+| Create and link, while the other end finishes (same assignee) | 3 | 0 |
+| The other end is finishing first, then create and link | 3 | 0 |
+| A new record and an existing one both want the **only parent slot** of one record, with the same assignee and state | 3 | **3** |
+
+- **The last case is acceptable.** One of the two has to be refused anyway. PostgreSQL stops one, and its retry gets the ordinary `link_cardinality` refusal (the retry is inferred, not run).
+- **Add to the lock section:** "An action that creates a record locks the records to be linked first, then creates, then links."
+
+## Fill job against an unlink
+- **Scenario:** ticket T has two links to P, and P is finished with empty copies. An action removes one link, then closes T. Meanwhile the fill locks P's links. Each ends up waiting for the other.
+- **Why it happens:** step 4 locks P `FOR SHARE`, and so does the fill, so neither keeps the other out.
+- **Fix, in step 4:** lock records to be unlinked `FOR NO KEY UPDATE` instead of `FOR SHARE`. The fill then skips P, or the action waits before it has written anything.
+- **Cost:** two actions unlinking from the same record now wait for each other.
+- **Without the fix:** no wrong data. It can happen only while a fill runs, and one side gets a retryable error.
+- **Add this case to T-13,** which today says the fill never deadlocks.
+
+## B2: one line to add
+A2-5 treats "numbers newer than that version knows" as candidates. Say where that limit comes from: each published ontology version stores its highest `code`. `finished_states` has only current rows, so a workflow pinned to an older version can't work it out from there.
+
+## The unlink deadlock
+Accept it. Avoiding it would mean locking both records in id order before the rules are evaluated, and for a `rules` step the target isn't known until then. Nothing is half-written.
+
+<details><summary>How to rerun</summary>
+
+Load `v2.sql` from `open-links-check-r2.md`. Run both sessions with `SET a.t='1'; SET ROLE wrk;`, and start session 2 about 0.6 s after session 1. Reset the data between cases.
+
+```sql
+-- Fill against unlink. Records: (1,1,1,'new',7), (1,2,1,'closed',8).
+-- Links 1->2 of types 'A' and 'B', inserted with trigger a disabled so the copies are empty.
+-- Session 1
+BEGIN;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=1 FOR NO KEY UPDATE;
+SELECT 1 FROM records WHERE id=2 FOR SHARE;            -- fix: FOR NO KEY UPDATE
+DELETE FROM record_links WHERE link_type='B';
+SELECT pg_sleep(1.2);
+UPDATE records SET state='closed' WHERE id=1;
+COMMIT;
+-- Session 2
+SELECT fill_batch(1,1,'closed',0,200);
+
+-- One parent slot. Records 1 and 2 are 'new'; record 1 has assignee 7.
+-- Link type 'one' has single_source = true. v2.sql's count trigger covers updates only, so the create adds its count row by hand.
+-- Session 1
+BEGIN;
+SELECT 1 FROM records WHERE tenant_id=1 AND id=1 FOR NO KEY UPDATE;
+SELECT 1 FROM records WHERE id=2 FOR KEY SHARE;
+INSERT INTO record_links(tenant_id,source_record_id,target_record_id,link_type,single_source,single_target) VALUES (1,1,2,'one',true,false);
+SELECT pg_sleep(1.2);
+UPDATE records SET state='closed' WHERE id=1;
+COMMIT;
+-- Session 2
+BEGIN;
+SELECT 1 FROM records WHERE id=2 FOR KEY SHARE;
+INSERT INTO records VALUES (1,50,1,'closed',7);
+INSERT INTO cnt VALUES (1,7,'closed',1) ON CONFLICT (tenant_id,assignee,state) DO UPDATE SET n=cnt.n+1;
+INSERT INTO record_links(tenant_id,source_record_id,target_record_id,link_type,single_source,single_target) VALUES (1,50,2,'one',true,false);
+COMMIT;
+```
+
+</details>
+
+RESULT: DONE
+VERDICT: APPROVE

@@ -15,6 +15,8 @@ evidence: "SP-2 (docs/adr/ADR-019/spikes/sp2/README.md, PR #1314): FAIL. Correct
 
 > **Status: PROPOSED.** It becomes ACCEPTED when the Technical Architect and the Security & Multi-Tenancy Reviewer approve this text **and** the second SP-2 run passes the cells below.
 >
+> **Amendment proposed: [[ADR-019-A2-unfinished-links-and-load]]** (TICK-1592): two lists replace `open_states` (A1-2), and, only if links are built, a new lock order (A1-5) and limits that count only links that must be read (A1-6, A1-8).
+>
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**; this doesn't block acceptance. Checked against ADR-001 I1–I9 instead.
 
 **What changes:** this corrects a design that isn't built yet. When rules pick someone from a team, people who are away are left out. "Least busy" compares only work of the same kind, such as tickets with tickets. A rule that would have to look through more than 1,000 connected records (a site and its devices, for example) stops, and the choice the administrator set for "no rule fits" is used. Administrators can also list the contracts whose automatic renewal did not start on its day.

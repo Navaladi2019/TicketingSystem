@@ -384,6 +384,8 @@
         children:
           - page: adr/adr-019-a1.md
             label: "A1: fair assignment and a cap on links read"
+          - page: adr/adr-019-a2.md
+            label: "A2: finished and paused work, load, and finished links"
     - page: stories/index.md
       label: "Stories"
       children:

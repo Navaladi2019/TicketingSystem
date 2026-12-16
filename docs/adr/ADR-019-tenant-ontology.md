@@ -16,6 +16,8 @@ amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date swe
 
 > **Amendment proposed: [[ADR-019-A1-assignment-fairness-and-link-cap]]** (PROPOSED 2026-12-16, after the SP-2 speed test failed): who can be assigned and what "open" means (D2, D8), a kept count for `least_open`, the order of locks (D9), a cap on links read and where `linked` may be used (D7), a list of skipped dates (D11). Until it is accepted, don't build those parts.
 
+> **Amendment proposed: [[ADR-019-A2-unfinished-links-and-load]]** (PROPOSED 2026-12-16): lists of finished and paused states (D2), what load is (D8), and, only if links are built, conditions that skip finished linked records (D3, D7, D9). Until it is accepted, don't build those parts.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I4, I5, I6, I7, I8, I9. None is weakened.
 
 **What changes:** a customer's administrator describes their business once: which kinds of records exist, how they relate, and which named actions may be taken on them. Workflows (automatic steps that run after a change), ticket assignment and AI steps (where an AI model suggests what to do inside a workflow) all use that one description. Workflows can also start on a date, such as 30 days before a contract ends.
